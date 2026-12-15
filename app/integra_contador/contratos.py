@@ -17,6 +17,7 @@ from typing import Annotated, Any, ClassVar, Final, Literal, Self
 
 from lxml import etree
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -1325,6 +1326,250 @@ MIT: Final = integra.Reconciliacao.de_periodo(
 )
 
 
+# -- Parcelamentos do Simples Nacional e do MEI --------------------------------------------------------------------
+
+#: `AAAAMM` como número (as páginas mandam `Número (AAAAMM)`), com mês de 01 a 12.
+
+
+def _mes_do_ano_mes(valor: int) -> int:
+    if not 1 <= valor % 100 <= 12:
+        raise ValueError("AAAAMM com mês de 01 a 12")
+    return valor
+
+
+AnoMes = Annotated[int, Field(ge=200001, le=209912), AfterValidator(_mes_do_ano_mes)]
+
+
+class _SemEntradaParcelamento(_Pedido):
+    """`PEDIDOSPARC` e `PARCELASPARAGERAR`: "não há necessidade de parâmetro de entrada" (`dados` vazio; com valor a
+    Receita recusa, `ER_N007`)."""
+
+
+class _NumeroDoParcelamento(_Pedido):
+    numeroParcelamento: Annotated[int, Field(ge=0)]
+
+
+class _DetalheDePagamento(_NumeroDoParcelamento):
+    anoMesParcela: AnoMes = Field(description="mês da parcela paga (AAAAMM)")
+
+
+class _EmitirDasParcelamento(_Escrita):
+    """`GERARDAS`: o DAS de uma parcela do parcelamento (PDF em base64). Trava por parcela: a parcela é o período."""
+
+    parcelaParaEmitir: AnoMes = Field(description="ano e mês da parcela (AAAAMM)")
+
+    def periodo(self) -> str:
+        return str(self.parcelaParaEmitir)
+
+
+class PedidosParcsn(_SemEntradaParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCSN"].pedidos
+    servico: Literal["PEDIDOSPARC163"]
+
+
+class ObterParcsn(_NumeroDoParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCSN"].obter
+    servico: Literal["OBTERPARC164"]
+
+
+class ParcelasParcsn(_SemEntradaParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCSN"].parcelas
+    servico: Literal["PARCELASPARAGERAR162"]
+
+
+class DetalheParcsn(_DetalheDePagamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCSN"].detalhe
+    servico: Literal["DETPAGTOPARC165"]
+
+
+class DasParcelamentoParcsn(_EmitirDasParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCSN"].gerar_das
+    GRUPO = ("GERARDAS161",)
+    servico: Literal["GERARDAS161"]
+
+
+class PedidosParcsnEsp(_SemEntradaParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCSN-ESP"].pedidos
+    servico: Literal["PEDIDOSPARC173"]
+
+
+class ObterParcsnEsp(_NumeroDoParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCSN-ESP"].obter
+    servico: Literal["OBTERPARC174"]
+
+
+class ParcelasParcsnEsp(_SemEntradaParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCSN-ESP"].parcelas
+    servico: Literal["PARCELASPARAGERAR172"]
+
+
+class DetalheParcsnEsp(_DetalheDePagamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCSN-ESP"].detalhe
+    servico: Literal["DETPAGTOPARC175"]
+
+
+class DasParcelamentoParcsnEsp(_EmitirDasParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCSN-ESP"].gerar_das
+    GRUPO = ("GERARDAS171",)
+    servico: Literal["GERARDAS171"]
+
+
+class PedidosPertsn(_SemEntradaParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PERTSN"].pedidos
+    servico: Literal["PEDIDOSPARC183"]
+
+
+class ObterPertsn(_NumeroDoParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PERTSN"].obter
+    servico: Literal["OBTERPARC184"]
+
+
+class ParcelasPertsn(_SemEntradaParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PERTSN"].parcelas
+    servico: Literal["PARCELASPARAGERAR182"]
+
+
+class DetalhePertsn(_DetalheDePagamento):
+    SERVICO = catalogo.PARCELAMENTOS["PERTSN"].detalhe
+    servico: Literal["DETPAGTOPARC185"]
+
+
+class DasParcelamentoPertsn(_EmitirDasParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PERTSN"].gerar_das
+    GRUPO = ("GERARDAS181",)
+    servico: Literal["GERARDAS181"]
+
+
+class PedidosRelpsn(_SemEntradaParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["RELPSN"].pedidos
+    servico: Literal["PEDIDOSPARC193"]
+
+
+class ObterRelpsn(_NumeroDoParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["RELPSN"].obter
+    servico: Literal["OBTERPARC194"]
+
+
+class ParcelasRelpsn(_SemEntradaParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["RELPSN"].parcelas
+    servico: Literal["PARCELASPARAGERAR192"]
+
+
+class DetalheRelpsn(_DetalheDePagamento):
+    SERVICO = catalogo.PARCELAMENTOS["RELPSN"].detalhe
+    servico: Literal["DETPAGTOPARC195"]
+
+
+class DasParcelamentoRelpsn(_EmitirDasParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["RELPSN"].gerar_das
+    GRUPO = ("GERARDAS191",)
+    servico: Literal["GERARDAS191"]
+
+
+class PedidosParcmei(_SemEntradaParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCMEI"].pedidos
+    servico: Literal["PEDIDOSPARC203"]
+
+
+class ObterParcmei(_NumeroDoParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCMEI"].obter
+    servico: Literal["OBTERPARC204"]
+
+
+class ParcelasParcmei(_SemEntradaParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCMEI"].parcelas
+    servico: Literal["PARCELASPARAGERAR202"]
+
+
+class DetalheParcmei(_DetalheDePagamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCMEI"].detalhe
+    servico: Literal["DETPAGTOPARC205"]
+
+
+class DasParcelamentoParcmei(_EmitirDasParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCMEI"].gerar_das
+    GRUPO = ("GERARDAS201",)
+    servico: Literal["GERARDAS201"]
+
+
+class PedidosParcmeiEsp(_SemEntradaParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCMEI-ESP"].pedidos
+    servico: Literal["PEDIDOSPARC213"]
+
+
+class ObterParcmeiEsp(_NumeroDoParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCMEI-ESP"].obter
+    servico: Literal["OBTERPARC214"]
+
+
+class ParcelasParcmeiEsp(_SemEntradaParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCMEI-ESP"].parcelas
+    servico: Literal["PARCELASPARAGERAR212"]
+
+
+class DetalheParcmeiEsp(_DetalheDePagamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCMEI-ESP"].detalhe
+    servico: Literal["DETPAGTOPARC215"]
+
+
+class DasParcelamentoParcmeiEsp(_EmitirDasParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PARCMEI-ESP"].gerar_das
+    GRUPO = ("GERARDAS211",)
+    servico: Literal["GERARDAS211"]
+
+
+class PedidosPertmei(_SemEntradaParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PERTMEI"].pedidos
+    servico: Literal["PEDIDOSPARC223"]
+
+
+class ObterPertmei(_NumeroDoParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PERTMEI"].obter
+    servico: Literal["OBTERPARC224"]
+
+
+class ParcelasPertmei(_SemEntradaParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PERTMEI"].parcelas
+    servico: Literal["PARCELASPARAGERAR222"]
+
+
+class DetalhePertmei(_DetalheDePagamento):
+    SERVICO = catalogo.PARCELAMENTOS["PERTMEI"].detalhe
+    servico: Literal["DETPAGTOPARC225"]
+
+
+class DasParcelamentoPertmei(_EmitirDasParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["PERTMEI"].gerar_das
+    GRUPO = ("GERARDAS221",)
+    servico: Literal["GERARDAS221"]
+
+
+class PedidosRelpmei(_SemEntradaParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["RELPMEI"].pedidos
+    servico: Literal["PEDIDOSPARC233"]
+
+
+class ObterRelpmei(_NumeroDoParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["RELPMEI"].obter
+    servico: Literal["OBTERPARC234"]
+
+
+class ParcelasRelpmei(_SemEntradaParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["RELPMEI"].parcelas
+    servico: Literal["PARCELASPARAGERAR232"]
+
+
+class DetalheRelpmei(_DetalheDePagamento):
+    SERVICO = catalogo.PARCELAMENTOS["RELPMEI"].detalhe
+    servico: Literal["DETPAGTOPARC235"]
+
+
+class DasParcelamentoRelpmei(_EmitirDasParcelamento):
+    SERVICO = catalogo.PARCELAMENTOS["RELPMEI"].gerar_das
+    GRUPO = ("GERARDAS231",)
+    servico: Literal["GERARDAS231"]
+
+
 # -- registro ------------------------------------------------------------------------------------------------------
 
 Consulta = Annotated[
@@ -1356,7 +1601,39 @@ Consulta = Annotated[
     | ConsultarXmlDctfweb
     | ConsultarSituacaoEncerramentoMit
     | ConsultarApuracaoMit
-    | ListarApuracoesMit,
+    | ListarApuracoesMit
+    | PedidosParcsn
+    | ObterParcsn
+    | ParcelasParcsn
+    | DetalheParcsn
+    | PedidosParcsnEsp
+    | ObterParcsnEsp
+    | ParcelasParcsnEsp
+    | DetalheParcsnEsp
+    | PedidosPertsn
+    | ObterPertsn
+    | ParcelasPertsn
+    | DetalhePertsn
+    | PedidosRelpsn
+    | ObterRelpsn
+    | ParcelasRelpsn
+    | DetalheRelpsn
+    | PedidosParcmei
+    | ObterParcmei
+    | ParcelasParcmei
+    | DetalheParcmei
+    | PedidosParcmeiEsp
+    | ObterParcmeiEsp
+    | ParcelasParcmeiEsp
+    | DetalheParcmeiEsp
+    | PedidosPertmei
+    | ObterPertmei
+    | ParcelasPertmei
+    | DetalhePertmei
+    | PedidosRelpmei
+    | ObterRelpmei
+    | ParcelasRelpmei
+    | DetalheRelpmei,
     Field(discriminator="servico"),
 ]
 Transmissao = Annotated[
@@ -1378,7 +1655,15 @@ Emissao = Annotated[
     | GerarDarf
     | GerarDarfCodigoBarras
     | GerarGuiaDctfweb
-    | GerarGuiaAndamentoDctfweb,
+    | GerarGuiaAndamentoDctfweb
+    | DasParcelamentoParcsn
+    | DasParcelamentoParcsnEsp
+    | DasParcelamentoPertsn
+    | DasParcelamentoRelpsn
+    | DasParcelamentoParcmei
+    | DasParcelamentoParcmeiEsp
+    | DasParcelamentoPertmei
+    | DasParcelamentoRelpmei,
     Field(discriminator="servico"),
 ]
 
@@ -1426,6 +1711,20 @@ SEM_CONSULTA: Final[dict[str, str]] = {
         ("GERARGUIA31", "GERARGUIAANDAMENTO313"),
         "nenhum serviço publicado do Integra-DCTFWeb lista as guias emitidas: confira no e-CAC (DCTFWeb) antes de "
         "pedir outra",
+    ),
+    **dict.fromkeys(
+        (
+            "GERARDAS161",
+            "GERARDAS171",
+            "GERARDAS181",
+            "GERARDAS191",
+            "GERARDAS201",
+            "GERARDAS211",
+            "GERARDAS221",
+            "GERARDAS231",
+        ),
+        "o Integra-Parcelamento não lista os DAS emitidos (o detalhe de pagamento só traz parcela paga): "
+        "confira no Portal do Simples Nacional ou no e-CAC o parcelamento antes de pedir outro",
     ),
     "GERARDASEXCESSO153": (
         "a consulta da DASN-SIMEI não lista o DAS de excesso emitido depois da entrega: confira no PGMEI antes "

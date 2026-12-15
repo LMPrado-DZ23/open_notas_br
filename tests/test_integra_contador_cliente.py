@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 from decimal import Decimal
 from typing import Any
 
@@ -617,23 +618,35 @@ async def test_dados_que_nao_sao_string_passam_como_vieram() -> None:
     assert resposta.mensagens == ()
 
 
+def _nomes_da_procuracao(celula: str) -> list[str]:
+    """Nomes de uma célula da tabela: "00076 - Nome A; 00188 - Nome B" vira `["Nome A", "Nome B"]`; sem código, a
+    própria célula."""
+    partes = re.split(r"\d{5}\s*-\s*", celula)
+    return [p.strip(" ;\xa0\n") for p in partes if p.strip(" ;\xa0\n")]
+
+
 def test_procuracao_de_cada_servico_esta_na_tabela_servicos_x_procuracao() -> None:
-    """O nome conferido no `OBTERPROCURACAO41` é o da tabela oficial para o sistema. Serviço sem linha própria na
-    tabela (os DAS 17 a 19 do PGDAS-D, `FORA_DO_CATALOGO`) herda o nome do sistema."""
+    """O nome conferido no `OBTERPROCURACAO41` é um dos nomes da tabela oficial para o serviço. Serviço sem linha
+    própria na tabela (os DAS 17 a 19 do PGDAS-D, `FORA_DO_CATALOGO`) herda os nomes do sistema."""
     html = (DIR / "doc-servicos-x-procuracoes.html").read_text(encoding="utf-8")
     linhas = {
-        (linha[2], linha[3]): " ".join(linha[4:])
+        (linha[2], linha[3]): linha
         for _, tabela in _estrutura(html).tabelas
         for linha in tabela
         if len(linha) >= 6
     }
-    por_sistema: dict[str, str] = {}
-    for (sistema, _), texto in linhas.items():
-        por_sistema[sistema] = por_sistema.get(sistema, "") + " " + texto
+    por_sistema: dict[str, list[str]] = {}
+    for (sistema, _), linha in linhas.items():
+        por_sistema.setdefault(sistema, []).extend(_nomes_da_procuracao(linha[-1]))
     for servico in catalogo.SERVICOS:
         chave = (servico.id_sistema, servico.id_servico)
         propria = linhas.get(chave)
+        nomes = (
+            _nomes_da_procuracao(propria[-1])
+            if propria
+            else por_sistema.get(servico.id_sistema, [])
+        )
         for nome in servico.procuracao:
-            assert nome in (propria or por_sistema.get(servico.id_sistema, "")), servico
+            assert nome in nomes, servico
         if propria is not None and not servico.procuracao:
-            assert "n/a" in propria, servico
+            assert "n/a" in " ".join(propria), servico

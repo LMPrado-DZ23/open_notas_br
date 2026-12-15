@@ -21887,6 +21887,190 @@
         ],
         "title": "DasIn"
       },
+      "DasParcelamentoParcmei": {
+        "properties": {
+          "parcelaParaEmitir": {
+            "type": "integer",
+            "maximum": 209912.0,
+            "minimum": 200001.0,
+            "title": "Parcelaparaemitir",
+            "description": "ano e mês da parcela (AAAAMM)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "GERARDAS201",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "parcelaParaEmitir",
+          "servico"
+        ],
+        "title": "DasParcelamentoParcmei"
+      },
+      "DasParcelamentoParcmeiEsp": {
+        "properties": {
+          "parcelaParaEmitir": {
+            "type": "integer",
+            "maximum": 209912.0,
+            "minimum": 200001.0,
+            "title": "Parcelaparaemitir",
+            "description": "ano e mês da parcela (AAAAMM)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "GERARDAS211",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "parcelaParaEmitir",
+          "servico"
+        ],
+        "title": "DasParcelamentoParcmeiEsp"
+      },
+      "DasParcelamentoParcsn": {
+        "properties": {
+          "parcelaParaEmitir": {
+            "type": "integer",
+            "maximum": 209912.0,
+            "minimum": 200001.0,
+            "title": "Parcelaparaemitir",
+            "description": "ano e mês da parcela (AAAAMM)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "GERARDAS161",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "parcelaParaEmitir",
+          "servico"
+        ],
+        "title": "DasParcelamentoParcsn"
+      },
+      "DasParcelamentoParcsnEsp": {
+        "properties": {
+          "parcelaParaEmitir": {
+            "type": "integer",
+            "maximum": 209912.0,
+            "minimum": 200001.0,
+            "title": "Parcelaparaemitir",
+            "description": "ano e mês da parcela (AAAAMM)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "GERARDAS171",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "parcelaParaEmitir",
+          "servico"
+        ],
+        "title": "DasParcelamentoParcsnEsp"
+      },
+      "DasParcelamentoPertmei": {
+        "properties": {
+          "parcelaParaEmitir": {
+            "type": "integer",
+            "maximum": 209912.0,
+            "minimum": 200001.0,
+            "title": "Parcelaparaemitir",
+            "description": "ano e mês da parcela (AAAAMM)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "GERARDAS221",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "parcelaParaEmitir",
+          "servico"
+        ],
+        "title": "DasParcelamentoPertmei"
+      },
+      "DasParcelamentoPertsn": {
+        "properties": {
+          "parcelaParaEmitir": {
+            "type": "integer",
+            "maximum": 209912.0,
+            "minimum": 200001.0,
+            "title": "Parcelaparaemitir",
+            "description": "ano e mês da parcela (AAAAMM)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "GERARDAS181",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "parcelaParaEmitir",
+          "servico"
+        ],
+        "title": "DasParcelamentoPertsn"
+      },
+      "DasParcelamentoRelpmei": {
+        "properties": {
+          "parcelaParaEmitir": {
+            "type": "integer",
+            "maximum": 209912.0,
+            "minimum": 200001.0,
+            "title": "Parcelaparaemitir",
+            "description": "ano e mês da parcela (AAAAMM)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "GERARDAS231",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "parcelaParaEmitir",
+          "servico"
+        ],
+        "title": "DasParcelamentoRelpmei"
+      },
+      "DasParcelamentoRelpsn": {
+        "properties": {
+          "parcelaParaEmitir": {
+            "type": "integer",
+            "maximum": 209912.0,
+            "minimum": 200001.0,
+            "title": "Parcelaparaemitir",
+            "description": "ano e mês da parcela (AAAAMM)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "GERARDAS191",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "parcelaParaEmitir",
+          "servico"
+        ],
+        "title": "DasParcelamentoRelpsn"
+      },
       "DebitoMit": {
         "properties": {
           "IdDebito": {
@@ -22856,6 +23040,238 @@
         ],
         "title": "DetalharMensagem",
         "description": "`MSGDETALHAMENTO62`: a execução **registra a ciência da intimação** (art. 23, § 2º, III, do Decreto\n70.235/1972, aviso da página): a rota grava na trilha quem a pediu."
+      },
+      "DetalheParcmei": {
+        "properties": {
+          "numeroParcelamento": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Numeroparcelamento"
+          },
+          "anoMesParcela": {
+            "type": "integer",
+            "maximum": 209912.0,
+            "minimum": 200001.0,
+            "title": "Anomesparcela",
+            "description": "mês da parcela paga (AAAAMM)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "DETPAGTOPARC205",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numeroParcelamento",
+          "anoMesParcela",
+          "servico"
+        ],
+        "title": "DetalheParcmei"
+      },
+      "DetalheParcmeiEsp": {
+        "properties": {
+          "numeroParcelamento": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Numeroparcelamento"
+          },
+          "anoMesParcela": {
+            "type": "integer",
+            "maximum": 209912.0,
+            "minimum": 200001.0,
+            "title": "Anomesparcela",
+            "description": "mês da parcela paga (AAAAMM)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "DETPAGTOPARC215",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numeroParcelamento",
+          "anoMesParcela",
+          "servico"
+        ],
+        "title": "DetalheParcmeiEsp"
+      },
+      "DetalheParcsn": {
+        "properties": {
+          "numeroParcelamento": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Numeroparcelamento"
+          },
+          "anoMesParcela": {
+            "type": "integer",
+            "maximum": 209912.0,
+            "minimum": 200001.0,
+            "title": "Anomesparcela",
+            "description": "mês da parcela paga (AAAAMM)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "DETPAGTOPARC165",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numeroParcelamento",
+          "anoMesParcela",
+          "servico"
+        ],
+        "title": "DetalheParcsn"
+      },
+      "DetalheParcsnEsp": {
+        "properties": {
+          "numeroParcelamento": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Numeroparcelamento"
+          },
+          "anoMesParcela": {
+            "type": "integer",
+            "maximum": 209912.0,
+            "minimum": 200001.0,
+            "title": "Anomesparcela",
+            "description": "mês da parcela paga (AAAAMM)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "DETPAGTOPARC175",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numeroParcelamento",
+          "anoMesParcela",
+          "servico"
+        ],
+        "title": "DetalheParcsnEsp"
+      },
+      "DetalhePertmei": {
+        "properties": {
+          "numeroParcelamento": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Numeroparcelamento"
+          },
+          "anoMesParcela": {
+            "type": "integer",
+            "maximum": 209912.0,
+            "minimum": 200001.0,
+            "title": "Anomesparcela",
+            "description": "mês da parcela paga (AAAAMM)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "DETPAGTOPARC225",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numeroParcelamento",
+          "anoMesParcela",
+          "servico"
+        ],
+        "title": "DetalhePertmei"
+      },
+      "DetalhePertsn": {
+        "properties": {
+          "numeroParcelamento": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Numeroparcelamento"
+          },
+          "anoMesParcela": {
+            "type": "integer",
+            "maximum": 209912.0,
+            "minimum": 200001.0,
+            "title": "Anomesparcela",
+            "description": "mês da parcela paga (AAAAMM)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "DETPAGTOPARC185",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numeroParcelamento",
+          "anoMesParcela",
+          "servico"
+        ],
+        "title": "DetalhePertsn"
+      },
+      "DetalheRelpmei": {
+        "properties": {
+          "numeroParcelamento": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Numeroparcelamento"
+          },
+          "anoMesParcela": {
+            "type": "integer",
+            "maximum": 209912.0,
+            "minimum": 200001.0,
+            "title": "Anomesparcela",
+            "description": "mês da parcela paga (AAAAMM)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "DETPAGTOPARC235",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numeroParcelamento",
+          "anoMesParcela",
+          "servico"
+        ],
+        "title": "DetalheRelpmei"
+      },
+      "DetalheRelpsn": {
+        "properties": {
+          "numeroParcelamento": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Numeroparcelamento"
+          },
+          "anoMesParcela": {
+            "type": "integer",
+            "maximum": 209912.0,
+            "minimum": 200001.0,
+            "title": "Anomesparcela",
+            "description": "mês da parcela paga (AAAAMM)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "DETPAGTOPARC195",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numeroParcelamento",
+          "anoMesParcela",
+          "servico"
+        ],
+        "title": "DetalheRelpsn"
       },
       "DevTribIn": {
         "properties": {
@@ -34099,6 +34515,132 @@
         "title": "NfeStatusOut",
         "description": "Status do serviço de autorização. `cStat 107` NÃO é autorização (A5)."
       },
+      "ObterParcmei": {
+        "properties": {
+          "numeroParcelamento": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Numeroparcelamento"
+          },
+          "servico": {
+            "type": "string",
+            "const": "OBTERPARC204",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numeroParcelamento",
+          "servico"
+        ],
+        "title": "ObterParcmei"
+      },
+      "ObterParcmeiEsp": {
+        "properties": {
+          "numeroParcelamento": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Numeroparcelamento"
+          },
+          "servico": {
+            "type": "string",
+            "const": "OBTERPARC214",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numeroParcelamento",
+          "servico"
+        ],
+        "title": "ObterParcmeiEsp"
+      },
+      "ObterParcsn": {
+        "properties": {
+          "numeroParcelamento": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Numeroparcelamento"
+          },
+          "servico": {
+            "type": "string",
+            "const": "OBTERPARC164",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numeroParcelamento",
+          "servico"
+        ],
+        "title": "ObterParcsn"
+      },
+      "ObterParcsnEsp": {
+        "properties": {
+          "numeroParcelamento": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Numeroparcelamento"
+          },
+          "servico": {
+            "type": "string",
+            "const": "OBTERPARC174",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numeroParcelamento",
+          "servico"
+        ],
+        "title": "ObterParcsnEsp"
+      },
+      "ObterPertmei": {
+        "properties": {
+          "numeroParcelamento": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Numeroparcelamento"
+          },
+          "servico": {
+            "type": "string",
+            "const": "OBTERPARC224",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numeroParcelamento",
+          "servico"
+        ],
+        "title": "ObterPertmei"
+      },
+      "ObterPertsn": {
+        "properties": {
+          "numeroParcelamento": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Numeroparcelamento"
+          },
+          "servico": {
+            "type": "string",
+            "const": "OBTERPARC184",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numeroParcelamento",
+          "servico"
+        ],
+        "title": "ObterPertsn"
+      },
       "ObterProcuracao": {
         "properties": {
           "servico": {
@@ -34121,6 +34663,48 @@
         ],
         "title": "ObterProcuracao",
         "description": "`OBTERPROCURACAO41`: o outorgante é sempre o contribuinte do envelope (`AcessoNegado-PROCURACOES-40300`)."
+      },
+      "ObterRelpmei": {
+        "properties": {
+          "numeroParcelamento": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Numeroparcelamento"
+          },
+          "servico": {
+            "type": "string",
+            "const": "OBTERPARC234",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numeroParcelamento",
+          "servico"
+        ],
+        "title": "ObterRelpmei"
+      },
+      "ObterRelpsn": {
+        "properties": {
+          "numeroParcelamento": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Numeroparcelamento"
+          },
+          "servico": {
+            "type": "string",
+            "const": "OBTERPARC194",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numeroParcelamento",
+          "servico"
+        ],
+        "title": "ObterRelpsn"
       },
       "OpcaoOut": {
         "properties": {
@@ -34626,6 +35210,126 @@
           "valor"
         ],
         "title": "ParcelaIn"
+      },
+      "ParcelasParcmei": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "PARCELASPARAGERAR202",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "ParcelasParcmei"
+      },
+      "ParcelasParcmeiEsp": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "PARCELASPARAGERAR212",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "ParcelasParcmeiEsp"
+      },
+      "ParcelasParcsn": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "PARCELASPARAGERAR162",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "ParcelasParcsn"
+      },
+      "ParcelasParcsnEsp": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "PARCELASPARAGERAR172",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "ParcelasParcsnEsp"
+      },
+      "ParcelasPertmei": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "PARCELASPARAGERAR222",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "ParcelasPertmei"
+      },
+      "ParcelasPertsn": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "PARCELASPARAGERAR182",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "ParcelasPertsn"
+      },
+      "ParcelasRelpmei": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "PARCELASPARAGERAR232",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "ParcelasRelpmei"
+      },
+      "ParcelasRelpsn": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "PARCELASPARAGERAR192",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "ParcelasRelpsn"
       },
       "ParteIn": {
         "properties": {
@@ -35444,6 +36148,126 @@
         ],
         "title": "PedidoV2NumeradoIn",
         "description": "Pedido v2 com número explícito opcional (ONB-023). Emissão normal não manda número."
+      },
+      "PedidosParcmei": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "PEDIDOSPARC203",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "PedidosParcmei"
+      },
+      "PedidosParcmeiEsp": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "PEDIDOSPARC213",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "PedidosParcmeiEsp"
+      },
+      "PedidosParcsn": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "PEDIDOSPARC163",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "PedidosParcsn"
+      },
+      "PedidosParcsnEsp": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "PEDIDOSPARC173",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "PedidosParcsnEsp"
+      },
+      "PedidosPertmei": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "PEDIDOSPARC223",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "PedidosPertmei"
+      },
+      "PedidosPertsn": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "PEDIDOSPARC183",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "PedidosPertsn"
+      },
+      "PedidosRelpmei": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "PEDIDOSPARC233",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "PedidosRelpmei"
+      },
+      "PedidosRelpsn": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "PEDIDOSPARC193",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "PedidosRelpsn"
       },
       "PendenciaApuracaoOut": {
         "properties": {
@@ -42843,6 +43667,102 @@
               },
               {
                 "$ref": "#/components/schemas/ListarApuracoesMit"
+              },
+              {
+                "$ref": "#/components/schemas/PedidosParcsn"
+              },
+              {
+                "$ref": "#/components/schemas/ObterParcsn"
+              },
+              {
+                "$ref": "#/components/schemas/ParcelasParcsn"
+              },
+              {
+                "$ref": "#/components/schemas/DetalheParcsn"
+              },
+              {
+                "$ref": "#/components/schemas/PedidosParcsnEsp"
+              },
+              {
+                "$ref": "#/components/schemas/ObterParcsnEsp"
+              },
+              {
+                "$ref": "#/components/schemas/ParcelasParcsnEsp"
+              },
+              {
+                "$ref": "#/components/schemas/DetalheParcsnEsp"
+              },
+              {
+                "$ref": "#/components/schemas/PedidosPertsn"
+              },
+              {
+                "$ref": "#/components/schemas/ObterPertsn"
+              },
+              {
+                "$ref": "#/components/schemas/ParcelasPertsn"
+              },
+              {
+                "$ref": "#/components/schemas/DetalhePertsn"
+              },
+              {
+                "$ref": "#/components/schemas/PedidosRelpsn"
+              },
+              {
+                "$ref": "#/components/schemas/ObterRelpsn"
+              },
+              {
+                "$ref": "#/components/schemas/ParcelasRelpsn"
+              },
+              {
+                "$ref": "#/components/schemas/DetalheRelpsn"
+              },
+              {
+                "$ref": "#/components/schemas/PedidosParcmei"
+              },
+              {
+                "$ref": "#/components/schemas/ObterParcmei"
+              },
+              {
+                "$ref": "#/components/schemas/ParcelasParcmei"
+              },
+              {
+                "$ref": "#/components/schemas/DetalheParcmei"
+              },
+              {
+                "$ref": "#/components/schemas/PedidosParcmeiEsp"
+              },
+              {
+                "$ref": "#/components/schemas/ObterParcmeiEsp"
+              },
+              {
+                "$ref": "#/components/schemas/ParcelasParcmeiEsp"
+              },
+              {
+                "$ref": "#/components/schemas/DetalheParcmeiEsp"
+              },
+              {
+                "$ref": "#/components/schemas/PedidosPertmei"
+              },
+              {
+                "$ref": "#/components/schemas/ObterPertmei"
+              },
+              {
+                "$ref": "#/components/schemas/ParcelasPertmei"
+              },
+              {
+                "$ref": "#/components/schemas/DetalhePertmei"
+              },
+              {
+                "$ref": "#/components/schemas/PedidosRelpmei"
+              },
+              {
+                "$ref": "#/components/schemas/ObterRelpmei"
+              },
+              {
+                "$ref": "#/components/schemas/ParcelasRelpmei"
+              },
+              {
+                "$ref": "#/components/schemas/DetalheRelpmei"
               }
             ],
             "title": "Pedido",
@@ -42867,13 +43787,45 @@
                 "CONSXMLDECLARACAO38": "#/components/schemas/ConsultarXmlDctfweb",
                 "CONTACONSDOCARRPG73": "#/components/schemas/ContarPagamentos",
                 "DADOSCCMEI122": "#/components/schemas/ConsultarDadosCcmei",
+                "DETPAGTOPARC165": "#/components/schemas/DetalheParcsn",
+                "DETPAGTOPARC175": "#/components/schemas/DetalheParcsnEsp",
+                "DETPAGTOPARC185": "#/components/schemas/DetalhePertsn",
+                "DETPAGTOPARC195": "#/components/schemas/DetalheRelpsn",
+                "DETPAGTOPARC205": "#/components/schemas/DetalheParcmei",
+                "DETPAGTOPARC215": "#/components/schemas/DetalheParcmeiEsp",
+                "DETPAGTOPARC225": "#/components/schemas/DetalhePertmei",
+                "DETPAGTOPARC235": "#/components/schemas/DetalheRelpmei",
                 "DIVIDAATIVA24": "#/components/schemas/ConsultarDividaAtivaMei",
                 "INNOVAMSG63": "#/components/schemas/IndicadorNovasMensagens",
                 "LISTAAPURACOES317": "#/components/schemas/ListarApuracoesMit",
                 "MSGCONTRIBUINTE61": "#/components/schemas/ListarMensagens",
                 "MSGDETALHAMENTO62": "#/components/schemas/DetalharMensagem",
+                "OBTERPARC164": "#/components/schemas/ObterParcsn",
+                "OBTERPARC174": "#/components/schemas/ObterParcsnEsp",
+                "OBTERPARC184": "#/components/schemas/ObterPertsn",
+                "OBTERPARC194": "#/components/schemas/ObterRelpsn",
+                "OBTERPARC204": "#/components/schemas/ObterParcmei",
+                "OBTERPARC214": "#/components/schemas/ObterParcmeiEsp",
+                "OBTERPARC224": "#/components/schemas/ObterPertmei",
+                "OBTERPARC234": "#/components/schemas/ObterRelpmei",
                 "OBTERPROCURACAO41": "#/components/schemas/ObterProcuracao",
                 "PAGAMENTOS71": "#/components/schemas/ConsultarPagamentos",
+                "PARCELASPARAGERAR162": "#/components/schemas/ParcelasParcsn",
+                "PARCELASPARAGERAR172": "#/components/schemas/ParcelasParcsnEsp",
+                "PARCELASPARAGERAR182": "#/components/schemas/ParcelasPertsn",
+                "PARCELASPARAGERAR192": "#/components/schemas/ParcelasRelpsn",
+                "PARCELASPARAGERAR202": "#/components/schemas/ParcelasParcmei",
+                "PARCELASPARAGERAR212": "#/components/schemas/ParcelasParcmeiEsp",
+                "PARCELASPARAGERAR222": "#/components/schemas/ParcelasPertmei",
+                "PARCELASPARAGERAR232": "#/components/schemas/ParcelasRelpmei",
+                "PEDIDOSPARC163": "#/components/schemas/PedidosParcsn",
+                "PEDIDOSPARC173": "#/components/schemas/PedidosParcsnEsp",
+                "PEDIDOSPARC183": "#/components/schemas/PedidosPertsn",
+                "PEDIDOSPARC193": "#/components/schemas/PedidosRelpsn",
+                "PEDIDOSPARC203": "#/components/schemas/PedidosParcmei",
+                "PEDIDOSPARC213": "#/components/schemas/PedidosParcmeiEsp",
+                "PEDIDOSPARC223": "#/components/schemas/PedidosPertmei",
+                "PEDIDOSPARC233": "#/components/schemas/PedidosRelpmei",
                 "QTQMSG64": "#/components/schemas/QuantidadeMensagens",
                 "RELATORIOSITFIS92": "#/components/schemas/EmitirRelatorioSitfis",
                 "SITUACAOENC315": "#/components/schemas/ConsultarSituacaoEncerramentoMit",
@@ -42949,6 +43901,30 @@
               },
               {
                 "$ref": "#/components/schemas/GerarGuiaAndamentoDctfweb"
+              },
+              {
+                "$ref": "#/components/schemas/DasParcelamentoParcsn"
+              },
+              {
+                "$ref": "#/components/schemas/DasParcelamentoParcsnEsp"
+              },
+              {
+                "$ref": "#/components/schemas/DasParcelamentoPertsn"
+              },
+              {
+                "$ref": "#/components/schemas/DasParcelamentoRelpsn"
+              },
+              {
+                "$ref": "#/components/schemas/DasParcelamentoParcmei"
+              },
+              {
+                "$ref": "#/components/schemas/DasParcelamentoParcmeiEsp"
+              },
+              {
+                "$ref": "#/components/schemas/DasParcelamentoPertmei"
+              },
+              {
+                "$ref": "#/components/schemas/DasParcelamentoRelpmei"
               }
             ],
             "title": "Pedido",
@@ -42959,6 +43935,14 @@
                 "CONSOLIDARGERARDARF51": "#/components/schemas/GerarDarf",
                 "EMITIRCCMEI121": "#/components/schemas/EmitirCcmei",
                 "GERARDARFCODBARRA53": "#/components/schemas/GerarDarfCodigoBarras",
+                "GERARDAS161": "#/components/schemas/DasParcelamentoParcsn",
+                "GERARDAS171": "#/components/schemas/DasParcelamentoParcsnEsp",
+                "GERARDAS181": "#/components/schemas/DasParcelamentoPertsn",
+                "GERARDAS191": "#/components/schemas/DasParcelamentoRelpsn",
+                "GERARDAS201": "#/components/schemas/DasParcelamentoParcmei",
+                "GERARDAS211": "#/components/schemas/DasParcelamentoParcmeiEsp",
+                "GERARDAS221": "#/components/schemas/DasParcelamentoPertmei",
+                "GERARDAS231": "#/components/schemas/DasParcelamentoRelpmei",
                 "GERARDASCODBARRA22": "#/components/schemas/GerarDasMeiCodigoBarras",
                 "GERARDASEXCESSO153": "#/components/schemas/GerarDasExcesso",
                 "GERARDASPDF21": "#/components/schemas/GerarDasMei",

@@ -426,6 +426,90 @@ LISTAR_APURACOES_MIT = _mit(
     "LISTAAPURACOES317", TipoCaminho.CONSULTAR, "consultar_apuracao_ano_mes", 44
 )
 
+# -- Parcelamentos do Simples Nacional e do MEI (Integra-Parcelamento) ----------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class ServicosDeParcelamento:
+    """Os cinco serviços de um sistema de parcelamento (a mesma entrada em todos os sistemas)."""
+
+    sistema: str
+    gerar_das: Servico
+    parcelas: Servico
+    pedidos: Servico
+    obter: Servico
+    detalhe: Servico
+
+    def todos(self) -> tuple[Servico, ...]:
+        return (self.gerar_das, self.parcelas, self.pedidos, self.obter, self.detalhe)
+
+
+#: `(idSistema, número do grupo no catálogo, nome do sistema nas páginas, procuração do e-CAC)`. A tabela Serviços x
+#: Procuração traz código e nome ("00076 - Parcelamento de Débitos do Simples Nacional; 00188 - ..."); o
+#: `OBTERPROCURACAO41` devolve o nome, e qualquer um dos nomes do serviço basta.
+_SISTEMAS_DE_PARCELAMENTO: Final = (
+    (
+        "PARCSN",
+        16,
+        "parcsn",
+        (
+            "Parcelamento de Débitos do Simples Nacional",
+            "Solicitar, acompanhar e emitir DAS de parcelamento",
+        ),
+    ),
+    ("PARCSN-ESP", 17, "parcsn_esp", ("Parcelamento Especial Simples Nacional",)),
+    ("PERTSN", 18, "pertsn", ("Programa Especial Regularização Tributária - PERT-SN",)),
+    ("RELPSN", 19, "relpsn", ("Parcelar dívidas do SN pela LC 193/2022 (RELP)",)),
+    ("PARCMEI", 20, "parcmei", ("Parcelamento - Microempreendedor Individual",)),
+    (
+        "PARCMEI-ESP",
+        21,
+        "parcmei_esp",
+        ("Parcelamento Especial - Microempreendedor Individual",),
+    ),
+    (
+        "PERTMEI",
+        22,
+        "pertmei",
+        ("Programa Especial de Regularização Tributária - PERT-MEI",),
+    ),
+    ("RELPMEI", 23, "relpmei", ("Parcelar dívidas do MEI pela LC 193/2022 (RELP)",)),
+)
+
+
+def _parcelamento(
+    sistema: str, grupo: int, pagina: str, procuracao: tuple[str, ...]
+) -> ServicosDeParcelamento:
+    """Sequencial do catálogo: 65 mais 5 por sistema, na ordem GERARDAS, PARCELAS, PEDIDOS, OBTER e DETALHE."""
+    base = 65 + 5 * (grupo - 16)
+
+    def servico(prefixo: str, digito: int, tipo: TipoCaminho, nome_da_pagina: str) -> Servico:
+        return _servico(
+            sistema,
+            f"{prefixo}{grupo}{digito}",
+            tipo,
+            f"integra-parcelamento__{pagina}__servicos__{nome_da_pagina}",
+            base + digito - 1,
+            procuracao,
+        )
+
+    return ServicosDeParcelamento(
+        sistema,
+        gerar_das=servico("GERARDAS", 1, TipoCaminho.EMITIR, "emite_das"),
+        parcelas=servico(
+            "PARCELASPARAGERAR", 2, TipoCaminho.CONSULTAR, "consulta_parcelas_impressao"
+        ),
+        pedidos=servico("PEDIDOSPARC", 3, TipoCaminho.CONSULTAR, "consulta_pedidos"),
+        obter=servico("OBTERPARC", 4, TipoCaminho.CONSULTAR, "consulta_parcelamento"),
+        detalhe=servico("DETPAGTOPARC", 5, TipoCaminho.CONSULTAR, "consulta_detalhe_pagamento"),
+    )
+
+
+PARCELAMENTOS: Final[dict[str, ServicosDeParcelamento]] = {
+    sistema: _parcelamento(sistema, grupo, pagina, procuracao)
+    for sistema, grupo, pagina, procuracao in _SISTEMAS_DE_PARCELAMENTO
+}
+
 #: Serviços com página de especificação que o Catálogo de Serviços baixado ainda não lista: tipo de caminho e
 #: procuração são inferidos dos serviços do mesmo sistema, e a confirmação depende de um catálogo novo.
 FORA_DO_CATALOGO: Final = frozenset({"QTQMSG64", "ANEXOSMSG65", "URLANEXOMSG66"})
@@ -494,6 +578,7 @@ SERVICOS: Final[tuple[Servico, ...]] = (
     SITUACAO_ENCERRAMENTO_MIT,
     CONSULTAR_APURACAO_MIT,
     LISTAR_APURACOES_MIT,
+    *(servico for parcelamento in PARCELAMENTOS.values() for servico in parcelamento.todos()),
 )
 POR_ID: Final[dict[str, Servico]] = {s.id_servico: s for s in SERVICOS}
 
@@ -504,5 +589,6 @@ __all__ = [
     "URL_AUTENTICACAO",
     "URL_GATEWAY",
     "Servico",
+    "ServicosDeParcelamento",
     "TipoCaminho",
 ]

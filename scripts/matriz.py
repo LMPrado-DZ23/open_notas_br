@@ -3022,6 +3022,40 @@ _IMPLEMENTADOS_INTEGRA: dict[tuple[str, str], str] = {
         "cabeçalho autenticar_procurador_token das chamadas com `autor`; sem termo válido, nada é enviado"
     ),
 }
+_SISTEMAS_DE_PARCELAMENTO_INTEGRA = (
+    "PARCSN",
+    "PARCSN-ESP",
+    "PERTSN",
+    "RELPSN",
+    "PARCMEI",
+    "PARCMEI-ESP",
+    "PERTMEI",
+    "RELPMEI",
+)
+#: Os oito sistemas de parcelamento têm a mesma entrada e as mesmas mensagens; só a saída de `OBTERPARC` muda de nome.
+_IMPLEMENTADOS_INTEGRA.update(
+    {
+        (sistema, capacidade): texto
+        for sistema in _SISTEMAS_DE_PARCELAMENTO_INTEGRA
+        for capacidade, texto in (
+            (
+                "leitura",
+                "POST /v1/integra-contador/consultas com PEDIDOSPARC e PARCELASPARAGERAR (dados vazio), OBTERPARC "
+                "(numeroParcelamento) e DETPAGTOPARC (numeroParcelamento e anoMesParcela AAAAMM): o `dados` oficial "
+                "volta como veio (a consolidação de OBTERPARC muda de nome por sistema; PARCELASPARAGERAR traz "
+                "`listaParcela` na tabela e `listaParcelas` no exemplo); `Aviso` de nada encontrado (ER_E001, "
+                "ER_N008 a ER_N012) volta como resposta; só contribuinte CNPJ",
+            ),
+            (
+                "geração de guia",
+                "POST /v1/integra-contador/emissoes com GERARDAS (parcelaParaEmitir AAAAMM), Idempotency-Key e a trava "
+                "por parcela; o Integra-Parcelamento não lista os DAS emitidos (o detalhe de pagamento só traz parcela "
+                "paga), então resposta perdida só sai pela decisão de quem opera; o limite de 6 parcelas em aberto "
+                "(ER_N015 ou ER_N016) vem da Receita, onde a página o tem (os especiais não)",
+            ),
+        )
+    }
+)
 #: Evidência por célula implementada (o PGDAS-D tem a dele; os serviços das rotas genéricas, a sua).
 _EVIDENCIA_POR_SISTEMA: dict[str, str] = {
     "PGDASD": _EVIDENCIA_INTEGRA_ROTAS,
@@ -3030,6 +3064,9 @@ _EVIDENCIA_POR_SISTEMA: dict[str, str] = {
     **dict.fromkeys(("CAIXAPOSTAL", "DTE"), "tests/test_integra_contador_caixapostal.py"),
     "DCTFWEB": "tests/test_integra_contador_dctfweb.py",
     "MIT": "tests/test_integra_contador_mit.py",
+    **dict.fromkeys(
+        _SISTEMAS_DE_PARCELAMENTO_INTEGRA, "tests/test_integra_contador_parcelamentos.py"
+    ),
 }
 
 

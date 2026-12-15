@@ -25,6 +25,7 @@ from app.integra_contador.simulador_base import PDF_SIMULADO, Mensagens, Recusa,
 from app.integra_contador.simulador_caixapostal import CaixaPostalSimulada, EstadoCaixaPostal
 from app.integra_contador.simulador_dctfweb import DctfwebSimulada, EstadoDctfweb
 from app.integra_contador.simulador_mit import EstadoMit, MitSimulado
+from app.integra_contador.simulador_parcelamentos import EstadoParcelamentos, ParcelamentosSimulados
 
 #: Validade sintética do token do procurador (ver o docstring do módulo).
 EXPIRACAO_TERMO = "2099-01-02T00:00:00"
@@ -79,9 +80,10 @@ class EstadoServicos:
     caixa_postal: EstadoCaixaPostal = field(default_factory=EstadoCaixaPostal)
     dctfweb: EstadoDctfweb = field(default_factory=EstadoDctfweb)
     mit: EstadoMit = field(default_factory=EstadoMit)
+    parcelamentos: EstadoParcelamentos = field(default_factory=EstadoParcelamentos)
 
 
-class ServicosSimulados(CaixaPostalSimulada, DctfwebSimulada, MitSimulado):
+class ServicosSimulados(CaixaPostalSimulada, DctfwebSimulada, MitSimulado, ParcelamentosSimulados):
     """Mistura do `SimuladorIntegraContador`: os tratadores por `idServico` e o estado deles."""
 
     contratante: str
@@ -122,6 +124,7 @@ class ServicosSimulados(CaixaPostalSimulada, DctfwebSimulada, MitSimulado):
             **self.tratadores_caixa_postal(),
             **self.tratadores_dctfweb(),
             **self.tratadores_mit(),
+            **self.tratadores_parcelamentos(),
         }
 
     # -- respostas com cabeçalho (304, 202, 204) -------------------------------------------------------------

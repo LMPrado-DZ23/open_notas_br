@@ -613,6 +613,19 @@ def test_servico_sem_codigo_continua_not_started_e_so_o_implementado_aparece() -
         ("MIT", "leitura"),
         ("MIT", "apoio"),
         ("MIT", "transmissão"),
+    } | {
+        (sistema, capacidade)
+        for sistema in (
+            "PARCSN",
+            "PARCSN-ESP",
+            "PERTSN",
+            "RELPSN",
+            "PARCMEI",
+            "PARCMEI-ESP",
+            "PERTMEI",
+            "RELPMEI",
+        )
+        for capacidade in ("leitura", "geração de guia")
     }
     for celula in _celulas_de_servico():
         if (celula.escopo.identidade, celula.capacidade) not in implementadas:
