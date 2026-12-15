@@ -26,6 +26,7 @@ Acesso delegado revogado ou vencido no meio: a cada página o vínculo é confer
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -1012,6 +1013,12 @@ async def processar_fila(
                 break
             try:
                 desfecho = await processar(sessao, pedido, settings)
+            except asyncio.CancelledError as exc:
+                # Desligamento do worker (ou teto do job): `CancelledError` não é `Exception`. Solta a trava para o
+                # próximo worker retomar já, em vez de esperar ela vencer, e propaga o cancelamento.
+                await sessao.rollback()
+                await asyncio.shield(liberar_apos_erro(fabrica, pedido, exc))
+                raise
             except Exception as exc:
                 await sessao.rollback()
                 await liberar_apos_erro(fabrica, pedido, exc)

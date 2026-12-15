@@ -3,6 +3,7 @@ geração, lote grande com memória limitada e download em fluxo. PostgreSQL rea
 
 from __future__ import annotations
 
+import asyncio
 import os
 import tracemalloc
 import uuid
@@ -207,6 +208,24 @@ class TestRetomada:
             with pytest.raises(processamento.TravaPerdida):
                 await processamento._interromper(sessao, em_curso, estado="cancelada", erro="x")
         assert await sessao_db.scalar(select(func.count()).select_from(ExportacaoItem)) == 0
+
+    async def test_desligamento_do_worker_solta_a_trava_e_propaga_o_cancelamento(
+        self, cliente, sessao_db, cenario, monkeypatch
+    ) -> None:
+        """`CancelledError` não é `Exception`: sem tratar, a trava ficava presa até vencer."""
+        await pedir(cliente, cenario["a"]["cab"])
+
+        async def cancelado(*args, **kwargs):
+            raise asyncio.CancelledError
+
+        monkeypatch.setattr(processamento, "processar", cancelado)
+        with pytest.raises(asyncio.CancelledError):
+            await processar()
+        exportacao = await _exportacao(sessao_db)
+        assert exportacao.processador is None and exportacao.travada_ate is None
+        assert exportacao.estado == "processando" and "CancelledError" in exportacao.erro
+        monkeypatch.undo()
+        assert [d for _, d in await processar()] == ["concluida"]
 
     async def test_tentativas_esgotadas_viram_falhou(self, cliente, sessao_db, cenario) -> None:
         await pedir(cliente, cenario["a"]["cab"])
