@@ -39,7 +39,7 @@ _COPIA = "cópia de um elemento já lido (`etree.tostring` de árvore em memóri
 EXCECOES: dict[tuple[str, str], str] = {
     ("app/api/v1/contingencia.py", "_embrulhar"): _GERADO,
     ("app/api/v1/nfe_eventos.py", "_emitente"): _GUARDADO,
-    ("app/api/v1/transportes_transmissao.py", "_gravar_em_contingencia"): _GERADO,
+    ("app/api/v1/transportes_transmissao.py", "_ide"): _GERADO,
     ("app/api/v2/documentos.py", "_url_consulta"): _GUARDADO,
     ("app/api/v2/documentos.py", "pedir_evento"): _GUARDADO,
     ("app/api/v2/documentos.py", "xml_evento"): (
