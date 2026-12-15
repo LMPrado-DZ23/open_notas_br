@@ -161,11 +161,14 @@ async def _proc_vinculado(chave: str) -> str:
     return evento.montar_proc(assinado, retorno).decode().split("?>", 1)[1]
 
 
-def _sefaz(estado: dict, chave: str, enviados: list[str], *, eventos: str = "") -> None:
+def _sefaz(
+    estado: dict, chave: str, enviados: list[str], *, eventos: str = "", situacao: str = ""
+) -> None:
     async def responder(*, url, corpo, timeout_s):
         if b"consSitNFCom" in corpo:
             enviados.append("consulta")
-            return c.ret_cons_sit(chave, cstat="101" if eventos else "100", eventos=eventos)
+            cstat = situacao or ("101" if eventos else "100")
+            return c.ret_cons_sit(chave, cstat=cstat, eventos=eventos)
         enviados.append("evento")
         return c.ret_evento(chave, cstat="631", protocolo=None)
 
@@ -236,3 +239,21 @@ async def test_v2_631_sem_prova_deixa_o_evento_incerto_e_a_nota_autorizada(
     assert registrado.json()["prova_evento"]["cStat"] == "135"
     assert (await _unico(DocumentoV2)).estado == "cancelado"
     assert enviados == ["evento", "consulta", "consulta"]
+
+
+async def test_v1_631_com_a_prova_na_consulta_cancela_mesmo_sem_o_101(
+    cliente, tenant, transporte_falso
+) -> None:
+    """A prova é o procEventoNFCom vinculado (135): a nota fica cancelada ainda que o cStat da situação não seja
+    101 (a consulta pode listar o evento antes de a situação mudar)."""
+    chave = await _autorizada(cliente, tenant, transporte_falso)
+    enviados: list[str] = []
+    _sefaz(transporte_falso, chave, enviados)
+    assert (await _cancelar(cliente, tenant, chave)).json()["aceito"] is False
+
+    _sefaz(transporte_falso, chave, enviados, eventos=await _proc_vinculado(chave), situacao="100")
+    repetido = await _cancelar(cliente, tenant, chave)
+
+    assert (repetido.json()["aceito"], repetido.json()["comprovado"]) == (True, True)
+    situacao = await cliente.get(f"/v1/nfcom/{chave}", headers=tenant["cabecalho"])
+    assert situacao.json()["cancelado"] is True
