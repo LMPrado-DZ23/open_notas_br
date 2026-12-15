@@ -5,7 +5,11 @@ e repete o pedido. O que se prova:
 
 - CT-e, CT-e OS e MDF-e rejeitados com `nProt` voltam como a rejeição gravada, nunca como autorizados;
 - documento cancelado não volta como autorizado, e a fatura da contingência não é fechada como autorizada;
-- `cstat` é código do leiaute, nunca o rótulo interno (`AUTORIZADA`, `CANCELADA`, `SEM_CONF`).
+- `cstat` é código do leiaute, nunca o rótulo interno (`AUTORIZADA`, `CANCELADA`, `SEM_CONF`), e fica vazio na nota
+  cancelada (o cStat 100 do protocolo faria o cliente que só olha o código tratá-la como válida);
+- só veredito sobre o documento (autorização, rejeição do conteúdo, denegação) volta como resultado: código de
+  serviço, consumo indevido, processamento, duplicidade, "não consta" e `SEM_CONF` mandam consultar, sem retransmitir;
+- a consulta não grava por cima do `SEM_CONF` o que não decide sobre o documento.
 """
 
 from __future__ import annotations
@@ -13,19 +17,23 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 from app.contingencia import servico as contingencia
+from app.core import rejeicoes
 from app.core.resiliencia import registro_padrao
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.session import obter_sessionmaker
+from app.nfe import reconciliacao
 from app.nfe.reconciliacao import cstat_da_prova
+from app.transportes import reconciliacao as transportes
 from sqlalchemy import select
 
 from tests import cteos_comum
-from tests.disputa import gravar
+from tests.disputa import gravar, situacao_gravada
 from tests.nfe_comum import autorizar_enviado, retorno_nfe
 from tests.test_contingencia_cte import (
     CHAVE_SVC,
@@ -36,13 +44,17 @@ from tests.test_contingencia_cte import (
 )
 from tests.test_contingencia_cte import endpoints as endpoints_svc
 from tests.test_contingencia_cte import ret_cte as ret_cte_svc
-from tests.test_contingencia_nfce import _emitir_offline, endpoints_nfce
+from tests.test_contingencia_nfce import _cabecalho as _cabecalho_nfce
+from tests.test_contingencia_nfce import _emitir_offline, _offline, endpoints_nfce
 from tests.test_contingencia_nfce import _pedido as _pedido_nfce
 from tests.test_contingencia_nfe import Roteador, roteador
 from tests.test_contingencia_nfe import _pedido as _pedido_nfe
 from tests.test_cte_transmissao import endpoint_cte, ret_cte
 from tests.test_mdfe_transmissao import endpoint_mdfe, ret_mdfe
 from tests.test_mdfe_transmissao import payload as pedido_mdfe
+from tests.test_nfe_consulta import CHAVE as CHAVE_CONSULTA
+from tests.test_nfe_consulta import TransporteResposta, resposta_situacao
+from tests.test_nfe_consulta import _documento as _documento_nfe
 from tests.test_transporte_schemas import cte
 
 __all__ = ["endpoint_cte", "endpoint_mdfe", "endpoints_nfce", "endpoints_svc", "roteador"]
@@ -110,6 +122,10 @@ async def _documento() -> FiscalDocument:
 
 async def _proibido(*, url, corpo, timeout_s):
     raise AssertionError("a repetição não fala com o autorizador")
+
+
+async def _cai(*, url, corpo, timeout_s):
+    raise TimeoutError("sem resposta")
 
 
 def _cab(tenant_pronto) -> dict:
@@ -185,6 +201,7 @@ async def test_transporte_autorizado_repete_a_situacao_de_agora(
         **primeira.json(),
         "autorizado": autorizado,
         "motivo": motivo or primeira.json()["motivo"],
+        "cstat": primeira.json()["cstat"] if autorizado else "",
     }
 
 
@@ -223,7 +240,7 @@ async def test_cte_os_lido_por_chave_segue_a_mesma_regra(
     await gravar(documento_id, codigo_status="AUTORIZADA")
     assert await lido() == ("autorizado", "100", protocolo, True)
     await gravar(documento_id, cancelado_em=CANCELADO_EM)
-    assert await lido() == ("cancelado", "100", protocolo, False)
+    assert await lido() == ("cancelado", None, protocolo, False)
     await gravar(
         documento_id,
         cancelado_em=None,
@@ -240,23 +257,22 @@ async def test_cte_os_lido_por_chave_segue_a_mesma_regra(
 
 
 @pytest.mark.parametrize(
-    ("recepcao", "http", "cstat", "processando"),
+    ("recepcao", "http", "repeticao"),
     [
-        (ret_cte_svc(CHAVE_SVC, "516"), 200, "516", False),
-        (ret_cte_svc(CHAVE_SVC, "105"), 200, "105", True),
-        (TimeoutError("svc caiu"), 504, "", False),
+        (ret_cte_svc(CHAVE_SVC, "516"), 200, 200),
+        (ret_cte_svc(CHAVE_SVC, "105"), 200, 504),
+        (TimeoutError("svc caiu"), 504, 504),
     ],
     ids=["rejeitado", "em_processamento", "sem_confirmacao"],
 )
-async def test_cte_sem_autorizacao_da_svc_repete_o_que_a_svc_respondeu(
+async def test_cte_sem_autorizacao_da_svc_so_repete_veredito(
     cliente,
     tenant_pronto,
     endpoints_svc,
     roteador: Roteador,
     recepcao,
     http: int,
-    cstat: str,
-    processando: bool,
+    repeticao: int,
 ) -> None:
     roteador.respostas = {URL_SVC_STATUS: ret_status("113"), URL_SVC_RECEPCAO: recepcao}
     corpo = cte(chave=CHAVE_SVC, tipo_emissao="8", data_emissao=EMISSAO.isoformat())
@@ -274,12 +290,16 @@ async def test_cte_sem_autorizacao_da_svc_repete_o_que_a_svc_respondeu(
     assert situacao.json()["status"] == ("sem_confirmacao" if http == 504 else "rejeitada")
     segunda = await cliente.post(rota, json=corpo, headers=tenant_pronto["cabecalho"])
 
-    assert segunda.status_code == 200, segunda.text
-    dados = segunda.json()
-    assert (dados["autorizado"], dados["cstat"], dados["protocolo"]) == (False, cstat, None)
-    assert dados["em_processamento"] is processando
-    assert dados["contingencia"] == situacao.json()
+    assert segunda.status_code == repeticao, segunda.text
     assert len(roteador.enviados) == enviados
+    if repeticao == 504:
+        assert segunda.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert f"consulte a chave {CHAVE_SVC}" in segunda.json()["proxima_acao"]
+        return
+    dados = segunda.json()
+    assert (dados["autorizado"], dados["cstat"], dados["protocolo"]) == (False, "516", None)
+    assert dados["em_processamento"] is False
+    assert dados["contingencia"] == situacao.json()
 
 
 # ------------------------------------------------------------------ NF-e e NFC-e
@@ -309,16 +329,18 @@ async def test_nota_repetida_diz_a_situacao_de_agora(
         **primeira.json(),
         "ja_existia": True,
         "autorizada": False,
+        "cstat": "",
         "motivo": "Evento registrado",
         # O contrato da emissão só entrega o procNFe de nota autorizada.
         "xml_autorizado": None,
     }
 
 
-async def test_nfe_rejeitada_na_svc_nao_devolve_rotulo(
-    cliente, tenant_pronto, sessao_db, transporte_falso
+@pytest.mark.parametrize(("cstat", "http"), [("225", 201), ("108", 504)])
+async def test_nfe_na_svc_so_repete_veredito(
+    cliente, tenant_pronto, sessao_db, transporte_falso, cstat: str, http: int
 ) -> None:
-    """Rejeitada pela SVC e depois sem confirmação na linha: sai o último cStat da contingência."""
+    """Linha da SVC `rejeitada` e documento sem confirmação: sai o último cStat da contingência, se ele decidir."""
     transporte_falso["resposta"] = retorno_nfe("<cStat>225</cStat><xMotivo>Falha</xMotivo>")
     await cliente.post("/v1/nfe/emitir", json=_pedido_nfe(), headers=_cab(tenant_pronto))
     documento = (await sessao_db.scalars(select(FiscalDocument))).one()
@@ -332,15 +354,18 @@ async def test_nfe_rejeitada_na_svc_nao_devolve_rotulo(
         emitido_em=CANCELADO_EM,
         autorizador="SVC-RS",
     )
-    contingencia.anotar_tentativa(linha, cstat="225", motivo="Falha", autorizada=False)
+    contingencia.anotar_tentativa(linha, cstat=cstat, motivo="Falha", autorizada=False)
     documento.codigo_status = "SEM_CONF"
     await sessao_db.commit()
     transporte_falso["impl"] = _proibido
 
     resposta = await cliente.post("/v1/nfe/emitir", json=_pedido_nfe(), headers=_cab(tenant_pronto))
 
-    assert resposta.status_code == 201, resposta.text
-    assert (resposta.json()["cstat"], resposta.json()["autorizada"]) == ("225", False)
+    assert resposta.status_code == http, resposta.text
+    if http == 201:
+        assert (resposta.json()["cstat"], resposta.json()["autorizada"]) == ("225", False)
+    else:
+        assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
 
 
 async def test_lista_de_nfe_mostra_cstat_e_nao_conta_cancelada_como_autorizada(
@@ -364,11 +389,11 @@ async def test_lista_de_nfe_mostra_cstat_e_nao_conta_cancelada_como_autorizada(
     assert len(await listar("?apenas_autorizados=true")) == 1
 
     await gravar(documento.id, cancelado_em=CANCELADO_EM)
-    assert await listar() == [("100", documento.protocolo, False)]
+    assert await listar() == [(None, documento.protocolo, False)]
     assert await listar("?apenas_autorizados=true") == []
 
     await gravar(documento.id, cancelado_em=None, **CANCELADA)
-    assert await listar() == [("100", documento.protocolo, False)]
+    assert await listar() == [(None, documento.protocolo, False)]
     assert await listar("?apenas_autorizados=true") == []
 
     await gravar(documento.id, codigo_status="SEM_CONF", protocolo=None, xml_autorizado=None)
@@ -441,7 +466,7 @@ async def test_contingencia_de_documento_cancelado_nao_sai_como_autorizada(
     assert resposta.status_code == 200, resposta.text
     dados = resposta.json()
     assert (dados["autorizado"], dados["ja_autorizado"]) == (not cancelado, True)
-    assert (dados["cstat"], dados["protocolo"]) == ("150", "135260000000077")
+    assert (dados["cstat"], dados["protocolo"]) == ("" if cancelado else "150", "135260000000077")
     esperado = None
     if cancelado:
         esperado = "Evento registrado" if marca is CANCELADA else "documento cancelado"
@@ -465,3 +490,180 @@ async def test_fatura_de_nota_cancelada_em_contingencia_fecha_cancelada(
 
     assert resposta.status_code == 200, resposta.text
     assert await sessao_db.scalar(select(Invoice.status)) is StatusFatura.CANCELADA
+
+
+# ------------------------------------------------------------------ desfecho incerto: consultar, nunca resultado
+
+#: Gravado por uma consulta antiga ou pela própria resposta: nada disso decide sobre o documento. O 656 é consumo
+#: indevido só na NF-e; no MDF-e é rejeição de conteúdo (chave referenciada), e decide.
+INCERTOS = ["SEM_CONF", "103", "105", "108", "109", "204", "217", "539", "999"]
+
+
+@pytest.mark.parametrize(
+    ("tipo", "gravado"),
+    [(tipo, codigo) for tipo in CASOS for codigo in INCERTOS] + [("cte", "656"), ("cteos", "656")],
+)
+async def test_transporte_sem_veredito_manda_consultar(
+    cliente, tenant_pronto, endpoints_transporte, transporte_falso, tipo: str, gravado: str
+) -> None:
+    caso = CASOS[tipo]
+    transporte_falso["impl"] = _cai
+    primeira = await cliente.post(caso.rota, json=caso.corpo, headers=tenant_pronto["cabecalho"])
+    assert primeira.status_code == 504, primeira.text
+    await gravar((await _documento()).id, codigo_status=gravado, mensagem_status="Motivo")
+
+    transporte_falso["impl"] = _proibido
+    segunda = await cliente.post(caso.rota, json=caso.corpo, headers=tenant_pronto["cabecalho"])
+
+    assert segunda.status_code == 504, segunda.text
+    assert segunda.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+    assert f"consulte a chave {caso.corpo['chave']}" in segunda.json()["proxima_acao"]
+
+
+@pytest.mark.parametrize("gravado", ["SEM_CONF", "NAO_CONSTA", "105", "108", "204", "656", "999"])
+async def test_nfce_sem_veredito_manda_consultar(
+    cliente, tenant_pronto, endpoints_nfce, transporte_falso, gravado: str
+) -> None:
+    transporte_falso["impl"] = _cai
+    corpo = _pedido_nfce()
+    primeira = await cliente.post("/v1/nfce/emitir", json=corpo, headers=_cab(tenant_pronto))
+    assert primeira.status_code == 504, primeira.text
+    await gravar((await _documento()).id, codigo_status=gravado)
+
+    transporte_falso["impl"] = _proibido
+    segunda = await cliente.post("/v1/nfce/emitir", json=corpo, headers=_cab(tenant_pronto))
+
+    assert segunda.status_code == 504, segunda.text
+    assert segunda.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+    assert "/v1/nfce/" in segunda.json()["proxima_acao"]
+
+
+async def test_nfce_off_line_transmitida_sem_resposta_manda_consultar(
+    cliente, tenant_pronto, endpoints_nfce, transporte_falso
+) -> None:
+    """Off-line só responde como emitida enquanto espera a transmissão; depois vale a regra do desfecho."""
+    chave = (await _emitir_offline(cliente, tenant_pronto))["chave"]
+    transporte_falso["impl"] = _cai
+    queda = await cliente.post(
+        f"/v1/contingencia/{chave}/transmitir", headers=tenant_pronto["cabecalho"]
+    )
+    assert queda.status_code == 504, queda.text
+
+    transporte_falso["impl"] = _proibido
+    repetida = await cliente.post(
+        "/v1/nfce/emitir", json=_offline(), headers=_cabecalho_nfce(tenant_pronto, "nfce-cont-0002")
+    )
+
+    assert repetida.status_code == 504, repetida.text
+    assert repetida.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+
+
+async def test_nfce_rejeitada_repete_a_rejeicao(
+    cliente, tenant_pronto, endpoints_nfce, transporte_falso
+) -> None:
+    transporte_falso["resposta"] = retorno_nfe(
+        "<cStat>225</cStat><xMotivo>Falha no Schema</xMotivo>"
+    )
+    corpo = _pedido_nfce()
+    primeira = await cliente.post("/v1/nfce/emitir", json=corpo, headers=_cab(tenant_pronto))
+    assert primeira.json()["cstat"] == "225", primeira.text
+
+    transporte_falso["impl"] = _proibido
+    segunda = await cliente.post("/v1/nfce/emitir", json=corpo, headers=_cab(tenant_pronto))
+
+    assert segunda.status_code == 201, segunda.text
+    assert (segunda.json()["cstat"], segunda.json()["autorizada"]) == ("225", False)
+    assert segunda.json()["motivo"] == "Falha no Schema"
+
+
+@pytest.mark.parametrize(
+    ("cstat", "gravado"),
+    [
+        ("217", "217"),
+        ("108", "SEM_CONF"),
+        ("656", "SEM_CONF"),
+        ("252", "SEM_CONF"),
+        ("999", "SEM_CONF"),
+    ],
+)
+async def test_consulta_de_transporte_nao_grava_codigo_que_nao_decide(
+    sessao_db, tenant_id, cstat: str, gravado: str
+) -> None:
+    """Na consulta, rejeição é do pedido de consulta (ambiente, certificado), não do documento."""
+    documento = FiscalDocument(
+        tenant_id=tenant_id,
+        tipo_documento="cte",
+        chave="5" * 44,
+        xml_assinado="<signed />",
+        codigo_status="SEM_CONF",
+        mensagem_status="envio sem confirmação",
+    )
+    sessao_db.add(documento)
+    await sessao_db.commit()
+
+    resultado = await transportes.aplicar_retorno(
+        sessao_db,
+        tenant_id=tenant_id,
+        tipo_documento="cte",
+        chave="5" * 44,
+        retorno=SimpleNamespace(chave="5" * 44, cstat=cstat, motivo="Motivo", autorizada=False),
+        montar_proc=lambda *_: pytest.fail("sem autorização não monta prova"),
+        validar_proc=lambda _: pytest.fail("sem autorização não valida prova"),
+    )
+
+    assert resultado.cstat == cstat
+    assert (await situacao_gravada(documento.id))[0] == gravado
+
+
+@pytest.mark.parametrize(
+    ("cstat", "gravado"),
+    [
+        ("217", "NAO_CONSTA"),
+        ("301", "301"),
+        ("108", "SEM_CONF"),
+        ("656", "SEM_CONF"),
+        ("284", "SEM_CONF"),
+    ],
+)
+async def test_consulta_de_nfe_nao_grava_codigo_que_nao_decide(
+    sessao_db, tenant_id, cstat: str, gravado: str
+) -> None:
+    documento = await _documento_nfe(sessao_db, tenant_id)
+
+    resultado = await reconciliacao.reconciliar(
+        sessao_db,
+        tenant_id=tenant_id,
+        chave=CHAVE_CONSULTA,
+        transporte=TransporteResposta(resposta_situacao(cstat=cstat, protocolo=None)),
+        url="https://homologacao.sefaz.invalida/nfe/ws",
+        ambiente="2",
+    )
+
+    assert resultado.cstat == cstat
+    assert (await situacao_gravada(documento.id))[0] == gravado
+
+
+@pytest.mark.parametrize(
+    ("modelo", "cstat", "consulta", "decide"),
+    [
+        ("55", "225", False, True),
+        ("55", "301", False, True),
+        ("55", "301", True, True),
+        ("55", "225", True, False),
+        ("55", "217", False, False),
+        ("55", "108", False, False),
+        ("55", "656", False, False),
+        ("55", "999", False, False),
+        ("55", "204", False, False),
+        ("55", "105", False, False),
+        ("57", "516", False, True),
+        ("57", "108", False, False),
+        ("58", "656", False, True),
+        ("58", "", False, False),
+        ("00", "225", False, False),
+    ],
+)
+def test_so_o_veredito_do_catalogo_decide(
+    modelo: str, cstat: str, consulta: bool, decide: bool
+) -> None:
+    assert rejeicoes.decide_o_documento(modelo, cstat, consulta=consulta) is decide

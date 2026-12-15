@@ -53,7 +53,7 @@ from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfe.reconciliacao import (
     autorizacao_vigente,
-    cstat_da_prova,
+    cstat_gravado,
     foi_cancelada,
     motivo_gravado,
     tem_autorizacao,
@@ -185,7 +185,7 @@ def _ja_autorizada(
     vigente = autorizacao_vigente(documento)
     return TransmissaoContingenciaOut(
         contingencia=contingencia.para_saida(linha),
-        cstat=cstat_da_prova(documento),
+        cstat=cstat_gravado(documento),
         motivo=linha.ultimo_motivo if vigente else motivo_gravado(documento),
         protocolo=documento.protocolo,
         autorizado=vigente,

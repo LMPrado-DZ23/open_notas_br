@@ -24,7 +24,7 @@ from lxml import etree
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import servicos_soap
+from app.core import rejeicoes, servicos_soap
 from app.core.ambiente import tp_amb
 from app.db.documento_travado import reler_com_trava
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
@@ -45,6 +45,13 @@ from app.nfe.validacao import MAX_XML_BYTES, ErroValidacaoNFe, _parse_xml
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 TIPOS_TRANSPORTE = frozenset({TipoDocumento.CTE, TipoDocumento.CTE_OS, TipoDocumento.MDFE})
+MODELO_DO_TIPO: dict[str, str] = {
+    TipoDocumento.NFE: "55",
+    TipoDocumento.NFCE: "65",
+    TipoDocumento.CTE: "57",
+    TipoDocumento.CTE_OS: "67",
+    TipoDocumento.MDFE: "58",
+}
 
 
 class DocumentoNaoEncontrado(Exception):
@@ -142,6 +149,26 @@ def cstat_da_prova(documento: FiscalDocument) -> str:
     if codigo == "NAO_CONSTA":
         return CSTAT_NAO_CONSTA
     return codigo if codigo.isdigit() else ""
+
+
+def cstat_gravado(documento: FiscalDocument) -> str:
+    """`cStat` que as respostas montadas do gravado devolvem: vazio na cancelada, onde o 100/150 do protocolo faria
+    o cliente que só olha o código tratá-la como válida."""
+    return "" if foi_cancelada(documento) else cstat_da_prova(documento)
+
+
+def veredito_gravado(documento: FiscalDocument, cstat: str | None = None) -> bool:
+    """O código gravado (ou `cstat`) é veredito sobre o documento (`rejeicoes.decide_o_documento`)."""
+    codigo = cstat_da_prova(documento) if cstat is None else cstat
+    return rejeicoes.decide_o_documento(MODELO_DO_TIPO.get(documento.tipo_documento, ""), codigo)
+
+
+def consulta_registra(tipo_documento: str, cstat: str) -> bool:
+    """A consulta sem autorização só grava o que decide sobre o documento (denegação) e o 217, que fica como
+    informação; o resto (serviço, consumo indevido, recusa do pedido de consulta) não apaga o `SEM_CONF`."""
+    return cstat == CSTAT_NAO_CONSTA or rejeicoes.decide_o_documento(
+        MODELO_DO_TIPO.get(tipo_documento, ""), cstat, consulta=True
+    )
 
 
 async def _documento(
@@ -244,7 +271,7 @@ async def reconciliar(
         cancelada = foi_cancelada(documento)
         return ResultadoReconciliacao(
             chave=chave,
-            cstat="" if cancelada else cstat_da_prova(documento),
+            cstat=cstat_gravado(documento),
             motivo=documento.mensagem_status,
             autorizada=not cancelada,
             cancelada=cancelada,
@@ -259,12 +286,13 @@ async def reconciliar(
     if situacao.autorizada and situacao.protocolo_xml and documento.xml_assinado:
         xml_autorizado = _verificar_procnfe(documento, situacao.protocolo_xml).xml_original
 
-    documento.codigo_status = (
-        "AUTORIZADA"
-        if xml_autorizado
-        else ("NAO_CONSTA" if situacao.cstat == CSTAT_NAO_CONSTA else situacao.cstat[:10])
-    )
-    documento.mensagem_status = (situacao.motivo or "")[:500] or None
+    if xml_autorizado or consulta_registra(documento.tipo_documento, situacao.cstat):
+        documento.codigo_status = (
+            "AUTORIZADA"
+            if xml_autorizado
+            else ("NAO_CONSTA" if situacao.cstat == CSTAT_NAO_CONSTA else situacao.cstat[:10])
+        )
+        documento.mensagem_status = (situacao.motivo or "")[:500] or None
     if xml_autorizado:
         documento.protocolo = situacao.protocolo
         documento.xml_autorizado = xml_autorizado.decode("utf-8")
@@ -287,12 +315,15 @@ __all__ = [
     "ambiente_do_documento",
     "aplicar_recibo",
     "autorizacao_vigente",
+    "consulta_registra",
     "cstat_da_prova",
+    "cstat_gravado",
     "foi_cancelada",
     "montar_procnfe",
     "motivo_gravado",
     "reconciliar",
     "tem_autorizacao",
+    "veredito_gravado",
 ]
 
 

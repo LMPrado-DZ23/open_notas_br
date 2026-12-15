@@ -23,7 +23,7 @@ from app.api.deps import tenant_atual
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
-from app.nfe.reconciliacao import cstat_da_prova, foi_cancelada
+from app.nfe.reconciliacao import cstat_gravado, foi_cancelada
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
@@ -121,7 +121,7 @@ async def listar_documentos(
                 chave=documento.chave,
                 numero=documento.numero,
                 serie=documento.serie,
-                cstat=cstat_da_prova(documento) or None,
+                cstat=cstat_gravado(documento) or None,
                 motivo=documento.mensagem_status,
                 protocolo=documento.protocolo,
                 autorizado=bool(documento.protocolo) and not foi_cancelada(documento),

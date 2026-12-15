@@ -55,8 +55,10 @@ from app.nfe.pedido import PedidoNfeIn, erro_de_leiaute
 from app.nfe.reconciliacao import (
     autorizacao_vigente,
     cstat_da_prova,
+    cstat_gravado,
     motivo_gravado,
     tem_autorizacao,
+    veredito_gravado,
 )
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
@@ -228,7 +230,7 @@ async def emitir_nfe(
                 chave=existente.chave or "",
                 numero=int(existente.numero or 0),
                 serie=int(existente.serie or 1),
-                cstat=cstat_da_prova(existente),
+                cstat=cstat_gravado(existente),
                 autorizada=vigente,
                 protocolo=existente.protocolo,
                 motivo=None if vigente else motivo_gravado(existente),
@@ -259,13 +261,20 @@ async def emitir_nfe(
                     else f"transmita em POST /v1/contingencia/{linha.chave}/transmitir"
                 ),
             )
-        if linha is not None and linha.status == STATUS_REJEITADA:
+        cstat = (
+            cstat_da_prova(existente) or (linha.ultimo_cstat if linha is not None else None) or ""
+        )
+        if (
+            linha is not None
+            and linha.status == STATUS_REJEITADA
+            and veredito_gravado(existente, cstat)
+        ):
             # SVC que respondeu e recusou: o desfecho é conhecido e está gravado; não é "sem confirmação".
             return NfeEmitidaOut(
                 chave=existente.chave or "",
                 numero=int(existente.numero or 0),
                 serie=int(existente.serie or 1),
-                cstat=cstat_da_prova(existente) or linha.ultimo_cstat or "",
+                cstat=cstat,
                 autorizada=False,
                 motivo=existente.mensagem_status or linha.ultimo_motivo,
                 ja_existia=True,

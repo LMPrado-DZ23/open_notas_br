@@ -41,7 +41,7 @@ from app.nfe.base import NS_NFE, VERSAO, NotaFiscal
 from app.nfe.gerador import gerar_nfe
 from app.nfe.lote import montar_enviNFe
 from app.nfe.pedido import PedidoNfceIn, PedidoNfeIn, _extrair_chave, montar_nota
-from app.nfe.reconciliacao import cstat_da_prova, foi_cancelada, tem_autorizacao
+from app.nfe.reconciliacao import cstat_gravado, foi_cancelada, tem_autorizacao
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 from app.nfe.validacao import validar_xsd
 
@@ -253,7 +253,7 @@ async def emitir(
             chave=chave,
             numero=numero,
             serie=serie,
-            cstat="" if cancelada else cstat_da_prova(documento),
+            cstat=cstat_gravado(documento),
             autorizada=not cancelada,
             cancelada=cancelada,
             protocolo=documento.protocolo,
