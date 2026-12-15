@@ -13,10 +13,11 @@ import uuid
 from typing import Any
 
 import pytest
-from app.core.catalogo_erros import CodigoErro
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.integra_contador import OperacaoIntegraContador
 from app.integra_contador import catalogo, contratos
+from app.integra_contador import servico as integra
 from app.integra_contador.simulador import SimuladorIntegraContador
 from app.integra_contador.simulador_base import Recusa
 from sqlalchemy import func, select
@@ -288,6 +289,43 @@ async def test_trilha_so_afirma_ciencia_com_a_prova_da_pagina(
     )
     assert resposta.status_code == status, resposta.text
     assert await _resultados_da_ciencia(sessao_db) == esperado
+
+
+@pytest.mark.parametrize(
+    ("falha", "esperado"),
+    [
+        # Barrado pelo próprio motor: nada saiu.
+        (ErroDeCliente(CodigoErro.INTEGRA_CONTADOR_LIMITE_EXCEDIDO), "nao_enviada"),
+        (ErroDeCliente(CodigoErro.INTEGRA_CONTADOR_CREDENCIAL_INVALIDA), "nao_enviada"),
+        # A Receita recusou.
+        (ErroDeCliente(CodigoErro.INTEGRA_CONTADOR_PROCURACAO_AUSENTE), "recusada"),
+        # Sem prova de que nada ocorreu, a trilha não afirma recusa.
+        (ErroDeCliente(CodigoErro.INTEGRA_CONTADOR_RESULTADO_INDETERMINADO), "indeterminada"),
+        (RuntimeError("resposta ilegível"), "indeterminada"),
+    ],
+)
+async def test_trilha_da_ciencia_so_afirma_recusa_com_recusa(
+    cliente, configuracao, sessao_db, monkeypatch, falha: Exception, esperado: str
+) -> None:
+    async def falhar(*_a, **_k):
+        raise falha
+
+    tenant = await _pronto(cliente)
+    monkeypatch.setattr(integra, "ler", falhar)
+    pedido = {"servico": "MSGDETALHAMENTO62", "isn": "0000000007", "confirmar_ciencia": True}
+    if isinstance(falha, RuntimeError):
+        with pytest.raises(RuntimeError):
+            await _consultar(cliente, tenant, pedido)
+    else:
+        resposta = await _consultar(cliente, tenant, pedido)
+        assert resposta.json()["codigo"] == falha.codigo.value
+    assert await _resultados_da_ciencia(sessao_db) == ["solicitada", esperado]
+
+
+async def test_trilha_sem_credencial_diz_que_nada_saiu(cliente, configuracao, sessao_db) -> None:
+    pedido = {"servico": "MSGDETALHAMENTO62", "isn": "0000000007", "confirmar_ciencia": True}
+    await _consultar(cliente, await _tenant(cliente), pedido)
+    assert await _resultados_da_ciencia(sessao_db) == ["solicitada", "nao_enviada"]
 
 
 async def test_servico_fora_do_catalogo_so_no_simulador(cliente, configuracao) -> None:

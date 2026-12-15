@@ -35,7 +35,7 @@ from app.api.deps import tenant_atual
 from app.api.v1.tributario import erro_do_simples
 from app.contrato_v2.pedido import hash_canonico
 from app.core import auditoria
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente, OrigemErro, definicao
 from app.core.config import Settings, get_settings
 from app.core.idempotencia import travar
 from app.db.models.integra_contador import (
@@ -1113,6 +1113,31 @@ def _prova_de_ciencia(saida: IntegraConsultaOut) -> bool:
     )
 
 
+#: Respostas em que o Serpro ou a Receita recusou o pedido: a mensagem não foi aberta.
+_RECUSA_DA_CIENCIA = frozenset(
+    {
+        CodigoErro.INTEGRA_CONTADOR_RECUSA_SERPRO,
+        CodigoErro.INTEGRA_CONTADOR_ENTRADA_INVALIDA,
+        CodigoErro.INTEGRA_CONTADOR_ACESSO_NEGADO,
+        CodigoErro.INTEGRA_CONTADOR_PROCURACAO_AUSENTE,
+    }
+)
+
+
+def _desfecho_da_ciencia(erro: Exception) -> str:
+    """`recusada` e `nao_enviada` só quando o código prova; qualquer outra falha é `indeterminada`, porque a ciência
+    pode ter ocorrido antes de a resposta se perder."""
+    if isinstance(erro, ErroDeCliente):
+        if erro.codigo in _RECUSA_DA_CIENCIA:
+            return "recusada"
+        if (
+            erro.codigo is CodigoErro.INTEGRA_CONTADOR_CREDENCIAL_INVALIDA
+            or definicao(erro.codigo).origem is OrigemErro.VALIDACAO
+        ):
+            return "nao_enviada"
+    return "indeterminada"
+
+
 async def _detalhar_com_trilha(
     contexto: _Contexto,
     corpo: ConsultaIn,
@@ -1120,18 +1145,14 @@ async def _detalhar_com_trilha(
     dados: dict[str, Any],
 ) -> IntegraConsultaOut:
     """`MSGDETALHAMENTO62` registra a ciência da intimação na Receita: a trilha grava o pedido **antes** de enviar
-    e o desfecho depois. `registrada` só com a prova da página; recusa da Receita é `recusada` (nada ocorreu);
-    queda ou erro transitório é `indeterminada`, porque a ciência pode ter ocorrido antes de a resposta se perder."""
+    e o desfecho depois. `registrada` só com a prova da página; os outros desfechos estão em `_desfecho_da_ciencia`."""
     await _trilha_ciencia(contexto, corpo, pedido, "solicitada")
     try:
         saida = await contexto.ler(
             corpo.ambiente, pedido.SERVICO, corpo.contribuinte, dados, corpo.autor
         )
-    except ErroDeCliente as erro:
-        indeterminada = erro.codigo is CodigoErro.INTEGRA_CONTADOR_INACESSIVEL
-        await _trilha_ciencia(
-            contexto, corpo, pedido, "indeterminada" if indeterminada else "recusada"
-        )
+    except Exception as erro:
+        await _trilha_ciencia(contexto, corpo, pedido, _desfecho_da_ciencia(erro))
         raise
     await _trilha_ciencia(
         contexto,
