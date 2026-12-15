@@ -2969,6 +2969,28 @@ _IMPLEMENTADOS_INTEGRA: dict[tuple[str, str], str] = {
         "POST /v1/integra-contador/consultas com CONSULTASITUACAODTE111 (dados vazio; só contribuinte CNPJ, como "
         "diz a página do sistema, embora o exemplo traga tipo 1): indicadorEnquadramento de -2 a 2"
     ),
+    ("DCTFWEB", "leitura"): (
+        "POST /v1/integra-contador/consultas com CONSRECIBO32, CONSDECCOMPLETA33 e CONSXMLDECLARACAO38 "
+        "(categoria pelo nome ou número do domínio; mesPA exceto 13º, diaPA só na 45, cnoAfericao só na 44, "
+        "numProcReclamatoria só na 46); com a declaração mais recente em andamento a Receita devolve MG10 e pede "
+        "o numeroReciboEntrega; contribuinte CPF ou CNPJ"
+    ),
+    ("DCTFWEB", "geração de guia"): (
+        "POST /v1/integra-contador/emissoes com GERARGUIA31 (declaração ativa; DataAcolhimentoProposta inteiro "
+        "AAAAMMDD e idsSistemaOrigem do domínio 1, 5, 6, 7 e 8) e GERARGUIAANDAMENTO313 (em andamento), "
+        "Idempotency-Key, os dois travando juntos no período; nenhum serviço publicado lista as guias emitidas, "
+        "então resposta perdida só sai pela decisão de quem opera"
+    ),
+    ("DCTFWEB", "transmissão"): (
+        "POST /v1/integra-contador/transmissoes com TRANSDECLARACAO310: o XML do CONSXMLDECLARACAO38 volta "
+        "assinado por quem pede (o motor não assina nem usa certificado; só confere base64, XML sem DTD, "
+        "ConteudoDeclaracao e Signature), confirmação do CNPJ e do período (AAAAMM, ou AAAA no 13º), "
+        "Idempotency-Key e prova (NumeroRecibo); a Receita recusa a segunda (TRANS11); resposta perdida "
+        "reconciliada pelo recibo da declaração mais recente (MG10 ou RELAT00 antes, PDF do recibo depois: "
+        "declaração ativa) e, sem essa prova, nenhuma outra transmissão do período sai; em produção desligada "
+        "por padrão (D38). Fora: categoria 44 (a tabela não traz cnoAfericao) e 50 e 51 (a rota de transmissão "
+        "só aceita CNPJ)"
+    ),
     ("AUTENTICAPROCURADOR", "apoio"): (
         "POST /v1/integra-contador/procuradores/termo: o termo XML assinado vai como veio, depois de conferido "
         "como base64 de XML com raiz termoDeAutorizacao (parser endurecido, sem DTD); o token (200 em `dados`, "
@@ -2982,6 +3004,7 @@ _EVIDENCIA_POR_SISTEMA: dict[str, str] = {
     **dict.fromkeys(("PGMEI", "CCMEI", "DASNSIMEI"), "tests/test_integra_contador_mei.py"),
     **dict.fromkeys(("PAGTOWEB", "SICALC", "SITFIS"), "tests/test_integra_contador_pagamentos.py"),
     **dict.fromkeys(("CAIXAPOSTAL", "DTE"), "tests/test_integra_contador_caixapostal.py"),
+    "DCTFWEB": "tests/test_integra_contador_dctfweb.py",
 }
 
 
@@ -3026,7 +3049,10 @@ def _celula_integra_servico(servico: _ServicoIntegra, capacidade: str) -> Celula
         )
     if servico.obs:
         partes.append(servico.obs)
-    implementado = _IMPLEMENTADOS_INTEGRA.get((servico.sistema, capacidade))
+    # Serviço sem página de especificação nunca é implementado, mesmo que o sistema tenha outros que são.
+    implementado = (
+        _IMPLEMENTADOS_INTEGRA.get((servico.sistema, capacidade)) if servico.publicado else None
+    )
     if implementado is not None:
         partes.append(implementado)
         partes.append(_SEM_CHAMADA_REAL)

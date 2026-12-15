@@ -11,11 +11,21 @@ repete) e a `Reconciliacao`: a consulta que prova, depois de resposta perdida, o
 
 from __future__ import annotations
 
+import base64
 from decimal import Decimal
-from typing import Annotated, Any, ClassVar, Final, Literal
+from typing import Annotated, Any, ClassVar, Final, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from lxml import etree
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
+from app.core.xml_seguro import ler_xml_externo
 from app.integra_contador import catalogo
 from app.integra_contador import servico as integra
 from app.integra_contador.cliente import RecusaDefinitiva, Resposta
@@ -329,7 +339,7 @@ def _id_defis(dados: Any) -> str | None:
     return str(dados["idDefis"]) if isinstance(dados, dict) and dados.get("idDefis") else None
 
 
-DEFIS: Final = integra.Reconciliacao(
+DEFIS: Final = integra.Reconciliacao.de_periodo(
     "declaracoes", "numero_declaracao", _indice_defis, _prova_defis, _id_defis
 )
 
@@ -338,7 +348,7 @@ async def _prova_opcao(chamada: integra.Chamada, numero: str) -> Resposta:
     return await chamada(catalogo.CONSULTAR_OPCAO_REGIME, {"anoCalendario": int(numero[:4])})
 
 
-REGIME: Final = integra.Reconciliacao(
+REGIME: Final = integra.Reconciliacao.de_periodo(
     "opcoes", "numero_declaracao", _indice_regime, _prova_opcao, _data_hora_opcao
 )
 
@@ -501,7 +511,7 @@ def _id_declaracao_dasn(dados: Any) -> str | None:
     )
 
 
-DASNSIMEI: Final = integra.Reconciliacao(
+DASNSIMEI: Final = integra.Reconciliacao.de_periodo(
     "declaracoes", "numero_declaracao", _indice_dasn, _prova_dasn, _id_declaracao_dasn
 )
 
@@ -733,6 +743,246 @@ class ConsultarDte(_Pedido):
     servico: Literal["CONSULTASITUACAODTE111"]
 
 
+# -- DCTFWeb ----------------------------------------------------------------------------------------------------
+
+#: `dados_de_dominio` da DCTFWeb (Domínio Categoria): a página aceita o nome ou o número ("String ou Number") e o
+#: objeto vai à Receita como veio.
+CATEGORIAS_DCTFWEB: Final = {
+    "GERAL_MENSAL": 40,
+    "GERAL_13o_SALARIO": 41,
+    "AFERICAO": 44,
+    "ESPETACULO_DESPORTIVO": 45,
+    "RECLAMATORIA_TRABALHISTA": 46,
+    "PF_MENSAL": 50,
+    "PF_13o_SALARIO": 51,
+}
+CategoriaDctfweb = Literal[
+    40,
+    41,
+    44,
+    45,
+    46,
+    50,
+    51,
+    "GERAL_MENSAL",
+    "GERAL_13o_SALARIO",
+    "AFERICAO",
+    "ESPETACULO_DESPORTIVO",
+    "RECLAMATORIA_TRABALHISTA",
+    "PF_MENSAL",
+    "PF_13o_SALARIO",
+]
+#: 13º salário (41 e 51): sem `mesPA` ("SIM. Exceto categoria 41 ou 51").
+SEM_MES_DCTFWEB: Final = (41, 51)
+AnoPa = Annotated[str, StringConstraints(pattern=r"^20[0-9]{2}$")]
+MesPa = Annotated[str, StringConstraints(pattern=r"^(0[1-9]|1[0-2])$")]
+DiaPa = Annotated[str, StringConstraints(pattern=r"^(0[1-9]|[12][0-9]|3[01])$")]
+#: `idsSistemaOrigem` (`dados_de_dominio`): eSocial 1, Sero 5, Reinf CP 6, Reinf RET 7, MIT 8.
+SistemaOrigem = Literal[1, 5, 6, 7, 8]
+
+
+def codigo_categoria(categoria: str | int) -> int:
+    return CATEGORIAS_DCTFWEB[categoria] if isinstance(categoria, str) else categoria
+
+
+def _periodo_dctfweb(ano: str, mes: str | None) -> str:
+    return f"{ano}{mes}" if mes else ano
+
+
+class _ReferenciaDctfweb(_Pedido):
+    """Campos que identificam a declaração em todos os serviços da DCTFWeb (tabela "Dados de Entrada")."""
+
+    categoria: CategoriaDctfweb
+    anoPA: AnoPa
+    mesPA: MesPa | None = None
+    diaPA: DiaPa | None = Field(default=None, description="só categoria 45")
+    numProcReclamatoria: Annotated[str, StringConstraints(min_length=1)] | None = Field(
+        default=None, description="só categoria 46"
+    )
+
+    @model_validator(mode="after")
+    def _regras_da_categoria(self) -> Self:
+        codigo = codigo_categoria(self.categoria)
+        if codigo not in SEM_MES_DCTFWEB and self.mesPA is None:
+            raise ValueError("mesPA é obrigatório, exceto nas categorias 41 e 51 (13º salário)")
+        if self.diaPA is not None and codigo != 45:
+            raise ValueError("diaPA só existe na categoria 45 (ESPETACULO_DESPORTIVO)")
+        if self.numProcReclamatoria is not None and codigo != 46:
+            raise ValueError(
+                "numProcReclamatoria só existe na categoria 46 (RECLAMATORIA_TRABALHISTA)"
+            )
+        return self
+
+
+class _ObraDctfweb(_ReferenciaDctfweb):
+    cnoAfericao: Annotated[int, Field(ge=1)] | None = Field(
+        default=None, description="número da obra; só categoria 44"
+    )
+
+    @model_validator(mode="after")
+    def _so_afericao(self) -> Self:
+        if self.cnoAfericao is not None and codigo_categoria(self.categoria) != 44:
+            raise ValueError("cnoAfericao só existe na categoria 44 (AFERICAO)")
+        return self
+
+
+class _ReciboDctfweb(_ObraDctfweb):
+    numeroReciboEntrega: Annotated[int, Field(ge=1)] | None = Field(
+        default=None,
+        description="sem ele, o serviço age sobre a declaração mais recente; com a mais recente em andamento, "
+        "ele é obrigatório na prática (MG10)",
+    )
+
+
+class ConsultarReciboDctfweb(_ReciboDctfweb):
+    """`CONSRECIBO32`: recibo (PDF) de uma declaração transmitida."""
+
+    SERVICO = catalogo.CONSULTAR_RECIBO_DCTFWEB
+    servico: Literal["CONSRECIBO32"]
+
+
+class ConsultarDeclaracaoCompletaDctfweb(_ReciboDctfweb):
+    SERVICO = catalogo.CONSULTAR_DECLARACAO_COMPLETA_DCTFWEB
+    servico: Literal["CONSDECCOMPLETA33"]
+
+
+class ConsultarXmlDctfweb(_ReciboDctfweb):
+    """`CONSXMLDECLARACAO38`: o XML de declaração ATIVA (assinado) ou a minuta da EM ANDAMENTO, para assinar e
+    transmitir pelo `TRANSDECLARACAO310`. Não muda a situação fiscal; a Receita guarda a minuta gerada para conferir
+    a assinatura depois (`TRANS07`)."""
+
+    SERVICO = catalogo.CONSULTAR_XML_DCTFWEB
+    servico: Literal["CONSXMLDECLARACAO38"]
+
+
+class GerarGuiaDctfweb(_ReciboDctfweb, _Escrita):
+    """`GERARGUIA31`: guia (DARF) da declaração ATIVA. Os dois serviços de guia da DCTFWeb travam juntos no período."""
+
+    SERVICO = catalogo.GERAR_GUIA_DCTFWEB
+    GRUPO = ("GERARGUIA31", "GERARGUIAANDAMENTO313")
+    servico: Literal["GERARGUIA31"]
+    DataAcolhimentoProposta: Data8 | None = Field(
+        default=None,
+        description="dia útil do mês corrente, maior ou igual a hoje (AAAAMMDD, inteiro); o nome tem D maiúsculo "
+        "na tabela da página",
+    )
+    idsSistemaOrigem: Annotated[list[SistemaOrigem], Field(min_length=1)] | None = None
+
+    def periodo(self) -> str:
+        return _periodo_dctfweb(self.anoPA, self.mesPA)
+
+
+class GerarGuiaAndamentoDctfweb(_ObraDctfweb, _Escrita):
+    """`GERARGUIAANDAMENTO313`: guia da declaração EM ANDAMENTO (sem `numeroReciboEntrega` na tabela)."""
+
+    SERVICO = catalogo.GERAR_GUIA_ANDAMENTO_DCTFWEB
+    GRUPO = ("GERARGUIA31", "GERARGUIAANDAMENTO313")
+    servico: Literal["GERARGUIAANDAMENTO313"]
+    idsSistemaOrigem: Annotated[list[SistemaOrigem], Field(min_length=1)] | None = None
+
+    def periodo(self) -> str:
+        return _periodo_dctfweb(self.anoPA, self.mesPA)
+
+
+class TransmitirDctfweb(_ReferenciaDctfweb, _Escrita):
+    """`TRANSDECLARACAO310`: transmite a declaração EM ANDAMENTO a partir do XML do `CONSXMLDECLARACAO38`, assinado
+    por quem pede (certificado do `autorPedidoDados`). O motor não assina nem altera: só confere que o XML é bem
+    formado, sem DTD, com `ConteudoDeclaracao` e `Signature` (a Receita rejeita sem eles) e o envia como veio.
+
+    Fora desta rota, por ora: a categoria 44 (a tabela do serviço não traz `cnoAfericao` nem exemplo) e as de pessoa
+    física, 50 e 51 (a rota de transmissão só aceita contribuinte CNPJ).
+    """
+
+    SERVICO = catalogo.TRANSMITIR_DCTFWEB
+    GRUPO = ("TRANSDECLARACAO310",)
+    servico: Literal["TRANSDECLARACAO310"]
+    xmlAssinadoBase64: str = Field(
+        description="XML da `CONSXMLDECLARACAO38`, assinado (xmldsig envelopada, SHA-256, elemento ConteudoDeclaracao), em base64"
+    )
+
+    @field_validator("xmlAssinadoBase64")
+    @classmethod
+    def _xml_assinado(cls, valor: str) -> str:
+        try:
+            raiz = ler_xml_externo(base64.b64decode(valor, validate=True))
+        except (ValueError, etree.XMLSyntaxError) as exc:
+            raise ValueError(
+                "xmlAssinadoBase64 não é base64 de um XML bem formado e sem DTD"
+            ) from exc
+        nomes = {e.tag.rsplit("}", 1)[-1] for e in raiz.iter() if isinstance(e.tag, str)}
+        if not {"ConteudoDeclaracao", "Signature"} <= nomes:
+            raise ValueError(
+                "o XML assinado precisa de ConteudoDeclaracao e Signature (TRANS02, TRANS17)"
+            )
+        return valor
+
+    @model_validator(mode="after")
+    def _categorias_desta_rota(self) -> Self:
+        if codigo_categoria(self.categoria) not in (40, 41, 45, 46):
+            raise ValueError("categorias aceitas na transmissão: 40, 41, 45 e 46")
+        return self
+
+    def periodo(self) -> str:
+        return _periodo_dctfweb(self.anoPA, self.mesPA)
+
+
+#: A Receita só reconhece a declaração mais recente como ativa quando ela foi transmitida: "EM ANDAMENTO" responde
+#: `MG10` ao recibo sem número, e sem declaração ativa, `MG08` ou `RELAT00` (página de mensagens da DCTFWeb).
+_SEM_DECLARACAO_ATIVA: Final = ("MG08", "MG10", "RELAT00")
+_CAMPOS_DA_REFERENCIA: Final = (
+    "categoria",
+    "anoPA",
+    "mesPA",
+    "diaPA",
+    "numProcReclamatoria",
+)
+
+
+async def _recibo_da_mais_recente(
+    chamada: integra.Chamada, pedido: dict[str, Any]
+) -> Resposta | None:
+    dados: dict[str, Any] = {c: pedido[c] for c in _CAMPOS_DA_REFERENCIA if c in pedido}
+    try:
+        resposta = await chamada(catalogo.CONSULTAR_RECIBO_DCTFWEB, dados)
+    except RecusaDefinitiva as erro:
+        if _sem_registro(erro, *_SEM_DECLARACAO_ATIVA):
+            return None
+        raise
+    ativa = isinstance(resposta.dados, dict) and bool(resposta.dados.get("PDFByteArrayBase64"))
+    return resposta if ativa else None
+
+
+async def _indice_dctfweb(
+    chamada: integra.Chamada, _periodo: str, pedido: dict[str, Any]
+) -> integra.Indice:
+    """A declaração mais recente da referência, ativa (transmitida) ou não. Quando a Receita já entrega o recibo
+    sem `numeroReciboEntrega`, a mais recente é ATIVA: a transmissão aconteceu."""
+    return {"declaracoes": ["ATIVA"] if await _recibo_da_mais_recente(chamada, pedido) else []}
+
+
+async def _prova_dctfweb(
+    chamada: integra.Chamada, _numero: str, pedido: dict[str, Any]
+) -> Resposta:
+    recibo = await _recibo_da_mais_recente(chamada, pedido)
+    assert (
+        recibo is not None
+    )  # a prova só é pedida depois de o índice ter achado a declaração ativa
+    return recibo
+
+
+def _numero_recibo(dados: Any) -> str | None:
+    return (
+        str(dados["NumeroRecibo"])
+        if isinstance(dados, dict) and dados.get("NumeroRecibo")
+        else None
+    )
+
+
+DCTFWEB: Final = integra.Reconciliacao(
+    "declaracoes", "numero_declaracao", _indice_dctfweb, _prova_dctfweb, _numero_recibo
+)
+
+
 # -- registro ------------------------------------------------------------------------------------------------------
 
 Consulta = Annotated[
@@ -758,11 +1008,18 @@ Consulta = Annotated[
     | QuantidadeMensagens
     | AnexosMensagem
     | UrlAnexo
-    | ConsultarDte,
+    | ConsultarDte
+    | ConsultarReciboDctfweb
+    | ConsultarDeclaracaoCompletaDctfweb
+    | ConsultarXmlDctfweb,
     Field(discriminator="servico"),
 ]
 Transmissao = Annotated[
-    EfetuarOpcaoRegime | TransmitirDefis | AtualizarBeneficioMei | TransmitirDasnSimei,
+    EfetuarOpcaoRegime
+    | TransmitirDefis
+    | AtualizarBeneficioMei
+    | TransmitirDasnSimei
+    | TransmitirDctfweb,
     Field(discriminator="servico"),
 ]
 #: Geração de guia ou documento (`/Emitir`) sem efeito na apuração: repetição segura pela idempotência.
@@ -773,7 +1030,9 @@ Emissao = Annotated[
     | GerarDasExcesso
     | EmitirComprovante
     | GerarDarf
-    | GerarDarfCodigoBarras,
+    | GerarDarfCodigoBarras
+    | GerarGuiaDctfweb
+    | GerarGuiaAndamentoDctfweb,
     Field(discriminator="servico"),
 ]
 
@@ -787,6 +1046,7 @@ RECONCILIACOES: Final[dict[str, integra.Reconciliacao]] = {
     "EFETUAROPCAOREGIME101": REGIME,
     "TRANSDECLARACAO141": DEFIS,
     "TRANSDECLARACAO151": DASNSIMEI,
+    "TRANSDECLARACAO310": DCTFWEB,
 }
 #: Por que a operação não tem consulta que prove (o que a resposta da reconciliação explica a quem opera).
 SEM_CONSULTA: Final[dict[str, str]] = {
@@ -814,6 +1074,11 @@ SEM_CONSULTA: Final[dict[str, str]] = {
         ("CONSOLIDARGERARDARF51", "GERARDARFCODBARRA53"),
         "o Sicalc não tem consulta do DARF emitido (os pagamentos só listam o que foi pago): confira antes de "
         "pedir outro",
+    ),
+    **dict.fromkeys(
+        ("GERARGUIA31", "GERARGUIAANDAMENTO313"),
+        "nenhum serviço publicado do Integra-DCTFWeb lista as guias emitidas: confira no e-CAC (DCTFWeb) antes de "
+        "pedir outra",
     ),
     "GERARDASEXCESSO153": (
         "a consulta da DASN-SIMEI não lista o DAS de excesso emitido depois da entrega: confira no PGMEI antes "

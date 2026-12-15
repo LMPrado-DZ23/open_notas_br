@@ -55,10 +55,19 @@ from app.integra_contador.simulador_servicos import EstadoServicos, ServicosSimu
 VALIDADE_TOKEN_S: Final = 2008  # o valor do exemplo do guia rápido
 #: Sistemas que aceitam contribuinte CPF: Procurações (outorgante PF, exemplo da página) e Autentica Procurador
 #: ("O sistema aceita contribuintes do tipo 1 e 2"), CCMEI (a situação cadastral é por CPF, `CRT-5010`) e os
-#: exemplos de PAGTOWEB, SICALC (DARF de PF) e SITFIS, que trazem contribuinte tipo 1, e o Caixa Postal ("tipo 1 e
-#: 2"). Os do Simples Nacional e o DTE ("apenas tipo 2") são por CNPJ.
+#: exemplos de PAGTOWEB, SICALC (DARF de PF) e SITFIS, que trazem contribuinte tipo 1, e o Caixa Postal e a DCTFWeb ("tipo
+#: 1 e 2"). Os do Simples Nacional e o DTE ("apenas tipo 2") são por CNPJ.
 ACEITAM_CPF: Final = frozenset(
-    {"PROCURACOES", "AUTENTICAPROCURADOR", "CCMEI", "PAGTOWEB", "SICALC", "SITFIS", "CAIXAPOSTAL"}
+    {
+        "PROCURACOES",
+        "AUTENTICAPROCURADOR",
+        "CCMEI",
+        "PAGTOWEB",
+        "SICALC",
+        "SITFIS",
+        "CAIXAPOSTAL",
+        "DCTFWEB",
+    }
 )
 SUCESSO: Final = {"codigo": "Sucesso-PGDASD", "texto": "Requisição efetuada com sucesso."}
 #: Domínio de atividades do PGDAS-D (`dados_de_dominio`): ids 1 a 43.

@@ -479,14 +479,35 @@ class Reconciliacao:
 
     `indice` lê os números que a Receita tem para o período (antes do envio e na reconciliação); `chave` é a lista
     do índice em que esta escrita aparece; `prova` lê o documento do número novo; `numero` tira o número da
-    resposta de sucesso; `coluna` é onde ele fica na operação.
+    resposta de sucesso; `coluna` é onde ele fica na operação. `indice` e `prova` recebem também o `dados` do pedido
+    gravado na operação, para o serviço que identifica o documento por mais que o período (a DCTFWeb, por categoria
+    e processo); os demais usam `de_periodo`, que ignora o pedido.
     """
 
     chave: str
     coluna: Literal["numero_declaracao", "numero_das"]
-    indice: Callable[[Chamada, str], Awaitable[Indice]]
-    prova: Callable[[Chamada, str], Awaitable[Resposta]]
+    indice: Callable[[Chamada, str, dict[str, Any]], Awaitable[Indice]]
+    prova: Callable[[Chamada, str, dict[str, Any]], Awaitable[Resposta]]
     numero: Callable[[Any], str | None]
+
+    @classmethod
+    def de_periodo(
+        cls,
+        chave: str,
+        coluna: Literal["numero_declaracao", "numero_das"],
+        indice: Callable[[Chamada, str], Awaitable[Indice]],
+        prova: Callable[[Chamada, str], Awaitable[Resposta]],
+        numero: Callable[[Any], str | None],
+    ) -> Reconciliacao:
+        async def por_periodo(chamada: Chamada, periodo: str, _pedido: dict[str, Any]) -> Indice:
+            return await indice(chamada, periodo)
+
+        async def prova_do_numero(
+            chamada: Chamada, numero_novo: str, _pedido: dict[str, Any]
+        ) -> Resposta:
+            return await prova(chamada, numero_novo)
+
+        return cls(chave, coluna, por_periodo, prova_do_numero, numero)
 
 
 async def _indice_pgdasd(chamada: Chamada, periodo: str) -> Indice:
@@ -513,10 +534,10 @@ def _id_declaracao(dados: Any) -> str | None:
     return str(dados["idDeclaracao"]) if isinstance(dados, dict) else None
 
 
-DECLARACAO_PGDASD: Final = Reconciliacao(
+DECLARACAO_PGDASD: Final = Reconciliacao.de_periodo(
     "declaracoes", "numero_declaracao", _indice_pgdasd, _prova_declaracao_pgdasd, _id_declaracao
 )
-DAS_PGDASD: Final = Reconciliacao(
+DAS_PGDASD: Final = Reconciliacao.de_periodo(
     "das", "numero_das", _indice_pgdasd, _prova_das_pgdasd, pgdasd.numero_do_das
 )
 
@@ -685,7 +706,7 @@ async def escrever(
     reconciliacao = pedido.reconciliacao
     try:
         antes = (
-            await reconciliacao.indice(chamada, pedido.periodo)
+            await reconciliacao.indice(chamada, pedido.periodo, pedido.dados)
             if reconciliacao is not None and pedido.periodo is not None
             else {}
         )
@@ -789,12 +810,12 @@ async def reconciliar(
     novos: list[str] = []
     if reconciliacao is not None and operacao.periodo_apuracao is not None:
         try:
-            agora = await reconciliacao.indice(chamada, operacao.periodo_apuracao)
+            agora = await reconciliacao.indice(chamada, operacao.periodo_apuracao, operacao.pedido)
             novos = sorted(
                 set(agora[reconciliacao.chave]) - set(operacao.antes.get(reconciliacao.chave, []))
             )
             if novos:
-                prova = await reconciliacao.prova(chamada, novos[-1])
+                prova = await reconciliacao.prova(chamada, novos[-1], operacao.pedido)
         except ErroIntegra as erro:
             raise erro_de_cliente(erro, operacao_id=str(operacao.id)) from erro
     elif not liberar_reenvio:

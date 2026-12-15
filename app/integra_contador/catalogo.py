@@ -360,6 +360,36 @@ CONSULTAR_DTE = _servico(
     PROCURACAO_DTE,
 )
 
+# -- DCTFWeb (Integra-DCTFWeb) ---------------------------------------------------------------------------------------
+
+#: Tabela Serviços x Procuração: 00103 para todos os serviços da DCTFWeb com linha na tabela.
+PROCURACAO_DCTFWEB: Final = ("Acessar o sistema DCTFWeb",)
+
+
+def _dctfweb(id_servico: str, tipo: TipoCaminho, pagina: str, sequencial: int) -> Servico:
+    return _servico(
+        "DCTFWEB",
+        id_servico,
+        tipo,
+        f"integra-dctfweb__dctfweb__servicos__{pagina}",
+        sequencial,
+        PROCURACAO_DCTFWEB,
+    )
+
+
+GERAR_GUIA_DCTFWEB = _dctfweb("GERARGUIA31", TipoCaminho.EMITIR, "gerar_guia", 28)
+CONSULTAR_RECIBO_DCTFWEB = _dctfweb("CONSRECIBO32", TipoCaminho.CONSULTAR, "consultar_recibo", 29)
+CONSULTAR_DECLARACAO_COMPLETA_DCTFWEB = _dctfweb(
+    "CONSDECCOMPLETA33", TipoCaminho.CONSULTAR, "consultar_declaracao_completa", 30
+)
+CONSULTAR_XML_DCTFWEB = _dctfweb(
+    "CONSXMLDECLARACAO38", TipoCaminho.CONSULTAR, "consultar_xml_declaracao", 35
+)
+TRANSMITIR_DCTFWEB = _dctfweb("TRANSDECLARACAO310", TipoCaminho.DECLARAR, "entregar_declaracao", 37)
+GERAR_GUIA_ANDAMENTO_DCTFWEB = _dctfweb(
+    "GERARGUIAANDAMENTO313", TipoCaminho.EMITIR, "gerar_guia_andamento", 40
+)
+
 #: Serviços com página de especificação que o Catálogo de Serviços baixado ainda não lista: tipo de caminho e
 #: procuração são inferidos dos serviços do mesmo sistema, e a confirmação depende de um catálogo novo.
 FORA_DO_CATALOGO: Final = frozenset({"QTQMSG64", "ANEXOSMSG65", "URLANEXOMSG66"})
@@ -418,6 +448,12 @@ SERVICOS: Final[tuple[Servico, ...]] = (
     ANEXOS_MENSAGEM,
     URL_ANEXO,
     CONSULTAR_DTE,
+    GERAR_GUIA_DCTFWEB,
+    CONSULTAR_RECIBO_DCTFWEB,
+    CONSULTAR_DECLARACAO_COMPLETA_DCTFWEB,
+    CONSULTAR_XML_DCTFWEB,
+    TRANSMITIR_DCTFWEB,
+    GERAR_GUIA_ANDAMENTO_DCTFWEB,
 )
 POR_ID: Final[dict[str, Servico]] = {s.id_servico: s for s in SERVICOS}
 

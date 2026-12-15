@@ -23,6 +23,7 @@ from typing import Any
 from app.integra_contador import catalogo
 from app.integra_contador.simulador_base import PDF_SIMULADO, Mensagens, Recusa, Saida, mensagem
 from app.integra_contador.simulador_caixapostal import CaixaPostalSimulada, EstadoCaixaPostal
+from app.integra_contador.simulador_dctfweb import DctfwebSimulada, EstadoDctfweb
 
 #: Validade sintética do token do procurador (ver o docstring do módulo).
 EXPIRACAO_TERMO = "2099-01-02T00:00:00"
@@ -75,9 +76,10 @@ class EstadoServicos:
     #: Em processamento depois do tempo de espera responde 204 (nova espera no `ETag`) em vez de 202.
     sitfis_204: bool = False
     caixa_postal: EstadoCaixaPostal = field(default_factory=EstadoCaixaPostal)
+    dctfweb: EstadoDctfweb = field(default_factory=EstadoDctfweb)
 
 
-class ServicosSimulados(CaixaPostalSimulada):
+class ServicosSimulados(CaixaPostalSimulada, DctfwebSimulada):
     """Mistura do `SimuladorIntegraContador`: os tratadores por `idServico` e o estado deles."""
 
     contratante: str
@@ -116,6 +118,7 @@ class ServicosSimulados(CaixaPostalSimulada):
             "CONSOLIDARGERARDARF51": self._darf,
             "GERARDARFCODBARRA53": self._darf_codigo_barras,
             **self.tratadores_caixa_postal(),
+            **self.tratadores_dctfweb(),
         }
 
     # -- respostas com cabeçalho (304, 202, 204) -------------------------------------------------------------

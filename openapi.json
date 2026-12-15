@@ -19817,6 +19817,111 @@
         ],
         "title": "ConsultarDasnSimei"
       },
+      "ConsultarDeclaracaoCompletaDctfweb": {
+        "properties": {
+          "categoria": {
+            "enum": [
+              40,
+              41,
+              44,
+              45,
+              46,
+              50,
+              51,
+              "GERAL_MENSAL",
+              "GERAL_13o_SALARIO",
+              "AFERICAO",
+              "ESPETACULO_DESPORTIVO",
+              "RECLAMATORIA_TRABALHISTA",
+              "PF_MENSAL",
+              "PF_13o_SALARIO"
+            ],
+            "title": "Categoria"
+          },
+          "anoPA": {
+            "type": "string",
+            "pattern": "^20[0-9]{2}$",
+            "title": "Anopa"
+          },
+          "mesPA": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mespa"
+          },
+          "diaPA": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0[1-9]|[12][0-9]|3[01])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diapa",
+            "description": "só categoria 45"
+          },
+          "numProcReclamatoria": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numprocreclamatoria",
+            "description": "só categoria 46"
+          },
+          "cnoAfericao": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnoafericao",
+            "description": "número da obra; só categoria 44"
+          },
+          "numeroReciboEntrega": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numeroreciboentrega",
+            "description": "sem ele, o serviço age sobre a declaração mais recente; com a mais recente em andamento, ele é obrigatório na prática (MG10)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "CONSDECCOMPLETA33",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "categoria",
+          "anoPA",
+          "servico"
+        ],
+        "title": "ConsultarDeclaracaoCompletaDctfweb"
+      },
       "ConsultarDeclaracoesDefis": {
         "properties": {
           "servico": {
@@ -20031,6 +20136,112 @@
         "title": "ConsultarReceitaSicalc",
         "description": "`CONSULTAAPOIORECEITAS52` (`/Apoiar`, não bilhetado): o que a receita exige no DARF."
       },
+      "ConsultarReciboDctfweb": {
+        "properties": {
+          "categoria": {
+            "enum": [
+              40,
+              41,
+              44,
+              45,
+              46,
+              50,
+              51,
+              "GERAL_MENSAL",
+              "GERAL_13o_SALARIO",
+              "AFERICAO",
+              "ESPETACULO_DESPORTIVO",
+              "RECLAMATORIA_TRABALHISTA",
+              "PF_MENSAL",
+              "PF_13o_SALARIO"
+            ],
+            "title": "Categoria"
+          },
+          "anoPA": {
+            "type": "string",
+            "pattern": "^20[0-9]{2}$",
+            "title": "Anopa"
+          },
+          "mesPA": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mespa"
+          },
+          "diaPA": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0[1-9]|[12][0-9]|3[01])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diapa",
+            "description": "só categoria 45"
+          },
+          "numProcReclamatoria": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numprocreclamatoria",
+            "description": "só categoria 46"
+          },
+          "cnoAfericao": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnoafericao",
+            "description": "número da obra; só categoria 44"
+          },
+          "numeroReciboEntrega": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numeroreciboentrega",
+            "description": "sem ele, o serviço age sobre a declaração mais recente; com a mais recente em andamento, ele é obrigatório na prática (MG10)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "CONSRECIBO32",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "categoria",
+          "anoPA",
+          "servico"
+        ],
+        "title": "ConsultarReciboDctfweb",
+        "description": "`CONSRECIBO32`: recibo (PDF) de uma declaração transmitida."
+      },
       "ConsultarResolucaoRegime": {
         "properties": {
           "servico": {
@@ -20090,6 +20301,112 @@
           "ano"
         ],
         "title": "ConsultarUltimaDefis"
+      },
+      "ConsultarXmlDctfweb": {
+        "properties": {
+          "categoria": {
+            "enum": [
+              40,
+              41,
+              44,
+              45,
+              46,
+              50,
+              51,
+              "GERAL_MENSAL",
+              "GERAL_13o_SALARIO",
+              "AFERICAO",
+              "ESPETACULO_DESPORTIVO",
+              "RECLAMATORIA_TRABALHISTA",
+              "PF_MENSAL",
+              "PF_13o_SALARIO"
+            ],
+            "title": "Categoria"
+          },
+          "anoPA": {
+            "type": "string",
+            "pattern": "^20[0-9]{2}$",
+            "title": "Anopa"
+          },
+          "mesPA": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mespa"
+          },
+          "diaPA": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0[1-9]|[12][0-9]|3[01])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diapa",
+            "description": "só categoria 45"
+          },
+          "numProcReclamatoria": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numprocreclamatoria",
+            "description": "só categoria 46"
+          },
+          "cnoAfericao": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnoafericao",
+            "description": "número da obra; só categoria 44"
+          },
+          "numeroReciboEntrega": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numeroreciboentrega",
+            "description": "sem ele, o serviço age sobre a declaração mais recente; com a mais recente em andamento, ele é obrigatório na prática (MG10)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "CONSXMLDECLARACAO38",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "categoria",
+          "anoPA",
+          "servico"
+        ],
+        "title": "ConsultarXmlDctfweb",
+        "description": "`CONSXMLDECLARACAO38`: o XML de declaração ATIVA (assinado) ou a minuta da EM ANDAMENTO, para assinar e\ntransmitir pelo `TRANSDECLARACAO310`. Não muda a situação fiscal; a Receita guarda a minuta gerada para conferir\na assinatura depois (`TRANS07`)."
       },
       "ConsumidorAjusteIn": {
         "properties": {
@@ -26256,6 +26573,263 @@
         ],
         "title": "GerarDasMeiCodigoBarras",
         "description": "`GERARDASCODBARRA22`: o mesmo DAS, só com o código de barras."
+      },
+      "GerarGuiaAndamentoDctfweb": {
+        "properties": {
+          "categoria": {
+            "enum": [
+              40,
+              41,
+              44,
+              45,
+              46,
+              50,
+              51,
+              "GERAL_MENSAL",
+              "GERAL_13o_SALARIO",
+              "AFERICAO",
+              "ESPETACULO_DESPORTIVO",
+              "RECLAMATORIA_TRABALHISTA",
+              "PF_MENSAL",
+              "PF_13o_SALARIO"
+            ],
+            "title": "Categoria"
+          },
+          "anoPA": {
+            "type": "string",
+            "pattern": "^20[0-9]{2}$",
+            "title": "Anopa"
+          },
+          "mesPA": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mespa"
+          },
+          "diaPA": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0[1-9]|[12][0-9]|3[01])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diapa",
+            "description": "só categoria 45"
+          },
+          "numProcReclamatoria": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numprocreclamatoria",
+            "description": "só categoria 46"
+          },
+          "cnoAfericao": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnoafericao",
+            "description": "número da obra; só categoria 44"
+          },
+          "servico": {
+            "type": "string",
+            "const": "GERARGUIAANDAMENTO313",
+            "title": "Servico"
+          },
+          "idsSistemaOrigem": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer",
+                  "enum": [
+                    1,
+                    5,
+                    6,
+                    7,
+                    8
+                  ]
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idssistemaorigem"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "categoria",
+          "anoPA",
+          "servico"
+        ],
+        "title": "GerarGuiaAndamentoDctfweb",
+        "description": "`GERARGUIAANDAMENTO313`: guia da declaração EM ANDAMENTO (sem `numeroReciboEntrega` na tabela)."
+      },
+      "GerarGuiaDctfweb": {
+        "properties": {
+          "categoria": {
+            "enum": [
+              40,
+              41,
+              44,
+              45,
+              46,
+              50,
+              51,
+              "GERAL_MENSAL",
+              "GERAL_13o_SALARIO",
+              "AFERICAO",
+              "ESPETACULO_DESPORTIVO",
+              "RECLAMATORIA_TRABALHISTA",
+              "PF_MENSAL",
+              "PF_13o_SALARIO"
+            ],
+            "title": "Categoria"
+          },
+          "anoPA": {
+            "type": "string",
+            "pattern": "^20[0-9]{2}$",
+            "title": "Anopa"
+          },
+          "mesPA": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mespa"
+          },
+          "diaPA": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0[1-9]|[12][0-9]|3[01])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diapa",
+            "description": "só categoria 45"
+          },
+          "numProcReclamatoria": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numprocreclamatoria",
+            "description": "só categoria 46"
+          },
+          "cnoAfericao": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnoafericao",
+            "description": "número da obra; só categoria 44"
+          },
+          "numeroReciboEntrega": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numeroreciboentrega",
+            "description": "sem ele, o serviço age sobre a declaração mais recente; com a mais recente em andamento, ele é obrigatório na prática (MG10)"
+          },
+          "servico": {
+            "type": "string",
+            "const": "GERARGUIA31",
+            "title": "Servico"
+          },
+          "DataAcolhimentoProposta": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 20991231.0,
+                "minimum": 19000101.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataacolhimentoproposta",
+            "description": "dia útil do mês corrente, maior ou igual a hoje (AAAAMMDD, inteiro); o nome tem D maiúsculo na tabela da página"
+          },
+          "idsSistemaOrigem": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer",
+                  "enum": [
+                    1,
+                    5,
+                    6,
+                    7,
+                    8
+                  ]
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idssistemaorigem"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "categoria",
+          "anoPA",
+          "servico"
+        ],
+        "title": "GerarGuiaDctfweb",
+        "description": "`GERARGUIA31`: guia (DARF) da declaração ATIVA. Os dois serviços de guia da DCTFWeb travam juntos no período."
       },
       "GuiaOut": {
         "properties": {
@@ -39354,6 +39928,9 @@
               },
               {
                 "$ref": "#/components/schemas/TransmitirDasnSimei"
+              },
+              {
+                "$ref": "#/components/schemas/TransmitirDctfweb"
               }
             ],
             "title": "Pedido",
@@ -39363,7 +39940,8 @@
                 "ATUBENEFICIO23": "#/components/schemas/AtualizarBeneficioMei",
                 "EFETUAROPCAOREGIME101": "#/components/schemas/EfetuarOpcaoRegime",
                 "TRANSDECLARACAO141": "#/components/schemas/TransmitirDefis",
-                "TRANSDECLARACAO151": "#/components/schemas/TransmitirDasnSimei"
+                "TRANSDECLARACAO151": "#/components/schemas/TransmitirDasnSimei",
+                "TRANSDECLARACAO310": "#/components/schemas/TransmitirDctfweb"
               }
             }
           },
@@ -39414,6 +39992,92 @@
         ],
         "title": "TransmitirDasnSimei",
         "description": "`TRANSDECLARACAO151`: a DASN-SIMEI do ano; `cnpjCompleto` é o contribuinte do envelope.\n\nA página avisa que a funcionalidade \"ainda não está disponível para contratação e pode sofrer alterações\"."
+      },
+      "TransmitirDctfweb": {
+        "properties": {
+          "categoria": {
+            "enum": [
+              40,
+              41,
+              44,
+              45,
+              46,
+              50,
+              51,
+              "GERAL_MENSAL",
+              "GERAL_13o_SALARIO",
+              "AFERICAO",
+              "ESPETACULO_DESPORTIVO",
+              "RECLAMATORIA_TRABALHISTA",
+              "PF_MENSAL",
+              "PF_13o_SALARIO"
+            ],
+            "title": "Categoria"
+          },
+          "anoPA": {
+            "type": "string",
+            "pattern": "^20[0-9]{2}$",
+            "title": "Anopa"
+          },
+          "mesPA": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0[1-9]|1[0-2])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mespa"
+          },
+          "diaPA": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0[1-9]|[12][0-9]|3[01])$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diapa",
+            "description": "só categoria 45"
+          },
+          "numProcReclamatoria": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numprocreclamatoria",
+            "description": "só categoria 46"
+          },
+          "servico": {
+            "type": "string",
+            "const": "TRANSDECLARACAO310",
+            "title": "Servico"
+          },
+          "xmlAssinadoBase64": {
+            "type": "string",
+            "title": "Xmlassinadobase64",
+            "description": "XML da `CONSXMLDECLARACAO38`, assinado (xmldsig envelopada, SHA-256, elemento ConteudoDeclaracao), em base64"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "categoria",
+          "anoPA",
+          "servico",
+          "xmlAssinadoBase64"
+        ],
+        "title": "TransmitirDctfweb",
+        "description": "`TRANSDECLARACAO310`: transmite a declaração EM ANDAMENTO a partir do XML do `CONSXMLDECLARACAO38`, assinado\npor quem pede (certificado do `autorPedidoDados`). O motor não assina nem altera: só confere que o XML é bem\nformado, sem DTD, com `ConteudoDeclaracao` e `Signature` (a Receita rejeita sem eles) e o envia como veio.\n\nFora desta rota, por ora: a categoria 44 (a tabela do serviço não traz `cnoAfericao` nem exemplo) e as de pessoa\nfísica, 50 e 51 (a rota de transmissão só aceita contribuinte CNPJ)."
       },
       "TransmitirDefis": {
         "properties": {
@@ -41328,6 +41992,15 @@
               },
               {
                 "$ref": "#/components/schemas/ConsultarDte"
+              },
+              {
+                "$ref": "#/components/schemas/ConsultarReciboDctfweb"
+              },
+              {
+                "$ref": "#/components/schemas/ConsultarDeclaracaoCompletaDctfweb"
+              },
+              {
+                "$ref": "#/components/schemas/ConsultarXmlDctfweb"
               }
             ],
             "title": "Pedido",
@@ -41337,8 +42010,10 @@
               "mapping": {
                 "ANEXOSMSG65": "#/components/schemas/AnexosMensagem",
                 "CCMEISITCADASTRAL123": "#/components/schemas/ConsultarSituacaoCcmei",
+                "CONSDECCOMPLETA33": "#/components/schemas/ConsultarDeclaracaoCompletaDctfweb",
                 "CONSDECLARACAO142": "#/components/schemas/ConsultarDeclaracoesDefis",
                 "CONSDECREC144": "#/components/schemas/ConsultarDefis",
+                "CONSRECIBO32": "#/components/schemas/ConsultarReciboDctfweb",
                 "CONSULTAAPOIORECEITAS52": "#/components/schemas/ConsultarReceitaSicalc",
                 "CONSULTARANOSCALENDARIOS102": "#/components/schemas/ConsultarAnosRegime",
                 "CONSULTAROPCAOREGIME103": "#/components/schemas/ConsultarOpcaoRegime",
@@ -41346,6 +42021,7 @@
                 "CONSULTASITUACAODTE111": "#/components/schemas/ConsultarDte",
                 "CONSULTIMADECREC143": "#/components/schemas/ConsultarUltimaDefis",
                 "CONSULTIMADECREC152": "#/components/schemas/ConsultarDasnSimei",
+                "CONSXMLDECLARACAO38": "#/components/schemas/ConsultarXmlDctfweb",
                 "CONTACONSDOCARRPG73": "#/components/schemas/ContarPagamentos",
                 "DADOSCCMEI122": "#/components/schemas/ConsultarDadosCcmei",
                 "DIVIDAATIVA24": "#/components/schemas/ConsultarDividaAtivaMei",
@@ -41422,6 +42098,12 @@
               },
               {
                 "$ref": "#/components/schemas/GerarDarfCodigoBarras"
+              },
+              {
+                "$ref": "#/components/schemas/GerarGuiaDctfweb"
+              },
+              {
+                "$ref": "#/components/schemas/GerarGuiaAndamentoDctfweb"
               }
             ],
             "title": "Pedido",
@@ -41434,7 +42116,9 @@
                 "GERARDARFCODBARRA53": "#/components/schemas/GerarDarfCodigoBarras",
                 "GERARDASCODBARRA22": "#/components/schemas/GerarDasMeiCodigoBarras",
                 "GERARDASEXCESSO153": "#/components/schemas/GerarDasExcesso",
-                "GERARDASPDF21": "#/components/schemas/GerarDasMei"
+                "GERARDASPDF21": "#/components/schemas/GerarDasMei",
+                "GERARGUIA31": "#/components/schemas/GerarGuiaDctfweb",
+                "GERARGUIAANDAMENTO313": "#/components/schemas/GerarGuiaAndamentoDctfweb"
               }
             }
           }
