@@ -747,7 +747,8 @@ async def cancelar_substituida(
 async def _nota_substituida(
     sessao: AsyncSession, tenant: Tenant, substitui: dict[str, Any], *, driver: DriverAbrasf204
 ) -> NfseRetornada | None:
-    """A NFS-e antiga como o município a mostra agora (`ConsultarNfsePorRps`), ou `None` sem resposta legível.
+    """A NFS-e antiga como o município a mostra agora (`ConsultarNfsePorRps`), ou `None` quando a resposta não prova
+    nada: ilegível, sem nota, de outro RPS ou prestador (o driver recusa) ou de outro número.
 
     Só lê, sem trava: a pergunta vai à rede, e trava nenhuma atravessa a rede (`app/db/documento_travado.py`).
     """
@@ -761,7 +762,16 @@ async def _nota_substituida(
     ).scalar_one()
     antiga = _Referencia.de_dict(documento.resposta_bruta or {})
     consulta = await chamar_sem_excecao(driver.consultar_nfse_por_rps(antiga.rps, antiga.prestador))
-    return _nota_do_rps(consulta)
+    nota = _nota_do_rps(consulta)
+    # O driver já confere RPS e prestador; o número também tem de ser o da nota substituída. Nota de outro número é
+    # inconclusiva, nunca "a troca não aconteceu".
+    if nota is not None and nota.numero != str(substitui["numero_nfse"]):
+        logger.warning(
+            "substituicao_municipal_outra_nota",
+            extra={"esperada": str(substitui["numero_nfse"]), "devolvida": nota.numero},
+        )
+        return None
+    return nota
 
 
 async def substituida_cancelada(

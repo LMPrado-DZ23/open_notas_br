@@ -34,6 +34,7 @@ from tests.apoio_emissao_municipal import (
     cancelamento_ok,
     chave_do_rps,
     consulta_ok,
+    consulta_sem_nota,
     dados_do_envio,
     derrubada,
     emitir,
@@ -953,3 +954,31 @@ class TestTrocaAConfirmar:
         assert (primeira.status_code, segunda.status_code) == (200, 200)
         tipos = [e.tipo for e in await _eventos(sessao_db, original)]
         assert tipos.count("substituicao_nao_ocorreu") == 1
+
+    @pytest.mark.parametrize(
+        "retorno",
+        [
+            b"<html>502 Bad Gateway</html>",
+            consulta_sem_nota(),
+            consulta_ok(numero_nfse(1), rps=5),
+            consulta_ok("2026000099", rps=1),
+        ],
+        ids=["ilegivel", "sem-nota", "outro-rps", "outro-numero"],
+    )
+    async def test_retorno_que_nao_prova_nada_nao_libera(
+        self, cliente, sessao_db, prestador, transporte, retorno
+    ) -> None:
+        """Só a NFS-e antiga, pelo RPS, prestador e número dela, decide. O resto é inconclusivo, não negativa."""
+        original, substituta = await self._a_confirmar(cliente, sessao_db, prestador, transporte)
+        transporte.respostas["ConsultarNfsePorRps"] = [retorno]
+
+        feita = await cliente.post(
+            f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(prestador)
+        )
+
+        assert feita.status_code == 200, feita.text
+        assert (await _fatura(sessao_db, original)).status is StatusFatura.AUTORIZADA
+        assert (await _eventos(sessao_db, original))[-1].tipo == "substituicao_a_confirmar"
+        segunda = await _substituir(cliente, prestador, original, chave="subst-0006-ffff")
+        assert segunda.status_code == 409
+        assert transporte.operacoes().count("SubstituirNfse") == 1
