@@ -20,6 +20,36 @@
       "name": "admin",
       "item": [
         {
+          "name": "Confere a trilha de auditoria encadeada e aponta o primeiro elo quebrado (ADR 0041)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/admin/auditoria/integridade",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "admin",
+                "auditoria",
+                "integridade"
+              ]
+            },
+            "description": "Recalcula o HMAC de cada elo e confere sequência, encadeamento, cabeça e o marco das linhas antigas.\n\nOperação de plataforma: atravessa tenants e por isso exige a chave de admin. Só lê. O `ultimo_hash` de cada\ncadeia no corpo é o valor a guardar fora do banco para detectar, depois, cauda apagada com cabeça acertada."
+          }
+        },
+        {
           "name": "Reprocessar Dlq",
           "request": {
             "method": "POST",

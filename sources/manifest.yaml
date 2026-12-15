@@ -3217,6 +3217,23 @@ fontes:
     conteudo: >-
       Hash oficial usado para conferir o pacote de ACs. Conferido: igual.
     data_acesso: '2026-12-04'
+  - id: F-ITI-DOC-ICP-04-V8.4
+    titulo: "ITI - DOC-ICP-04 v8.4 compilado (Resolução 179): requisitos mínimos das políticas de certificado"
+    orgao: ITI / Comitê Gestor da ICP-Brasil
+    requisito: REQ-25
+    url_arquivo: https://repositorio.iti.gov.br/resolucoes/Resolucao179_DOC-ICP-04_compilada.htm
+    arquivo: sources/oficiais/iti-doc-icp-04-2026-12-15/Resolucao179_DOC-ICP-04_compilada.htm
+    bytes: 2662834
+    sha256: 281f157169bd32a1c247aba54b9a5af8ccf9569521b0b20edbe36d8213a6691c
+    status_coleta: >-
+      COLETADO (coordenador do lote, 2026-12-15)
+    procedencia: >-
+      Baixado do repositório de resoluções do ITI pelo coordenador e copiado sem alteração; hash conferido.
+    conteudo: >-
+      Perfil do certificado do titular: otherName 2.16.76.1.3.1 (e-CPF: data de nascimento, CPF, NIS, RG e órgão
+      expedidor) e 2.16.76.1.3.3 (e-CNPJ), provisórios até 31/12/2028; depois, serialNumber (OID 2.5.4.5) do DN do
+      titular com o número do CPF ou do CNPJ. Usado por app/certificates/titular.py.
+    data_acesso: '2026-12-15'
   - id: F-GOIANIA-WSDL-ABRASF204
     titulo: "Goiania - WSDL ABRASF 2.04 do servico municipal de NFS-e"
     orgao: Prefeitura de Goiania

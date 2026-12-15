@@ -33,14 +33,20 @@ from pathlib import Path
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
+from cryptography.hazmat.primitives.serialization import (
+    Encoding,
+    NoEncryption,
+    PrivateFormat,
+    PublicFormat,
+    load_pem_private_key,
+)
 from cryptography.hazmat.primitives.serialization.pkcs12 import load_key_and_certificates
 from cryptography.x509.oid import NameOID
 
+from app.certificates.titular import OID_CNPJ, Titular, titular_do_certificado
+
 logger = logging.getLogger(__name__)
 
-#: OID do CNPJ no SAN (padrão ICP-Brasil para e-CNPJ).
-OID_CNPJ = x509.ObjectIdentifier("2.16.76.1.3.3")
 
 _RE_CNPJ = re.compile(r"\b(\d{14})\b")
 _RE_CNPJ_ALFA = re.compile(r"\b([0-9A-Z]{12}\d{2})\b")
@@ -103,6 +109,7 @@ class CertificadoA1:
     objeto nunca despeje material de chave em log.
     """
 
+    #: CNPJ do e-CNPJ. `None` no e-CPF: o titular pessoa física está em `cpf`.
     cnpj: str | None
     razao_social: str | None
     emissor: str | None
@@ -113,6 +120,13 @@ class CertificadoA1:
     _cert_pem: bytes = field(repr=False)
     _key_pem: bytes = field(repr=False)
     _cadeia_pem: tuple[bytes, ...] = field(default=(), repr=False)
+    #: CPF do e-CPF (DOC-ICP-04, OID 2.16.76.1.3.1 ou serialNumber). Só o CPF: nascimento, NIS e RG não são lidos.
+    cpf: str | None = None
+
+    @property
+    def titular(self) -> Titular | None:
+        """Titular ICP-Brasil (CNPJ ou CPF), para quem emite por um ou por outro. Ver `titular.py`."""
+        return titular_do_certificado(x509.load_pem_x509_certificate(self._cert_pem))
 
     # -- construção ----------------------------------------------------
     @classmethod
@@ -149,7 +163,9 @@ class CertificadoA1:
         cadeia = tuple(c.public_bytes(Encoding.PEM) for c in (extras or []))
 
         fingerprint = certificado.fingerprint(hashes.SHA256()).hex()
-        cnpj = _extrair_cnpj(certificado)
+        titular = titular_do_certificado(certificado)
+        cpf = titular.documento if titular is not None and titular.tipo == "CPF" else None
+        cnpj = None if cpf else _extrair_cnpj(certificado)
 
         return cls(
             cnpj=cnpj,
@@ -163,6 +179,7 @@ class CertificadoA1:
             _cert_pem=cert_pem,
             _key_pem=key_pem,
             _cadeia_pem=cadeia,
+            cpf=cpf,
         )
 
     # -- estado --------------------------------------------------------
@@ -198,6 +215,18 @@ class CertificadoA1:
             self._key_pem.decode("ascii"),
             [self._cert_pem.decode("ascii"), *(p.decode("ascii") for p in self._cadeia_pem)],
         )
+
+    def para_conferencia(self) -> tuple[x509.Certificate, tuple[x509.Certificate, ...], bytes]:
+        """Certificado, cadeia que veio no PFX e a chave pública **derivada da chave privada** (SPKI, DER).
+
+        A chave pública derivada existe para conferir o par: um PKCS#12 pode trazer chave de um certificado e
+        certificado de outro, e quem assina com a chave errada só descobre na rejeição do autorizador.
+        """
+        folha = x509.load_pem_x509_certificate(self._cert_pem)
+        extras = tuple(x509.load_pem_x509_certificate(pem) for pem in self._cadeia_pem)
+        chave = load_pem_private_key(self._key_pem, password=None)
+        spki = chave.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)
+        return folha, extras, spki
 
     def impressao_arquivo(self) -> str:
         """SHA-256 do **DER** do certificado, para deduplicar uploads.

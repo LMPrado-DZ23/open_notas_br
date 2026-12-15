@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_auth import exigir_chave_admin
-from app.core import auditoria
+from app.core import auditoria, auditoria_cadeia
 from app.db.session import get_session
 from app.webhooks import service as webhook_service
 from app.worker import dlq as dlq_service
@@ -92,6 +92,27 @@ async def reprocessar_dlq(
         "status": str(item.status),
         "tentativas": item.tentativas,
     }
+
+
+@router.get(
+    "/auditoria/integridade",
+    dependencies=[Depends(exigir_admin)],
+    summary="Confere a trilha de auditoria encadeada e aponta o primeiro elo quebrado (ADR 0041)",
+)
+async def integridade_da_auditoria(
+    cadeia_id: uuid.UUID | None = Query(
+        default=None,
+        description="Só esta cadeia (o `tenant_id`; eventos sem tenant estão na cadeia de UUID nulo)",
+    ),
+    db: AsyncSession = Depends(get_session),
+) -> dict:
+    """Recalcula o HMAC de cada elo e confere sequência, encadeamento, cabeça e o marco das linhas antigas.
+
+    Operação de plataforma: atravessa tenants e por isso exige a chave de admin. Só lê. O `ultimo_hash` de cada
+    cadeia no corpo é o valor a guardar fora do banco para detectar, depois, cauda apagada com cabeça acertada.
+    """
+    relatorio = await auditoria_cadeia.verificar(db, cadeia_id=cadeia_id)
+    return relatorio.para_dict()
 
 
 @router.post(

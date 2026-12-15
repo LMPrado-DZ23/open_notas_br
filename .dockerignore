@@ -25,6 +25,7 @@
 !data
 !sources/oficiais/lc123/simples-*.json
 !sources/oficiais/motor-tributario-3-2026-12-14/simples-*.json
+!sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/ACcompactado.zip
 
 # Em `data/` mas fora do runtime: fontes de terceiros usadas só pelos conversores, e exemplos.
 data/fontes
