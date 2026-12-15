@@ -13,6 +13,7 @@ isso, o operador descobre por reclamação.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -20,27 +21,29 @@ import pytest
 from app.certificates import service as modulo
 from app.certificates.cofre import CertificadoA1, ErroCertificado
 
+from tests.test_fase2_certificado import SENHA, gerar_pfx
+
 
 def _registro() -> SimpleNamespace:
     return SimpleNamespace(id="reg-1", tenant_id="t-1")
 
 
 def _certificado(valido_ate: datetime) -> CertificadoA1:
-    """Certificado mínimo: só o que `abrir_para_uso` consulta."""
-    return CertificadoA1(
-        cnpj="11222333000181",
-        razao_social="TESTE",
-        emissor="TESTE",
-        numero_serie="01",
-        valido_de=valido_ate - timedelta(days=365),
-        valido_ate=valido_ate,
-        fingerprint_sha256="00" * 32,
-        _cert_pem=b"cert",
-        _key_pem=b"key",
-        _cadeia_pem=(),
-    )
+    """A1 sintético inteiro (a abertura confere a cadeia), só com o vencimento que o caso pede."""
+    return replace(CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode()), valido_ate=valido_ate)
 
 
+@pytest.fixture
+def sem_trilha_da_conferencia(monkeypatch) -> None:
+    """Sem banco aqui: a trilha da conferência da cadeia tem teste próprio em `test_cofre_icp_brasil`."""
+
+    async def nada(*_a, **_k) -> None:
+        return None
+
+    monkeypatch.setattr(modulo, "_registrar_conferencia", nada)
+
+
+@pytest.mark.usefixtures("sem_trilha_da_conferencia")
 class TestAssinaturaComCertificadoVencido:
     async def test_vencido_bloqueia_com_data_e_caminho(self, monkeypatch) -> None:
         usos: list[dict] = []
@@ -104,7 +107,6 @@ class TestAssinaturaComCertificadoVencido:
 class TestCadastroDeVencido:
     def test_de_pfx_continua_abrindo_certificado_vencido(self) -> None:
         """Cadastrar é diagnóstico, não assinatura: o cofre não recusa por data."""
-        from tests.test_fase2_certificado import SENHA, gerar_pfx
 
         certificado = CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())
 
