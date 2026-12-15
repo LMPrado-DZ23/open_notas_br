@@ -266,3 +266,92 @@ class TestRecusas:
 def test_tipos_novos_tem_xsd_registrado() -> None:
     for nome in ("evPrestDesacordo", "evCECTe", "evIECTe", "evGTV", "evRegMultimodal"):
         assert evento.SCHEMA_DO_DETALHE[nome].is_file()
+
+
+class TestSequenciaEDatasAteAgora:
+    """MOC §6.8.1/§6.9.1 e NT 2023.002 (1-999) e as datas "superior a data/hora atual" (872, 873, 918, 919)."""
+
+    def test_comprovante_e_insucesso_vao_ate_999(self) -> None:
+        for n_seq in (21, 999):
+            ev.montar_comprovante_entrega(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                entrega=_entrega(),
+                emissao_cte=EMISSAO,
+                ambiente="2",
+                n_seq=n_seq,
+            )
+            ev.montar_insucesso_entrega(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                insucesso=_insucesso(),
+                emissao_cte=EMISSAO,
+                ambiente="2",
+                n_seq=n_seq,
+            )
+            ev.montar_cancelamento_comprovante(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                protocolo_cte=PROTOCOLO,
+                protocolo_comprovante=PROTOCOLO_EVENTO,
+                ambiente="2",
+                n_seq=n_seq,
+            )
+            ev.montar_cancelamento_insucesso(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                protocolo_cte=PROTOCOLO,
+                protocolo_insucesso=PROTOCOLO_EVENTO,
+                ambiente="2",
+                n_seq=n_seq,
+            )
+        with pytest.raises(ErroEventoCTe, match="rejeição 636"):
+            ev.montar_comprovante_entrega(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                entrega=_entrega(),
+                emissao_cte=EMISSAO,
+                ambiente="2",
+                n_seq=1000,
+            )
+        with pytest.raises(ErroEventoCTe, match="rejeição 636"):
+            ev.montar_insucesso_entrega(
+                chave=CHAVE,
+                cnpj=CNPJ,
+                insucesso=_insucesso(),
+                emissao_cte=EMISSAO,
+                ambiente="2",
+                n_seq=1000,
+            )
+
+    def test_datas_depois_de_agora_sao_recusadas(self) -> None:
+        agora = EMISSAO + timedelta(days=1, minutes=1)
+        for campo, regra in (("data_hora", "872"), ("data_hora_hash", "873")):
+            with pytest.raises(ErroEventoCTe, match=f"rejeição {regra}"):
+                ev.montar_comprovante_entrega(
+                    chave=CHAVE,
+                    cnpj=CNPJ,
+                    entrega=_entrega(**{campo: agora + timedelta(seconds=1)}),
+                    emissao_cte=EMISSAO,
+                    ambiente="2",
+                    agora=agora,
+                )
+        for campo, regra in (("data_hora_tentativa", "918"), ("data_hora_hash", "919")):
+            with pytest.raises(ErroEventoCTe, match=f"rejeição {regra}"):
+                ev.montar_insucesso_entrega(
+                    chave=CHAVE,
+                    cnpj=CNPJ,
+                    insucesso=_insucesso(**{campo: agora + timedelta(seconds=1)}),
+                    emissao_cte=EMISSAO,
+                    ambiente="2",
+                    agora=agora,
+                )
+        # No limite exato vale.
+        ev.montar_comprovante_entrega(
+            chave=CHAVE,
+            cnpj=CNPJ,
+            entrega=_entrega(data_hora=agora, data_hora_hash=agora),
+            emissao_cte=EMISSAO,
+            ambiente="2",
+            agora=agora,
+        )

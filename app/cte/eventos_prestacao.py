@@ -28,7 +28,7 @@ from __future__ import annotations
 import base64
 import hashlib
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from lxml import etree
@@ -48,17 +48,17 @@ TIPO_CANCELAMENTO_COMPROVANTE = "110181"
 TIPO_INSUCESSO_ENTREGA = "110190"
 TIPO_CANCELAMENTO_INSUCESSO = "110191"
 
-#: Maior `nSeqEvento` por tipo (regra O01, rejeição 636): MOC 4.00 §6.3.1, §6.5.1, §6.6.1, §6.7.1 e §6.8.1;
-#: NT 2023.002 §2 e §3.
+#: Maior `nSeqEvento` por tipo (regra O01, rejeição 636): MOC 4.00 §6.3.1 (1-20), §6.5.1 e §6.6.1 (1-20), §6.7.1
+#: (1-99), §6.8.1 e §6.9.1 (1-999); NT CT-e 2023.002 v1.01, regra O01 dos dois eventos de insucesso (1-999).
 SEQUENCIA_MAXIMA = {
     TIPO_DESACORDO: 20,
     TIPO_CANCELAMENTO_DESACORDO: 20,
     TIPO_REGISTRO_MULTIMODAL: 20,
     TIPO_GTV: 99,
-    TIPO_COMPROVANTE_ENTREGA: 20,
-    TIPO_CANCELAMENTO_COMPROVANTE: 20,
-    TIPO_INSUCESSO_ENTREGA: 20,
-    TIPO_CANCELAMENTO_INSUCESSO: 20,
+    TIPO_COMPROVANTE_ENTREGA: 999,
+    TIPO_CANCELAMENTO_COMPROVANTE: 999,
+    TIPO_INSUCESSO_ENTREGA: 999,
+    TIPO_CANCELAMENTO_INSUCESSO: 999,
 }
 #: Motivo "outros" do insucesso: exige `xJustMotivo` (NT 2023.002, regra Q18, rejeição 926).
 MOTIVO_OUTROS = "4"
@@ -363,13 +363,21 @@ def montar_comprovante_entrega(
     ambiente: str,
     n_seq: int = 1,
     dh_evento: str | None = None,
+    agora: datetime | None = None,
 ) -> bytes:
-    """110180: comprovante de entrega; data da entrega e do hash não podem ser anteriores à emissão (872/873)."""
+    """110180: comprovante de entrega; datas da entrega e do hash entre a emissão e agora (872/873, O06/O07)."""
+    limite = agora or datetime.now(UTC)
     if _fuso(entrega.data_hora, "dhEntrega") < _fuso(emissao_cte, "emissão do CT-e"):
         raise ErroEventoCTe("rejeição 872: data e hora da entrega anterior à emissão do CT-e")
+    if entrega.data_hora > limite:
+        raise ErroEventoCTe("rejeição 872: data e hora da entrega posterior à data atual")
     if _fuso(entrega.data_hora_hash, "dhHashEntrega") < emissao_cte:
         raise ErroEventoCTe(
             "rejeição 873: data e hora do hash do comprovante anterior à emissão do CT-e"
+        )
+    if entrega.data_hora_hash > limite:
+        raise ErroEventoCTe(
+            "rejeição 873: data e hora do hash do comprovante posterior à data atual"
         )
     if not entrega.imagem:
         raise ErroEventoCTe("comprovante de entrega exige a imagem (o hash é calculado dela)")
@@ -445,13 +453,19 @@ def montar_insucesso_entrega(
     ambiente: str,
     n_seq: int = 1,
     dh_evento: str | None = None,
+    agora: datetime | None = None,
 ) -> bytes:
-    """110190 (NT CT-e 2023.002 v1.01): tentativa de entrega sem sucesso."""
+    """110190 (NT CT-e 2023.002 v1.01): tentativa de entrega sem sucesso; datas entre a emissão e agora."""
+    limite = agora or datetime.now(UTC)
     if _fuso(insucesso.data_hora_tentativa, "dhTentativaEntrega") < _fuso(
         emissao_cte, "emissão do CT-e"
     ):
         raise ErroEventoCTe(
             "rejeição 918: data e hora da tentativa de entrega anterior à emissão do CT-e"
+        )
+    if insucesso.data_hora_tentativa > limite:
+        raise ErroEventoCTe(
+            "rejeição 918: data e hora da tentativa de entrega posterior à data atual"
         )
     if (insucesso.motivo == MOTIVO_OUTROS) != (insucesso.justificativa is not None):
         raise ErroEventoCTe(
@@ -466,6 +480,8 @@ def montar_insucesso_entrega(
         raise ErroEventoCTe(
             "rejeição 919: data e hora do hash do insucesso anterior à emissão do CT-e"
         )
+    if insucesso.data_hora_hash is not None and insucesso.data_hora_hash > limite:
+        raise ErroEventoCTe("rejeição 919: data e hora do hash do insucesso posterior à data atual")
     _chaves_nfe(insucesso.chaves_nfe, invalida="923")
     raiz, det = _cabecalho(
         TIPO_INSUCESSO_ENTREGA,

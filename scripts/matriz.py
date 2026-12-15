@@ -1216,75 +1216,103 @@ _CELULAS_CTE_TIPOS_E_MODAIS = (
 )
 
 _EVIDENCIA_EVENTOS_CTE = "tests/test_cte_eventos_prestacao.py"
-_NOTA_EVENTO_SEM_ROTA = (
-    "eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em {xsd}, "
-    "com as regras locais ({regras}); falta a rota, o registro com prova (procEventoCTe) e a idempotência: "
-    "nenhuma transmissão deste evento existe ainda (na SVC só o cancelamento é aceito, NT 2026.004 §6, N09)"
+_EVIDENCIA_ROTAS_EVENTOS_CTE = "tests/test_cte_eventos_prestacao_rotas.py"
+_NOTA_EVENTO_COM_ROTA = (
+    "{rota}: eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em "
+    "{xsd}; registro comum (app/cte/evento_registro.py): intenção gravada antes do envio, procEventoCTe no XSD só "
+    "com ambiente, chave, tipo e sequência conferidos, pedido repetido sem retransmitir, retomada depois de queda "
+    "(504 com a tentativa pendente; 631 só vale para tentativa pendente nossa), SOAP Fault 502; recusas locais do "
+    "MOC antes do envio ({regras}); protocolo do CT-e e CNPJ do emitente vêm do documento gravado; exige o escopo "
+    "de emissão e a trava de produção; falta credenciamento para homologar (D2)"
 )
-#: Uma célula por evento da prestação (item 6 do lote do conteúdo do CT-e): a falta de rota aparece aqui.
-_CELULAS_EVENTOS_CTE = tuple(
-    _c(
-        documento,
-        "transmissão",
-        Implementacao.IN_PROGRESS,
-        Validacao.TESTED_LOCAL,
-        evidencia=_EVIDENCIA_EVENTOS_CTE,
-        nota=_NOTA_EVENTO_SEM_ROTA.format(xsd=xsd, regras=regras),
-        escopo=Escopo(operacao=f"evento {codigo} ({nome})"),
+_NOTA_DESACORDO_SEM_ROTA = (
+    "eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em {xsd}; "
+    "SEM ROTA, por dúvida de fonte: o autor é o tomador (MOC 4.00 §6.5 e §6.6: certificado do CNPJ base do tomador, "
+    "ou o da SVRS para tomador pessoa física identificado no gov.br), que é quem recebe o CT-e na distribuição "
+    "DF-e e não o emitente que o motor grava em fiscal_documents; o MOC §3.7.1 dá 'SEFAZ Autoriz.' e 'SVRS' na "
+    "coluna do local do evento sem separar qual é o do serviço web, e o registro do evento do tomador precisaria "
+    "de tabela própria (migration 0070). Pendência: definição do órgão receptor do 610110/610111 pelo serviço web"
+)
+#: Uma célula por evento da prestação (item 6 do lote do conteúdo do CT-e).
+_CELULAS_EVENTOS_CTE = (
+    tuple(
+        _c(
+            documento,
+            "transmissão",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CREDENCIAMENTO,
+            evidencia=_EVIDENCIA_ROTAS_EVENTOS_CTE,
+            nota=_NOTA_EVENTO_COM_ROTA.format(rota=rota, xsd=xsd, regras=regras),
+            escopo=Escopo(operacao=f"evento {codigo} ({nome})"),
+        )
+        for documento, codigo, nome, rota, xsd, regras in (
+            (
+                "CT-e (57)",
+                "110160",
+                "registro do multimodal",
+                "POST /v1/transportes/cte/{chave}/registro-multimodal",
+                "evRegMultimodal_v4.00.xsd",
+                "679 CT-e multimodal; sequência até 20 (636)",
+            ),
+            (
+                "CT-e (57)",
+                "110180",
+                "comprovante de entrega",
+                "POST /v1/transportes/cte/{chave}/comprovante-entrega",
+                "evCECTe_v4.00.xsd",
+                "636 até 999, 872, 873, 869, 870, 865, 864, 860, 924",
+            ),
+            (
+                "CT-e (57)",
+                "110181",
+                "cancelamento do comprovante",
+                "POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar",
+                "evCancCECTe_v4.00.xsd",
+                "636 até 999, 866 protocolo de comprovante ativo",
+            ),
+            (
+                "CT-e (57)",
+                "110190",
+                "insucesso na entrega",
+                "POST /v1/transportes/cte/{chave}/insucesso-entrega",
+                "evIECTe_v4.00.xsd",
+                "636 até 999, 918, 919, 869, 920, 921, 922, 923, 924, 926",
+            ),
+            (
+                "CT-e (57)",
+                "110191",
+                "cancelamento do insucesso",
+                "POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar",
+                "evCancIECTe_v4.00.xsd",
+                "636 até 999, 866 protocolo de insucesso ativo",
+            ),
+            (
+                "CT-e OS (67)",
+                "110170",
+                "informações da GTV",
+                "POST /v1/transportes/cte-os/{chave}/gtv",
+                "evGTV_v4.00.xsd",
+                "636 até 99, 889 transporte de valores, 415, 416, 208, 237, GTV repetida",
+            ),
+        )
     )
-    for documento, codigo, nome, xsd, regras in (
-        (
-            "CT-e (57)",
-            "610110",
-            "prestação em desacordo",
-            "evPrestDesacordo_v4.00.xsd",
-            "636, xObs 15-255",
-        ),
-        (
-            "CT-e (57)",
-            "610111",
-            "cancelamento do desacordo",
-            "evCancPrestDesacordo_v4.00.xsd",
-            "636",
-        ),
-        ("CT-e (57)", "110160", "registro do multimodal", "evRegMultimodal_v4.00.xsd", "636"),
-        (
-            "CT-e (57)",
-            "110180",
-            "comprovante de entrega",
-            "evCECTe_v4.00.xsd",
-            "636, 872, 873, 860, 924",
-        ),
-        ("CT-e (57)", "110181", "cancelamento do comprovante", "evCancCECTe_v4.00.xsd", "636"),
-        (
-            "CT-e (57)",
-            "110190",
-            "insucesso na entrega",
-            "evIECTe_v4.00.xsd",
-            "636, 918, 919, 923, 924, 926",
-        ),
-        ("CT-e (57)", "110191", "cancelamento do insucesso", "evCancIECTe_v4.00.xsd", "636"),
-        (
-            "CT-e OS (67)",
-            "610110",
-            "prestação em desacordo",
-            "evPrestDesacordo_v4.00.xsd",
-            "636, xObs 15-255",
-        ),
-        (
-            "CT-e OS (67)",
-            "610111",
-            "cancelamento do desacordo",
-            "evCancPrestDesacordo_v4.00.xsd",
-            "636",
-        ),
-        (
-            "CT-e OS (67)",
-            "110170",
-            "informações da GTV",
-            "evGTV_v4.00.xsd",
-            "636, 415, 416, 208, 237, GTV repetida",
-        ),
+    + tuple(
+        _c(
+            documento,
+            "transmissão",
+            Implementacao.IN_PROGRESS,
+            Validacao.TESTED_LOCAL,
+            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+            evidencia=_EVIDENCIA_EVENTOS_CTE,
+            nota=_NOTA_DESACORDO_SEM_ROTA.format(xsd=xsd),
+            escopo=Escopo(operacao=f"evento {codigo} ({nome})"),
+        )
+        for documento in ("CT-e (57)", "CT-e OS (67)")
+        for codigo, nome, xsd in (
+            ("610110", "prestação em desacordo", "evPrestDesacordo_v4.00.xsd"),
+            ("610111", "cancelamento do desacordo", "evCancPrestDesacordo_v4.00.xsd"),
+        )
     )
 ) + tuple(
     _c(

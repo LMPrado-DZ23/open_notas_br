@@ -2809,6 +2809,24 @@
     ],
     "resposta": "#/components/schemas/EventoCTeOSOut"
   },
+  "POST /v1/transportes/cte-os/{chave}/gtv": {
+    "corpo_obrigatorio": [
+      "guias"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoCTeOSOut"
+  },
   "POST /v1/transportes/cte/emitir": {
     "corpo_obrigatorio": [
       "cfop",
@@ -2860,6 +2878,101 @@
   "POST /v1/transportes/cte/{chave}/carta-correcao": {
     "corpo_obrigatorio": [
       "correcoes"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/comprovante-entrega": {
+    "corpo_obrigatorio": [
+      "data_hora",
+      "data_hora_hash",
+      "documento_recebedor",
+      "imagem_base64",
+      "nome_recebedor"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar": {
+    "corpo_obrigatorio": [
+      "protocolo_comprovante"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/insucesso-entrega": {
+    "corpo_obrigatorio": [
+      "data_hora_tentativa",
+      "motivo"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar": {
+    "corpo_obrigatorio": [
+      "protocolo_insucesso"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/registro-multimodal": {
+    "corpo_obrigatorio": [
+      "registro"
     ],
     "parametros": [
       [

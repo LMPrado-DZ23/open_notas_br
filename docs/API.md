@@ -2106,6 +2106,71 @@ Corpo: `application/json`: app__api__v1__transportes_eventos__CartaCorrecaoIn
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `POST /v1/transportes/cte/{chave}/registro-multimodal`
+
+Registra informações do multimodal num CT-e multimodal autorizado (evento 110160)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+
+Corpo: `application/json`: RegistroMultimodalIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/{chave}/comprovante-entrega`
+
+Registra o comprovante de entrega de um CT-e autorizado (evento 110180)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+
+Corpo: `application/json`: ComprovanteEntregaIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar`
+
+Cancela o comprovante de entrega de um CT-e (evento 110181)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+
+Corpo: `application/json`: CancelamentoComprovanteIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/{chave}/insucesso-entrega`
+
+Registra o insucesso na entrega de um CT-e autorizado (evento 110190)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+
+Corpo: `application/json`: InsucessoEntregaIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar`
+
+Cancela o insucesso na entrega de um CT-e (evento 110191)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+
+Corpo: `application/json`: CancelamentoInsucessoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `POST /v1/transportes/mdfe/{chave}/cancelar`
 
 Cancela um MDF-e autorizado (evento 110111)
@@ -2216,6 +2281,19 @@ Registra carta de correção de um CT-e OS autorizado (evento 110110)
 | `chave` | path | sim | string | chave de acesso do CT-e OS (44 dígitos) |
 
 Corpo: `application/json`: app__api__v1__transportes_eventos__CartaCorrecaoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte-os/{chave}/gtv`
+
+Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e OS (44 dígitos) |
+
+Corpo: `application/json`: GTVIn
 
 - `200`: Successful Response
 - `422`: Validation Error

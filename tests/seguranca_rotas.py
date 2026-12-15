@@ -170,6 +170,28 @@ CASOS: dict[str, Caso] = {
         "cte",
         json={"correcoes": [{"grupo": "ide", "campo": "natOp", "valor": "PRESTACAO DE SERVICO"}]},
     ),
+    "POST /v1/transportes/cte/{chave}/registro-multimodal": Caso(
+        "cte", json={"registro": "TRANSBORDO NO PORTO DE SANTOS"}
+    ),
+    "POST /v1/transportes/cte/{chave}/comprovante-entrega": Caso(
+        "cte",
+        json={
+            "data_hora": "2026-12-01T10:00:00-03:00",
+            "documento_recebedor": "12345678",
+            "nome_recebedor": "RECEBEDOR TESTE",
+            "imagem_base64": "aW1hZ2Vt",
+            "data_hora_hash": "2026-12-01T10:05:00-03:00",
+        },
+    ),
+    "POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar": Caso(
+        "cte", json={"protocolo_comprovante": "135260000000002"}
+    ),
+    "POST /v1/transportes/cte/{chave}/insucesso-entrega": Caso(
+        "cte", json={"data_hora_tentativa": "2026-12-01T10:00:00-03:00", "motivo": "1"}
+    ),
+    "POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar": Caso(
+        "cte", json={"protocolo_insucesso": "135260000000002"}
+    ),
     "GET /v1/transportes/consulta": Caso(
         "cte",
         espera_404=False,
@@ -183,6 +205,23 @@ CASOS: dict[str, Caso] = {
     "POST /v1/transportes/cte-os/{chave}/carta-correcao": Caso(
         "cteos",
         json={"correcoes": [{"grupo": "compl", "campo": "xObs", "valor": "OBSERVACAO"}]},
+    ),
+    "POST /v1/transportes/cte-os/{chave}/gtv": Caso(
+        "cteos",
+        json={
+            "guias": [
+                {
+                    "numero": "1001",
+                    "identificador": "AIDF1",
+                    "data_emissao": "2026-12-01",
+                    "digito": "7",
+                    "quantidade": "3",
+                    "especies": [{"tipo": "1"}],
+                    "remetente": {"nome": "BANCO REMETENTE", "uf": "GO", "cnpj": "11222333000181"},
+                    "destinatario": {"nome": "LOJA DESTINO", "uf": "DF", "cpf": "11144477735"},
+                }
+            ]
+        },
     ),
     "GET /v1/transportes/cte-os/{chave}": Caso("cteos"),
     "GET /v1/transportes/cte-os/{chave}/xml": Caso("cteos"),

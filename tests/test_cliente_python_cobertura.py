@@ -101,6 +101,30 @@ ROTAS_COM_METODO = {
         "carta_correcao_cte",
         "/v1/transportes/cte/{chave}/carta-correcao",
     ),
+    "/v1/transportes/cte/{chave}/registro-multimodal": (
+        "registro_multimodal_cte",
+        "/v1/transportes/cte/{chave}/registro-multimodal",
+    ),
+    "/v1/transportes/cte/{chave}/comprovante-entrega": (
+        "comprovante_entrega_cte",
+        "/v1/transportes/cte/{chave}/comprovante-entrega",
+    ),
+    "/v1/transportes/cte/{chave}/comprovante-entrega/cancelar": (
+        "cancelar_comprovante_entrega_cte",
+        "/v1/transportes/cte/{chave}/comprovante-entrega/cancelar",
+    ),
+    "/v1/transportes/cte/{chave}/insucesso-entrega": (
+        "insucesso_entrega_cte",
+        "/v1/transportes/cte/{chave}/insucesso-entrega",
+    ),
+    "/v1/transportes/cte/{chave}/insucesso-entrega/cancelar": (
+        "cancelar_insucesso_entrega_cte",
+        "/v1/transportes/cte/{chave}/insucesso-entrega/cancelar",
+    ),
+    "/v1/transportes/cte-os/{chave}/gtv": (
+        "gtv_cteos",
+        "/v1/transportes/cte-os/{chave}/gtv",
+    ),
     "/v1/transportes/mdfe/{chave}/cancelar": (
         "cancelar_mdfe",
         "/v1/transportes/mdfe/{chave}/cancelar",

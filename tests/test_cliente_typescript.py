@@ -168,6 +168,30 @@ ROTAS_COM_METODO = {
         "cartaCorrecaoCte",
         "/v1/transportes/cte/${encodeURIComponent(chave)}/carta-correcao",
     ),
+    "/v1/transportes/cte/{chave}/registro-multimodal": (
+        "registroMultimodalCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/registro-multimodal",
+    ),
+    "/v1/transportes/cte/{chave}/comprovante-entrega": (
+        "comprovanteEntregaCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/comprovante-entrega",
+    ),
+    "/v1/transportes/cte/{chave}/comprovante-entrega/cancelar": (
+        "cancelarComprovanteEntregaCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/comprovante-entrega/cancelar",
+    ),
+    "/v1/transportes/cte/{chave}/insucesso-entrega": (
+        "insucessoEntregaCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/insucesso-entrega",
+    ),
+    "/v1/transportes/cte/{chave}/insucesso-entrega/cancelar": (
+        "cancelarInsucessoEntregaCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/insucesso-entrega/cancelar",
+    ),
+    "/v1/transportes/cte-os/{chave}/gtv": (
+        "gtvCteOs",
+        "/v1/transportes/cte-os/${encodeURIComponent(chave)}/gtv",
+    ),
     "/v1/transportes/mdfe/{chave}/cancelar": (
         "cancelarMdfe",
         "/v1/transportes/mdfe/${encodeURIComponent(chave)}/cancelar",

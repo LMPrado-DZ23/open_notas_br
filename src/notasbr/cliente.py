@@ -711,6 +711,65 @@ class Cliente:
             )
         )
 
+    def registro_multimodal_cte(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/registro-multimodal` — evento 110160 (`RegistroMultimodalIn`).
+
+        `corpo`: `{"registro", "documento"?, "ambiente"?}`. Só CT-e multimodal autorizado (rejeição 679).
+        """
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte/{chave}/registro-multimodal", corpo=corpo)
+        )
+
+    def comprovante_entrega_cte(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/comprovante-entrega` — evento 110180 (`ComprovanteEntregaIn`).
+
+        `corpo`: data_hora, documento_recebedor, nome_recebedor, imagem_base64 (só serve ao hash, não é
+        guardada), data_hora_hash, chaves_nfe?, posicao?, ambiente?.
+        """
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte/{chave}/comprovante-entrega", corpo=corpo)
+        )
+
+    def cancelar_comprovante_entrega_cte(
+        self, chave: str, protocolo_comprovante: str, ambiente: str | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar` — evento 110181."""
+        corpo: dict[str, Any] = {"protocolo_comprovante": protocolo_comprovante}
+        if ambiente is not None:
+            corpo["ambiente"] = ambiente
+        return self._json(
+            self._pedir(
+                "POST", f"/v1/transportes/cte/{chave}/comprovante-entrega/cancelar", corpo=corpo
+            )
+        )
+
+    def insucesso_entrega_cte(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/insucesso-entrega` — evento 110190 (`InsucessoEntregaIn`).
+
+        `corpo`: data_hora_tentativa, motivo (1 a 4; o 4 exige justificativa), justificativa?, tentativa?,
+        imagem_base64? com data_hora_hash?, chaves_nfe?, posicao?, ambiente?.
+        """
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte/{chave}/insucesso-entrega", corpo=corpo)
+        )
+
+    def cancelar_insucesso_entrega_cte(
+        self, chave: str, protocolo_insucesso: str, ambiente: str | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar` — evento 110191."""
+        corpo: dict[str, Any] = {"protocolo_insucesso": protocolo_insucesso}
+        if ambiente is not None:
+            corpo["ambiente"] = ambiente
+        return self._json(
+            self._pedir(
+                "POST", f"/v1/transportes/cte/{chave}/insucesso-entrega/cancelar", corpo=corpo
+            )
+        )
+
+    def gtv_cteos(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte-os/{chave}/gtv` — evento 110170 (`GTVIn`: `{"guias": [...], "ambiente"?}`)."""
+        return self._json(self._pedir("POST", f"/v1/transportes/cte-os/{chave}/gtv", corpo=corpo))
+
     def cancelar_mdfe(self, chave: str, justificativa: str) -> dict[str, Any]:
         """`POST /v1/transportes/mdfe/{chave}/cancelar` — evento 110111 (cancelamento do MDF-e)."""
         return self._json(
