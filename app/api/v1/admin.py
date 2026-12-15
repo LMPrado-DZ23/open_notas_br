@@ -15,7 +15,6 @@ fila morta.
 from __future__ import annotations
 
 import uuid
-from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
@@ -23,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin_operador import exigir_operador_da_plataforma
 from app.core import auditoria
+from app.core.modelos_producao import MODELOS_HABILITAVEIS, ModeloHabilitavel
 from app.db.session import get_session
 from app.webhooks import service as webhook_service
 from app.worker import dlq as dlq_service
@@ -144,9 +144,7 @@ class ProducaoIn(BaseModel):
     com `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de reservar número, abrir o certificado ou conectar.
     """
 
-    modelos: list[
-        Literal["nfe", "nfce", "cte", "cteos", "mdfe", "nfse-nacional", "nfse-municipal"]
-    ] = Field(max_length=7)
+    modelos: list[ModeloHabilitavel] = Field(max_length=len(MODELOS_HABILITAVEIS))
 
 
 @router.put(

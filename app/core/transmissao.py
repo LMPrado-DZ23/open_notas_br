@@ -16,30 +16,21 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.modelos_producao import (
+    MODELO_CTE,
+    MODELO_CTEOS,
+    MODELO_MDFE,
+    MODELO_NFCE,
+    MODELO_NFE,
+    MODELO_NFSE_MUNICIPAL,
+    MODELO_NFSE_NACIONAL,
+    MODELOS_HABILITAVEIS,
+)
 from app.db.models.enums import AmbienteFiscal
 
 if TYPE_CHECKING:
     from app.db.models.tenant import Tenant
 
-#: Modelos na lista `tenant.producao_modelos` (mesmos slugs de `ModeloV2`; `tests/test_producao_trava.py` confere).
-MODELO_NFE = "nfe"
-MODELO_NFCE = "nfce"
-MODELO_CTE = "cte"
-MODELO_CTEOS = "cteos"
-MODELO_MDFE = "mdfe"
-MODELO_NFSE_NACIONAL = "nfse-nacional"
-MODELO_NFSE_MUNICIPAL = "nfse-municipal"
-
-#: Todos os slugs que o operador pode habilitar em `PUT /v1/admin/tenants/{id}/producao`.
-MODELOS_HABILITAVEIS = (
-    MODELO_NFE,
-    MODELO_NFCE,
-    MODELO_CTE,
-    MODELO_CTEOS,
-    MODELO_MDFE,
-    MODELO_NFSE_NACIONAL,
-    MODELO_NFSE_MUNICIPAL,
-)
 
 #: Código do modelo (`mod` do leiaute, coluna `modelo` de `webservices_sefaz`) → slug.
 _MODELO_DO_CODIGO = {
@@ -101,3 +92,19 @@ def exigir_producao_habilitada(
             detalhe="ambiente=producao exige o escopo `producao` na chave de API",
             escopo_exigido="producao",
         )
+
+
+#: Re-exportados: quem trava importa os slugs daqui; a lista mora em `app.core.modelos_producao`.
+__all__ = [
+    "MODELOS_HABILITAVEIS",
+    "MODELO_CTE",
+    "MODELO_CTEOS",
+    "MODELO_MDFE",
+    "MODELO_NFCE",
+    "MODELO_NFE",
+    "MODELO_NFSE_MUNICIPAL",
+    "MODELO_NFSE_NACIONAL",
+    "exigir_escopo_de_transmissao",
+    "exigir_producao_habilitada",
+    "modelo_do_codigo",
+]
