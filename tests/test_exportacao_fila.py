@@ -167,6 +167,28 @@ class TestRetomada:
         exportacao = await _exportacao(sessao_db)
         assert exportacao.estado == "concluida" and exportacao.tentativas == 2
 
+    async def test_dois_workers_com_o_pedido_so_o_dono_da_trava_grava(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        """A travou (sem cair), a trava venceu e B pegou: os dois veem o pedido `processando`. Só B grava."""
+        pedido = (await pedir(cliente, cenario["a"]["cab"])).json()
+        primeiro = await _pegar()
+        await sessao_db.execute(
+            update(Exportacao).values(travada_ate=func.now() - func.make_interval(0, 0, 0, 0, 0, 1))
+        )
+        await sessao_db.commit()
+        segundo = await _pegar()
+        assert segundo.processador != primeiro.processador
+        async with obter_sessionmaker()() as sessao:
+            assert (
+                await processamento.processar(sessao, primeiro, configuracao()) == "trava_perdida"
+            )
+        assert await sessao_db.scalar(select(func.count()).select_from(ExportacaoItem)) == 0
+        async with obter_sessionmaker()() as sessao:
+            assert await processamento.processar(sessao, segundo, configuracao()) == "concluida"
+        dados = manifesto((await baixar(cliente, cenario["a"]["cab"], pedido["id"]))[0])
+        assert dados["contagem"]["documentos"] == 5
+
     async def test_cancelado_durante_o_processamento_para_o_worker(
         self, cliente, sessao_db, cenario
     ) -> None:
