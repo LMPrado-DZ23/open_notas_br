@@ -554,9 +554,9 @@ class TestValidacao:
     def test_tipo_sem_schema_e_recusado(self, certificado) -> None:
         """Evento que este motor não modela não passa por não ter com o que validar o detalhe."""
         raiz, det = construtor._cabecalho_evento(
-            chave=CHAVE, tipo="110116", cnpj=CNPJ, n_seq=1, ambiente="2", dh_evento=None
+            chave=CHAVE, tipo="110118", cnpj=CNPJ, n_seq=1, ambiente="2", dh_evento=None
         )
-        etree.SubElement(det, f"{{{NS}}}evPagtoOperMDFe")
+        etree.SubElement(det, f"{{{NS}}}evAlteracaoPagtoServMDFe")
         assinado = construtor._assinar(construtor._serializar(raiz), certificado)
         with pytest.raises(ErroEventoMDFe, match="sem schema"):
             construtor._validar(assinado)
@@ -771,3 +771,10 @@ class TestProcEvento:
         envelope = etree.fromstring(b"<Body>" + ret_evento() + b"</Body>")
         raiz = etree.fromstring(montar_proc(assinado, envelope))
         assert schema("procEventoMDFe_v3.00.xsd").validate(raiz)
+
+
+def test_proc_fora_do_xsd_nao_e_prova() -> None:
+    from app.mdfe.evento_retorno import ErroRetornoEventoMDFe, validar_proc
+
+    with pytest.raises(ErroRetornoEventoMDFe, match="fora do leiaute"):
+        validar_proc(b'<procEventoMDFe xmlns="http://www.portalfiscal.inf.br/mdfe" versao="3.00"/>')

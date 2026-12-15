@@ -113,7 +113,7 @@ class ArtigoPerigosoIn(BaseModel):
         description="1 KG, 2 KG G, 3 litros, 4 TI (radioativos), 5 unidades"
     )
 
-    def para_dominio(self) -> modais.ArtigoPerigoso:
+    def dominio(self) -> modais.ArtigoPerigoso:
         return modais.ArtigoPerigoso(self.numero_onu, self.volumes, self.quantidade, self.unidade)
 
 
@@ -138,7 +138,7 @@ class AereoIn(BaseModel):
     )
     perigosos: list[ArtigoPerigosoIn] = Field(default_factory=list)
 
-    def para_dominio(self) -> modais.Aereo:
+    def dominio(self) -> modais.Aereo:
         return modais.Aereo(
             data_prevista=self.data_prevista,
             dimensao=self.dimensao,
@@ -148,7 +148,7 @@ class AereoIn(BaseModel):
             codigo_tarifa=self.codigo_tarifa,
             minuta=self.minuta,
             oca=self.oca,
-            perigosos=tuple(item.para_dominio() for item in self.perigosos),
+            perigosos=tuple(item.dominio() for item in self.perigosos),
         )
 
 
@@ -180,7 +180,7 @@ class ContainerIn(BaseModel):
     notas: list[NotaDoContainerIn] = Field(default_factory=list)
     nfes: list[NFeDoContainerIn] = Field(default_factory=list)
 
-    def para_dominio(self) -> modais.Container:
+    def dominio(self) -> modais.Container:
         return modais.Container(
             numero=self.numero,
             lacres=tuple(self.lacres),
@@ -213,7 +213,7 @@ class AquaviarioIn(BaseModel):
         default=None, description="0 interior, 1 cabotagem"
     )
 
-    def para_dominio(self) -> modais.Aquaviario:
+    def dominio(self) -> modais.Aquaviario:
         return modais.Aquaviario(
             valor_prestacao=self.valor_prestacao,
             afrmm=self.afrmm,
@@ -222,7 +222,7 @@ class AquaviarioIn(BaseModel):
             irin=self.irin,
             balsas=tuple(self.balsas),
             viagem=self.viagem,
-            containers=tuple(item.para_dominio() for item in self.containers),
+            containers=tuple(item.dominio() for item in self.containers),
             tipo_navegacao=self.tipo_navegacao,
         )
 
@@ -273,7 +273,7 @@ class FerroviarioIn(BaseModel):
     fluxo: str = Field(min_length=1, max_length=10)
     trafego_mutuo: TrafegoMutuoIn | None = None
 
-    def para_dominio(self) -> modais.Ferroviario:
+    def dominio(self) -> modais.Ferroviario:
         mutuo = self.trafego_mutuo
         return modais.Ferroviario(
             tipo_trafego=self.tipo_trafego,
@@ -323,7 +323,7 @@ class DutoviarioIn(BaseModel):
     ponto_saida: str | None = Field(default=None, min_length=2, max_length=20)
     contrato: str | None = Field(default=None, min_length=2, max_length=20)
 
-    def para_dominio(self) -> modais.Dutoviario:
+    def dominio(self) -> modais.Dutoviario:
         return modais.Dutoviario(
             data_inicio=self.data_inicio,
             data_fim=self.data_fim,
@@ -341,7 +341,17 @@ class SeguroMultimodalIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     seguradora: str = Field(min_length=1, max_length=30)
-    cnpj_seguradora: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
+    cnpj_seguradora: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{14}$",
+        description=(
+            "CNPJ da seguradora. O Anexo I (item 3.6) o torna obrigatório só quando o responsável pelo seguro "
+            "é o responsável pela contratação do transporte (pessoa jurídica). Este pedido não informa quem é "
+            "o responsável pelo seguro, então a obrigatoriedade NÃO é conferida aqui: sem o campo, o XML sai "
+            "com `CNPJ` vazio (o XSD aceita) e o autorizador decide. Informe-o sempre que o seguro for do "
+            "responsável pela contratação"
+        ),
+    )
     apolice: str = Field(min_length=1, max_length=20)
     averbacao: str = Field(min_length=1, max_length=20)
 
@@ -359,7 +369,7 @@ class MultimodalIn(BaseModel):
     negociavel: bool
     seguro: SeguroMultimodalIn | None = None
 
-    def para_dominio(self) -> modais.Multimodal:
+    def dominio(self) -> modais.Multimodal:
         seguro = self.seguro
         return modais.Multimodal(
             cotm=self.cotm,
@@ -914,7 +924,7 @@ class CTeIn(BaseModel):
                 f"{', '.join(informados)})"
             )
         grupo = grupos.get(self.modal)
-        return None if grupo is None else grupo.para_dominio()
+        return None if grupo is None else grupo.dominio()
 
     def para_dominio(self, *, ambiente: str) -> DadosCTe:
         """Converte para o domínio. `ambiente` é o `tpAmb` ("1"/"2") escolhido pela rota, nunca o corpo."""

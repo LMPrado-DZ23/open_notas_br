@@ -12,14 +12,15 @@ emissão (872/873/918/919).
 |---|---|---|---|
 | Registro do multimodal | 110160 | 57 | O02 (679): o modal do CT-e é multimodal (`ide/modal` = 06) |
 | Informações da GTV | 110170 | 67 | O05 (889): o CT-e OS é de transporte de valores (`tpServ` = 7) |
-| Comprovante de entrega | 110180 | 57 | O05 (869) complementar; O08 (870) um só ativo; O09 (865) NF-e do CT-e exige `infEntrega`; O17 (864) NF-e do evento é do CT-e |
+| Comprovante de entrega | 110180 | 57 | O05 (869) complementar; O08 (870) um só ativo; O09 (865) NF-e do CT-e exige `infEntrega`; O10 (871) serviço não normal não leva `infEntrega`; O17 (864, facultativa) NF-e do evento é do CT-e |
 | Cancelamento do comprovante | 110181 | 57 | O03 (866): o protocolo cancelado é de comprovante registrado e ativo |
-| Insucesso na entrega | 110190 | 57 | O05 (869); O08 (920); O09 (921); O10 (922) |
+| Insucesso na entrega | 110190 | 57 | O05 (869); O08 (920); O09 (921); O10 (922); O17 (864, facultativa) |
 | Cancelamento do insucesso | 110191 | 57 | O03 (866), como o do comprovante |
 
 Fontes: MOC CT-e 4.00 §6.3.1, §6.7.1, §6.8.1 e §6.9.1; NT CT-e 2023.002 v1.01 (insucesso). O código de cada
-rejeição vem da coluna "cStat" do leiaute: onde o PDF não alinha a coluna com a regra (O17, a GTV), a regra
-vai citada pelo número dela e o código pela mensagem que o MOC lhe dá.
+rejeição vem da coluna "cStat" do leiaute, conferida pelas coordenadas do texto no PDF (a extração linear
+embaralha as colunas): 889 é a O05 e 890 a O06 da GTV (§6.7.1, p. 71); 864 é a O17, facultativa, do comprovante
+(§6.8.1, p. 75) e do insucesso (NT, O17); 871 é a O10 do comprovante.
 
 O que **não** é conferido aqui, porque depende da base do autorizador: CT-e de substituição associado (664),
 NF-e inexistente (661), GTV já informada em outro evento (619, facultativa), GTV já relacionada no CT-e OS (890,
@@ -32,6 +33,7 @@ o `cteOS` do leiaute não leva `infGTVe`) e o prazo de cancelamento. O CT-e glob
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -46,6 +48,7 @@ from app.cte import evento_registro as registro
 from app.cte import eventos_prestacao as ev
 from app.cte.evento_registro import (
     CSTAT_REGISTRADO,
+    EventoGravado,
     EventoRegistrado,
     LeituraCTe,
     PerfilEvento,
@@ -77,26 +80,26 @@ def _recusa(detalhe: str) -> ErroDeCliente:
     )
 
 
-def _registrados(eventos: list[NfeEvento], tipo: str) -> list[NfeEvento]:
+def registrados(eventos: Sequence[EventoGravado], tipo: str) -> list[EventoGravado]:
     return [item for item in eventos if item.tipo_evento == tipo and item.cstat in CSTAT_REGISTRADO]
 
 
-def _protocolos_cancelados(
-    eventos: list[NfeEvento], tipo_cancelamento: str, tag: str
+def protocolos_cancelados(
+    eventos: Sequence[EventoGravado], tipo_cancelamento: str, tag: str
 ) -> frozenset[str]:
     """Protocolos que um cancelamento registrado já anulou: o `nProtCE`/`nProtIE` gravado no evento enviado."""
     anulados: set[str] = set()
-    for item in _registrados(eventos, tipo_cancelamento):
+    for item in registrados(eventos, tipo_cancelamento):
         raiz = etree.fromstring((item.xml_evento or "").encode("utf-8"))
         anulados.add((raiz.findtext(f".//{{{NS}}}{tag}") or "").strip())
     return frozenset(anulados)
 
 
-def _ativos(
-    eventos: list[NfeEvento], tipo: str, tipo_cancelamento: str, tag: str
-) -> list[NfeEvento]:
-    anulados = _protocolos_cancelados(eventos, tipo_cancelamento, tag)
-    return [item for item in _registrados(eventos, tipo) if item.protocolo_evento not in anulados]
+def ativos(
+    eventos: Sequence[EventoGravado], tipo: str, tipo_cancelamento: str, tag: str
+) -> list[EventoGravado]:
+    anulados = protocolos_cancelados(eventos, tipo_cancelamento, tag)
+    return [item for item in registrados(eventos, tipo) if item.protocolo_evento not in anulados]
 
 
 def _exigir_alvo_ativo(
@@ -110,7 +113,7 @@ def _exigir_alvo_ativo(
 ) -> None:
     """O03 (866): o protocolo a cancelar é de um evento registrado deste CT-e e ainda não cancelado."""
     if protocolo not in {
-        item.protocolo_evento for item in _ativos(eventos, tipo, tipo_cancelamento, tag)
+        item.protocolo_evento for item in ativos(eventos, tipo, tipo_cancelamento, tag)
     }:
         raise _recusa(
             f"rejeição 866: o protocolo {protocolo} não é de {nome} registrado e ativo deste CT-e "
@@ -246,6 +249,16 @@ def _exigir_nfe_quando_ha(
         )
 
 
+def _exigir_nfe_do_cte(leitura: LeituraCTe, chaves: tuple[str, ...]) -> None:
+    """O17 (864, facultativa no autorizador): a NF-e do evento tem de estar nos documentos do CT-e."""
+    fora = [chave for chave in chaves if chave not in _nfe_do_cte(leitura)]
+    if fora:
+        raise _recusa(
+            f"rejeição 864: a NF-e {fora[0]} não está relacionada nos documentos transportados do CT-e "
+            "(regra O17 do evento)"
+        )
+
+
 def comprovante_entrega(entrega: DadosEntrega) -> Prestacao:
     def montar(leitura: LeituraCTe, n_seq: int) -> bytes:
         return ev.montar_comprovante_entrega(
@@ -259,29 +272,30 @@ def comprovante_entrega(entrega: DadosEntrega) -> Prestacao:
 
     def verificar(leitura: LeituraCTe, eventos: list[NfeEvento]) -> None:
         _exigir_nao_complementar(leitura)
-        if _ativos(
+        if ativos(
             eventos, ev.TIPO_COMPROVANTE_ENTREGA, ev.TIPO_CANCELAMENTO_COMPROVANTE, "nProtCE"
         ):
             raise _recusa(
                 "rejeição 870: não é permitido mais de um comprovante de entrega para o CT-e; "
                 "cancele o registrado (110181) antes de informar outro (regra O08 do evento)"
             )
-        _exigir_nfe_quando_ha(
-            leitura, entrega.chaves_nfe, rejeicao="865", nome="o comprovante de entrega"
-        )
-        fora = [chave for chave in entrega.chaves_nfe if chave not in _nfe_do_cte(leitura)]
-        if fora:
-            raise _recusa(
-                f"rejeição 864: a NF-e {fora[0]} não está relacionada nos documentos transportados do "
-                "CT-e (regra O17 do evento)"
+        if _ide(leitura, "tpServ") == SERVICO_NORMAL:
+            _exigir_nfe_quando_ha(
+                leitura, entrega.chaves_nfe, rejeicao="865", nome="o comprovante de entrega"
             )
+        elif entrega.chaves_nfe:
+            raise _recusa(
+                "rejeição 871: o comprovante de entrega não pode informar NF-e para CT-e de serviço "
+                "diferente de normal (regra O10 do evento)"
+            )
+        _exigir_nfe_do_cte(leitura, entrega.chaves_nfe)
 
     return Prestacao(
         tipo=ev.TIPO_COMPROVANTE_ENTREGA,
         nome="comprovante de entrega",
         montar=montar,
         verificar=verificar,
-        revogados=lambda eventos: _protocolos_cancelados(
+        revogados=lambda eventos: protocolos_cancelados(
             eventos, ev.TIPO_CANCELAMENTO_COMPROVANTE, "nProtCE"
         ),
     )
@@ -329,7 +343,7 @@ def insucesso_entrega(insucesso: DadosInsucesso) -> Prestacao:
 
     def verificar(leitura: LeituraCTe, eventos: list[NfeEvento]) -> None:
         _exigir_nao_complementar(leitura)
-        if _ativos(eventos, ev.TIPO_INSUCESSO_ENTREGA, ev.TIPO_CANCELAMENTO_INSUCESSO, "nProtIE"):
+        if ativos(eventos, ev.TIPO_INSUCESSO_ENTREGA, ev.TIPO_CANCELAMENTO_INSUCESSO, "nProtIE"):
             raise _recusa(
                 "rejeição 920: não é permitido mais de um insucesso de entrega para o CT-e; "
                 "cancele o registrado (110191) antes de informar outro (regra O08 da NT 2023.002)"
@@ -343,13 +357,14 @@ def insucesso_entrega(insucesso: DadosInsucesso) -> Prestacao:
                 "rejeição 922: o insucesso de entrega não pode informar NF-e para CT-e de serviço "
                 "diferente de normal (regra O10 da NT 2023.002)"
             )
+        _exigir_nfe_do_cte(leitura, insucesso.chaves_nfe)
 
     return Prestacao(
         tipo=ev.TIPO_INSUCESSO_ENTREGA,
         nome="insucesso na entrega",
         montar=montar,
         verificar=verificar,
-        revogados=lambda eventos: _protocolos_cancelados(
+        revogados=lambda eventos: protocolos_cancelados(
             eventos, ev.TIPO_CANCELAMENTO_INSUCESSO, "nProtIE"
         ),
     )
@@ -412,11 +427,14 @@ __all__ = [
     "DadosEntrega",
     "DadosInsucesso",
     "Prestacao",
+    "ativos",
     "cancelamento_comprovante",
     "cancelamento_insucesso",
     "comprovante_entrega",
     "gtv",
     "insucesso_entrega",
+    "protocolos_cancelados",
+    "registrados",
     "registrar",
     "registro_multimodal",
 ]

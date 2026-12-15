@@ -555,6 +555,21 @@ class TestRegistroComum:
         assert "Evento" in enviados[0]["url"]
 
     @PRIMARIOS
+    async def test_documento_de_producao_nao_transmite_sem_a_habilitacao(
+        self, alvo, capturar, sessao_db
+    ) -> None:
+        """A trava de produção (`exigir_producao_habilitada`) vale para o evento: falha fechada, nada enviado."""
+        _tipo, _chave, enviar_evento = alvo
+        _estado, enviados = capturar
+        await _situacao(sessao_db, ambiente="producao")
+
+        resposta = await enviar_evento(ambiente="producao")
+
+        assert resposta.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO", resposta.text
+        assert enviados == []
+        assert await _eventos(sessao_db) == []
+
+    @PRIMARIOS
     @pytest.mark.parametrize("escopos", [None, ["leitura"]], ids=["chave-legada", "so-leitura"])
     async def test_sem_o_escopo_de_emissao_nao_transmite(
         self, alvo, capturar, sessao_db, escopos
@@ -793,6 +808,30 @@ class TestComprovante:
         assert "865" in resposta.json()["detail"]
         assert enviados == []
 
+    async def test_servico_diferente_de_normal_nao_informa_nfe_no_comprovante(
+        self, cliente, cabecalho, capturar, sessao_db
+    ) -> None:
+        """MOC §6.8.1 O10 (871), conferida pelas coordenadas da página 74 do PDF."""
+        _estado, enviados = capturar
+        await _alterar_xml(sessao_db, "<tpServ>0</tpServ>", "<tpServ>1</tpServ>")
+
+        resposta = await enviar(cliente, cabecalho, "110180")
+
+        assert resposta.status_code == 409, resposta.text
+        assert "871" in resposta.json()["detail"]
+        assert enviados == []
+
+    async def test_servico_diferente_de_normal_sem_nfe_passa_no_comprovante(
+        self, cliente, cabecalho, capturar, sessao_db
+    ) -> None:
+        _estado, enviados = capturar
+        await _alterar_xml(sessao_db, "<tpServ>0</tpServ>", "<tpServ>1</tpServ>")
+
+        resposta = await enviar(cliente, cabecalho, "110180", chaves_nfe=[])
+
+        assert resposta.status_code == 200, resposta.text
+        assert len(enviados) == 1
+
     async def test_nfe_que_nao_e_do_cte_e_recusada(self, cliente, cabecalho, capturar) -> None:
         _estado, enviados = capturar
 
@@ -966,6 +1005,17 @@ class TestInsucesso:
         complementar = await enviar(cliente, cabecalho, "110190")
         assert complementar.status_code == 409, complementar.text
         assert "869" in complementar.json()["detail"]
+        assert enviados == []
+
+    async def test_nfe_do_insucesso_que_nao_e_do_cte_e_864(
+        self, cliente, cabecalho, capturar
+    ) -> None:
+        _estado, enviados = capturar
+
+        resposta = await enviar(cliente, cabecalho, "110190", chaves_nfe=[chave_nfe(7)])
+
+        assert resposta.status_code == 409, resposta.text
+        assert "864" in resposta.json()["detail"]
         assert enviados == []
 
     async def test_servico_diferente_de_normal_nao_informa_nfe(

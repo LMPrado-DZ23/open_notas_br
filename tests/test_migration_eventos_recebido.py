@@ -1,0 +1,105 @@
+"""Migration 0070 (eventos do tomador): sobe a tabela, o `alembic check` fica limpo, a descida recusa com dado.
+
+Banco dedicado (`notasbr_migracoes`), como o roundtrip geral: com linha em `eventos_recebido` a descida recusa e não
+desfaz nada; vazia, desfaz, e a subida volta a criar a tabela.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+import uuid
+
+import asyncpg
+
+from tests.test_migration_roundtrip import RAIZ, _alembic, _rodar, _url_banco_dedicado
+
+TENANT = uuid.UUID("00000000-0000-0000-0000-000000007001")
+DOCUMENTO = uuid.UUID("00000000-0000-0000-0000-000000007002")
+EVENTO = uuid.UUID("00000000-0000-0000-0000-000000007003")
+CHAVE = "52261211222333000181570010000000012000000013"
+
+
+async def _conexao() -> asyncpg.Connection:
+    return await asyncpg.connect(_url_banco_dedicado().replace("+asyncpg", ""))
+
+
+async def _tabela_existe() -> bool:
+    conexao = await _conexao()
+    try:
+        return bool(await conexao.fetchval("select to_regclass('eventos_recebido') is not null"))
+    finally:
+        await conexao.close()
+
+
+async def _semear() -> None:
+    conexao = await _conexao()
+    try:
+        await conexao.execute(
+            "insert into tenants (id, slug, nome, api_key_prefix, api_key_hash) "
+            "values ($1, 'mig-0070', 'Migração 0070', 'mig0070', 'h-0070')",
+            TENANT,
+        )
+        await conexao.execute(
+            "insert into documentos_recebidos (id, tenant_id, modelo, direcao, cnpj, ambiente, chave, nsu, "
+            "tipo, situacao, xml_completo) "
+            "values ($1, $2, 'cte', 'recebido', '11222333000181', '2', $3, '1', 'completo', 'autorizada', '<x/>')",
+            DOCUMENTO,
+            TENANT,
+            CHAVE,
+        )
+        await conexao.execute(
+            "insert into eventos_recebido (id, tenant_id, documento_recebido_id, tipo_evento, sequencia) "
+            "values ($1, $2, $3, '610110', 1)",
+            EVENTO,
+            TENANT,
+            DOCUMENTO,
+        )
+    finally:
+        await conexao.close()
+
+
+async def _apagar_eventos() -> None:
+    conexao = await _conexao()
+    try:
+        await conexao.execute("delete from eventos_recebido")
+    finally:
+        await conexao.close()
+
+
+async def _limpar() -> None:
+    conexao = await _conexao()
+    try:
+        await conexao.execute("delete from tenants where id = $1", TENANT)
+    finally:
+        await conexao.close()
+
+
+def test_migration_0070_sobe_confere_e_recusa_descer_com_dado() -> None:
+    preparar = subprocess.run(
+        [sys.executable, "-m", "scripts.preparar_banco_migracoes"],
+        cwd=RAIZ,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert preparar.returncode == 0, preparar.stderr
+    assert _alembic("upgrade", "head").returncode == 0
+    assert _rodar(_tabela_existe())
+    conferencia = _alembic("check")
+    assert conferencia.returncode == 0, conferencia.stdout + conferencia.stderr
+
+    _rodar(_semear())
+    try:
+        recusada = _alembic("downgrade", "0047")
+        assert recusada.returncode != 0
+        assert "downgrade recusado" in recusada.stderr + recusada.stdout
+        assert _rodar(_tabela_existe())
+
+        _rodar(_apagar_eventos())
+        assert _alembic("downgrade", "0047").returncode == 0
+        assert not _rodar(_tabela_existe())
+        assert _alembic("upgrade", "head").returncode == 0
+        assert _rodar(_tabela_existe())
+    finally:
+        _rodar(_limpar())

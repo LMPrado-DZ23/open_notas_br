@@ -212,7 +212,8 @@ class TestRecusas:
             comprovante(_entrega(imagem=b""))
         with pytest.raises(ErroEventoCTe, match="rejeição 860"):
             comprovante(_entrega(chaves_nfe=(CHAVE,)))
-        with pytest.raises(ErroEventoCTe, match="rejeição 924"):
+        # MOC 4.00 §6.8.1 O15: duplicidade no comprovante é 861 (924 é a do insucesso, NT 2023.002 O15).
+        with pytest.raises(ErroEventoCTe, match="rejeição 861"):
             comprovante(_entrega(chaves_nfe=(chave_nfe(1),) * 2))
         with pytest.raises(ErroEventoCTe, match="2000"):
             comprovante(_entrega(chaves_nfe=tuple(chave_nfe(n) for n in range(1, 2002))))
@@ -354,4 +355,15 @@ class TestSequenciaEDatasAteAgora:
             emissao_cte=EMISSAO,
             ambiente="2",
             agora=agora,
+        )
+
+
+def test_duplicidade_de_nfe_no_insucesso_e_924() -> None:
+    with pytest.raises(ErroEventoCTe, match="rejeição 924"):
+        ev.montar_insucesso_entrega(
+            chave=CHAVE,
+            cnpj=CNPJ,
+            insucesso=_insucesso(chaves_nfe=(chave_nfe(1),) * 2),
+            emissao_cte=EMISSAO,
+            ambiente="2",
         )

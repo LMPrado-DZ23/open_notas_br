@@ -770,6 +770,49 @@ class Cliente:
         """`POST /v1/transportes/cte-os/{chave}/gtv` — evento 110170 (`GTVIn`: `{"guias": [...], "ambiente"?}`)."""
         return self._json(self._pedir("POST", f"/v1/transportes/cte-os/{chave}/gtv", corpo=corpo))
 
+    def desacordo_cte(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/desacordo` — evento 610110 do tomador sobre CT-e **recebido**.
+
+        `corpo`: `{"observacao" (15 a 255 caracteres), "ambiente"?}`. O CT-e vem da distribuição DF-e do tenant;
+        sem ele, `DOCUMENTO_RECEBIDO_NAO_ENCONTRADO`. O certificado é o do CNPJ base do tomador."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte/{chave}/desacordo", corpo=corpo)
+        )
+
+    def cancelar_desacordo_cte(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/desacordo/cancelar` — evento 610111 (`{"protocolo_desacordo", "ambiente"?}`)."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte/{chave}/desacordo/cancelar", corpo=corpo)
+        )
+
+    def desacordo_cteos(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte-os/{chave}/desacordo` — evento 610110 do tomador sobre CT-e OS recebido."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte-os/{chave}/desacordo", corpo=corpo)
+        )
+
+    def cancelar_desacordo_cteos(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte-os/{chave}/desacordo/cancelar` — evento 610111 sobre CT-e OS recebido."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte-os/{chave}/desacordo/cancelar", corpo=corpo)
+        )
+
+    def pagamento_operacao_mdfe(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/mdfe/{chave}/pagamento-operacao` — evento 110116 (`PagamentoOperacaoMDFeIn`).
+
+        `corpo`: `{"quantidade_viagens", "numero_viagem", "pagamentos": [...]}`; só MDF-e rodoviário de TAC agregado."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/mdfe/{chave}/pagamento-operacao", corpo=corpo)
+        )
+
+    def confirmacao_servico_mdfe(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/mdfe/{chave}/confirmacao-servico` — evento 110117 do contratante sobre MDF-e **recebido**
+
+        (`corpo`: `{"ambiente"?}`)."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/mdfe/{chave}/confirmacao-servico", corpo=corpo)
+        )
+
     def cancelar_mdfe(self, chave: str, justificativa: str) -> dict[str, Any]:
         """`POST /v1/transportes/mdfe/{chave}/cancelar` — evento 110111 (cancelamento do MDF-e)."""
         return self._json(

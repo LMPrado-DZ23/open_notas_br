@@ -2223,6 +2223,32 @@ Corpo: `application/json`: InclusaoDFeMDFeIn
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `POST /v1/transportes/mdfe/{chave}/pagamento-operacao`
+
+Informa o pagamento da operação de um MDF-e autorizado (evento 110116)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do MDF-e (44 posições) |
+
+Corpo: `application/json`: PagamentoOperacaoMDFeIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/mdfe/{chave}/confirmacao-servico`
+
+Contratante confirma o serviço de um MDF-e recebido (evento 110117)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do MDF-e (44 posições) |
+
+Corpo: `application/json`: ConfirmacaoServicoMDFeIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `POST /v1/transportes/cte/emitir`
 
 Emite CT-e: gera, assina, valida, transmite e persiste o protocolo
@@ -2320,6 +2346,58 @@ XML do CT-e OS gravado neste tenant (cteOSProc quando autorizado)
 - `200`: cteOSProc (CT-e OS assinado + protCTe) quando autorizado; senão, o CT-e OS assinado
 - `404`: chave sem CT-e OS neste tenant (`DOCUMENTO_NAO_ENCONTRADO`)
 - `409`: CT-e OS gravado sem XML nenhum (`DOCUMENTO_SEM_XML_AUTORIZADO`)
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/{chave}/desacordo`
+
+Tomador declara a prestação do CT-e recebido em desacordo (evento 610110)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+
+Corpo: `application/json`: DesacordoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/{chave}/desacordo/cancelar`
+
+Tomador cancela o desacordo do CT-e recebido (evento 610111)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+
+Corpo: `application/json`: CancelamentoDesacordoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte-os/{chave}/desacordo`
+
+Tomador declara a prestação do CT-e OS recebido em desacordo (evento 610110)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+
+Corpo: `application/json`: DesacordoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte-os/{chave}/desacordo/cancelar`
+
+Tomador cancela o desacordo do CT-e OS recebido (evento 610111)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+
+Corpo: `application/json`: CancelamentoDesacordoIn
+
+- `200`: Successful Response
 - `422`: Validation Error
 
 ### `GET /v1/transportes/status`

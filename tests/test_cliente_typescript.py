@@ -192,6 +192,30 @@ ROTAS_COM_METODO = {
         "gtvCteOs",
         "/v1/transportes/cte-os/${encodeURIComponent(chave)}/gtv",
     ),
+    "/v1/transportes/cte/{chave}/desacordo": (
+        "desacordoCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/desacordo",
+    ),
+    "/v1/transportes/cte/{chave}/desacordo/cancelar": (
+        "cancelarDesacordoCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/desacordo/cancelar",
+    ),
+    "/v1/transportes/cte-os/{chave}/desacordo": (
+        "desacordoCteOs",
+        "/v1/transportes/cte-os/${encodeURIComponent(chave)}/desacordo",
+    ),
+    "/v1/transportes/cte-os/{chave}/desacordo/cancelar": (
+        "cancelarDesacordoCteOs",
+        "/v1/transportes/cte-os/${encodeURIComponent(chave)}/desacordo/cancelar",
+    ),
+    "/v1/transportes/mdfe/{chave}/pagamento-operacao": (
+        "pagamentoOperacaoMdfe",
+        "/v1/transportes/mdfe/${encodeURIComponent(chave)}/pagamento-operacao",
+    ),
+    "/v1/transportes/mdfe/{chave}/confirmacao-servico": (
+        "confirmacaoServicoMdfe",
+        "/v1/transportes/mdfe/${encodeURIComponent(chave)}/confirmacao-servico",
+    ),
     "/v1/transportes/mdfe/{chave}/cancelar": (
         "cancelarMdfe",
         "/v1/transportes/mdfe/${encodeURIComponent(chave)}/cancelar",

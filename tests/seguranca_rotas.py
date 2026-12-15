@@ -233,6 +233,24 @@ CASOS: dict[str, Caso] = {
     "POST /v1/transportes/mdfe/{chave}/condutores": Caso(
         "mdfe", json={"nome": "CONDUTOR DE TESTE", "cpf": "11144477735"}
     ),
+    "POST /v1/transportes/mdfe/{chave}/pagamento-operacao": Caso(
+        "mdfe",
+        json={
+            "quantidade_viagens": 1,
+            "numero_viagem": 1,
+            "pagamentos": [
+                {
+                    "cnpj": "11222333000181",
+                    "componentes": [{"tipo": "04", "valor": "10.00"}],
+                    "valor_contrato": "10.00",
+                    "forma_pagamento": "0",
+                    "pix": "chave-pix-do-frete",
+                }
+            ],
+        },
+    ),
+    # Confirmação do serviço: o MDF-e é o que o tenant recebeu (contratante); o de outro tenant é inexistente.
+    "POST /v1/transportes/mdfe/{chave}/confirmacao-servico": Caso("recebido_mdfe", json={}),
     "POST /v1/transportes/mdfe/{chave}/dfe": Caso(
         "mdfe",
         json={
@@ -277,6 +295,20 @@ CASOS.update(
         "GET /v2/recebidos/{chave}/xml": Caso("recebido"),
         "GET /v2/recebidos/{chave}/pdf": Caso("recebido"),
         "POST /v2/recebidos/{chave}/manifestacao": Caso("recebido", json={"tipo": "ciencia"}),
+        # Desacordo do tomador: o documento é o CT-e (ou CT-e OS) que o tenant recebeu; o de outro tenant é igual
+        # a inexistente.
+        "POST /v1/transportes/cte/{chave}/desacordo": Caso(
+            "recebido_cte", json={"observacao": "MERCADORIA NAO FOI ENTREGUE"}
+        ),
+        "POST /v1/transportes/cte/{chave}/desacordo/cancelar": Caso(
+            "recebido_cte", json={"protocolo_desacordo": "135260000000002"}
+        ),
+        "POST /v1/transportes/cte-os/{chave}/desacordo": Caso(
+            "recebido_cteos", json={"observacao": "SERVICO NAO FOI PRESTADO"}
+        ),
+        "POST /v1/transportes/cte-os/{chave}/desacordo/cancelar": Caso(
+            "recebido_cteos", json={"protocolo_desacordo": "135260000000002"}
+        ),
         # Venda → documento (ADR 0016): a referência é da venda do tenant; a de A é igual a inexistente para B.
         "GET /v2/vendas/{referencia}": Caso("venda"),
         "POST /v2/vendas/{referencia}/pagamento-confirmado": Caso("venda"),
@@ -537,6 +569,38 @@ async def cenario(cliente, app_teste, sessao_db):
         situacao="autorizada",
         xml_completo="<nfeProc/>",
     )
+    chave_mdfe_recebido = _chave("58", 97)
+    chave_cte_recebido = _chave("57", 98)
+    chave_cteos_recebido = _chave("67", 99)
+    recebidos_cte_a = [
+        DocumentoRecebido(
+            tenant_id=tenant_a,
+            modelo="cte",
+            direcao="recebido",
+            cnpj=CNPJ,
+            ambiente="2",
+            chave=chave_documento,
+            nsu=f"00000000000000{indice}",
+            tipo="completo",
+            situacao="autorizada",
+            xml_completo="<cteProc/>",
+        )
+        for indice, chave_documento in ((2, chave_cte_recebido), (3, chave_cteos_recebido))
+    ]
+    recebidos_cte_a.append(
+        DocumentoRecebido(
+            tenant_id=tenant_a,
+            modelo="mdfe",
+            direcao="recebido",
+            cnpj=CNPJ,
+            ambiente="2",
+            chave=chave_mdfe_recebido,
+            nsu="000000000000004",
+            tipo="completo",
+            situacao="autorizada",
+            xml_completo="<mdfeProc/>",
+        )
+    )
     referencia_venda = uuid.uuid4().hex
     venda_a = Venda(
         tenant_id=tenant_a,
@@ -546,7 +610,9 @@ async def cenario(cliente, app_teste, sessao_db):
         corpo={},
     )
     csrt_a = CsrtTenant(tenant_id=tenant_a, uf="PR", id_csrt="01", csrt_selado=b"\x00")
-    sessao_db.add_all([documento_v2, nfe_evento, entrega_a, recebido_a, venda_a, csrt_a])
+    sessao_db.add_all(
+        [documento_v2, nfe_evento, entrega_a, recebido_a, *recebidos_cte_a, venda_a, csrt_a]
+    )
     await sessao_db.flush()
     sessao_db.add(
         EventoV2(
@@ -585,6 +651,9 @@ async def cenario(cliente, app_teste, sessao_db):
             "entrega_v2": (str(entrega_a.id), str(uuid.uuid4())),
             "aliquota_ano": ("2027", "2028"),
             "recebido": (chave_recebida, _chave("55", 96)),
+            "recebido_cte": (chave_cte_recebido, _chave("57", 95)),
+            "recebido_cteos": (chave_cteos_recebido, _chave("67", 95)),
+            "recebido_mdfe": (chave_mdfe_recebido, _chave("58", 95)),
             "venda": (referencia_venda, uuid.uuid4().hex),
             "csrt": ("01", "99"),
         },

@@ -2809,6 +2809,42 @@
     ],
     "resposta": "#/components/schemas/EventoCTeOSOut"
   },
+  "POST /v1/transportes/cte-os/{chave}/desacordo": {
+    "corpo_obrigatorio": [
+      "observacao"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte-os/{chave}/desacordo/cancelar": {
+    "corpo_obrigatorio": [
+      "protocolo_desacordo"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
   "POST /v1/transportes/cte-os/{chave}/gtv": {
     "corpo_obrigatorio": [
       "guias"
@@ -2918,6 +2954,42 @@
   "POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar": {
     "corpo_obrigatorio": [
       "protocolo_comprovante"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/desacordo": {
+    "corpo_obrigatorio": [
+      "observacao"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/desacordo/cancelar": {
+    "corpo_obrigatorio": [
+      "protocolo_desacordo"
     ],
     "parametros": [
       [
@@ -3086,6 +3158,22 @@
     ],
     "resposta": "#/components/schemas/EventoMDFeOut"
   },
+  "POST /v1/transportes/mdfe/{chave}/confirmacao-servico": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoMDFeOut"
+  },
   "POST /v1/transportes/mdfe/{chave}/dfe": {
     "corpo_obrigatorio": [
       "documentos",
@@ -3109,6 +3197,26 @@
   "POST /v1/transportes/mdfe/{chave}/encerrar": {
     "corpo_obrigatorio": [
       "municipio_ibge"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoMDFeOut"
+  },
+  "POST /v1/transportes/mdfe/{chave}/pagamento-operacao": {
+    "corpo_obrigatorio": [
+      "numero_viagem",
+      "pagamentos",
+      "quantidade_viagens"
     ],
     "parametros": [
       [

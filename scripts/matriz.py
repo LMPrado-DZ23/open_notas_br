@@ -1258,13 +1258,15 @@ _NOTA_EVENTO_COM_ROTA = (
     "MOC antes do envio ({regras}); protocolo do CT-e e CNPJ do emitente vêm do documento gravado; exige o escopo "
     "de emissão e a trava de produção; falta credenciamento para homologar (D2)"
 )
-_NOTA_DESACORDO_SEM_ROTA = (
-    "eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em {xsd}; "
-    "SEM ROTA, por dúvida de fonte: o autor é o tomador (MOC 4.00 §6.5 e §6.6: certificado do CNPJ base do tomador, "
-    "ou o da SVRS para tomador pessoa física identificado no gov.br), que é quem recebe o CT-e na distribuição "
-    "DF-e e não o emitente que o motor grava em fiscal_documents; o MOC §3.7.1 dá 'SEFAZ Autoriz.' e 'SVRS' na "
-    "coluna do local do evento sem separar qual é o do serviço web, e o registro do evento do tomador precisaria "
-    "de tabela própria (migration 0070). Pendência: definição do órgão receptor do 610110/610111 pelo serviço web"
+_NOTA_DESACORDO = (
+    "{rota}: evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, "
+    "DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em "
+    "eventoCTe_v4.00.xsd e em {xsd}; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; "
+    "pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave "
+    "(§3.7.1 p. 28: 'SVRS' está na coluna do meio, 'SEFAZ Autoriz.' na do local, lidos por coordenadas); registro "
+    "comum (intenção antes do envio, procEventoCTe no XSD, repetição sem reenviar, queda, 631, SOAP Fault); "
+    "recusas locais antes do envio ({regras}); exige escopo de emissão e produção habilitada; falta credenciamento "
+    "para homologar (D2)"
 )
 #: Uma célula por evento da prestação (item 6 do lote do conteúdo do CT-e).
 _CELULAS_EVENTOS_CTE = (
@@ -1294,7 +1296,7 @@ _CELULAS_EVENTOS_CTE = (
                 "comprovante de entrega",
                 "POST /v1/transportes/cte/{chave}/comprovante-entrega",
                 "evCECTe_v4.00.xsd",
-                "636 até 999, 872, 873, 869, 870, 865, 864, 860, 924",
+                "636 até 999, 872, 873, 869, 870, 865, 871, 864, 860, 861",
             ),
             (
                 "CT-e (57)",
@@ -1310,7 +1312,7 @@ _CELULAS_EVENTOS_CTE = (
                 "insucesso na entrega",
                 "POST /v1/transportes/cte/{chave}/insucesso-entrega",
                 "evIECTe_v4.00.xsd",
-                "636 até 999, 918, 919, 869, 920, 921, 922, 923, 924, 926",
+                "636 até 999, 918, 919, 869, 920, 921, 922, 864, 923, 924, 926",
             ),
             (
                 "CT-e (57)",
@@ -1334,33 +1336,85 @@ _CELULAS_EVENTOS_CTE = (
         _c(
             documento,
             "transmissão",
-            Implementacao.IN_PROGRESS,
-            Validacao.TESTED_LOCAL,
-            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
-            evidencia=_EVIDENCIA_EVENTOS_CTE,
-            nota=_NOTA_DESACORDO_SEM_ROTA.format(xsd=xsd),
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CREDENCIAMENTO,
+            evidencia="tests/test_cte_evento_tomador.py",
+            nota=_NOTA_DESACORDO.format(rota=rota, xsd=xsd, regras=regras),
             escopo=Escopo(operacao=f"evento {codigo} ({nome})"),
         )
-        for documento in ("CT-e (57)", "CT-e OS (67)")
-        for codigo, nome, xsd in (
-            ("610110", "prestação em desacordo", "evPrestDesacordo_v4.00.xsd"),
-            ("610111", "cancelamento do desacordo", "evCancPrestDesacordo_v4.00.xsd"),
+        for documento, rota_base in (
+            ("CT-e (57)", "/v1/transportes/cte/{chave}/desacordo"),
+            ("CT-e OS (67)", "/v1/transportes/cte-os/{chave}/desacordo"),
+        )
+        for codigo, nome, xsd, rota, regras in (
+            (
+                "610110",
+                "prestação em desacordo",
+                "evPrestDesacordo_v4.00.xsd",
+                f"POST {rota_base}",
+                "636 até 20, 787 (45 dias da autorização), 205, 218 e 755 (autor é o tomador)",
+            ),
+            (
+                "610111",
+                "cancelamento do desacordo",
+                "evCancPrestDesacordo_v4.00.xsd",
+                f"POST {rota_base}/cancelar",
+                "636 até 20, 866 (protocolo de desacordo ativo), 218 e 755",
+            ),
         )
     )
 ) + tuple(
     _c(
         "MDF-e (58)",
         "transmissão",
-        Implementacao.NOT_STARTED,
-        nota=(
-            f"evento {codigo} ({nome}, ONB-171): XSD {xsd} no repositório (src/notasbr/schemas/mdfe-3.00/); "
-            "montagem, regras do MOC MDF-e 3.00b e rota não feitas neste lote"
-        ),
+        implementacao,
+        validacao,
+        dependencia,
+        evidencia=evidencia,
+        nota=nota,
         escopo=Escopo(operacao=f"evento {codigo} ({nome})"),
     )
-    for codigo, nome, xsd in (
-        ("110116", "pagamento da operação", "evPagtoOperMDFe_v3.00.xsd"),
-        ("110117", "alteração do pagamento do serviço", "evAlteracaoPagtoServMDFe_v3.00.xsd"),
+    for codigo, nome, implementacao, validacao, dependencia, evidencia, nota in (
+        (
+            "110116",
+            "pagamento da operação",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CREDENCIAMENTO,
+            "tests/test_mdfe_evento_rotas.py",
+            "ONB-171, POST /v1/transportes/mdfe/{chave}/pagamento-operacao: autor é o emitente (MOC MDF-e 3.00b "
+            "§6.5); eventoMDFe validado em eventoMDFe_v3.00.xsd e evPagtoOperMDFe_v3.00.xsd; nSeqEvento 1 (636); "
+            "recusas locais 722 (modal rodoviário), 723 (proprietário TAC agregado) e K07 a K16 do infPag (724, "
+            "727, 728, 729, 735 a 739, 746); intenção antes do envio, procEventoMDFe no XSD, repetição sem "
+            "reenviar, 631, queda, SOAP Fault; exige escopo de emissão e produção habilitada; falta "
+            "credenciamento para homologar (D2)",
+        ),
+        (
+            "110117",
+            "confirmação do serviço",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CREDENCIAMENTO,
+            "tests/test_mdfe_evento_rotas.py",
+            "ONB-171, POST /v1/transportes/mdfe/{chave}/confirmacao-servico: autor é o contratante (MOC MDF-e "
+            "3.00b §6.6) sobre o MDF-e recebido pela distribuição DF-e (eventos_recebido, migration 0070); "
+            "evConfirmaServMDFe_v3.00.xsd; 636 (1 a 99), 747 (modal rodoviário), 748 (autor é um dos "
+            "contratantes), 218 e 222; registro com prova, repetição, 631, queda e SOAP Fault; exige escopo de "
+            "emissão e produção habilitada. O 110117 deste MOC é a confirmação, não a alteração do pagamento "
+            "(essa é o 110118, abaixo)",
+        ),
+        (
+            "110118",
+            "alteração do pagamento do serviço",
+            Implementacao.NOT_STARTED,
+            Validacao.NONE,
+            Dependencia.NONE,
+            "",
+            "MOC MDF-e 3.00b §6.7 (autor: emitente): XSD evAlteracaoPagtoServMDFe_v3.00.xsd no repositório; "
+            "montagem, regras e rota fora do lote ONB-171. O lote anterior chamava este XSD de 110117: o MOC "
+            "dá o 110117 à confirmação do serviço e o 110118 à alteração do pagamento",
+        ),
     )
 )
 

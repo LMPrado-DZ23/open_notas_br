@@ -51,6 +51,7 @@ from app.api.v1 import (
     transportes_mdfe_dfe,
     transportes_mdfe_nao_encerrados,
     transportes_status,
+    transportes_tomador,
     transportes_transmissao,
     tributario,
     vinculos,
@@ -105,6 +106,7 @@ router.include_router(transportes_eventos.router)
 router.include_router(transportes_eventos_mdfe.router)
 router.include_router(transportes_transmissao.router)
 router.include_router(transportes_cteos.router)
+router.include_router(transportes_tomador.router)
 router.include_router(transportes_status.router)
 router.include_router(transportes_consulta.router)
 router.include_router(transportes_mdfe_nao_encerrados.router)

@@ -11306,6 +11306,152 @@
         }
       }
     },
+    "/v1/transportes/mdfe/{chave}/pagamento-operacao": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Informa o pagamento da operação de um MDF-e autorizado (evento 110116)",
+        "operationId": "pagamento_operacao_mdfe_v1_transportes_mdfe__chave__pagamento_operacao_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+              "description": "chave de acesso do MDF-e (44 posições)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso do MDF-e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PagamentoOperacaoMDFeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoMDFeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/transportes/mdfe/{chave}/confirmacao-servico": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Contratante confirma o serviço de um MDF-e recebido (evento 110117)",
+        "operationId": "confirmacao_servico_mdfe_v1_transportes_mdfe__chave__confirmacao_servico_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+              "description": "chave de acesso do MDF-e (44 posições)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso do MDF-e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmacaoServicoMDFeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoMDFeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/transportes/cte/emitir": {
       "post": {
         "tags": [
@@ -11872,6 +12018,298 @@
           },
           "409": {
             "description": "CT-e OS gravado sem XML nenhum (`DOCUMENTO_SEM_XML_AUTORIZADO`)"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/transportes/cte/{chave}/desacordo": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Tomador declara a prestação do CT-e recebido em desacordo (evento 610110)",
+        "operationId": "desacordo_cte_v1_transportes_cte__chave__desacordo_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$",
+              "description": "chave de acesso (44 dígitos)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso (44 dígitos)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DesacordoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/transportes/cte/{chave}/desacordo/cancelar": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Tomador cancela o desacordo do CT-e recebido (evento 610111)",
+        "operationId": "cancelar_desacordo_cte_v1_transportes_cte__chave__desacordo_cancelar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$",
+              "description": "chave de acesso (44 dígitos)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso (44 dígitos)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelamentoDesacordoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/transportes/cte-os/{chave}/desacordo": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Tomador declara a prestação do CT-e OS recebido em desacordo (evento 610110)",
+        "operationId": "desacordo_cteos_v1_transportes_cte_os__chave__desacordo_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$",
+              "description": "chave de acesso (44 dígitos)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso (44 dígitos)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DesacordoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/transportes/cte-os/{chave}/desacordo/cancelar": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Tomador cancela o desacordo do CT-e OS recebido (evento 610111)",
+        "operationId": "cancelar_desacordo_cteos_v1_transportes_cte_os__chave__desacordo_cancelar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$",
+              "description": "chave de acesso (44 dígitos)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso (44 dígitos)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelamentoDesacordoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -18603,6 +19041,34 @@
         ],
         "title": "CancelamentoComprovanteIn"
       },
+      "CancelamentoDesacordoIn": {
+        "properties": {
+          "protocolo_desacordo": {
+            "type": "string",
+            "pattern": "^[0-9]{15}$",
+            "title": "Protocolo Desacordo",
+            "description": "protocolo do desacordo a cancelar, como devolvido por POST .../desacordo; tem de ser de desacordo registrado e ativo deste documento (866)"
+          },
+          "ambiente": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(homologacao|producao)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ambiente",
+            "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "protocolo_desacordo"
+        ],
+        "title": "CancelamentoDesacordoIn"
+      },
       "CancelamentoInsucessoIn": {
         "properties": {
           "protocolo_insucesso": {
@@ -19771,6 +20237,25 @@
           "cpf"
         ],
         "title": "CondutorMDFeIn"
+      },
+      "ConfirmacaoServicoMDFeIn": {
+        "properties": {
+          "ambiente": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(homologacao|producao)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ambiente",
+            "description": "opcional; escolhe entre o MDF-e recebido em homologação e em produção quando o tenant recebeu a mesma chave nos dois"
+          }
+        },
+        "type": "object",
+        "title": "ConfirmacaoServicoMDFeIn"
       },
       "ConsultaDistribuicaoIn": {
         "properties": {
@@ -21390,6 +21875,35 @@
           "atualizado_em"
         ],
         "title": "CsrtOut"
+      },
+      "DesacordoIn": {
+        "properties": {
+          "observacao": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 15,
+            "title": "Observacao",
+            "description": "observações do tomador sobre o desacordo, de 15 a 255 caracteres (xObs)"
+          },
+          "ambiente": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(homologacao|producao)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ambiente",
+            "description": "opcional; o evento vai ao ambiente em que o CT-e foi autorizado, e valor divergente é recusado. Produção exige autorização escrita do dono (A6)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "observacao"
+        ],
+        "title": "DesacordoIn"
       },
       "DescargaIn": {
         "properties": {
@@ -32165,6 +32679,184 @@
         "title": "PagIn",
         "description": "Grupo `pag` (YA): formas de pagamento e troco."
       },
+      "PagamentoDaOperacaoIn": {
+        "properties": {
+          "nome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome"
+          },
+          "cpf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "cnpj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "id_estrangeiro": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Estrangeiro"
+          },
+          "componentes": {
+            "items": {
+              "$ref": "#/components/schemas/ComponentePagamentoIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Componentes"
+          },
+          "valor_contrato": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Contrato"
+          },
+          "alto_desempenho": {
+            "type": "boolean",
+            "const": false,
+            "title": "Alto Desempenho",
+            "default": false
+          },
+          "forma_pagamento": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1"
+            ],
+            "title": "Forma Pagamento",
+            "description": "indPag: 0 à vista, 1 a prazo"
+          },
+          "valor_adiantamento": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Adiantamento"
+          },
+          "antecipa_adiantamento": {
+            "type": "boolean",
+            "title": "Antecipa Adiantamento",
+            "default": false
+          },
+          "parcelas": {
+            "items": {
+              "$ref": "#/components/schemas/app__mdfe__schemas__ParcelaIn"
+            },
+            "type": "array",
+            "title": "Parcelas",
+            "default": []
+          },
+          "tipo_antecipacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "0",
+                  "1",
+                  "2"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo Antecipacao",
+            "description": "tpAntecip: 0 não permite, 1 permite, 2 permite mediante confirmação"
+          },
+          "banco": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BancoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cnpj_ipef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj Ipef"
+          },
+          "pix": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pix"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "componentes",
+          "valor_contrato",
+          "forma_pagamento"
+        ],
+        "title": "PagamentoDaOperacaoIn",
+        "description": "`infPag` do evento 110116: o do MDF-e rodoviário, sem `indAltoDesemp`, que o leiaute do evento não tem."
+      },
       "PagamentoIn": {
         "properties": {
           "nome": {
@@ -32341,6 +33033,40 @@
         ],
         "title": "PagamentoIn",
         "description": "`infPag`. Dados bancários: `banco`, **ou** `cnpj_ipef`, **ou** `pix` — exatamente um."
+      },
+      "PagamentoOperacaoMDFeIn": {
+        "properties": {
+          "quantidade_viagens": {
+            "type": "integer",
+            "maximum": 99999.0,
+            "minimum": 1.0,
+            "title": "Quantidade Viagens",
+            "description": "qtdViagens: total de viagens realizadas com o pagamento do frete"
+          },
+          "numero_viagem": {
+            "type": "integer",
+            "maximum": 99999.0,
+            "minimum": 1.0,
+            "title": "Numero Viagem",
+            "description": "nroViagem: número de referência da viagem do MDF-e"
+          },
+          "pagamentos": {
+            "items": {
+              "$ref": "#/components/schemas/PagamentoDaOperacaoIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Pagamentos",
+            "description": "infPag, de 1 a n"
+          }
+        },
+        "type": "object",
+        "required": [
+          "quantidade_viagens",
+          "numero_viagem",
+          "pagamentos"
+        ],
+        "title": "PagamentoOperacaoMDFeIn"
       },
       "PaginaTenants": {
         "properties": {
@@ -36174,7 +36900,8 @@
                 "type": "null"
               }
             ],
-            "title": "Cnpj Seguradora"
+            "title": "Cnpj Seguradora",
+            "description": "CNPJ da seguradora. O Anexo I (item 3.6) o torna obrigatório só quando o responsável pelo seguro é o responsável pela contratação do transporte (pessoa jurídica). Este pedido não informa quem é o responsável pelo seguro, então a obrigatoriedade NÃO é conferida aqui: sem o campo, o XML sai com `CNPJ` vazio (o XSD aceita) e o autorizador decide. Informe-o sempre que o seguro for do responsável pela contratação"
           },
           "apolice": {
             "type": "string",

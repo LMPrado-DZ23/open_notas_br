@@ -125,6 +125,30 @@ ROTAS_COM_METODO = {
         "gtv_cteos",
         "/v1/transportes/cte-os/{chave}/gtv",
     ),
+    "/v1/transportes/cte/{chave}/desacordo": (
+        "desacordo_cte",
+        "/v1/transportes/cte/{chave}/desacordo",
+    ),
+    "/v1/transportes/cte/{chave}/desacordo/cancelar": (
+        "cancelar_desacordo_cte",
+        "/v1/transportes/cte/{chave}/desacordo/cancelar",
+    ),
+    "/v1/transportes/cte-os/{chave}/desacordo": (
+        "desacordo_cteos",
+        "/v1/transportes/cte-os/{chave}/desacordo",
+    ),
+    "/v1/transportes/cte-os/{chave}/desacordo/cancelar": (
+        "cancelar_desacordo_cteos",
+        "/v1/transportes/cte-os/{chave}/desacordo/cancelar",
+    ),
+    "/v1/transportes/mdfe/{chave}/pagamento-operacao": (
+        "pagamento_operacao_mdfe",
+        "/v1/transportes/mdfe/{chave}/pagamento-operacao",
+    ),
+    "/v1/transportes/mdfe/{chave}/confirmacao-servico": (
+        "confirmacao_servico_mdfe",
+        "/v1/transportes/mdfe/{chave}/confirmacao-servico",
+    ),
     "/v1/transportes/mdfe/{chave}/cancelar": (
         "cancelar_mdfe",
         "/v1/transportes/mdfe/{chave}/cancelar",

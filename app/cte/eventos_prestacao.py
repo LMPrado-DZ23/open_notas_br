@@ -13,7 +13,7 @@
 
 O cabeçalho (`infEvento`, Id, `cOrgao`, sequência) e a validação nos dois XSD (o genérico e o do detalhe) são os de
 `app.cte.evento`. As regras conferidas aqui são as que não dependem da base do autorizador: sequência máxima (636),
-datas da entrega e do hash contra a emissão do CT-e (872/873, 918/919), chaves de NF-e (860/923) e repetidas (924),
+datas da entrega e do hash contra a emissão do CT-e (872/873, 918/919), chaves de NF-e (860/923) e repetidas (861 no comprovante, MOC §6.8.1 O15; 924 no insucesso, NT 2023.002 O15),
 justificativa do motivo "outros" (926), CNPJ/CPF do remetente e do destinatário da GTV (415, 416, 208, 237) e GTV
 repetida no evento. O `hashEntrega`/`hashTentativaEntrega` é o SHA-1 em Base64 da chave do CT-e concatenada com o
 Base64 da imagem (documentação do campo no XSD): é calculado da imagem recebida, nunca informado solto.
@@ -100,7 +100,7 @@ def _fuso(valor: datetime, rotulo: str) -> datetime:
     return valor
 
 
-def _chaves_nfe(chaves: tuple[str, ...], *, invalida: str) -> None:
+def _chaves_nfe(chaves: tuple[str, ...], *, invalida: str, duplicada: str) -> None:
     if len(chaves) > LIMITE_NFE:
         raise ErroEventoCTe("infEntrega: no máximo 2000 NF-e")
     vistas: set[str] = set()
@@ -108,7 +108,7 @@ def _chaves_nfe(chaves: tuple[str, ...], *, invalida: str) -> None:
         if not chave_valida(chave) or chave[20:22] != "55":
             raise ErroEventoCTe(f"rejeição {invalida}: chave de acesso da NF-e inválida [{chave}]")
         if chave in vistas:
-            raise ErroEventoCTe(f"rejeição 924: NF-e em duplicidade no evento [{chave}]")
+            raise ErroEventoCTe(f"rejeição {duplicada}: NF-e em duplicidade no evento [{chave}]")
         vistas.add(chave)
 
 
@@ -381,7 +381,7 @@ def montar_comprovante_entrega(
         )
     if not entrega.imagem:
         raise ErroEventoCTe("comprovante de entrega exige a imagem (o hash é calculado dela)")
-    _chaves_nfe(entrega.chaves_nfe, invalida="860")
+    _chaves_nfe(entrega.chaves_nfe, invalida="860", duplicada="861")
     raiz, det = _cabecalho(
         TIPO_COMPROVANTE_ENTREGA,
         chave=chave,
@@ -482,7 +482,7 @@ def montar_insucesso_entrega(
         )
     if insucesso.data_hora_hash is not None and insucesso.data_hora_hash > limite:
         raise ErroEventoCTe("rejeição 919: data e hora do hash do insucesso posterior à data atual")
-    _chaves_nfe(insucesso.chaves_nfe, invalida="923")
+    _chaves_nfe(insucesso.chaves_nfe, invalida="923", duplicada="924")
     raiz, det = _cabecalho(
         TIPO_INSUCESSO_ENTREGA,
         chave=chave,
