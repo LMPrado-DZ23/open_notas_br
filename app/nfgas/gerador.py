@@ -10,7 +10,7 @@ Escolhas do XSD que este gerador decide, com a fonte:
 - o item vai em `det/gNormal` (faturamento normal, `tpFat` 1): o `gAgregadora` é do agregador e não é montado;
 - `ICMSTot` leva `vBCST`, `vST` e `vFCPST` somados dos campos de mesmo nome dos itens (ICMS10 e ICMS70, os únicos
   que os têm); sem ST ficam zerados, que o XSD exige;
-- `retTrib` do item não é montado e `vRetTribTot` sai zerado (nenhuma retenção federal é aceita);
+- `vRetTribTot` soma o `retTrib` dos itens (com o sinal do item) e `vNF` o desconta (G150);
 - `vTarifAplic` é `TDec_0908`: oito casas decimais exatas.
 """
 
@@ -84,6 +84,11 @@ def _imposto(det: etree._Element, det_in: DetNFGasIn) -> None:
     for tag, grupo, campos in (
         ("PIS", imposto_in.PIS, ("CST", "vBC_cents", "pPIS_ppm", "vPIS_cents")),
         ("COFINS", imposto_in.COFINS, ("CST", "vBC_cents", "pCOFINS_ppm", "vCOFINS_cents")),
+        (
+            "retTrib",
+            imposto_in.retTrib,
+            ("vRetPIS_cents", "vRetCofins_cents", "vRetCSLL_cents", "vIRRF_cents"),
+        ),
         ("TxReg", imposto_in.TxReg, ("vBC_cents", "pTaxa_ppm", "vTaxa_cents")),
     ):
         if grupo is None:
@@ -102,6 +107,10 @@ def _imposto(det: etree._Element, det_in: DetNFGasIn) -> None:
 def _det(inf: etree._Element, n: int, det_in: DetNFGasIn) -> None:
     det = sub(inf, "det")
     det.set("nItem", str(n))
+    if det_in.chNFGasAnt is not None:
+        det.set("chNFGasAnt", det_in.chNFGasAnt)
+    if det_in.nItemAnt is not None:
+        det.set("nItemAnt", det_in.nItemAnt)
     normal = sub(det, "gNormal")
     for tarifa in det_in.gTarif or ():
         g = sub(normal, "gTarif")
@@ -143,6 +152,7 @@ def _det(inf: etree._Element, n: int, det_in: DetNFGasIn) -> None:
     if p.vItemLiq_dec is not None and p.vProdLiq_cents is not None:
         sub(prod, "vItemLiq", decimal_leiaute(p.vItemLiq_dec))
         sub(prod, "vProdLiq", moeda(p.vProdLiq_cents))
+    opcional(prod, "indDevolucao", p.indDevolucao)
     _imposto(normal, det_in)
     opcional(normal, "infAdProd", det_in.infAdProd)
 
@@ -193,10 +203,14 @@ def _total(inf: etree._Element, totais: Totais) -> None:
         ("vFCPST", totais.vFCPST),
     ):
         sub(icms, tag, moeda(valor))
-    # `retTrib` não é montado: as retenções do total são zero.
     retencoes = sub(total, "vRetTribTot")
-    for tag in ("vRetPIS", "vRetCofins", "vRetCSLL", "vIRRF"):
-        sub(retencoes, tag, moeda(0))
+    for tag, valor in (
+        ("vRetPIS", totais.vRetPIS),
+        ("vRetCofins", totais.vRetCofins),
+        ("vRetCSLL", totais.vRetCSLL),
+        ("vIRRF", totais.vIRRF),
+    ):
+        sub(retencoes, tag, moeda(valor))
     for tag, valor in (
         ("vCOFINS", totais.vCOFINS),
         ("vPIS", totais.vPIS),

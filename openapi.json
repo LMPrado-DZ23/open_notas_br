@@ -23799,6 +23799,30 @@
       },
       "DetNFGasIn": {
         "properties": {
+          "chNFGasAnt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chnfgasant"
+          },
+          "nItemAnt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,3}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nitemant"
+          },
           "gTarif": {
             "anyOf": [
               {
@@ -30235,6 +30259,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/app__nfgas__pedido__CofinsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retTrib": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetTribIn"
               },
               {
                 "type": "null"
@@ -37286,6 +37320,18 @@
               }
             ],
             "title": "Vprodliq Cents"
+          },
+          "indDevolucao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "1"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inddevolucao"
           }
         },
         "additionalProperties": false,
@@ -39183,6 +39229,80 @@
           "cMunFG"
         ],
         "title": "RetTranspIn"
+      },
+      "RetTribIn": {
+        "properties": {
+          "vRetPIS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vretpis Cents"
+          },
+          "vRetCofins_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vretcofins Cents"
+          },
+          "vRetCSLL_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vretcsll Cents"
+          },
+          "vIRRF_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Virrf Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vRetPIS_cents",
+          "vRetCofins_cents",
+          "vRetCSLL_cents",
+          "vIRRF_cents"
+        ],
+        "title": "RetTribIn",
+        "description": "`retTrib`: retenções de tributos federais do item, todas as quatro (XSD 1-1 em cada)."
+      },
+      "RetTribTotIn": {
+        "properties": {
+          "vRetPIS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vretpis Cents",
+            "default": 0
+          },
+          "vRetCofins_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vretcofins Cents",
+            "default": 0
+          },
+          "vRetCSLL_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vretcsll Cents",
+            "default": 0
+          },
+          "vIRRF_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Virrf Cents",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RetTribTotIn",
+        "description": "`total/vRetTribTot` informado; ausente vale zero (nenhuma retenção)."
       },
       "RotacaoConfirmadaOut": {
         "properties": {
@@ -41393,6 +41513,15 @@
             "maximum": 1000000000000000.0,
             "minimum": 0.0,
             "title": "Vnf Cents"
+          },
+          "vRetTribTot": {
+            "$ref": "#/components/schemas/RetTribTotIn",
+            "default": {
+              "vRetPIS_cents": 0,
+              "vRetCofins_cents": 0,
+              "vRetCSLL_cents": 0,
+              "vIRRF_cents": 0
+            }
           },
           "IBSCBSTot": {
             "$ref": "#/components/schemas/app__dfe_servicos__ibscbs__IbsCbsTotIn"

@@ -92,6 +92,10 @@ def _item(det) -> tuple[tuple[str, str], Decimal]:
     imposto = primeiro(normal, "imposto")
     ibscbs = navegar(imposto, "IBSCBS/gIBSCBS")
     sinal = -1 if _valor(prod, "cClass").startswith("5") else 1
+    # Anexo II §2.6: item de devolução sai negativo, com "devolução" entre parênteses na descrição.
+    devolucao = _valor(prod, "indDevolucao") == "1"
+    if devolucao:
+        sinal = -sinal
     icms = next(
         (g for g in (imposto if imposto is not None else ()) if local(g.tag).startswith("ICMS")),
         None,
@@ -116,7 +120,8 @@ def _item(det) -> tuple[tuple[str, str], Decimal]:
             no = primeiro(ibscbs, grupo)
             colunas.append(f"{_aliquota(no, aliquota)} {moeda(_valor(no, valor), sinal=sinal)}")
     linha = " / ".join(coluna for coluna in colunas if coluna)
-    return (_valor(prod, "xProd"), linha), Decimal(_valor(prod, "vProd")) * sinal
+    descricao = _valor(prod, "xProd") + (" (devolução)" if devolucao else "")
+    return (descricao, linha), Decimal(_valor(prod, "vProd")) * sinal
 
 
 def _leituras(inf, dados: DadosDanfgas) -> None:

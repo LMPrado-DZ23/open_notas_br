@@ -149,6 +149,7 @@ class ProdNFGasIn(Estrito):
     vProd_cents: Centavos
     vItemLiq_dec: str | None = Field(default=None, pattern=VALOR_UNITARIO)
     vProdLiq_cents: Centavos | None = None
+    indDevolucao: Literal["1"] | None = None
 
     @model_validator(mode="after")
     def _par_liquido(self) -> ProdNFGasIn:
@@ -381,6 +382,24 @@ class CofinsIn(Estrito):
     vCOFINS_cents: Centavos
 
 
+class RetTribIn(Estrito):
+    """`retTrib`: retenções de tributos federais do item, todas as quatro (XSD 1-1 em cada)."""
+
+    vRetPIS_cents: Centavos
+    vRetCofins_cents: Centavos
+    vRetCSLL_cents: Centavos
+    vIRRF_cents: Centavos
+
+
+class RetTribTotIn(Estrito):
+    """`total/vRetTribTot` informado; ausente vale zero (nenhuma retenção)."""
+
+    vRetPIS_cents: Centavos = 0
+    vRetCofins_cents: Centavos = 0
+    vRetCSLL_cents: Centavos = 0
+    vIRRF_cents: Centavos = 0
+
+
 class TaxaRegulatoriaIn(Estrito):
     vBC_cents: Centavos
     pTaxa_ppm: Ppm
@@ -404,6 +423,7 @@ class ImpostoNFGasIn(Estrito):
     IBSCBS: IbsCbsIn
     PIS: PisIn | None = None
     COFINS: CofinsIn | None = None
+    retTrib: RetTribIn | None = None
     TxReg: TaxaRegulatoriaIn | None = None
 
     @model_validator(mode="after")
@@ -441,6 +461,9 @@ class ImpostoNFGasIn(Estrito):
 class DetNFGasIn(Estrito):
     """Item do faturamento normal (`det/gNormal`)."""
 
+    #: Item de devolução ou de ajuste aponta a NFGás anterior (atributos de `det`, G48 e G56).
+    chNFGasAnt: str | None = Field(default=None, pattern=r"^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$")
+    nItemAnt: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,3}$")
     gTarif: list[TarifaIn] | None = Field(default=None, max_length=20)
     prod: ProdNFGasIn
     imposto: ImpostoNFGasIn
@@ -467,6 +490,7 @@ class TotalNFGasIn(Estrito):
     vPIS_cents: Centavos
     vTxReg_cents: Centavos
     vNF_cents: Centavos
+    vRetTribTot: RetTribTotIn = RetTribTotIn()
     IBSCBSTot: IbsCbsTotIn
     vTotDFe_cents: Centavos | None = None
 
@@ -556,14 +580,20 @@ class Totais:
     vPIS: int
     vCOFINS: int
     vTxReg: int
+    vRetPIS: int
+    vRetCofins: int
+    vRetCSLL: int
+    vIRRF: int
     vNF: int
     vTotDFe: int
     ibscbs: TotaisIbsCbs
 
 
 def sinal(det: DetNFGasIn) -> int:
-    """MOC NFGas 1.00g, Visão Geral, §7.6: `cClass` que começa com 5 deduz do total."""
-    return -1 if det.prod.cClass.startswith("5") else 1
+    """§7.6 do MOC (`cClass` que começa com 5 deduz) e Anexo I, observação do grupo totais (p. 23): `indDevolucao`
+    também multiplica por -1, e os dois juntos voltam ao sinal de origem."""
+    deducao = -1 if det.prod.cClass.startswith("5") else 1
+    return -deducao if det.prod.indDevolucao else deducao
 
 
 def _conferir_cabecalho(
@@ -617,6 +647,20 @@ def _conferir_cabecalho(
     if len(medicoes) != len(documento.gMed or ()):
         erros.add(CodigoErro.REGRA_LEIAUTE, campo="gMed.nMed", regra="nMed repetido (chave do XSD)")
     for n, det in enumerate(documento.det, start=1):
+        if det.prod.indDevolucao and det.chNFGasAnt is None:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="det.chNFGasAnt",
+                regra="G48 (rejeição 238, Anexo I p. 9): item com indDevolucao pede a chave da NFGás anterior",
+            )
+        if det.chNFGasAnt is not None and det.chNFGasAnt[6:20] != emitente.CNPJ:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="det.chNFGasAnt",
+                regra="G56 (rejeição 255, Anexo I p. 9): o CNPJ do emitente da NFGás anterior é o do emitente",
+            )
         medicao = det.prod.gMedicao
         if medicao is not None and medicao.nMed not in medicoes:
             erros.add(
@@ -650,7 +694,14 @@ def _conferir_item(erros: Coletor, n: int, det: DetNFGasIn, tp_pag_ant: str | No
             recebido=prod.vProd_cents,
         )
     if prod.vItemLiq_dec is not None and prod.vProdLiq_cents is not None:
-        if sinal(det) < 0:
+        if det.prod.indDevolucao:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="prod.vItemLiq_dec",
+                regra="NT 2026.004 v1.02 §2: valor líquido não vai em item com indDevolucao",
+            )
+        if det.prod.cClass.startswith("5"):
             erros.add(
                 CodigoErro.REGRA_LEIAUTE,
                 item=n,
@@ -762,8 +813,20 @@ def calcular_totais(documento: DocumentoNFGasIn, *, ano_emissao: int) -> Totais:
     tributos = ibscbs.somar((sinal(det), det.imposto.IBSCBS) for det in documento.det)
     v_prod = _somar(documento, lambda d: d.prod.vProd_cents)
     com_liquido = [det for det in documento.det if det.prod.vProdLiq_cents is not None]
-    # vNF = vProd - retenções; retenção (retTrib) não é montada, então vNF = vProd.
-    v_nf = v_prod
+    ret_pis = _somar(
+        documento, lambda d: d.imposto.retTrib.vRetPIS_cents if d.imposto.retTrib else None
+    )
+    ret_cofins = _somar(
+        documento, lambda d: d.imposto.retTrib.vRetCofins_cents if d.imposto.retTrib else None
+    )
+    ret_csll = _somar(
+        documento, lambda d: d.imposto.retTrib.vRetCSLL_cents if d.imposto.retTrib else None
+    )
+    ret_irrf = _somar(
+        documento, lambda d: d.imposto.retTrib.vIRRF_cents if d.imposto.retTrib else None
+    )
+    # G150 (Anexo I p. 22): vNF = vProd - vRetPIS - vRetCofins - vRetCSLL - vIRRF.
+    v_nf = v_prod - ret_pis - ret_cofins - ret_csll - ret_irrf
     # NT 2026.004 v1.02 §4 (rejeição 365): em 2026 vTotDFe = vNF; a partir de 2027 soma IBS e CBS.
     v_tot = v_nf + (tributos.vIBS + tributos.vCBS if ano_emissao >= 2027 else 0)
     return Totais(
@@ -787,6 +850,10 @@ def calcular_totais(documento: DocumentoNFGasIn, *, ano_emissao: int) -> Totais:
         vTxReg=_somar(
             documento, lambda d: d.imposto.TxReg.vTaxa_cents if d.imposto.TxReg else None
         ),
+        vRetPIS=ret_pis,
+        vRetCofins=ret_cofins,
+        vRetCSLL=ret_csll,
+        vIRRF=ret_irrf,
         vNF=v_nf,
         vTotDFe=v_tot,
         ibscbs=tributos,
@@ -808,6 +875,10 @@ def _conferir_totais(erros: Coletor, informado: TotalNFGasIn, totais: Totais) ->
         ("vPIS_cents", informado.vPIS_cents, totais.vPIS),
         ("vTxReg_cents", informado.vTxReg_cents, totais.vTxReg),
         ("vNF_cents", informado.vNF_cents, totais.vNF),
+        ("vRetTribTot.vRetPIS_cents", informado.vRetTribTot.vRetPIS_cents, totais.vRetPIS),
+        ("vRetTribTot.vRetCofins_cents", informado.vRetTribTot.vRetCofins_cents, totais.vRetCofins),
+        ("vRetTribTot.vRetCSLL_cents", informado.vRetTribTot.vRetCSLL_cents, totais.vRetCSLL),
+        ("vRetTribTot.vIRRF_cents", informado.vRetTribTot.vIRRF_cents, totais.vIRRF),
         *ibscbs.pares_total(informado.IBSCBSTot, totais.ibscbs),
     ]
     if totais.vProdLiq is not None or informado.vProdLiq_cents is not None:
@@ -832,6 +903,10 @@ def _conferir_totais(erros: Coletor, informado: TotalNFGasIn, totais: Totais) ->
         ("vPIS", totais.vPIS, "G134 (rejeição 504)"),
         ("vCOFINS", totais.vCOFINS, "G136 (rejeição 505)"),
         ("vTxReg", totais.vTxReg, "G138 (rejeição 506)"),
+        ("vRetTribTot.vRetCSLL", totais.vRetCSLL, "G140 (rejeição 510)"),
+        ("vRetTribTot.vIRRF", totais.vIRRF, "G142 (rejeição 511)"),
+        ("vRetTribTot.vRetPIS", totais.vRetPIS, "G144 (rejeição 508)"),
+        ("vRetTribTot.vRetCofins", totais.vRetCofins, "G146 (rejeição 509)"),
     ):
         if valor < 0:
             erros.add(
