@@ -20,6 +20,7 @@ from lxml import etree
 from app.bpe import autorizacao as bpe_autorizacao
 from app.bpe import xsd as bpe_xsd
 from app.bpe.transmissao import enviar as enviar_bpe
+from app.bpe.variante import COMUM, VARIANTES, Variante, da_raiz
 from app.core import servicos_soap
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.cte import autorizacao as cte_autorizacao
@@ -173,16 +174,20 @@ def _interpretar_cte(resposta: RespostaSefaz, assinado: bytes, chave: str) -> Re
     )
 
 
-def _interpretar_bpe(resposta: RespostaSefaz, assinado: bytes, chave: str) -> RetornoTransmissao:
+def _interpretar_bpe(
+    resposta: RespostaSefaz, assinado: bytes, chave: str, variante: Variante = COMUM
+) -> RetornoTransmissao:
     resultado = bpe_autorizacao.interpretar_retorno(resposta.elemento)
+    xsd_proc = variante.xsd_proc
     return _protocolo_da_chave(
         cstat=resultado.cstat,
         motivo=resultado.motivo,
         chave_retorno=resultado.chave,
         protocolo=resultado.protocolo if resultado.autorizada else None,
         protocolo_xml=resultado.protocolo_xml if resultado.autorizada else None,
-        proc=lambda: bpe_autorizacao.montar_proc(assinado, resultado.protocolo_xml or b""),
-        validar_proc=lambda proc: bpe_xsd.validar(proc, "procBPe_v1.00.xsd"),
+        proc=lambda: variante.montar_proc(assinado, resultado.protocolo_xml or b""),
+        # O BP-e TA não tem XSD de processado: a prova é o `protBPe`, já validado no retorno.
+        validar_proc=lambda proc: bpe_xsd.validar(proc, xsd_proc) if xsd_proc else None,
         assinado=assinado,
         chave=chave,
     )
@@ -259,6 +264,35 @@ CSTAT_DUPLICIDADE = frozenset({"204"})
 #: leitura: consultar a chave.
 
 
+def _perfil_bpe(variante: Variante) -> PerfilTransmissao:
+    return PerfilTransmissao(
+        "63",
+        TipoDocumento.BPE.value,
+        variante.nome,
+        variante.servico_sefaz,
+        variante.slug,
+        lambda transporte, url, assinado: enviar_bpe(
+            transporte,
+            url=url,
+            bpe_assinado=assinado,
+            servico=variante.recepcao,
+            rotulo=variante.nome,
+        ),
+        lambda resposta, assinado, chave: _interpretar_bpe(resposta, assinado, chave, variante),
+    )
+
+
+#: O modelo 63 tem um perfil por variante (o serviço de recepção e o processado mudam): o do documento sai da raiz.
+PERFIS_BPE = {variante.slug: _perfil_bpe(variante) for variante in VARIANTES}
+
+
+def perfil_do_documento(modelo: str, xml_assinado: bytes) -> PerfilTransmissao:
+    """Perfil do documento gravado: no modelo 63, o da variante (BP-e normal, TM ou TA); nos demais, o do modelo."""
+    if modelo == "63":
+        return PERFIS_BPE[da_raiz(xml_assinado.decode("utf-8")).slug]
+    return perfil_de(modelo)
+
+
 def perfil_de(modelo: str) -> PerfilTransmissao:
     """Perfil do modelo, ou erro de domínio: 55, 57, 58, 63, 65 e 67 têm transmissão posterior aqui."""
     perfil = PERFIS.get(modelo)
@@ -273,8 +307,10 @@ def perfil_de(modelo: str) -> PerfilTransmissao:
 __all__ = [
     "CSTAT_DUPLICIDADE",
     "PERFIS",
+    "PERFIS_BPE",
     "PerfilTransmissao",
     "RetornoTransmissao",
     "perfil_de",
+    "perfil_do_documento",
     "prova_da_chave",
 ]

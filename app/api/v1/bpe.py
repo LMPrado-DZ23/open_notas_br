@@ -25,6 +25,7 @@ from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
 from app.bpe import evento, servico
 from app.bpe.pedido import ContingenciaBPeIn, DocumentoBPeIn, EmitenteBPeIn, conferir
+from app.bpe.variante import COMUM, Variante, da_raiz
 from app.contrato_v2.grupos import Estrito
 from app.core import auditoria
 from app.core.ambiente import tp_amb
@@ -140,7 +141,7 @@ def _tp_emis(documento: FiscalDocument) -> str:
     return (documento.chave or "")[34:35]
 
 
-def _saida(documento: FiscalDocument, *, proxima_acao: str | None = None) -> BPeOut:
+def saida(documento: FiscalDocument, *, proxima_acao: str | None = None) -> BPeOut:
     cancelado = documento.cancelado_em is not None
     substituido = servico.foi_substituido(documento)
     return BPeOut(
@@ -159,7 +160,10 @@ def _saida(documento: FiscalDocument, *, proxima_acao: str | None = None) -> BPe
     )
 
 
-async def _documento(db: AsyncSession, tenant: Tenant, chave: str) -> FiscalDocument:
+async def buscar_documento(
+    db: AsyncSession, tenant: Tenant, chave: str, variante: Variante = COMUM
+) -> FiscalDocument:
+    """O documento do tenant com a chave, **da variante**: a chave do TM ou do TA não é do BP-e normal (404)."""
     documento = await db.scalar(
         select(FiscalDocument).where(
             FiscalDocument.tenant_id == tenant.id,
@@ -167,10 +171,10 @@ async def _documento(db: AsyncSession, tenant: Tenant, chave: str) -> FiscalDocu
             FiscalDocument.chave == chave,
         )
     )
-    if documento is None:
+    if documento is None or da_raiz(documento.xml_assinado) is not variante:
         raise ErroDeCliente(
             CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
-            detalhe=f"BP-e {chave} não encontrado para este tenant",
+            detalhe=f"{variante.nome} {chave} não encontrado para este tenant",
         )
     return documento
 
@@ -222,6 +226,56 @@ async def gerar_bpe(
     return Response(content=(documento.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML)
 
 
+async def transmitir_gravado(
+    db: AsyncSession,
+    tenant: Tenant,
+    documento: FiscalDocument,
+    *,
+    transporte: TransporteSOAP,
+    url: str,
+    uf: str,
+    variante: Variante = COMUM,
+) -> BPeOut:
+    """Transmite o documento já gravado (commit de quem chama) e responde; compartilhado com o TM e o TA."""
+    try:
+        await servico.transmitir(
+            db, documento, transporte=transporte, url=url, circuito=servico.circuito(uf, variante)
+        )
+    except CircuitoAberto as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"circuito aberto para {uf}; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
+            chave=documento.chave,
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        await db.commit()
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou o envelope do {variante.nome} ({exc}); o {variante.nome} não foi recebido",
+            motivo=str(exc),
+            chave=documento.chave,
+        ) from exc
+    except ErroTransporte as exc:
+        await db.commit()
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe="o autorizador não respondeu; consulte a chave antes de reenviar",
+            proxima_acao=f"POST /v1/{variante.slug}/{documento.chave}/consultar",
+        ) from exc
+    await auditoria.registrar(
+        db,
+        acao=f"{variante.slug}.emissao",
+        recurso_tipo=variante.slug,
+        recurso_id=documento.chave,
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        resultado=documento.codigo_status,
+        detalhe={"chave": documento.chave, "cstat": documento.codigo_status, "uf": uf},
+    )
+    await db.commit()
+    return saida(documento)
+
+
 @router.post(
     "/emitir",
     response_model=BPeOut,
@@ -257,50 +311,14 @@ async def emitir_bpe(
             detalhe={"chave": documento.chave, "uf": uf, "tp_emis": "2"},
         )
         await db.commit()
-        return _saida(documento, proxima_acao=f"POST /v1/contingencia/{documento.chave}/transmitir")
+        return saida(documento, proxima_acao=f"POST /v1/contingencia/{documento.chave}/transmitir")
     url = await servico.url_servico(
         db, uf=uf, ambiente=tp_amb(ambiente), servico=ServicoSefaz.BPE_RECEPCAO
     )
     documento = await _gerar(db, tenant, pedido, ambiente)
     # Gravado antes do envio: uma queda depois de transmitir deixa o BP-e aqui, para a consulta resolver.
     await db.commit()
-    try:
-        await servico.transmitir(
-            db, documento, transporte=transporte, url=url, circuito=servico.circuito(uf)
-        )
-    except CircuitoAberto as exc:
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"circuito aberto para {uf}; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
-            chave=documento.chave,
-        ) from exc
-    except ErroSefazDefinitivo as exc:
-        await db.commit()
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o envelope do BP-e ({exc}); o BP-e não foi recebido",
-            motivo=str(exc),
-            chave=documento.chave,
-        ) from exc
-    except ErroTransporte as exc:
-        await db.commit()
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe="o autorizador não respondeu; consulte a chave antes de reenviar",
-            proxima_acao=f"POST /v1/bpe/{documento.chave}/consultar",
-        ) from exc
-    await auditoria.registrar(
-        db,
-        acao="bpe.emissao",
-        recurso_tipo=servico.SLUG,
-        recurso_id=documento.chave,
-        ator=tenant.api_key_prefix,
-        tenant_id=tenant.id,
-        resultado=documento.codigo_status,
-        detalhe={"chave": documento.chave, "cstat": documento.codigo_status, "uf": uf},
-    )
-    await db.commit()
-    return _saida(documento)
+    return await transmitir_gravado(db, tenant, documento, transporte=transporte, url=url, uf=uf)
 
 
 @router.get(
@@ -360,21 +378,19 @@ async def status_bpe(
 async def situacao_bpe(
     chave: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
 ) -> BPeOut:
-    return _saida(await _documento(db, tenant, chave))
+    return saida(await buscar_documento(db, tenant, chave))
 
 
-@router.post(
-    "/{chave}/consultar",
-    response_model=BPeOut,
-    summary="Consulta a situação no autorizador e completa a prova (protocolo, cancelamento, eventos)",
-)
-async def consultar_bpe(
-    chave: str,
-    tenant: Tenant = Depends(tenant_atual),
-    db: AsyncSession = Depends(get_session),
-    transporte: TransporteSOAP = Depends(obter_transporte),
+async def consultar_documento(
+    db: AsyncSession,
+    tenant: Tenant,
+    documento: FiscalDocument,
+    *,
+    transporte: TransporteSOAP,
+    variante: Variante = COMUM,
 ) -> BPeOut:
-    documento = await _documento(db, tenant, chave)
+    """Consulta a situação no autorizador e completa a prova; compartilhado com o TM e o TA."""
+    chave = documento.chave
     url = await servico.url_servico(
         db,
         uf=servico.uf_do_documento(documento),
@@ -397,8 +413,8 @@ async def consultar_bpe(
         ) from exc
     await auditoria.registrar(
         db,
-        acao="bpe.consulta",
-        recurso_tipo=servico.SLUG,
+        acao=f"{variante.slug}.consulta",
+        recurso_tipo=variante.slug,
         recurso_id=chave,
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
@@ -406,7 +422,22 @@ async def consultar_bpe(
         detalhe={"chave": chave, "cstat": situacao.cstat},
     )
     await db.commit()
-    return _saida(documento)
+    return saida(documento)
+
+
+@router.post(
+    "/{chave}/consultar",
+    response_model=BPeOut,
+    summary="Consulta a situação no autorizador e completa a prova (protocolo, cancelamento, eventos)",
+)
+async def consultar_bpe(
+    chave: str,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> BPeOut:
+    documento = await buscar_documento(db, tenant, chave)
+    return await consultar_documento(db, tenant, documento, transporte=transporte)
 
 
 @router.get(
@@ -418,7 +449,7 @@ async def consultar_bpe(
 async def xml_bpe(
     chave: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
 ) -> Response:
-    documento = await _documento(db, tenant, chave)
+    documento = await buscar_documento(db, tenant, chave)
     if not tem_autorizacao(documento) or not documento.xml_autorizado:
         raise ErroDeCliente(
             CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO,
@@ -440,13 +471,13 @@ async def xml_bpe(
 async def dabpe(
     chave: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
 ) -> Response:
-    documento = await _documento(db, tenant, chave)
+    documento = await buscar_documento(db, tenant, chave)
     xml = documento.xml_autorizado or documento.xml_assinado or ""
     pdf = gerar_representacao("bpe", xml.encode("utf-8"), formato="dabpe")
     return Response(content=pdf, media_type="application/pdf")
 
 
-def _evento_out(chave: str, registro: NfeEvento, *, aceito: bool, duplicado: bool) -> EventoBPeOut:
+def evento_saida(chave: str, registro: NfeEvento, *, aceito: bool, duplicado: bool) -> EventoBPeOut:
     return EventoBPeOut(
         chave=chave,
         tipo_evento=registro.tipo_evento,
@@ -460,30 +491,19 @@ def _evento_out(chave: str, registro: NfeEvento, *, aceito: bool, duplicado: boo
     )
 
 
-@router.post(
-    "/{chave}/eventos",
-    response_model=EventoBPeOut,
-    summary=(
-        "Registra evento do BP-e (110111, 110115, 110116, 110117, 110300, 110301 ou 112140) e grava o procEventoBPe"
-    ),
-    responses={
-        409: {
-            "description": "BP-e sem protocolo ou cancelado, evento sem XSD publicado, outro pedido em curso"
-        },
-        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
-        504: {"description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"},
-    },
-)
-async def registrar_evento_bpe(
+async def registrar_evento_documento(
+    db: AsyncSession,
+    tenant: Tenant,
     chave: str,
     pedido: EventoBPeIn,
-    tenant: Tenant = Depends(tenant_atual),
-    db: AsyncSession = Depends(get_session),
-    transporte: TransporteSOAP = Depends(obter_transporte),
+    *,
+    transporte: TransporteSOAP,
+    variante: Variante = COMUM,
 ) -> EventoBPeOut:
+    """Registra o evento permitido à variante e grava a prova; compartilhado com o TM e o TA."""
     exigir_escopo_de_transmissao(tenant)
-    definicao = servico.tipo_disponivel(pedido.tipo)
-    documento = await _documento(db, tenant, chave)
+    definicao = servico.tipo_disponivel(pedido.tipo, variante)
+    documento = await buscar_documento(db, tenant, chave, variante)
     url = await servico.url_servico(
         db,
         uf=servico.uf_do_documento(documento),
@@ -515,9 +535,33 @@ async def registrar_evento_bpe(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe="o autorizador não respondeu; a tentativa ficou gravada. Repita o MESMO pedido",
         ) from exc
-    return _evento_out(
+    return evento_saida(
         chave, resultado.registro, aceito=resultado.aceito, duplicado=resultado.duplicado
     )
+
+
+@router.post(
+    "/{chave}/eventos",
+    response_model=EventoBPeOut,
+    summary=(
+        "Registra evento do BP-e (110111, 110115, 110116, 110117, 110300, 110301 ou 112140) e grava o procEventoBPe"
+    ),
+    responses={
+        409: {
+            "description": "BP-e sem protocolo ou cancelado, evento sem XSD publicado, outro pedido em curso"
+        },
+        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
+        504: {"description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"},
+    },
+)
+async def registrar_evento_bpe(
+    chave: str,
+    pedido: EventoBPeIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> EventoBPeOut:
+    return await registrar_evento_documento(db, tenant, chave, pedido, transporte=transporte)
 
 
 @router.get(
@@ -528,7 +572,7 @@ async def registrar_evento_bpe(
 async def listar_eventos_bpe(
     chave: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
 ) -> list[EventoBPeOut]:
-    documento = await _documento(db, tenant, chave)
+    documento = await buscar_documento(db, tenant, chave)
     linhas = (
         await db.scalars(
             select(NfeEvento)
@@ -537,7 +581,7 @@ async def listar_eventos_bpe(
         )
     ).all()
     return [
-        _evento_out(
+        evento_saida(
             chave,
             linha,
             aceito=linha.proc_evento is not None or linha.cstat == evento.CSTAT_DUPLICADO,

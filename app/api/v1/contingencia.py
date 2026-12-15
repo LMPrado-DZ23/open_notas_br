@@ -31,11 +31,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
+from app.bpe.variante import TA, TM, da_raiz
 from app.certificates import service as certificados
 from app.contingencia import nfe as contingencia_nfe
 from app.contingencia import regras
 from app.contingencia import servico as contingencia
-from app.contingencia.transmissao import CSTAT_DUPLICIDADE, perfil_de
+from app.contingencia.transmissao import CSTAT_DUPLICIDADE, perfil_do_documento
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
@@ -180,7 +181,7 @@ def _ja_autorizada(
     )
 
 
-def _como_consultar(linha: DocumentoContingencia) -> str:
+def _como_consultar(linha: DocumentoContingencia, documento: FiscalDocument) -> str:
     """Rota que consulta a chave e grava o `proc` quando o autorizador acusa duplicidade."""
     documento = _CONSULTA_TRANSPORTE.get(linha.modelo)
     if documento is not None:
@@ -189,7 +190,7 @@ def _como_consultar(linha: DocumentoContingencia) -> str:
             f"&ambiente={linha.ambiente}"
         )
     if linha.modelo == "63":
-        return f"POST /v1/bpe/{linha.chave}/consultar"
+        return f"POST /v1/{da_raiz(documento.xml_assinado).slug}/{linha.chave}/consultar"
     rota = "nfce" if linha.modelo == "65" else "nfe"
     return f"POST /v1/{rota}/{linha.chave}/reconciliar?uf={linha.uf}"
 
@@ -258,8 +259,8 @@ async def transmitir(
     if await _sincronizar(db, tenant, linha, documento):
         return _ja_autorizada(linha, documento)
 
-    perfil = perfil_de(linha.modelo)
     assinado = _xml_assinado(documento)
+    perfil = perfil_do_documento(linha.modelo, assinado)
     url = await contingencia.url_do_servico(
         db,
         uf=linha.uf,
@@ -336,7 +337,7 @@ async def transmitir(
         # 204: a mesma chave já está no autorizador (MOC 7.0 Anexo I 2B08-20; MOC MDF-e Anexo I F82; MOC CT-e Anexo
         # I G158) — o
         # documento pode estar AUTORIZADO lá. Não é rejeição: consultar a chave e gravar o `proc`.
-        proxima_acao = f"consulte a situação e grave a prova: {_como_consultar(linha)}"
+        proxima_acao = f"consulte a situação e grave a prova: {_como_consultar(linha, documento)}"
         contingencia.anotar_duplicidade(linha, cstat=retorno.cstat, motivo=retorno.motivo)
     else:
         contingencia.anotar_tentativa(
@@ -468,6 +469,14 @@ async def representacao(
                 "1.00b Anexo II §2.2.10)"
             ),
         )
+    if linha.modelo == "63" and da_raiz(documento.xml_assinado) is TM:
+        raise ErroDeCliente(
+            CodigoErro.REPRESENTACAO_BLOQUEADA,
+            detalhe=(
+                "o BP-e TM não tem documento auxiliar: o leiaute da NT BP-e 2020.002 v1.01 não tem o QR Code "
+                "que a Divisão X do Anexo II do MOC exige"
+            ),
+        )
     regra = regras.modalidade(linha.modelo, linha.tp_emis)
     info = InfoContingencia(via_estabelecimento=via == "estabelecimento")
     epec = contingencia.epec_registro(linha)
@@ -487,6 +496,9 @@ async def representacao(
             ),
             proxima_acao=f"envie o EPEC em POST /v1/contingencia/{chave}/epec",
         )
+    elif linha.modelo == "63" and da_raiz(documento.xml_assinado) is TA:
+        # O BP-e TA não tem XSD de processado: o DABPE sai do assinado, que é o que o leiaute dá.
+        xml = _xml_assinado(documento)
     else:
         xml = _embrulhar(_xml_assinado(documento), raiz, ns, versao)
         if epec is not None:

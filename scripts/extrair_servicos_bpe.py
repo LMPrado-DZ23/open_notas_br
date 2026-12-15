@@ -19,7 +19,7 @@ ambiente: nada é corrigido nem completado. A tabela da Paraíba só publica QR 
 `somente_qrcode`, sem UF ligada.
 
 Gera `data/bpe_servicos_svrs.json` e `data/endpoints_bpe_oficial.json` (linhas do catálogo `webservices_sefaz`,
-modelo 63, só dos serviços que o motor usa). Uso::
+modelo 63, os serviços que o motor usa). Uso::
 
     python -m scripts.extrair_servicos_bpe --apply
     python -m scripts.extrair_servicos_bpe --check
@@ -55,7 +55,7 @@ DATA_ACESSO = "2026-12-15"
 DESTINO_SERVICOS = RAIZ / "data" / "bpe_servicos_svrs.json"
 DESTINO_ENDPOINTS = RAIZ / "data" / "endpoints_bpe_oficial.json"
 VERSAO = "1.00"
-#: Serviços da página (lista fechada); os de TM e TA ficam no dado, sem linha de catálogo (motor fora do lote).
+#: Serviços da página (lista fechada); TM (só MG e SVRS) e TA (só SVRS) têm linha de catálogo desde o motor das variantes.
 SERVICOS = (
     "BPeRecepcao",
     "BPeRecepcaoEvento",
@@ -70,6 +70,8 @@ CATALOGO = {
     "BPeRecepcaoEvento": "BPeRecepcaoEvento",
     "BPeConsulta": "BPeConsulta",
     "BPeStatusServico": "BPeStatusServico",
+    "BPeRecepcaoTM": "BPeRecepcaoTM",
+    "BPeRecepcaoTA": "BPeRecepcaoTA",
 }
 ROTULOS_QR = frozenset({"QRCode", "QR Code"})
 #: Caption de tabela que só publica QR Code: "SEFAZ Paraíba (QR Code) - Produção".

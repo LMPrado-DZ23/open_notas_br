@@ -33,6 +33,16 @@
     "uf": "MG",
     "modelo": "63",
     "ambiente": "1",
+    "servico": "BPeRecepcaoTM",
+    "url": "https://bpe.fazenda.mg.gov.br/bpe/services/BPeRecepcaoTM",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Bpe/Servicos",
+    "autorizador": "MG"
+  },
+  {
+    "uf": "MG",
+    "modelo": "63",
+    "ambiente": "1",
     "servico": "BPeStatusServico",
     "url": "https://bpe.fazenda.mg.gov.br/bpe/services/BPeStatusServico",
     "versao_soap": "1.2",
@@ -55,6 +65,16 @@
     "ambiente": "2",
     "servico": "BPeRecepcaoEvento",
     "url": "https://hbpe.fazenda.mg.gov.br/bpe/services/BPeRecepcaoEvento",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Bpe/Servicos",
+    "autorizador": "MG"
+  },
+  {
+    "uf": "MG",
+    "modelo": "63",
+    "ambiente": "2",
+    "servico": "BPeRecepcaoTM",
+    "url": "https://hbpe.fazenda.mg.gov.br/bpe/services/BPeRecepcaoTM",
     "versao_soap": "1.2",
     "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Bpe/Servicos",
     "autorizador": "MG"
@@ -313,6 +333,26 @@
     "uf": "RS",
     "modelo": "63",
     "ambiente": "1",
+    "servico": "BPeRecepcaoTA",
+    "url": "https://bpe.svrs.rs.gov.br/WS/BPeRecepcaoTA/BPeRecepcaoTA.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Bpe/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "63",
+    "ambiente": "1",
+    "servico": "BPeRecepcaoTM",
+    "url": "https://bpe.svrs.rs.gov.br/ws/bpeRecepcaoTM/bpeRecepcaoTM.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Bpe/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "63",
+    "ambiente": "1",
     "servico": "BPeStatusServico",
     "url": "https://bpe.svrs.rs.gov.br/ws/bpeStatusServico/bpeStatusServico.asmx",
     "versao_soap": "1.2",
@@ -345,6 +385,26 @@
     "ambiente": "2",
     "servico": "BPeRecepcaoEvento",
     "url": "https://bpe-homologacao.svrs.rs.gov.br/ws/bpeRecepcaoEvento/bpeRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Bpe/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "63",
+    "ambiente": "2",
+    "servico": "BPeRecepcaoTA",
+    "url": "https://bpe-homologacao.svrs.rs.gov.br/WS/BPeRecepcaoTA/BPeRecepcaoTA.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Bpe/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "63",
+    "ambiente": "2",
+    "servico": "BPeRecepcaoTM",
+    "url": "https://bpe-homologacao.svrs.rs.gov.br/ws/bpeRecepcaoTM/bpeRecepcaoTM.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Bpe/Servicos",
     "autorizador": "SVRS"

@@ -131,3 +131,51 @@ def documento_ta(**extra: Any) -> dict[str, Any]:
     }
     base.update(extra)
     return copy.deepcopy(base)
+
+
+URL_TM = "https://bpe-homologacao.svrs.rs.gov.br/ws/bpeRecepcaoTM/bpeRecepcaoTM.asmx"
+URL_TA = "https://bpe-homologacao.svrs.rs.gov.br/WS/BPeRecepcaoTA/BPeRecepcaoTA.asmx"
+
+
+async def cadastrar_endpoints_variantes(sessao_db, *, ambiente: str = "2", uf: str = "RS") -> None:
+    """Os endpoints de recepção do TM e do TA, como o importador do catálogo os grava (modelo 63)."""
+    from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+
+    for servico, url in (
+        (ServicoSefaz.BPE_RECEPCAO_TM, URL_TM),
+        (ServicoSefaz.BPE_RECEPCAO_TA, URL_TA),
+    ):
+        sessao_db.add(
+            WebserviceSefaz(
+                modelo="63",
+                uf=uf,
+                ambiente=ambiente,
+                servico=servico,
+                url=url,
+                versao_layout="1.00",
+                versao_soap="1.2",
+                fonte_url="https://dfe-portal.svrs.rs.gov.br/Bpe/Servicos",
+                autorizador="SVRS",
+            )
+        )
+    await sessao_db.commit()
+
+
+VARIANTES = {
+    "tm": {"rota": "/v1/bpe-tm", "slug": "bpe-tm", "raiz": "BPeTM", "url": URL_TM},
+    "ta": {"rota": "/v1/bpe-ta", "slug": "bpe-ta", "raiz": "BPeTA", "url": URL_TA},
+}
+
+
+def pedido(variante: str, **extra: Any) -> dict[str, Any]:
+    """Corpo de `/v1/bpe-tm` ou `/v1/bpe-ta` com o pedido mínimo da variante."""
+    emitente, documento = (
+        (emitente_tm(), documento_tm()) if variante == "tm" else (emitente_ta(), documento_ta())
+    )
+    return {
+        "serie": 1,
+        "dhEmi": c.MOMENTO.isoformat(),
+        "emitente": emitente,
+        "documento": documento,
+        **extra,
+    }
