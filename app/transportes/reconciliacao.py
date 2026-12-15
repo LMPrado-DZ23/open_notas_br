@@ -96,6 +96,8 @@ async def aplicar_retorno(
     if chave_retorno and chave_retorno != chave:
         raise RetornoInconsistente("retorno de consulta pertence a outra chave")
 
+    # Só o XML é prova aqui: a autorização grava XML e protocolo juntos, e protocolo sem XML é de rejeição que
+    # veio com `nProt` (a emissão grava o protocolo de qualquer resposta). Esse documento pode ser atualizado.
     if documento.xml_autorizado is not None:
         if not getattr(retorno, "autorizada", False):
             raise RetornoInconsistente("documento já autorizado não pode ser degradado")
