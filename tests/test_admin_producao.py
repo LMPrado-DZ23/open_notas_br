@@ -233,7 +233,7 @@ async def test_admin_desligado_esconde_toda_rota_de_plataforma(
 
 
 # ------------------------------------------------------------------------------------------------------- MFA
-def _token_com_mfa_de(tenant_id: str, sujeito: str, minutos_atras: int) -> str:
+def _token_com_mfa_de(tenant_id: str, sujeito: str, minutos_atras: int, **evidencia: object) -> str:
     from datetime import UTC, datetime, timedelta
 
     import jwt
@@ -249,8 +249,8 @@ def _token_com_mfa_de(tenant_id: str, sujeito: str, minutos_atras: int) -> str:
         "tenant": tenant_id,
         "iat": int(agora.timestamp()),
         "exp": int((agora + timedelta(minutes=10)).timestamp()),
-        "amr": ["pwd", "otp"],
         "auth_time": int(autenticado.timestamp()),
+        **(evidencia or {"amr": ["pwd", "otp"]}),
     }
     return jwt.encode(claims, CHAVE, algorithm="RS256")
 
@@ -299,3 +299,25 @@ async def test_mfa_fora_da_janela_e_recusado(
     else:
         assert resposta.status_code == 403, resposta.text
         assert resposta.json()["detail"] == "operação crítica exige autenticação forte recente"
+
+
+@pytest.mark.parametrize(
+    ("evidencia", "acr_mfa", "aceito"),
+    [
+        ({"amr": ["pwd"]}, "", False),
+        ({"amr": []}, "", False),
+        ({"acr": "nivel-2"}, "", False),
+        ({"acr": "nivel-2"}, " nivel-2 , nivel-3", True),
+        ({"acr": "nivel-1"}, "nivel-2", False),
+    ],
+)
+async def test_login_de_um_fator_so_nao_administra_a_plataforma(
+    evidencia, acr_mfa, aceito, cliente, sessao_db, tenant_pronto, producao
+) -> None:
+    """Senha digitada agora é autenticação recente, não MFA."""
+    tenant = await _tenant(sessao_db, tenant_pronto)
+    await _vincular(sessao_db, tenant, sujeito="operador-mfa", papel="SUPER_ADMIN")
+    producao["settings"] = producao["settings"].model_copy(update={"oidc_acr_mfa": acr_mfa})
+    token = _token_com_mfa_de(str(tenant.id), "operador-mfa", 0, **evidencia)
+    resposta = await cliente.get("/v1/tenants", headers={"Authorization": f"Bearer {token}"})
+    assert resposta.status_code == (200 if aceito else 403), resposta.text

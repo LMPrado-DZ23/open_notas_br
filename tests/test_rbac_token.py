@@ -183,12 +183,10 @@ class TestClaims:
             validar_token("", config(), agora=agora())
 
     def test_mfa_sem_marca_temporal(self) -> None:
-        """`amr` sem `auth_time`/`iat` numérico: registra a evidência, mas sem hora — e sem hora não conta como recente."""
-        from app.rbac.token import _extrair_mfa
-
-        momento, contexto = _extrair_mfa({"amr": ["otp"], "iat": "nao-numerico"})
-        assert momento is None
-        assert contexto == {"amr": "otp"}
+        """Sem `auth_time` numérico o contexto fica registrado, mas sem hora, e sem hora não conta como recente."""
+        identidade = validar_token(token(claims={"amr": ["pwd", "otp"]}), config())
+        assert identidade.mfa_em is None
+        assert identidade.mfa_contexto == {"amr": "pwd,otp"}
 
     def test_sem_chave_configurada_recusa(self) -> None:
         with pytest.raises(TokenInvalido, match="sem chave pública"):
@@ -210,14 +208,54 @@ class TestMFA:
         assert identidade.mfa_em is not None
         assert identidade.mfa_contexto == {"amr": "pwd,otp"}
 
-    def test_com_acr_passa(self) -> None:
-        identidade = validar_token(
-            token(claims={"acr": "urn:mace:incommon:iap:silver", "iat": int(agora().timestamp())}),
-            config(),
-            agora=agora(),
-            exigir_mfa=True,
-        )
-        assert identidade.mfa_contexto == {"acr": "urn:mace:incommon:iap:silver"}
+    @pytest.mark.parametrize(
+        "amr",
+        [["mfa"], ["pwd", "otp"], ["pin", "hwk"], ["pwd", "fpt"], ["swk", "face"], "mfa"],
+    )
+    def test_amr_que_prova_dois_fatores(self, amr: list[str] | str) -> None:
+        claims = {"amr": amr, "auth_time": int(agora().timestamp())}
+        assert validar_token(token(claims=claims), config(), exigir_mfa=True).mfa_em is not None
+
+    @pytest.mark.parametrize(
+        "amr",
+        [
+            [],
+            ["pwd"],
+            ["otp"],
+            # Dois métodos do mesmo tipo continuam um fator só (RFC 8176 §2).
+            ["pwd", "pin"],
+            ["sms", "otp"],
+            # Sinais de contexto e rótulos que não são fator.
+            ["pwd", "geo", "rba"],
+            ["pwd", "wia"],
+            ["pwd", "inventado"],
+            # Formato de outro provedor: sem texto, não se adivinha.
+            [{"method": "totp"}, {"method": "password"}],
+            "pwd",
+            None,
+        ],
+    )
+    def test_amr_sem_dois_fatores_nao_e_mfa(self, amr: object) -> None:
+        claims = {"amr": amr, "auth_time": int(agora().timestamp())}
+        assert validar_token(token(claims=claims), config()).mfa_em is None
+        with pytest.raises(TokenInvalido, match="evidência de MFA"):
+            validar_token(token(claims=claims), config(), exigir_mfa=True)
+
+    def test_acr_so_vale_se_o_operador_o_cadastrou(self) -> None:
+        """O valor de `acr` é de cada provedor: sem cadastro, `0` (nenhuma garantia) passaria por MFA."""
+        claims = {"acr": "https://idp.exemplo/mfa", "auth_time": int(agora().timestamp())}
+        assert validar_token(token(claims=claims), config()).mfa_em is None
+        aceito = config(acr_mfa=frozenset({"https://idp.exemplo/mfa"}))
+        identidade = validar_token(token(claims=claims), aceito, exigir_mfa=True)
+        assert identidade.mfa_contexto == {"acr": "https://idp.exemplo/mfa"}
+        for outro in ("0", ["https://idp.exemplo/mfa"], {"nivel": 2}):
+            assert validar_token(token(claims={**claims, "acr": outro}), aceito).mfa_em is None
+
+    @pytest.mark.parametrize("auth_time", [None, "ontem", True])
+    def test_sem_hora_da_autenticacao_nao_ha_mfa_recente(self, auth_time: object) -> None:
+        """`iat` é a emissão: token renovado em silêncio teria hora nova com um MFA antigo."""
+        claims = {"amr": ["mfa"], "iat": int(agora().timestamp()), "auth_time": auth_time}
+        assert validar_token(token(claims=claims), config()).mfa_em is None
 
     def test_servico_nao_exige_mfa(self) -> None:
         identidade = validar_token(
