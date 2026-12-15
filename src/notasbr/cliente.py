@@ -108,16 +108,30 @@ def transporte_urllib(
         raise ErroDeRede(str(exc)) from exc
 
 
+def _sem_quebra(texto: str, o_que: str) -> str:
+    """Recusa CR e LF: numa linha de cabeçalho eles fecham a linha e abrem outra (injeção de cabeçalho)."""
+    if "\r" in texto or "\n" in texto:
+        raise ValueError(f"{o_que} do formulário não pode ter CR ou LF")
+    return texto
+
+
+def _parametro(texto: str, o_que: str) -> str:
+    """Valor entre aspas do `Content-Disposition` (RFC 7578, seção 4.2): a aspa interna vai como `%22`."""
+    return _sem_quebra(texto, o_que).replace('"', "%22")
+
+
 def _multipart(formulario: Mapping[str, CampoFormulario]) -> tuple[bytes, str]:
     """Corpo `multipart/form-data` (RFC 7578) sem dependência: texto como campo, `(nome, bytes, tipo)` como arquivo."""
     fronteira = f"notasbr-{uuid.uuid4().hex}"
     partes: list[bytes] = []
-    for nome, valor in formulario.items():
+    for campo, valor in formulario.items():
+        nome = _parametro(campo, "nome do campo")
         if isinstance(valor, tuple):
             arquivo, conteudo, tipo = valor
             cabecalho = (
-                f'Content-Disposition: form-data; name="{nome}"; filename="{arquivo}"\r\n'
-                f"Content-Type: {tipo}\r\n\r\n"
+                f'Content-Disposition: form-data; name="{nome}"; '
+                f'filename="{_parametro(arquivo, "nome do arquivo")}"\r\n'
+                f"Content-Type: {_sem_quebra(tipo, 'tipo do arquivo')}\r\n\r\n"
             )
         else:
             cabecalho = f'Content-Disposition: form-data; name="{nome}"\r\n\r\n'
