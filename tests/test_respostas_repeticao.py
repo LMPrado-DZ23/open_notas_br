@@ -1067,3 +1067,76 @@ async def test_v2_cancelamento_573_so_cancela_com_a_prova_da_consulta(
         "estado"
     ] == "cancelado"
     assert await _fatura_do_documento() is StatusFatura.CANCELADA
+
+
+# ------------------------------------------------------------------ contraprova: NFC-e off-line e fatura com 2 notas
+
+
+async def test_nfce_off_line_recusada_na_transmissao_repete_a_recusa(
+    cliente, tenant_pronto, endpoints_nfce, transporte_falso
+) -> None:
+    """A transmissão grava o cStat da recusa no documento, não só na linha da contingência: a repetição o acha."""
+    chave = (await _emitir_offline(cliente, tenant_pronto))["chave"]
+    transporte_falso["resposta"] = retorno_nfe(
+        "<cStat>225</cStat><xMotivo>Falha no Schema</xMotivo>"
+    )
+    recusada = await cliente.post(
+        f"/v1/contingencia/{chave}/transmitir", headers=tenant_pronto["cabecalho"]
+    )
+    assert recusada.json()["contingencia"]["status"] == "rejeitada", recusada.text
+
+    transporte_falso["impl"] = _proibido
+    repetida = await cliente.post(
+        "/v1/nfce/emitir",
+        json=_offline(),
+        headers=_cabecalho_nfce(tenant_pronto, "nfce-cont-0002"),
+    )
+
+    assert repetida.status_code == 201, repetida.text
+    dados = repetida.json()
+    assert (dados["cstat"], dados["motivo"], dados["autorizada"]) == (
+        "225",
+        "Falha no Schema",
+        False,
+    )
+    assert dados["contingencia"]["status"] == "rejeitada"
+
+
+@pytest.mark.parametrize(
+    ("outra", "fatura"),
+    [("autorizada", StatusFatura.AUTORIZADA), ("cancelada", StatusFatura.CANCELADA)],
+)
+async def test_cancelar_uma_nota_nao_fecha_a_fatura_que_outra_nota_ainda_acoberta(
+    cliente, tenant_pronto, transporte_falso, sessao_db, outra: str, fatura
+) -> None:
+    """Fatura com duas notas (substituída e substituta, off-line e normal): só fecha cancelada sem nota viva."""
+    transporte_falso["impl"] = autorizar_enviado
+    emitida = await cliente.post("/v1/nfe/emitir", json=_pedido_nfe(), headers=_cab(tenant_pronto))
+    chave = emitida.json()["chave"]
+    primeira = await _documento()
+    sessao_db.add(
+        FiscalDocument(
+            tenant_id=primeira.tenant_id,
+            invoice_id=primeira.invoice_id,
+            tipo_documento="nfe",
+            ambiente="homologacao",
+            chave=chave[:-1] + ("8" if chave[-1] != "8" else "7"),
+            protocolo="135260000000088",
+            xml_autorizado=PROVA,
+            codigo_status="100" if outra == "autorizada" else "CANCELADA",
+        )
+    )
+    await sessao_db.commit()
+
+    transporte_falso["impl"] = None
+    transporte_falso["resposta"] = retorno_evento(chave=chave)
+    resposta = await cliente.post(
+        f"/v1/nfe/{chave}/cancelar", json=JUSTIFICATIVA_V1, headers=tenant_pronto["cabecalho"]
+    )
+
+    assert resposta.status_code == 200, resposta.text
+    async with obter_sessionmaker()() as outra_sessao:
+        cancelada = await outra_sessao.get(FiscalDocument, primeira.id)
+        assert cancelada is not None and cancelada.codigo_status == "CANCELADA"
+        fechada = await outra_sessao.get(Invoice, primeira.invoice_id)
+        assert fechada is not None and fechada.status is fatura

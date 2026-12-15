@@ -41,6 +41,10 @@ async def fechar_fatura(
 
     Ordem das travas: documento, registro v2, fatura (e, na contingência, a linha dela antes do documento). Quem
     chama já travou ou gravou os anteriores.
+
+    Cancelada só fecha quando nenhum documento da fatura continua autorizado: a fatura que outro documento ainda
+    acoberta (substituída e substituta, off-line e normal) fica como está. Quem chama já marcou o seu documento
+    como cancelado. É a regra única para qualquer cancelamento.
     """
     if documento.invoice_id is None:
         return
@@ -55,6 +59,12 @@ async def fechar_fatura(
     )
     # Inalcançável sem fatura: `fiscal_documents.invoice_id` tem FK com CASCADE para `invoices`.
     assert fatura is not None
+    if status is StatusFatura.CANCELADA:
+        # Importado aqui: `app.nfe.reconciliacao` usa `reler_com_trava` deste módulo.
+        from app.nfe.reconciliacao import autorizacao_vigente
+
+        if any(autorizacao_vigente(outro) for outro in fatura.documentos):
+            return
     fatura.status = status
 
 
