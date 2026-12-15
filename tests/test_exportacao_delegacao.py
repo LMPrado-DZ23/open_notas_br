@@ -430,3 +430,34 @@ class TestRevogacaoNoMeio:
             )
             == 1
         )
+
+
+class TestVinculoSemDelegacaoNaoMuda:
+    async def test_vinculo_com_recebidos_sem_delegacao_mantem_as_rotas_de_antes(
+        self, cliente, app_teste, cenario
+    ) -> None:
+        """A lista de permissão vale só para vínculo **com** `delegacao`. Um vínculo comum (`leitura` e `recebidos`)
+        continua com as rotas que já tinha: nenhuma delas responde com a recusa do acesso delegado."""
+        from tests.consumidor_comum import criar_consumidor, vincular
+
+        produto = await criar_consumidor(cliente, f"exp-r-{uuid.uuid4().hex[:6]}")
+        cab = (await vincular(cliente, cenario["a"], produto, ["leitura", "recebidos"]))["cab"]
+
+        assert (await cliente.get("/v2/recebidos", headers=cab)).status_code == 200
+        assert (await cliente.get("/v1/exportacoes", headers=cab)).status_code == 200
+        for metodo, caminho, corpo in (
+            ("POST", "/v2/recebidos/sincronizar", {}),
+            ("POST", f"/v1/nfe/{chave('55', 4)}/manifestar", {"tipo": "210210"}),
+            ("POST", f"/v2/recebidos/{chave('55', 4)}/manifestacao", {"tipo": "ciencia"}),
+        ):
+            resposta = await cliente.request(metodo, caminho, json=corpo, headers=cab)
+            assert resposta.json().get("codigo") != "ESCOPO_INSUFICIENTE", (caminho, resposta.text)
+        # O que já era recusado continua: administração do tenant e escrita fora do escopo.
+        assert (await cliente.get("/v1/me", headers=cab)).status_code == 403
+        assert (await pedir(cliente, cab)).json()["codigo"] == "ESCOPO_INSUFICIENTE"
+
+        recusa_delegada = "acesso delegado só lê e exporta"
+        for rota in sorted(_rotas_com_chave_de_tenant()):
+            metodo, molde = rota.split(" ", 1)
+            resposta = await cliente.request(metodo, _preencher(molde), headers=cab)
+            assert recusa_delegada not in resposta.text, rota
