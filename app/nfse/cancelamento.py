@@ -29,6 +29,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.certificates import service as certificados
 from app.core.ambiente import tp_amb
 from app.core.config import Settings, get_settings
+from app.core.transmissao import (
+    MODELO_NFSE_MUNICIPAL,
+    MODELO_NFSE_NACIONAL,
+    exigir_producao_habilitada,
+)
 from app.db.models.enums import AmbienteFiscal, StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant
@@ -129,7 +134,14 @@ async def cancelar(
 
     alvo = await _documento_autorizado(sessao, tenant.id, invoice)
     documento, chave = alvo.documento, alvo.chave
-    if emissao_municipal.eh_municipal(documento):
+    municipal = emissao_municipal.eh_municipal(documento)
+    # Cancelar em produção também é transmitir: a flag desligada vale antes do certificado e do envio.
+    exigir_producao_habilitada(
+        tenant,
+        modelo=MODELO_NFSE_MUNICIPAL if municipal else MODELO_NFSE_NACIONAL,
+        ambiente=documento.ambiente,
+    )
+    if municipal:
         return await emissao_municipal.cancelar(
             sessao,
             tenant,
@@ -144,6 +156,8 @@ async def cancelar(
             settings=conf,
         )
     validar_motivo(c_motivo, x_motivo)
+    # Só a nota nacional tem versão de leiaute nacional; a ABRASF já saiu acima (o XML dela é 2.04).
+    versao = alvo.versao_leiaute
 
     registro_cert = await certificados.ativo(sessao, tenant.id)
     if registro_cert is None:
@@ -168,6 +182,7 @@ async def cancelar(
         c_motivo=c_motivo,
         x_motivo=x_motivo,
         ambiente=tp_amb(documento.ambiente),
+        versao=versao,
     )
     try:
         pedido_xml = construir_pedido_evento(pedido)
@@ -185,6 +200,7 @@ async def cancelar(
             base_url=conf.sefin_base_url or None,
             adn_base_url=None,
             permitir_host_nao_oficial=bool(conf.sefin_permitir_host_nao_oficial),
+            versao_leiaute=versao,
         )
 
     try:
@@ -222,12 +238,13 @@ async def cancelar(
             mensagem=f"cMotivo {c_motivo}: {x_motivo}"[:500],
             xml_evento=resposta.evento_xml.decode("utf-8", errors="replace")[:20000],
             requisicao={
-                "id_pedido": id_pedido_evento(chave, TIPO_CANCELAMENTO),
+                "id_pedido": id_pedido_evento(chave, TIPO_CANCELAMENTO, versao),
                 "c_motivo": c_motivo,
                 "x_motivo": x_motivo,
                 "chave": chave,
                 "cnpj_autor": pedido.cnpj_autor,
                 "ambiente": pedido.ambiente,
+                "versao_leiaute": versao.value,
             },
             resposta={"data_processamento": resposta.data_processamento},
         )

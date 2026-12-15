@@ -20,13 +20,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
-from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
+from app.api.v1.nfe_emissao import obter_transporte
 from app.core import auditoria, servicos_soap
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.transmissao import exigir_escopo_de_transmissao
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
@@ -100,8 +101,8 @@ async def _url_consulta(
 
 def _exigir_escopo_de_producao(tenant: Tenant) -> None:
     """Consultar produção usa o A1 do tenant contra o autorizador de produção: mesma régua da transmissão —
-    escopo declarado (`_exigir_escopo_de_transmissao`) e `emissao` na lista, mesmo numa leitura."""
-    _exigir_escopo_de_transmissao(tenant)
+    escopo declarado (`exigir_escopo_de_transmissao`) e `emissao` na lista, mesmo numa leitura."""
+    exigir_escopo_de_transmissao(tenant)
     escopos = tenant.api_key_escopos or []
     if "emissao" not in escopos:
         raise ErroDeCliente(
@@ -256,7 +257,7 @@ async def reconciliar_nfe(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> ReconciliacaoOut:
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave)
 
     try:
@@ -284,10 +285,11 @@ async def reconciliar_nfe(
     except ValueError as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 
-    metricas.registrar_emissao(
-        autorizador=uf.upper(),
-        resultado="autorizada" if resultado.autorizada else "rejeitada",
-    )
+    if not resultado.cancelada:
+        metricas.registrar_emissao(
+            autorizador=uf.upper(),
+            resultado="autorizada" if resultado.autorizada else "rejeitada",
+        )
     await auditoria.registrar(
         db,
         acao="nfe.reconciliar",
@@ -295,7 +297,11 @@ async def reconciliar_nfe(
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
         recurso_id=chave,
-        resultado="autorizada" if resultado.autorizada else "sem_autorizacao",
+        resultado=(
+            "cancelada"
+            if resultado.cancelada
+            else ("autorizada" if resultado.autorizada else "sem_autorizacao")
+        ),
         detalhe={"chave": chave, "cstat": resultado.cstat, "uf": uf.upper()},
     )
     await db.commit()

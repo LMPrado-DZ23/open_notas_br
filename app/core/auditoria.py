@@ -48,6 +48,17 @@ CHAVES_PERMITIDAS = frozenset(
         "ano",
         "aliquota_cbs",
         "aliquota_ibs",
+        # Ajuste de plataforma do consumidor (ADR 0015, 2ª fatia): situação e cota antes e depois. São parâmetros da
+        # conta definidos pela plataforma, não dado de cliente.
+        "status_anterior",
+        "status_novo",
+        "limite_anterior",
+        "limite_novo",
+        # Contingência: `tpEmis` (faz parte da chave de acesso), quem autorizou (SVC-AN, SVC-RS, normal) e se a
+        # transmissão saiu depois do prazo do manual. Identificadores públicos do leiaute, não dado de cliente.
+        "tp_emis",
+        "autorizador",
+        "fora_do_prazo",
     }
 )
 

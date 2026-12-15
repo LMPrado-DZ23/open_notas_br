@@ -36,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.certificates import service as certificados
 from app.core.ambiente import tp_amb
 from app.core.config import Settings, get_settings
+from app.core.transmissao import MODELO_NFSE_NACIONAL, exigir_producao_habilitada
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant
 from app.nfse.adapter import RespostaEvento, SefinAdapter
@@ -123,6 +124,8 @@ async def registrar(
             "NFS-e municipal ABRASF 2.04 não tem os eventos do leiaute nacional; cancelamento é "
             "POST /v1/emissoes/{id}/cancelamento e os demais eventos não existem no padrão 2.04"
         )
+    exigir_producao_habilitada(tenant, modelo=MODELO_NFSE_NACIONAL, ambiente=documento.ambiente)
+    versao = alvo.versao_leiaute
 
     registro_cert = await certificados.ativo(sessao, tenant.id)
     if registro_cert is None:
@@ -147,6 +150,7 @@ async def registrar(
             campos=campos,
             ambiente=tp_amb(documento.ambiente),
             dh_evento=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00"),
+            versao=versao,
         )
         assinado = assinar_pedido_evento(pedido_xml, certificado)
     except ErroDeEventoCatalogo:
@@ -166,6 +170,7 @@ async def registrar(
             base_url=conf.sefin_base_url or None,
             adn_base_url=None,
             permitir_host_nao_oficial=bool(conf.sefin_permitir_host_nao_oficial),
+            versao_leiaute=versao,
         )
 
     try:
@@ -198,6 +203,7 @@ async def registrar(
                 "chave": chave,
                 "cnpj_autor": certificado.cnpj,
                 "id_pedido": f"PRE{chave}{codigo}",
+                "versao_leiaute": versao.value,
             },
             resposta={"data_processamento": resposta.data_processamento},
         )

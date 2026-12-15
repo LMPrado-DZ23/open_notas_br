@@ -386,6 +386,10 @@ class TestRotaNfce:
                 "url_consulta": "https://nfce.exemplo.gov.br/nfce/consulta",
                 "tipo_emissao": "9",
                 "assinatura_qrcode": "YXNzaW5hdHVyYQ==",
+                "contingencia": {
+                    "dh_cont": "2026-01-02T08:00:00-03:00",
+                    "justificativa": "SEFAZ sem resposta no PDV",
+                },
             },
             headers=pronto,
         )

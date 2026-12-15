@@ -314,13 +314,14 @@ def extrair_cstat(xml_nfse: bytes | str | None) -> str | None:
     if not xml_nfse:
         return None
     try:
-        import xml.etree.ElementTree as ET
+        from app.core import xml_seguro
 
-        raiz = ET.fromstring(xml_nfse)  # nosec B314
+        dados = xml_nfse.encode("utf-8") if isinstance(xml_nfse, str) else xml_nfse
+        raiz = xml_seguro.ler_xml_externo(dados)
     except Exception:
         return None
-    for elemento in raiz.iter():
-        # Namespace default da NFS-e não tem prefixo: comparar o nome local, não a tag completa.
-        if elemento.tag.rsplit("}", 1)[-1] == "cStat" and elemento.text:
+    # Namespace default da NFS-e não tem prefixo: `{*}` casa o nome local em qualquer namespace.
+    for elemento in raiz.iter("{*}cStat"):
+        if elemento.text:
             return elemento.text.strip()[:10]
     return None

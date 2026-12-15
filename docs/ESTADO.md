@@ -11,13 +11,13 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `bb8e3cc` (bb8e3cc5da7e8ae6e87fff201c211aa66d2ea973) |
-| Data da medição | 2026-12-13 |
-| Testes coletados | 8735 |
-| Rotas na API | 173 |
-| Tabelas ORM | 47 |
-| Migrations | 43 (head `0043`) |
-| Escopo fiscal universal V7 | 54.74%; 257 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 127/232, 25 N/A oficiais |
+| Commit | `0720a4c` (0720a4cab053ddf41d61cd373fddef032245b4d1) |
+| Data da medição | 2026-12-15 |
+| Testes coletados | 9884 |
+| Rotas na API | 196 |
+| Tabelas ORM | 52 |
+| Migrations | 46 (head `0046`) |
+| Escopo fiscal universal V7 | 77.84%; 219 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 151/194, 25 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -34,7 +34,7 @@ não existirem duas verdades.
 |---|---|
 | Implementação | `NOT_STARTED`, `IMPLEMENTATION_PENDING`, `IN_PROGRESS`, `IMPLEMENTED`, `NOT_APPLICABLE` |
 | Validação | `NONE`, `TESTED_LOCAL`, `TESTED_INTEGRATION`, `HOMOLOGATED`, `PRODUCTION_VALIDATED` |
-| Dependência | `NONE`, `CERTIFICADO_A1`, `CREDENCIAMENTO`, `CSC`, `CSRT`, `CREDENCIAL_MUNICIPAL`, `CONTRATO_MUNICIPAL`, `CONTRATO_EXTERNO`, `CONTRATO_SERPRO`, `FONTE_OFICIAL_INDISPONIVEL`, `AUTORIZACAO_DO_DONO`, `OUTRA_DEPENDENCIA` |
+| Dependência | `NONE`, `CERTIFICADO_A1`, `CREDENCIAMENTO`, `CSC`, `CSRT`, `CREDENCIAL_MUNICIPAL`, `CONTRATO_MUNICIPAL`, `CONTRATO_EXTERNO`, `FONTE_OFICIAL_INDISPONIVEL`, `AUTORIZACAO_DO_DONO`, `OUTRA_DEPENDENCIA` |
 
 Regra que a matriz faz valer: **falta de código é `NOT_STARTED` com dependência `NONE`**, nunca bloqueio
 externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que dispense a capacidade.
@@ -43,19 +43,19 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 
 | Documento/domínio | Células | Implementadas | Em andamento | Não iniciadas | Homologadas |
 |---|---|---|---|---|---|
-| **NFS-e nacional** | 17 | 11 | 0 | 1 | 6 |
+| **NFS-e nacional** | 23 | 16 | 0 | 2 | 6 |
 | **NFS-e municipal (ABRASF)** | 20 | 12 | 2 | 6 | 0 |
-| **NF-e (55)** | 17 | 16 | 1 | 0 | 0 |
-| **NFC-e (65)** | 17 | 13 | 1 | 1 | 0 |
+| **NF-e (55)** | 17 | 17 | 0 | 0 | 0 |
+| **NFC-e (65)** | 17 | 14 | 0 | 1 | 0 |
 | **CT-e (57)** | 17 | 12 | 0 | 1 | 0 |
 | **CT-e OS (67)** | 17 | 11 | 1 | 1 | 0 |
-| **MDF-e (58)** | 17 | 11 | 0 | 4 | 0 |
+| **MDF-e (58)** | 17 | 12 | 0 | 3 | 0 |
 | **NFS-e municipal por padrão** | 3 | 0 | 0 | 3 | 0 |
 | **Recebidas e tomadas** | 7 | 4 | 2 | 1 | 0 |
-| **Motor tributário universal** | 48 | 34 | 6 | 0 | 0 |
-| **Multiconsumidor** | 14 | 8 | 0 | 6 | 0 |
-| **Capacidades de backend (V7 §10)** | 10 | 0 | 0 | 10 | 0 |
-| **Integra Contador** | 53 | 0 | 0 | 53 | 0 |
+| **Motor tributário universal** | 48 | 36 | 4 | 0 | 0 |
+| **Multiconsumidor** | 14 | 14 | 0 | 0 | 0 |
+| **Capacidades de backend (V7 §10)** | 10 | 7 | 2 | 1 | 0 |
+| **Operação e escala (V7 E15)** | 9 | 6 | 0 | 3 | 0 |
 
 ## Tabelas fiscais oficiais
 
@@ -117,4 +117,4 @@ v1.03) está em `sources/` com sha256.
 | NFS-e municipal | contrato, URL e leiaute oficial do município |
 | Representação por procuração | modelo com CNPJ do emitente separado do certificado |
 | Guias MAN/DNA/DAS | credenciamento por prefeitura/estado e fonte oficial do layout |
-| Contingência (SVC/EPEC e equivalentes) | fonte oficial vigente por documento |
+| Contingência (NF-e SVC/EPEC, NFC-e off-line, MDF-e off-line) | credenciamento na SEFAZ/SVC/AN para homologar; CT-e e CT-e OS ainda sem código |

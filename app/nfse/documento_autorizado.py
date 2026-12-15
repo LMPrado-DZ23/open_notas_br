@@ -11,6 +11,11 @@ cabeça de quem leu: qualquer refatoração que movesse o `raise` reintroduzia o
 onde ele vira `TypeError` ou, pior, `"None"` no XML assinado.
 
 Carregar a chave ao lado do documento põe o invariante no tipo.
+
+`versao_leiaute` (ADR 0017): o evento de uma NFS-e sai na versão do leiaute em que ela foi autorizada e vai ao
+endpoint daquela versão. A fonte é o XML autorizado (`NFSe/@versao`); sem ele (documento reconciliado só com a
+DPS), a DPS assinada. Não há regra pública que diga se o endpoint v2 aceita evento de nota do 1.01 ou o
+contrário — usar a versão da própria nota evita depender disso.
 """
 
 from __future__ import annotations
@@ -18,6 +23,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.db.models.invoice import FiscalDocument
+from app.nfse.constants import VersaoLeiaute
+from app.nfse.leiaute import versao_do_xml
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,3 +33,12 @@ class DocumentoAutorizado:
 
     documento: FiscalDocument
     chave: str
+
+    @property
+    def versao_leiaute(self) -> VersaoLeiaute:
+        """Versão da nota: XML autorizado, senão a DPS assinada, senão 1.01.
+
+        Os dois XML vazios não acontecem no fluxo nacional (a autorização grava `xml_autorizado` da resposta e a
+        reconciliação também), só em linha anterior ao motor gravar XML — que é do 1.01, o único leiaute de então.
+        """
+        return versao_do_xml(self.documento.xml_autorizado or self.documento.xml_assinado)

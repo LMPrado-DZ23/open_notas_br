@@ -19,10 +19,10 @@ class ArmazenamentoQuebrado:
     """Simula o Redis fora: qualquer operação levanta."""
 
     async def incrementar(self, chave: str, ttl_s: int) -> int:
-        raise RuntimeError("storage do limitador fora")
+        raise ConnectionError("storage do limitador fora")
 
     async def consultar(self, chave: str) -> int:
-        raise RuntimeError("storage do limitador fora")
+        raise ConnectionError("storage do limitador fora")
 
 
 def _app(*, fail_closed: bool, limite: int, armazenamento: object) -> FastAPI:

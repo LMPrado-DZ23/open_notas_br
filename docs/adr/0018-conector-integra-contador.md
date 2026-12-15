@@ -1,4 +1,4 @@
-# ADR 0016 — Conector comum do Integra Contador (Serpro)
+# ADR 0018 — Conector comum do Integra Contador (Serpro)
 
 - **Estado:** proposto (plano; nenhum código neste lote)
 - **Escopo:** futuro módulo `app/integra_contador/`, rota de configuração do dono, catálogo de erros
@@ -92,7 +92,7 @@ entram junto com a primeira rota que os devolve.
 - Toda transmissão e toda geração de guia tem chave de idempotência do motor (tenant, contribuinte, serviço, período e hash do `dados`),
   gravada antes da chamada, para que reprocesso de fila não transmita duas vezes.
 - Bilhetagem (`F-IC-CODIGOS-RETORNO`, `F-IC-FAQ`): 200, 202 e 403 são cobrados; `/Apoiar` e `/Monitorar` não. Cada
-  tenant tem um teto de requisições por janela e um orçamento definido pelo dono (D36); o conector recusa chamada
+  tenant tem um teto de requisições por janela e um orçamento definido pelo dono (D37); o conector recusa chamada
   acima do teto com erro estável e conta o uso por consumidor (a `uso_consumidor` da ADR 0015). Nenhum teste e nenhum
   cenário de demonstração chama a API real.
 
@@ -111,7 +111,7 @@ entram junto com a primeira rota que os devolve.
 
 Transporte falso (`httpx.MockTransport`) com respostas sintéticas no formato das páginas de retorno oficiais, em
 `tests/`, mais PostgreSQL real para cofre, auditoria e idempotência. O conector recebe o transporte por injeção; sem
-contrato, credencial e autorização do dono (D32 a D37) não existe caminho que alcance o gateway real.
+contrato, credencial e autorização do dono (D33 a D38) não existe caminho que alcance o gateway real.
 
 ## Ordem de implementação (Emenda 02 §2)
 
@@ -130,7 +130,7 @@ alimenta o webhook do motor, porque a plataforma não empurra aviso) e DTE; DCTF
 
 ## O que a especificação baixada não responde
 
-- Preço do PGDAS-D a partir de 2027 e gratuidade: **sem fonte oficial** (`nao_encontrado` do manifesto, D33).
+- Preço do PGDAS-D a partir de 2027 e gratuidade: **sem fonte oficial** (`nao_encontrado` do manifesto, D34).
 - Janela de apuração do consumo para as faixas de preço e texto do contrato: não publicados.
 - IBS e CBS no PGDAS-D pela API: o contrato publicado (changelog de 2026-11-03) não os traz.
 - Especificação dos serviços do catálogo sem página: DCTFWeb 3.4 a 3.7, 3.9, 3.11 e 3.12, PARC-PAEX, PARC-SIPADE e

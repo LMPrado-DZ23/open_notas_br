@@ -221,6 +221,26 @@ def configuracao_do_registro(
         ) from exc
 
 
+def conferir_mecanismo_de_credencial(
+    municipio: MunicipioNFSe, *, credencial_suportada: bool
+) -> None:
+    """Recusa o município que exige credencial de webservice quando o transporte não sabe enviá-la.
+
+    Regra única da emissão (`emissor_do_registro`) e do preflight (`app/api/v2/preflight.py`): ter a credencial
+    cadastrada não basta enquanto não houver mecanismo para levá-la ao município.
+    """
+    if municipio.exige_credencial_municipal and not credencial_suportada:
+        raise ErroRotaMunicipal(
+            CodigoRotaMunicipal.CREDENCIAL_SEM_MECANISMO,
+            f"o município {municipio.codigo_ibge} exige credencial de webservice e o padrão ABRASF 2.04 não "
+            "define como enviá-la; o transporte não escolhe um mecanismo por conta própria",
+            pendencia=(
+                "documentar no registro, com fonte oficial do município, o mecanismo da credencial "
+                "e implementá-lo no transporte"
+            ),
+        )
+
+
 async def _credencial(
     sessao: AsyncSession, *, cofre: Cofre, tenant_id: uuid.UUID, codigo_ibge: str, exigida: bool
 ) -> tuple[CredencialWs | None, str | None]:
@@ -281,19 +301,13 @@ async def emissor_do_registro(
         )
 
     configuracao = configuracao_do_registro(municipio, ambiente=ambiente, versao_soap=versao_soap)
-    exigida = bool(municipio.exige_credencial_municipal)
-    if exigida and not credencial_suportada:
-        raise ErroRotaMunicipal(
-            CodigoRotaMunicipal.CREDENCIAL_SEM_MECANISMO,
-            f"o município {codigo_ibge} exige credencial de webservice e o padrão ABRASF 2.04 não "
-            "define como enviá-la; o transporte não escolhe um mecanismo por conta própria",
-            pendencia=(
-                "documentar no registro, com fonte oficial do município, o mecanismo da credencial "
-                "e implementá-lo no transporte"
-            ),
-        )
+    conferir_mecanismo_de_credencial(municipio, credencial_suportada=credencial_suportada)
     credencial, inscricao = await _credencial(
-        sessao, cofre=cofre, tenant_id=tenant_id, codigo_ibge=codigo_ibge, exigida=exigida
+        sessao,
+        cofre=cofre,
+        tenant_id=tenant_id,
+        codigo_ibge=codigo_ibge,
+        exigida=bool(municipio.exige_credencial_municipal),
     )
     return Emissor(
         rota="abrasf_2_04",

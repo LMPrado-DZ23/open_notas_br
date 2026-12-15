@@ -694,6 +694,19 @@ fontes:
     versao_declarada: "NT 2023.001 v1.03"
     status_coleta: coletado
     resultado: "A NT desativa o serviço de inutilização."
+  - id: F-NT-CTE-2026-004-V1-02
+    requisito: [REQ-2]
+    titulo: "Nota Técnica CT-e 2026.004 v1.02 — Valor Líquido (inclui §6: formas de emissão do CTe, CTeOS e CTe Simplificado)"
+    arquivo: sources/oficiais/cte-nt-2026-004-2026-12-14/CTe-NT-2026.004-v1.02.pdf
+    bytes: 1200905
+    sha256: 34a6033a96358b9e567b4675100c8b2c9033a8e96dc63318146b5ddf003046df
+    url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=FFpcPHMUmas="
+    url_pagina: "https://www.cte.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=Y0nErnoZpsg="
+    data_acesso: "2026-12-14"
+    versao_declarada: "NT 2026.004 v1.02 (novembro de 2026); produção 14/12/2026"
+    tipo: "PDF document, version 1.7, 19 page(s)"
+    status_coleta: coletado
+    resultado: "§6 (p. 10-11): tpEmis 5 (FS-DA) deixa de ser aceito; o evento EPEC (110113) deixa de ser aceito (629), o CT-e tpEmis 4 segue recepcionado para conciliar EPEC já registrado; Contingência OffLine (tpEmis 2) aceita de forma imediata, com dhCont/xJust (G008/G009, H004/H005), sign no QR Code (G215/G217, H131/H133) e autorização fora de prazo (150) depois de 168 h (G103/H077)."
   - id: F-INS-nfe-anexo-i-leiaute-e-regra-de-validao-nf-e-e-nfc-e
     requisito: [REQ-2]
     titulo: "Anexo I - Leiaute e Regra de Validação - NF-e e NFC-e"
@@ -1044,10 +1057,11 @@ fontes:
     data_acesso: "2026-12-03"
     tipo: "PDF document, version 1.7, 24 page(s)"
     status_coleta: coletado
-  - id: F-INS-cte-ct-e-nt-2026-004-v1-01
+  - id: F-INS-bpe-bp-e-nt-2026-004-v1-01
     requisito: [REQ-2]
-    titulo: "CT-e-Nota Técnica 2026.004_v1.01 - Publicada em 30/10/2026"
-    arquivo: sources/oficiais/insumos-2026-12-03/cte/notas-tecnicas/CT-e-NT-2026.004-v1.01.pdf
+    titulo: "BP-e - Nota Técnica 2026.004 v1.01 (Valor Líquido) - outubro de 2026"
+    arquivo: sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/BP-e-NT-BP-e-2026.004-v1.01.pdf
+    observacao: "Coletado em 2026-12-03 com o rótulo 'CT-e-Nota Técnica 2026.004_v1.01' e salvo em cte/notas-tecnicas/, mas o conteúdo é a NT 2026.004 do Projeto Bilhete de Passagem Eletrônico (capa: 'Projeto Bilhete de Passagem Eletrônico ... Nota Técnica 2026.004 – Valor Líquido'). Realocado em 2026-12-14 sem alterar os bytes (mesmo sha256). A NT CT-e 2026.004 do portal CT-e é outro arquivo (exibirArquivo.aspx?conteudo=urai6j7wfLM= para a v1.01) e não está versionada."
     bytes: 805543
     sha256: 81bc605202f3d1b64b365aa9c5a0ccb0dc3d2ea9a7b7c1c7986cc83f9a7741d0
     url_arquivo: "https://www.cte.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=ir3st%2FsaoU0%3D"
@@ -4167,7 +4181,236 @@ fontes:
       Fora do recorte da Emenda 02 e não baixados: e-Processo, PNRCONTADOR (Redesim), EVENTOSATUALIZACAO e os
       cenários de demonstração (cenarios_trial). A página guia rápido (quick_start) está só dentro do arquivo: traz
       credenciais de exemplo da própria documentação. O contrato dos serviços é tabela HTML, não OpenAPI.
-
+  - id: F-NFE-NT-2025-002-RTC-V1-61
+    requisito: [REQ-2]
+    orgao: "Portal Nacional da NF-e (ENCAT / Receita Federal)"
+    titulo: "Nota Técnica 2025.002-RTC v1.61 (dezembro/2026) - Reforma Tributária do Consumo, adequações NF-e/NFC-e"
+    url_pagina: "https://www.nfe.fazenda.gov.br/portal/"
+    arquivo: sources/oficiais/nfe-rtc-v161-2026-12-14/NT-2025.002-RTC-v1.61.pdf
+    bytes: 2098041
+    sha256: 33ad7fa015878a9e0f1e7a84b93828e5cca39bdc1e87a26249726fa99f7b883f
+    data_acesso: "2026-12-14"
+    versao_declarada: "1.61, dezembro de 2026 (capa e Controle de Versões); incorpora a 1.60"
+    tipo: "PDF, 98 páginas"
+    status_coleta: coletado
+    uso: >
+      Diff v1.53 -> v1.61 implementado em app/contrato_v2/regras_rtc.py, app/contrato_v2/grupos.py,
+      app/contrato_v2/pedido.py e app/nfe/totais.py (etapa 1 da v1.60 e regras da v1.61 aplicadas já; etapas 2 e 3
+      pela data de emissão). Cronograma: "Histórico de Alterações / Cronograma", páginas 4 a 7.
+    limitacao: >
+      Baixado pelo dono do portal da NF-e em 14/12/2026 (commit bca5b6f, Notas Técnicas); o link direto
+      `exibirArquivo.aspx?conteudo=...` não foi registrado, por isso só a página do portal.
+  - id: F-NFE-NT-2026-011-RTC-V1-00
+    requisito: [REQ-2]
+    orgao: "Portal Nacional da NF-e (ENCAT / Receita Federal)"
+    titulo: "Nota Técnica 2026.011-RTC v1.00 (dezembro/2026) - Eventos da NF-e/NFC-e da Reforma Tributária"
+    url_pagina: "https://www.nfe.fazenda.gov.br/portal/"
+    arquivo: sources/oficiais/nfe-rtc-v161-2026-12-14/NT-2026.011-RTC-v1.00.pdf
+    bytes: 1296303
+    sha256: d74a49a2a8260f776ff45bc1f1e0bd2663b76a92f81d1fb8d2c448420e545196
+    data_acesso: "2026-12-14"
+    versao_declarada: "1.00, dezembro de 2026"
+    tipo: "PDF, 53 páginas"
+    status_coleta: coletado
+    uso: >
+      Substitui a parte de eventos da NT 2025.002 (seção 1). Eventos 2111xx/1121xx em app/nfe/eventos_rtc.py, com
+      as datas do cronograma (página 4): 211122, 211134, 412150 e 412154 em produção em 18/01/2027 (teste
+      11/01/2027); os outros dez novos em 05/04/2027 (teste 08/03/2027).
+    limitacao: >
+      Baixado pelo dono do portal da NF-e em 14/12/2026 (commit bca5b6f); o link direto do arquivo não foi
+      registrado. Dez dos catorze eventos novos não têm schema no PL 010i v1.02 (pendência nomeada em
+      app/nfe/eventos_rtc.py).
+  - id: F-NFE-NT-2026-010-V1-10
+    requisito: [REQ-2]
+    orgao: "Portal Nacional da NF-e (ENCAT / Receita Federal)"
+    titulo: "Nota Técnica 2026.010 v1.10 - DANFE com as informações da Reforma Tributária"
+    url_pagina: "https://www.nfe.fazenda.gov.br/portal/"
+    arquivo: sources/oficiais/nfe-rtc-v161-2026-12-14/NT-2026.010-v1.10.pdf
+    bytes: 927808
+    sha256: dec1f729551516cd52260b81f476c3f2c2339f01d1810b65bd83456a5001c720
+    data_acesso: "2026-12-14"
+    versao_declarada: "1.10"
+    tipo: "PDF"
+    status_coleta: coletado
+    uso: "Conferida contra a implementação da v1.00 em app/danfe/ (ver docs/REFERENCIAS.md)."
+    limitacao: "Baixado pelo dono do portal da NF-e em 14/12/2026 (commit bca5b6f); o link direto não foi registrado."
+  - id: F-XSD-NFE-PL-010I-V1-02
+    requisito: [REQ-2]
+    orgao: "Portal Nacional da NF-e (ENCAT / Receita Federal)"
+    titulo: "Schemas XML NF-e/NFC-e - Pacote de Liberação 010i v1.02 (NT 2025.002 v1.60 e NT 2026.011)"
+    url_pagina: "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w="
+    arquivo: sources/oficiais/nfe-rtc-v161-2026-12-14/pl-010i-v1.02.zip
+    bytes: 74509
+    sha256: 47816c411efac8b585e98d2f7526e9ccf30c96aa4824599f3684270adaf5f25b
+    data_acesso: "2026-12-14"
+    versao_declarada: "PL_010i_v1.02 (pasta raiz do ZIP)"
+    conteudo: >
+      NFe/: leiauteNFe_v4.00.xsd, DFeTiposBasicos_v1.00.xsd (alterados em relação ao 010h), nfe_v4.00.xsd,
+      tiposBasico_v4.00.xsd, xmldsig-core-schema_v1.01.xsd (byte-idênticos aos já versionados). Evento/: 20 schemas
+      de evento RTC (e211122, e211134, e412150 e e412154 novos) e tiposBasico_v1.03.xsd.
+    status_coleta: coletado
+    uso: >
+      Bytes copiados sem normalização para src/notasbr/schemas/nfe-4.00/ e nfe-eventos-rtc-1.00/ (ver ORIGEM.md de
+      cada pasta); hash por arquivo em data/xsd_manifest.json.
+    limitacao: >
+      Pacote parcial, como os anteriores: traz só os arquivos alterados. Consulta de situação, inutilização,
+      status e recibo seguem do 010d v1.03. Link direto não registrado (baixado pelo dono, commit bca5b6f).
+  - id: F-MT3-CONFAZ-CV153-2015
+    requisito: [REQ-2]
+    orgao: "Ministerio da Fazenda - CONFAZ"
+    titulo: "Convenio ICMS 153/2015 (beneficios de reducao de base e isencao no DIFAL a nao contribuinte)"
+    url_pagina: "https://www.confaz.fazenda.gov.br/legislacao/convenios/2015/CV153_15"
+    url_arquivo: "https://www.confaz.fazenda.gov.br/legislacao/convenios/2015/CV153_15"
+    arquivo: sources/oficiais/motor-tributario-3-2026-12-14/confaz-cv153-15.html
+    bytes: 128760
+    sha256: a2ac813e927326e0c0caca1079a98dd2e451a73835529ff7867328efc9b87d06
+    data_acesso: "2026-12-14"
+    tipo: "HTML (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Cl. 1ª (redacao do Conv. ICMS 51/23): reducao de base ou isencao concedida por convenio na operacao interna do
+      destino entra no calculo do DIFAL (§1º); reducao na origem nao diminui o devido ao destino (§2º). E o convenio
+      que o Conv. ICMS 236/2021, cl. 2ª, §5º, manda observar.
+  - id: F-MT3-MPV-1399-2026
+    requisito: [REQ-2]
+    orgao: "Presidencia da Republica - Planalto"
+    titulo: "Medida Provisoria 1.399/2026 (aliquotas do Imposto Seletivo para 2027)"
+    url_pagina: "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/mpv/mpv1399.htm"
+    url_arquivo: "https://www.planalto.gov.br/ccivil_03/_ato2023-2026/2026/mpv/mpv1399.htm"
+    arquivo: sources/oficiais/motor-tributario-3-2026-12-14/mpv1399-2026.htm
+    bytes: 194399
+    sha256: 4721ceb5539feeef503649c5561595a067e27a9dc42a176e56734b374ba7ff61
+    data_acesso: "2026-12-14"
+    tipo: "HTML (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Aliquotas do IS de 2027 por fator de conversao sobre a aliquota da TIPI (arts. 2º e 3º, Anexos IV e V), com
+      efeitos a partir de 2/2/2027 (art. 19). Em 2026-12-14 nao convertida em lei (pagina da materia no Congresso
+      Nacional, MPV 1399/2026, em comissao mista); o motor mantem o IS pendente (ADR-019).
+  - id: F-MT3-NT-2026-005-V1.01
+    requisito: [REQ-2]
+    orgao: "Portal Nacional da NF-e (Encat)"
+    titulo: "Nota Tecnica 2026.005 v1.01 - Atualizacoes para o Simples Nacional na NF-e e NFC-e (publicada em 02/12/2026)"
+    url_pagina: "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=04BIflQt1aY="
+    url_arquivo: "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=zSgnErINMF8="
+    arquivo: sources/oficiais/motor-tributario-3-2026-12-14/nt-2026.005-v1.01.pdf
+    bytes: 504183
+    sha256: 1fc8ba27a0aff4037aaad2a1a2af0f884f8b16d8f8ffc4d0be3b0468325ad897
+    data_acesso: "2026-12-14"
+    versao_declarada: "1.01 / novembro de 2026; producao em 14/12/2026"
+    tipo: "PDF, 12 paginas"
+    status_coleta: coletado
+    uso: >
+      E a "NT futura" do CRT 1 anunciada na NT 2025.002: grupo gTribSN (pIBSSN, vIBSSN, pCBSSN, vCBSSN) e evento
+      412140 (vRBSNitem). Nao publica o algoritmo da receita bruta atribuida ao item ("O CGIBS e RFB usarao os
+      mesmos algoritmos"), por isso o IBS e a CBS do Simples por item seguem pendentes.
+  - id: F-MT3-SIMPLES-ANEXOS-XVIII-XXII
+    requisito: [REQ-2]
+    orgao: "Derivado de F-LC-214-2025 (Planalto)"
+    titulo: "Aliquotas, valor a deduzir e partilha do Simples de 2027 em diante (Anexos XVIII a XXII da LC 214/2025)"
+    arquivo: sources/oficiais/motor-tributario-3-2026-12-14/simples-anexos-XVIII-a-XXII.json
+    sha256: 030fc4bd32a3aa5f3755cb2dc8c8b8a89a498037895e2d423d21f8ee3f119374
+    data_acesso: "2026-12-14"
+    tipo: "JSON gerado por scripts/extrair_simples_lc214.py (--check confere com o HTML)"
+    status_coleta: coletado
+    uso: "Previa do DAS de 2027 em diante, com CBS e IBS na partilha (POST /v1/tributario/simples/previa)."
+  # --- Leiaute 1.02 da NFS-e nacional (NT 009 v1.02, Releases 1 a 3) e NT 008 v1.03 do DANFSe --------------------
+  # Coletados pelo dono em 14/12/2026 (commit 24bc62c) nas páginas "Documentação Atual" e "RTC" do portal. O commit
+  # registra que os arquivos homônimos da seção de produção restrita (08/12 e 10/12) têm o mesmo sha256. O link
+  # direto de cada arquivo não foi registrado na coleta: fica só a página de origem, sem URL inventada.
+  - id: F-NFSE-NT009-V1.02
+    requisito: [REQ-1, REQ-2]
+    orgao: cgnfs-e
+    titulo: "Nota Técnica SE/CGNFS-e nº 009 versão 1.02 (23/10/2026)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc"
+    arquivo: sources/oficiais/nfse-nacional-v102-2026-12-14/nt-009-se-cgnfse-v1-02.pdf
+    bytes: 733215
+    sha256: 1f68683881d15ec09af01a786ed52861dad0af18d5878665d23d082a5f75a3b0
+    data_acesso: "2026-12-14"
+    versao_declarada: "1.02 / 23/10/2026"
+    tipo: "PDF, 25 páginas"
+    status_coleta: coletado
+    conteudo: >
+      Itens 2.1 a 2.20. 2.17: série da DPS (5) e código alfanumérico (4) na chave da NFS-e; 2.18: grupo emitRepres
+      (indicador 1 representante legal, 2 CNPJ raiz, 3 procurador); 2.19: xTpDesconto antes de vDesconto em
+      condominios/gDesconto; 2.20: regras de tpOper. 2.4 descreve em texto os campos do Simples Nacional (opSimpNac 4,
+      regApIBSCBSSN, cAtvSN, vReceitaBrutaSN, gTribSN).
+    limitacao: >
+      O texto do item 2.4 (Release 4, Simples Nacional) não tem leiaute no XSD v1.02 nem no Anexo I v1.02 (grep
+      vazio para cAtvSN, regApIBSCBSSN, gTribSN, vReceitaBrutaSN; TSOpSimpNac só tem 1, 2 e 3). gPgtoVinc (2.8) e
+      gIBSCBSAjuste/tpNFSeDebito/tpNFSeCredito (2.2) também não estão no XSD v1.02. O DV da chave não é descrito.
+  - id: F-NFSE-XSD-V1.02-20261208
+    requisito: [REQ-1]
+    orgao: cgnfs-e
+    titulo: "Esquemas XSD v1.02 da NFS-e nacional (pacote de 08/12/2026)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual"
+    arquivo: sources/oficiais/nfse-nacional-v102-2026-12-14/esquemas-xsd-v1.02-20261208.zip
+    bytes: 40174
+    sha256: 1674752917cda3f7d7ba318c4550e2dd9a1c5af93009680f24f42616db4529e3
+    data_acesso: "2026-12-14"
+    versao_declarada: "1.02 / 08/12/2026"
+    status_coleta: coletado
+    conteudo: >
+      Pasta 1.02/ com CNC_v1.00, DPS_v1.02, evento_v1.02, NFSe_v1.02, pedRegEvento_v1.02, tiposCnc_v1.02,
+      tiposComplexos_v1.02, tiposEventos_v1.02, tiposSimples_v1.02 e xmldsig-core-schema (CRLF). Copiados byte a
+      byte para src/notasbr/schemas/nfse-1.02/. Diferenças para o 1.01 de 24/11/2026: TSVer só 1.02; TSChaveNFSe
+      [0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9] e os Id PRE/EVT/TSIdNumEvento derivados; TCEmitRepres
+      (indRepresentacao + CNPJ/CPF) em infNFSe e infEvento; gAjusteBCLocImoveis maxOccurs 1000 -> 10; valores/trib
+      da DPS opcional; ordem tpDesconto, xTpDesconto, vDesconto.
+  - id: F-NFSE-ANEXO-I-V1.02-20261210
+    requisito: [REQ-1, REQ-2]
+    orgao: cgnfs-e
+    titulo: "Anexo I SEFIN ADN — leiaute e regras da DPS/NFS-e SNNFSe v1.02 (10/12/2026)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual"
+    arquivo: sources/oficiais/nfse-nacional-v102-2026-12-14/anexo_i-sefin_adn-dps_nfse-snnfse-v1-02-20261210.xlsx
+    bytes: 256638
+    sha256: 8cfdca673129cba16ec570a6cc87a13251b367f14947f7e6c11e6f82ca068f6a
+    data_acesso: "2026-12-14"
+    versao_declarada: "v1.02 / 10/12/2026"
+    status_coleta: coletado
+    conteudo: >
+      Planilhas "LEIAUTE DPS_NFS-e 1.02" e "RN DPS_NFS-e 1.02" (lidas com zipfile em Python isolado). Linha do Id da
+      NFS-e: "NFS" + Cód.Mun. (7) + Amb.Ger. (1) + Tipo de Inscrição (1) + Inscrição (14) + nNFSe (13) + AnoMes (4)
+      + Série da DPS (5) + Cód.AlfaNum. (4) + DV (1). emitRepres com indicador "indReprentacao" (grafia da planilha;
+      o XSD usa indRepresentacao) e regra E1291 (NFS-e com representação não pode ser compartilhada pelo município).
+    limitacao: >
+      Sobre o DV, diz só que o módulo 11 "admite o tratamento de caracteres alfanuméricos por meio de sua
+      representação numérica", sem a tabela de conversão. Sem campos do Simples Nacional da Release 4.
+  - id: F-NFSE-ANEXO-II-V1.02-20261208
+    requisito: [REQ-1]
+    orgao: cgnfs-e
+    titulo: "Anexo II SEFIN ADN — pedido de registro de evento e evento SNNFSe v1.02 (08/12/2026)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual"
+    arquivo: sources/oficiais/nfse-nacional-v102-2026-12-14/anexo-ii-sefin-adn-pedregevt-evt-snnfse-v1.02-20261208.xlsx
+    bytes: 209327
+    sha256: 134e0cc3a449c7b74b7148148d8a25345d81d7b419146faaf5269332a88ca37c
+    data_acesso: "2026-12-14"
+    versao_declarada: "v1.02 / 08/12/2026"
+    status_coleta: coletado
+    conteudo: >
+      Planilhas "TIPO EVENTOS DE NFSe", "LEIAUTE EVENTO_PED.REG.EVENTO" e regras. evento/infEvento/emitRepres
+      (mesma estrutura da NFS-e); versao do evento e do pedido 1-4V2 com as regras E1260/E1825 de prazo de
+      aceitação da versão.
+  - id: F-NFSE-NT008-V1.03
+    requisito: [REQ-1]
+    orgao: cgnfs-e
+    titulo: "Nota Técnica SE/CGNFS-e nº 008 versão 1.03 — Especificações Técnicas do DANFSe (02/12/2026)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual"
+    arquivo: sources/oficiais/nfse-nacional-v102-2026-12-14/nt-008-se-cgnfse-danfse-v1-03.pdf
+    bytes: 1748291
+    sha256: 4da7e6d462d0b7259d5dad9952148b737a0cc45abc34a771d88a4d8da6127d1e
+    data_acesso: "2026-12-14"
+    versao_declarada: "1.03 / 02/12/2026"
+    tipo: "PDF, 43 páginas"
+    status_coleta: coletado
+    conteudo: >
+      Histórico 1.03: "Atualizações no DANFSe Padrão para inclusão de campos próprios do Simples Nacional e outros
+      ajustes pontuais; Especificação do DANFSe Especial, para os Novos Fatos Geradores". Cabeçalho "DANFSe v2.1"
+      (item 2.4.3), bloco "Simples Nacional" (2.1.11, supressão em 2.3.3) e seção 3 (DANFSe Especial).
+    limitacao: >
+      Os campos do bloco Simples Nacional (vReceitaBrutaSN, gTribSN, regApIBSCBSSN, cAtvSN) não existem no XSD
+      v1.02; o gerador oficial fixado no oráculo (calculadora-rtc-gerador-danfse, tag 1.0.0 de 22/10/2026) é
+      anterior a esta versão da NT.
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"
@@ -4276,7 +4519,7 @@ nao_encontrado:
       por requisição com retorno 200, 202 e 403. Nenhuma página oficial menciona gratuidade, data de início em janeiro de
       2027 ou isenção. A informação só aparece em repositório de terceiro não oficial (README do pacote
       github.com/caioagiani/pgdas, que a descreve como previsão), não baixado nem usado como fonte.
-    encaminhamento: "D33 em DEPENDENCIAS-DO-DONO: comprovante oficial da gratuidade (ofício, comunicado ou tabela de preços atualizada) ou aceitar o preço da tabela vigente."
+    encaminhamento: "D34 em DEPENDENCIAS-DO-DONO: comprovante oficial da gratuidade (ofício, comunicado ou tabela de preços atualizada) ou aceitar o preço da tabela vigente."
   - requisito: EMENDA-02
     procurado: "termos de uso e contrato de adesão do Integra Contador (texto do contrato da Loja Serpro)"
     onde_procurei:
@@ -4288,7 +4531,7 @@ nao_encontrado:
       publicado antes do aceite. Só há páginas de termos de outros produtos do Serpro (Assinador, CSS), que não valem para o
       Integra Contador e não foram baixadas. Fazer o fluxo de contratação para ler o contrato foi descartado: é cadastro,
       aceite e potencial custo, atos do dono.
-    encaminhamento: "D32 em DEPENDENCIAS-DO-DONO: o dono lê e aceita o contrato na Loja; o texto assinado deve ser guardado fora do Git."
+    encaminhamento: "D33 em DEPENDENCIAS-DO-DONO: o dono lê e aceita o contrato na Loja; o texto assinado deve ser guardado fora do Git."
   - requisito: EMENDA-02
     procurado: "especificação oficial dos serviços do Catálogo sem página publicada (DCTFWeb 3.4 a 3.7, 3.9, 3.11 e 3.12; PARC-PAEX; PARC-SIPADE; Sicalc CONSOLIDAR54)"
     onde_procurei:

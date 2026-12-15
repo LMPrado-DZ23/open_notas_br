@@ -9,7 +9,10 @@
  * - tenant, configuração fiscal e certificado A1;
  * - venda paga → NFS-e pelo conector DZ23 (idempotente por `evento_id`);
  * - emissão direta de NFS-e, consulta, cancelamento, representação (PDF) e DANFSe;
- * - NF-e modelo 55: gerar, **emitir**, status do serviço, situação por chave, reconciliação, recibo e DANFE;
+ * - NF-e modelo 55: gerar, **emitir** (normal, SVC-AN/SVC-RS e EPEC), status do serviço, situação por chave,
+ *   reconciliação, recibo e DANFE;
+ * - contingência (NF-e, NFC-e e MDF-e): listar, consultar, transmitir depois com a mesma chave, reenviar EPEC e
+ *   imprimir em contingência (`/v1/contingencia`);
  * - erro tipado com `codigo` estável (o ERP compara código, nunca mensagem).
  *
  * O contrato completo está em `docs/integrations/dz23.md`.
@@ -27,6 +30,44 @@ export interface NfeEmitida {
   motivo: string | null;
   xml_autorizado: string | null;
   ja_existia: boolean;
+  /** Presente quando a emissão foi em contingência (tpEmis 4, 6, 7 ou 9). */
+  contingencia?: Contingencia | null;
+}
+
+/** Estado da contingência de um documento (`GET /v1/contingencia/{chave}`). Não é prova de autorização. */
+export interface Contingencia {
+  chave: string;
+  modelo: string;
+  tp_emis: string;
+  modalidade: string;
+  autorizador: string;
+  status: "pendente" | "autorizada" | "rejeitada" | "sem_confirmacao" | "epec_recusado";
+  dh_cont: string | null;
+  justificativa: string | null;
+  emitido_em: string;
+  prazo_transmissao: string | null;
+  prazo_regra: string;
+  fora_do_prazo: boolean;
+  tentativas: number;
+  ultimo_cstat: string | null;
+  ultimo_motivo: string | null;
+  transmitido_em: string | null;
+  autorizado_em: string | null;
+  epec_cstat: string | null;
+  epec_motivo: string | null;
+  epec_protocolo: string | null;
+  epec_registrado_em: string | null;
+  fonte: string;
+}
+
+/** `POST /v1/contingencia/{chave}/transmitir`. `autorizado` só com protocolo gravado. */
+export interface TransmissaoContingencia {
+  contingencia: Contingencia;
+  cstat: string;
+  motivo: string | null;
+  protocolo: string | null;
+  autorizado: boolean;
+  ja_autorizado: boolean;
 }
 
 /** `GET /v1/nfe/status`. */
@@ -322,7 +363,38 @@ export type CodigoErro =
   | "TOTAL_DIVERGENTE"
   | "TRANSMISSAO_NAO_DISPONIVEL"
   | "TRIBUTO_INCONSISTENTE"
-  | "TRIBUTO_NAO_SUPORTADO";
+  | "TRIBUTO_NAO_SUPORTADO"
+  | "VENDA_NAO_ENCONTRADA"
+  | "CSRT_LIMITE_DA_UF";
+
+/** `VendaOut` — a venda, a regra que decidiu e o documento pedido (`/v2/vendas`). */
+export interface Venda {
+  referencia: string;
+  estado: "aguardando_gatilho" | "sem_regra" | "documento_solicitado";
+  ja_existia: boolean;
+  gatilho: string | null;
+  regra: Record<string, unknown> | null;
+  regras_versao: number | null;
+  pagamento_confirmado_em: string | null;
+  documento: {
+    modelo: "nfe" | "nfce" | "nfse";
+    referencia: string;
+    estado: string;
+    chave: string | null;
+    numero: number | null;
+    serie: number | null;
+  } | null;
+}
+
+/** Um item do `GET /v2/preflight`: `bloqueia` decide se a empresa está pronta para emitir. */
+export interface ItemPreflight {
+  item: string;
+  situacao: "ok" | "falta" | "pendente_confirmacao_oficial" | "acao_externa" | "opcional" | "nao_se_aplica";
+  bloqueia: boolean;
+  detalhe: string;
+  dependencia: string | null;
+  fonte: string | null;
+}
 
 /** Ambiente do contrato v2 para documentos recebidos (não há simulação de distribuição). */
 export type AmbienteRecebido = "homologacao" | "producao";
@@ -622,6 +694,10 @@ export interface PedidoNfe {
   informacoes_adicionais?: string;
   incluir_ibscbs?: boolean;
   validar_ncm?: boolean;
+  /** 1 normal; 4 EPEC; 6 SVC-AN; 7 SVC-RS (a SVC tem de ser a da UF do emitente). */
+  tipo_emissao?: "1" | "4" | "6" | "7";
+  /** Obrigatório fora da emissão normal: `dhCont` e `xJust` (15 a 256). */
+  contingencia?: { dh_cont: string; justificativa: string };
 }
 
 export interface NfeGerada {
@@ -671,12 +747,12 @@ export interface RegularizacaoNfce {
 }
 
 /** `PedidoNfceIn`: o pedido de NF-e mais os campos que só a NFC-e exige. */
-export interface PedidoNfce extends PedidoNfe {
+export interface PedidoNfce extends Omit<PedidoNfe, "tipo_emissao"> {
   /** URL pública que compõe o QR Code da UF. */
   url_qrcode: string;
   /** URL pública de consulta pela chave. */
   url_consulta: string;
-  /** `9` = contingência offline; exige `assinatura_qrcode`. */
+  /** `9` = contingência off-line; exige `assinatura_qrcode` e `contingencia` (dhCont/xJust). */
   tipo_emissao?: "1" | "9";
   assinatura_qrcode?: string | null;
 }
@@ -688,6 +764,8 @@ export interface DocumentoTransporte {
   motivo?: string | null;
   protocolo?: string | null;
   autorizado: boolean;
+  /** Presente quando o documento foi emitido em contingência (MDF-e tpEmis 2). */
+  contingencia?: Contingencia | null;
   em_processamento?: boolean;
 }
 
@@ -1189,7 +1267,8 @@ export class ClienteNotas {
   /**
    * `POST /v1/transportes/cte/emitir` — transmite o CT-e.
    *
-   * O corpo é o `CTeTransmissaoIn` do OpenAPI (CT-e + `numero`, `chave`, `ambiente`). Mantido como
+   * O corpo é o `CTeTransmissaoIn` do OpenAPI (CT-e + `numero`, `chave`, `ambiente`; em contingência,
+   * `tipo_emissao` 2 off-line com `contingencia` (dhCont/xJust) ou 7/8 na SVC da UF; o CT-e OS também). Mantido como
    * objeto para não duplicar aqui um leiaute de dezenas de campos que muda com o schema.
    */
   emitirCte(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
@@ -1834,6 +1913,61 @@ export class ClienteNotas {
     return resposta.arrayBuffer();
   }
 
+  /** `GET /v1/contingencia` — documentos em contingência, com prazo e situação. */
+  listarContingencias(
+    filtro: { status?: Contingencia["status"]; modelo?: "55" | "57" | "58" | "65" | "67" } = {},
+  ): Promise<Contingencia[]> {
+    const parametros = new URLSearchParams();
+    if (filtro.status) parametros.set("status", filtro.status);
+    if (filtro.modelo) parametros.set("modelo", filtro.modelo);
+    const sufixo = parametros.toString() ? `?${parametros.toString()}` : "";
+    return this.pedir<Contingencia[]>(`/v1/contingencia${sufixo}`);
+  }
+
+  /** `GET /v1/contingencia/{chave}`. */
+  consultarContingencia(chave: string): Promise<Contingencia> {
+    return this.pedir<Contingencia>(`/v1/contingencia/${encodeURIComponent(chave)}`);
+  }
+
+  /**
+   * `POST /v1/contingencia/{chave}/transmitir` — envia ao autorizador normal o documento emitido sem
+   * autorização (NFC-e off-line, NF-e EPEC, MDF-e off-line), com a mesma chave. Repetir é seguro.
+   */
+  transmitirContingencia(chave: string): Promise<TransmissaoContingencia> {
+    return this.pedir<TransmissaoContingencia>(
+      `/v1/contingencia/${encodeURIComponent(chave)}/transmitir`,
+      { method: "POST" },
+    );
+  }
+
+  /** `POST /v1/contingencia/{chave}/epec` — (re)envia o EPEC da NF-e ao Ambiente Nacional. */
+  reenviarEpec(chave: string): Promise<Contingencia> {
+    return this.pedir<Contingencia>(`/v1/contingencia/${encodeURIComponent(chave)}/epec`, {
+      method: "POST",
+    });
+  }
+
+  /** `GET /v1/contingencia/{chave}/representacao` — DANFE/DANFE NFC-e/DACTE/DACTE OS/DAMDFE em contingência. */
+  async representacaoContingencia(
+    chave: string,
+    via: "consumidor" | "estabelecimento" = "consumidor",
+  ): Promise<ArrayBuffer> {
+    const resposta = await this.http(
+      `${this.baseUrl}/v1/contingencia/${encodeURIComponent(chave)}/representacao?via=${via}`,
+      { headers: this.cabecalhos() },
+    );
+    if (!resposta.ok) {
+      const problema = (await resposta.json().catch(() => ({
+        status: resposta.status,
+        title: resposta.statusText,
+        detail: resposta.statusText,
+        type: "about:blank",
+      }))) as Problema;
+      throw new ErroApi(problema);
+    }
+    return resposta.arrayBuffer();
+  }
+
   /** `GET /v1/nfe/{chave}/danfe` — PDF do DANFE; só documento autorizado. */
   async danfeNfe(chave: string): Promise<ArrayBuffer> {
     const resposta = await this.http(`${this.baseUrl}/v1/nfe/${encodeURIComponent(chave)}/danfe`, {
@@ -1872,6 +2006,55 @@ export class ClienteNotas {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pedido),
     });
+  }
+
+  /**
+   * `POST /v2/vendas` — registra a venda; a regra da empresa (`PUT /v1/me/regras-documento`) decide NF-e, NFC-e ou
+   * NFS-e e quando emitir. Idempotente pela `referencia` (vai também no `Idempotency-Key`): repetir devolve a mesma
+   * venda; corpo diferente é 409 `IDEMPOTENCIA_CONFLITO`.
+   */
+  registrarVenda(venda: { referencia: string } & Record<string, unknown>): Promise<Venda> {
+    return this.pedir<Venda>("/v2/vendas", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": venda.referencia },
+      body: JSON.stringify(venda),
+    });
+  }
+
+  /** `POST /v2/vendas/{referencia}/pagamento-confirmado` — gatilho de emissão; repetir não emite de novo. */
+  confirmarPagamento(referencia: string): Promise<Venda> {
+    return this.pedir<Venda>(`/v2/vendas/${encodeURIComponent(referencia)}/pagamento-confirmado`, {
+      method: "POST",
+    });
+  }
+
+  /** `GET /v2/vendas/{referencia}` — a venda, a regra que decidiu e o estado do documento. */
+  venda(referencia: string): Promise<Venda> {
+    return this.pedir<Venda>(`/v2/vendas/${encodeURIComponent(referencia)}`);
+  }
+
+  /** `GET /v2/preflight` — o que falta para emitir; `pronto` é falso se algum item bloqueia. */
+  preflight(consulta: {
+    modelo: "nfe" | "nfce" | "nfse";
+    ambiente: "simulacao" | "homologacao" | "producao";
+    cnpj: string;
+    uf?: string;
+    municipio?: string;
+    serie?: number;
+  }): Promise<{
+    modelo: string;
+    ambiente: string;
+    cnpj: string;
+    uf: string;
+    municipio: string | null;
+    pronto: boolean;
+    itens: ItemPreflight[];
+  }> {
+    const parametros = new URLSearchParams();
+    for (const [nome, valor] of Object.entries(consulta)) {
+      if (valor !== undefined) parametros.set(nome, String(valor));
+    }
+    return this.pedir(`/v2/preflight?${parametros.toString()}`);
   }
 
   /** `GET /v2/recebidos` — um item por chave, em ordem de NSU; siga `proximo_cursor` até `null`. */

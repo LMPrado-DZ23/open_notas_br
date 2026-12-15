@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from app.consumidores import contexto as contexto_consumidor
 from app.core.ratelimit import (
     ArmazenamentoContagem,
     ArmazenamentoMemoria,
@@ -70,7 +71,15 @@ class EmissaoCota:
         )
 
     async def verificar(self, tenant_id: str) -> None:
-        resultado = await self.limitador.verificar(tenant_id)
+        """Conta a emissão na cota do tenant **para o consumidor que age** (ADR 0015, 2ª fatia).
+
+        Num tenant com vínculo, dono e vinculado emitem com o mesmo certificado e a mesma numeração; com uma cota só
+        por tenant, o laço de um esgotaria a emissão do outro. A chave leva o tenant e o consumidor da requisição;
+        fora de requisição (sem consumidor) continua só o tenant, como antes.
+        """
+        consumidor = contexto_consumidor.atual()
+        chave = tenant_id if consumidor is None else f"{tenant_id}:consumidor:{consumidor}"
+        resultado = await self.limitador.verificar(chave)
         if resultado.permitido:
             return
         if resultado.indisponivel:

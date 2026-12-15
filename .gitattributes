@@ -41,6 +41,8 @@ sources/oficiais/motor-tributario-2-2026-12-13/* -text
 # Fontes oficiais da distribuição do ADN (manuais dos municípios, Anexo IV e a página de endereços das APIs): o sha256
 # em sources/manifest.yaml é dos bytes baixados. Mesma correção.
 sources/oficiais/adn-distribuicao-2026-12-13/* -text
+# Fontes do motor tributário, lote 3 (E11): sha256 em sources/manifest.yaml dos bytes baixados; o JSON extraído é conferido por bytes.
+sources/oficiais/motor-tributario-3-2026-12-14/* -text
 
 # Integra Contador: bytes como baixados
 sources/oficiais/integra-contador-2026-12-13/** -text

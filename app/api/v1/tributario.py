@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Final, Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.api.deps import tenant_atual
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.tenant import Tenant
+from app.tax.schemas import FonteRegimeOut
 from app.tributario.calculo import (
     FONTE_CASAS,
     FONTE_MODO,
@@ -40,6 +41,7 @@ from app.tributario.calculo import (
 )
 from app.tributario.codigos import CodigoInvalido, codigos, grupos
 from app.tributario.regimes import (
+    MOC_ANEXO_I,
     ErroDeEntrada,
     HipoteseDifal,
     MetodoDifal,
@@ -75,6 +77,24 @@ class CalculoIn(BaseModel):
     )
 
 
+#: Aritmética de base x alíquota (`/calcular` e `/simular`): as 2 casas decimais estão no MOC 7.0, Anexo I (nota
+#: de rodapé (*4): "arredondado para um valor numérico com duas casas decimais"); o modo não está em fonte
+#: oficial nenhuma, e a resposta diz isso em vez de citar fonte que não o sustenta.
+VERSAO_ARITMETICA: Final = "aritmetica-base-aliquota-2026.12-v1"
+FONTE_FALTANTE_ARITMETICA: Final = (
+    "o MOC fixa as 2 casas decimais, não o modo de arredondamento: ROUND_HALF_UP é decisão do projeto "
+    "(ADR-009), sem fonte oficial; a alíquota é do chamador"
+)
+
+
+def _fontes_da_aritmetica() -> list[FonteRegimeOut]:
+    return [
+        FonteRegimeOut(
+            documento=MOC_ANEXO_I.documento, arquivo=MOC_ANEXO_I.arquivo, sha256=MOC_ANEXO_I.sha256
+        )
+    ]
+
+
 class CalculoOut(BaseModel):
     tributo: Tributo
     base: Decimal
@@ -84,6 +104,10 @@ class CalculoOut(BaseModel):
     modo: str = Field(description="modo de arredondamento aplicado")
     fonte_casas: str
     fonte_modo: str
+    passos: list[str] = Field(description="a conta, passo a passo")
+    versao_regra: str
+    fontes: list[FonteRegimeOut] = Field(description="fontes oficiais com arquivo e SHA-256")
+    fonte_faltante: str = Field(description="o que não tem fonte oficial")
 
 
 class CodigosOut(BaseModel):
@@ -138,6 +162,9 @@ class SimulacaoOut(BaseModel):
     total_tributos: Decimal
     total_documento: Decimal
     memoria: dict[str, str]
+    versao_regra: str
+    fontes: list[FonteRegimeOut] = Field(description="fontes oficiais com arquivo e SHA-256")
+    fonte_faltante: str = Field(description="o que não tem fonte oficial")
 
 
 class PreviaSimplesIn(BaseModel):
@@ -210,7 +237,12 @@ class PreviaSimplesOut(BaseModel):
     regra_arredondamento: str
     versao_regra: str
     vigencia_inicio: str
-    vigencia_fim_exclusivo: str
+    vigencia_fim_exclusivo: str | None = Field(
+        description=(
+            "fim exclusivo da tabela usada; null quando a tabela vale sem data de fim (Anexos XVIII a XXII da LC "
+            "214/2025, de 2033 em diante)"
+        )
+    )
     fontes: list[FonteOut]
 
 
@@ -278,6 +310,17 @@ class DifalIn(BaseModel):
             "XII, h)"
         ),
     )
+    reducao_base_destino: Decimal = Field(
+        default=Decimal("0"),
+        ge=0,
+        lt=100,
+        decimal_places=4,
+        description=(
+            "redução de base da operação interna da UF de destino concedida por convênio (Convênio ICMS 153/2015, "
+            "cl. 1ª, §1º), em percentual; o benefício e o número são da lei da UF. Com FCP do destino maior que zero, "
+            "ou na entrada de outra UF, o DIFAL fica pendente (regra da UF)"
+        ),
+    )
 
 
 class IpiRegimeIn(BaseModel):
@@ -312,6 +355,27 @@ class IssRegimeIn(BaseModel):
         le=5,
         decimal_places=4,
         description="alíquota municipal (LC 116/2003, art. 8º, II)",
+    )
+    municipio_fato_gerador: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{7}$",
+        description="cMunFG do grupo ISSQN: código IBGE do município do fato gerador",
+    )
+    item_lista_servico: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{2}\.[0-9]{2}$",
+        description="cListServ do grupo ISSQN: item da Lista de Serviços da LC 116/2003 (NN.NN)",
+    )
+    exigibilidade: str | None = Field(
+        default=None,
+        pattern=r"^[1-7]$",
+        description=(
+            "indISS do grupo ISSQN: 1 exigível, 2 não incidência, 3 isenção, 4 exportação, 5 imunidade, 6 "
+            "suspensa por decisão judicial, 7 suspensa por processo administrativo"
+        ),
+    )
+    incentivo_fiscal: bool | None = Field(
+        default=None, description="indIncentivo do grupo ISSQN: true = 1 (sim), false = 2 (não)"
     )
 
 
@@ -364,12 +428,6 @@ class CalculoRegimeIn(BaseModel):
     iss: IssRegimeIn | None = None
     simples: SimplesIn | None = None
     ibs_cbs: IbsCbsIn | None = None
-
-
-class FonteRegimeOut(BaseModel):
-    documento: str
-    arquivo: str
-    sha256: str
 
 
 class MemoriaRegimeOut(BaseModel):
@@ -545,7 +603,11 @@ async def previa_simples(
         regra_arredondamento=previa.regra_arredondamento,
         versao_regra=previa.versao_regra,
         vigencia_inicio=previa.vigencia_inicio.isoformat(),
-        vigencia_fim_exclusivo=previa.vigencia_fim_exclusivo.isoformat(),
+        vigencia_fim_exclusivo=(
+            None
+            if previa.vigencia_fim_exclusivo is None
+            else previa.vigencia_fim_exclusivo.isoformat()
+        ),
         fontes=[
             FonteOut(
                 documento=fonte.documento,
@@ -582,6 +644,13 @@ async def calcular_tributo(
         modo=memoria.modo,
         fonte_casas=memoria.fonte_casas,
         fonte_modo=memoria.fonte_modo,
+        passos=[
+            f"{memoria.base} x {memoria.aliquota}% = {memoria.valor} "
+            f"({memoria.casas} casas, {memoria.modo})"
+        ],
+        versao_regra=VERSAO_ARITMETICA,
+        fontes=_fontes_da_aritmetica(),
+        fonte_faltante=FONTE_FALTANTE_ARITMETICA,
     )
 
 
@@ -628,6 +697,9 @@ async def simular_documento(
         total_tributos=resultado.total_tributos,
         total_documento=resultado.total_documento,
         memoria=resultado.memoria,
+        versao_regra=VERSAO_ARITMETICA,
+        fontes=_fontes_da_aritmetica(),
+        fonte_faltante=FONTE_FALTANTE_ARITMETICA,
     )
 
 

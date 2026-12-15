@@ -17,7 +17,10 @@ O que ele **não** faz, de propósito (regra A4: o motor não inventa alíquota 
   `pendente`, com `motivo` e `fonte_faltante`, nunca zero;
 - não escolhe entre base única e base dupla no DIFAL: o Convênio ICMS 236/2021 (cl. 2ª, §1º) fala em base
   única e a LC 87/1996 (art. 13, §6º, II, redação da LC 190/2022) manda usar a alíquota interna para
-  estabelecer a base do destino. A UF de destino decide pela lei dela; o chamador informa o método;
+  estabelecer a base do destino. A UF de destino decide pela lei dela; o chamador informa o método. A redução
+  de base do destino (Convênio ICMS 153/2015, cl. 1ª, §1º) também é informada; a da origem fica pendente;
+- não monta o grupo ISSQN sem os fatos do serviço que o leiaute exige (cMunFG, cListServ, indISS e
+  indIncentivo): o ISS sai calculado e o grupo, pendente;
 - não aplica a exclusão do ICMS da base do PIS/COFINS cumulativos por conta própria: a Lei 9.718/1998
   (art. 3º, §2º) não a lista. No não cumulativo ela é lei (Lei 10.637/2002 e 10.833/2003, art. 1º, §3º);
 - não deduz desconto da base do IPI: o RIPI (art. 190, §3º) diz que não se deduz, e a validade desse texto
@@ -25,7 +28,8 @@ O que ele **não** faz, de propósito (regra A4: o motor não inventa alíquota 
 - não calcula por item o que o Simples recolhe no DAS (ICMS, IPI, PIS, COFINS e ISS: use a prévia do DAS) nem o
   que o MEI recolhe em valor fixo (LC 123/2006, art. 18-A, §3º, V e VI): pedir isso aqui é erro estável;
 - não fixa alíquota de IBS e CBS fora do que a LC 214/2025 fixa em número (arts. 343, 344 e 346): a CBS de 2027
-  e 2028 só sai com a alíquota informada pelo chamador; o IS fica pendente até a lei ordinária (arts. 419 a 422);
+  e 2028 só sai com a alíquota informada pelo chamador; o IS fica pendente até a lei ordinária (arts. 419 a 422;
+  a MP 1.399/2026 depende de conversão e o grupo IS do leiaute é implementação futura);
 - não supõe que um tributo que sai da base do IBS e da CBS (art. 12, §2º, V; UB16-10) deixou de incidir porque não
   foi pedido: ele é pedido junto, declarado em `ibs_cbs.nao_incidentes` ou afastado pela regra do regime ou da
   operação; sem nenhum dos três, IBS e CBS ficam pendentes.
@@ -49,7 +53,7 @@ from typing import Final
 
 from app.tributario.reforma import AliquotaNaoFixadaEmLei, aliquota_cbs, ibs_por_ente
 
-VERSAO_REGRA: Final = "regimes-2026.12-v3"
+VERSAO_REGRA: Final = "regimes-2026.12-v4"
 REGRA_ARREDONDAMENTO: Final = (
     "nbr5891-half-even-v1: 2 casas (leiaute NF-e 4.00, TDec_1302), empate para o par (ABNT NBR 5891); "
     "o valor sai da base já arredondada, como na conferência do /v2 (MOC 7.0, Anexo I, N17c-10)"
@@ -57,6 +61,8 @@ REGRA_ARREDONDAMENTO: Final = (
 CENTAVO: Final = Decimal("0.01")
 CEM: Final = Decimal(100)
 ZERO: Final = Decimal("0.00")
+#: Casas dos percentuais do contrato (`Percentual`, até 4 casas): quantize exato, só fixa o formato da saída.
+CASAS_PERCENTUAL: Final = Decimal("0.0001")
 
 
 class Regime(StrEnum):
@@ -208,6 +214,23 @@ TABELA_CCLASSTRIB = Fonte(
     "d104ce4df4d2fd8ea6329ce794d8d8ce03855f3adc1692b99f5446d87c4c71f8",
 )
 
+_DIR3: Final = "sources/oficiais/motor-tributario-3-2026-12-14/"
+CV153 = Fonte(
+    "Convênio ICMS 153/2015 (benefícios de redução de base e isenção no DIFAL a não contribuinte)",
+    _DIR3 + "confaz-cv153-15.html",
+    "a2ac813e927326e0c0caca1079a98dd2e451a73835529ff7867328efc9b87d06",
+)
+MPV1399 = Fonte(
+    "Medida Provisória 1.399/2026 (alíquotas do Imposto Seletivo para 2027)",
+    _DIR3 + "mpv1399-2026.htm",
+    "4721ceb5539feeef503649c5561595a067e27a9dc42a176e56734b374ba7ff61",
+)
+NT_2026_005 = Fonte(
+    "NT 2026.005 v1.01 (NF-e e NFC-e do Simples Nacional na reforma: gTribSN e evento 412140)",
+    _DIR3 + "nt-2026.005-v1.01.pdf",
+    "1fc8ba27a0aff4037aaad2a1a2af0f884f8b16d8f8ffc4d0be3b0468325ad897",
+)
+
 #: Tabela da IT 2025.002 v1.71: CST 000 "Tributação integral", cClassTrib 000001 ("Situações tributadas
 #: integralmente pelo IBS e CBS"), vigência desde 2026-01-01 sem fim, indNFe = 1. Conferido no xlsx por teste.
 CST_IBS_CBS_INTEGRAL: Final = "000"
@@ -306,6 +329,9 @@ class ParamDifal:
     aliquota_interna_destino: Decimal | None = None
     aliquota_fcp_destino: Decimal | None = None
     hipotese: HipoteseDifal | None = None
+    #: Redução de base concedida na operação interna da UF de destino por convênio (Convênio ICMS 153/2015,
+    #: cl. 1ª, §1º); o benefício e o percentual são da lei da UF, informados pelo chamador.
+    reducao_base_destino: Decimal = ZERO
 
 
 @dataclass(frozen=True, slots=True)
@@ -343,7 +369,17 @@ class ParamPisCofins:
 
 @dataclass(frozen=True, slots=True)
 class ParamIss:
+    """Alíquota municipal e os fatos que o grupo ISSQN da NF-e exige (MOC 7.0, Anexo I, grupo U01)."""
+
     aliquota: Decimal | None = None
+    #: cMunFG: código IBGE do município de ocorrência do fato gerador.
+    municipio_fato_gerador: str | None = None
+    #: cListServ: item da Lista de Serviços da LC 116/2003 (`NN.NN`).
+    item_lista_servico: str | None = None
+    #: indISS: exigibilidade (1 a 7, enumeração do XSD).
+    exigibilidade: str | None = None
+    #: indIncentivo: incentivo fiscal (true = 1, false = 2).
+    incentivo_fiscal: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -362,6 +398,11 @@ class Memoria:
     detalhes: dict[str, Decimal] = field(default_factory=dict)
     motivo: str | None = None
     fonte_faltante: str | None = None
+
+    def __post_init__(self) -> None:
+        # Um formato só para a redução em toda linha do motor: 4 casas (as do `Percentual` do contrato).
+        if self.reducao_base is not None:
+            object.__setattr__(self, "reducao_base", self.reducao_base.quantize(CASAS_PERCENTUAL))
 
     @property
     def calculado(self) -> bool:
@@ -783,10 +824,12 @@ def _difal(
         return (
             _pendente(
                 "DIFAL",
-                "DIFAL_COM_REDUCAO_DE_BASE",
-                "benefício de redução no DIFAL segue o Convênio ICMS 153/2015 (Convênio 236/2021, cl. 2ª, "
-                "§5º), que não está nas fontes versionadas",
-                "Convênio ICMS 153/2015 em sources/manifest.yaml",
+                "DIFAL_COM_REDUCAO_NA_ORIGEM",
+                "a redução concedida na origem não diminui o devido ao destino, que é a diferença entre a alíquota "
+                "interna e a interestadual (Convênio ICMS 153/2015, cl. 1ª, §2º); o convênio não fixa a base dessa "
+                "diferença quando a origem reduz a dela, e o motor não escolhe",
+                "lei da UF de destino com a base do DIFAL quando a origem reduz a base, em sources/manifest.yaml",
+                CV153,
                 CV236,
             ),
         )
@@ -802,6 +845,20 @@ def _difal(
             ),
         )
     p_fcp = p.aliquota_fcp_destino
+    reducao = p.reducao_base_destino
+    if reducao and p_fcp:
+        return (
+            _pendente(
+                "DIFAL",
+                "DIFAL_REDUCAO_COM_FCP_DO_DESTINO_SEM_REGRA",
+                "o Convênio ICMS 153/2015 (cl. 1ª, §1º) manda considerar a redução de base do ICMS da operação "
+                "interna; se ela alcança o adicional do fundo de combate à pobreza (ADCT, art. 82, §1º) é regra da "
+                "lei da UF de destino",
+                "lei da UF de destino sobre a redução na base do FCP, em sources/manifest.yaml",
+                CV153,
+                EC31,
+            ),
+        )
     if p.metodo is MetodoDifal.BASE_UNICA:
         base = icms.base
         passo_base = f"base única (Convênio ICMS 236/2021, cl. 2ª, §1º) = base da origem {base}"
@@ -825,6 +882,16 @@ def _difal(
             f"236/2021, cl. 2ª, §4º): ({icms.base} - ICMS de origem {icms.valor}) / (1 - "
             f"({p.aliquota_interna_destino}% + {p_fcp}%)) = {base}"
         )
+    passos_base = [passo_base]
+    fontes: tuple[Fonte, ...] = (LC87, CV236, EC87, MOC_ANEXO_I)
+    if reducao:
+        cheia = base
+        base = q(cheia * (CEM - reducao) / CEM)
+        passos_base.append(
+            f"redução de {reducao}% da operação interna do destino (Convênio ICMS 153/2015, cl. 1ª, §1º; "
+            f"Convênio ICMS 236/2021, cl. 2ª, §5º), informada pelo chamador: {cheia} x (1 - {reducao}%) = {base}"
+        )
+        fontes = (*fontes, CV153)
     total = _aplicar(base, p.aliquota_interna_destino)
     valor = total - icms.valor
     if valor < 0:
@@ -844,14 +911,19 @@ def _difal(
             situacao="calculado",
             fundamento="LC 87/1996, art. 13, IX, §§3º e 6º (redação da LC 190/2022); Convênio ICMS 236/2021, "
             "cl. 2ª; partilha de 100% ao destino (EC 87/2015, ADCT art. 99, V); método e alíquota interna "
-            "informados pelo chamador",
-            fontes=(LC87, CV236, EC87, MOC_ANEXO_I),
+            "informados pelo chamador"
+            + (
+                "; redução de base do destino pelo Convênio ICMS 153/2015, cl. 1ª, §1º, informada pelo chamador"
+                if reducao
+                else ""
+            ),
+            fontes=fontes,
             base=base,
             aliquota=p.aliquota_interna_destino,
-            reducao_base=ZERO,
+            reducao_base=reducao,
             valor=valor,
             passos=(
-                passo_base,
+                *passos_base,
                 f"ICMS total pela alíquota interna = {base} x {p.aliquota_interna_destino}% = {total}",
                 f"DIFAL = {total} - ICMS de origem {icms.valor} = {valor}; 100% ao destino (ADCT art. 99, V)",
             ),
@@ -983,6 +1055,43 @@ def _iss(op: Operacao, p: ParamIss | None) -> Memoria:
             f"ISS = {base} x {p.aliquota}% = {valor}",
         ),
     )
+
+
+#: Campos obrigatórios do grupo ISSQN que não saem da conta: (parâmetro, tag do leiaute).
+_FATOS_ISSQN: Final = (
+    ("municipio_fato_gerador", "cMunFG"),
+    ("item_lista_servico", "cListServ"),
+    ("exigibilidade", "indISS"),
+    ("incentivo_fiscal", "indIncentivo"),
+)
+
+
+def _grupo_issqn_pendente(p: ParamIss) -> Memoria | None:
+    """O ISS calculado só vira grupo ISSQN com os fatos obrigatórios do leiaute; faltando, pendência nomeada."""
+    faltam = [f"`iss.{campo}` ({tag})" for campo, tag in _FATOS_ISSQN if getattr(p, campo) is None]
+    if not faltam:
+        return None
+    return _pendente(
+        "GRUPO_ISSQN",
+        "ISSQN_GRUPO_SEM_DADOS",
+        "o grupo ISSQN do item exige cMunFG, cListServ, indISS e indIncentivo além de vBC, vAliq e vISSQN (MOC 7.0, "
+        "Anexo I, grupo U01; XSD leiauteNFe_v4.00, TNFe/infNFe/det/imposto/ISSQN); são fatos do serviço, não da conta",
+        ", ".join(faltam),
+        MOC_ANEXO_I,
+        LC116,
+    )
+
+
+def _grupo_issqn(p: ParamIss, iss: Memoria) -> dict[str, object]:
+    return {
+        "vBC_cents": _cents(iss.base),
+        "vAliq_ppm": _ppm(iss.aliquota),
+        "vISSQN_cents": _cents(iss.valor),
+        "cMunFG": p.municipio_fato_gerador,
+        "cListServ": p.item_lista_servico,
+        "indISS": p.exigibilidade,
+        "indIncentivo": "1" if p.incentivo_fiscal else "2",
+    }
 
 
 # ----------------------------------------------------------------------------------- Simples e MEI fora do DAS
@@ -1156,14 +1265,15 @@ def _difal_entrada(op: Operacao, p_icms: ParamIcms | None, p: ParamDifal) -> tup
                 MOC_ANEXO_I,
             ),
         )
-    if p_icms.reducao_base:
+    if p_icms.reducao_base or p.reducao_base_destino:
         return (
             _pendente(
                 "DIFAL",
-                "DIFAL_COM_REDUCAO_DE_BASE",
-                "redução de base no DIFAL segue o Convênio ICMS 153/2015, que não está nas fontes versionadas",
-                "Convênio ICMS 153/2015 em sources/manifest.yaml",
-                CV236,
+                "DIFAL_ENTRADA_COM_REDUCAO_SEM_REGRA",
+                "o Convênio ICMS 153/2015 trata só da operação que destina bem a consumidor final não contribuinte "
+                "de outra UF; a redução de base no DIFAL da entrada do contribuinte é da lei da UF de destino",
+                "lei da UF de destino sobre a redução de base no DIFAL da entrada, em sources/manifest.yaml",
+                CV153,
             ),
         )
     if p.aliquota_fcp_destino is None:
@@ -1302,6 +1412,11 @@ _PEDIDO_DA_LINHA: Final = {
     "COFINS": TributoRegime.COFINS,
     "ISS": TributoRegime.ISS,
 }
+#: Tributos que o chamador pode declarar em `ibs_cbs.nao_incidentes`: os pedidos de cada linha dedutível. O
+#: `Literal` do modelo HTTP tem de ser este conjunto (teste em `tests/test_motor_tributario_ibs_cbs.py`).
+NAO_INCIDENTES_DECLARAVEIS: Final = frozenset(
+    _PEDIDO_DA_LINHA[linha].value for linha in _DEDUZIDOS_DA_BASE_IBS_CBS
+)
 
 
 def _fora_do_item(
@@ -1363,17 +1478,22 @@ def _fora_do_regular(regime: Regime, p: ParamIbsCbs, data: date) -> tuple[Memori
             "41, §3º); a opção é fato do contribuinte",
             "`ibs_cbs.simples_regime_regular` (true ou false)",
         )
+        fontes: tuple[Fonte, ...] = (LC214,)
     else:
         motivo, fundamento, falta = (
             "IBS_CBS_SN_NO_DAS",
             "sem a opção do art. 41, §3º, o IBS e a CBS do optante saem do DAS pela partilha dos Anexos XVIII a XXII "
-            "da LC 214/2025 (redação dos Anexos I a V da LC 123 de 2027 em diante), ainda não extraída; o leiaute "
-            "da NF-e para CRT 1 espera NT futura (NT 2025.002)",
-            "partilha dos Anexos XVIII a XXII da LC 214/2025 extraída para a prévia do DAS",
+            "da LC 214/2025 (redação dos Anexos I a V da LC 123 de 2027 em diante): o valor do mês sai de POST "
+            "/v1/tributario/simples/previa. No item da NF-e eles vão no grupo gTribSN (NT 2026.005 v1.01, UB115a a "
+            "UB115g), sobre a receita bruta atribuída ao item, que o CGIBS e a RFB calculam por algoritmo não "
+            "publicado (NT 2026.005, evento 412140, vRBSNitem)",
+            "algoritmo oficial da receita bruta do Simples atribuída ao item (vRBSNitem) e da alíquota por item "
+            "(pIBSSN e pCBSSN): a NT 2026.005 v1.01 só diz que o CGIBS e a RFB usarão os mesmos algoritmos",
         )
+        fontes = (LC214, NT_2026_005)
     return (
-        _pendente("IBS", motivo, fundamento, falta, LC214),
-        _pendente("CBS", motivo, fundamento, falta, LC214),
+        _pendente("IBS", motivo, fundamento, falta, *fontes),
+        _pendente("CBS", motivo, fundamento, falta, *fontes),
     )
 
 
@@ -1550,10 +1670,16 @@ def _is() -> Memoria:
     return _pendente(
         "IS",
         "IS_SEM_ALIQUOTA_EM_LEI_ORDINARIA",
-        "as alíquotas do Imposto Seletivo são as previstas em lei ordinária (LC 214/2025, arts. 419, 421 e 422), "
-        "que não está nas fontes versionadas; o leiaute marca o grupo IS como implementação futura (NT 2025.002)",
-        "lei ordinária com as alíquotas do Imposto Seletivo, em sources/manifest.yaml",
+        "as alíquotas do Imposto Seletivo são as previstas em lei ordinária (LC 214/2025, arts. 419, 421 e 422). A "
+        "Medida Provisória 1.399/2026 fixa as de 2027 com efeitos a partir de 2/2/2027 (art. 19), por fator sobre "
+        "a alíquota da TIPI de cada código (arts. 2º e 3º); como majora imposto do art. 153, VIII, só produz efeitos "
+        "em 2027 se convertida em lei até 31/12/2026 (Constituição, art. 62, §2º), o que ainda não ocorreu. O "
+        "leiaute também não está pronto: o grupo IS e as regras UB01-10 a UB07-10 da NT 2025.002 v1.53 são "
+        "'Implementação Futura'",
+        "lei de conversão da MP 1.399/2026 (ou a lei ordinária do art. 422 da LC 214/2025) e a NT que ativa o "
+        "grupo IS da NF-e com as tabelas de CST e cClassTrib do IS, em sources/manifest.yaml",
         LC214,
+        MPV1399,
         NT_2025_002,
     )
 
@@ -1673,6 +1799,7 @@ def _grupos(
     regime: Regime,
     p_icms: ParamIcms | None,
     p_ipi: ParamIpi | None,
+    p_iss: ParamIss | None,
     linhas: tuple[Memoria, ...],
     difal_entrada: bool,
 ) -> dict[str, dict[str, object]] | None:
@@ -1706,6 +1833,11 @@ def _grupos(
     for sigla in ("PIS", "COFINS"):
         if sigla in por_tributo:
             grupos[sigla] = _grupo_pis_cofins(por_tributo[sigla])
+    if "ISS" in por_tributo:
+        assert (
+            p_iss is not None
+        )  # ISS calculado exige o bloco `iss`; sem pendência, os fatos do grupo vieram
+        grupos["ISSQN"] = _grupo_issqn(p_iss, por_tributo["ISS"])
     difal = por_tributo.get("DIFAL")
     # O DIFAL da entrada é apuração do adquirente: não vai ao XML de quem vende.
     if difal and not difal_entrada:
@@ -1856,7 +1988,13 @@ def calcular(
             linhas.append(_pis_cofins(sigla, regime, operacao, pis_cofins, icms_linha))
 
     if TributoRegime.ISS in pedidos:
-        linhas.append(_iss(operacao, iss))
+        iss_linha = _iss(operacao, iss)
+        linhas.append(iss_linha)
+        if iss_linha.calculado:
+            assert iss is not None  # ISS calculado exige o bloco `iss`
+            pendencia = _grupo_issqn_pendente(iss)
+            if pendencia is not None:
+                linhas.append(pendencia)
 
     if TributoRegime.IS in pedidos:
         linhas.append(_is())
@@ -1869,7 +2007,7 @@ def calcular(
     return ResultadoRegime(
         regime=regime,
         linhas=resultado,
-        grupos_nfe=_grupos(regime, icms, ipi, resultado, entrada),
+        grupos_nfe=_grupos(regime, icms, ipi, iss, resultado, entrada),
     )
 
 

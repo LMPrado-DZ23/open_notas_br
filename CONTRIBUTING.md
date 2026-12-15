@@ -48,6 +48,11 @@ As migrations rodam no Compose pelo serviço `migrate`. Fora do Compose:
 alembic upgrade head
 ```
 
+O teste de backup e restore (`tests/test_backup_restore.py`) roda `pg_dump`/`pg_restore` de verdade. Eles vêm
+do `PATH`, de `OPS_PG_BIN` (diretório do cliente PostgreSQL 16) ou de `OPS_PG_CONTAINER` (nome do contêiner do
+banco); sem nenhum dos três, o script usa o contêiner Docker que publica a porta do banco de teste
+(o `docker compose up -d postgres` acima já serve).
+
 > **Certificado não é obrigatório para contribuir.** Com `NFSE_ADAPTER=mock` nada
 > sai para a rede. Só a emissão real em Produção Restrita (`tpAmb=2`) exige A1 — e
 > ela **não** é necessária para rodar a suíte.

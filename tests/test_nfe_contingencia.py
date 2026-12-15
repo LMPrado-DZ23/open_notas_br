@@ -6,7 +6,8 @@ Testes que valem mais que os outros:
   leiaute mudar (ou alguém digitar um código a mais), o teste quebra;
 - **as 27 UFs estão no mapa, uma vez cada**: 19 na SVC-AN e 8 na SVC-RS, sem sobreposição. UF sem mapa é recusada,
   porque inventar autorizador manda documento para o lugar errado;
-- **só o modo normal está disponível**: qualquer outro é `disponivel=False` com motivo escrito. Isso é o que
+- **só o que o motor emite está disponível**: normal, EPEC (4), SVC-AN (6), SVC-RS (7) e off-line da NFC-e (9),
+  cada um com a rota no motivo; FS (2), NFF (3) e FS-DA (5) são `disponivel=False` com motivo escrito. Isso é o que
   impede a tela de oferecer contingência que não existe.
 """
 
@@ -118,25 +119,39 @@ class TestMapaDeUfs:
 
 
 class TestDisponibilidade:
-    def test_so_o_normal_esta_disponivel(self) -> None:
-        assert disponiveis() == (ModoEmissao.NORMAL,)
+    def test_disponiveis_sao_os_que_o_motor_emite(self) -> None:
+        assert set(disponiveis()) == {
+            ModoEmissao.NORMAL,
+            ModoEmissao.CONTINGENCIA_DPEC,
+            ModoEmissao.CONTINGENCIA_SVC_AN,
+            ModoEmissao.CONTINGENCIA_SVC_RS,
+            ModoEmissao.CONTINGENCIA_OFFLINE,
+        }
 
     def test_normal(self) -> None:
         modo = classificar("1")
         assert modo.disponivel is True
         assert modo.descricao == "Normal"
 
-    @pytest.mark.parametrize("codigo", ["2", "3", "4", "5", "6", "7", "9"])
+    @pytest.mark.parametrize("codigo", ["2", "3", "5"])
     def test_demais_indisponiveis_com_motivo(self, codigo: str) -> None:
         modo = classificar(codigo)
         assert modo.disponivel is False
         assert modo.motivo, "modo indisponível sem motivo escrito não explica nada ao usuário"
 
-    def test_svc_an_diz_o_que_falta(self) -> None:
-        assert "SVC-AN" in classificar("6").motivo
-
-    def test_epec_aponta_a_pendencia_de_fonte(self) -> None:
-        assert "D28" in classificar("4").motivo
+    @pytest.mark.parametrize(
+        ("codigo", "trecho"),
+        [
+            ("6", "tipo_emissao 6"),
+            ("7", "tipo_emissao 7"),
+            ("4", "/v1/contingencia/{chave}/transmitir"),
+            ("9", "/v1/nfce/emitir"),
+        ],
+    )
+    def test_disponiveis_dizem_a_rota(self, codigo: str, trecho: str) -> None:
+        modo = classificar(codigo)
+        assert modo.disponivel is True
+        assert trecho in modo.motivo
 
     @pytest.mark.parametrize("codigo", ["0", "8", "10", "", "abc"])
     def test_codigo_desconhecido_recusa(self, codigo: str) -> None:

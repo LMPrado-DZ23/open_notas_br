@@ -27,6 +27,11 @@ class ServicoSefaz(enum.StrEnum):
     NFE_DISTRIBUICAO = "NFeDistribuicaoDFe"
     NFE_RECEPCAO_EVENTO = "NFeRecepcaoEvento"
     NFE_INUTILIZACAO = "NFeInutilizacao"
+    #: Autorização e status na **SVC** que atende a UF (MOC 7.0 Anexo III §2.1.3). A linha fica na UF do emitente,
+    #: com `autorizador` = `SVC-AN`/`SVC-RS`: a UF já tem `NFeAutorizacao` própria, e a chave única é
+    #: UF + modelo + ambiente + serviço. Sem migration: coluna `VARCHAR(32)` sem CHECK de valores.
+    NFE_AUTORIZACAO_SVC = "NFeAutorizacaoSVC"
+    NFE_STATUS_SVC = "NFeStatusServicoSVC"
     CTE_RECEPCAO_SINC = "CTeRecepcaoSinc"
     CTE_RECEPCAO_EVENTO = "CTeRecepcaoEvento"
     CTE_STATUS = "CTeStatusServico"

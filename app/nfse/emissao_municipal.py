@@ -98,6 +98,10 @@ from notasbr.cadastros import normalizar_cnpj
 
 logger = logging.getLogger(__name__)
 
+#: O transporte municipal (mTLS com o A1 do tenant) não sabe enviar credencial de webservice: o padrão ABRASF 2.04
+#: não define campo nem cabeçalho para ela. Emissão, consulta, cancelamento e preflight leem daqui.
+CREDENCIAL_SUPORTADA = False
+
 #: Valor de `resposta_bruta["rota"]` que marca o documento como NFS-e municipal ABRASF 2.04.
 ROTA_ABRASF = PROVEDOR_ABRASF_204
 
@@ -138,7 +142,7 @@ async def resolver(
         ),
         tenant_id=tenant.id,
         cofre=obter_cofre(settings),
-        credencial_suportada=False,
+        credencial_suportada=CREDENCIAL_SUPORTADA,
     )
 
 
@@ -567,7 +571,7 @@ async def reconciliar(
         ambiente=_ambiente(str(requisicao["ambiente"])),
         tenant_id=tenant.id,
         cofre=obter_cofre(settings),
-        credencial_suportada=False,
+        credencial_suportada=CREDENCIAL_SUPORTADA,
     )
     consulta = await emissor.montar_driver(transporte=transporte).consultar_nfse_por_rps(
         referencia.rps, referencia.prestador
@@ -630,7 +634,7 @@ async def cancelar(
         ambiente=_ambiente(documento.ambiente.value),
         tenant_id=tenant.id,
         cofre=obter_cofre(settings),
-        credencial_suportada=False,
+        credencial_suportada=CREDENCIAL_SUPORTADA,
     )
 
     registro_cert = await certificados.ativo(sessao, tenant.id)

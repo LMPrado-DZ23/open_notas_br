@@ -27,7 +27,7 @@ CATALOGO = DIR / "doc-catalogo-de-servicos.html"
 PAGINAS = DIR / "doc-integra-contador-paginas-20261213.tar.xz"
 INDICE = DIR / "doc-integra-contador-indice-paginas.tsv"
 LOJA = DIR / "loja-serpro-produto-integracontador.json"
-ADR = RAIZ / "docs" / "adr" / "0016-conector-integra-contador.md"
+ADR = RAIZ / "docs" / "adr" / "0018-conector-integra-contador.md"
 _PADRAO_ID_SERVICO = re.compile(r"\b[A-Z][A-Z0-9]{3,}\d{2,3}\b")
 
 
@@ -337,16 +337,15 @@ def test_simples_x_cbs_e_ibs_reavaliadas_com_dependencia_e_nota() -> None:
     ]
     assert {c.escopo.tributo for c in celulas} == {"CBS", "IBS"}
     for celula in celulas:
-        # O estado e a evidência são os do motor tributário (pendente, com teste); aqui mudam só a dependência e a nota.
-        assert celula.implementacao is matriz.Implementacao.IMPLEMENTATION_PENDING
-        assert celula.evidencia == "tests/test_motor_tributario_ibs_cbs.py"
+        # O estado e a evidência são os do motor tributário (prévia com a partilha da LC 214); aqui entra a nota da API.
+        assert celula.implementacao is matriz.Implementacao.IMPLEMENTED
+        assert celula.evidencia == "tests/test_simples_lc214.py"
         assert celula.dependencia is matriz.Dependencia.FONTE_OFICIAL_INDISPONIVEL
-        assert celula.validacao is matriz.Validacao.NONE
         assert "reavaliada em 2026-12-13" in celula.nota
         assert "PGDAS de 2027" in celula.nota
-        assert "não calcula IBS nem CBS" in celula.nota
+        assert "domínio de tributos não tem IBS nem CBS" in celula.nota
         assert "FONTE_OFICIAL_INDISPONIVEL" in celula.nota
-        assert "2026 não aplicável" in celula.nota  # a nota do motor tributário continua na frente
+        assert celula.nota.startswith("POST /v1/tributario/simples/previa")  # a nota do motor tributário vem na frente
     assert matriz.validar() == []
 
 

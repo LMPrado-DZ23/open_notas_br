@@ -2,18 +2,24 @@
 
 Ordem de `ide` extraída do XSD (`docs/cte-ide-ordem.md`). Grupo de tomador decidido por
 `PapelTomador`. Modal rodoviário com `RNTRC` informado pelo emitente — o leiaute exige.
+
+Forma de emissão (`tpEmis`): 1 normal, 2 contingência off-line (NT CT-e 2026.004 v1.02 §6) e 7/8 SVC-RS/SVC-SP
+(MOC CT-e 4.00 §11.3.3). O `tpEmis` faz parte da chave, então a chave tem de trazer o mesmo valor. A SVC só aceita
+CT-e normal (`tpCTe` 0, Anexo I G012), o único gerado aqui. No off-line vão `dhCont`/`xJust` (G008/G009) e o QR
+Code leva o `sign` do certificado que assina (MOC §9.2.2; G215). EPEC (4) e FS-DA (5) saíram com a NT 2026.004.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
 
 from lxml import etree
 
+from app.contingencia.assinatura import assinar_chave
 from app.core.fiscal import dh_emi
-from app.cte import PapelTomador, qrcode, validar
+from app.cte import EMISSAO_OFFLINE, PapelTomador, conferir_dhcont_xjust, qrcode, validar
 from notasbr.chave import ChaveAcesso
 from notasbr.erros import ChaveInvalida
 
@@ -23,6 +29,8 @@ VERSAO = "4.00"
 #: `tpAmb` aceito pelo leiaute: "1" produção, "2" homologação. Não há valor padrão: quem chama decide,
 #: e o mesmo valor escolhe o endpoint e o ambiente gravado no banco.
 AMBIENTES = ("1", "2")
+#: `tpEmis` emitidos: normal, off-line e SVC-RS/SVC-SP.
+FORMAS_DE_EMISSAO = ("1", EMISSAO_OFFLINE, "7", "8")
 
 
 def _n(valor: Decimal) -> str:
@@ -74,6 +82,13 @@ class DadosCTe:
     chaves_documentos: tuple[str, ...]
     #: `tpAmb`: "1" produção, "2" homologação. Obrigatório, sem padrão.
     ambiente: str
+    #: `tpEmis` (`FORMAS_DE_EMISSAO`); tem de ser o mesmo da chave.
+    tipo_emissao: str = "1"
+    #: `sign` do QR Code no off-line (RSA-SHA1 da chave); `gerar_assinado` o produz com o certificado.
+    sign_qrcode: str | None = None
+    #: `dhCont`/`xJust`: só no off-line, e obrigatórios nele (`conferir_dhcont_xjust`).
+    dh_cont: datetime | None = None
+    justificativa: str | None = None
 
 
 def _endereco(pai, parte: Parte, tag: str, *, com_cep: bool) -> None:
@@ -103,6 +118,21 @@ def gerar(dados: DadosCTe) -> bytes:
         raise ValueError("chave de CT-e inválida: dígito verificador ou formato") from exc
     if chave.modelo != "57":
         raise ValueError("chave de CT-e deve usar modelo 57")
+    if dados.tipo_emissao not in FORMAS_DE_EMISSAO:
+        raise ValueError(
+            f"tpEmis {dados.tipo_emissao!r} não é emitido: só 1 (normal), 2 (off-line), 7 (SVC-RS) e 8 (SVC-SP)"
+        )
+    if chave.tp_emis != dados.tipo_emissao:
+        raise ValueError(
+            f"tpEmis da chave ({chave.tp_emis}) diverge da forma de emissão ({dados.tipo_emissao}): o tpEmis faz "
+            "parte da chave de acesso"
+        )
+    conferir_dhcont_xjust(
+        tipo_emissao=dados.tipo_emissao,
+        dh_cont=dados.dh_cont,
+        justificativa=dados.justificativa,
+        emissao=dados.data_emissao,
+    )
     if chave.serie_int != dados.serie or chave.numero_int != dados.numero:
         raise ValueError("série/número do CT-e divergem da chave de acesso")
     if dados.emitente.cnpj and chave.cnpj != dados.emitente.cnpj:
@@ -127,7 +157,7 @@ def gerar(dados: DadosCTe) -> bytes:
     _sub(ide, "nCT", dados.numero)
     _sub(ide, "dhEmi", dh_emi(dados.data_emissao))
     _sub(ide, "tpImp", "1")
-    _sub(ide, "tpEmis", "1")
+    _sub(ide, "tpEmis", dados.tipo_emissao)
     _sub(ide, "cDV", dados.chave[-1])
     _sub(ide, "tpAmb", dados.ambiente)
     _sub(ide, "tpCTe", "0")
@@ -156,6 +186,9 @@ def gerar(dados: DadosCTe) -> bytes:
         _sub(grupo, "xNome", dados.destinatario.nome)
         # `toma4` exige o endereço do tomador: ele não é parte do documento.
         _endereco(grupo, dados.destinatario, "enderToma", com_cep=False)
+    if dados.dh_cont is not None:
+        _sub(ide, "dhCont", dh_emi(dados.dh_cont))
+        _sub(ide, "xJust", dados.justificativa)
 
     emi = _sub(inf, "emit")
     dados.emitente.documento(emi)
@@ -211,7 +244,9 @@ def gerar(dados: DadosCTe) -> bytes:
     _sub(
         supl,
         "qrCodCTe",
-        qrcode.montar(chave=dados.chave, ambiente=dados.ambiente, uf=dados.emitente.uf),
+        qrcode.montar(
+            chave=dados.chave, ambiente=dados.ambiente, uf=dados.emitente.uf, sign=dados.sign_qrcode
+        ),
     )
 
     # O CT-e só é válido **assinado**: o schema exige `Signature` depois de `infCte`.
@@ -224,6 +259,9 @@ def gerar_assinado(dados: DadosCTe, certificado) -> bytes:
     """Gera, assina e **valida**. É o caminho que deve ser usado em produção."""
     from app.nfe.assinatura import assinar_nfe
 
+    if dados.tipo_emissao == EMISSAO_OFFLINE:
+        # O `sign` é do mesmo certificado que assina o CT-e (MOC CT-e 4.00 §9.2.2).
+        dados = replace(dados, sign_qrcode=assinar_chave(dados.chave, certificado))
     raiz = gerar(dados)
     xml = b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
     assinado = assinar_nfe(xml, certificado)
