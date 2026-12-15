@@ -257,3 +257,39 @@ async def test_v1_631_com_a_prova_na_consulta_cancela_mesmo_sem_o_101(
     assert (repetido.json()["aceito"], repetido.json()["comprovado"]) == (True, True)
     situacao = await cliente.get(f"/v1/nfcom/{chave}", headers=tenant["cabecalho"])
     assert situacao.json()["cancelado"] is True
+
+
+async def test_cancelada_pela_v1_e_pedida_de_novo_pela_v2_nao_quebra(
+    cliente, tenant, transporte_falso
+) -> None:
+    """Mesmo desenho que deu 500 na NF3e: o serviço devolve o cancelamento já registrado sem commit, e a rota v2
+    relê o evento. Aqui: cancela pela v1, pede pela v2 e repete o pedido v2."""
+    from tests.test_nfcom_v2 import _emitir as emitir_v2
+    from tests.test_nfcom_v2 import pedido as pedido_v2
+
+    async def sefaz(*, url, corpo, timeout_s):
+        if b"eventoNFCom" in corpo:
+            return c.ret_evento((await _unico(FiscalDocument)).chave)
+        return c.ret_nfcom(c.chave_do_envio(corpo))
+
+    transporte_falso["impl"] = sefaz
+    corpo = pedido_v2(ambiente="homologacao")
+    assert (await emitir_v2(cliente, tenant, corpo)).json()["estado"] == "autorizado"
+    chave = (await _unico(FiscalDocument)).chave
+    assert (await _cancelar(cliente, tenant, chave)).json()["comprovado"] is True
+
+    rota = f"/v2/nfcom/documentos/{corpo['referencia']}/eventos"
+    pedido_evento = {
+        "tipo": "cancelamento",
+        "idempotencia": "f" * 32,
+        "dados": {"justificativa": JUSTIFICATIVA},
+    }
+    primeiro = await cliente.post(rota, json=pedido_evento, headers=tenant["cabecalho"])
+    repetido = await cliente.post(rota, json=pedido_evento, headers=tenant["cabecalho"])
+
+    assert primeiro.status_code == 201, primeiro.text
+    assert primeiro.json()["estado"] == "registrado"
+    assert primeiro.json()["prova_evento"]["cStat"] == "135"
+    assert repetido.status_code == 200, repetido.text
+    assert repetido.json()["ja_existia"] is True
+    assert (await _unico(DocumentoV2)).estado == "cancelado"
