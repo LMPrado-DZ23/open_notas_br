@@ -818,6 +818,12 @@ export interface StatusNFAg {
   momento?: string | null;
 }
 
+/** `NFGasOut` — NFGás gravada (`/v1/nfgas`): mesmo contrato da NFCom (`autorizado` só com protocolo de 16 dígitos). */
+export type NFGasOut = NFComOut;
+
+/** `StatusNFGas` — status do serviço da NFGás (MOC NFGas §4.4): o mesmo da NFAg. */
+export type StatusNFGas = StatusNFAg;
+
 /** `pgto` da vinculação de pagamento (NT 2026.001 v1.01 §3; `TPagamentoRTC`). */
 export interface PagamentoVinculado {
   nPag: number;
@@ -1554,6 +1560,56 @@ export class ClienteNotas {
   /** `POST /v1/nfag/{chave}/cancelar-vinculacao` — evento 110301 (NT 2026.001 v1.01 §4). */
   cancelarVinculacaoNfag(chave: string, protocoloVinculacao: string): Promise<EventoTransporte> {
     return this.pedir<EventoTransporte>(`/v1/nfag/${encodeURIComponent(chave)}/cancelar-vinculacao`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ protocolo_vinculacao: protocoloVinculacao }),
+    });
+  }
+
+  /**
+   * `POST /v1/nfgas/emitir` — NFGás (modelo 76): confere, numera, gera, assina e transmite (ou, com
+   * `tipo_emissao: "2"` e `contingencia`, emite off-line sem transmitir, MOC NFGas §11).
+   */
+  emitirNfgas(pedido: Record<string, unknown>): Promise<NFGasOut> {
+    return this.pedir<NFGasOut>("/v1/nfgas/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/nfgas/{chave}/consultar` — consulta a NFGás no autorizador e completa a prova. */
+  consultarNfgas(chave: string): Promise<NFGasOut> {
+    return this.pedir<NFGasOut>(`/v1/nfgas/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `GET /v1/nfgas/status-servico` — status do serviço de autorização da NFGás na UF. */
+  statusNfgas(uf: string, ambiente: "homologacao" | "producao" = "homologacao"): Promise<StatusNFGas> {
+    const consulta = new URLSearchParams({ uf, ambiente });
+    return this.pedir<StatusNFGas>(`/v1/nfgas/status-servico?${consulta.toString()}`);
+  }
+
+  /** `POST /v1/nfgas/{chave}/cancelar` — evento 110111. */
+  cancelarNfgas(chave: string, justificativa: string): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfgas/${encodeURIComponent(chave)}/cancelar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ justificativa }),
+    });
+  }
+
+  /** `POST /v1/nfgas/{chave}/vincular-pagamento` — evento 110300 (NT 2026.001 v1.01 §3). */
+  vincularPagamentoNfgas(chave: string, pgto: PagamentoVinculado): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfgas/${encodeURIComponent(chave)}/vincular-pagamento`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pgto }),
+    });
+  }
+
+  /** `POST /v1/nfgas/{chave}/cancelar-vinculacao` — evento 110301 (NT 2026.001 v1.01 §4). */
+  cancelarVinculacaoNfgas(chave: string, protocoloVinculacao: string): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfgas/${encodeURIComponent(chave)}/cancelar-vinculacao`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ protocolo_vinculacao: protocoloVinculacao }),

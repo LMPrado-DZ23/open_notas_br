@@ -4,8 +4,8 @@
 > O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
 > ou se um caminho de teste/evidência citado não existir.
 
-**260 células cadastradas** — 9 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 178/219 células concluídas** (81.28%); 41 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 260/260 células: esse recorte é prova de homologação e não multiplica o denominador.
+**278 células cadastradas** — 10 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
+**Cobertura funcional V7: 190/231 células concluídas** (82.25%); 47 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 278/278 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -16,22 +16,22 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 4 |
-| implementacao | `IMPLEMENTED` | 188 |
+| implementacao | `IMPLEMENTED` | 200 |
 | implementacao | `IN_PROGRESS` | 7 |
-| implementacao | `NOT_APPLICABLE` | 41 |
+| implementacao | `NOT_APPLICABLE` | 47 |
 | implementacao | `NOT_STARTED` | 20 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 65 |
-| validacao | `TESTED_INTEGRATION` | 177 |
+| validacao | `NONE` | 71 |
+| validacao | `TESTED_INTEGRATION` | 189 |
 | validacao | `TESTED_LOCAL` | 12 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 6 |
 | dependencia | `CERTIFICADO_A1` | 8 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
-| dependencia | `CREDENCIAMENTO` | 44 |
+| dependencia | `CREDENCIAMENTO` | 50 |
 | dependencia | `CSC` | 1 |
 | dependencia | `CSRT` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 9 |
-| dependencia | `NONE` | 177 |
+| dependencia | `NONE` | 189 |
 
 ## 2. Células
 
@@ -248,6 +248,29 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_danfag.py`](../tests/test_danfag.py) | DANFAG pelo MOC NFAg Anexo II v1.02 (posições não reguladas): emitente, destinatário e ligação, identificação com chave em 11 blocos e protocolo, itens com IBS estadual, municipal e CBS e sinal de dedução, tributos e taxas, leituras, histórico de consumo, qualidade da água, informações complementares e de pagamento, QR Code do XML, marca de homologação e de sem protocolo; GET /v1/nfag/{chave}/danfag e /v2 pdf |
 | armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfag_rotas_v1.py`](../tests/test_nfag_rotas_v1.py) | XML assinado e nfagProc gravados e devolvidos byte a byte, com ETag/X-Sha256 no /v2; outro tenant recebe 404 (tests/test_seguranca_bola.py) |
 | numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfag_rotas_v1.py`](../tests/test_nfag_rotas_v1.py) | reserva atômica por tenant + CNPJ emitente + modelo + série + ambiente (numeracao_identidade, CHECK ampliado na migration 0053); cinco requisições simultâneas, cada uma com app e sessão próprios, recebem 1 a 5; erro de leiaute devolve o número; /v2 reaproveita o número da rejeitada (ONB-022) |
+
+### NFGás (76)
+
+| Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|---|---|
+| geração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfgas_rotas_v1.py`](../tests/test_nfgas_rotas_v1.py) | POST /v1/nfgas e /v2/nfgas/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + sufixo de unidade), chave do MOC §2.1.3 (Id 'NFGas' + chave, cNF de 7, site 0), instalacao, gMed, det/gNormal com gTarif e prod (gMedicao, CFOP, fatores PCS/PTZ/P/T, vItemLiq/vProdLiq), ICMS00, ICMS40/41, ICMS90 ou indSemCST, IBSCBS obrigatório (NT 2026.002), PIS, COFINS, TxReg, total com ICMSTot (vBCST, vST e vFCPST zerados: o XSD os exige e o motor não aceita ST), gFat, gAgencia com gHistCons, autXML; totais com o sinal do cClass (§7.6), NBR 5891 nos tributos e regras G19-G25, G58, G66-G67, G102, G125-G150, G167 e G169 antes de montar; vTotDFe = vNF em 2026. Fora: finNFGas 3, tpFat 2 e 3, ICMS10/20/51/60/70, gICMSPrevistoPagtoAntecip, gVolContrat, gCompraGov, pgtoVinc, retTrib, indDevolucao, gProcRef e os grupos opcionais do IBS/CBS (409 CAPACIDADE_INDISPONIVEL); SVRS para as 27 UFs (ADR 0035). Pendência: o PDF do Anexo I desalinha as colunas de rejeição das regras G125 a G138, então só o número da regra é citado nelas (G148 tem a rejeição 514 inequívoca) |
+| validação XSD | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfgas_rotas_v1.py`](../tests/test_nfgas_rotas_v1.py) | XML da rota validado no nfgas_v1.00.xsd do PL NT2026.004 RTC 1.02 (bytes do pacote oficial) carregado pelo teste; o XSD também roda antes de gravar, e fora do leiaute é 422 REGRA_LEIAUTE sem consumir número; nfgasProc, procEventoNFGas, consSitNFGas, consStatServNFGas, evVincPgto e evCancVincPgto no XSD |
+| assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfgas_rotas_v1.py`](../tests/test_nfgas_rotas_v1.py) | infNFGas assinado (RSA-SHA1, C14N, MOC §3.2.4); DigestValue e SignatureValue recalculados sem signxml; um byte adulterado invalida; CNPJ-base do certificado = emitente (rejeição 213) |
+| transmissão | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfgas_rotas_v1.py`](../tests/test_nfgas_rotas_v1.py) | POST /v1/nfgas/emitir e /v2/nfgas/documentos: SOAP 1.2 com nfgasDadosMsg em GZip + Base64 (MOC §3.4.1) para a URL da página oficial da SVRS; documento gravado antes do envio; timeout sem confirmação (504, `cstat` nulo), SOAP Fault 502, circuito aberto não envia; produção desligada por padrão; resposta atrasada relida com trava (núcleo comum, tests/test_nfgas_corrida.py); dado do consumidor fora de log, métrica e mensagem de erro; transporte falso, sem SVRS real |
+| autorização síncrona | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfgas_rotas_v1.py`](../tests/test_nfgas_rotas_v1.py) | retNFGas 100/150 só autoriza com protNFGas desta chave e deste tpAmb, nProt de 16 dígitos (§7.4) e nfgasProc válido no XSD; rejeição, nProt de 15, outra chave e outro ambiente não autorizam; /v2 ONB-031 (tests/test_nfgas_v2.py); retorno sintético |
+| autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfgas_fontes.py`](../tests/test_nfgas_fontes.py) | MOC NFGas 1.00g, Visão Geral, §3.1: o autorizador oferece recepção síncrona de uma nota, consulta da situação, status do serviço e registro de eventos e §4.2 (modelo síncrono, uma nota) |
+| consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfgas_fontes.py`](../tests/test_nfgas_fontes.py) | MOC NFGas 1.00g, Visão Geral, §3.1: o autorizador oferece recepção síncrona de uma nota, consulta da situação, status do serviço e registro de eventos; sem lote não há recibo |
+| consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfgas_rotas_v1.py`](../tests/test_nfgas_rotas_v1.py) | POST /v1/nfgas/{chave}/consultar e /v2 reconsultar: consSitNFGas no XSD, completa a prova sem confirmação, marca o cancelamento (101) e grava o procEventoNFGas de evento do emitente sem desfecho; 217 depois da emissão vira erro_envio no /v2; status do serviço por GET /v1/nfgas/status-servico e /v2/nfgas/status-servico (consStatServNFGas, 107/108/109, §4.4); retorno sintético |
+| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfgas_rotas_v1.py`](../tests/test_nfgas_rotas_v1.py) | evento 110111 sequência 1 (§6.1, L02) no eventoNFGas/evCancNFGas; 135 grava procEventoNFGas válido e cancela; repetição não reenvia; intenção gravada antes do envio; retorno que não traz chave, tipo e sequência deste evento não prova nada (fica pendente, a consulta fecha: tests/test_nfgas_prova_evento.py); /v2 ONB-040/041/052, inclusive o cancelamento pedido pela v2 de nota já cancelada pela v1 (tests/test_nfgas_v2.py) |
+| cancelamento | operacao=vinculação de pagamento (110300) e cancelamento dela (110301) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfgas_vinculacao.py`](../tests/test_nfgas_vinculacao.py) | NT 2026.001 v1.01 §3 e §4: 110300 (evVincPgto, um pgto, CNPJ do recebedor conferido, L11/1001) e 110301 (evCancVincPgto, só de vinculação registrada, Q05), sequência 1 a 999, vigência pelo cronograma (homologação 06/04/2026, produção 04/05/2026), intenção reaproveitada na repetição, prova pela consulta; POST /v1/nfgas/{chave}/vincular-pagamento e /cancelar-vinculacao e /v2 eventos vinculacao_pagamento e cancelamento_vinculacao |
+| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfgas_fontes.py`](../tests/test_nfgas_fontes.py) | MOC NFGas 1.00g, Visão Geral, §3.6.1 (Relação dos Tipos de Evento): do emitente só o cancelamento (110111); a NT 2026.001 v1.01 acrescenta a vinculação de pagamento (110300/110301); os demais são do fisco |
+| inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfgas_fontes.py`](../tests/test_nfgas_fontes.py) | MOC NFGas 1.00g, Visão Geral, §3.1: o autorizador oferece recepção síncrona de uma nota, consulta da situação, status do serviço e registro de eventos; não há serviço de inutilização |
+| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfgas_fontes.py`](../tests/test_nfgas_fontes.py) | MOC NFGas 1.00g, Visão Geral, §3.6.1 (Relação dos Tipos de Evento): do emitente só o cancelamento (110111); a NT 2026.001 v1.01 acrescenta a vinculação de pagamento (110300/110301); os demais são do fisco; não há evento do destinatário |
+| distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nfgas_fontes.py`](../tests/test_nfgas_fontes.py) | MOC NFGas 1.00g, Visão Geral, §3.1: o autorizador oferece recepção síncrona de uma nota, consulta da situação, status do serviço e registro de eventos; não há serviço de distribuição de DF-e |
+| contingência | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_contingencia_nfgas.py`](../tests/test_contingencia_nfgas.py) | off-line (tpEmis 2, MOC §11) por POST /v1/nfgas/emitir com tipo_emissao 2: tpEmis na chave e no ide, dhCont/xJust, QR Code com sign RSA-SHA1 da chave conferido com a chave pública, nada transmitido, prazo do fim do primeiro dia útil seguinte; transmissão posterior com a mesma chave por POST /v1/contingencia/{chave}/transmitir (autorização sem prova fica sem_confirmacao); DANFGas com 'EMITIDA EM CONTINGÊNCIA' e sem o protocolo (Anexo II §2.4); transporte falso |
+| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_danfgas.py`](../tests/test_danfgas.py) | DANFGas pelo MOC NFGas Anexo II v1.00a (posições não reguladas): emitente com inscrição estadual, destinatário e instalação, identificação com chave em 11 blocos e protocolo, itens com CFOP, tarifa, ICMS, IBS estadual, municipal e CBS e sinal de dedução, tributos e taxa regulatória, leituras por equipamento, histórico de consumo, avisos, informações de pagamento, QR Code do XML, marca de homologação e de sem protocolo; GET /v1/nfgas/{chave}/danfgas e /v2 pdf. Pendência: o mascaramento do CPF (§2.3, 'a critério do emissor') não é aplicado |
+| armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfgas_rotas_v1.py`](../tests/test_nfgas_rotas_v1.py) | XML assinado e nfgasProc gravados e devolvidos byte a byte, com ETag/X-Sha256 no /v2; outro tenant recebe 404 (tests/test_seguranca_bola.py) |
+| numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfgas_rotas_v1.py`](../tests/test_nfgas_rotas_v1.py) | reserva atômica por tenant + CNPJ emitente + modelo + série + ambiente (numeracao_identidade, CHECK ampliado na migration 0054); cinco requisições simultâneas, cada uma com app e sessão próprios, recebem 1 a 5; erro de leiaute devolve o número; /v2 reaproveita o número da rejeitada (ONB-022) |
 
 ### NFS-e municipal por padrão
 

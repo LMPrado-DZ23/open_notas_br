@@ -113,6 +113,15 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v2/nfag/documentos/{referencia}/eventos`: Cancela a NFAg (110111) com prova; idempotente por `idempotencia` (ONB-040/041)
 - `GET /v2/nfag/documentos/{referencia}/eventos`: Linha do tempo de eventos da NFAg com prova
 - `GET /v2/nfag/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNFAg, ONB-052)
+- `GET /v2/nfgas/status-servico`: Status do serviço de autorização da NFGás na UF (NFGasStatusServico); simulação responde 107
+- `POST /v2/nfgas/documentos`: Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+- `GET /v2/nfgas/documentos/{referencia}`: Estado da NFGás com prova, sem ir à autoridade
+- `POST /v2/nfgas/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
+- `GET /v2/nfgas/documentos/{referencia}/xml`: XML autorizado com o protocolo (nfgasProc)
+- `GET /v2/nfgas/documentos/{referencia}/pdf`: DANFGas gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
+- `POST /v2/nfgas/documentos/{referencia}/eventos`: Cancela a NFGás (110111) com prova; idempotente por `idempotencia` (ONB-040/041)
+- `GET /v2/nfgas/documentos/{referencia}/eventos`: Linha do tempo de eventos da NFGás com prova
+- `GET /v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNFGas, ONB-052)
 - `GET /v2/version`: Versão da API e do contrato
 - `GET /v2/capacidades`: O que cada modelo faz no contrato v2
 - `POST /v2/{modelo}/documentos`: Emite o documento: valida, monta, assina, valida no XSD e transmite
@@ -277,6 +286,19 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v1/nfe/recibos/{recibo}`: Consulta o recibo do lote assíncrono e aplica o desfecho nos documentos
 - `POST /v1/nfe/emitir`: Emite a NF-e: reserva número, assina, valida e transmite
 - `GET /v1/nfe/status`: Consulta o status do serviço de autorização de NF-e (não emite)
+
+## nfgas
+
+- `POST /v1/nfgas`: Gera e assina uma NFGás em homologação (não transmite)
+- `POST /v1/nfgas/emitir`: Emite NFGás: confere, numera, gera, assina, valida, transmite e grava o protocolo
+- `GET /v1/nfgas/status-servico`: Status do serviço de autorização da NFGás na UF (NFGasStatusServico, MOC §4.4)
+- `GET /v1/nfgas/{chave}`: Situação gravada da NFGás (sem ir ao autorizador)
+- `POST /v1/nfgas/{chave}/consultar`: Consulta a situação no autorizador e completa a prova (protocolo, cancelamento)
+- `GET /v1/nfgas/{chave}/xml`: XML autorizado com o protocolo (nfgasProc)
+- `GET /v1/nfgas/{chave}/danfgas`: DANFGas em PDF; sem protocolo, com a marca de sem valor fiscal
+- `POST /v1/nfgas/{chave}/cancelar`: Cancela a NFGás (evento 110111, sequência 1) e grava o procEventoNFGas
+- `POST /v1/nfgas/{chave}/vincular-pagamento`: Vincula pagamentos à NFGás autorizada (evento 110300, NT 2026.001 v1.01 §3)
+- `POST /v1/nfgas/{chave}/cancelar-vinculacao`: Cancela uma vinculação de pagamento registrada (evento 110301, NT 2026.001 v1.01 §4)
 
 ## preflight
 

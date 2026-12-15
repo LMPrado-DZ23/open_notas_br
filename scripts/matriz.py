@@ -88,6 +88,7 @@ DOCUMENTOS: tuple[str, ...] = (
     "MDF-e (58)",
     "NFCom (62)",
     "NFAg (75)",
+    "NFGás (76)",
 )
 
 CAPACIDADES: tuple[str, ...] = (
@@ -1974,6 +1975,214 @@ _CELULAS_NFAG = (
     ),
 )
 
+#: NFGás (modelo 76): rota real `/v1/nfgas` e `/v2/nfgas/documentos` pelo núcleo comum, PostgreSQL real e transporte
+#: falso. Fontes: MOC NFGas 1.00g (Visão Geral, Anexo I, Anexo II v1.00a), NT 2026.004 v1.02, NT 2026.001 v1.01 e o
+#: PL NT2026.004 RTC 1.02 (ADR 0035).
+_EVIDENCIA_NFGAS = "tests/test_nfgas_rotas_v1.py"
+_EVIDENCIA_NFGAS_FONTES = "tests/test_nfgas_fontes.py"
+_FONTE_SERVICOS_NFGAS = (
+    "MOC NFGas 1.00g, Visão Geral, §3.1: o autorizador oferece recepção síncrona de uma nota, consulta da situação, "
+    "status do serviço e registro de eventos"
+)
+_FONTE_EVENTOS_NFGAS = (
+    "MOC NFGas 1.00g, Visão Geral, §3.6.1 (Relação dos Tipos de Evento): do emitente só o cancelamento (110111); "
+    "a NT 2026.001 v1.01 acrescenta a vinculação de pagamento (110300/110301); os demais são do fisco"
+)
+
+
+def _nfgas(
+    capacidade: str,
+    implementacao: Implementacao = Implementacao.IMPLEMENTED,
+    validacao: Validacao = Validacao.TESTED_INTEGRATION,
+    dependencia: Dependencia = Dependencia.NONE,
+    *,
+    evidencia: str = _EVIDENCIA_NFGAS,
+    nota: str = "",
+    fonte: str = "",
+    escopo: Escopo | None = None,
+) -> Celula:
+    return _c(
+        "NFGás (76)",
+        capacidade,
+        implementacao,
+        validacao,
+        dependencia,
+        evidencia,
+        nota,
+        fonte,
+        escopo,
+    )
+
+
+_CELULAS_NFGAS = (
+    _nfgas(
+        "geração",
+        nota=(
+            "POST /v1/nfgas e /v2/nfgas/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + "
+            "sufixo de unidade), chave do MOC §2.1.3 (Id 'NFGas' + chave, cNF de 7, site 0), instalacao, gMed, "
+            "det/gNormal com gTarif e prod (gMedicao, CFOP, fatores PCS/PTZ/P/T, vItemLiq/vProdLiq), ICMS00, "
+            "ICMS40/41, ICMS90 ou indSemCST, IBSCBS obrigatório (NT 2026.002), PIS, COFINS, TxReg, total com ICMSTot "
+            "(vBCST, vST e vFCPST zerados: o XSD os exige e o motor não aceita ST), gFat, gAgencia com gHistCons, "
+            "autXML; totais com o sinal do cClass (§7.6), NBR 5891 nos tributos e regras G19-G25, G58, G66-G67, "
+            "G102, G125-G150, G167 e G169 antes de montar; vTotDFe = vNF em 2026. Fora: finNFGas 3, tpFat 2 e 3, "
+            "ICMS10/20/51/60/70, gICMSPrevistoPagtoAntecip, gVolContrat, gCompraGov, pgtoVinc, retTrib, "
+            "indDevolucao, gProcRef e os grupos opcionais do IBS/CBS (409 CAPACIDADE_INDISPONIVEL); SVRS para as "
+            "27 UFs (ADR 0035). Pendência: o PDF do Anexo I desalinha as colunas de rejeição das regras G125 a "
+            "G138, então só o número da regra é citado nelas (G148 tem a rejeição 514 inequívoca)"
+        ),
+    ),
+    _nfgas(
+        "validação XSD",
+        nota=(
+            "XML da rota validado no nfgas_v1.00.xsd do PL NT2026.004 RTC 1.02 (bytes do pacote oficial) carregado "
+            "pelo teste; o XSD também roda antes de gravar, e fora do leiaute é 422 REGRA_LEIAUTE sem consumir "
+            "número; nfgasProc, procEventoNFGas, consSitNFGas, consStatServNFGas, evVincPgto e evCancVincPgto no XSD"
+        ),
+    ),
+    _nfgas(
+        "assinatura",
+        nota=(
+            "infNFGas assinado (RSA-SHA1, C14N, MOC §3.2.4); DigestValue e SignatureValue recalculados sem "
+            "signxml; um byte adulterado invalida; CNPJ-base do certificado = emitente (rejeição 213)"
+        ),
+    ),
+    _nfgas(
+        "transmissão",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/nfgas/emitir e /v2/nfgas/documentos: SOAP 1.2 com nfgasDadosMsg em GZip + Base64 (MOC "
+            "§3.4.1) para a URL da página oficial da SVRS; documento gravado antes do envio; timeout sem "
+            "confirmação (504, `cstat` nulo), SOAP Fault 502, circuito aberto não envia; produção desligada por "
+            "padrão; resposta atrasada relida com trava (núcleo comum, tests/test_nfgas_corrida.py); dado do "
+            "consumidor fora de log, métrica e mensagem de erro; transporte falso, sem SVRS real"
+        ),
+    ),
+    _nfgas(
+        "autorização síncrona",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "retNFGas 100/150 só autoriza com protNFGas desta chave e deste tpAmb, nProt de 16 dígitos (§7.4) e "
+            "nfgasProc válido no XSD; rejeição, nProt de 15, outra chave e outro ambiente não autorizam; /v2 "
+            "ONB-031 (tests/test_nfgas_v2.py); retorno sintético"
+        ),
+    ),
+    _nfgas(
+        "autorização assíncrona",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFGAS_FONTES,
+        fonte=_FONTE_SERVICOS_NFGAS + " e §4.2 (modelo síncrono, uma nota)",
+    ),
+    _nfgas(
+        "consulta de recibo",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFGAS_FONTES,
+        fonte=_FONTE_SERVICOS_NFGAS + "; sem lote não há recibo",
+    ),
+    _nfgas(
+        "consulta por chave/situação",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "POST /v1/nfgas/{chave}/consultar e /v2 reconsultar: consSitNFGas no XSD, completa a prova sem "
+            "confirmação, marca o cancelamento (101) e grava o procEventoNFGas de evento do emitente sem desfecho; "
+            "217 depois da emissão vira erro_envio no /v2; status do serviço por GET /v1/nfgas/status-servico e "
+            "/v2/nfgas/status-servico (consStatServNFGas, 107/108/109, §4.4); retorno sintético"
+        ),
+    ),
+    _nfgas(
+        "cancelamento",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        nota=(
+            "evento 110111 sequência 1 (§6.1, L02) no eventoNFGas/evCancNFGas; 135 grava procEventoNFGas válido e "
+            "cancela; repetição não reenvia; intenção gravada antes do envio; retorno que não traz chave, tipo e "
+            "sequência deste evento não prova nada (fica pendente, a consulta fecha: "
+            "tests/test_nfgas_prova_evento.py); /v2 ONB-040/041/052, inclusive o cancelamento pedido pela v2 de "
+            "nota já cancelada pela v1 (tests/test_nfgas_v2.py)"
+        ),
+    ),
+    _nfgas(
+        "cancelamento",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_nfgas_vinculacao.py",
+        nota=(
+            "NT 2026.001 v1.01 §3 e §4: 110300 (evVincPgto, um pgto, CNPJ do recebedor conferido, L11/1001) e "
+            "110301 (evCancVincPgto, só de vinculação registrada, Q05), sequência 1 a 999, vigência pelo "
+            "cronograma (homologação 06/04/2026, produção 04/05/2026), intenção reaproveitada na repetição, prova "
+            "pela consulta; POST /v1/nfgas/{chave}/vincular-pagamento e /cancelar-vinculacao e /v2 eventos "
+            "vinculacao_pagamento e cancelamento_vinculacao"
+        ),
+        escopo=Escopo(operacao="vinculação de pagamento (110300) e cancelamento dela (110301)"),
+    ),
+    _nfgas(
+        "carta de correção",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFGAS_FONTES,
+        fonte=_FONTE_EVENTOS_NFGAS,
+    ),
+    _nfgas(
+        "inutilização",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFGAS_FONTES,
+        fonte=_FONTE_SERVICOS_NFGAS + "; não há serviço de inutilização",
+    ),
+    _nfgas(
+        "manifestação do destinatário",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFGAS_FONTES,
+        fonte=_FONTE_EVENTOS_NFGAS + "; não há evento do destinatário",
+    ),
+    _nfgas(
+        "distribuição DF-e",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFGAS_FONTES,
+        fonte=_FONTE_SERVICOS_NFGAS + "; não há serviço de distribuição de DF-e",
+    ),
+    _nfgas(
+        "contingência",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_contingencia_nfgas.py",
+        nota=(
+            "off-line (tpEmis 2, MOC §11) por POST /v1/nfgas/emitir com tipo_emissao 2: tpEmis na chave e no ide, "
+            "dhCont/xJust, QR Code com sign RSA-SHA1 da chave conferido com a chave pública, nada transmitido, "
+            "prazo do fim do primeiro dia útil seguinte; transmissão posterior com a mesma chave por POST "
+            "/v1/contingencia/{chave}/transmitir (autorização sem prova fica sem_confirmacao); DANFGas com "
+            "'EMITIDA EM CONTINGÊNCIA' e sem o protocolo (Anexo II §2.4); transporte falso"
+        ),
+    ),
+    _nfgas(
+        "representação (PDF)",
+        evidencia="tests/test_danfgas.py",
+        nota=(
+            "DANFGas pelo MOC NFGas Anexo II v1.00a (posições não reguladas): emitente com inscrição estadual, "
+            "destinatário e instalação, identificação com chave em 11 blocos e protocolo, itens com CFOP, tarifa, "
+            "ICMS, IBS estadual, municipal e CBS e sinal de dedução, tributos e taxa regulatória, leituras por "
+            "equipamento, histórico de consumo, avisos, informações de pagamento, QR Code do XML, marca de "
+            "homologação e de sem protocolo; GET /v1/nfgas/{chave}/danfgas e /v2 pdf. Pendência: o mascaramento "
+            "do CPF (§2.3, 'a critério do emissor') não é aplicado"
+        ),
+    ),
+    _nfgas(
+        "armazenamento",
+        nota=(
+            "XML assinado e nfgasProc gravados e devolvidos byte a byte, com ETag/X-Sha256 no /v2; outro tenant "
+            "recebe 404 (tests/test_seguranca_bola.py)"
+        ),
+    ),
+    _nfgas(
+        "numeração",
+        nota=(
+            "reserva atômica por tenant + CNPJ emitente + modelo + série + ambiente (numeracao_identidade, CHECK "
+            "ampliado na migration 0054); cinco requisições simultâneas, cada uma com app e sessão próprios, "
+            "recebem 1 a 5; erro de leiaute devolve o número; /v2 reaproveita o número da rejeitada (ONB-022)"
+        ),
+    ),
+)
+
 #: Estado comprovado do CT-e OS por capacidade; o que não está aqui continua `NOT_STARTED`.
 _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] = {
     "geração": (
@@ -2941,6 +3150,7 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_MDFE,
     *_CELULAS_NFCOM,
     *_CELULAS_NFAG,
+    *_CELULAS_NFGAS,
     *CELULAS_UNIVERSAIS,
     *_CELULAS_OPERACAO,
 )

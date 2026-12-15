@@ -175,7 +175,7 @@ Operações que o motor oferece por documento, UF e ambiente, com o estado de ca
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `modelo` | query | não | string | 55, 65, 57, 67, 58, 62, 75, nfse-nacional, nfse-municipal |
+| `modelo` | query | não | string | 55, 65, 57, 67, 58, 62, 75, 76, nfse-nacional, nfse-municipal |
 | `uf` | query | não | string | sigla da UF |
 | `ambiente` | query | não | producao\|homologacao |  |
 
@@ -562,7 +562,7 @@ Documentos emitidos em contingência, com prazo de transmissão e situação
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `status` | query | não | pendente\|autorizada\|rejeitada\|sem_confirmacao\|epec_recusado |  |
-| `modelo` | query | não | 55\|57\|58\|62\|65\|67\|75 |  |
+| `modelo` | query | não | 55\|57\|58\|62\|65\|67\|75\|76 |  |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -826,6 +826,120 @@ Linha do tempo de eventos da NFAg com prova
 ### `GET /v2/nfag/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
 
 XML do evento com o protocolo (procEventoNFAg, ONB-052)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfgas/status-servico`
+
+Status do serviço de autorização da NFGás na UF (NFGasStatusServico); simulação responde 107
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | sim | string | UF do emitente |
+| `ambiente` | query | não | simulacao\|homologacao\|producao |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfgas/documentos`
+
+Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: PedidoNFGasV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, capacidade fora desta entrega
+- `422`: Pedido inválido, regra do leiaute, tributo ou total divergente
+- `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/nfgas/documentos/{referencia}`
+
+Estado da NFGás com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfgas/documentos/{referencia}/reconsultar`
+
+Consulta a autoridade agora e grava o veredito (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfgas/documentos/{referencia}/xml`
+
+XML autorizado com o protocolo (nfgasProc)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/nfgas/documentos/{referencia}/pdf`
+
+DANFGas gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `formato` | query | não | string | só danfgas |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: PDF
+- `304`: If-None-Match igual ao ETag: o PDF não mudou
+- `409`: Documento sem XML gerado
+- `422`: Validation Error
+
+### `POST /v2/nfgas/documentos/{referencia}/eventos`
+
+Cancela a NFGás (110111) com prova; idempotente por `idempotencia` (ONB-040/041)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoV2In
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfgas/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos da NFGás com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoNFGas, ONB-052)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2235,6 +2349,135 @@ Consulta o status do serviço de autorização de NF-e (não emite)
 - `200`: Successful Response
 - `422`: Validation Error
 
+## nfgas
+
+### `POST /v1/nfgas`
+
+Gera e assina uma NFGás em homologação (não transmite)
+
+Corpo: `application/json`: NFGasIn
+
+- `200`: NFGás assinada e validada no XSD oficial
+- `409`: Capacidade fora desta entrega
+- `422`: Pedido, regra do leiaute, tributo ou total divergente
+
+### `POST /v1/nfgas/emitir`
+
+Emite NFGás: confere, numera, gera, assina, valida, transmite e grava o protocolo
+
+Corpo: `application/json`: NFGasEmitirIn
+
+- `200`: Successful Response
+- `409`: Produção não habilitada, capacidade fora desta entrega
+- `502`: O autorizador recusou o envelope (SOAP Fault)
+- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `422`: Validation Error
+
+### `GET /v1/nfgas/status-servico`
+
+Status do serviço de autorização da NFGás na UF (NFGasStatusServico, MOC §4.4)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | sim | string | UF do emitente |
+| `ambiente` | query | não | homologacao\|producao |  |
+
+- `200`: Successful Response
+- `502`: SOAP Fault
+- `504`: Sem resposta
+- `422`: Validation Error
+
+### `GET /v1/nfgas/{chave}`
+
+Situação gravada da NFGás (sem ir ao autorizador)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfgas/{chave}/consultar`
+
+Consulta a situação no autorizador e completa a prova (protocolo, cancelamento)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/nfgas/{chave}/xml`
+
+XML autorizado com o protocolo (nfgasProc)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem protocolo
+- `422`: Validation Error
+
+### `GET /v1/nfgas/{chave}/danfgas`
+
+DANFGas em PDF; sem protocolo, com a marca de sem valor fiscal
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfgas/{chave}/cancelar`
+
+Cancela a NFGás (evento 110111, sequência 1) e grava o procEventoNFGas
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: app__api__v1__nfgas__CancelamentoIn
+
+- `200`: Successful Response
+- `409`: NFGás sem protocolo ou já cancelada
+- `502`: O autorizador recusou o envelope (SOAP Fault)
+- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `422`: Validation Error
+
+### `POST /v1/nfgas/{chave}/vincular-pagamento`
+
+Vincula pagamentos à NFGás autorizada (evento 110300, NT 2026.001 v1.01 §3)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: VinculacaoIn
+
+- `200`: Successful Response
+- `409`: NFGás não autorizada, cancelada, ou antes da vigência da NT
+- `422`: CNPJ do recebedor inválido (L11, 1001) ou pagamento repetido
+- `504`: Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)
+
+### `POST /v1/nfgas/{chave}/cancelar-vinculacao`
+
+Cancela uma vinculação de pagamento registrada (evento 110301, NT 2026.001 v1.01 §4)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: CancelamentoVinculacaoIn
+
+- `200`: Successful Response
+- `409`: Sem vinculação registrada com esse protocolo (Q05)
+- `504`: Sem resposta: repita o mesmo pedido
+- `422`: Validation Error
+
 ## preflight
 
 ### `GET /v2/preflight`
@@ -2261,7 +2504,7 @@ Lista as rejeições do autorizador com causa, ação e se repetir adianta
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `modelo` | query | não | string | modelo: 55, 65, 57, 67, 58, 62, 75 ou nfse-nacional |
+| `modelo` | query | não | string | modelo: 55, 65, 57, 67, 58, 62, 75, 76 ou nfse-nacional |
 | `tipo` | query | não | string | rejeicao, resultado ou denegacao |
 | `retentavel` | query | não | boolean |  |
 | `limite` | query | não | integer |  |

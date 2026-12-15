@@ -7133,7 +7133,8 @@
                     "62",
                     "65",
                     "67",
-                    "75"
+                    "75",
+                    "76"
                   ],
                   "type": "string"
                 },
@@ -13093,6 +13094,671 @@
         }
       }
     },
+    "/v1/nfgas": {
+      "post": {
+        "tags": [
+          "nfgas"
+        ],
+        "summary": "Gera e assina uma NFGás em homologação (não transmite)",
+        "operationId": "gerar_nfgas_v1_nfgas_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NFGasIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "NFGás assinada e validada no XSD oficial",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Capacidade fora desta entrega"
+          },
+          "422": {
+            "description": "Pedido, regra do leiaute, tributo ou total divergente"
+          }
+        }
+      }
+    },
+    "/v1/nfgas/emitir": {
+      "post": {
+        "tags": [
+          "nfgas"
+        ],
+        "summary": "Emite NFGás: confere, numera, gera, assina, valida, transmite e grava o protocolo",
+        "operationId": "emitir_nfgas_v1_nfgas_emitir_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NFGasEmitirIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NFGasOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Produção não habilitada, capacidade fora desta entrega"
+          },
+          "502": {
+            "description": "O autorizador recusou o envelope (SOAP Fault)"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfgas/status-servico": {
+      "get": {
+        "tags": [
+          "nfgas"
+        ],
+        "summary": "Status do serviço de autorização da NFGás na UF (NFGasStatusServico, MOC §4.4)",
+        "operationId": "status_nfgas_v1_nfgas_status_servico_get",
+        "parameters": [
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$",
+              "description": "UF do emitente",
+              "title": "Uf"
+            },
+            "description": "UF do emitente"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "homologacao",
+                "producao"
+              ],
+              "type": "string",
+              "default": "homologacao",
+              "title": "Ambiente"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusNFGasOut"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "SOAP Fault"
+          },
+          "504": {
+            "description": "Sem resposta"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfgas/{chave}": {
+      "get": {
+        "tags": [
+          "nfgas"
+        ],
+        "summary": "Situação gravada da NFGás (sem ir ao autorizador)",
+        "operationId": "situacao_nfgas_v1_nfgas__chave__get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NFGasOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfgas/{chave}/consultar": {
+      "post": {
+        "tags": [
+          "nfgas"
+        ],
+        "summary": "Consulta a situação no autorizador e completa a prova (protocolo, cancelamento)",
+        "operationId": "consultar_nfgas_v1_nfgas__chave__consultar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NFGasOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfgas/{chave}/xml": {
+      "get": {
+        "tags": [
+          "nfgas"
+        ],
+        "summary": "XML autorizado com o protocolo (nfgasProc)",
+        "operationId": "xml_nfgas_v1_nfgas__chave__xml_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem protocolo"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfgas/{chave}/danfgas": {
+      "get": {
+        "tags": [
+          "nfgas"
+        ],
+        "summary": "DANFGas em PDF; sem protocolo, com a marca de sem valor fiscal",
+        "operationId": "danfgas_v1_nfgas__chave__danfgas_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfgas/{chave}/cancelar": {
+      "post": {
+        "tags": [
+          "nfgas"
+        ],
+        "summary": "Cancela a NFGás (evento 110111, sequência 1) e grava o procEventoNFGas",
+        "operationId": "cancelar_nfgas_v1_nfgas__chave__cancelar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__v1__nfgas__CancelamentoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoNFGasOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "NFGás sem protocolo ou já cancelada"
+          },
+          "502": {
+            "description": "O autorizador recusou o envelope (SOAP Fault)"
+          },
+          "504": {
+            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfgas/{chave}/vincular-pagamento": {
+      "post": {
+        "tags": [
+          "nfgas"
+        ],
+        "summary": "Vincula pagamentos à NFGás autorizada (evento 110300, NT 2026.001 v1.01 §3)",
+        "operationId": "vincular_pagamento_nfgas_v1_nfgas__chave__vincular_pagamento_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VinculacaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoNFGasOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "NFGás não autorizada, cancelada, ou antes da vigência da NT"
+          },
+          "422": {
+            "description": "CNPJ do recebedor inválido (L11, 1001) ou pagamento repetido"
+          },
+          "504": {
+            "description": "Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)"
+          }
+        }
+      }
+    },
+    "/v1/nfgas/{chave}/cancelar-vinculacao": {
+      "post": {
+        "tags": [
+          "nfgas"
+        ],
+        "summary": "Cancela uma vinculação de pagamento registrada (evento 110301, NT 2026.001 v1.01 §4)",
+        "operationId": "cancelar_vinculacao_nfgas_v1_nfgas__chave__cancelar_vinculacao_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelamentoVinculacaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoNFGasOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Sem vinculação registrada com esse protocolo (Q05)"
+          },
+          "504": {
+            "description": "Sem resposta: repita o mesmo pedido"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/capacidades": {
       "get": {
         "tags": [
@@ -13114,10 +13780,10 @@
                   "type": "null"
                 }
               ],
-              "description": "55, 65, 57, 67, 58, 62, 75, nfse-nacional, nfse-municipal",
+              "description": "55, 65, 57, 67, 58, 62, 75, 76, nfse-nacional, nfse-municipal",
               "title": "Modelo"
             },
-            "description": "55, 65, 57, 67, 58, 62, 75, nfse-nacional, nfse-municipal"
+            "description": "55, 65, 57, 67, 58, 62, 75, 76, nfse-nacional, nfse-municipal"
           },
           {
             "name": "uf",
@@ -13216,10 +13882,10 @@
                   "type": "null"
                 }
               ],
-              "description": "modelo: 55, 65, 57, 67, 58, 62, 75 ou nfse-nacional",
+              "description": "modelo: 55, 65, 57, 67, 58, 62, 75, 76 ou nfse-nacional",
               "title": "Modelo"
             },
-            "description": "modelo: 55, 65, 57, 67, 58, 62, 75 ou nfse-nacional"
+            "description": "modelo: 55, 65, 57, 67, 58, 62, 75, 76 ou nfse-nacional"
           },
           {
             "name": "tipo",
@@ -14116,7 +14782,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StatusV2Out"
+                  "$ref": "#/components/schemas/app__api__v2__nfag__StatusV2Out"
                 }
               }
             }
@@ -14626,6 +15292,646 @@
         ],
         "summary": "XML do evento com o protocolo (procEventoNFAg, ONB-052)",
         "operationId": "xml_evento_v2_nfag_documentos__referencia__eventos__tipo___sequencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Sequencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfgas/status-servico": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Status do serviço de autorização da NFGás na UF (NFGasStatusServico); simulação responde 107",
+        "operationId": "status_servico_v2_nfgas_status_servico_get",
+        "parameters": [
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$",
+              "description": "UF do emitente",
+              "title": "Uf"
+            },
+            "description": "UF do emitente"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "simulacao",
+                "homologacao",
+                "producao"
+              ],
+              "type": "string",
+              "default": "homologacao",
+              "title": "Ambiente"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__api__v2__nfgas__StatusV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfgas/documentos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+        "operationId": "emitir_v2_nfgas_documentos_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoNFGasV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"
+          },
+          "409": {
+            "description": "Referência com outro corpo, capacidade fora desta entrega"
+          },
+          "422": {
+            "description": "Pedido inválido, regra do leiaute, tributo ou total divergente"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          }
+        }
+      }
+    },
+    "/v2/nfgas/documentos/{referencia}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Estado da NFGás com prova, sem ir à autoridade",
+        "operationId": "consultar_v2_nfgas_documentos__referencia__get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfgas/documentos/{referencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "operationId": "reconsultar_v2_nfgas_documentos__referencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfgas/documentos/{referencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML autorizado com o protocolo (nfgasProc)",
+        "operationId": "xml_documento_v2_nfgas_documentos__referencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem prova"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfgas/documentos/{referencia}/pdf": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "DANFGas gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)",
+        "operationId": "pdf_documento_v2_nfgas_documentos__referencia__pdf_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "danfgas",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "só danfgas",
+              "title": "Formato"
+            },
+            "description": "só danfgas"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "304": {
+            "description": "If-None-Match igual ao ETag: o PDF não mudou"
+          },
+          "409": {
+            "description": "Documento sem XML gerado"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfgas/documentos/{referencia}/eventos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Cancela a NFGás (110111) com prova; idempotente por `idempotencia` (ONB-040/041)",
+        "operationId": "pedir_evento_v2_nfgas_documentos__referencia__eventos_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Linha do tempo de eventos da NFGás com prova",
+        "operationId": "listar_eventos_v2_nfgas_documentos__referencia__eventos_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoV2Out"
+                  },
+                  "title": "Response Listar Eventos V2 Nfgas Documentos  Referencia  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML do evento com o protocolo (procEventoNFGas, ONB-052)",
+        "operationId": "xml_evento_v2_nfgas_documentos__referencia__eventos__tipo___sequencia__xml_get",
         "parameters": [
           {
             "name": "referencia",
@@ -17244,104 +18550,6 @@
           "cFabricante"
         ],
         "title": "AdiIn"
-      },
-      "AgenciaIn": {
-        "properties": {
-          "econ": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 10,
-                "minLength": 2
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Econ"
-          },
-          "econAcumulada": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 10,
-                "minLength": 2
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Econacumulada"
-          },
-          "sPrestador": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 10,
-                "minLength": 2
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sprestador"
-          },
-          "dEmissSelo": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Demissselo"
-          },
-          "sRegulador": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 10,
-                "minLength": 2
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sregulador"
-          },
-          "nAgenciaAtend": {
-            "type": "string",
-            "maxLength": 20,
-            "minLength": 2,
-            "title": "Nagenciaatend"
-          },
-          "enderAgenciaAtend": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 2,
-            "title": "Enderagenciaatend"
-          },
-          "gHistCons": {
-            "items": {
-              "$ref": "#/components/schemas/HistoricoIn"
-            },
-            "type": "array",
-            "maxItems": 5,
-            "minItems": 1,
-            "title": "Ghistcons"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "nAgenciaAtend",
-          "enderAgenciaAtend",
-          "gHistCons"
-        ],
-        "title": "AgenciaIn",
-        "description": "`gAgencia` (obrigatório fora do faturamento agregador, NT 2026.004 regra 09, rejeição 1068)."
       },
       "AjusteCompetIn": {
         "properties": {
@@ -20952,68 +22160,6 @@
         ],
         "title": "ConsumidorOut"
       },
-      "ConsumoIn": {
-        "properties": {
-          "CompetFat": {
-            "type": "string",
-            "pattern": "^[0-9]{6}$",
-            "title": "Competfat"
-          },
-          "uMed": {
-            "type": "string",
-            "enum": [
-              "1",
-              "2"
-            ],
-            "title": "Umed"
-          },
-          "qtdDias": {
-            "type": "string",
-            "pattern": "^[0-9]{5}$",
-            "title": "Qtddias"
-          },
-          "medDiaria_dec": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]{1,13}(\\.[0-9]{1,4})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Meddiaria Dec"
-          },
-          "consumo_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Consumo Cents"
-          },
-          "volFat_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Volfat Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "CompetFat",
-          "uMed",
-          "qtdDias",
-          "volFat_cents"
-        ],
-        "title": "ConsumoIn"
-      },
       "ContingenciaIn": {
         "properties": {
           "dh_cont": {
@@ -22582,7 +23728,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/TarifaIn"
+                  "$ref": "#/components/schemas/app__nfag__pedido__TarifaIn"
                 },
                 "type": "array",
                 "maxItems": 6
@@ -22650,6 +23796,52 @@
           "imposto"
         ],
         "title": "DetNFComIn"
+      },
+      "DetNFGasIn": {
+        "properties": {
+          "gTarif": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/app__nfgas__pedido__TarifaIn"
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gtarif"
+          },
+          "prod": {
+            "$ref": "#/components/schemas/ProdNFGasIn"
+          },
+          "imposto": {
+            "$ref": "#/components/schemas/ImpostoNFGasIn"
+          },
+          "infAdProd": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infadprod"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "prod",
+          "imposto"
+        ],
+        "title": "DetNFGasIn",
+        "description": "Item do faturamento normal (`det/gNormal`)."
       },
       "DetPagIn": {
         "properties": {
@@ -23358,7 +24550,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/MedidorIn"
+                  "$ref": "#/components/schemas/app__nfag__pedido__MedidorIn"
                 },
                 "type": "array",
                 "maxItems": 99
@@ -23394,7 +24586,7 @@
           "gAgencia": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/AgenciaIn"
+                "$ref": "#/components/schemas/app__nfag__pedido__AgenciaIn"
               },
               {
                 "type": "null"
@@ -23503,6 +24695,108 @@
         ],
         "title": "DocumentoNFComIn",
         "description": "Corpo do modelo 62 (ONB-012): as tags do leiaute, na mesma árvore do XML."
+      },
+      "DocumentoNFGasIn": {
+        "properties": {
+          "ide": {
+            "$ref": "#/components/schemas/IdeNFGasIn"
+          },
+          "dest": {
+            "$ref": "#/components/schemas/DestIn"
+          },
+          "instalacao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InstalacaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gMed": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/app__nfgas__pedido__MedidorIn"
+                },
+                "type": "array",
+                "maxItems": 99
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gmed"
+          },
+          "det": {
+            "items": {
+              "$ref": "#/components/schemas/DetNFGasIn"
+            },
+            "type": "array",
+            "maxItems": 990,
+            "minItems": 1,
+            "title": "Det"
+          },
+          "total": {
+            "$ref": "#/components/schemas/TotalNFGasIn"
+          },
+          "gFat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__nfgas__pedido__FaturaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gAgencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__nfgas__pedido__AgenciaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "autXML": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AutXmlIn"
+                },
+                "type": "array",
+                "maxItems": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autxml"
+          },
+          "infAdic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__dfe_servicos__leiaute__InfAdicIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ide",
+          "dest",
+          "det",
+          "total"
+        ],
+        "title": "DocumentoNFGasIn",
+        "description": "Corpo do modelo 76 (ONB-012): as tags do leiaute, na mesma árvore do XML."
       },
       "DocumentoRecebidoOut": {
         "properties": {
@@ -24147,6 +25441,64 @@
         ],
         "title": "EmitenteNFComIn",
         "description": "Grupo `emit`. CNPJ numérico: a chave de acesso deste motor ainda não monta CNPJ alfanumérico."
+      },
+      "EmitenteNFGasIn": {
+        "properties": {
+          "CNPJ": {
+            "type": "string",
+            "pattern": "^[0-9]{14}$",
+            "title": "Cnpj"
+          },
+          "IE": {
+            "type": "string",
+            "pattern": "^[0-9]{2,14}$",
+            "title": "Ie"
+          },
+          "xNome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xnome"
+          },
+          "xFant": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xfant"
+          },
+          "enderEmit": {
+            "$ref": "#/components/schemas/app__dfe_servicos__leiaute__EnderecoIn"
+          },
+          "ISUFEmit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{8,9}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isufemit"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CNPJ",
+          "IE",
+          "xNome",
+          "enderEmit"
+        ],
+        "title": "EmitenteNFGasIn",
+        "description": "Grupo `emit` (IE obrigatória, G13). CNPJ numérico: a chave deste motor não monta CNPJ alfanumérico."
       },
       "EmitenteOSIn": {
         "properties": {
@@ -25206,6 +26558,81 @@
           "comprovado"
         ],
         "title": "EventoNFComOut"
+      },
+      "EventoNFGasOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "cstat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "aceito": {
+            "type": "boolean",
+            "title": "Aceito"
+          },
+          "duplicado": {
+            "type": "boolean",
+            "title": "Duplicado"
+          },
+          "comprovado": {
+            "type": "boolean",
+            "title": "Comprovado",
+            "description": "há procEventoNFGas gravado; o aceite por 631 não tem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "tipo_evento",
+          "sequencia",
+          "cstat",
+          "motivo",
+          "protocolo",
+          "aceito",
+          "duplicado",
+          "comprovado"
+        ],
+        "title": "EventoNFGasOut"
       },
       "EventoParceiroOut": {
         "properties": {
@@ -26285,38 +27712,6 @@
         ],
         "title": "HipoteseDifal",
         "description": "Venda a não contribuinte de outra UF (EC 87/2015) ou entrada de outra UF no adquirente."
-      },
-      "HistoricoIn": {
-        "properties": {
-          "xHistorico": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 2,
-            "title": "Xhistorico"
-          },
-          "gCons": {
-            "items": {
-              "$ref": "#/components/schemas/ConsumoIn"
-            },
-            "type": "array",
-            "maxItems": 13,
-            "minItems": 1,
-            "title": "Gcons"
-          },
-          "medMensal_dec": {
-            "type": "string",
-            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,4})?$",
-            "title": "Medmensal Dec"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "xHistorico",
-          "gCons",
-          "medMensal_dec"
-        ],
-        "title": "HistoricoIn"
       },
       "HistoricoOut": {
         "properties": {
@@ -27583,55 +28978,6 @@
         "type": "object",
         "title": "IcmsStIn"
       },
-      "IcmsTotIn": {
-        "properties": {
-          "vBC_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vbc Cents"
-          },
-          "vICMS_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vicms Cents"
-          },
-          "vICMSDeson_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vicmsdeson Cents"
-          },
-          "vFCP_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vfcp Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "vBC_cents",
-          "vICMS_cents"
-        ],
-        "title": "IcmsTotIn"
-      },
       "IcmsUfDestIn": {
         "properties": {
           "vBCUFDest_cents": {
@@ -27813,6 +29159,40 @@
           "tpFat"
         ],
         "title": "IdeNFComIn",
+        "description": "O que o cliente informa do `ide`; série, número, cNF, cDV, tpAmb e tpEmis são do emissor (ONB-023)."
+      },
+      "IdeNFGasIn": {
+        "properties": {
+          "mod": {
+            "type": "string",
+            "const": "76",
+            "title": "Mod",
+            "default": "76"
+          },
+          "cMunFG": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmunfg"
+          },
+          "finNFGas": {
+            "type": "string",
+            "pattern": "^[0-9]$",
+            "title": "Finnfgas"
+          },
+          "tpFat": {
+            "type": "string",
+            "pattern": "^[0-9]$",
+            "title": "Tpfat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cMunFG",
+          "finNFGas",
+          "tpFat"
+        ],
+        "title": "IdeNFGasIn",
         "description": "O que o cliente informa do `ide`; série, número, cNF, cDV, tpAmb e tpEmis são do emissor (ONB-023)."
       },
       "IdentidadeOut": {
@@ -28130,6 +29510,114 @@
         "title": "ImpostoNFComIn",
         "description": "Exatamente um de: um grupo de ICMS ou `indSemCST` (escolha do `TImp`)."
       },
+      "ImpostoNFGasIn": {
+        "properties": {
+          "orig": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "0",
+                  "1",
+                  "2",
+                  "3",
+                  "4",
+                  "5",
+                  "6",
+                  "7",
+                  "8"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orig"
+          },
+          "ICMS00": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__nfgas__pedido__Icms00In"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ICMS40": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Icms40In"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ICMS90": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__nfgas__pedido__Icms90In"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "indSemCST": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "1"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indsemcst"
+          },
+          "IBSCBS": {
+            "$ref": "#/components/schemas/app__dfe_servicos__ibscbs__IbsCbsIn"
+          },
+          "PIS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__nfgas__pedido__PisIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "COFINS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__nfgas__pedido__CofinsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "TxReg": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaxaRegulatoriaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "IBSCBS"
+        ],
+        "title": "ImpostoNFGasIn",
+        "description": "`TImp`: `orig` com um grupo de ICMS, ou `indSemCST` (escolha do XSD); `IBSCBS` obrigatório."
+      },
       "InclusaoDFeMDFeIn": {
         "properties": {
           "municipio_carregamento_ibge": {
@@ -28181,6 +29669,114 @@
           "idCadIntTran"
         ],
         "title": "InfIntermedIn"
+      },
+      "InstalacaoIn": {
+        "properties": {
+          "idInstalacao": {
+            "type": "string",
+            "maxLength": 15,
+            "minLength": 1,
+            "title": "Idinstalacao"
+          },
+          "idCodCliente": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idcodcliente"
+          },
+          "tpInstalacao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "title": "Tpinstalacao"
+          },
+          "nContrato": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ncontrato"
+          },
+          "tpClasse": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "05",
+              "06",
+              "07",
+              "08",
+              "09",
+              "10",
+              "99"
+            ],
+            "title": "Tpclasse"
+          },
+          "xClasse": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xclasse"
+          },
+          "latGPS": {
+            "type": "string",
+            "pattern": "^-?([0-9]|[1-8][0-9]|90)\\.[0-9]{6}$",
+            "title": "Latgps"
+          },
+          "longGPS": {
+            "type": "string",
+            "pattern": "^-?([0-9]|[1-9][0-9]|1[0-7][0-9]|180)\\.[0-9]{6}$",
+            "title": "Longgps"
+          },
+          "codRoteiroLeitura": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codroteiroleitura"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "idInstalacao",
+          "tpInstalacao",
+          "tpClasse",
+          "latGPS",
+          "longGPS"
+        ],
+        "title": "InstalacaoIn"
       },
       "InutilizacaoIn": {
         "properties": {
@@ -31417,174 +33013,6 @@
         ],
         "title": "ManifestacaoRegistradaOut"
       },
-      "MedicaoIn": {
-        "properties": {
-          "nMed": {
-            "type": "string",
-            "pattern": "^(0[1-9]|[1-9][0-9])$",
-            "title": "Nmed"
-          },
-          "gMedida": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/MedidaIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "tpMotNaoLeitura": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "1",
-                  "2",
-                  "3"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tpmotnaoleitura"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "nMed"
-        ],
-        "title": "MedicaoIn",
-        "description": "`gMedicao`: a medição (`nMed`) e a medida, ou o motivo da não leitura (escolha do XSD)."
-      },
-      "MedidaIn": {
-        "properties": {
-          "tpGrMed": {
-            "type": "string",
-            "enum": [
-              "01",
-              "02",
-              "03",
-              "04",
-              "05",
-              "06",
-              "07",
-              "08",
-              "99"
-            ],
-            "title": "Tpgrmed"
-          },
-          "nUnidConsumo": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^.{15}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Nunidconsumo"
-          },
-          "vUnidConsumo_dec": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]{1,13}(\\.[0-9]{1,4})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vunidconsumo Dec"
-          },
-          "uMed": {
-            "type": "string",
-            "enum": [
-              "1",
-              "2",
-              "5",
-              "6"
-            ],
-            "title": "Umed"
-          },
-          "vMedAnt_dec": {
-            "type": "string",
-            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,4})?$",
-            "title": "Vmedant Dec"
-          },
-          "vMedAtu_dec": {
-            "type": "string",
-            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,4})?$",
-            "title": "Vmedatu Dec"
-          },
-          "vConst_dec": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]{1,13}(\\.[0-9]{1,6})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vconst Dec"
-          },
-          "vMed_dec": {
-            "type": "string",
-            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,4})?$",
-            "title": "Vmed Dec"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "tpGrMed",
-          "uMed",
-          "vMedAnt_dec",
-          "vMedAtu_dec",
-          "vMed_dec"
-        ],
-        "title": "MedidaIn",
-        "description": "`gMedida` (`TMedidaAG`): leituras e consumo medido."
-      },
-      "MedidorIn": {
-        "properties": {
-          "nMed": {
-            "type": "string",
-            "pattern": "^(0[1-9]|[1-9][0-9])$",
-            "title": "Nmed"
-          },
-          "idMedidor": {
-            "type": "string",
-            "maxLength": 20,
-            "minLength": 2,
-            "title": "Idmedidor"
-          },
-          "dMedAnt": {
-            "type": "string",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-            "title": "Dmedant"
-          },
-          "dMedAtu": {
-            "type": "string",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-            "title": "Dmedatu"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "nMed",
-          "idMedidor",
-          "dMedAnt",
-          "dMedAtu"
-        ],
-        "title": "MedidorIn",
-        "description": "`gMed`: um medidor, com o número da medição (`nMed`, atributo) e as datas das leituras."
-      },
       "MemoriaRegimeOut": {
         "properties": {
           "tributo": {
@@ -32344,6 +33772,202 @@
           "autorizado"
         ],
         "title": "NFComOut"
+      },
+      "NFGasEmitirIn": {
+        "properties": {
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente",
+            "description": "produção: modelo habilitado no tenant e escopo `producao`",
+            "default": "homologacao"
+          },
+          "tipo_emissao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Tipo Emissao",
+            "description": "tpEmis: 1 normal; 2 contingência off-line (§11 do MOC): gera, assina e grava sem transmitir, com `contingencia` (dhCont/xJust) e sign no QR Code; transmita por POST /v1/contingencia/{chave}/transmitir no prazo do manual",
+            "default": "1"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaOfflineIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "dhCont/xJust: obrigatório com tipo_emissao 2 e só nele (Anexo I, G04/G05)"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, agora"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteNFGasIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoNFGasIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "emitente",
+          "documento"
+        ],
+        "title": "NFGasEmitirIn",
+        "description": "Emissão: o pedido da NFGás com ambiente e forma de emissão (normal ou off-line, MOC §11)."
+      },
+      "NFGasIn": {
+        "properties": {
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, agora"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteNFGasIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoNFGasIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "emitente",
+          "documento"
+        ],
+        "title": "NFGasIn"
+      },
+      "NFGasOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "numero": {
+            "type": "integer",
+            "title": "Numero"
+          },
+          "serie": {
+            "type": "integer",
+            "title": "Serie"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "cstat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat",
+            "description": "cStat do autorizador (o do protocolo, quando há); null sem resposta conclusiva"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "autorizado": {
+            "type": "boolean",
+            "title": "Autorizado",
+            "description": "true só com cStat 100/150 e protocolo de 16 dígitos gravado"
+          },
+          "cancelado": {
+            "type": "boolean",
+            "title": "Cancelado",
+            "default": false
+          },
+          "sem_confirmacao": {
+            "type": "boolean",
+            "title": "Sem Confirmacao",
+            "description": "o envio ficou sem desfecho comprovado (sem resposta ou autorização sem protocolo válido): consulte a chave antes de qualquer reenvio",
+            "default": false
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__contingencia__servico__ContingenciaOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "emitida off-line (tpEmis 2): prazo e situação da transmissão posterior"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "numero",
+          "serie",
+          "ambiente",
+          "autorizado"
+        ],
+        "title": "NFGasOut"
       },
       "NaoEncerradosOut": {
         "properties": {
@@ -33361,6 +34985,94 @@
         ],
         "title": "PedidoNFComV2In",
         "description": "Pedido de emissão da NFCom no contrato v2 (envelope do DZ23: tags do leiaute + sufixo de unidade)."
+      },
+      "PedidoNFGasV2In": {
+        "properties": {
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia",
+            "description": "32 caracteres [A-Za-z0-9] gerados pelo cliente"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia",
+            "description": "tentativa anterior que terminou sem nota (rejeitada ou erro de envio)"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteNFGasIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoNFGasIn"
+          },
+          "cenario_simulacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "autorizar",
+                  "rejeitar",
+                  "sem_resposta"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cenario Simulacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "referencia",
+          "ambiente",
+          "calculo",
+          "emitente",
+          "documento"
+        ],
+        "title": "PedidoNFGasV2In",
+        "description": "Pedido de emissão da NFGás no contrato v2 (envelope do DZ23: tags do leiaute + sufixo de unidade)."
       },
       "PedidoNfceIn": {
         "properties": {
@@ -34513,7 +36225,7 @@
           "gMedicao": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/MedicaoIn"
+                "$ref": "#/components/schemas/app__nfag__pedido__MedicaoIn"
               },
               {
                 "type": "null"
@@ -34780,6 +36492,173 @@
           "vProd_cents"
         ],
         "title": "ProdNFComIn"
+      },
+      "ProdNFGasIn": {
+        "properties": {
+          "indOrigemQtd": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5",
+              "6",
+              "7",
+              "8"
+            ],
+            "title": "Indorigemqtd"
+          },
+          "gMedicao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__nfgas__pedido__MedicaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cProd": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Cprod"
+          },
+          "xProd": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Xprod"
+          },
+          "cClass": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cclass"
+          },
+          "CFOP": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cfop"
+          },
+          "uMed": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Umed"
+          },
+          "qFaturada_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$",
+            "title": "Qfaturada Dec"
+          },
+          "vItem_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,10})?$",
+            "title": "Vitem Dec"
+          },
+          "fatorPCS_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fatorpcs Dec"
+          },
+          "fatorPTZ_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fatorptz Dec"
+          },
+          "fatorP_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fatorp Dec"
+          },
+          "fatorT_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fatort Dec"
+          },
+          "vProd_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vprod Cents"
+          },
+          "vItemLiq_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,13}(\\.[0-9]{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vitemliq Dec"
+          },
+          "vProdLiq_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vprodliq Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "indOrigemQtd",
+          "cProd",
+          "xProd",
+          "cClass",
+          "uMed",
+          "qFaturada_dec",
+          "vItem_dec",
+          "vProd_cents"
+        ],
+        "title": "ProdNFGasIn"
       },
       "ProducaoIn": {
         "properties": {
@@ -37541,6 +39420,83 @@
         "title": "StatusNFAgOut",
         "description": "Status do serviço (MOC NFAg 1.00l §4.4): 107 em operação, 108/109 paralisado."
       },
+      "StatusNFGasOut": {
+        "properties": {
+          "cstat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "em_operacao": {
+            "type": "boolean",
+            "title": "Em Operacao"
+          },
+          "ambiente": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ambiente"
+          },
+          "tempo_medio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tempo Medio",
+            "description": "tMed, em segundos"
+          },
+          "retorno_previsto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retorno Previsto",
+            "description": "dhRetorno, quando paralisado"
+          },
+          "momento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Momento",
+            "description": "dhRecbto"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cstat",
+          "em_operacao"
+        ],
+        "title": "StatusNFGasOut",
+        "description": "Status do serviço (MOC NFGas 1.00g §4.4): 107 em operação, 108/109 paralisado."
+      },
       "StatusOut": {
         "properties": {
           "autorizado": {
@@ -37697,128 +39653,35 @@
         ],
         "title": "StatusTenant"
       },
-      "StatusV2Out": {
+      "TaxaRegulatoriaIn": {
         "properties": {
-          "modelo": {
-            "type": "string",
-            "title": "Modelo"
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
           },
-          "uf": {
-            "type": "string",
-            "title": "Uf"
+          "pTaxa_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Ptaxa Ppm"
           },
-          "ambiente": {
-            "type": "string",
-            "title": "Ambiente"
-          },
-          "cStat": {
-            "type": "string",
-            "title": "Cstat"
-          },
-          "xMotivo": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Xmotivo"
-          },
-          "em_operacao": {
-            "type": "boolean",
-            "title": "Em Operacao"
-          },
-          "tMed": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tmed"
-          },
-          "dhRetorno": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dhretorno"
-          }
-        },
-        "type": "object",
-        "required": [
-          "modelo",
-          "uf",
-          "ambiente",
-          "cStat",
-          "em_operacao"
-        ],
-        "title": "StatusV2Out",
-        "description": "Status do serviço da NFAg na UF (MOC NFAg 1.00l §4.4): 107 em operação, 108/109 paralisado."
-      },
-      "TarifaIn": {
-        "properties": {
-          "dIniTarif": {
-            "type": "string",
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-            "title": "Dinitarif"
-          },
-          "dFimTarif": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dfimtarif"
-          },
-          "nAto": {
-            "type": "string",
-            "maxLength": 4,
-            "minLength": 4,
-            "title": "Nato"
-          },
-          "anoAto": {
-            "type": "string",
-            "pattern": "^[0-9]{4}$",
-            "title": "Anoato"
-          },
-          "tpFaixaCons": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "1",
-                  "2",
-                  "3"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tpfaixacons"
+          "vTaxa_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vtaxa Cents"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "dIniTarif",
-          "nAto",
-          "anoAto"
+          "vBC_cents",
+          "pTaxa_ppm",
+          "vTaxa_cents"
         ],
-        "title": "TarifaIn"
+        "title": "TaxaRegulatoriaIn"
       },
       "TenantCreate": {
         "properties": {
@@ -38733,7 +40596,7 @@
             "title": "Vprod Cents"
           },
           "ICMSTot": {
-            "$ref": "#/components/schemas/IcmsTotIn"
+            "$ref": "#/components/schemas/app__nfcom__pedido__IcmsTotIn"
           },
           "vCOFINS_cents": {
             "type": "integer",
@@ -38839,6 +40702,85 @@
           "vNF_cents"
         ],
         "title": "TotalNFComIn",
+        "description": "Totais **informados**; o motor soma os itens e confere cada um (nunca corrige)."
+      },
+      "TotalNFGasIn": {
+        "properties": {
+          "vProd_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vprod Cents"
+          },
+          "vProdLiq_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vprodliq Cents"
+          },
+          "ICMSTot": {
+            "$ref": "#/components/schemas/app__nfgas__pedido__IcmsTotIn"
+          },
+          "vCOFINS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcofins Cents"
+          },
+          "vPIS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vpis Cents"
+          },
+          "vTxReg_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vtxreg Cents"
+          },
+          "vNF_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vnf Cents"
+          },
+          "IBSCBSTot": {
+            "$ref": "#/components/schemas/app__dfe_servicos__ibscbs__IbsCbsTotIn"
+          },
+          "vTotDFe_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vtotdfe Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vProd_cents",
+          "ICMSTot",
+          "vCOFINS_cents",
+          "vPIS_cents",
+          "vTxReg_cents",
+          "vNF_cents",
+          "IBSCBSTot"
+        ],
+        "title": "TotalNFGasIn",
         "description": "Totais **informados**; o motor soma os itens e confere cada um (nunca corrige)."
       },
       "TotalV2In": {
@@ -41085,6 +43027,23 @@
         ],
         "title": "EventoOut"
       },
+      "app__api__v1__nfgas__CancelamentoIn": {
+        "properties": {
+          "justificativa": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 15,
+            "title": "Justificativa",
+            "description": "xJust"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "justificativa"
+        ],
+        "title": "CancelamentoIn"
+      },
       "app__api__v1__transportes_eventos__CancelamentoIn": {
         "properties": {
           "justificativa": {
@@ -41433,6 +43392,140 @@
           "fonte_faltante"
         ],
         "title": "SimulacaoOut"
+      },
+      "app__api__v2__nfag__StatusV2Out": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "uf": {
+            "type": "string",
+            "title": "Uf"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "cStat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "xMotivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmotivo"
+          },
+          "em_operacao": {
+            "type": "boolean",
+            "title": "Em Operacao"
+          },
+          "tMed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmed"
+          },
+          "dhRetorno": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhretorno"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "uf",
+          "ambiente",
+          "cStat",
+          "em_operacao"
+        ],
+        "title": "StatusV2Out",
+        "description": "Status do serviço da NFAg na UF (MOC NFAg 1.00l §4.4): 107 em operação, 108/109 paralisado."
+      },
+      "app__api__v2__nfgas__StatusV2Out": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "uf": {
+            "type": "string",
+            "title": "Uf"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "cStat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "xMotivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmotivo"
+          },
+          "em_operacao": {
+            "type": "boolean",
+            "title": "Em Operacao"
+          },
+          "tMed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmed"
+          },
+          "dhRetorno": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhretorno"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "uf",
+          "ambiente",
+          "cStat",
+          "em_operacao"
+        ],
+        "title": "StatusV2Out",
+        "description": "Status do serviço da NFGás na UF (MOC NFGas 1.00g §4.4): 107 em operação, 108/109 paralisado."
       },
       "app__api__v2__operacoes__ContingenciaOut": {
         "properties": {
@@ -43241,6 +45334,104 @@
         "title": "PagamentoIn",
         "description": "`infPag`. Dados bancários: `banco`, **ou** `cnpj_ipef`, **ou** `pix` — exatamente um."
       },
+      "app__nfag__pedido__AgenciaIn": {
+        "properties": {
+          "econ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Econ"
+          },
+          "econAcumulada": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Econacumulada"
+          },
+          "sPrestador": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sprestador"
+          },
+          "dEmissSelo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demissselo"
+          },
+          "sRegulador": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sregulador"
+          },
+          "nAgenciaAtend": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 2,
+            "title": "Nagenciaatend"
+          },
+          "enderAgenciaAtend": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Enderagenciaatend"
+          },
+          "gHistCons": {
+            "items": {
+              "$ref": "#/components/schemas/app__nfag__pedido__HistoricoIn"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Ghistcons"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nAgenciaAtend",
+          "enderAgenciaAtend",
+          "gHistCons"
+        ],
+        "title": "AgenciaIn",
+        "description": "`gAgencia` (obrigatório fora do faturamento agregador, NT 2026.004 regra 09, rejeição 1068)."
+      },
       "app__nfag__pedido__CofinsIn": {
         "properties": {
           "CST": {
@@ -43284,6 +45475,68 @@
           "vCOFINS_cents"
         ],
         "title": "CofinsIn"
+      },
+      "app__nfag__pedido__ConsumoIn": {
+        "properties": {
+          "CompetFat": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Competfat"
+          },
+          "uMed": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Umed"
+          },
+          "qtdDias": {
+            "type": "string",
+            "pattern": "^[0-9]{5}$",
+            "title": "Qtddias"
+          },
+          "medDiaria_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,13}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meddiaria Dec"
+          },
+          "consumo_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consumo Cents"
+          },
+          "volFat_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Volfat Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CompetFat",
+          "uMed",
+          "qtdDias",
+          "volFat_cents"
+        ],
+        "title": "ConsumoIn"
       },
       "app__nfag__pedido__FaturaIn": {
         "properties": {
@@ -43401,6 +45654,206 @@
         "title": "FaturaIn",
         "description": "Grupo `gFat` (obrigatório no faturamento normal, G67): débito automático ou banco e agência."
       },
+      "app__nfag__pedido__HistoricoIn": {
+        "properties": {
+          "xHistorico": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xhistorico"
+          },
+          "gCons": {
+            "items": {
+              "$ref": "#/components/schemas/app__nfag__pedido__ConsumoIn"
+            },
+            "type": "array",
+            "maxItems": 13,
+            "minItems": 1,
+            "title": "Gcons"
+          },
+          "medMensal_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,4})?$",
+            "title": "Medmensal Dec"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xHistorico",
+          "gCons",
+          "medMensal_dec"
+        ],
+        "title": "HistoricoIn"
+      },
+      "app__nfag__pedido__MedicaoIn": {
+        "properties": {
+          "nMed": {
+            "type": "string",
+            "pattern": "^(0[1-9]|[1-9][0-9])$",
+            "title": "Nmed"
+          },
+          "gMedida": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__nfag__pedido__MedidaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tpMotNaoLeitura": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpmotnaoleitura"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nMed"
+        ],
+        "title": "MedicaoIn",
+        "description": "`gMedicao`: a medição (`nMed`) e a medida, ou o motivo da não leitura (escolha do XSD)."
+      },
+      "app__nfag__pedido__MedidaIn": {
+        "properties": {
+          "tpGrMed": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "05",
+              "06",
+              "07",
+              "08",
+              "99"
+            ],
+            "title": "Tpgrmed"
+          },
+          "nUnidConsumo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^.{15}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nunidconsumo"
+          },
+          "vUnidConsumo_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,13}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vunidconsumo Dec"
+          },
+          "uMed": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "5",
+              "6"
+            ],
+            "title": "Umed"
+          },
+          "vMedAnt_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,4})?$",
+            "title": "Vmedant Dec"
+          },
+          "vMedAtu_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,4})?$",
+            "title": "Vmedatu Dec"
+          },
+          "vConst_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,13}(\\.[0-9]{1,6})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vconst Dec"
+          },
+          "vMed_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,4})?$",
+            "title": "Vmed Dec"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tpGrMed",
+          "uMed",
+          "vMedAnt_dec",
+          "vMedAtu_dec",
+          "vMed_dec"
+        ],
+        "title": "MedidaIn",
+        "description": "`gMedida` (`TMedidaAG`): leituras e consumo medido."
+      },
+      "app__nfag__pedido__MedidorIn": {
+        "properties": {
+          "nMed": {
+            "type": "string",
+            "pattern": "^(0[1-9]|[1-9][0-9])$",
+            "title": "Nmed"
+          },
+          "idMedidor": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 2,
+            "title": "Idmedidor"
+          },
+          "dMedAnt": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "Dmedant"
+          },
+          "dMedAtu": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "Dmedatu"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nMed",
+          "idMedidor",
+          "dMedAnt",
+          "dMedAtu"
+        ],
+        "title": "MedidorIn",
+        "description": "`gMed`: um medidor, com o número da medição (`nMed`, atributo) e as datas das leituras."
+      },
       "app__nfag__pedido__PisIn": {
         "properties": {
           "CST": {
@@ -43444,6 +45897,62 @@
           "vPIS_cents"
         ],
         "title": "PisIn"
+      },
+      "app__nfag__pedido__TarifaIn": {
+        "properties": {
+          "dIniTarif": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "Dinitarif"
+          },
+          "dFimTarif": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dfimtarif"
+          },
+          "nAto": {
+            "type": "string",
+            "maxLength": 4,
+            "minLength": 4,
+            "title": "Nato"
+          },
+          "anoAto": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$",
+            "title": "Anoato"
+          },
+          "tpFaixaCons": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpfaixacons"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dIniTarif",
+          "nAto",
+          "anoAto"
+        ],
+        "title": "TarifaIn"
       },
       "app__nfcom__pedido__CbsIn": {
         "properties": {
@@ -44097,6 +46606,55 @@
         ],
         "title": "Icms90In"
       },
+      "app__nfcom__pedido__IcmsTotIn": {
+        "properties": {
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "vICMS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vicms Cents"
+          },
+          "vICMSDeson_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsdeson Cents"
+          },
+          "vFCP_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfcp Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vBC_cents",
+          "vICMS_cents"
+        ],
+        "title": "IcmsTotIn"
+      },
       "app__nfcom__pedido__InfAdicIn": {
         "properties": {
           "infAdFisco": {
@@ -44272,6 +46830,818 @@
           "crt"
         ],
         "title": "EmitenteIn"
+      },
+      "app__nfgas__pedido__AgenciaIn": {
+        "properties": {
+          "nomeAgenciaAtend": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nomeagenciaatend"
+          },
+          "enderAgenciaAtend": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enderagenciaatend"
+          },
+          "sitioAgenciaAtend": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sitioagenciaatend"
+          },
+          "gHistCons": {
+            "items": {
+              "$ref": "#/components/schemas/app__nfgas__pedido__HistoricoIn"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Ghistcons"
+          },
+          "infAdReg": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infadreg"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "gHistCons"
+        ],
+        "title": "AgenciaIn",
+        "description": "`gAgencia` (obrigatório no faturamento normal e agregado, rejeição 271)."
+      },
+      "app__nfgas__pedido__CofinsIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "06",
+              "07",
+              "08",
+              "09",
+              "49"
+            ],
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "pCOFINS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pcofins Ppm"
+          },
+          "vCOFINS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcofins Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "vBC_cents",
+          "pCOFINS_ppm",
+          "vCOFINS_cents"
+        ],
+        "title": "CofinsIn"
+      },
+      "app__nfgas__pedido__ConsumoIn": {
+        "properties": {
+          "CompetFat": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Competfat"
+          },
+          "uMed": {
+            "type": "string",
+            "const": "1",
+            "title": "Umed"
+          },
+          "qtdDias": {
+            "type": "string",
+            "pattern": "^[0-9]{2,4}$",
+            "title": "Qtddias"
+          },
+          "medDiaria_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,13}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meddiaria Dec"
+          },
+          "consumo_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,13}(\\.[0-9]{1,4})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consumo Dec"
+          },
+          "vFat_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,4})?$",
+            "title": "Vfat Dec"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CompetFat",
+          "uMed",
+          "qtdDias",
+          "vFat_dec"
+        ],
+        "title": "ConsumoIn"
+      },
+      "app__nfgas__pedido__FaturaIn": {
+        "properties": {
+          "CompetFat": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Competfat"
+          },
+          "dVencFat": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "Dvencfat"
+          },
+          "dApresFat": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dapresfat"
+          },
+          "dProxLeitura": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "Dproxleitura"
+          },
+          "nFat": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nfat"
+          },
+          "codBarras": {
+            "type": "string",
+            "pattern": "^[0-9]{1,48}$",
+            "title": "Codbarras"
+          },
+          "codDebAuto": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coddebauto"
+          },
+          "codBanco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codbanco"
+          },
+          "codAgencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codagencia"
+          },
+          "enderCorresp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__dfe_servicos__leiaute__EnderecoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gPIX": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PixIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "infAdFat": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infadfat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CompetFat",
+          "dVencFat",
+          "dProxLeitura",
+          "codBarras"
+        ],
+        "title": "FaturaIn",
+        "description": "`gFat` (obrigatório no faturamento normal, G167, rejeição 270)."
+      },
+      "app__nfgas__pedido__HistoricoIn": {
+        "properties": {
+          "xHistorico": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xhistorico"
+          },
+          "gCons": {
+            "items": {
+              "$ref": "#/components/schemas/app__nfgas__pedido__ConsumoIn"
+            },
+            "type": "array",
+            "maxItems": 13,
+            "minItems": 1,
+            "title": "Gcons"
+          },
+          "medMensal_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,4})?$",
+            "title": "Medmensal Dec"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xHistorico",
+          "gCons",
+          "medMensal_dec"
+        ],
+        "title": "HistoricoIn"
+      },
+      "app__nfgas__pedido__Icms00In": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "const": "00",
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "pICMS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Picms Ppm"
+          },
+          "vICMS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vicms Cents"
+          },
+          "pFCP_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfcp Ppm"
+          },
+          "vFCP_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfcp Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "vBC_cents",
+          "pICMS_ppm",
+          "vICMS_cents"
+        ],
+        "title": "Icms00In"
+      },
+      "app__nfgas__pedido__Icms90In": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "const": "90",
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbc Cents"
+          },
+          "pICMS_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picms Ppm"
+          },
+          "vICMS_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicms Cents"
+          },
+          "vICMSDeson_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsdeson Cents"
+          },
+          "cBenef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([!-ÿ]{8}|[!-ÿ]{10})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cbenef"
+          },
+          "pFCP_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfcp Ppm"
+          },
+          "vFCP_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfcp Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST"
+        ],
+        "title": "Icms90In"
+      },
+      "app__nfgas__pedido__IcmsTotIn": {
+        "properties": {
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "vICMS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vicms Cents"
+          },
+          "vICMSDeson_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vicmsdeson Cents"
+          },
+          "vFCP_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vfcp Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vBC_cents",
+          "vICMS_cents",
+          "vICMSDeson_cents",
+          "vFCP_cents"
+        ],
+        "title": "IcmsTotIn"
+      },
+      "app__nfgas__pedido__MedicaoIn": {
+        "properties": {
+          "nMed": {
+            "type": "string",
+            "pattern": "^(0[1-9]|[1-9][0-9])$",
+            "title": "Nmed"
+          },
+          "gMedida": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__nfgas__pedido__MedidaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tpMotNaoLeitura": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpmotnaoleitura"
+          },
+          "xMotNaoLeitura": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmotnaoleitura"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nMed"
+        ],
+        "title": "MedicaoIn"
+      },
+      "app__nfgas__pedido__MedidaIn": {
+        "properties": {
+          "uMed": {
+            "type": "string",
+            "const": "1",
+            "title": "Umed"
+          },
+          "vMed_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,4})?$",
+            "title": "Vmed Dec"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "uMed",
+          "vMed_dec"
+        ],
+        "title": "MedidaIn",
+        "description": "`gMedida` (`TMedida` da NFGás): unidade (1, m³) e o valor medido."
+      },
+      "app__nfgas__pedido__MedidorIn": {
+        "properties": {
+          "nMed": {
+            "type": "string",
+            "pattern": "^(0[1-9]|[1-9][0-9])$",
+            "title": "Nmed"
+          },
+          "idEqp": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 2,
+            "title": "Ideqp"
+          },
+          "dMedAnt": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "Dmedant"
+          },
+          "vMedAnt_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,4})?$",
+            "title": "Vmedant Dec"
+          },
+          "dMedAtu": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "Dmedatu"
+          },
+          "vMedAtu_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,4})?$",
+            "title": "Vmedatu Dec"
+          },
+          "dMedProx": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dmedprox"
+          },
+          "tpEqp": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Tpeqp"
+          },
+          "tpMedidor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3",
+                  "4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpmedidor"
+          },
+          "descPontoCons": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descpontocons"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nMed",
+          "idEqp",
+          "dMedAnt",
+          "vMedAnt_dec",
+          "dMedAtu",
+          "vMedAtu_dec",
+          "tpEqp"
+        ],
+        "title": "MedidorIn",
+        "description": "`gMed`: equipamento de medição (`nMed`, atributo), datas e leituras."
+      },
+      "app__nfgas__pedido__PisIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "06",
+              "07",
+              "08",
+              "09",
+              "49"
+            ],
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "pPIS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Ppis Ppm"
+          },
+          "vPIS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vpis Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "vBC_cents",
+          "pPIS_ppm",
+          "vPIS_cents"
+        ],
+        "title": "PisIn"
+      },
+      "app__nfgas__pedido__TarifaIn": {
+        "properties": {
+          "dIniTarif": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "Dinitarif"
+          },
+          "dFimTarif": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dfimtarif"
+          },
+          "nAto": {
+            "type": "string",
+            "maxLength": 4,
+            "minLength": 4,
+            "title": "Nato"
+          },
+          "anoAto": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$",
+            "title": "Anoato"
+          },
+          "tpFaixaCons": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "title": "Tpfaixacons"
+          },
+          "vTarifAplic_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,9}(\\.[0-9]{1,8})?$",
+            "title": "Vtarifaplic Dec"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dIniTarif",
+          "nAto",
+          "anoAto",
+          "tpFaixaCons",
+          "vTarifAplic_dec"
+        ],
+        "title": "TarifaIn"
       },
       "app__nfse__schemas__DocumentoOut": {
         "properties": {
