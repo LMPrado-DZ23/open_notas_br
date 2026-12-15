@@ -18551,6 +18551,29 @@
         ],
         "title": "AdiIn"
       },
+      "AgregadoraIn": {
+        "properties": {
+          "cClass": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cclass"
+          },
+          "vTotDFe_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vtotdfe Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cClass",
+          "vTotDFe_cents"
+        ],
+        "title": "AgregadoraIn",
+        "description": "`det/gAgregadora` (faturamento agregador): o cClass e o `vTotDFe` da nota agregada (NT 2026.004 v1.02 §8)."
+      },
       "AjusteCompetIn": {
         "properties": {
           "competApur": {
@@ -23804,6 +23827,82 @@
         "title": "DestinatarioV2In",
         "description": "Destinatário (grupo E). Endereço opcional só na NFC-e (MOC 7.0, Anexo I, 726/788).\n\nExatamente um de `documento` (CPF ou CNPJ) e `idEstrangeiro` (operação com o exterior)."
       },
+      "DetAgregadoraNFAgIn": {
+        "properties": {
+          "chNFAgAnt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chnfagant"
+          },
+          "nItemAnt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,3}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nitemant"
+          },
+          "gAgregadora": {
+            "$ref": "#/components/schemas/AgregadoraIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "gAgregadora"
+        ],
+        "title": "DetAgregadoraNFAgIn",
+        "description": "Item do faturamento agregador (`det/gAgregadora`, tpFat 5): a NFAg agregada (`chNFAgAnt`) e o valor dela."
+      },
+      "DetAgregadoraNFGasIn": {
+        "properties": {
+          "chNFGasAnt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chnfgasant"
+          },
+          "nItemAnt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,3}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nitemant"
+          },
+          "gAgregadora": {
+            "$ref": "#/components/schemas/AgregadoraIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "gAgregadora"
+        ],
+        "title": "DetAgregadoraNFGasIn",
+        "description": "Item do faturamento agregador (`det/gAgregadora`, tpFat 3): a NFGás agregada (`chNFGasAnt`, G49) e o valor dela."
+      },
       "DetNFAgIn": {
         "properties": {
           "chNFAgAnt": {
@@ -23850,6 +23949,16 @@
           },
           "imposto": {
             "$ref": "#/components/schemas/ImpostoNFAgIn"
+          },
+          "gProcRef": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProcRefIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "infAdProd": {
             "anyOf": [
@@ -24686,6 +24795,16 @@
               }
             ]
           },
+          "gSub": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__nfag__pedido__SubstituicaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "gMed": {
             "anyOf": [
               {
@@ -24701,9 +24820,26 @@
             ],
             "title": "Gmed"
           },
+          "gFatConjunto": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FatConjuntoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "det": {
             "items": {
-              "$ref": "#/components/schemas/DetNFAgIn"
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/DetNFAgIn"
+                },
+                {
+                  "$ref": "#/components/schemas/DetAgregadoraNFAgIn"
+                }
+              ]
             },
             "type": "array",
             "maxItems": 990,
@@ -24762,6 +24898,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/app__dfe_servicos__leiaute__InfAdicIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "infPAA": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaaIn"
               },
               {
                 "type": "null"
@@ -24854,6 +25000,16 @@
               }
             ]
           },
+          "gSub": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__nfgas__pedido__SubstituicaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "gVolContrat": {
             "anyOf": [
               {
@@ -24886,7 +25042,14 @@
           },
           "det": {
             "items": {
-              "$ref": "#/components/schemas/DetNFGasIn"
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/DetNFGasIn"
+                },
+                {
+                  "$ref": "#/components/schemas/DetAgregadoraNFGasIn"
+                }
+              ]
             },
             "type": "array",
             "maxItems": 990,
@@ -27453,6 +27616,22 @@
         ],
         "title": "FaixaSimplesOut"
       },
+      "FatConjuntoIn": {
+        "properties": {
+          "chNFAgFat": {
+            "type": "string",
+            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+            "title": "Chnfagfat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chNFAgFat"
+        ],
+        "title": "FatConjuntoIn",
+        "description": "`gFatConjunto`: a NFAg faturada por terceiro que esta fatura em conjunto (tpFat 3)."
+      },
       "FcpIn": {
         "properties": {
           "aliquota": {
@@ -29892,12 +30071,21 @@
           },
           "finNFAg": {
             "type": "string",
-            "pattern": "^[0-9]$",
+            "enum": [
+              "0",
+              "3"
+            ],
             "title": "Finnfag"
           },
           "tpFat": {
             "type": "string",
-            "pattern": "^[0-9]$",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5"
+            ],
             "title": "Tpfat"
           },
           "gCompraGov": {
@@ -29994,12 +30182,19 @@
           },
           "finNFGas": {
             "type": "string",
-            "pattern": "^[0-9]$",
+            "enum": [
+              "0",
+              "3"
+            ],
             "title": "Finnfgas"
           },
           "tpFat": {
             "type": "string",
-            "pattern": "^[0-9]$",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
             "title": "Tpfat"
           },
           "gCompraGov": {
@@ -34893,6 +35088,62 @@
         ],
         "title": "NFGasOut"
       },
+      "NFPapelIn": {
+        "properties": {
+          "CNPJ": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{12}[0-9]{2}$",
+            "title": "Cnpj"
+          },
+          "serie": {
+            "type": "string",
+            "maxLength": 3,
+            "minLength": 1,
+            "pattern": "^\\S(.*\\S)?$",
+            "title": "Serie"
+          },
+          "nNF": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,8}$",
+            "title": "Nnf"
+          },
+          "CompetEmis": {
+            "type": "string",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
+            "title": "Competemis",
+            "description": "AAAAMM"
+          },
+          "CompetApur": {
+            "type": "string",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
+            "title": "Competapur",
+            "description": "AAAAMM"
+          },
+          "hash115": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9+/]{43}=$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hash115"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CNPJ",
+          "serie",
+          "nNF",
+          "CompetEmis",
+          "CompetApur"
+        ],
+        "title": "NFPapelIn",
+        "description": "`gSub/gNF`: a NF em papel (convênio 115) que a NFGás de substituição troca."
+      },
       "NaoEncerradosOut": {
         "properties": {
           "cnpj": {
@@ -35437,6 +35688,22 @@
           "manual"
         ],
         "title": "OrigemFatura"
+      },
+      "PaaIn": {
+        "properties": {
+          "CNPJPAA": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{12}[0-9]{2}$",
+            "title": "Cnpjpaa"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CNPJPAA"
+        ],
+        "title": "PaaIn",
+        "description": "`infPAA`: o provedor de assinatura e autorização do faturamento por terceiro (tpFat 2)."
       },
       "PagIn": {
         "properties": {
@@ -37130,7 +37397,7 @@
           "vCBS_cents"
         ],
         "title": "ProcRefIbsCbsIn",
-        "description": "`gProcRef/gIBSCBS`: IBS e CBS a considerar sem a decisão do processo."
+        "description": "`gProcRef/gIBSCBS`: IBS e CBS a considerar sem a decisão do processo (NT 2026.004 v1.02 §6)."
       },
       "ProcRefIn": {
         "properties": {
@@ -37191,7 +37458,7 @@
           "gProc"
         ],
         "title": "ProcRefIn",
-        "description": "`gProcRef`: valores do item sem a influência de decisão judicial ou administrativa (campos 332 a 339).\n\nSó informativo: não entra nos totais, e o Anexo I não tem regra G de cálculo para ele."
+        "description": "`gProcRef`: valores do item sem a influência de decisão judicial ou administrativa (mesmo grupo na NFAg e na\nNFGás). Só informativo: não entra nos totais, e os Anexos I não têm regra G de cálculo para ele."
       },
       "Procedencia": {
         "properties": {
@@ -47154,6 +47421,38 @@
         ],
         "title": "PisIn"
       },
+      "app__nfag__pedido__SubstituicaoIn": {
+        "properties": {
+          "chNFAg": {
+            "type": "string",
+            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+            "title": "Chnfag"
+          },
+          "motSub": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "05",
+              "06",
+              "07",
+              "08",
+              "09"
+            ],
+            "title": "Motsub"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chNFAg",
+          "motSub"
+        ],
+        "title": "SubstituicaoIn",
+        "description": "`gSub`: a NFAg substituída e o motivo (`motSub` 01 a 09 do XSD)."
+      },
       "app__nfag__pedido__TarifaIn": {
         "properties": {
           "dIniTarif": {
@@ -49080,6 +49379,51 @@
           "vPIS_cents"
         ],
         "title": "PisIn"
+      },
+      "app__nfgas__pedido__SubstituicaoIn": {
+        "properties": {
+          "chNFGas": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chnfgas"
+          },
+          "gNF": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NFPapelIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "motSub": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "05",
+              "06"
+            ],
+            "title": "Motsub"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "motSub"
+        ],
+        "title": "SubstituicaoIn",
+        "description": "`gSub`: a NFGás (`chNFGas`) **ou** a NF em papel (`gNF`) que esta nota substitui, e o motivo."
       },
       "app__nfgas__pedido__TarifaIn": {
         "properties": {

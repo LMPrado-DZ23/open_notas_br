@@ -168,7 +168,7 @@ def _sem_chave(d: dict) -> None:
 
 
 def _chave_de_outro_emitente(d: dict) -> None:
-    d["det"][1]["chNFAgAnt"] = _chave_anterior(cnpj="99888777000190")
+    d["det"][1]["chNFAgAnt"] = _chave_anterior(cnpj="11444777000161")
 
 
 def _chave_de_outro_modelo(d: dict) -> None:

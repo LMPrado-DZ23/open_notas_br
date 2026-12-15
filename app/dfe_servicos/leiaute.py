@@ -20,11 +20,13 @@ from typing import Annotated, Literal
 from lxml import etree
 from pydantic import AfterValidator, Field, model_validator
 
-from app.contrato_v2.tipos import Estrito, Ppm
+from app.contrato_v2.tipos import Centavos, Estrito, Ppm
 from app.core.catalogo_erros import CodigoErro
+from app.core.ufs import UfDesconhecida, sigla_de
 from app.danfse.localidades import municipio
 from app.dfe_servicos import Perfil, qrcode, xsd
 from app.dfe_servicos.ibscbs import Coletor
+from notasbr.cadastros import cnpj_valido
 from notasbr.chave import calcular_dv, chave_valida
 
 VERSAO_PROCESSO = "open-notas-br"
@@ -357,6 +359,128 @@ def escrever_compra_gov(ide: etree._Element, compra: CompraGovIn | None) -> None
         sub(grupo, "refDFeAnt", chave)
 
 
+def motivo_da_chave(
+    chave: str, *, modelo: str | None, ano_minimo: int | None, ano_atual: int
+) -> str | None:
+    """Motivo de uma chave de DF-e inválida, na ordem das regras do Anexo I ("Retornar motivo da rejeição da Chave
+    de Acesso: CNPJ zerado ou inválido, Ano < ... ou maior que atual, Mês inválido (0 ou > 12), Modelo diferente de
+    ..., Número zerado, Tipo de emissão inválido, UF inválida ou DV inválido"); `None` se nada recusa.
+
+    Leiaute da chave: MOC, Visão Geral, §2.1.3. O DV de chave com CNPJ alfanumérico (`TChDFeRTC`) não é calculado aqui
+    (`notasbr.chave.calcular_dv` é só numérico): fica com o autorizador.
+    """
+    ano, mes = 2000 + int(chave[2:4]), int(chave[4:6])
+    if not cnpj_valido(chave[6:20]):
+        return "CNPJ zerado ou inválido"
+    if ano > ano_atual or (ano_minimo is not None and ano < ano_minimo):
+        return f"ano anterior a {ano_minimo} ou posterior ao atual"
+    if not 1 <= mes <= 12:
+        return "mês inválido"
+    if modelo is not None and chave[20:22] != modelo:
+        return f"modelo diferente de {modelo}"
+    if int(chave[25:34]) == 0:
+        return "número zerado"
+    if chave[34] not in (TP_EMIS_NORMAL, TP_EMIS_OFFLINE):
+        return "tipo de emissão inválido"
+    try:
+        sigla_de(chave[:2])
+    except UfDesconhecida:
+        return "UF inválida"
+    if chave[:43].isdigit() and calcular_dv(chave[:43]) != chave[43]:
+        return "dígito verificador inválido"
+    return None
+
+
+def conferir_chave(
+    erros: Coletor,
+    *,
+    campo: str,
+    chave: str,
+    regra: str,
+    modelo: str | None,
+    ano_minimo: int | None,
+    ano_atual: int,
+    item: int | None = None,
+) -> bool:
+    """Recusa a chave inválida com o motivo (`[Motivo: ...]` das regras); devolve se ela é válida."""
+    motivo = motivo_da_chave(chave, modelo=modelo, ano_minimo=ano_minimo, ano_atual=ano_atual)
+    if motivo is not None:
+        detalhe: dict[str, object] = {"campo": campo, "regra": f"{regra} [Motivo: {motivo}]"}
+        if item is not None:
+            detalhe["item"] = item
+        erros.add(CodigoErro.REGRA_LEIAUTE, **detalhe)
+    return motivo is None
+
+
+class AgregadoraIn(Estrito):
+    """`det/gAgregadora` (faturamento agregador): o cClass e o `vTotDFe` da nota agregada (NT 2026.004 v1.02 §8)."""
+
+    cClass: str = Field(pattern=r"^[0-9]{7}$")
+    vTotDFe_cents: Centavos
+
+
+class ProcessoIn(Estrito):
+    tpProc: Literal["0", "1", "2", "3", "4", "5"]
+    nProcesso: str = Field(min_length=1, max_length=60)
+
+
+class ProcRefIbsCbsIn(Estrito):
+    """`gProcRef/gIBSCBS`: IBS e CBS a considerar sem a decisão do processo (NT 2026.004 v1.02 §6)."""
+
+    vBC_cents: Centavos
+    vIBSUF_cents: Centavos
+    vIBSMun_cents: Centavos
+    vCBS_cents: Centavos
+
+
+class ProcRefIn(Estrito):
+    """`gProcRef`: valores do item sem a influência de decisão judicial ou administrativa (mesmo grupo na NFAg e na
+    NFGás). Só informativo: não entra nos totais, e os Anexos I não têm regra G de cálculo para ele."""
+
+    vItem_dec: str = Field(pattern=r"^[0-9]{1,13}(\.[0-9]{1,10})?$")
+    qFaturada_dec: str = Field(pattern=r"^[0-9]{1,11}(\.[0-9]{1,4})?$")
+    vProd_cents: Centavos
+    indDevolucao: Literal["1"] | None = None
+    gIBSCBS: ProcRefIbsCbsIn | None = None
+    gProc: list[ProcessoIn] = Field(min_length=1, max_length=10)
+
+
+def escrever_proc_ref(pai: etree._Element, ref: ProcRefIn) -> None:
+    from app.dfe_servicos.ibscbs import moeda
+
+    g = sub(pai, "gProcRef")
+    sub(g, "vItem", decimal_leiaute(ref.vItem_dec))
+    sub(g, "qFaturada", decimal_leiaute(ref.qFaturada_dec))
+    sub(g, "vProd", moeda(ref.vProd_cents))
+    opcional(g, "indDevolucao", ref.indDevolucao)
+    if ref.gIBSCBS is not None:
+        ibs = sub(g, "gIBSCBS")
+        sub(ibs, "vBC", moeda(ref.gIBSCBS.vBC_cents))
+        sub(ibs, "vIBSUF", moeda(ref.gIBSCBS.vIBSUF_cents))
+        sub(ibs, "vIBSMun", moeda(ref.gIBSCBS.vIBSMun_cents))
+        sub(ibs, "vCBS", moeda(ref.gIBSCBS.vCBS_cents))
+    for processo in ref.gProc:
+        p = sub(g, "gProc")
+        sub(p, "tpProc", processo.tpProc)
+        sub(p, "nProcesso", processo.nProcesso)
+
+
+def escrever_agregadora(
+    inf: etree._Element, n: int, *, atributo: str, chave: str | None, grupo: AgregadoraIn
+) -> None:
+    """`det` do faturamento agregador: só `gAgregadora`, com a chave da nota agregada no atributo do `det`."""
+    from app.dfe_servicos.ibscbs import moeda
+
+    det = sub(inf, "det")
+    det.set("nItem", str(n))
+    # `conferir` já recusou o item da agregadora sem a chave da agregada (NFGás G49, NFAg regra 01 da NT 2026.004 §8).
+    assert chave is not None
+    det.set(atributo, chave)
+    g = sub(det, "gAgregadora")
+    sub(g, "cClass", grupo.cClass)
+    sub(g, "vTotDFe", moeda(grupo.vTotDFe_cents))
+
+
 def conferir_municipio(erros: Coletor, campo: str, cmun: str) -> None:
     if municipio(cmun) is None:
         erros.add(CodigoErro.REGRA_LEIAUTE, campo=campo, regra="município inexistente (IBGE)")
@@ -372,6 +496,7 @@ __all__ = [
     "TP_EMIS_NORMAL",
     "TP_EMIS_OFFLINE",
     "VERSAO_PROCESSO",
+    "AgregadoraIn",
     "AutXmlIn",
     "CompraGovIn",
     "Data",
@@ -380,20 +505,27 @@ __all__ = [
     "Identificacao",
     "InfAdicIn",
     "PixIn",
+    "ProcRefIbsCbsIn",
+    "ProcRefIn",
+    "ProcessoIn",
     "assinar_e_validar",
     "cnf_aleatorio",
+    "conferir_chave",
     "conferir_compra_gov",
     "conferir_endereco",
     "conferir_municipio",
     "decimal_leiaute",
+    "escrever_agregadora",
     "escrever_autxml",
     "escrever_compra_gov",
     "escrever_contingencia",
     "escrever_dest",
     "escrever_endereco",
     "escrever_infadic",
+    "escrever_proc_ref",
     "escrever_supl",
     "montar_chave",
+    "motivo_da_chave",
     "opcional",
     "sign_do_certificado",
     "sub",

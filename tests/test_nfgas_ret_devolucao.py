@@ -14,13 +14,17 @@ import pytest
 from app.danfe import gerar as gerar_representacao
 from lxml import etree
 
+from notasbr.chave import montar_chave
 from tests import nfgas_comum as c
 from tests.golden_pdf import texto_normalizado
 from tests.test_nfgas_rotas_v1 import NS, _pedido
 from tests.verificacao_xmldsig import erros_xsd
 
 CNPJ = c.emitente()["CNPJ"]
-CHAVE_ANTERIOR = ("432611" + CNPJ + "760010000000091" + "10123456" + "9")[:44]
+#: NFGás anterior do mesmo emitente: chave válida (a G50, rejeição 242, confere CNPJ, data, modelo e DV).
+CHAVE_ANTERIOR = montar_chave(
+    c_uf="43", aamm="2611", cnpj=CNPJ, modelo="76", serie=1, numero=91, c_nf="01234567"
+)
 RET = {"vRetPIS_cents": 10, "vRetCofins_cents": 20, "vRetCSLL_cents": 30, "vIRRF_cents": 40}
 RET_TOT = {"vRetPIS_cents": 10, "vRetCofins_cents": 20, "vRetCSLL_cents": 30, "vIRRF_cents": 40}
 
@@ -175,7 +179,15 @@ def _sem_chave(d: dict) -> None:
 
 
 def _chave_de_outro_emitente(d: dict) -> None:
-    d["det"][1]["chNFGasAnt"] = "432611" + "99888777000190" + CHAVE_ANTERIOR[20:]
+    d["det"][1]["chNFGasAnt"] = montar_chave(
+        c_uf="43",
+        aamm="2611",
+        cnpj="11444777000161",
+        modelo="76",
+        serie=1,
+        numero=91,
+        c_nf="01234567",
+    )
 
 
 def _liquido_na_devolucao(d: dict) -> None:

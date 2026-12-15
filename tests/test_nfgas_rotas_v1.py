@@ -334,8 +334,8 @@ class TestGeracao:
     @pytest.mark.parametrize(
         ("mudar", "codigo", "trecho"),
         [
-            (lambda d: d["ide"].update(finNFGas="3"), "CAPACIDADE_INDISPONIVEL", "finNFGas=3"),
-            (lambda d: d["ide"].update(tpFat="2"), "CAPACIDADE_INDISPONIVEL", "tpFat=2"),
+            (lambda d: d["ide"].update(finNFGas="3"), "REGRA_LEIAUTE", "G36 (rejeição 411"),
+            (lambda d: d["ide"].update(tpFat="2"), "REGRA_LEIAUTE", "G168 (rejeição 273"),
             (lambda d: d.pop("gFat"), "REGRA_LEIAUTE", "G167"),
             (lambda d: d.pop("gAgencia"), "REGRA_LEIAUTE", "G169"),
             (lambda d: d["det"][0]["prod"].update(vProd_cents=25010), "REGRA_LEIAUTE", "G58"),

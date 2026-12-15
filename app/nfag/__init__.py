@@ -11,8 +11,8 @@ O fluxo (gerar, transmitir, consultar, status, cancelar, contingência, rotas v1
 Escopo desta entrega, e por quê:
 
 - emissão **normal** (`tpEmis` 1) e em **contingência off-line** (`tpEmis` 2, MOC §11, na rota v1), NFAg **normal**
-  (`finNFAg` 0) com **faturamento normal** (`tpFat` 1). A substituição (`finNFAg` 3), o faturado por terceiro,
-  conjunto, agregado e agregador (`tpFat` 2 a 5) são recusados com `409 CAPACIDADE_INDISPONIVEL`;
+  normal e de **substituição** (`finNFAg` 0 e 3, `gSub`) com os cinco tipos de faturamento (`tpFat` 1 a 5: normal,
+  por terceiro com `infPAA`, conjunto com `gFatConjunto`, agregado e agregador com `det/gAgregadora`);
 - o autorizador é a SVRS para as 27 UFs (página oficial com um autorizador só e o MOC §2.1.1, "ambiente nacional";
   ADR 0035).
 """
@@ -31,7 +31,7 @@ LEIAUTE = {"versao": VERSAO, "pacote": "PL_NFAg NT2026.004 RTC 1.02"}
 #: O que o motor monta e o que recusa (`/v2/capacidades`, ONB-210).
 CAPACIDADES = {
     "grupos": [
-        "ide (tpEmis 1, e 2 com dhCont/xJust na rota v1; finNFAg 0, tpFat 1; gCompraGov com refDFeAnt "
+        "ide (tpEmis 1, e 2 com dhCont/xJust na rota v1; finNFAg 0 e 3, tpFat 1 a 5; gCompraGov com refDFeAnt "
         "conferida pelo tpOperGov, rejeições 1004 a 1008 e 1012 do Anexo I)",
         "emit, dest (CNPJ, CPF ou idOutros; cNIS ou NB), ligacao, gMed",
         "det com gTarif, prod (gMedicao com gMedida ou tpMotNaoLeitura, vItemLiq/vProdLiq) e sinal de dedução "
@@ -40,6 +40,9 @@ CAPACIDADES = {
         "gTribRegular e gTribCompraGov; gTribSN e gEstornoCred) e IBSCBSTot completo, conferidos pelo módulo comum "
         "app.rtc (Anexo I G76 a G119, NT 2026.002 e NT 2026.004 §3), PIS, COFINS, TFS, TFU",
         "retTrib e indDevolucao (com chNFAgAnt, G47, G48 e G53), total com vRetTribTot, IBSCBSTot e vTotDFe (NT 2026.004), gFat com débito automático e gPIX",
+        "gSub (G37-G39, G44), infPAA (G54/G55), gFatConjunto (G58-G60, G66), det/gAgregadora no tpFat 5 (NT 2026.004 "
+        "§8, regras 01 a 03; vNF = vTotDFe = soma das agregadas), gFat e gAgencia por tpFat (regras 09 a 12), gProcRef "
+        "com gIBSCBS (NT 2026.004 §6, informativo)",
         "gAgencia com gHistCons, gQualiAgua, autXML, infAdic",
         "eventos 110111 (cancelamento), 110300 e 110301 (vinculação de pagamento, NT 2026.001)",
     ],
@@ -48,19 +51,10 @@ CAPACIDADES = {
             "capacidade": "tpEmis=2 no /v2",
             "motivo": "contingência off-line só por POST /v1/nfag/emitir",
         },
-        {"capacidade": "finNFAg=3", "motivo": "NFAg de substituição (gSub) ainda não"},
-        {
-            "capacidade": "tpFat=2/3/4/5",
-            "motivo": "faturado por terceiro (infPAA), conjunto, agregado e agregador ainda não",
-        },
         {"capacidade": "tpPagAnt", "motivo": "pagamento antecipado ainda não"},
         {
             "capacidade": "pgtoVinc",
             "motivo": "vinculação na emissão ainda não; use o evento 110300",
-        },
-        {
-            "capacidade": "gProcRef",
-            "motivo": "processo referenciado ainda não",
         },
         {"capacidade": "gRespTec", "motivo": "responsável técnico com CSRT ainda não"},
     ],

@@ -15,25 +15,29 @@ from lxml import etree
 from app.core.fiscal import dh_emi
 from app.dfe_servicos.ibscbs import escrever_item, escrever_total, moeda, percentual
 from app.dfe_servicos.leiaute import (
+    TP_EMIS_OFFLINE,
     VERSAO_PROCESSO,
     Identificacao,
     assinar_e_validar,
     decimal_leiaute,
+    escrever_agregadora,
     escrever_autxml,
     escrever_compra_gov,
     escrever_contingencia,
     escrever_dest,
     escrever_endereco,
     escrever_infadic,
+    escrever_proc_ref,
     escrever_supl,
     montar_chave,
     opcional,
     sign_do_certificado,
     sub,
 )
-from app.nfag import MODELO, NS, VERSAO
+from app.nfag import MODELO, NS, VERSAO, ErroNFAg
 from app.nfag.pedido import (
     AgenciaIn,
+    DetAgregadoraNFAgIn,
     DetNFAgIn,
     DocumentoNFAgIn,
     EmitenteNFAgIn,
@@ -120,6 +124,8 @@ def _det(inf: etree._Element, n: int, det_in: DetNFAgIn) -> None:
                 sub(g, campo.removesuffix("_ppm"), percentual(valor))
             else:
                 sub(g, campo, valor)
+    if det_in.gProcRef is not None:
+        escrever_proc_ref(det, det_in.gProcRef)
     opcional(det, "infAdProd", det_in.infAdProd)
 
 
@@ -208,6 +214,11 @@ def gerar(
     sign: Callable[[str], str] | None = None,
 ) -> tuple[str, etree._Element]:
     """Monta o XML (sem assinatura) e devolve `(chave, raiz)`."""
+    if identificacao.tp_emis == TP_EMIS_OFFLINE and documento.ide.finNFAg != "0":
+        raise ErroNFAg(
+            "a emissão off-line só vale para a nota normal (finNFAg 0)",
+            regra=f"{PERFIL.moc} Anexo I, G08 (rejeição 419, p. 6)",
+        )
     chave = montar_chave(
         PERFIL,
         cuf=cuf,
@@ -254,23 +265,37 @@ def gerar(
         ligacao = sub(inf, "ligacao")
         for campo, valor in documento.ligacao.model_dump(exclude_none=True).items():
             sub(ligacao, campo, valor)
+    if documento.gSub is not None:
+        g_sub = sub(inf, "gSub")
+        sub(g_sub, "chNFAg", documento.gSub.chNFAg)
+        sub(g_sub, "motSub", documento.gSub.motSub)
     for medidor in documento.gMed or ():
         g = sub(inf, "gMed")
         g.set("nMed", medidor.nMed)
         sub(g, "idMedidor", medidor.idMedidor)
         sub(g, "dMedAnt", medidor.dMedAnt)
         sub(g, "dMedAtu", medidor.dMedAtu)
+    if documento.gFatConjunto is not None:
+        sub(sub(inf, "gFatConjunto"), "chNFAgFat", documento.gFatConjunto.chNFAgFat)
     for n, det_in in enumerate(documento.det, start=1):
-        _det(inf, n, det_in)
+        if isinstance(det_in, DetAgregadoraNFAgIn):
+            escrever_agregadora(
+                inf, n, atributo="chNFAgAnt", chave=det_in.chNFAgAnt, grupo=det_in.gAgregadora
+            )
+        else:
+            _det(inf, n, det_in)
     _total(inf, totais)
-    # `conferir` exige `gFat` e `gAgencia` no faturamento normal, o único que o pedido aceita (G67, regra 09 da NT).
-    assert documento.gFat is not None and documento.gAgencia is not None
-    _fatura(inf, documento.gFat)
-    _agencia(inf, documento.gAgencia)
+    # `conferir` já decidiu fatura e agência pelo tipo de faturamento (regras 09 a 12 da NT 2026.004 §8).
+    if documento.gFat is not None:
+        _fatura(inf, documento.gFat)
+    if documento.gAgencia is not None:
+        _agencia(inf, documento.gAgencia)
     if documento.gQualiAgua is not None:
         _qualidade(inf, documento.gQualiAgua)
     escrever_autxml(inf, documento.autXML)
     escrever_infadic(inf, documento.infAdic)
+    if documento.infPAA is not None:
+        sub(sub(inf, "infPAA"), "CNPJPAA", documento.infPAA.CNPJPAA)
     escrever_supl(
         PERFIL,
         raiz,

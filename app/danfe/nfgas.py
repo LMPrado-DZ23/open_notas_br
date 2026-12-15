@@ -21,7 +21,9 @@ estejam presentes no respectivo arquivo XML [...] exceto o protocolo de autoriza
 - §2.10: pagamento (referência, apresentação, vencimento, `vTotDFe`, fatura, endereço de entrega, débito automático,
   código de barras e PIX).
 
-Não sai: a substituição (`gSub`), que o motor ainda não monta, e o mascaramento do CPF (§2.3: "a critério do emissor").
+Na NFGás substituta (§2.4) sai o número, a chave e o motivo da substituição (`gSub`; da NF em papel, `gNF`, número,
+série e CNPJ); na agregadora (`tpFat` 3), cada item é a NFGás agregada (`chNFGasAnt`) com o `vTotDFe` dela. Não sai o
+mascaramento do CPF (§2.3: "a critério do emissor").
 """
 
 from __future__ import annotations
@@ -86,7 +88,29 @@ def _tarifas(normal) -> str:
     return " e ".join(valores)
 
 
+def _substituida(g_sub) -> str:
+    """Anexo II §2.4: "Para NFGas substituta, incluir número da nota fiscal substituída (nNF), chave de acesso (chNFGas)
+    e motivo da substituição (motSub)"."""
+    chave, papel = _valor(g_sub, "chNFGas"), primeiro(g_sub, "gNF")
+    if papel is not None:
+        origem = (
+            f"NF em papel {_valor(papel, 'nNF')} série {_valor(papel, 'serie')} "
+            f"CNPJ {_cnpj_cpf(_valor(papel, 'CNPJ'))}"
+        )
+    else:
+        origem = f"NFGás {int(chave[25:34])} chave {chave}"
+    return f"{origem} motivo {_valor(g_sub, 'motSub')}"
+
+
 def _item(det) -> tuple[tuple[str, str], Decimal]:
+    agregadora = primeiro(det, "gAgregadora")
+    if agregadora is not None:
+        # Faturamento agregador: o item é a NFGás agregada, com o valor total dela.
+        valor = _valor(agregadora, "vTotDFe")
+        return (
+            f"NFGás agregada {det.get('chNFGasAnt') or ''}",
+            f"cClass {_valor(agregadora, 'cClass')} / {moeda(valor)}",
+        ), Decimal(valor)
     normal = primeiro(det, "gNormal")
     prod = primeiro(normal, "prod")
     imposto = primeiro(normal, "imposto")
@@ -206,6 +230,9 @@ def extrair_danfgas(xml: bytes) -> DadosDanfgas:
         ],
         qr_code=_valor(nfgas, "infNFGasSupl/qrCodNFGas"),
     )
+    g_sub = primeiro(inf, "gSub")
+    if g_sub is not None:
+        dados.identificacao.append(("SUBSTITUI A", _substituida(g_sub)))
     soma = Decimal(0)
     for det in filhos(inf, "det"):
         linha, valor = _item(det)

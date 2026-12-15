@@ -22,9 +22,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import Discriminator, Field, Tag, model_validator
 
 from app.contrato_v2.grupos import Centavos, Estrito, Ppm
 from app.contrato_v2.pedido import arredonda_par
@@ -33,6 +33,8 @@ from app.core.ufs import UfDesconhecida, codigo_de
 from app.dfe_servicos import ibscbs
 from app.dfe_servicos.ibscbs import Coletor, IbsCbsComSnIn, IbsCbsTotIn, TotaisIbsCbs
 from app.dfe_servicos.leiaute import (
+    CHAVE_DFE,
+    AgregadoraIn,
     AutXmlIn,
     CompraGovIn,
     Data,
@@ -40,13 +42,14 @@ from app.dfe_servicos.leiaute import (
     EnderecoIn,
     InfAdicIn,
     PixIn,
+    ProcRefIn,
+    conferir_chave,
     conferir_compra_gov,
     conferir_endereco,
     conferir_municipio,
 )
 from app.rtc.regras import CompraGov, Contexto, Rotulos
 from app.rtc.regras import conferir_documento as conferir_rtc_documento
-from notasbr.chave import chave_valida
 
 QUANTIDADE = r"^[0-9]{1,11}(\.[0-9]{1,4})?$"
 VALOR_UNITARIO = r"^[0-9]{1,13}(\.[0-9]{1,10})?$"
@@ -124,8 +127,10 @@ class IdeNFAgIn(Estrito):
 
     mod: Literal["75"] = "75"
     cMunFG: str = Field(pattern=r"^[0-9]{7}$")
-    finNFAg: str = Field(pattern=r"^[0-9]$")
-    tpFat: str = Field(pattern=r"^[0-9]$")
+    #: `TFinNFAg`: 0 normal, 3 substituição.
+    finNFAg: Literal["0", "3"]
+    #: 1 normal, 2 faturado por terceiro, 3 conjunto, 4 agregado, 5 agregador (NT 2026.004 v1.02 §8).
+    tpFat: Literal["1", "2", "3", "4", "5"]
     #: Compra governamental (Anexo I, "Validações de Compras Governamentais"): redutor e operação com o ente.
     gCompraGov: CompraGovIn | None = None
 
@@ -274,7 +279,50 @@ class DetNFAgIn(Estrito):
     gTarif: list[TarifaIn] | None = Field(default=None, max_length=6)
     prod: ProdNFAgIn
     imposto: ImpostoNFAgIn
+    #: Valores sem a decisão do processo (NT 2026.004 v1.02 §6): informativo, fora dos totais.
+    gProcRef: ProcRefIn | None = None
     infAdProd: str | None = Field(default=None, min_length=1, max_length=500)
+
+
+class DetAgregadoraNFAgIn(Estrito):
+    """Item do faturamento agregador (`det/gAgregadora`, tpFat 5): a NFAg agregada (`chNFAgAnt`) e o valor dela."""
+
+    chNFAgAnt: str | None = Field(default=None, pattern=CHAVE_DFE)
+    nItemAnt: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,3}$")
+    gAgregadora: AgregadoraIn
+
+
+def _tipo_do_item(valor: object) -> str:
+    agregadora = isinstance(valor, DetAgregadoraNFAgIn) or (
+        isinstance(valor, dict) and "gAgregadora" in valor
+    )
+    return "agregadora" if agregadora else "normal"
+
+
+#: `det`: os grupos do item (tpFat 1 a 4) ou `gAgregadora` (tpFat 5), escolha do XSD.
+ItemNFAg = Annotated[
+    Annotated[DetNFAgIn, Tag("normal")] | Annotated[DetAgregadoraNFAgIn, Tag("agregadora")],
+    Discriminator(_tipo_do_item),
+]
+
+
+class SubstituicaoIn(Estrito):
+    """`gSub`: a NFAg substituída e o motivo (`motSub` 01 a 09 do XSD)."""
+
+    chNFAg: str = Field(pattern=CHAVE_DFE)
+    motSub: Literal["01", "02", "03", "04", "05", "06", "07", "08", "09"]
+
+
+class FatConjuntoIn(Estrito):
+    """`gFatConjunto`: a NFAg faturada por terceiro que esta fatura em conjunto (tpFat 3)."""
+
+    chNFAgFat: str = Field(pattern=CHAVE_DFE)
+
+
+class PaaIn(Estrito):
+    """`infPAA`: o provedor de assinatura e autorização do faturamento por terceiro (tpFat 2)."""
+
+    CNPJPAA: str = Field(pattern=r"^[A-Z0-9]{12}[0-9]{2}$")
 
 
 class TotalNFAgIn(Estrito):
@@ -369,14 +417,26 @@ class DocumentoNFAgIn(Estrito):
     ide: IdeNFAgIn
     dest: DestIn
     ligacao: LigacaoIn | None = None
+    gSub: SubstituicaoIn | None = None
     gMed: list[MedidorIn] | None = Field(default=None, max_length=99)
-    det: list[DetNFAgIn] = Field(min_length=1, max_length=990)
+    gFatConjunto: FatConjuntoIn | None = None
+    det: list[ItemNFAg] = Field(min_length=1, max_length=990)
     total: TotalNFAgIn
     gFat: FaturaIn | None = None
     gAgencia: AgenciaIn | None = None
     gQualiAgua: QualidadeAguaIn | None = None
     autXML: list[AutXmlIn] | None = Field(default=None, max_length=10)
     infAdic: InfAdicIn | None = None
+    infPAA: PaaIn | None = None
+
+    def normais(self) -> list[tuple[int, DetNFAgIn]]:
+        """(nItem, item) dos itens com produto e tributos (tpFat 1 a 4)."""
+        return [(n, d) for n, d in enumerate(self.det, start=1) if isinstance(d, DetNFAgIn)]
+
+    def agregadoras(self) -> list[tuple[int, DetAgregadoraNFAgIn]]:
+        return [
+            (n, d) for n, d in enumerate(self.det, start=1) if isinstance(d, DetAgregadoraNFAgIn)
+        ]
 
 
 # ----------------------------------------------------------------------------------- conferência
@@ -408,24 +468,124 @@ def sinal(det: DetNFAgIn) -> int:
     return -deducao if det.prod.indDevolucao else deducao
 
 
+NT_VL_AGREGADO = "NT 2026.004 v1.02 da NFAg §8"
+
+
+def _conferir_substituicao(
+    erros: Coletor, emitente: EmitenteNFAgIn, documento: DocumentoNFAgIn, *, ano_atual: int
+) -> None:
+    """G37 a G39 e G44 (Anexo I, p. 8); G40 a G43, G45 e G46 dependem da NFAg substituída na base do autorizador.
+
+    A G38 diz "Tipo da NFAg = 1 (Normal)", mas a NFAg normal é `finNFAg` 0 no XSD (`TFinNFAg`: 0 e 3): vale o XSD.
+    """
+    substituta, grupo = documento.ide.finNFAg == "3", documento.gSub
+    if substituta and grupo is None:
+        erros.add(CodigoErro.REGRA_LEIAUTE, campo="gSub", regra="G37 (rejeição 411, p. 8)")
+    if not substituta and grupo is not None:
+        erros.add(CodigoErro.REGRA_LEIAUTE, campo="gSub", regra="G38 (rejeição 412, p. 8)")
+    if grupo is None:
+        return
+    valida = conferir_chave(
+        erros,
+        campo="gSub.chNFAg",
+        chave=grupo.chNFAg,
+        regra="G39 (rejeição 414)",
+        modelo="75",
+        ano_minimo=2025,
+        ano_atual=ano_atual,
+    )
+    if valida and grupo.chNFAg[6:20] != emitente.CNPJ:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            campo="gSub.chNFAg",
+            regra="G44 (rejeição 221, p. 8): CNPJ do emitente difere do da NFAg substituída",
+        )
+
+
+def _conferir_faturamento(
+    erros: Coletor, emitente: EmitenteNFAgIn, documento: DocumentoNFAgIn, *, ano_atual: int
+) -> None:
+    """Tipo de faturamento: G54, G55, G58 a G60 e G66 (pp. 10-11) e a NT 2026.004 v1.02 §8, regras 01 a 03 e 09 a 12
+    (pp. 9-10). G61 a G65, G71 a G73 e as regras 04 a 08 ficam com o autorizador (notas anteriores e tabela cClass)."""
+    tp_fat = documento.ide.tpFat
+    exigencias = (
+        (
+            tp_fat == "2",
+            documento.infPAA,
+            "infPAA",
+            "G54 (rejeição 515, p. 10)",
+            "G55 (rejeição 532, p. 10)",
+        ),
+        (
+            tp_fat == "3",
+            documento.gFatConjunto,
+            "gFatConjunto",
+            "G59 (rejeição 531, p. 10)",
+            "G58 (rejeição 516, p. 10)",
+        ),
+        (
+            tp_fat in ("1", "3", "5"),
+            documento.gFat,
+            "gFat",
+            f"{NT_VL_AGREGADO}, regra 11 (rejeição 270, p. 10)",
+            f"{NT_VL_AGREGADO}, regra 12 (rejeição 273, p. 10)",
+        ),
+        (
+            tp_fat != "5",
+            documento.gAgencia,
+            "gAgencia",
+            f"{NT_VL_AGREGADO}, regra 09 (rejeição 1068, p. 10)",
+            f"{NT_VL_AGREGADO}, regra 10 (rejeição 1069, p. 10)",
+        ),
+    )
+    for exigido, grupo, campo, regra_exige, regra_veda in exigencias:
+        if exigido and grupo is None:
+            erros.add(CodigoErro.REGRA_LEIAUTE, campo=campo, regra=regra_exige)
+        if not exigido and grupo is not None:
+            erros.add(CodigoErro.REGRA_LEIAUTE, campo=campo, regra=regra_veda)
+    conjunto = documento.gFatConjunto
+    if conjunto is not None:
+        valida = conferir_chave(
+            erros,
+            campo="gFatConjunto.chNFAgFat",
+            chave=conjunto.chNFAgFat,
+            regra="G60 (rejeição 517)",
+            modelo="75",
+            ano_minimo=2025,
+            ano_atual=ano_atual,
+        )
+        if valida and conjunto.chNFAgFat[6:20] == emitente.CNPJ:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                campo="gFatConjunto.chNFAgFat",
+                regra="G66 (rejeição 267, p. 11): a NFAg faturada por terceiro é de outro emitente",
+            )
+    agregador = tp_fat == "5"
+    for n, _ in documento.normais() if agregador else documento.agregadoras():
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            item=n,
+            campo="det",
+            regra=f"{NT_VL_AGREGADO}, regra 03 (rejeição 1062): todos os itens da agregadora são gAgregadora"
+            if agregador
+            else f"{NT_VL_AGREGADO}, regra 02 (rejeição 1061): gAgregadora só na agregadora (tpFat 5)",
+        )
+    for n, det in documento.agregadoras():
+        if det.chNFAgAnt is None:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="det.chNFAgAnt",
+                regra=f"{NT_VL_AGREGADO}, regra 01 (rejeição 1060): item da agregadora aponta a NFAg agregada",
+            )
+
+
 def _conferir_cabecalho(
-    erros: Coletor, emitente: EmitenteNFAgIn, documento: DocumentoNFAgIn
+    erros: Coletor, emitente: EmitenteNFAgIn, documento: DocumentoNFAgIn, *, ano_atual: int
 ) -> None:
     ide = documento.ide
-    if ide.finNFAg != "0":
-        erros.add(
-            CodigoErro.CAPACIDADE_INDISPONIVEL,
-            campo="ide.finNFAg",
-            capacidade=f"finNFAg={ide.finNFAg}",
-            motivo="só a NFAg normal (0) é montada; a de substituição (3) ainda não",
-        )
-    if ide.tpFat != "1":
-        erros.add(
-            CodigoErro.CAPACIDADE_INDISPONIVEL,
-            campo="ide.tpFat",
-            capacidade=f"tpFat={ide.tpFat}",
-            motivo="só o faturamento normal (1) é montado; terceiro, conjunto, agregado e agregador ainda não",
-        )
+    _conferir_substituicao(erros, emitente, documento, ano_atual=ano_atual)
+    _conferir_faturamento(erros, emitente, documento, ano_atual=ano_atual)
     conferir_endereco(
         erros, "emitente.enderEmit", emitente.enderEmit, "G18/G21 (rejeições 407/408)"
     )
@@ -443,19 +603,30 @@ def _conferir_cabecalho(
             campo="emitente.enderEmit.UF",
             regra="UF fora da tabela do IBGE",
         )
-    # G67 (rejeição 270): faturamento normal exige gFat; NT 2026.004 regra 09 (rejeição 1068): e gAgencia.
-    if documento.gFat is None:
-        erros.add(CodigoErro.REGRA_LEIAUTE, campo="gFat", regra="G67 (rejeição 270)")
-    if documento.gAgencia is None:
-        erros.add(
-            CodigoErro.REGRA_LEIAUTE,
-            campo="gAgencia",
-            regra="NT 2026.004 v1.02, regra 09 (rejeição 1068)",
-        )
     medicoes = {medidor.nMed for medidor in documento.gMed or ()}
     if len(medicoes) != len(documento.gMed or ()):
         erros.add(CodigoErro.REGRA_LEIAUTE, campo="gMed.nMed", regra="nMed repetido (chave do XSD)")
-    for n, det in enumerate(documento.det, start=1):
+    for n, item in enumerate(documento.det, start=1):
+        if item.chNFAgAnt is None:
+            continue
+        valida = conferir_chave(
+            erros,
+            campo="det.chNFAgAnt",
+            chave=item.chNFAgAnt,
+            regra="G48 (rejeição 242, p. 9)",
+            modelo="75",
+            ano_minimo=2025,
+            ano_atual=ano_atual,
+            item=n,
+        )
+        if valida and item.chNFAgAnt[6:20] != emitente.CNPJ:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="det.chNFAgAnt",
+                regra="G53 (rejeição 255, Anexo I p. 9): o CNPJ do emitente da NFAg anterior é o do emitente",
+            )
+    for n, det in documento.normais():
         if det.prod.indDevolucao and det.chNFAgAnt is None:
             erros.add(
                 CodigoErro.REGRA_LEIAUTE,
@@ -463,21 +634,6 @@ def _conferir_cabecalho(
                 campo="det.chNFAgAnt",
                 regra="G47 (rejeição 238, Anexo I p. 9): item com indDevolucao pede a chave da NFAg anterior",
             )
-        if det.chNFAgAnt is not None:
-            if not chave_valida(det.chNFAgAnt) or det.chNFAgAnt[20:22] != "75":
-                erros.add(
-                    CodigoErro.REGRA_LEIAUTE,
-                    item=n,
-                    campo="det.chNFAgAnt",
-                    regra="G48 (rejeição 242, Anexo I p. 9): chave anterior com DV inválido ou modelo diferente de 75",
-                )
-            if det.chNFAgAnt[6:20] != emitente.CNPJ:
-                erros.add(
-                    CodigoErro.REGRA_LEIAUTE,
-                    item=n,
-                    campo="det.chNFAgAnt",
-                    regra="G53 (rejeição 255, Anexo I p. 9): o CNPJ do emitente da NFAg anterior é o do emitente",
-                )
         medicao = det.prod.gMedicao
         if medicao is not None and medicao.nMed not in medicoes:
             erros.add(
@@ -560,14 +716,15 @@ def _conferir_item(erros: Coletor, n: int, det: DetNFAgIn, contexto: Contexto) -
 
 
 def _somar(documento: DocumentoNFAgIn, valor: Callable[[DetNFAgIn], int | None]) -> int:
-    return sum(sinal(det) * (valor(det) or 0) for det in documento.det)
+    return sum(sinal(det) * (valor(det) or 0) for _, det in documento.normais())
 
 
 def calcular_totais(documento: DocumentoNFAgIn, *, ano_emissao: int) -> Totais:
     """Totais do grupo `total` pela soma dos itens, com o sinal do `cClass` (G155 a G178)."""
-    tributos = ibscbs.somar((sinal(det), det.imposto.IBSCBS) for det in documento.det)
+    normais = [det for _, det in documento.normais()]
+    tributos = ibscbs.somar((sinal(det), det.imposto.IBSCBS) for det in normais)
     v_prod = _somar(documento, lambda d: d.prod.vProd_cents)
-    com_liquido = [det for det in documento.det if det.prod.vProdLiq_cents is not None]
+    com_liquido = [det for det in normais if det.prod.vProdLiq_cents is not None]
     ret_pis = _somar(
         documento, lambda d: d.imposto.retTrib.vRetPIS_cents if d.imposto.retTrib else None
     )
@@ -581,7 +738,9 @@ def calcular_totais(documento: DocumentoNFAgIn, *, ano_emissao: int) -> Totais:
         documento, lambda d: d.imposto.retTrib.vIRRF_cents if d.imposto.retTrib else None
     )
     # G177 (rejeição 460, Anexo I p. 23): vNF = vProd - vRetPIS - vRetCofins - vRetCSLL - vIRRF.
-    v_nf = v_prod - ret_pis - ret_cofins - ret_csll - ret_irrf
+    # NT 2026.004 v1.02 §8, regra 13 (rejeição 460, p. 11): no agregador, vNF = soma de gAgregadora/vTotDFe.
+    agregadas = sum(det.gAgregadora.vTotDFe_cents for _, det in documento.agregadoras())
+    v_nf = v_prod - ret_pis - ret_cofins - ret_csll - ret_irrf + agregadas
     # NT 2026.004 v1.02 §4 (rejeição 365): em 2026 vTotDFe = vNF; a partir de 2027 soma IBS e CBS.
     v_tot = v_nf + (tributos.vIBS + tributos.vCBS if ano_emissao >= 2027 else 0)
     return Totais(
@@ -666,7 +825,7 @@ def conferir(
     aceitas (NT 2026.004 v1.02 §3).
     """
     erros = Coletor()
-    _conferir_cabecalho(erros, emitente, documento)
+    _conferir_cabecalho(erros, emitente, documento, ano_atual=dh_emissao.year)
     contexto = ibscbs.contexto(
         emissao=dh_emissao.date(),
         ambiente=ambiente,
@@ -684,7 +843,7 @@ def conferir(
     conferir_rtc_documento(erros.add, contexto, ROTULOS_IBSCBS)
     if compra is not None:
         conferir_compra_gov(erros, compra, cnpj_emit=emitente.CNPJ, fonte=f"{ANEXO} (pp. 20-21)")
-    for n, det in enumerate(documento.det, start=1):
+    for n, det in documento.normais():
         _conferir_item(erros, n, det, contexto)
     totais = calcular_totais(documento, ano_emissao=dh_emissao.year)
     _conferir_totais(erros, documento.total, totais)
