@@ -9,7 +9,7 @@ Varre `app/` e `src/` pela AST e falha quando aparece:
 3. recusa de DOCTYPE por busca de bytes (`b"<!DOCTYPE"`): UTF-16 passa por ela (ver
    `tests/test_xml_seguro.py`); a recusa é pelo `docinfo` do documento lido (`app.core.xml_seguro`);
 4. import que tiraria a leitura do alcance dos itens 1 e 2: função de leitura ou `XMLParser` importada
-   direto (`from lxml.etree import fromstring`) ou módulo XML com outro apelido (`import lxml.etree as x`).
+   direto (`from lxml.etree import fromstring`, ou `*`) ou módulo XML com outro apelido (`import lxml.etree as x`).
 
 A lista de exceções é de leituras **sem parser** de XML que não vem de fora: o próprio motor acabou de
 gerar, assinar ou serializar o documento (ou é um XSD local do pacote). Cada entrada diz por quê, e entrada
@@ -161,7 +161,7 @@ class _Varredor(ast.NodeVisitor):
     def visit_ImportFrom(self, no: ast.ImportFrom) -> None:
         do_modulo_xml = (no.module or "").rsplit(".", 1)[-1] in MODULOS_XML
         for nome in no.names:
-            if do_modulo_xml and nome.name in LEITURAS | {"XMLParser"}:
+            if do_modulo_xml and nome.name in LEITURAS | {"XMLParser", "*"}:
                 self._registrar(
                     no, f"import direto de {nome.name}: chame pelo módulo", self.achados
                 )
@@ -272,6 +272,7 @@ from lxml import etree
 from lxml import etree as lx
 from lxml.etree import fromstring, XMLParser
 from xml.etree.ElementTree import iterparse
+from lxml.etree import *
 from xml.etree import ElementTree as ET
 import lxml.etree as arvore
 import xml.etree.ElementTree
@@ -283,6 +284,7 @@ import xml.etree.ElementTree
         "import direto de fromstring: chame pelo módulo",
         "import direto de XMLParser: chame pelo módulo",
         "import direto de iterparse: chame pelo módulo",
+        "import direto de *: chame pelo módulo",
         "lxml.etree importado como arvore",
     ]
 
