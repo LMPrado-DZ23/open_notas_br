@@ -1391,6 +1391,15 @@ _CELULAS_CONTINGENCIA_CTE = (
     ),
 )
 
+#: Serviços que o MDF-e não tem; o teste citado em `evidencia` lê os bytes oficiais (SHA-256 do manifesto) e
+#: confere cada frase citada.
+_FONTE_ASSINCRONO_MDFE = (
+    "NT MDF-e 2024.001 v1.02, 'Desativação do Serviço Assíncrono' (p. 5): 'Data de Desativação dos Serviços "
+    "MDFeRecepcao e MDFeRetornoRecepcao: 30/06/2024'; o MOC MDF-e 3.00b §3.1 e §3.3 só documenta a recepção "
+    "síncrona (MDFeRecepcaoSinc), a única que a página de serviços da SVRS publica"
+)
+_EVIDENCIA_NAO_APLICAVEL_MDFE = "tests/test_mdfe_nao_aplicavel.py"
+
 _CELULAS_MDFE = (
     _c(
         "MDF-e (58)",
@@ -1461,16 +1470,17 @@ _CELULAS_MDFE = (
     _c(
         "MDF-e (58)",
         "autorização assíncrona",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CREDENCIAMENTO,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_NAO_APLICAVEL_MDFE,
+        fonte=_FONTE_ASSINCRONO_MDFE,
     ),
     _c(
         "MDF-e (58)",
         "consulta de recibo",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CREDENCIAMENTO,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_NAO_APLICAVEL_MDFE,
+        fonte=_FONTE_ASSINCRONO_MDFE
+        + "; o recibo só existia no lote assíncrono (MDFeRetornoRecepcao, desativado na mesma data)",
     ),
     _c(
         "MDF-e (58)",
@@ -1512,9 +1522,14 @@ _CELULAS_MDFE = (
     _c(
         "MDF-e (58)",
         "inutilização",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CREDENCIAMENTO,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_NAO_APLICAVEL_MDFE,
+        fonte=(
+            "Ajuste SINIEF 21/2010, cláusula décima quarta: o Pedido de Inutilização de Número do MDF-e é a "
+            "'Redação original, efeitos até 30.11.12'; desde 01.12.12 a cláusula trata do encerramento. O MOC "
+            "MDF-e 3.00b §3.1 (Modelo Conceitual) lista os serviços sem inutilização, o PL 3.00b não tem "
+            "inutMDFe e a página de serviços da SVRS não o publica"
+        ),
     ),
     _c(
         "MDF-e (58)",

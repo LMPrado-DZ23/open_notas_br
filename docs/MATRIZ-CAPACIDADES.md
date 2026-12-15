@@ -5,7 +5,7 @@
 > ou se um caminho de teste/evidência citado não existir.
 
 **225 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 155/196 células concluídas** (79.08%); 29 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 225/225 células: esse recorte é prova de homologação e não multiplica o denominador.
+**Cobertura funcional V7: 155/193 células concluídas** (80.31%); 32 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 225/225 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -18,8 +18,8 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | implementacao | `IMPLEMENTATION_PENDING` | 4 |
 | implementacao | `IMPLEMENTED` | 165 |
 | implementacao | `IN_PROGRESS` | 7 |
-| implementacao | `NOT_APPLICABLE` | 29 |
-| implementacao | `NOT_STARTED` | 20 |
+| implementacao | `NOT_APPLICABLE` | 32 |
+| implementacao | `NOT_STARTED` | 17 |
 | validacao | `HOMOLOGATED` | 6 |
 | validacao | `NONE` | 53 |
 | validacao | `TESTED_INTEGRATION` | 154 |
@@ -27,11 +27,11 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | dependencia | `AUTORIZACAO_DO_DONO` | 6 |
 | dependencia | `CERTIFICADO_A1` | 8 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
-| dependencia | `CREDENCIAMENTO` | 33 |
+| dependencia | `CREDENCIAMENTO` | 30 |
 | dependencia | `CSC` | 1 |
 | dependencia | `CSRT` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 9 |
-| dependencia | `NONE` | 153 |
+| dependencia | `NONE` | 156 |
 
 ## 2. Células
 
@@ -191,12 +191,12 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_transportes.py`](../tests/test_integracao_transportes.py) | DigestValue e SignatureValue recalculados sem signxml com a chave pública do A1 de teste do tenant; um byte adulterado ou outro certificado invalida. Prova o mecanismo (infMDFe assinado, digest e chave conferem) sobre o MDF-e com o modal mínimo do XSD preenchido e aceito pelo XSD do modal |
 | transmissão | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_mdfe_transmissao.py`](../tests/test_mdfe_transmissao.py) | POST /v1/transportes/mdfe/emitir com transporte falso; endpoints das 27 UFs pela página oficial da SVRS. O XML entregue ao transporte traz o modal do pedido aceito pelo XSD oficial do modal, e o fora do leiaute não é transmitido (tests/test_mdfe_modal_rodoviario.py); timeout é 504 com SEM_CONF gravado, SOAP Fault é 502 AUTORIZADOR_RECUSOU sem gravar; sem SEFAZ real |
 | autorização síncrona | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_mdfe_transmissao.py`](../tests/test_mdfe_transmissao.py) | retMDFe 100/103/105 e persistência de mdfeProc; sem protocolo não autoriza. O mdfeProc gravado contém o MDF-e com o modal aceito pelo XSD do modal (tests/test_mdfe_modal_rodoviario.py); retorno sintético, sem SEFAZ real |
-| autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
-| consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_mdfe_nao_aplicavel.py`](../tests/test_mdfe_nao_aplicavel.py) | NT MDF-e 2024.001 v1.02, 'Desativação do Serviço Assíncrono' (p. 5): 'Data de Desativação dos Serviços MDFeRecepcao e MDFeRetornoRecepcao: 30/06/2024'; o MOC MDF-e 3.00b §3.1 e §3.3 só documenta a recepção síncrona (MDFeRecepcaoSinc), a única que a página de serviços da SVRS publica |
+| consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_mdfe_nao_aplicavel.py`](../tests/test_mdfe_nao_aplicavel.py) | NT MDF-e 2024.001 v1.02, 'Desativação do Serviço Assíncrono' (p. 5): 'Data de Desativação dos Serviços MDFeRecepcao e MDFeRetornoRecepcao: 30/06/2024'; o MOC MDF-e 3.00b §3.1 e §3.3 só documenta a recepção síncrona (MDFeRecepcaoSinc), a única que a página de serviços da SVRS publica; o recibo só existia no lote assíncrono (MDFeRetornoRecepcao, desativado na mesma data) |
 | consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_transportes_consulta_rota.py`](../tests/test_transportes_consulta_rota.py) | rota /v1/transportes/consulta usa resposta sintética, parser retConsSitMDFe e reconciliação tenant/modelo/chave, com MDFeConsulta da página oficial da SVRS; não encerrados (MDFeConsNaoEnc) em /v1/transportes/mdfe/nao-encerrados, validado no XSD; sem SEFAZ real. Mantido: consSitMDFe e retConsSitMDFe têm leiaute próprio, que não contém o modal do documento consultado |
 | cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_mdfe_evento_rotas.py`](../tests/test_mdfe_evento_rotas.py) | evento 110111 por rota, validado em evCancMDFe/eventoMDFe/retEventoMDFe/procEventoMDFe 3.00 com retorno sintético de registro e de rejeição; a mesma rota-base registra encerramento (110112, com estado encerrado_em), inclusão de condutor (110114) e de DF-e (110115); MDF-e encerrado recusa novos eventos sem chamar o autorizador (609); SOAP Fault nos quatro eventos é 502 AUTORIZADOR_RECUSOU com a tentativa sem aceite; sem SEFAZ real. Mantido: o evento é validado nos XSD de evento, que não contêm o modal; o MDF-e de origem do teste sai da rota com o modal mínimo do XSD |
 | carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | MDF-e não tem CC-e; tem encerramento e cancelamento |
-| inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `CREDENCIAMENTO` |  |  |
+| inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_mdfe_nao_aplicavel.py`](../tests/test_mdfe_nao_aplicavel.py) | Ajuste SINIEF 21/2010, cláusula décima quarta: o Pedido de Inutilização de Número do MDF-e é a 'Redação original, efeitos até 30.11.12'; desde 01.12.12 a cláusula trata do encerramento. O MOC MDF-e 3.00b §3.1 (Modelo Conceitual) lista os serviços sem inutilização, o PL 3.00b não tem inutMDFe e a página de serviços da SVRS não o publica |
 | manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | MDF-e não tem manifestação do destinatário |
 | distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `AUTORIZACAO_DO_DONO` | [`tests/test_mdfe_dfe.py`](../tests/test_mdfe_dfe.py) | MDFeDistribuicaoDFe (NT 2015.002): distNSU/consNSU validados no XSD 1.00, controle de NSU por tenant/CNPJ/ambiente sem lacuna nem duplicata, retomada após falha no meio do lote e espera persistida (uma hora, 678); 137 com ultNSU menor que o pedido grava a espera sem voltar o NSU, a lacuna conta do primeiro NSU entregue (regra 3 do /v2) e SOAP Fault é 502 AUTORIZADOR_RECUSOU; transporte falso; sem SEFAZ real |
 | contingência | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_contingencia_mdfe.py`](../tests/test_contingencia_mdfe.py) | off-line (tpEmis 2) por POST /v1/transportes/mdfe/emitir: tpEmis na chave e no ide, QR Code com sign RSA-SHA1 da chave pelo certificado que assina (MOC 3.00b §9.2.2, §11.1-§11.2), XML no XSD 3.00, DAMDFE com 'EMISSÃO EM CONTINGÊNCIA' no lugar do protocolo (Anexo II §2.4) e transmissão posterior com a mesma chave em até 168 h por POST /v1/contingencia/{chave}/transmitir; transporte falso |
