@@ -170,6 +170,12 @@ Onde a implementação difere do plano, e por quê:
   habilitado pelo operador e o escopo `producao`; a entrega da declaração em produção exige ainda
   `INTEGRA_CONTADOR_TRANSMISSAO_HABILITADA=true`, desligada por padrão.
 
+- **Guarda da prova**: `integra_contador_operacoes.tenant_id` é `ON DELETE RESTRICT`. A prova de declaração ou
+  guia transmitida é documento fiscal com prazo legal de guarda (CTN art. 173; `app/fiscal/retencao.py` calcula a
+  elegibilidade e não elimina nada sozinho), como a trilha de auditoria, que também sobrevive ao tenant
+  (`auditoria_eventos`: `SET NULL` e gatilho append-only). Apagar o tenant exige antes eliminar a prova por ato
+  próprio, depois do prazo. A credencial (só segredo, sem valor de prova) segue `CASCADE`.
+
 O que **não** entrou (pendente, com a dependência):
 
 - teto de requisições e orçamento por tenant (item 5; D37) e contagem do uso bilhetado por consumidor;

@@ -68,7 +68,13 @@ async def _estado() -> tuple[set[str], str | None]:
 
 
 def _limpar() -> None:
-    _rodar(_executar(("delete from tenants where id = $1", (TENANT,))))
+    # A operação tem `ON DELETE RESTRICT` (guarda da prova): sai antes do tenant.
+    _rodar(
+        _executar(
+            ("delete from integra_contador_operacoes where tenant_id = $1", (TENANT,)),
+            ("delete from tenants where id = $1", (TENANT,)),
+        )
+    )
 
 
 @pytest.fixture(scope="module")

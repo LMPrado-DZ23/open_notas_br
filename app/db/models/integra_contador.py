@@ -52,8 +52,10 @@ class CredencialIntegraContador(Base, MixinId, MixinTimestamps):
 class OperacaoIntegraContador(Base, MixinId, MixinTimestamps):
     __tablename__ = "integra_contador_operacoes"
 
+    #: `RESTRICT`: a prova de declaração ou guia é documento fiscal com guarda legal (CTN art. 173,
+    #: `app/fiscal/retencao.py`, que não elimina nada sozinho); apagar o tenant não a leva junto.
     tenant_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="RESTRICT"), nullable=False
     )
     chave_idempotencia: Mapped[str] = mapped_column(String(120), nullable=False)
     hash_pedido: Mapped[str] = mapped_column(String(64), nullable=False)

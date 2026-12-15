@@ -32,7 +32,7 @@ depends_on: str | Sequence[str] | None = None
 TABELAS = ("integra_contador_operacoes", "integra_contador_credenciais")
 
 
-def _comuns(tabela: str) -> list[sa.SchemaItem]:
+def _comuns(tabela: str, ao_apagar_tenant: str = "CASCADE") -> list[sa.SchemaItem]:
     return [
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("tenant_id", sa.Uuid(), nullable=False),
@@ -52,7 +52,7 @@ def _comuns(tabela: str) -> list[sa.SchemaItem]:
             ["tenant_id"],
             ["tenants.id"],
             name=op.f(f"fk_{tabela}_tenant_id_tenants"),
-            ondelete="CASCADE",
+            ondelete=ao_apagar_tenant,
         ),
         sa.PrimaryKeyConstraint("id", name=op.f(f"pk_{tabela}")),
     ]
@@ -68,7 +68,8 @@ def upgrade() -> None:
     )
     op.create_table(
         "integra_contador_operacoes",
-        *_comuns("integra_contador_operacoes"),
+        # A prova não vai embora com o tenant: guarda fiscal (CTN art. 173), ADR 0018.
+        *_comuns("integra_contador_operacoes", "RESTRICT"),
         sa.Column("chave_idempotencia", sa.String(length=120), nullable=False),
         sa.Column("hash_pedido", sa.String(length=64), nullable=False),
         sa.Column("ambiente", sa.String(length=10), nullable=False),

@@ -878,3 +878,59 @@ async def test_operacao_de_outro_tenant_e_nao_encontrada(cliente, configuracao) 
         assert resposta.json()["codigo"] == "INTEGRA_CONTADOR_OPERACAO_NAO_ENCONTRADA"
     # A mesma chave em outro tenant é outra operação.
     assert (await _declarar(cliente, b, "o-1")).json()["operacao_id"] != operacao_id
+
+
+async def test_tenant_com_prova_na_receita_nao_e_apagado_em_cascata(sessao_db) -> None:
+    """A prova de declaração transmitida segue a guarda fiscal (CTN art. 173, `app/fiscal/retencao.py`): apagar o
+    tenant não a leva junto (`ON DELETE RESTRICT`). A credencial, que é só segredo, vai com o tenant.
+
+    Tenants criados direto no banco, sem evento de auditoria: com evento, o próprio gatilho append-only de
+    `auditoria_eventos` já recusaria o `DELETE` e o teste não provaria nada desta tabela.
+    """
+    from sqlalchemy import delete
+    from sqlalchemy.exc import IntegrityError
+
+    def novo() -> Tenant:
+        return Tenant(
+            slug=f"guarda-{uuid.uuid4().hex[:8]}",
+            nome="Guarda",
+            api_key_hash=uuid.uuid4().hex,
+            api_key_prefix="p",
+        )
+
+    com_prova, so_credencial = novo(), novo()
+    sessao_db.add_all([com_prova, so_credencial])
+    await sessao_db.flush()
+    for tenant in (com_prova, so_credencial):
+        sessao_db.add(
+            CredencialIntegraContador(
+                tenant_id=tenant.id, contratante_cnpj=CONTRATANTE, credencial_selada=b"\x00"
+            )
+        )
+    sessao_db.add(
+        OperacaoIntegraContador(
+            tenant_id=com_prova.id,
+            chave_idempotencia="guarda-1",
+            hash_pedido="0" * 64,
+            ambiente="simulacao",
+            id_servico="TRANSDECLARACAO11",
+            contribuinte=CONTRIBUINTE,
+            periodo_apuracao=PA,
+            situacao="concluida",
+            pedido={},
+            antes={},
+            resposta="{}",
+        )
+    )
+    await sessao_db.commit()
+    ids = (com_prova.id, so_credencial.id)
+
+    with pytest.raises(IntegrityError):
+        await sessao_db.execute(delete(Tenant).where(Tenant.id == ids[0]))
+    await sessao_db.rollback()
+    assert await sessao_db.scalar(select(OperacaoIntegraContador)) is not None
+
+    await sessao_db.execute(delete(Tenant).where(Tenant.id == ids[1]))
+    await sessao_db.commit()
+    restantes = (await sessao_db.scalars(select(CredencialIntegraContador))).all()
+    assert [c.tenant_id for c in restantes] == [ids[0]]
