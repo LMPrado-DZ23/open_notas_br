@@ -206,7 +206,8 @@ class VinculoConsumidor(Base, MixinId, MixinTimestamps):
     expira_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     #: Acesso delegado (o "módulo do contador", ADR 0025): `{"documentos", "direcoes", "inicio", "fim"}`. Com ela,
     #: o vínculo só lê e exporta (escopos `leitura`/`exportacao`) e só alcança as rotas de exportação.
-    delegacao: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    #: `none_as_null`: sem delegação é SQL `NULL` (não o JSON `null`), que é o que os `CHECK` abaixo testam.
+    delegacao: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
 
     __table_args__ = (
         # O acesso delegado nunca emite, cancela nem transmite: o banco recusa escopo de escrita nele, e recusa

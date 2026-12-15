@@ -2420,6 +2420,23 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "há página salva do CT-e (o parser vale para os grupos do portal SVRS); NT conhecida em versão "
             "nova não é apontada; sem agendamento nem rede, a execução é por comando",
         ),
+        CAPACIDADES_UNIVERSAIS[33]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_exportacao_delegacao.py",
+            "Acesso delegado do contador = vínculo de consumidor com delegacao (documentos, direções, janela) e "
+            "expira_em (ADR 0025): só leitura e exportacao (API e CHECK no banco), só as rotas /v1/exportacoes "
+            "(varredura de todas as rotas com chave de tenant dá 403), revogação e prazo cortam na hora, inclusive "
+            "a exportação em curso; concessão, uso e revogação na trilha. POST /v1/exportacoes por período, "
+            "documento, direção (emitidos e recebidos) e situação, processado pela fila do worker com trava com "
+            "dono, progresso, repetição idempotente (também concorrente), coleta retomável e limite por tenant; "
+            "ZIP em fluxo (pico de memória medido abaixo de 1/3 do lote) guardado em partes no PostgreSQL, nomes "
+            "seguros, manifesto.json com SHA-256 de cada XML, contagem conferível e situação (autorizado, "
+            "cancelado, denegado, rejeitado, pendente) com eventos; XML byte a byte; download em fluxo, sem "
+            "endereço adivinhável, expiração com 410. Isolamento entre tenants e delegados em leitura, download, "
+            "fila, armazenamento e log. Limite: a montagem do ZIP recomeça do zero se o worker cair no meio",
+        ),
         CAPACIDADES_UNIVERSAIS[34]: (
             Implementacao.IN_PROGRESS,
             Validacao.TESTED_INTEGRATION,

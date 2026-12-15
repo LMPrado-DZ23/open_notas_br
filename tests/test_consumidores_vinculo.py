@@ -568,6 +568,13 @@ _CATALOGOS = [
 #: API_SERVICE), e `/v2/{modelo}/series/{serie}` mostra o próximo número, que quem emite precisa saber.
 _OPERACOES = [
     "GET /v1/eu",
+    # Exportação em lote (ADR 0025): operação sobre documentos; o vinculado só enxerga o que o vínculo dele pediu
+    # (`tests/test_exportacao_delegacao.py`). É também a única área do acesso delegado.
+    "POST /v1/exportacoes",
+    "GET /v1/exportacoes",
+    "GET /v1/exportacoes/{exportacao_id}",
+    "DELETE /v1/exportacoes/{exportacao_id}",
+    "GET /v1/exportacoes/{exportacao_id}/arquivo",
     "POST /mcp",
     "POST /v1/fretes/cotacao",
     "POST /v1/emissoes",

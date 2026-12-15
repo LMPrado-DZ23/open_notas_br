@@ -80,7 +80,7 @@ class Exportacao(Base, MixinId, MixinTimestamps):
     #: Documento criado depois disto não entra: a coleta tem um corte fixo, gravado na criação.
     corte_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     #: Ponto de retomada da coleta: `{"fonte": ..., "ultimo": [criado_em, id]}`.
-    cursor: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    cursor: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     total_itens: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     itens_processados: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default=text("0")
@@ -95,7 +95,7 @@ class Exportacao(Base, MixinId, MixinTimestamps):
     arquivo_sha256: Mapped[str | None] = mapped_column(String(64))
     partes: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     #: Contagem do manifesto por situação e tipo (`{"autorizado": 3, ...}`), conferível com o ZIP.
-    contagem: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    contagem: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     concluida_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expira_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

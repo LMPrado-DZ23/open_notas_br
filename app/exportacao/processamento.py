@@ -993,6 +993,9 @@ async def processar_fila(
                 logger.exception("exportacao_erro", extra={"exportacao_id": str(pedido.id)})
                 desfecho = "erro"
         resultados.append((pedido.id, desfecho))
+        if desfecho == "erro":
+            # A trava foi solta: a nova tentativa fica para a próxima execução do cron, não para este laço.
+            break
     return resultados
 
 

@@ -30,6 +30,7 @@ from app.db.models.enums import (
     StatusWebhook,
     TipoDocumento,
 )
+from app.db.models.exportacao import Exportacao, ExportacaoParte
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.municipio import MunicipioNFSe, ProvedorNFSe
 from app.db.models.nfce_cancelamento import NfceCancelamento
@@ -243,6 +244,10 @@ CASOS.update(
         "POST /v2/vendas/{referencia}/pagamento-confirmado": Caso("venda"),
         # Apagar CSRT é idempotente (204 com ou sem o registro): B apaga no próprio espaço, e a foto prova
         # que o CSRT PR/01 de A continua lá.
+        # Exportação em lote (ADR 0025): o id é do pedido de A; de B (ou inexistente) é o mesmo 404.
+        "GET /v1/exportacoes/{exportacao_id}": Caso("exportacao"),
+        "DELETE /v1/exportacoes/{exportacao_id}": Caso("exportacao"),
+        "GET /v1/exportacoes/{exportacao_id}/arquivo": Caso("exportacao"),
         "DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}": Caso(
             "csrt", espera_404=False, fixos={"uf": "PR"}
         ),
@@ -507,8 +512,33 @@ async def cenario(cliente, app_teste, sessao_db):
         corpo={},
     )
     csrt_a = CsrtTenant(tenant_id=tenant_a, uf="PR", id_csrt="01", csrt_selado=b"\x00")
-    sessao_db.add_all([documento_v2, nfe_evento, entrega_a, recebido_a, venda_a, csrt_a])
+    exportacao_a = Exportacao(
+        tenant_id=tenant_a,
+        solicitante="nb_a",
+        inicio=datetime(2026, 1, 1, tzinfo=UTC),
+        fim=datetime(2026, 12, 31, tzinfo=UTC),
+        documentos=["nfe"],
+        direcoes=["emitidos"],
+        situacoes=["autorizado"],
+        incluir_eventos=True,
+        hash_pedido="0" * 64,
+        estado="concluida",
+        etapa="fim",
+        corte_em=datetime(2026, 12, 1, tzinfo=UTC),
+        partes=1,
+        arquivo_bytes=4,
+        arquivo_sha256="0" * 64,
+        expira_em=datetime(2099, 1, 1, tzinfo=UTC),
+    )
+    sessao_db.add_all(
+        [documento_v2, nfe_evento, entrega_a, recebido_a, venda_a, csrt_a, exportacao_a]
+    )
     await sessao_db.flush()
+    sessao_db.add(
+        ExportacaoParte(
+            exportacao_id=exportacao_a.id, tenant_id=tenant_a, numero=0, dados=b"PK\x05\x06"
+        )
+    )
     sessao_db.add(
         EventoV2(
             tenant_id=tenant_a,
@@ -548,6 +578,7 @@ async def cenario(cliente, app_teste, sessao_db):
             "recebido": (chave_recebida, _chave("55", 96)),
             "venda": (referencia_venda, uuid.uuid4().hex),
             "csrt": ("01", "99"),
+            "exportacao": (str(exportacao_a.id), str(uuid.uuid4())),
         },
     }
     registro_padrao.resetar()

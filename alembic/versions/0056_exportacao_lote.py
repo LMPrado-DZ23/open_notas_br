@@ -40,12 +40,12 @@ def upgrade() -> None:
         "vinculos_consumidor", sa.Column("delegacao", postgresql.JSONB(astext_type=sa.Text()))
     )
     op.create_check_constraint(
-        "ck_vinculos_consumidor_delegacao_somente_leitura",
+        op.f("ck_vinculos_consumidor_delegacao_somente_leitura"),
         "vinculos_consumidor",
         "delegacao IS NULL OR NOT (escopos ?| array['emissao', 'eventos', 'recebidos'])",
     )
     op.create_check_constraint(
-        "ck_vinculos_consumidor_exportacao_so_delegada",
+        op.f("ck_vinculos_consumidor_exportacao_so_delegada"),
         "vinculos_consumidor",
         "delegacao IS NOT NULL OR NOT (escopos ? 'exportacao')",
     )
@@ -105,9 +105,11 @@ def upgrade() -> None:
             name="fk_exportacoes_vinculo_id_vinculos_consumidor",
             ondelete="CASCADE",
         ),
-        sa.CheckConstraint(f"estado IN ({ESTADOS})", name="ck_exportacoes_estado"),
-        sa.CheckConstraint("etapa IN ('coleta', 'montagem', 'fim')", name="ck_exportacoes_etapa"),
-        sa.CheckConstraint("fim >= inicio", name="ck_exportacoes_periodo"),
+        sa.CheckConstraint(f"estado IN ({ESTADOS})", name=op.f("ck_exportacoes_estado")),
+        sa.CheckConstraint(
+            "etapa IN ('coleta', 'montagem', 'fim')", name=op.f("ck_exportacoes_etapa")
+        ),
+        sa.CheckConstraint("fim >= inicio", name=op.f("ck_exportacoes_periodo")),
     )
     op.create_index(
         "uq_exportacoes_pedido_vigente",
@@ -163,9 +165,11 @@ def upgrade() -> None:
         sa.UniqueConstraint(
             "exportacao_id", "origem", "origem_id", "coluna", name="uq_exportacao_itens_origem"
         ),
-        sa.CheckConstraint("tipo IN ('documento', 'evento')", name="ck_exportacao_itens_tipo"),
         sa.CheckConstraint(
-            "direcao IN ('emitidos', 'recebidos')", name="ck_exportacao_itens_direcao"
+            "tipo IN ('documento', 'evento')", name=op.f("ck_exportacao_itens_tipo")
+        ),
+        sa.CheckConstraint(
+            "direcao IN ('emitidos', 'recebidos')", name=op.f("ck_exportacao_itens_direcao")
         ),
     )
     op.create_index("ix_exportacao_itens_tenant", "exportacao_itens", ["tenant_id"])
@@ -225,10 +229,12 @@ def downgrade() -> None:
     op.drop_index("uq_exportacoes_pedido_vigente", table_name="exportacoes")
     op.drop_table("exportacoes")
     op.drop_constraint(
-        "ck_vinculos_consumidor_exportacao_so_delegada", "vinculos_consumidor", type_="check"
+        op.f("ck_vinculos_consumidor_exportacao_so_delegada"), "vinculos_consumidor", type_="check"
     )
     op.drop_constraint(
-        "ck_vinculos_consumidor_delegacao_somente_leitura", "vinculos_consumidor", type_="check"
+        op.f("ck_vinculos_consumidor_delegacao_somente_leitura"),
+        "vinculos_consumidor",
+        type_="check",
     )
     op.drop_column("vinculos_consumidor", "delegacao")
     op.drop_column("vinculos_consumidor", "expira_em")
