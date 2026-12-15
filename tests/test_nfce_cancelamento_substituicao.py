@@ -432,3 +432,34 @@ async def test_nota_cancelada_por_outro_evento_enquanto_esperava(
     resposta = await _cancelar(cliente, tenant_pronto, chave, substituta)
     assert resposta.status_code == 409, resposta.text
     assert resposta.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+
+
+def test_matriz_tem_linha_propria_do_cancelamento_por_substituicao() -> None:
+    """A célula genérica de cancelamento não mostra o 110112; a linha própria some só se alguém a apagar."""
+    from scripts.matriz import CELULAS, Implementacao, Validacao
+
+    (linha,) = [
+        c
+        for c in CELULAS
+        if c.documento == "NFC-e (65)"
+        and c.capacidade == "cancelamento"
+        and c.escopo.operacao == "cancelamento por substituição (110112)"
+    ]
+    assert linha.implementacao is Implementacao.IMPLEMENTED
+    assert linha.validacao is Validacao.TESTED_INTEGRATION
+    assert linha.evidencia == "tests/test_nfce_cancelamento_substituicao.py"
+
+
+async def test_envelope_fora_do_schema_proprio_do_110112_nao_sai(
+    cliente, tenant_pronto, endpoints, sefaz, monkeypatch
+) -> None:
+    """O XSD genérico aceita qualquer `detEvento`; o `envEventoCancSubst_v1.00` recusa o `descEvento` com acento."""
+    from app.nfe import evento
+
+    chave, substituta = await _par(cliente, tenant_pronto)
+    monkeypatch.setattr(evento, "DESC_CANCELAMENTO_SUBSTITUICAO", "Cancelamento por substituição")
+    resposta = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "REGRA_LEIAUTE"
+    assert "envEventoCancSubst_v1.00.xsd" in resposta.json()["detail"]
+    assert sefaz.eventos == []

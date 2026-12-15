@@ -531,6 +531,22 @@ class Cliente:
             )
         )
 
+    def cancelar_nfce_por_substituicao(
+        self, chave: str, justificativa: str, chave_substituta: str
+    ) -> dict[str, Any]:
+        """`POST /v1/nfce/{chave}/cancelamento-substituicao` — evento 110112 (NT 2018.004), transmitido.
+
+        `chave_substituta` é a NFC-e emitida em contingência off-line para a mesma operação, já autorizada. Repetir o
+        pedido devolve o evento já registrado (`ja_estava_registrado: true`), sem novo envio.
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                f"/v1/nfce/{chave}/cancelamento-substituicao",
+                corpo={"justificativa": justificativa, "chave_substituta": chave_substituta},
+            )
+        )
+
     def consultar_cancelamento_nfce(self, chave: str) -> dict[str, Any]:
         """`GET /v1/nfce/{chave}/cancelamento` — estado da intenção local."""
         return self._json(self._pedir("GET", f"/v1/nfce/{chave}/cancelamento"))

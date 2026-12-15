@@ -44,6 +44,7 @@ from app.nfe import cancelamento_substituicao as substituicao
 from app.nfe import evento_servico
 from app.nfe.evento import NS, TP_CANCELAMENTO_SUBSTITUICAO
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
+from app.nfe.validacao import ErroValidacaoNFe
 from app.webhooks import service as webhooks
 
 router = APIRouter(prefix="/nfce", tags=["nfce"])
@@ -212,6 +213,13 @@ async def cancelar_por_substituicao(
             ) from exc
         response.status_code = 200
         return anterior
+    except ErroValidacaoNFe as exc:
+        # O envelope montado não passou num dos dois XSD: nada saiu.
+        raise ErroDeCliente(
+            CodigoErro.REGRA_LEIAUTE,
+            detalhe=str(exc),
+            detalhes=[{"regra": "leiaute do evento 110112", "recebido": str(exc)[:500]}],
+        ) from exc
     except CircuitoAberto as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -235,7 +243,11 @@ async def cancelar_por_substituicao(
             ator=tenant.api_key_prefix,
             tenant_id=tenant.id,
             resultado="recusado",
-            detalhe={"cstat": exc.cstat, "motivo": exc.motivo, "chave_substituta": pedido.chave_substituta},
+            detalhe={
+                "cstat": exc.cstat,
+                "motivo": exc.motivo,
+                "chave_substituta": pedido.chave_substituta,
+            },
         )
         await db.commit()
         raise ErroDeCliente(

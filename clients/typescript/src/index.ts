@@ -287,6 +287,23 @@ export interface NfeEvento {
   ja_estava_registrado: boolean;
 }
 
+/**
+ * `POST /v1/nfce/{chave}/cancelamento-substituicao` — desfecho do evento 110112 (NT 2018.004).
+ *
+ * `cstat` é o literal da autoridade. `ja_estava_registrado: true` = nada foi enviado agora (repetição ou 573).
+ */
+export interface NfceCancelamentoSubstituicao {
+  chave: string;
+  chave_substituta: string;
+  tipo_evento: string;
+  sequencia: number;
+  cstat: string;
+  motivo: string | null;
+  protocolo: string | null;
+  registrado: boolean;
+  ja_estava_registrado: boolean;
+}
+
 /** Página da lista de notas emitidas. `proxima_pagina` é cursor opaco. */
 export interface ListaDocumentos {
   itens: Array<{
@@ -1165,6 +1182,26 @@ export class ClienteNotas {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ justificativa }),
+      },
+    );
+  }
+
+  /**
+   * `POST /v1/nfce/{chave}/cancelamento-substituicao` — cancela a NFC-e por substituição (evento 110112),
+   * **transmitido**. `chaveSubstituta` é a NFC-e emitida em contingência off-line para a mesma operação, já
+   * autorizada (NT 2018.004). Repetir devolve o evento já registrado, sem novo envio.
+   */
+  cancelarNfcePorSubstituicao(
+    chave: string,
+    justificativa: string,
+    chaveSubstituta: string,
+  ): Promise<NfceCancelamentoSubstituicao> {
+    return this.pedir<NfceCancelamentoSubstituicao>(
+      `/v1/nfce/${encodeURIComponent(chave)}/cancelamento-substituicao`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ justificativa, chave_substituta: chaveSubstituta }),
       },
     );
   }

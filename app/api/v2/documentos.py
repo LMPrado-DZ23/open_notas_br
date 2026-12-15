@@ -15,7 +15,8 @@ O que cada rota garante:
   prova incompleta, a reconsulta completa a prova se a resposta trouxer os campos que faltavam; prova
   completa nunca é sobrescrita.
 - **xml** — `nfeProc` com o protocolo, `ETag` e `X-Sha256`; só existe com prova.
-- **eventos** — cancelamento e carta de correção transmitidos, idempotentes por `idempotencia`, com o XML
+- **eventos** — cancelamento, cancelamento por substituição da NFC-e (110112, NT 2018.004) e carta de correção
+  transmitidos, idempotentes por `idempotencia`, com o XML
   do evento (`procEventoNFe`) servido por rota. Evento em `situacao_incerta` é reconsultado pela consulta de
   situação (que lista os eventos registrados): com prova vira `registrado`; sem registro no autorizador vira
   `nao_registrado` e a mesma `idempotencia` pode ser transmitida de novo (ONB-040).
@@ -66,6 +67,7 @@ from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
+from app.nfe import cancelamento_substituicao as substituicao
 from app.nfe import evento as eventos_nfe
 from app.nfe import evento_servico
 from app.nfe import servico as emissao
@@ -101,6 +103,8 @@ ESTADOS_DOCUMENTO = (
 SUBSTITUIVEIS = frozenset({"rejeitado", "erro_envio"})
 #: Estados que têm XML com prova da autoridade (ONB-050).
 COM_XML = frozenset({"autorizado", "cancelado"})
+#: Eventos que, registrados, deixam o documento `cancelado` (110111 e, na NFC-e, 110112 da NT 2018.004).
+EVENTOS_DE_CANCELAMENTO = frozenset({"cancelamento", "cancelamento_substituicao"})
 #: Estados que ainda pedem veredito da autoridade (ONB-021, linha `situacao_incerta`).
 A_RECONSULTAR = frozenset({"processando", "situacao_incerta"})
 #: Por quanto tempo um documento em `processando` ainda pode ter a emissão original em andamento. A
@@ -966,7 +970,7 @@ async def _saida_evento(db: AsyncSession, evento: EventoV2, *, ja_existia: bool)
 
 def _texto_do_evento(tipo: str, dados: dict[str, str]) -> str:
     """Texto do evento conferido com os limites do leiaute antes de gravar qualquer registro."""
-    if tipo == "cancelamento":
+    if tipo in EVENTOS_DE_CANCELAMENTO:
         campo, minimo, maximo, regra = (
             "justificativa",
             eventos_nfe.MIN_JUSTIFICATIVA,
@@ -1003,7 +1007,7 @@ def _texto_do_evento(tipo: str, dados: dict[str, str]) -> str:
     "/{modelo}/documentos/{referencia}/eventos",
     response_model=EventoV2Out,
     status_code=HTTP_201,
-    summary="Pede um evento (cancelamento, carta de correção) com prova",
+    summary="Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova",
 )
 async def pedir_evento(
     modelo: ModeloV2,
@@ -1067,6 +1071,7 @@ async def pedir_evento(
             prazo_horas=int(definicao.prazo.total_seconds() // 3600),
         )
     texto = _texto_do_evento(pedido.tipo, pedido.dados)
+    chave_substituta = await _conferir_substituicao(db, tenant, documento, pedido)
 
     xml = etree.fromstring((documento.xml_assinado or "").encode("utf-8"))
     cnpj = xml.findtext(f".//{{{NS}}}emit/{{{NS}}}CNPJ") or ""
@@ -1115,9 +1120,18 @@ async def pedir_evento(
                 certificado=certificado,
                 transporte=transporte,
                 tipo_documento=documento.tipo_documento,
+                chave_substituta=chave_substituta,
             ),
             erros_transitorios=(ErroTransporte,),
         )
+    except evento_servico.DocumentoJaCancelado as exc:
+        # Outro pedido (com outra `idempotencia`) cancelou a nota enquanto este esperava a trava: nada saiu.
+        await db.delete(evento)
+        await db.commit()
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe=f"o documento {referencia} foi cancelado por outro pedido; nada foi enviado",
+        ) from exc
     except evento_servico.EventoRecusado as exc:
         evento.estado = "rejeitado"
         evento.rejeicao = {"cStat": exc.cstat, "xMotivo": exc.motivo}
@@ -1164,10 +1178,13 @@ async def pedir_evento(
         # documento cancelado sem prova (ONB-031). Fica incerto, como um timeout.
         evento.estado = "situacao_incerta"
     else:
+        # A resposta chegou depois da rede: documento fiscal e registro relidos com trava, nessa ordem.
+        await reler_com_trava(db, tenant.id, FiscalDocument.id == documento.id)
+        await db.refresh(registro, with_for_update=True)
         evento.nfe_evento_id = gravado.id
         evento.estado = "registrado"
         await _avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
-        if pedido.tipo == "cancelamento":
+        if pedido.tipo in EVENTOS_DE_CANCELAMENTO:
             registro.estado = "cancelado"
             await _avisar(db, tenant, registro)
     await auditoria.registrar(
@@ -1190,11 +1207,37 @@ async def pedir_evento(
     return await _saida_evento(db, evento, ja_existia=False)
 
 
-#: Texto do evento no `detEvento`, por tipo do pedido v2 (o mesmo campo que `_texto_do_evento` confere).
-_CAMPO_TEXTO = {
-    "cancelamento": ("justificativa", "xJust"),
-    "carta_correcao": ("correcao", "xCorrecao"),
+#: Campos do pedido v2 e a tag do `detEvento` que os leva, por tipo (os que `_texto_do_evento` confere).
+_CAMPOS_DO_PEDIDO = {
+    "cancelamento": (("justificativa", "xJust"),),
+    "carta_correcao": (("correcao", "xCorrecao"),),
+    "cancelamento_substituicao": (("justificativa", "xJust"), ("chave_substituta", "chNFeRef")),
 }
+
+
+async def _conferir_substituicao(
+    db: AsyncSession, tenant: Tenant, documento: FiscalDocument, pedido: EventoV2In
+) -> str | None:
+    """110112: regras da NT 2018.004 antes de gravar o pedido. A substituta é procurada só neste tenant."""
+    if pedido.tipo != "cancelamento_substituicao":
+        return None
+    chave_substituta = pedido.dados.get("chave_substituta") or ""
+    if not re.fullmatch(r"\d{44}", chave_substituta):
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="`dados.chave_substituta` é obrigatório: a chave de 44 dígitos da NFC-e substituta",
+        )
+    try:
+        par = await substituicao.localizar(
+            db,
+            tenant_id=tenant.id,
+            chave=documento.chave or "",
+            chave_substituta=chave_substituta,
+        )
+        substituicao.conferir(par, agora=datetime.now(UTC))
+    except substituicao.SubstituicaoRecusada as exc:
+        raise substituicao.erro_de_cliente(exc) from exc
+    return chave_substituta
 
 
 async def _registro_local_orfao(
@@ -1213,18 +1256,18 @@ async def _registro_local_orfao(
             .order_by(NfeEvento.sequencia)
         )
     ).all()
-    campo, tag = _CAMPO_TEXTO[evento.tipo]
+    campos = _CAMPOS_DO_PEDIDO[evento.tipo]
     for candidato in candidatos:
         raiz = etree.fromstring(
             (candidato.xml_evento or "<x/>").encode("utf-8"), provas.PARSER_SEGURO
         )
-        texto = raiz.findtext(f".//{{{NS}}}{tag}")
+        dados = {campo: raiz.findtext(f".//{{{NS}}}{tag}") for campo, tag in campos}
         pedido: dict[str, object] = {
             "tipo": evento.tipo,
             "idempotencia": evento.idempotencia,
-            "dados": {campo: texto},
+            "dados": dados,
         }
-        if texto is not None and hash_canonico(pedido) == evento.hash_pedido:
+        if None not in dados.values() and hash_canonico(pedido) == evento.hash_pedido:
             return candidato
     return None
 
@@ -1286,14 +1329,21 @@ async def reconsultar_evento(
     assert definicao is not None and documento is not None and documento.chave
 
     async def marcar_registrado(gravado: NfeEvento) -> None:
-        if evento.tipo == "cancelamento":
+        if evento.tipo in EVENTOS_DE_CANCELAMENTO:
             # Antes do aviso, que grava o registro: o documento é sempre travado primeiro.
             documento.codigo_status = "CANCELADA"
+            if evento.tipo == "cancelamento_substituicao":
+                raiz = etree.fromstring(
+                    (gravado.xml_evento or "<x/>").encode("utf-8"), provas.PARSER_SEGURO
+                )
+                await evento_servico.encerrar_fatura_substituida(
+                    db, documento, raiz.findtext(f".//{{{NS}}}chNFeRef") or ""
+                )
             await db.flush()
         evento.nfe_evento_id = gravado.id
         evento.estado = "registrado"
         await _avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=evento.tipo)
-        if evento.tipo == "cancelamento":
+        if evento.tipo in EVENTOS_DE_CANCELAMENTO:
             registro.estado = "cancelado"
             await _avisar(db, tenant, registro)
 

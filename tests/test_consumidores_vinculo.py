@@ -607,6 +607,7 @@ _OPERACOES = [
     "POST /v1/nfce/{chave}/regularizacao/simular",
     "POST /v1/nfce/{chave}/cancelamento",
     "GET /v1/nfce/{chave}/cancelamento",
+    "POST /v1/nfce/{chave}/cancelamento-substituicao",
     "POST /v1/nfce/{chave}/cancelamento/preparar",
     "POST /v1/nfce/{chave}/cancelamento/simular",
     "POST /v1/nfce/{chave}/recibo",

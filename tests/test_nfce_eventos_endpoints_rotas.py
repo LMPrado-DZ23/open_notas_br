@@ -8,8 +8,9 @@ A emissão em produção pelo v2 é bloqueada de propósito (`CAPACIDADE_INDISPO
 produção, o documento é emitido em homologação e **marcado como de produção no banco** antes do pedido do evento. O
 que se prova é a escolha da URL do evento pelo ambiente do documento, não a emissão em produção.
 
-Cancelamento **por substituição** da NFC-e não existe no projeto (o modelo 65 só tem o evento `cancelamento`, 110111):
-o teste final trava isso, para a matriz não prometer o que não há.
+Cancelamento **por substituição** da NFC-e (110112, NT 2018.004) existe no 65 e pede a chave da substituta: o teste
+final trava que o pedido sem ela é recusado antes de qualquer envio. O fluxo completo está em
+`tests/test_contrato_v2_cancelamento_substituicao.py`.
 """
 
 from __future__ import annotations
@@ -138,10 +139,10 @@ async def test_cancelamento_da_nfce_vai_ao_evento_do_modelo_65_e_nunca_ao_do_55(
     assert evento_55 not in [url for _, url in envios]
 
 
-async def test_nfce_nao_tem_cancelamento_por_substituicao(
+async def test_cancelamento_por_substituicao_sem_chave_substituta_e_recusado_sem_envio(
     cliente, tenant_pronto, catalogo, envios
 ) -> None:
-    """Só o evento `cancelamento` (110111) existe para o 65: não há rota nem tipo de cancelamento por substituição."""
+    """O 65 tem o 110112 (NT 2018.004), mas sem `dados.chave_substituta` nada é gravado nem enviado."""
     corpo = _pedido("SP", "homologacao")
     await cliente.post(
         "/v2/nfce/documentos", json=corpo, headers=cabecalho(tenant_pronto["cabecalho"], corpo)
@@ -156,5 +157,6 @@ async def test_nfce_nao_tem_cancelamento_por_substituicao(
         headers=tenant_pronto["cabecalho"],
     )
     assert resposta.status_code == 422
-    assert resposta.json()["codigo"] in {"EVENTO_INEXISTENTE_NO_MODELO", "PEDIDO_INVALIDO"}
+    assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+    assert "chave_substituta" in resposta.json()["detail"]
     assert [tipo for tipo, _ in envios] == ["autorizacao"]
