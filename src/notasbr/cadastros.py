@@ -41,6 +41,11 @@ PADRAO_CNPJ_NUMERICO = "[0-9]{14}"
 #: Autorizadores do §4). Chave: `tpAmb` (1 produção, 2 homologação).
 VIGENCIA_CNPJ_ALFA_DFE: dict[str, date] = {"1": date(2026, 7, 6), "2": date(2026, 4, 6)}
 
+#: Mensagem única para CNPJ fora da forma.
+MENSAGEM_CNPJ_INVALIDO = (
+    "CNPJ deve ter 14 posições: 12 letras maiúsculas ou dígitos e 2 dígitos verificadores"
+)
+
 _NAO_ALNUM = re.compile(r"[^0-9A-Za-z]")
 _SO_DIGITOS = re.compile(r"\D")
 _CNPJ_VALIDO = re.compile(PADRAO_CNPJ)

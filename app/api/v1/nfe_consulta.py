@@ -25,6 +25,7 @@ from app.core import auditoria, servicos_soap
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.identificadores import chave_da_rota
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao
@@ -37,11 +38,11 @@ from app.nfe import reconciliacao
 from app.nfe.consulta import SituacaoNFe, interpretar_retorno, montar_consSitNFe, validar_pedido
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
+from notasbr.chave import modelo_da_chave
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
 MODELO_NFE = "55"
-CHAVE_TAMANHO = 44
 
 #: `tpAmb` pedido na situação e no recibo. Régua (`ambiente_da_consulta`): documento do tenant gravado → o
 #: ambiente dele, e o pedido só confirma; sem documento → homologação, a consulta pública de sempre; produção
@@ -152,12 +153,8 @@ async def ambiente_gravado(db: AsyncSession, *condicoes) -> AmbienteFiscal | Non
 
 
 def _validar_chave(chave: str, *, modelo: str | None = None, rotulo: str = "NF-e") -> str:
-    if len(chave) != CHAVE_TAMANHO or not chave.isdigit():
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO,
-            detalhe=f"chave de acesso deve ter {CHAVE_TAMANHO} dígitos",
-        )
-    if modelo is not None and chave[20:22] != modelo:
+    chave = chave_da_rota(chave)
+    if modelo is not None and modelo_da_chave(chave) != modelo:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=f"chave de acesso não é {rotulo} modelo {modelo}",

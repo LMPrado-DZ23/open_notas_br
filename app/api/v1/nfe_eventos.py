@@ -28,6 +28,7 @@ from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.identificadores import chave_da_rota
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao
@@ -83,14 +84,6 @@ class EventoOut(BaseModel):
     ja_estava_registrado: bool = Field(
         default=False, description="true quando o autorizador respondeu 573 (duplicidade)"
     )
-
-
-def _uf_da_chave(chave: str) -> str:
-    if len(chave) != 44 or not chave.isdigit():
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO, detalhe="chave de acesso deve ter 44 dígitos"
-        )
-    return chave[:2]
 
 
 async def _url_evento(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) -> str:
@@ -157,7 +150,7 @@ async def _registrar(
     transporte: TransporteSOAP,
 ) -> EventoOut:
     exigir_escopo_de_transmissao(tenant)
-    _uf_da_chave(chave)  # valida formato; o cOrgao do evento sai da chave
+    chave = chave_da_rota(chave)  # forma canônica; o cOrgao do evento sai da chave
     documento = await _documento(db, tenant_id=tenant.id, chave=chave)
     cnpj, uf = _emitente(documento)
     url = await _url_evento(db, uf=uf, ambiente=documento.ambiente)

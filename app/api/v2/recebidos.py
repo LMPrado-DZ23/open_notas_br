@@ -29,7 +29,6 @@ por fim, `CAPACIDADE_INDISPONIVEL` até a homologação real): nada deste módul
 from __future__ import annotations
 
 import hashlib
-import re
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Literal, cast
@@ -47,6 +46,7 @@ from app.certificates import service as certificados
 from app.contrato_v2.modelos import ModeloV2
 from app.core.ambiente import ambiente_fiscal, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.identificadores import ChaveDeAcesso, Cnpj, CnpjOuCpf, cnpj_do_leiaute_numerico
 from app.core.rejeicoes import orientacao_de
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
@@ -57,7 +57,7 @@ from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
-from app.nfe.manifestacao import DESCRICOES, ErroManifestacao
+from app.nfe.manifestacao import DESCRICOES, ErroManifestacao, ErroManifestacaoCnpjAlfa
 from app.nfe.manifestacao_servico import ManifestacaoRecusada
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
@@ -72,6 +72,7 @@ from app.recebidos import (
 from app.recebidos.distribuicao import Motor
 from app.recebidos.manifestacao_nfe import manifestar_recebido
 from app.recebidos.repositorio import SEM_MANIFESTACAO, CursorInvalido, Escopo, Filtros
+from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, forma_cnpj, mesma_raiz, normalizar_cnpj
 
 router = APIRouter(prefix="/recebidos", tags=["contrato-v2"])
 
@@ -107,8 +108,6 @@ LIMITE_MAXIMO = 100
 UF_AMBIENTE_NACIONAL = "AN"
 MODELO_NFE = "55"
 MODELO_CTE = "57"
-PADRAO_CHAVE = r"^[0-9]{44}$"
-PADRAO_CNPJ = r"^[0-9]{14}$"
 
 AmbienteV2 = Literal["homologacao", "producao"]
 Situacao = Literal["autorizada", "denegada", "cancelada"]
@@ -233,9 +232,8 @@ class SincronizarRecebidosIn(BaseModel):
 
     modelo: ModeloV2 = ModeloV2.NFE
     ambiente: AmbienteV2 = "homologacao"
-    interessado: str | None = Field(
+    interessado: Cnpj | None = Field(
         default=None,
-        pattern=PADRAO_CNPJ,
         description="CNPJ consultado; omitido, vale o do certificado ativo (mesma base obrigatória)",
     )
     nsu: str | None = Field(
@@ -361,7 +359,9 @@ def _completo(controle: DistribuicaoDfeControle) -> bool:
     return not controle.lacunas and controle.ultimo_nsu == controle.max_nsu
 
 
-async def _interessado(sessao: AsyncSession, tenant: Tenant, *, cnpj: str | None) -> str:
+async def _interessado(
+    sessao: AsyncSession, tenant: Tenant, *, cnpj: str | None, motor: Motor
+) -> str:
     """CNPJ consultado: o do A1 ativo, ou outro estabelecimento da mesma base (NT NF-e 2014.002 §3.4.2; NT MDF-e
     2015.002 §3: "a empresa será autenticada pelo CNPJ base")."""
     registro = await certificados.ativo(sessao, tenant.id)
@@ -370,17 +370,19 @@ async def _interessado(sessao: AsyncSession, tenant: Tenant, *, cnpj: str | None
             CodigoErro.CERTIFICADO_AUSENTE,
             detalhe="a distribuição DF-e exige certificado A1 ativo (mTLS)",
         )
-    do_certificado = re.sub(r"[^0-9A-Z]", "", (registro.cnpj or "").upper())
-    if not re.fullmatch(PADRAO_CNPJ, do_certificado):
+    do_certificado = normalizar_cnpj(registro.cnpj)
+    if not forma_cnpj(do_certificado):
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=(
-                "o certificado ativo não tem CNPJ numérico de 14 dígitos no titular: a distribuição DF-e "
-                "por este motor só consulta CNPJ numérico"
+                "o certificado ativo não tem CNPJ no titular: a distribuição DF-e consulta pelo CNPJ "
+                f"({MENSAGEM_CNPJ_INVALIDO})"
             ),
         )
     interessado = cnpj or do_certificado
-    if interessado[:8] != do_certificado[:8]:
+    if motor.leiaute_cnpj_numerico is not None:
+        interessado = cnpj_do_leiaute_numerico(interessado, leiaute=motor.leiaute_cnpj_numerico)
+    if not mesma_raiz(interessado, do_certificado):
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
             detalhe=(
@@ -583,7 +585,7 @@ async def sincronizar(
     if pedido.ambiente == "producao":
         _exigir_producao(tenant, pedido.modelo)
     codigo = tp_amb_do_contrato_v2(pedido.ambiente)
-    interessado = await _interessado(sessao, tenant, cnpj=pedido.interessado)
+    interessado = await _interessado(sessao, tenant, cnpj=pedido.interessado, motor=motor)
     url = await _url(sessao, do_modelo, ambiente=codigo)
     escopo = Escopo(tenant_id=tenant.id, cnpj=interessado, ambiente=codigo, modelo=motor.documento)
     try:
@@ -658,10 +660,8 @@ async def listar(
     cursor: Annotated[str | None, Query(max_length=200)] = None,
     limite: Annotated[int, Query(ge=1, le=LIMITE_MAXIMO)] = LIMITE_PADRAO,
     ambiente: Annotated[AmbienteV2 | None, Query()] = None,
-    interessado: Annotated[str | None, Query(pattern=PADRAO_CNPJ)] = None,
-    emitente: Annotated[
-        str | None, Query(pattern=r"^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$", description="CNPJ ou CPF")
-    ] = None,
+    interessado: Annotated[Cnpj | None, Query()] = None,
+    emitente: Annotated[CnpjOuCpf | None, Query(description="CNPJ ou CPF")] = None,
     situacao: Annotated[Situacao | None, Query()] = None,
     manifestacao: Annotated[
         Manifestacao | Literal["nenhuma"] | None,
@@ -727,7 +727,7 @@ async def controle(
     sessao: Annotated[AsyncSession, Depends(get_session)],
     modelo: Annotated[ModeloV2, Query()] = ModeloV2.NFE,
     ambiente: Annotated[AmbienteV2 | None, Query()] = None,
-    interessado: Annotated[str | None, Query(pattern=PADRAO_CNPJ)] = None,
+    interessado: Annotated[Cnpj | None, Query()] = None,
 ) -> ControlesRecebidosOut:
     controles = await repositorio.controles(
         sessao,
@@ -755,14 +755,14 @@ async def controle(
 
 
 ChaveRecebida = Annotated[
-    str, Path(pattern=PADRAO_CHAVE, description="chave de acesso (44 dígitos)")
+    ChaveDeAcesso, Path(description="chave de acesso (44 posições; CNPJ alfanumérico aceito)")
 ]
 AmbienteDaChave = Annotated[
     AmbienteV2 | None, Query(description="obrigatório só se a chave veio em mais de um ambiente")
 ]
 InteressadoDaChave = Annotated[
-    str | None,
-    Query(pattern=PADRAO_CNPJ, description="obrigatório só se a chave veio para mais de um CNPJ"),
+    Cnpj | None,
+    Query(description="obrigatório só se a chave veio para mais de um CNPJ"),
 ]
 
 
@@ -899,8 +899,8 @@ async def manifestar(
             CodigoErro.CERTIFICADO_AUSENTE,
             detalhe="a manifestação é assinada pelo destinatário: ative um certificado A1",
         )
-    do_certificado = re.sub(r"[^0-9A-Z]", "", (registro.cnpj or "").upper())
-    if do_certificado[:8] != linha.cnpj[:8]:
+    do_certificado = normalizar_cnpj(registro.cnpj)
+    if not mesma_raiz(do_certificado, linha.cnpj):
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
             detalhe=(
@@ -921,6 +921,8 @@ async def manifestar(
             transporte=transporte,
             quando=relogio,
         )
+    except ErroManifestacaoCnpjAlfa as exc:
+        raise ErroDeCliente(CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO, detalhe=str(exc)) from exc
     except ErroManifestacao as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
     except ManifestacaoRecusada as exc:

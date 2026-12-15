@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.identificadores import chave_da_rota
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.nfe import registrar_todas as registrar_representacoes
@@ -30,7 +31,6 @@ router = APIRouter(prefix="/nfe", tags=["nfe"])
 
 #: Formato pedido pelo cliente. O padrão é o A4, que é o DANFE "de verdade".
 FORMATO_PADRAO = "danfe"
-CHAVE_TAMANHO = 44
 
 
 @router.get(
@@ -48,11 +48,7 @@ async def danfe_da_nfe(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
-    if len(chave) != CHAVE_TAMANHO or not chave.isdigit():
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO,
-            detalhe=f"chave de acesso deve ter {CHAVE_TAMANHO} dígitos",
-        )
+    chave = chave_da_rota(chave)
 
     documento = await db.scalar(
         select(FiscalDocument).where(

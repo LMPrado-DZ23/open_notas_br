@@ -21,11 +21,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.identificadores import chave_da_rota
 from app.core.ufs import sigla_de
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
-from app.nfe.manifestacao import DESCRICOES, ErroManifestacao
+from app.nfe.manifestacao import DESCRICOES, ErroManifestacao, ErroManifestacaoCnpjAlfa
 from app.nfe.manifestacao_servico import (
     ManifestacaoRecusada,
     manifestacoes_da_chave,
@@ -114,11 +115,7 @@ async def _url_evento(db: AsyncSession, *, uf: str, ambiente: str) -> str:
 
 
 def _chave_valida(chave: str) -> str:
-    if len(chave) != 44 or not chave.isdigit():
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO, detalhe="chave de acesso deve ter 44 dígitos"
-        )
-    return chave
+    return chave_da_rota(chave)
 
 
 def _tenant_do_sujeito(sujeito: Sujeito) -> Tenant:
@@ -141,7 +138,7 @@ async def manifestar_chave(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> ManifestacaoOut:
-    _chave_valida(chave)
+    chave = _chave_valida(chave)
     tenant = _tenant_do_sujeito(sujeito)
 
     registro_certificado = await certificados.ativo(db, tenant.id)
@@ -173,6 +170,8 @@ async def manifestar_chave(
             transporte=transporte,
             justificativa=pedido.justificativa,
         )
+    except ErroManifestacaoCnpjAlfa as exc:
+        raise ErroDeCliente(CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO, detalhe=str(exc)) from exc
     except ErroManifestacao as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
     except ManifestacaoRecusada as exc:
@@ -210,7 +209,7 @@ async def historico(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> HistoricoOut:
-    _chave_valida(chave)
+    chave = _chave_valida(chave)
     registros = await manifestacoes_da_chave(db, tenant.id, chave)
     return HistoricoOut(
         chave=chave,

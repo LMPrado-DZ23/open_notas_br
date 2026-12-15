@@ -35,6 +35,9 @@ PADRAO_CHAVE = "[0-9]{6}[0-9A-Z]{12}[0-9]{26}"
 #: Chave dos leiautes que ainda não aceitam letras (XSD com `[0-9]{44}`).
 PADRAO_CHAVE_NUMERICA = "[0-9]{44}"
 
+#: Mensagem única para chave fora da forma, usada por rotas, schemas e geradores.
+MENSAGEM_CHAVE_INVALIDA = "chave de acesso deve ter 44 dígitos, com letras só nas 12 primeiras posições do CNPJ (CNPJ alfanumérico)"
+
 _CHAVE = re.compile(PADRAO_CHAVE)
 _CHAVE_NUMERICA = re.compile(PADRAO_CHAVE_NUMERICA)
 _BASE_43 = re.compile("[0-9]{6}[0-9A-Z]{12}[0-9]{25}")

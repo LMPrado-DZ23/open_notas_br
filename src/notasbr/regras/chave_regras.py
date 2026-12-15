@@ -44,7 +44,7 @@ def formato(ctx: Contexto) -> None:
 
 @regra("CHAVE-DV-001", "Dígito verificador da chave confere", ("nfe", "cte"))
 def digito_verificador(ctx: Contexto) -> None:
-    if not forma_chave(ctx.chave):
+    if not ctx.chave or not forma_chave(ctx.chave):
         ctx.pular("CHAVE-DV-001", "chave ausente ou com formato inválido")
         return
     esperado = calcular_dv(ctx.chave[:43])
@@ -151,16 +151,17 @@ def campos_conferem(ctx: Contexto) -> None:
     assert ctx.chave_parseada is not None
     info: ChaveAcesso = ctx.chave_parseada
 
-    def conferir(relativo: str, valor_xml: str | None, valor_chave: str) -> None:
+    def conferir(relativo: str, valor_xml: str | None, posicoes: str) -> None:
+        # `posicoes`: o trecho numérico da chave (cUF, mod, série, número, tpEmis, código), nunca o CNPJ.
         if valor_xml is None:
             return  # ausência tem regra própria
-        if apenas_digitos(valor_xml).lstrip("0") != apenas_digitos(valor_chave).lstrip("0"):
+        if apenas_digitos(valor_xml).lstrip("0") != apenas_digitos(posicoes).lstrip("0"):
             ctx.erro(
                 "CHAVE-CONSIST-001",
-                f"{relativo} no XML é {valor_xml!r}, mas a chave indica {valor_chave!r}",
+                f"{relativo} no XML é {valor_xml!r}, mas a chave indica {posicoes!r}",
                 relativo,
                 no_xml=valor_xml,
-                na_chave=valor_chave,
+                na_chave=posicoes,
             )
 
     conferir("ide/cUF", ctx.txt("ide/cUF"), info.c_uf)

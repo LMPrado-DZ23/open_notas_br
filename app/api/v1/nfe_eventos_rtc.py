@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.identificadores import chave_da_rota
 from app.core.ufs import sigla_de
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -190,11 +191,7 @@ async def _url_svrs(db: AsyncSession, *, ambiente: str) -> str:
 
 
 def _chave_valida(chave: str) -> str:
-    if len(chave) != 44 or not chave.isdigit():
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO, detalhe="chave de acesso deve ter 44 dígitos"
-        )
-    return chave
+    return chave_da_rota(chave)
 
 
 def _tenant_do_sujeito(sujeito: Sujeito) -> Tenant:
@@ -217,7 +214,7 @@ async def registrar_evento_rtc(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> EventoRTCOut:
-    _chave_valida(chave)
+    chave = _chave_valida(chave)
     tenant = _tenant_do_sujeito(sujeito)
 
     registro_certificado = await certificados.ativo(db, tenant.id)
@@ -309,7 +306,7 @@ async def historico_rtc(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> HistoricoRtcOut:
-    _chave_valida(chave)
+    chave = _chave_valida(chave)
     registros = await eventos_da_chave(db, tenant.id, chave)
     return HistoricoRtcOut(
         chave=chave,

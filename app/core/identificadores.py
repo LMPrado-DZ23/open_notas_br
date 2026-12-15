@@ -14,13 +14,24 @@ from typing import Annotated, Any
 
 from pydantic import BeforeValidator, StringConstraints, WithJsonSchema
 
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from notasbr.cadastros import (
+    MENSAGEM_CNPJ_INVALIDO,
     PADRAO_CNPJ,
     PADRAO_CNPJ_OU_CPF,
     PADRAO_RAIZ_CNPJ,
+    CnpjAlfanumericoNaoAceito,
+    exigir_cnpj_numerico,
+    forma_cnpj,
     normalizar_cnpj,
 )
-from notasbr.chave import PADRAO_CHAVE, normalizar_chave
+from notasbr.chave import (
+    MENSAGEM_CHAVE_INVALIDA,
+    PADRAO_CHAVE,
+    exigir_chave_numerica,
+    forma_chave,
+    normalizar_chave,
+)
 
 #: Expressões ancoradas, prontas para `pattern=` de Pydantic e FastAPI.
 REGEX_CNPJ = f"^{PADRAO_CNPJ}$"
@@ -87,6 +98,39 @@ ChaveDeAcesso = Annotated[
     ),
 ]
 
+
+def chave_da_rota(chave: str) -> str:
+    """Chave recebida no caminho ou na consulta, na forma canônica; fora da forma é 422 `PEDIDO_INVALIDO`."""
+    canonica = normalizar_chave(chave)
+    if not forma_chave(canonica):
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=MENSAGEM_CHAVE_INVALIDA)
+    return canonica
+
+
+def cnpj_da_rota(cnpj: str) -> str:
+    """CNPJ recebido no caminho, na consulta ou no certificado, na forma canônica; fora da forma é 422."""
+    canonico = normalizar_cnpj(cnpj)
+    if not forma_cnpj(canonico):
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=MENSAGEM_CNPJ_INVALIDO)
+    return canonico
+
+
+def cnpj_do_leiaute_numerico(cnpj: str | None, *, leiaute: str) -> str:
+    """CNPJ para leiaute que ainda só aceita dígitos: alfanumérico é 422 `CNPJ_ALFANUMERICO_NAO_ACEITO`."""
+    try:
+        return exigir_cnpj_numerico(cnpj, leiaute=leiaute)
+    except CnpjAlfanumericoNaoAceito as erro:
+        raise ErroDeCliente(CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO, detalhe=str(erro)) from erro
+
+
+def chave_do_leiaute_numerico(chave: str | None, *, leiaute: str) -> str:
+    """Chave para leiaute que ainda só aceita dígitos: com letra é 422 `CNPJ_ALFANUMERICO_NAO_ACEITO`."""
+    try:
+        return exigir_chave_numerica(chave, leiaute=leiaute)
+    except CnpjAlfanumericoNaoAceito as erro:
+        raise ErroDeCliente(CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO, detalhe=str(erro)) from erro
+
+
 __all__ = [
     "REGEX_CHAVE",
     "REGEX_CNPJ",
@@ -96,4 +140,8 @@ __all__ = [
     "Cnpj",
     "CnpjOuCpf",
     "RaizCnpj",
+    "chave_da_rota",
+    "chave_do_leiaute_numerico",
+    "cnpj_da_rota",
+    "cnpj_do_leiaute_numerico",
 ]
