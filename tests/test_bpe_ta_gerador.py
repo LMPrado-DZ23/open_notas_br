@@ -304,9 +304,12 @@ def test_ta_ibscbs_aritmetica_soma_e_vtotdfe() -> None:
     grupo["vIBS_cents"] = 99
     doc["imp"]["vTotDFe_cents"] = 1
     erro = _recusa(doc)
-    textos = str(erro.extras["detalhes"])
-    for regra in ("318", "323", "327", "317"):
-        assert regra in textos
+    assert {d["grupo"] for d in erro.extras["detalhes"]} == {
+        "gIBSUF",
+        "gIBSMun",
+        "gCBS",
+        "gIBSCBS.vIBS",
+    }
     assert erro.codigo is CodigoErro.TRIBUTO_INCONSISTENTE
 
 
@@ -405,3 +408,25 @@ def test_ta_comprador_com_endereco_leva_o_endereco_do_ibge(certificado) -> None:
     _, xml = _gerar(certificado, documento=doc)
     ender = etree.fromstring(xml).find(f"{NS}infBPe/{NS}comp/{NS}enderComp")
     assert ender.findtext(f"{NS}xMun") == "PORTO ALEGRE" and erros_xsd(xml, XSD) == []
+
+
+def test_ta_limite_do_vbp_e_o_da_regra_f63_e_nao_o_do_bpe_normal() -> None:
+    """F63: o TA vai até R$ 9.999.999,99 (o BP-e normal, R$ 999.999,99)."""
+    doc = v.documento_ta()
+    centavos = 500_000_000
+    doc["infValorBPe"].update(
+        {
+            "vBP_cents": centavos,
+            "vPgto_cents": centavos,
+            "Comp": [{"tpComp": "01", "vComp_cents": centavos}],
+        }
+    )
+    doc["pag"][0]["vPag_cents"] = centavos
+    doc["imp"]["IBSCBS"] = {"CST": "410", "cClassTrib": "410999"}
+    conferir(
+        EmitenteTAIn.model_validate(v.emitente_ta()),
+        DocumentoTAIn.model_validate(doc),
+        dh_emissao=c.MOMENTO,
+    )
+    doc["infValorBPe"].update({"vBP_cents": 1_000_000_000})
+    assert "F63" in _regras(_recusa(doc))
