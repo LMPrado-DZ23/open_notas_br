@@ -420,7 +420,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `INTEGRA_CONTADOR_RECUSA_SERPRO` | 422 | Integra Contador (`/v1/integra-contador`): o serviço recusou o pedido com mensagem de negócio; nada foi gravado na Receita |
 | `INTEGRA_CONTADOR_INACESSIVEL` | 503 | Integra Contador (`/v1/integra-contador`): o Integra Contador não respondeu ou respondeu erro transitório; nada mudou na Receita |
 | `INTEGRA_CONTADOR_RESULTADO_INDETERMINADO` | 504 | Integra Contador (`/v1/integra-contador`): a declaração ou a guia foi enviada e a resposta se perdeu (504, 5xx, 429 ou queda): a Receita pode ter concluído |
-| `INTEGRA_CONTADOR_TRANSMISSAO_DESLIGADA` | 403 | Integra Contador (`/v1/integra-contador`): a transmissão de declaração em produção está desligada nesta instalação (padrão) |
+| `INTEGRA_CONTADOR_TRANSMISSAO_DESLIGADA` | 403 | Integra Contador (`/v1/integra-contador`): a transmissão de declaração e a emissão de guia ou documento em produção estão desligadas nesta instalação (padrão) |
 | `INTEGRA_CONTADOR_CONFIRMACAO_AUSENTE` | 422 | Integra Contador (`/v1/integra-contador`): declarar é ato oficial perante a Receita e exige confirmação explícita; nada foi enviado |
 | `INTEGRA_CONTADOR_CIENCIA_NAO_CONFIRMADA` | 422 | Integra Contador (`/v1/integra-contador`): abrir uma mensagem da Caixa Postal registra a ciência da intimação na Receita (art. 23, § 2º, III, do Decreto 70.235/1972) e abre prazo para o contribuinte; nada foi enviado |
 | `INTEGRA_CONTADOR_SERVICO_SEM_CATALOGO` | 422 | Integra Contador (`/v1/integra-contador`): o serviço tem página de especificação, mas o Catálogo de Serviços oficial baixado não o lista: tipo de caminho e procuração não são confirmados e o motor não os deduz; nada foi enviado |

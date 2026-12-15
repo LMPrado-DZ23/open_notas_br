@@ -1336,6 +1336,7 @@ Gera o DAS (mensal, cobrança, processo ou avulso) com idempotência e prova
 Corpo: `application/json`: DasIn
 
 - `200`: Successful Response
+- `403`: Emissão em produção desligada ou sem habilitação
 - `409`: Chave com outro corpo ou operação em aberto no período
 - `422`: Recusa da Receita
 - `504`: Resultado indeterminado: reconciliar, nunca gerar outro às cegas
@@ -1432,6 +1433,7 @@ Gera guia ou documento (DAS do MEI, CCMEI, DAS de excesso) com idempotência e p
 Corpo: `application/json`: app__api__v1__integra_contador__EmissaoIn
 
 - `200`: Successful Response
+- `403`: Emissão em produção desligada ou sem habilitação
 - `409`: Chave com outro corpo ou operação em aberto no período
 - `422`: Recusa da Receita
 - `504`: Resultado indeterminado: reconciliar, nunca gerar outro às cegas
