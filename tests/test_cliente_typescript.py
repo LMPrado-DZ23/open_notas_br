@@ -234,10 +234,51 @@ ROTAS_COM_METODO = {
         "/v2/vendas/${encodeURIComponent(referencia)}/pagamento-confirmado",
     ),
     "/v2/preflight": ("preflight", "/v2/preflight?"),
+    # Integra Contador (ADR 0018).
+    "/v1/me/integra-contador/credencial": (
+        "gravarCredencialIntegra",
+        "/v1/me/integra-contador/credencial",
+    ),
+    "/v1/integra-contador/pgdasd/declaracoes": (
+        "declararPgdasd",
+        "/v1/integra-contador/pgdasd/declaracoes",
+    ),
+    "/v1/integra-contador/pgdasd/declaracoes/ultima": (
+        "ultimaDeclaracaoPgdasd",
+        "/v1/integra-contador/pgdasd/declaracoes/ultima?",
+    ),
+    "/v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}": (
+        "declaracaoPgdasd",
+        "/v1/integra-contador/pgdasd/declaracoes/${encodeURIComponent(numero_declaracao)}?",
+    ),
+    "/v1/integra-contador/pgdasd/das/{numero_das}/extrato": (
+        "extratoDasPgdasd",
+        "/v1/integra-contador/pgdasd/das/${encodeURIComponent(numero_das)}/extrato?",
+    ),
+    "/v1/integra-contador/pgdasd/declaracoes/calculo": (
+        "calcularDeclaracaoPgdasd",
+        "/v1/integra-contador/pgdasd/declaracoes/calculo",
+    ),
+    "/v1/integra-contador/pgdasd/das": ("gerarDasPgdasd", "/v1/integra-contador/pgdasd/das"),
+    "/v1/integra-contador/operacoes/{operacao_id}": (
+        "operacaoIntegra",
+        "/v1/integra-contador/operacoes/${encodeURIComponent(operacao_id)}",
+    ),
+    "/v1/integra-contador/operacoes/{operacao_id}/reconciliar": (
+        "reconciliarOperacaoIntegra",
+        "/v1/integra-contador/operacoes/${encodeURIComponent(operacao_id)}/reconciliar",
+    ),
 }
 
 #: Famílias cujas rotas o cliente tipado precisa cobrir. NF-e era a única verificada.
-FAMILIAS = ("/v1/nfe/", "/v1/nfce/", "/v1/transportes/", "/v2/recebidos")
+FAMILIAS = (
+    "/v1/nfe/",
+    "/v1/nfce/",
+    "/v1/transportes/",
+    "/v2/recebidos",
+    "/v1/integra-contador/",
+    "/v1/me/integra-contador/",
+)
 
 
 class TestRotas:
@@ -270,9 +311,10 @@ class TestRotas:
 
     def test_metodo_de_emissao_exige_idempotency_key(self, fonte: str) -> None:
         """Repetir a mesma chave é o único retry seguro de emissão: o contrato tem de deixar isso óbvio."""
-        bloco = re.search(r"emitirNfe\(([^)]*)\)", fonte)
-        assert bloco is not None
-        assert "idempotencyKey" in bloco.group(1)
+        for metodo in ("emitirNfe", "declararPgdasd", "gerarDasPgdasd"):
+            bloco = re.search(rf"{metodo}\(([^)]*)\)", fonte)
+            assert bloco is not None, metodo
+            assert "idempotencyKey" in bloco.group(1), metodo
 
     def test_docstring_de_gerar_nao_finge_transmitir(self, fonte: str) -> None:
         """A docstring já disse "não há rota de transmissão" depois da F1 — mentira em contrato."""

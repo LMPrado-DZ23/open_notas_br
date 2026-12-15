@@ -17,7 +17,13 @@ from notasbr import Cliente
 RAIZ = Path(__file__).resolve().parent.parent
 FONTE = RAIZ / "src" / "notasbr" / "cliente.py"
 
-FAMILIAS = ("/v1/nfe/", "/v1/nfce/", "/v1/transportes/")
+FAMILIAS = (
+    "/v1/nfe/",
+    "/v1/nfce/",
+    "/v1/transportes/",
+    "/v1/integra-contador/",
+    "/v1/me/integra-contador/",
+)
 
 #: Rota do contrato → (método do cliente, trecho literal do caminho no código).
 ROTAS_COM_METODO = {
@@ -133,6 +139,40 @@ ROTAS_COM_METODO = {
     "/v1/transportes/mdfe/distribuicao/controle": (
         "controle_distribuicao_mdfe",
         "/v1/transportes/mdfe/distribuicao/controle",
+    ),
+    # Integra Contador (ADR 0018).
+    "/v1/me/integra-contador/credencial": (
+        "gravar_credencial_integra",
+        "/v1/me/integra-contador/credencial",
+    ),
+    "/v1/integra-contador/pgdasd/declaracoes": (
+        "declarar_pgdasd",
+        "/v1/integra-contador/pgdasd/declaracoes",
+    ),
+    "/v1/integra-contador/pgdasd/declaracoes/ultima": (
+        "ultima_declaracao_pgdasd",
+        '"declaracoes/ultima"',
+    ),
+    "/v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}": (
+        "declaracao_pgdasd",
+        'f"declaracoes/{numero_declaracao}"',
+    ),
+    "/v1/integra-contador/pgdasd/das/{numero_das}/extrato": (
+        "extrato_das_pgdasd",
+        'f"das/{numero_das}/extrato"',
+    ),
+    "/v1/integra-contador/pgdasd/declaracoes/calculo": (
+        "calcular_declaracao_pgdasd",
+        "/v1/integra-contador/pgdasd/declaracoes/calculo",
+    ),
+    "/v1/integra-contador/pgdasd/das": ("gerar_das_pgdasd", "/v1/integra-contador/pgdasd/das"),
+    "/v1/integra-contador/operacoes/{operacao_id}": (
+        "operacao_integra",
+        "/v1/integra-contador/operacoes/{operacao_id}",
+    ),
+    "/v1/integra-contador/operacoes/{operacao_id}/reconciliar": (
+        "reconciliar_operacao_integra",
+        "/v1/integra-contador/operacoes/{operacao_id}/reconciliar",
     ),
 }
 

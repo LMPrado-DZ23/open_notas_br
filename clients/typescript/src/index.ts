@@ -365,7 +365,89 @@ export type CodigoErro =
   | "TRIBUTO_INCONSISTENTE"
   | "TRIBUTO_NAO_SUPORTADO"
   | "VENDA_NAO_ENCONTRADA"
-  | "CSRT_LIMITE_DA_UF";
+  | "CSRT_LIMITE_DA_UF"
+  | "INTEGRA_CONTADOR_CREDENCIAL_AUSENTE"
+  | "INTEGRA_CONTADOR_CREDENCIAL_INVALIDA"
+  | "INTEGRA_CONTADOR_ENTRADA_INVALIDA"
+  | "INTEGRA_CONTADOR_ACESSO_NEGADO"
+  | "INTEGRA_CONTADOR_PROCURACAO_AUSENTE"
+  | "INTEGRA_CONTADOR_RECUSA_SERPRO"
+  | "INTEGRA_CONTADOR_INACESSIVEL"
+  | "INTEGRA_CONTADOR_RESULTADO_INDETERMINADO"
+  | "INTEGRA_CONTADOR_TRANSMISSAO_DESLIGADA"
+  | "INTEGRA_CONTADOR_CONFIRMACAO_AUSENTE"
+  | "INTEGRA_CONTADOR_OPERACAO_EM_ABERTO"
+  | "INTEGRA_CONTADOR_OPERACAO_NAO_ENCONTRADA"
+  | "INTEGRA_CONTADOR_TIPO_DECLARACAO_DIVERGENTE"
+  | "INTEGRA_CONTADOR_CONTRATANTE_DIVERGENTE"
+  | "INTEGRA_CONTADOR_CONFERENCIA_NAO_SUPORTADA";
+
+/** Integra Contador (ADR 0018): ambiente do simulador em processo ou do gateway do Serpro. */
+export type AmbienteIntegra = "simulacao" | "producao";
+
+/** `CredencialOut` — só se está configurada e de qual contratante; o segredo nunca volta. */
+export interface CredencialIntegra {
+  configurada: boolean;
+  contratante_cnpj: string | null;
+  atualizada_em: string | null;
+}
+
+/** `ConsultaOut` — `dados` é o objeto oficial do serviço, decodificado. */
+export interface ConsultaIntegra {
+  ambiente: AmbienteIntegra;
+  id_servico: string;
+  mensagens: { codigo: string; texto: string }[];
+  dados: unknown;
+  resposta_sha256: string;
+}
+
+/** `OperacaoOut` — declaração ou guia, com a situação e a prova (corpo da Receita como chegou). */
+export interface OperacaoIntegra {
+  operacao_id: string;
+  situacao: "enviando" | "concluida" | "recusada" | "nao_enviada" | "indeterminada";
+  ambiente: AmbienteIntegra;
+  id_servico: string;
+  contribuinte: string;
+  periodo_apuracao: string | null;
+  numero_declaracao: string | null;
+  numero_das: string | null;
+  http_status: number | null;
+  codigo_erro: string | null;
+  mensagens: { codigo: string; texto: string }[];
+  dados: unknown;
+  confirmado_em: string | null;
+  concluido_em: string | null;
+  prova: { sha256: string; corpo: string } | null;
+}
+
+/**
+ * `DeclaracaoIn` do PGDAS-D. `declaracao` segue o objeto oficial (camelCase, sem `tipoDeclaracao`);
+ * `conferencia` tem `previa` (rbt12 e anexo por atividade) **ou** `valores` (por código de tributo).
+ * Para transmitir, `confirmacao` repete o CNPJ e o período.
+ */
+export interface DeclaracaoPgdasd {
+  ambiente: AmbienteIntegra;
+  contribuinte: string;
+  periodo_apuracao: string;
+  tipo: "original" | "retificadora";
+  declaracao: Record<string, unknown>;
+  conferencia:
+    | { previa: { rbt12: string; anexos: Record<string, "I" | "II" | "III" | "IV" | "V"> } }
+    | { valores: { codigoTributo: number; valor: string }[] };
+  confirmacao?: { contribuinte: string; periodo_apuracao: string };
+}
+
+/** `DasIn` — DAS mensal, de cobrança, de processo ou avulso. */
+export interface DasPgdasd {
+  ambiente: AmbienteIntegra;
+  contribuinte: string;
+  tipo: "mensal" | "cobranca" | "processo" | "avulso";
+  periodo_apuracao?: string;
+  data_consolidacao?: string;
+  numero_processo?: number;
+  tributos?: { codigo: number; valor: string; codMunicipio?: number; uf?: string }[];
+  prorrogacao_especial?: number;
+}
 
 /** `VendaOut` — a venda, a regra que decidiu e o documento pedido (`/v2/vendas`). */
 export interface Venda {
@@ -913,6 +995,119 @@ export class ClienteNotas {
     return this.pedir<void>(`/v1/me/aliquotas-ibscbs/${encodeURIComponent(ano)}`, {
       method: "DELETE",
     });
+  }
+
+  /** `PUT /v1/me/integra-contador/credencial` — grava a credencial do contrato; o segredo nunca volta. */
+  gravarCredencialIntegra(dados: {
+    contratante_cnpj: string;
+    consumer_key: string;
+    consumer_secret: string;
+  }): Promise<CredencialIntegra> {
+    return this.pedir<CredencialIntegra>("/v1/me/integra-contador/credencial", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(dados),
+    });
+  }
+
+  /** `GET /v1/me/integra-contador/credencial` */
+  credencialIntegra(): Promise<CredencialIntegra> {
+    return this.pedir<CredencialIntegra>("/v1/me/integra-contador/credencial");
+  }
+
+  /** `DELETE /v1/me/integra-contador/credencial` */
+  apagarCredencialIntegra(): Promise<void> {
+    return this.pedir<void>("/v1/me/integra-contador/credencial", { method: "DELETE" });
+  }
+
+  /** `GET /v1/integra-contador/pgdasd/declaracoes` — índice por ano-calendário **ou** período. */
+  declaracoesPgdasd(
+    ambiente: AmbienteIntegra,
+    contribuinte: string,
+    filtro: { ano_calendario: string } | { periodo_apuracao: string },
+  ): Promise<ConsultaIntegra> {
+    const query = new URLSearchParams({ ambiente, contribuinte, ...filtro });
+    return this.pedir<ConsultaIntegra>(`/v1/integra-contador/pgdasd/declaracoes?${query}`);
+  }
+
+  /** `GET /v1/integra-contador/pgdasd/declaracoes/ultima` */
+  ultimaDeclaracaoPgdasd(
+    ambiente: AmbienteIntegra,
+    contribuinte: string,
+    periodo_apuracao: string,
+  ): Promise<ConsultaIntegra> {
+    const query = new URLSearchParams({ ambiente, contribuinte, periodo_apuracao });
+    return this.pedir<ConsultaIntegra>(`/v1/integra-contador/pgdasd/declaracoes/ultima?${query}`);
+  }
+
+  /** `GET /v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}` */
+  declaracaoPgdasd(
+    ambiente: AmbienteIntegra,
+    contribuinte: string,
+    numero_declaracao: string,
+  ): Promise<ConsultaIntegra> {
+    const query = new URLSearchParams({ ambiente, contribuinte });
+    return this.pedir<ConsultaIntegra>(
+      `/v1/integra-contador/pgdasd/declaracoes/${encodeURIComponent(numero_declaracao)}?${query}`,
+    );
+  }
+
+  /** `GET /v1/integra-contador/pgdasd/das/{numero_das}/extrato` */
+  extratoDasPgdasd(
+    ambiente: AmbienteIntegra,
+    contribuinte: string,
+    numero_das: string,
+  ): Promise<ConsultaIntegra> {
+    const query = new URLSearchParams({ ambiente, contribuinte });
+    return this.pedir<ConsultaIntegra>(
+      `/v1/integra-contador/pgdasd/das/${encodeURIComponent(numero_das)}/extrato?${query}`,
+    );
+  }
+
+  /** `POST /v1/integra-contador/pgdasd/declaracoes/calculo` — valores da Receita sem transmitir. */
+  calcularDeclaracaoPgdasd(pedido: DeclaracaoPgdasd): Promise<unknown> {
+    return this.pedir<unknown>("/v1/integra-contador/pgdasd/declaracoes/calculo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
+   * `POST /v1/integra-contador/pgdasd/declaracoes` — ato oficial perante a Receita. Repetir a mesma
+   * `idempotencyKey` nunca transmite de novo; 504 `INTEGRA_CONTADOR_RESULTADO_INDETERMINADO` pede
+   * `reconciliarOperacaoIntegra`, nunca outro envio.
+   */
+  declararPgdasd(pedido: DeclaracaoPgdasd, idempotencyKey: string): Promise<OperacaoIntegra> {
+    return this.pedir<OperacaoIntegra>("/v1/integra-contador/pgdasd/declaracoes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/integra-contador/pgdasd/das` — gera o DAS com idempotência. */
+  gerarDasPgdasd(pedido: DasPgdasd, idempotencyKey: string): Promise<OperacaoIntegra> {
+    return this.pedir<OperacaoIntegra>("/v1/integra-contador/pgdasd/das", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `GET /v1/integra-contador/operacoes/{operacao_id}` */
+  operacaoIntegra(operacao_id: string): Promise<OperacaoIntegra> {
+    return this.pedir<OperacaoIntegra>(
+      `/v1/integra-contador/operacoes/${encodeURIComponent(operacao_id)}`,
+    );
+  }
+
+  /** `POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar` — consulta, nunca reenvia. */
+  reconciliarOperacaoIntegra(operacao_id: string): Promise<OperacaoIntegra> {
+    return this.pedir<OperacaoIntegra>(
+      `/v1/integra-contador/operacoes/${encodeURIComponent(operacao_id)}/reconciliar`,
+      { method: "POST" },
+    );
   }
 
   /** `GET /v1/me/certificados` */

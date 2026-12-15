@@ -734,3 +734,59 @@ class TestNfceETransportes:
         transporte = TransporteFalso(corpo={"cstat": "100"})
         _cliente(transporte).status_transporte("cte", "SP")
         assert "/v1/transportes/status" in transporte.ultima["url"]
+
+
+class TestIntegraContador:
+    def test_credencial(self) -> None:
+        transporte = TransporteFalso(corpo={"configurada": True})
+        cliente = _cliente(transporte)
+        cliente.gravar_credencial_integra(
+            contratante_cnpj="11222333000181", consumer_key="k", consumer_secret="s"
+        )
+        assert transporte.ultima["metodo"] == "PUT"
+        assert transporte.ultima["url"].endswith("/v1/me/integra-contador/credencial")
+        assert json.loads(transporte.ultima["corpo"])["consumer_key"] == "k"
+        assert cliente.credencial_integra()["configurada"] is True
+        assert cliente.apagar_credencial_integra() is None
+        assert transporte.ultima["metodo"] == "DELETE"
+
+    def test_consultas_montam_a_query_sem_nulos(self) -> None:
+        transporte = TransporteFalso(corpo={"dados": {}})
+        cliente = _cliente(transporte)
+        cliente.declaracoes_pgdasd("11444777000161", ambiente="simulacao", ano_calendario="2026")
+        assert transporte.ultima["url"].endswith(
+            "/v1/integra-contador/pgdasd/declaracoes?ambiente=simulacao&contribuinte=11444777000161"
+            "&ano_calendario=2026"
+        )
+        cliente.ultima_declaracao_pgdasd("11444777000161", "202610", ambiente="producao")
+        assert "/declaracoes/ultima?ambiente=producao" in transporte.ultima["url"]
+        assert transporte.ultima["url"].endswith("periodo_apuracao=202610")
+        cliente.declaracao_pgdasd("11444777000161", "1" * 17, ambiente="simulacao")
+        assert f"/declaracoes/{'1' * 17}?" in transporte.ultima["url"]
+        cliente.extrato_das_pgdasd("11444777000161", "7" * 17, ambiente="simulacao")
+        assert f"/das/{'7' * 17}/extrato?" in transporte.ultima["url"]
+
+    def test_escritas_exigem_idempotency_key(self) -> None:
+        transporte = TransporteFalso(corpo={"situacao": "concluida"})
+        cliente = _cliente(transporte)
+        for metodo in (cliente.declarar_pgdasd, cliente.gerar_das_pgdasd):
+            with pytest.raises(ValueError, match="idempotency_key"):
+                metodo({}, "")
+        assert transporte.chamadas == []
+        cliente.declarar_pgdasd({"tipo": "original"}, "d-1")
+        assert transporte.ultima["url"].endswith("/v1/integra-contador/pgdasd/declaracoes")
+        assert transporte.ultima["cabecalhos"]["Idempotency-Key"] == "d-1"
+        cliente.gerar_das_pgdasd({"tipo": "mensal"}, "g-1")
+        assert transporte.ultima["url"].endswith("/v1/integra-contador/pgdasd/das")
+        cliente.calcular_declaracao_pgdasd({"tipo": "original"})
+        assert transporte.ultima["url"].endswith("/declaracoes/calculo")
+        assert "Idempotency-Key" not in transporte.ultima["cabecalhos"]
+
+    def test_operacoes(self) -> None:
+        transporte = TransporteFalso(corpo={"situacao": "concluida"})
+        cliente = _cliente(transporte)
+        cliente.operacao_integra("abc")
+        assert transporte.ultima["url"].endswith("/v1/integra-contador/operacoes/abc")
+        cliente.reconciliar_operacao_integra("abc")
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith("/v1/integra-contador/operacoes/abc/reconciliar")

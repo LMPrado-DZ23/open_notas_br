@@ -3421,6 +3421,413 @@
       ]
     },
     {
+      "name": "integra-contador",
+      "item": [
+        {
+          "name": "Situação e prova de uma declaração ou guia",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/operacoes/{operacao_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "operacoes",
+                "{operacao_id}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Decide a operação sem desfecho consultando a Receita; nunca reenvia",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/operacoes/{operacao_id}/reconciliar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "operacoes",
+                "{operacao_id}",
+                "reconciliar"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Gera o DAS (mensal, cobrança, processo ou avulso) com idempotência e prova",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/pgdasd/das",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "pgdasd",
+                "das"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ambiente\": \"\",\n  \"contribuinte\": \"\",\n  \"tipo\": \"\",\n  \"periodo_apuracao\": \"\",\n  \"data_consolidacao\": \"\",\n  \"numero_processo\": 0,\n  \"tributos\": [\n    {}\n  ],\n  \"prorrogacao_especial\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Extrato do DAS, em PDF base64 (CONSEXTRATO16)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/pgdasd/das/{numero_das}/extrato",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "pgdasd",
+                "das",
+                "{numero_das}",
+                "extrato"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Índice das declarações e DAS do PGDAS-D por ano-calendário ou período (CONSDECLARACAO13)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/pgdasd/declaracoes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "pgdasd",
+                "declaracoes"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Transmite a declaração do PGDAS-D (original ou retificadora) com confirmação e idempotência",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/pgdasd/declaracoes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "pgdasd",
+                "declaracoes"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ambiente\": \"\",\n  \"contribuinte\": \"\",\n  \"periodo_apuracao\": \"\",\n  \"tipo\": \"\",\n  \"declaracao\": {},\n  \"conferencia\": {},\n  \"confirmacao\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Valores devidos pela Receita sem transmitir (TRANSDECLARACAO11 com indicadorTransmissao=false)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/pgdasd/declaracoes/calculo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "pgdasd",
+                "declaracoes",
+                "calculo"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ambiente\": \"\",\n  \"contribuinte\": \"\",\n  \"periodo_apuracao\": \"\",\n  \"tipo\": \"\",\n  \"declaracao\": {},\n  \"conferencia\": {},\n  \"confirmacao\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Última declaração e recibo do período, em PDF base64 (CONSULTIMADECREC14)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/pgdasd/declaracoes/ultima",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "pgdasd",
+                "declaracoes",
+                "ultima"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Declaração e recibo pelo número, em PDF base64 (CONSDECREC15)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "integra-contador",
+                "pgdasd",
+                "declaracoes",
+                "{numero_declaracao}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Grava (ou troca) a credencial do contrato do Integra Contador; consumer key e secret nunca voltam",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/integra-contador/credencial",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "integra-contador",
+                "credencial"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contratante_cnpj\": \"\",\n  \"consumer_key\": \"\",\n  \"consumer_secret\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Diz se a credencial do Integra Contador está configurada e de qual contratante (sem segredo)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/integra-contador/credencial",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "integra-contador",
+                "credencial"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Apaga a credencial do Integra Contador; idempotente",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/me/integra-contador/credencial",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "integra-contador",
+                "credencial"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
       "name": "integracoes",
       "item": [
         {

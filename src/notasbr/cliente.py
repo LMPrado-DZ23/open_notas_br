@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Final, Protocol
@@ -808,6 +809,117 @@ class Cliente:
                 "GET",
                 f"/v1/transportes/status?documento={documento}&uf={uf}&ambiente={ambiente}",
             )
+        )
+
+    # --- Integra Contador (ADR 0018) --------------------------------------------------------------
+
+    def gravar_credencial_integra(
+        self, *, contratante_cnpj: str, consumer_key: str, consumer_secret: str
+    ) -> dict[str, Any]:
+        """`PUT /v1/me/integra-contador/credencial` — só do dono do tenant; o segredo nunca volta."""
+        corpo = {
+            "contratante_cnpj": contratante_cnpj,
+            "consumer_key": consumer_key,
+            "consumer_secret": consumer_secret,
+        }
+        return self._json(self._pedir("PUT", "/v1/me/integra-contador/credencial", corpo=corpo))
+
+    def credencial_integra(self) -> dict[str, Any]:
+        """`GET /v1/me/integra-contador/credencial` — `configurada` e o CNPJ do contratante."""
+        return self._json(self._pedir("GET", "/v1/me/integra-contador/credencial"))
+
+    def apagar_credencial_integra(self) -> None:
+        """`DELETE /v1/me/integra-contador/credencial` — idempotente."""
+        self._pedir("DELETE", "/v1/me/integra-contador/credencial")
+
+    def _consulta_integra(self, caminho: str, **query: str | None) -> dict[str, Any]:
+        texto = urllib.parse.urlencode({k: v for k, v in query.items() if v is not None})
+        return self._json(self._pedir("GET", f"/v1/integra-contador/pgdasd/{caminho}?{texto}"))
+
+    def declaracoes_pgdasd(
+        self,
+        contribuinte: str,
+        *,
+        ambiente: str,
+        ano_calendario: str | None = None,
+        periodo_apuracao: str | None = None,
+    ) -> dict[str, Any]:
+        """`GET /v1/integra-contador/pgdasd/declaracoes` — índice por ano-calendário **ou** período."""
+        return self._consulta_integra(
+            "declaracoes",
+            ambiente=ambiente,
+            contribuinte=contribuinte,
+            ano_calendario=ano_calendario,
+            periodo_apuracao=periodo_apuracao,
+        )
+
+    def ultima_declaracao_pgdasd(
+        self, contribuinte: str, periodo_apuracao: str, *, ambiente: str
+    ) -> dict[str, Any]:
+        """`GET /v1/integra-contador/pgdasd/declaracoes/ultima` — declaração e recibo em PDF base64."""
+        return self._consulta_integra(
+            "declaracoes/ultima",
+            ambiente=ambiente,
+            contribuinte=contribuinte,
+            periodo_apuracao=periodo_apuracao,
+        )
+
+    def declaracao_pgdasd(
+        self, contribuinte: str, numero_declaracao: str, *, ambiente: str
+    ) -> dict[str, Any]:
+        """`GET /v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}`"""
+        return self._consulta_integra(
+            f"declaracoes/{numero_declaracao}", ambiente=ambiente, contribuinte=contribuinte
+        )
+
+    def extrato_das_pgdasd(
+        self, contribuinte: str, numero_das: str, *, ambiente: str
+    ) -> dict[str, Any]:
+        """`GET /v1/integra-contador/pgdasd/das/{numero_das}/extrato`"""
+        return self._consulta_integra(
+            f"das/{numero_das}/extrato", ambiente=ambiente, contribuinte=contribuinte
+        )
+
+    def calcular_declaracao_pgdasd(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/integra-contador/pgdasd/declaracoes/calculo` — valores da Receita sem transmitir."""
+        return self._json(
+            self._pedir("POST", "/v1/integra-contador/pgdasd/declaracoes/calculo", corpo=pedido)
+        )
+
+    def _escrita_integra(
+        self, caminho: str, pedido: dict[str, Any], idempotency_key: str
+    ) -> dict[str, Any]:
+        if not idempotency_key:
+            raise ValueError(
+                "idempotency_key é obrigatória: é o que impede ato duplicado na Receita"
+            )
+        resposta = self._pedir(
+            "POST", caminho, corpo=pedido, cabecalhos={"Idempotency-Key": idempotency_key}
+        )
+        return self._json(resposta)
+
+    def declarar_pgdasd(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/integra-contador/pgdasd/declaracoes` — ato oficial perante a Receita.
+
+        Repetir a mesma chave nunca transmite de novo. 504 `INTEGRA_CONTADOR_RESULTADO_INDETERMINADO` pede
+        `reconciliar_operacao_integra`, nunca outro envio.
+        """
+        return self._escrita_integra(
+            "/v1/integra-contador/pgdasd/declaracoes", pedido, idempotency_key
+        )
+
+    def gerar_das_pgdasd(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/integra-contador/pgdasd/das` — DAS mensal, de cobrança, de processo ou avulso."""
+        return self._escrita_integra("/v1/integra-contador/pgdasd/das", pedido, idempotency_key)
+
+    def operacao_integra(self, operacao_id: str) -> dict[str, Any]:
+        """`GET /v1/integra-contador/operacoes/{operacao_id}` — situação e prova."""
+        return self._json(self._pedir("GET", f"/v1/integra-contador/operacoes/{operacao_id}"))
+
+    def reconciliar_operacao_integra(self, operacao_id: str) -> dict[str, Any]:
+        """`POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar` — consulta, nunca reenvia."""
+        return self._json(
+            self._pedir("POST", f"/v1/integra-contador/operacoes/{operacao_id}/reconciliar")
         )
 
 

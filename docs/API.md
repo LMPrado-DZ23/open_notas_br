@@ -1222,6 +1222,146 @@ Confere se a identidade pode agir sobre outro tenant (só SUPER_ADMIN)
 - `200`: Successful Response
 - `422`: Validation Error
 
+## integra-contador
+
+### `PUT /v1/me/integra-contador/credencial`
+
+Grava (ou troca) a credencial do contrato do Integra Contador; consumer key e secret nunca voltam
+
+Corpo: `application/json`: IntegraCredencialIn
+
+- `200`: Successful Response
+- `422`: CNPJ do contratante inválido (o segredo recebido não é ecoado)
+
+### `GET /v1/me/integra-contador/credencial`
+
+Diz se a credencial do Integra Contador está configurada e de qual contratante (sem segredo)
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `DELETE /v1/me/integra-contador/credencial`
+
+Apaga a credencial do Integra Contador; idempotente
+
+- `204`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/integra-contador/pgdasd/declaracoes`
+
+Índice das declarações e DAS do PGDAS-D por ano-calendário ou período (CONSDECLARACAO13)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ambiente` | query | sim | simulacao\|producao | simulacao (simulador em processo) ou producao (gateway do Serpro) |
+| `contribuinte` | query | sim | string | CNPJ do contribuinte |
+| `ano_calendario` | query | não | string |  |
+| `periodo_apuracao` | query | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/integra-contador/pgdasd/declaracoes`
+
+Transmite a declaração do PGDAS-D (original ou retificadora) com confirmação e idempotência
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: DeclaracaoIn
+
+- `200`: Successful Response
+- `403`: Transmissão em produção desligada ou sem habilitação
+- `409`: Chave com outro corpo, operação em aberto no período ou tipo divergente
+- `422`: Sem confirmação, conferência não suportada ou recusa da Receita
+- `504`: Resultado indeterminado: reconciliar, nunca reenviar
+
+### `GET /v1/integra-contador/pgdasd/declaracoes/ultima`
+
+Última declaração e recibo do período, em PDF base64 (CONSULTIMADECREC14)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `periodo_apuracao` | query | sim | string |  |
+| `ambiente` | query | sim | simulacao\|producao | simulacao (simulador em processo) ou producao (gateway do Serpro) |
+| `contribuinte` | query | sim | string | CNPJ do contribuinte |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}`
+
+Declaração e recibo pelo número, em PDF base64 (CONSDECREC15)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `numero_declaracao` | path | sim | string |  |
+| `ambiente` | query | sim | simulacao\|producao | simulacao (simulador em processo) ou producao (gateway do Serpro) |
+| `contribuinte` | query | sim | string | CNPJ do contribuinte |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/integra-contador/pgdasd/das/{numero_das}/extrato`
+
+Extrato do DAS, em PDF base64 (CONSEXTRATO16)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `numero_das` | path | sim | string |  |
+| `ambiente` | query | sim | simulacao\|producao | simulacao (simulador em processo) ou producao (gateway do Serpro) |
+| `contribuinte` | query | sim | string | CNPJ do contribuinte |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/integra-contador/pgdasd/declaracoes/calculo`
+
+Valores devidos pela Receita sem transmitir (TRANSDECLARACAO11 com indicadorTransmissao=false)
+
+Corpo: `application/json`: DeclaracaoIn
+
+- `200`: Successful Response
+- `422`: Conferência que o motor não cobre, ou recusa da Receita
+
+### `POST /v1/integra-contador/pgdasd/das`
+
+Gera o DAS (mensal, cobrança, processo ou avulso) com idempotência e prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: DasIn
+
+- `200`: Successful Response
+- `409`: Chave com outro corpo ou operação em aberto no período
+- `422`: Recusa da Receita
+- `504`: Resultado indeterminado: reconciliar, nunca gerar outro às cegas
+
+### `GET /v1/integra-contador/operacoes/{operacao_id}`
+
+Situação e prova de uma declaração ou guia
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `operacao_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar`
+
+Decide a operação sem desfecho consultando a Receita; nunca reenvia
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `operacao_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ## integracoes
 
 ### `POST /v1/integracoes/dz23/vendas`

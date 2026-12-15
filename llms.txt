@@ -165,6 +165,21 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/admin/permissoes`: Catálogo de permissões e papéis (para os painéis master)
 - `GET /v1/admin/tenants-alvo`: Confere se a identidade pode agir sobre outro tenant (só SUPER_ADMIN)
 
+## integra-contador
+
+- `PUT /v1/me/integra-contador/credencial`: Grava (ou troca) a credencial do contrato do Integra Contador; consumer key e secret nunca voltam
+- `GET /v1/me/integra-contador/credencial`: Diz se a credencial do Integra Contador está configurada e de qual contratante (sem segredo)
+- `DELETE /v1/me/integra-contador/credencial`: Apaga a credencial do Integra Contador; idempotente
+- `GET /v1/integra-contador/pgdasd/declaracoes`: Índice das declarações e DAS do PGDAS-D por ano-calendário ou período (CONSDECLARACAO13)
+- `POST /v1/integra-contador/pgdasd/declaracoes`: Transmite a declaração do PGDAS-D (original ou retificadora) com confirmação e idempotência
+- `GET /v1/integra-contador/pgdasd/declaracoes/ultima`: Última declaração e recibo do período, em PDF base64 (CONSULTIMADECREC14)
+- `GET /v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}`: Declaração e recibo pelo número, em PDF base64 (CONSDECREC15)
+- `GET /v1/integra-contador/pgdasd/das/{numero_das}/extrato`: Extrato do DAS, em PDF base64 (CONSEXTRATO16)
+- `POST /v1/integra-contador/pgdasd/declaracoes/calculo`: Valores devidos pela Receita sem transmitir (TRANSDECLARACAO11 com indicadorTransmissao=false)
+- `POST /v1/integra-contador/pgdasd/das`: Gera o DAS (mensal, cobrança, processo ou avulso) com idempotência e prova
+- `GET /v1/integra-contador/operacoes/{operacao_id}`: Situação e prova de uma declaração ou guia
+- `POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar`: Decide a operação sem desfecho consultando a Receita; nunca reenvia
+
 ## integracoes
 
 - `POST /v1/integracoes/dz23/vendas`: DZ23: venda/fatura paga vira NFS-e
