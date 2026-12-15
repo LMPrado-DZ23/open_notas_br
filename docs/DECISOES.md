@@ -762,6 +762,9 @@ republicado com a expressão do off-line.
    NT troca "5 (FS-DA)" por "2 (Contingência OffLine)" nas mesmas regras, então o off-line é o sucessor normativo da
    FS-DA, e o documento acompanha a prestação antes da autorização. Homologação continua com a marca de sem valor.
 3. A migration `0047` estende o `CHECK` de modelo de `documentos_contingencia` a 57 e 67 (encadeada depois da `0046`).
+4. Documento autorizado na SVC é consultado e cancelado na SVC, pelo `tpEmis` da chave (MOC CT-e 4.00 §4.5.6 e §6.2.1): a
+   SEFAZ de origem pode estar fora do ar ou ainda não o conhecer. A SVC recusa os demais eventos (N09, rejeição 530), que
+   seguem no autorizador normal.
 
 ### Consequências
 
