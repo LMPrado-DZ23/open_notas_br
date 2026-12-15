@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.consumidores import contexto as contexto_consumidor
+from app.core.trace import FiltroTrace
 
 CAMPOS_SENSIVEIS = frozenset(
     {
@@ -38,6 +39,22 @@ CAMPOS_SENSIVEIS = frozenset(
         "private_key",
         "authorization",
     }
+)
+
+#: Bibliotecas cujo log, em INFO ou DEBUG, carrega **dado de cliente**, não só ruído:
+#: - `sqlalchemy.engine`: em INFO grava cada SQL com os parâmetros (CNPJ, CPF, XML inteiro do documento);
+#: - `signxml`: em DEBUG imprime o XML canonicalizado (emitente, destinatário, itens);
+#: - `uvicorn.access`: a linha de acesso traz o caminho cru (chave de acesso, CNPJ) — o log da requisição
+#:   (`app.main`) já registra o *template* da rota;
+#: - `httpx`/`httpcore`: URL de cada chamada de saída (consulta de CNPJ, webhook do cliente);
+#: Ficam em WARNING no mínimo, qualquer que seja o `LOG_LEVEL`: nenhum nível de diagnóstico as libera.
+BIBLIOTECAS_QUE_VAZAM_DADO = (
+    "sqlalchemy.engine",
+    "sqlalchemy.engine.Engine",
+    "signxml",
+    "uvicorn.access",
+    "httpx",
+    "httpcore",
 )
 
 _RESERVADOS = frozenset(vars(logging.LogRecord("", 0, "", 0, "", (), None)).keys()) | {
@@ -116,15 +133,14 @@ def configurar_logging(nivel: str = "INFO", *, json_output: bool = True) -> None
     destino = logging.StreamHandler(sys.stdout)
     destino.addFilter(FiltroContexto())
     destino.setFormatter(FormatadorJSON() if json_output else FormatadorTexto())
+    # `trace_id`/`request_id` em todo log de dentro da requisição, não só no log do middleware.
+    destino.addFilter(FiltroTrace())
     raiz.addHandler(destino)
 
     # Bibliotecas que falam demais em DEBUG.
     for ruidoso in ("asyncpg",):
         logging.getLogger(ruidoso).setLevel(max(logging.INFO, raiz.level))
-    # Bibliotecas que, em INFO, escrevem dado da requisição (ADR 0015, isolamento em logs): o SQLAlchemy loga cada
-    # comando **com os parâmetros** (id de tenant e de consumidor, hash de chave, XML, CNPJ); o `httpx` loga a URL de
-    # cada chamada de saída (a de webhook pode levar token na query); o access log do uvicorn repete o caminho cru,
-    # com o identificador que o cliente mandou. A linha `requisicao` do app já cobre a requisição, com o molde da
-    # rota. SQL no log só com `echo` explícito no engine.
-    for verboso in ("sqlalchemy.engine.Engine", "httpx", "httpcore", "uvicorn.access"):
+    # Bibliotecas que escrevem dado da requisição ou do documento (ADR 0015, isolamento em logs; ver
+    # `BIBLIOTECAS_QUE_VAZAM_DADO`). SQL no log só com `echo` explícito no engine.
+    for verboso in BIBLIOTECAS_QUE_VAZAM_DADO:
         logging.getLogger(verboso).setLevel(max(logging.WARNING, raiz.level))

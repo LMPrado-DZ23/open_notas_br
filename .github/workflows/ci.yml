@@ -63,6 +63,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libxml2-dev libxslt1-dev
 
+      # `tests/test_backup_restore.py` roda `pg_dump`/`pg_restore` de verdade contra o serviço PostgreSQL 16 acima.
+      # Cliente na MESMA versão major do servidor: um `pg_dump` mais novo grava comandos que o servidor 16
+      # recusa no restore. O runner traz o cliente mais novo no PATH; `OPS_PG_BIN` aponta o da versão certa.
+      - name: Cliente PostgreSQL 16 (pg_dump e pg_restore)
+        run: |
+          sudo apt-get install -y --no-install-recommends postgresql-client-16
+          echo "OPS_PG_BIN=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
+
       - name: Instalar dependências
         run: |
           python -m pip install --upgrade pip
@@ -204,11 +212,21 @@ jobs:
       - name: Comparar campos do DANFSe com o oráculo MIT
         run: npm test --prefix tests/danfse_oracle
 
+  # Imagem para as duas arquiteturas que o projeto promete (V7 E15): AMD64 e ARM64. Cada plataforma é
+  # construída **e executada** (a ARM64 sob QEMU): imagem que só compila não prova que o Python, o `lxml`, o
+  # `cryptography` e o `asyncpg` de dentro funcionam naquela arquitetura. Nada é publicado: sem `push`, sem
+  # login em registro; a imagem existe só no runner (`--load`).
   imagem-docker:
-    name: Imagem Docker
+    name: Imagem Docker (${{ matrix.plataforma }})
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
-    # Mesmos serviços do job de testes: o app da imagem fala com eles pela rede do host.
+    strategy:
+      fail-fast: false
+      matrix:
+        plataforma: [linux/amd64, linux/arm64]
+
+    # O smoke cria um banco descartável neste PostgreSQL e conversa com este Redis pela rede do host.
     services:
       postgres:
         image: postgres:16-alpine
@@ -242,56 +260,46 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Emulação só quando a plataforma não é a do runner.
+      - name: Emulação ARM64 (QEMU)
+        if: matrix.plataforma == 'linux/arm64'
+        uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # O smoke só precisa do cliente do banco; o app roda dentro da imagem, não aqui.
+      - name: Dependências do smoke
+        run: python -m pip install asyncpg "sqlalchemy>=2"
+
       # O defeito que este job existe para pegar: a imagem sobia sem `data/` e sem as tabelas do Simples
       # (o `Dockerfile` copiava só `app/`, `src/` e o Alembic) e quebrava em runtime com
       # FileNotFoundError, coisa que nenhum teste no checkout enxerga, porque lá os arquivos existem.
-      - name: Construir a imagem
-        run: docker build --tag "$IMAGEM" .
+      - name: Construir a imagem (${{ matrix.plataforma }}), sem publicar
+        run: docker buildx build --platform "${{ matrix.plataforma }}" --load --tag "$IMAGEM" .
 
       - name: Tamanho da imagem
         run: |
           bytes=$(docker image inspect "$IMAGEM" --format '{{.Size}}')
           mb=$((bytes / 1000000))
           echo "imagem: ${mb} MB (teto ${TAMANHO_MAXIMO_MB} MB)"
-          docker run --rm "$IMAGEM" python --version
+          docker run --rm --platform "${{ matrix.plataforma }}" "$IMAGEM" python --version
           test "$mb" -le "$TAMANHO_MAXIMO_MB"
 
-      - name: Migrações dentro da imagem
+      # Banco descartável VAZIO -> `alembic upgrade head` e `alembic check` dentro da imagem -> API sobe ->
+      # `/health` 200 com banco e Redis ok -> `/version`, `/metrics` -> dados de runtime conferidos como o
+      # usuário sem privilégio da imagem. Detalhes e limites em `scripts/smoke_imagem.py`.
+      - name: Smoke da imagem (${{ matrix.plataforma }})
         run: |
-          docker run --rm --network host \
-            -e ENVIRONMENT=test -e NFSE_ADAPTER=mock \
-            -e DATABASE_URL=postgresql+asyncpg://notasbr:notasbr@127.0.0.1:5432/notasbr \
-            -e REDIS_URL=redis://127.0.0.1:6379/0 \
-            "$IMAGEM" alembic upgrade head
-
-      - name: Subir a API a partir da imagem
-        run: |
-          docker run -d --name api --network host \
-            -e ENVIRONMENT=test -e NFSE_ADAPTER=mock \
-            -e DATABASE_URL=postgresql+asyncpg://notasbr:notasbr@127.0.0.1:5432/notasbr \
-            -e REDIS_URL=redis://127.0.0.1:6379/0 \
-            "$IMAGEM"
-
-      - name: Esperar /health/live
-        run: |
-          for _ in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:8080/health/live; then
-              echo
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "a API não respondeu em /health/live"
-          docker logs api
-          exit 1
-
-      # Roda como o usuário sem privilégio da imagem (`notasbr`): confere também as permissões de leitura.
-      - name: Smoke dos dados dentro do container
-        run: |
-          docker exec api python -m scripts.verificar_dados_imagem
-          # A cópia de `app` no site-packages não tem `data/` ao lado; /srv precisa ganhar em qualquer cwd.
-          docker exec --workdir / api python -c "import app; assert app.__file__.startswith('/srv/'), app.__file__"
-
-      - name: Logs da API
-        if: failure()
-        run: docker logs api || true
+          python -m scripts.smoke_imagem \
+            --imagem "$IMAGEM" \
+            --plataforma "${{ matrix.plataforma }}" \
+            --rede host \
+            --admin-url postgresql://notasbr:notasbr@127.0.0.1:5432/notasbr \
+            --redis-url redis://127.0.0.1:6379/0 \
+            --espera 300

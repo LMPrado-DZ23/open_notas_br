@@ -4,8 +4,8 @@
 > O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
 > ou se um caminho de teste/evidência citado não existir.
 
-**204 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 144/179 células concluídas** (80.45%); 25 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 204/204 células: esse recorte é prova de homologação e não multiplica o denominador.
+**213 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
+**Cobertura funcional V7: 149/188 células concluídas** (79.26%); 25 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 213/213 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -16,14 +16,14 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 4 |
-| implementacao | `IMPLEMENTED` | 150 |
+| implementacao | `IMPLEMENTED` | 156 |
 | implementacao | `IN_PROGRESS` | 7 |
 | implementacao | `NOT_APPLICABLE` | 25 |
-| implementacao | `NOT_STARTED` | 18 |
+| implementacao | `NOT_STARTED` | 21 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 47 |
-| validacao | `TESTED_INTEGRATION` | 143 |
-| validacao | `TESTED_LOCAL` | 8 |
+| validacao | `NONE` | 50 |
+| validacao | `TESTED_INTEGRATION` | 148 |
+| validacao | `TESTED_LOCAL` | 9 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 5 |
 | dependencia | `CERTIFICADO_A1` | 8 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
@@ -31,7 +31,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | dependencia | `CSC` | 1 |
 | dependencia | `CSRT` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 8 |
-| dependencia | `NONE` | 137 |
+| dependencia | `NONE` | 146 |
 
 ## 2. Células
 
@@ -298,6 +298,20 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | detector de Nota Técnica para backlog sem ativação (V7 §10.8) | requisito=V7 §10.8 | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_detectar_nt.py`](../tests/test_detectar_nt.py) | scripts/detectar_nt.py lê a página salva do portal (SVRS CT-e, em sources/oficiais), separa as NTs cujo identificador nenhuma fonte do manifesto cita para o mesmo documento e registra em docs/BACKLOG-NT.yaml o arquivo publicado, a página e o SHA-256 dela, ABERTO e regra_ativada falso; nunca altera manifesto, data/ nem app/ (teste de impressão digital da árvore). Limites: só há página salva do CT-e (o parser vale para os grupos do portal SVRS); NT conhecida em versão nova não é apontada; sem agendamento nem rede, a execução é por comando |
 | exportação XML em lote e permissões delegadas (V7 §10.9) | requisito=V7 §10.9 | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
 | infRespTec e CSRT por UF em cofre (V7 §10.10) | requisito=V7 §10.10 | `PENDENTE` | `IN_PROGRESS` | `TESTED_INTEGRATION` | `CSRT` | [`tests/test_responsavel_tecnico.py`](../tests/test_responsavel_tecnico.py) | infRespTec (PUT /v1/me/responsavel-tecnico, só o dono) em toda NF-e/NFC-e emitida (v1 e v2) e no /v1/nfe/gerar; CSRT por UF no cofre (AES-256-GCM, AAD tenant+UF+idCSRT), até 5 por UF também sob concorrência, nunca devolvido nem logado; hashCSRT = base64(SHA-1(CSRT+chave)) conferido no exemplo do §2.4 da NT 2018.005 v1.52. Falta: NFC-e do /v1/nfce/gerar (offline), CT-e, CT-e OS e MDF-e. Dados reais do dono: D23 (contato), D24 (CSRT do PR), D25/D26 (SC/PA) |
+
+### Operação e escala (V7 E15)
+
+| Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|---|---|
+| backup e restore com integridade, RPO e RTO medidos | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_backup_restore.py`](../tests/test_backup_restore.py) | scripts/backup_restore.py com pg_dump/pg_restore reais: documentos, eventos e numeração gerados pelas rotas, banco destruído, restaurado num banco novo, XML byte a byte, contadores iguais e a próxima emissão sai com o número seguinte; backup adulterado recusado, restore não sobrescreve; RPO/RTO medidos e registrados em docs/runbooks/restore-backup.md (10 000 documentos: RTO 5,3 s). Sem PITR/WAL, sem volume de produção, sem restore em outra versão maior do PostgreSQL |
+| métricas HTTP com rótulo de rota fiel | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_observabilidade_operacao.py`](../tests/test_observabilidade_operacao.py) | rótulo é o template completo com prefixo (/v1/x e /v2/x distintos; antes saíam como /x), sem valor de caminho; exceção não tratada entra como 500; histograma cumulativo uma vez só (o bucket passava do total); /metrics fora da conta |
+| logs sem PII nem segredo | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_observabilidade_operacao.py`](../tests/test_observabilidade_operacao.py) | emissão sintética completa (emitir, cancelar, consultar, credencial inválida, corpo inválido, upload de A1) sob LOG_LEVEL=DEBUG e o formatador de produção: varredura de CPF e CNPJ (dígito verificador válido), e-mail, chave de API, PEM, senha e .pfx sem achado; controle negativo reprova com signxml em DEBUG e sqlalchemy.engine em INFO, que vazavam XML e SQL com parâmetros e agora ficam em WARNING |
+| contexto de trace (W3C) e log correlacionado | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_trace.py`](../tests/test_trace.py) | traceparent do chamador continuado ou descartado se inválido, devolvido na resposta; todo log da requisição, de qualquer módulo, com trace_id, span_id e request_id; sem vazamento entre requisições simultâneas. Não chega ao worker (a fila é tabela; ADR 0003) |
+| tracing distribuído com spans e exportação (OTLP) | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` | [`docs/adr/0003-traces.md`](../docs/adr/0003-traces.md) | decisão registrada de não instalar OpenTelemetry sem coletor; gatilho de adoção no ADR |
+| imagem Docker AMD64 e ARM64 com smoke | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_smoke_imagem.py`](../tests/test_smoke_imagem.py) | scripts/smoke_imagem.py: build e execução de linux/amd64 e linux/arm64 (QEMU) sem publicar; banco vazio migrado dentro da imagem, alembic check, /health 200 com banco e Redis, /version, /metrics e dados de runtime. Testes provam a decisão do smoke e o workflow; o build roda no CI (TESTED_LOCAL até o CI do SHA ficar verde) |
+| compose sem banco e Redis expostos | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_compose_exposicao.py`](../tests/test_compose_exposicao.py) | todo compose do repositório lido: banco e Redis só em 127.0.0.1, sem network_mode host; analisador provado com controles negativos (sem IP, 0.0.0.0, variável, forma curta, sintaxe longa) |
+| carga multi-instância com p50/p95/p99 e zero número duplicado | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| teste de mutação (≥80% críticos, ≥60% demais) | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
 
 ## 3. Antes → depois (por que a classificação mudou)
 
