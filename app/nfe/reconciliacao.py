@@ -44,6 +44,7 @@ from app.nfe.transporte import ClienteSefaz, TransporteSOAP
 from app.nfe.validacao import MAX_XML_BYTES, ErroValidacaoNFe, _parse_xml
 
 NS = "http://www.portalfiscal.inf.br/nfe"
+TIPOS_TRANSPORTE = frozenset({TipoDocumento.CTE, TipoDocumento.CTE_OS, TipoDocumento.MDFE})
 
 
 class DocumentoNaoEncontrado(Exception):
@@ -102,19 +103,35 @@ def tem_autorizacao(documento: FiscalDocument) -> bool:
     """Há prova de autorização gravada: nenhuma resposta posterior de consulta, recibo ou envio a substitui.
 
     Vale também para o documento cancelado, que guarda a prova da autorização.
+
+    No transporte (CT-e, CT-e OS, MDF-e) só o XML é prova: a autorização grava XML e protocolo juntos, e há linha
+    antiga de documento rejeitado com o `nProt` da rejeição em `protocolo`.
     """
+    if documento.tipo_documento in TIPOS_TRANSPORTE:
+        return bool(documento.xml_autorizado)
     return bool(documento.protocolo or documento.xml_autorizado)
 
 
 def foi_cancelada(documento: FiscalDocument) -> bool:
-    """Cancelamento registrado (`evento_servico.registrar` e o v2 gravam este rótulo)."""
-    return documento.codigo_status == "CANCELADA"
+    """Cancelamento registrado: rótulo na NF-e/NFC-e (`evento_servico.registrar` e o v2), data no transporte."""
+    return documento.codigo_status == "CANCELADA" or documento.cancelado_em is not None
+
+
+def autorizacao_vigente(documento: FiscalDocument) -> bool:
+    """Autorizado e não cancelado: o que as respostas chamam de autorizado. MDF-e encerrado continua autorizado."""
+    return tem_autorizacao(documento) and not foi_cancelada(documento)
+
+
+def motivo_gravado(documento: FiscalDocument) -> str | None:
+    """`xMotivo` gravado; o cancelamento do transporte não o troca, e ele ainda diria "autorizado"."""
+    return "documento cancelado" if documento.cancelado_em else documento.mensagem_status
 
 
 def cstat_da_prova(documento: FiscalDocument) -> str:
     """`cStat` do protocolo gravado (`protNFe`, `protMDFe`...); sem ele no XML, o `codigo_status` da linha.
 
     O rótulo interno (`AUTORIZADA`, `CANCELADA`) nunca sai daqui: não é `cStat`. Sem código, devolve vazio.
+    `NAO_CONSTA` só é gravado quando a consulta responde 217, e é esse o código que sai.
     """
     if documento.xml_autorizado:
         raiz = _parse_xml(documento.xml_autorizado.encode("utf-8"), contexto="proc gravado")
@@ -122,6 +139,8 @@ def cstat_da_prova(documento: FiscalDocument) -> str:
         if cstat:
             return cstat
     codigo = documento.codigo_status or ""
+    if codigo == "NAO_CONSTA":
+        return CSTAT_NAO_CONSTA
     return codigo if codigo.isdigit() else ""
 
 
@@ -267,9 +286,11 @@ __all__ = [
     "ResultadoReconciliacao",
     "ambiente_do_documento",
     "aplicar_recibo",
+    "autorizacao_vigente",
     "cstat_da_prova",
     "foi_cancelada",
     "montar_procnfe",
+    "motivo_gravado",
     "reconciliar",
     "tem_autorizacao",
 ]

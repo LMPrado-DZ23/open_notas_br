@@ -74,6 +74,7 @@ from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nfe.pedido import ContingenciaIn
+from app.nfe.reconciliacao import autorizacao_vigente, cstat_da_prova, tem_autorizacao
 from app.nfe.transporte import ErroSefazDefinitivo, TransporteSOAP
 
 logger = logging.getLogger(__name__)
@@ -369,7 +370,7 @@ async def _gravado(db: AsyncSession, *, tenant: Tenant, chave: str) -> FiscalDoc
 def _situacao(documento: FiscalDocument) -> SituacaoCTeOS:
     if documento.cancelado_em is not None:
         return "cancelado"
-    if documento.protocolo and documento.xml_autorizado:
+    if tem_autorizacao(documento):
         return "autorizado"
     if documento.codigo_status is None:
         return "gerado"
@@ -416,10 +417,10 @@ async def obter_cteos(
         serie=documento.serie,
         ambiente=AmbienteFiscal(documento.ambiente).value,
         situacao=_situacao(documento),
-        cstat=documento.codigo_status,
+        cstat=cstat_da_prova(documento) or None,
         motivo=documento.mensagem_status,
-        protocolo=documento.protocolo,
-        autorizado=bool(documento.protocolo and documento.xml_autorizado),
+        protocolo=documento.protocolo if tem_autorizacao(documento) else None,
+        autorizado=autorizacao_vigente(documento),
         cancelado_em=documento.cancelado_em,
         eventos=[
             EventoGravadoOut(
