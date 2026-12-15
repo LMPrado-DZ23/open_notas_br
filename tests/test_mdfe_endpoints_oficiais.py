@@ -63,14 +63,15 @@ def test_remocao_das_linhas_cobertas_e_por_modelo_e_uf() -> None:
         {"uf": "GO", "modelo": "55", "ambiente": "1", "servico": "NFeStatusServico"},
         {"uf": "GO", "modelo": "55", "ambiente": "1", "servico": "NFeDistribuicaoDFe"},
         {"uf": "GO", "modelo": "65", "ambiente": "1", "servico": "NFeStatusServico"},
+        {"uf": "MG", "modelo": "65", "ambiente": "1", "servico": "NFeStatusServico"},
         {"uf": "GO", "modelo": "57", "ambiente": "1", "servico": "CTeStatusServico"},
         {"uf": "MG", "modelo": "57", "ambiente": "1", "servico": "CTeStatusServico"},
     ]
     restantes = acbr.sem_linhas_oficiais(linhas)
-    # NF-e sai por chave (a oficial cobre GO/55/1/NFeStatusServico, não a distribuição); NFC-e fica.
+    # NF-e e NFC-e saem por chave: a oficial cobre GO/55 e GO/65 (NFeStatusServico), não a distribuição nem MG/65.
     assert [(linha["uf"], linha["modelo"], linha["servico"]) for linha in restantes] == [
         ("GO", "55", "NFeDistribuicaoDFe"),
-        ("GO", "65", "NFeStatusServico"),
+        ("MG", "65", "NFeStatusServico"),
         ("GO", "57", "CTeStatusServico"),
     ]
 

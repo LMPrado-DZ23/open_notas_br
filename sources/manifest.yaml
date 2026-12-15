@@ -3612,6 +3612,26 @@ fontes:
     limitacao: >
       Sem SVC-AN, SVC-RS e AN e sem a relação UF -> autorizador. Não lista NfeConsultaCadastro de todos os autorizadores.
       Não cobre a NFC-e.
+  - id: F-SVRS-NFCE-SERVICOS
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal SVRS da NFC-e — Serviços (Relação de Serviços Web da NFC-e por autorizador, produção e homologação)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Nfce/Servicos"
+    arquivo: sources/oficiais/webservices-nfe-2026-12-15/svrs-nfce-servicos.html
+    bytes: 76221
+    sha256: eb3357174cb9ccecda6ad2d9034c9b6ef1c96b3407be4a66591efbca06d63f3d
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Fonte das URL de NFeAutorizacao, NFeRetAutorizacao, NFeInutilizacao, NFeConsultaProtocolo, NFeStatusServico e
+      RecepcaoEvento da NFC-e (modelo 65) de AM, GO, MS, MT, PR, RS e SP (tabela própria) e da SVRS, nos dois ambientes.
+      Extração por `scripts/extrair_webservices_nfe.py` para `data/nfe_servicos_oficial.json` e
+      `data/endpoints_nfe_oficial.json`.
+    limitacao: >
+      Não publica a relação UF -> autorizador: não diz quais UF a SVRS atende, e a da NF-e não vale para a NFC-e. Só as 7 UF
+      com tabela própria têm linha oficial; as outras 20 ficam com o ACBr (terceiro). Fonte que falta: relação UF ->
+      autorizador da NFC-e (Portal da NFC-e / ENCAT).
   - id: F-MT-LC87-1996
     requisito: [REQ-2]
     orgao: "Presidencia da Republica - Planalto"

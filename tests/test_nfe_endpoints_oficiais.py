@@ -29,13 +29,16 @@ from scripts.extrair_servicos_svrs import ErroExtracao
 
 RAIZ = Path(__file__).resolve().parent.parent
 PASTA = RAIZ / nfe.PASTA
-FONTES = (nfe.PORTAL_PRODUCAO, nfe.PORTAL_HOMOLOGACAO, nfe.PORTAL_SVRS)
+FONTES = (nfe.PORTAL_PRODUCAO, nfe.PORTAL_HOMOLOGACAO, nfe.PORTAL_SVRS, nfe.PORTAL_SVRS_NFCE)
+
+#: UF com tabela própria na página da NFC-e: as únicas com fonte oficial do modelo 65.
+UFS_NFCE_OFICIAIS = {"AM", "GO", "MS", "MT", "PR", "RS", "SP"}
 
 #: O que a fonte oficial lida não entrega, com a dependência nomeada. Cada item é conferido abaixo.
 PENDENCIAS = {
-    "NFC-e (65)": (
-        "relação de serviços web da NFC-e (Portal SVRS, 'Portal da NFCe', /Nfce) e portais da NFC-e das UF "
-        "com autorizador próprio: nenhuma página lida cobre o modelo 65"
+    "NFC-e (65) nas 20 UF sem tabela própria": (
+        "relação UF -> autorizador da NFC-e (Portal da NFC-e / ENCAT): a página da SVRS da NFC-e não diz quais UF "
+        "a SVRS atende; essas UF seguem com a linha de terceiro (ACBr)"
     ),
     "NfeConsultaCadastro": "serviço sem valor no enum ServicoSefaz: fica no dado extraído, sem linha de catálogo",
     "SVC-AN e SVC-RS": (
@@ -50,8 +53,12 @@ def _dado() -> dict:
     return json.loads(nfe.DESTINO_SERVICOS.read_text(encoding="utf-8"))
 
 
-def _linhas() -> list[dict]:
+def _todas_as_linhas() -> list[dict]:
     return json.loads(nfe.DESTINO_ENDPOINTS.read_text(encoding="utf-8"))
+
+
+def _linhas(modelo: str = "55") -> list[dict]:
+    return [e for e in _todas_as_linhas() if e["modelo"] == modelo]
 
 
 def _chave(linha: dict) -> tuple[str, str, str, str]:
@@ -63,12 +70,17 @@ def _texto(fonte: nfe.Fonte) -> str:
 
 
 def _extrair(
-    *, producao: str | None = None, homologacao: str | None = None, svrs: str | None = None
+    *,
+    producao: str | None = None,
+    homologacao: str | None = None,
+    svrs: str | None = None,
+    nfce: str | None = None,
 ):
     return nfe.extrair_de_bytes(
         (producao if producao is not None else _texto(nfe.PORTAL_PRODUCAO)).encode(),
         (homologacao if homologacao is not None else _texto(nfe.PORTAL_HOMOLOGACAO)).encode(),
         (svrs if svrs is not None else _texto(nfe.PORTAL_SVRS)).encode(),
+        (nfce if nfce is not None else _texto(nfe.PORTAL_SVRS_NFCE)).encode(),
     )
 
 
@@ -175,10 +187,12 @@ class TestGerado:
                 rotulos = {
                     s["servico"]
                     for s in dado["servicos"]
-                    if s["autorizador"] == sigla and s["ambiente"] == ambiente
+                    if s["autorizador"] == sigla
+                    and s["ambiente"] == ambiente
+                    and s["modelo"] == "55"
                 }
                 assert "RecepcaoEvento" in rotulos, (sigla, ambiente)
-        assert {s["modelo"] for s in dado["servicos"]} == {"55"}
+        assert {s["modelo"] for s in dado["servicos"]} == {"55", "65"}
         assert {s["servico"] for s in dado["servicos"] if s["autorizador"] == "AN"} == {
             "NFeDistribuicaoDFe",
             "RecepcaoEvento",
@@ -193,7 +207,7 @@ class TestGerado:
     def test_url_publicada_com_wsdl_sai_e_fica_registrada(self) -> None:
         dado = _dado()
         assert not [s for s in dado["servicos"] if "wsdl" in s["url"].lower() or "?" in s["url"]]
-        assert not [e for e in _linhas() if "?" in e["url"]]
+        assert not [e for e in _todas_as_linhas() if "?" in e["url"]]
         registradas = {(a["autorizador"], a["ambiente"]) for a in dado["anomalias"]}
         assert {a for a, _ in registradas} == {"GO", "MT", "PR", "PE"}
         assert {a["tipo"] for a in dado["anomalias"]} == {"sufixo_wsdl_removido"}
@@ -213,23 +227,25 @@ class TestGerado:
             "NfeConsultaCadastro"
         }
 
-    def test_o_dado_declara_que_nao_cobre_a_nfce(self) -> None:
-        assert "65" in _dado()["modelos_nao_cobertos"]
-        assert not [e for e in _linhas() if e["modelo"] != "55"]
+    def test_o_dado_declara_que_ufs_da_nfce_nao_tem_fonte_oficial(self) -> None:
+        nfce = _dado()["nfce"]
+        assert set(nfce["uf_autorizador"]) == UFS_NFCE_OFICIAIS
+        assert set(nfce["ufs_sem_fonte_oficial"]) == set(UFS) - UFS_NFCE_OFICIAIS
+        assert "relação UF -> autorizador da NFC-e" in nfce["fonte_que_falta"]
 
     def test_linhas_de_catalogo_sao_27_uf_x_2_ambientes_x_6_servicos(self) -> None:
-        linhas = _linhas()
-        assert len(linhas) == 27 * 2 * 6
+        linhas = _todas_as_linhas()
+        assert len(linhas) == (27 + len(UFS_NFCE_OFICIAIS)) * 2 * 6
         validas, erros = validar_lote(linhas)
         assert erros == [] and len(validas) == len(linhas)
         assert {e["servico"] for e in linhas} == {
             "NFeInutilizacao", "NFeConsultaProtocolo", "NFeStatusServico",
             "NFeRecepcaoEvento", "NFeAutorizacao", "NFeRetAutorizacao",
         }  # fmt: skip
-        assert {e["fonte_url"] for e in linhas if e["ambiente"] == "1"} == {
+        assert {e["fonte_url"] for e in linhas if e["ambiente"] == "1" and e["modelo"] == "55"} == {
             nfe.PORTAL_PRODUCAO.url_pagina
         }
-        assert {e["fonte_url"] for e in linhas if e["ambiente"] == "2"} == {
+        assert {e["fonte_url"] for e in linhas if e["ambiente"] == "2" and e["modelo"] == "55"} == {
             nfe.PORTAL_HOMOLOGACAO.url_pagina
         }
         assert {e["versao_layout"] for e in linhas} == {"4.00"}
@@ -324,7 +340,8 @@ class TestComparacaoComOAcbr:
         gerado, _ = acbr.linhas_acbr()
         do_acbr = {_chave(e): e["url"] for e in gerado if e["modelo"] == "55"}
         oficial = {_chave(e): e["url"] for e in _linhas()}
-        assert len(do_acbr) == 270
+        # 270 dos cinco serviços + 54 do evento (que o conversor passou a ler)
+        assert len(do_acbr) == 324
         assert set(do_acbr) <= set(oficial), "o ACBr traz serviço que a página oficial não tem"
         divergencias = {
             chave: (do_acbr.get(chave), url)
@@ -333,11 +350,45 @@ class TestComparacaoComOAcbr:
         }
         assert divergencias == DIVERGENCIAS_ACBR_X_OFICIAL
 
-    def test_o_acbr_nao_carrega_evento_por_erro_de_chave_no_conversor(self) -> None:
-        """Origem do problema: `MAPA` grafa `recepcacevento_4.00`/`recepaoevento_4.00`; o INI diz `recepcaoevento_4.00`."""
-        assert "recepcaoevento_4.00" not in acbr.MAPA
+    def test_nfce_oficial_contra_o_acbr_so_diverge_em_am_homologacao(self) -> None:
+        """NFC-e (65) das 7 UF da página: o ACBr diz `nfce-services-nac` no AM de homologação, a oficial `nfce-services`.
+
+        Vale a oficial; o arquivo legado do sped-nfe (`endpoints_sefaz.json`) concorda com ela.
+        """
         gerado, _ = acbr.linhas_acbr()
-        assert not [e for e in gerado if e["servico"] == "NFeRecepcaoEvento"]
+        do_acbr = {_chave(e): e["url"] for e in gerado if e["modelo"] == "65"}
+        oficial = {_chave(e): e["url"] for e in _linhas("65")}
+        assert len(oficial) == 7 * 2 * 6 and set(oficial) <= set(do_acbr)
+        divergencias = {k: (do_acbr[k], u) for k, u in oficial.items() if do_acbr[k] != u}
+        assert {(k[0], k[2]) for k in divergencias} == {("AM", "2")}
+        assert len(divergencias) == 6
+        assert all(
+            a.replace("nfce-services-nac/", "nfce-services/") == o for a, o in divergencias.values()
+        )
+        legado = json.loads((RAIZ / "data" / "endpoints_sefaz.json").read_text(encoding="utf-8"))
+        assert [
+            e
+            for e in legado
+            if e["modelo"] == "65" and oficial.get(_chave(e), e["url"]) != e["url"]
+        ] == []
+
+    def test_nfce_oficial_nunca_herda_o_endereco_do_55(self) -> None:
+        nfe55 = {(e["uf"], e["ambiente"], e["servico"]): e["url"] for e in _linhas("55")}
+        iguais = {
+            (e["uf"], e["ambiente"], e["servico"])
+            for e in _linhas("65")
+            if nfe55[(e["uf"], e["ambiente"], e["servico"])] == e["url"]
+        }
+        # só o GO publica o mesmo endereço nos dois modelos
+        assert {uf for uf, _, _ in iguais} == {"GO"}
+        assert len(iguais) == 12
+
+    def test_o_acbr_carrega_evento_depois_de_corrigida_a_chave_do_conversor(self) -> None:
+        """Origem do problema: `MAPA` grafava `recepcacevento_4.00`/`recepaoevento_4.00`; o INI diz `recepcaoevento_4.00`."""
+        assert acbr.MAPA["recepcaoevento_4.00"] == "NFeRecepcaoEvento"
+        assert "recepcacevento_4.00" not in acbr.MAPA and "recepaoevento_4.00" not in acbr.MAPA
+        gerado, _ = acbr.linhas_acbr()
+        assert {e["modelo"] for e in gerado if e["servico"] == "NFeRecepcaoEvento"} == {"55", "65"}
 
     def test_evento_do_ini_do_acbr_bate_com_a_pagina_oficial_na_nfe(self) -> None:
         secoes = acbr.ler_secoes(acbr.INI)
@@ -371,23 +422,24 @@ class TestComparacaoComOAcbr:
                     iguais.add((uf, ambiente))
         assert iguais == {("GO", "1"), ("GO", "2")}
 
-    def test_carga_do_acbr_nao_tem_evento_de_nfce_nem_de_nfe(self) -> None:
+    def test_carga_do_acbr_so_tem_o_que_a_oficial_nao_cobre(self) -> None:
         terceiro = json.loads(
             (RAIZ / "data" / "endpoints_nfe_acbr.json").read_text(encoding="utf-8")
         )
-        assert not [
-            e
-            for e in terceiro
-            if e["servico"] == "NFeRecepcaoEvento" and e["modelo"] in {"55", "65"}
-        ]
         assert not [e for e in terceiro if e["modelo"] == "55"], "NF-e é da fonte oficial"
-        assert {e["modelo"] for e in terceiro} >= {"65"}
+        nfce = [e for e in terceiro if e["modelo"] == "65"]
+        assert {e["uf"] for e in nfce} == set(UFS) - UFS_NFCE_OFICIAIS
+        eventos = [e for e in nfce if e["servico"] == "NFeRecepcaoEvento"]
+        assert {e["uf"] for e in eventos} == set(UFS) - UFS_NFCE_OFICIAIS
+        assert len(eventos) == 20 * 2
+        # linha de terceiro diz que é de terceiro (como as demais do ACBr)
+        assert {e["fonte_url"] for e in eventos} == {acbr.FONTE}
 
     def test_catalogo_combinado_nao_repete_chave(self) -> None:
         terceiro = json.loads(
             (RAIZ / "data" / "endpoints_nfe_acbr.json").read_text(encoding="utf-8")
         )
-        todas = terceiro + _linhas()
+        todas = terceiro + _todas_as_linhas()
         assert len({_chave(e) for e in todas}) == len(todas)
         assert validar_lote(todas)[1] == []
 
@@ -398,15 +450,16 @@ class TestComparacaoComOAcbr:
 
     def test_conversor_tira_do_acbr_so_o_que_a_oficial_cobre_por_chave(self) -> None:
         cobertas = acbr.chaves_com_nfe_oficial()
-        assert cobertas == {_chave(e) for e in _linhas()}
+        assert cobertas == {_chave(e) for e in _todas_as_linhas()}
         linhas = [
             {"uf": "GO", "modelo": "55", "ambiente": "1", "servico": "NFeStatusServico"},
             {"uf": "GO", "modelo": "55", "ambiente": "1", "servico": "NFeDistribuicaoDFe"},
             {"uf": "GO", "modelo": "65", "ambiente": "1", "servico": "NFeStatusServico"},
+            {"uf": "MG", "modelo": "65", "ambiente": "1", "servico": "NFeStatusServico"},
         ]
-        assert [e["servico"] + e["modelo"] for e in acbr.sem_linhas_oficiais(linhas)] == [
-            "NFeDistribuicaoDFe55",
-            "NFeStatusServico65",
+        assert [(e["uf"], e["servico"], e["modelo"]) for e in acbr.sem_linhas_oficiais(linhas)] == [
+            ("GO", "NFeDistribuicaoDFe", "55"),
+            ("MG", "NFeStatusServico", "65"),
         ]
 
     def test_sem_arquivo_oficial_nada_e_removido(self, tmp_path, monkeypatch) -> None:
@@ -418,12 +471,12 @@ class TestPendencias:
     def test_consulta_cadastro_nao_tem_servico_no_enum_e_nao_vira_linha(self) -> None:
         assert "NfeConsultaCadastro" not in {s.value for s in ServicoSefaz}
         assert "NFeConsultaCadastro" not in {s.value for s in ServicoSefaz}
-        assert not [e for e in _linhas() if "Cadastro" in e["servico"]]
+        assert not [e for e in _todas_as_linhas() if "Cadastro" in e["servico"]]
         assert [s for s in _dado()["servicos"] if s["servico"] == "NfeConsultaCadastro"]
         assert "NfeConsultaCadastro" in PENDENCIAS
 
     def test_svc_so_esta_no_dado_e_nao_na_carga(self) -> None:
-        assert "SVC" not in " ".join(e["autorizador"] for e in _linhas())
+        assert "SVC" not in " ".join(e["autorizador"] for e in _todas_as_linhas())
         assert {s["autorizador"] for s in _dado()["servicos"]} >= {"SVC-AN", "SVC-RS"}
         assert "SVC-AN e SVC-RS" in PENDENCIAS
 
@@ -438,16 +491,10 @@ class TestPendencias:
         assert "PI" in contingencia["2"]["SVC-RS"] and "PI" not in contingencia["1"]["SVC-RS"]
         assert "SVC de homologação" in PENDENCIAS
 
-    def test_nfce_nao_tem_linha_de_evento_em_lugar_nenhum(self) -> None:
-        arquivos = [
-            RAIZ / "data" / n for n in ("endpoints_nfe_acbr.json", "endpoints_nfe_oficial.json")
-        ]
-        for arquivo in arquivos:
-            linhas = json.loads(arquivo.read_text(encoding="utf-8"))
-            assert not [
-                e for e in linhas if e["modelo"] == "65" and e["servico"] == "NFeRecepcaoEvento"
-            ]
-        assert "NFC-e (65)" in PENDENCIAS
+    def test_nfce_so_tem_fonte_oficial_nas_ufs_com_tabela_propria(self) -> None:
+        oficial = {e["uf"] for e in _linhas("65")}
+        assert oficial == UFS_NFCE_OFICIAIS
+        assert "NFC-e (65) nas 20 UF sem tabela própria" in PENDENCIAS
 
 
 # --- falha fechada: cada desvio da página aborta e diz onde -----------------------------------------------------
@@ -742,3 +789,101 @@ class TestNormalizarUrl:
     def test_o_resto_aborta(self, url: str) -> None:
         with pytest.raises(ErroExtracao, match="teste"):
             nfe.normalizar_url(url, "teste")
+
+
+NFCE = lambda: _texto(nfe.PORTAL_SVRS_NFCE)  # noqa: E731
+
+MUTACOES_DA_NFCE = {
+    "nenhuma tabela de serviço": (
+        lambda n: n.replace("artigo__texto", "outro"),
+        "página da NFC-e: nenhuma tabela de serviços",
+    ),
+    "autorizador fora do esperado": (
+        lambda n: _no_caption(n, "SEFAZ S&#227;o Paulo (SP)", "SEFAZ Bahia (BA)"),
+        "página da NFC-e: autorizadores diferentes dos esperados",
+    ),
+    "autorizador sem um serviço do catálogo": (
+        lambda n: _sem_linha(n, "RecepcaoEvento"),
+        "página da NFC-e: AM/1 sem ['RecepcaoEvento']",
+    ),
+    "serviço desconhecido": (
+        lambda n: _uma_vez(n, "<td>NFeInutilizacao </td>", "<td>NFeOutro </td>"),
+        "serviço desconhecido 'NFeOutro'",
+    ),
+    "versão diferente": (
+        lambda n: _uma_vez(n, "<td>4.00 </td>", "<td>4.01 </td>"),
+        "versão '4.01'",
+    ),
+    "URL fora de https": (
+        lambda n: _uma_vez(n, "https://nfce.sefaz.am.gov.br", "http://nfce.sefaz.am.gov.br"),
+        "fora de https",
+    ),
+    "rótulo no caminho de outro serviço": (
+        lambda n: _uma_vez(
+            n, "nfce-services/services/NfeStatusServico4", "nfce-services/services/NfeInutilizacao4"
+        ),
+        "caminho da URL de NFeStatusServico é de outro serviço",
+    ),
+    "linha fora do formato": (
+        lambda n: _uma_vez(n, "<td>4.00 </td>", ""),
+        "linha fora do formato",
+    ),
+}
+
+
+class TestFalhaFechadaDaNfce:
+    @pytest.mark.parametrize("nome", MUTACOES_DA_NFCE)
+    def test_desvio_aborta(self, nome: str) -> None:
+        mutar, mensagem = MUTACOES_DA_NFCE[nome]
+        antes = NFCE()
+        depois = mutar(antes)
+        assert depois != antes
+        with pytest.raises(ErroExtracao, match=re.escape(mensagem)):
+            _extrair(nfce=depois)
+
+    def test_hash_da_pagina_da_nfce_confere(self) -> None:
+        assert hashlib.sha256(nfe.PORTAL_SVRS_NFCE.origem.read_bytes()).hexdigest() == (
+            nfe.PORTAL_SVRS_NFCE.sha256
+        )
+
+
+class TestNfceOficial:
+    def test_so_as_sete_ufs_com_tabela_propria_tem_linha_oficial(self) -> None:
+        dado = _dado()
+        assert set(dado["nfce"]["uf_autorizador"]) == UFS_NFCE_OFICIAIS
+        assert {e["uf"] for e in _linhas("65")} == UFS_NFCE_OFICIAIS
+        assert all(e["autorizador"] == e["uf"] for e in _linhas("65"))
+        assert {e["fonte_url"] for e in _linhas("65")} == {nfe.PORTAL_SVRS_NFCE.url_pagina}
+
+    def test_uf_com_autorizador_proprio_na_nfe_mas_fora_da_pagina_nao_herda_a_svrs(self) -> None:
+        sem_fonte = set(_dado()["nfce"]["ufs_sem_fonte_oficial"])
+        assert {"MG", "BA", "PE", "MA"} <= sem_fonte
+        assert not [e for e in _linhas("65") if e["uf"] in sem_fonte]
+        # a SVRS da NFC-e está no dado (autorizador), mas sem UF ligada a ela
+        assert "SVRS" not in _dado()["nfce"]["uf_autorizador"].values()
+        svrs_nfce = [
+            s for s in _dado()["servicos"] if s["modelo"] == "65" and s["autorizador"] == "SVRS"
+        ]
+        assert {s["servico"] for s in svrs_nfce} >= {"RecepcaoEvento", "NFeAutorizacao"}
+
+    def test_cada_uf_sem_fonte_oficial_tem_linha_de_terceiro_ou_pendencia(self) -> None:
+        terceiro = json.loads(
+            (RAIZ / "data" / "endpoints_nfe_acbr.json").read_text(encoding="utf-8")
+        )
+        com_terceiro = {e["uf"] for e in terceiro if e["modelo"] == "65"}
+        assert com_terceiro == set(_dado()["nfce"]["ufs_sem_fonte_oficial"])
+        assert "NFC-e (65) nas 20 UF sem tabela própria" in PENDENCIAS
+
+    def test_evento_e_demais_servicos_da_nfce_vem_da_oficial_onde_ela_cobre(self) -> None:
+        servicos = {e["servico"] for e in _linhas("65")}
+        assert servicos == {
+            "NFeAutorizacao", "NFeRetAutorizacao", "NFeInutilizacao",
+            "NFeConsultaProtocolo", "NFeStatusServico", "NFeRecepcaoEvento",
+        }  # fmt: skip
+        evento_sp = next(
+            e for e in _linhas("65") if _chave(e) == ("SP", "65", "2", "NFeRecepcaoEvento")
+        )
+        assert (
+            evento_sp["url"]
+            == "https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeRecepcaoEvento4.asmx"
+        )

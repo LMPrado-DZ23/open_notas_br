@@ -1028,8 +1028,10 @@ _CELULAS_NFCE = (
             "transmitido pelo contrato v2 (POST /v2/nfce/documentos/{referencia}/eventos): evento 110111 "
             "assinado, envEvento validado no XSD oficial, retEvento com protocolo e procEventoNFe servido "
             "por rota (ONB-111). Contra SEFAZ simulada e dublê de transporte; sem homologação real. "
-            "Pendência: o catálogo não tem NFeRecepcaoEvento do modelo 65 (a página oficial lida é a da NF-e; "
-            "o endereço do 65 não é presumido igual ao do 55), e o evento da NFC-e responde 501 até a fonte da NFC-e entrar. "
+            "Endereço do evento do modelo 65 pela página oficial da NFC-e (SVRS) em AM, GO, MS, MT, PR, RS e SP, "
+            "produção e homologação, e nunca o do 55 (tests/test_nfce_eventos_endpoints_rotas.py); as outras 20 UF "
+            "seguem com a linha de terceiro (ACBr) até a relação UF -> autorizador da NFC-e entrar como fonte oficial. "
+            "Cancelamento por substituição da NFC-e não existe no projeto. "
             "A rota v1 de intenção local continua em tests/test_nfce_cancelamento.py"
         ),
     ),

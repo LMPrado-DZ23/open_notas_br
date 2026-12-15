@@ -108,9 +108,16 @@ Carga, nesta ordem: `data/endpoints_nfe_acbr.json` (terceiro: NFC-e e o que a of
 e `data/endpoints_an.json` (`scripts.registrar_endpoints_an`: Ambiente Nacional, que não é UF). O AN de homologação é
 `hom1.nfe.fazenda.gov.br`, como a página oficial publica.
 
-Comparado com o ACBr: nenhuma divergência nos cinco serviços que ele carrega (270 linhas) nem no evento do INI (ele não
-entra na carga por erro de chave no conversor). Pendências, com o documento que falta: NFC-e (65) — relação de serviços
-web da NFC-e (Portal SVRS, link "Portal da NFCe"); `NfeConsultaCadastro` sem valor no enum; `NFeAutorizacaoSVC` e
+**NFC-e (65):** a página oficial da NFC-e (`svrs-nfce-servicos.html`, `/Nfce/Servicos`) traz tabelas de AM, GO, MS, MT, PR,
+RS, SP e SVRS e **não diz quais UF a SVRS atende**; a relação da NF-e não vale para o 65 (BA, MA, MG e PE, por exemplo,
+são próprios na NF-e e não aparecem na NFC-e). Só as 7 UF com tabela própria têm linha oficial de NFC-e (84 linhas); as
+outras 20 ficam com a linha de terceiro do ACBr (`fonte_url` do ACBr), que passou a trazer o evento depois de corrigida a
+grafia da chave no conversor (`recepcaoevento_4.00`). Fonte que falta: relação UF -> autorizador da NFC-e (Portal da NFC-e /
+ENCAT). Cancelamento por substituição da NFC-e não existe no projeto.
+
+Comparado com o ACBr: nenhuma divergência na NF-e (270 linhas dos cinco serviços e 54 do evento do INI); na NFC-e só o AM
+de homologação (6 linhas, `nfce-services-nac` no ACBr, `nfce-services` na oficial, que o sped-nfe também traz), e vale a
+oficial. Pendências, com o documento que falta: `NfeConsultaCadastro` sem valor no enum; `NFeAutorizacaoSVC` e
 `NFeStatusServicoSVC` por UF (o dado está no JSON, a carga não); SVC de homologação (`data/contingencia_uf.json` é o mapa
 de produção).
 

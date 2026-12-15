@@ -7,14 +7,17 @@ Fontes (bytes versionados em `sources/oficiais/webservices-nfe-2026-12-15/`, sha
   tabela por autorizador (AM, BA, GO, MG, MS, MT, PE, PR, RS, SP, SVAN, SVRS, SVC-AN, SVC-RS e AN), cada uma
   com `caption` "<nome> - (<sigla>)" e linhas de três células (serviço, versão, URL);
 - **Portal SVRS** (`/Nfe/Servicos`): as mesmas tabelas, sem SVC e AN, uma por autorizador e ambiente. Serve de
-  segunda fonte: o que as duas páginas dizem do mesmo serviço tem de coincidir.
+  segunda fonte: o que as duas páginas dizem do mesmo serviço tem de coincidir;
+- **Portal SVRS da NFC-e** (`/Nfce/Servicos`): tabelas de AM, GO, MS, MT, PR, RS, SP e SVRS (modelo 65). Não publica
+  a relação UF -> autorizador.
 
 Gera, sempre os mesmos bytes para a mesma entrada:
 
 - `data/nfe_servicos_oficial.json`: autorizador, ambiente, modelo, serviço, versão e URL; a relação UF -> autorizador
   (e as UF de cada SVC, por ambiente) que a página publica; a conferência contra a página da SVRS; as anomalias;
 - `data/endpoints_nfe_oficial.json`: linhas do catálogo `webservices_sefaz` (formato de `app.catalogo`) da NF-e
-  (modelo 55) para as 27 UF, com os seis serviços que o enum conhece. O Ambiente Nacional (`uf = AN`) não é UF e
+  (modelo 55) para as 27 UF e da NFC-e (modelo 65) para as 7 UF com tabela própria na página dela, com os seis
+  serviços que o enum conhece. O Ambiente Nacional (`uf = AN`) não é UF e
   continua em `data/endpoints_an.json`; o teste de integração confere que os dois arquivos dizem o mesmo.
 
 Regras, todas explícitas e testadas:
@@ -32,8 +35,9 @@ Regras, todas explícitas e testadas:
    `scripts.converter_acbr_nfe.limpar`.
 5. **Produção e homologação nunca se misturam**: cada ambiente sai da sua página, e a relação de UF por
    autorizador tem de ser a mesma nas duas (a de SVC pode diferir, e fica por ambiente).
-6. **O que a fonte não cobre não é presumido.** O Portal Nacional e a página da SVRS lidos são os da NF-e (55); o
-   endereço do modelo 65 (NFC-e) não está neles e `modelos_nao_cobertos` diz isso no próprio dado.
+6. **O que a fonte não cobre não é presumido.** A página da NFC-e não diz quais UF a SVRS atende, e a relação da NF-e
+   não vale para o modelo 65: só AM, GO, MS, MT, PR, RS e SP (tabela própria) têm linha oficial de NFC-e. As outras 20
+   UF ficam em `nfce.ufs_sem_fonte_oficial`, com a fonte que falta, e seguem com a linha de terceiro, se houver.
 
 Uso::
 
@@ -114,6 +118,12 @@ PORTAL_SVRS = Fonte(
     "572c7e1cfb20f1c15c5531831e5c0acb907aa3efc2c8ce22867499140e1e9cc1",
     "https://dfe-portal.svrs.rs.gov.br/Nfe/Servicos",
 )
+PORTAL_SVRS_NFCE = Fonte(
+    "svrs_nfce",
+    "svrs-nfce-servicos.html",
+    "eb3357174cb9ccecda6ad2d9034c9b6ef1c96b3407be4a66591efbca06d63f3d",
+    "https://dfe-portal.svrs.rs.gov.br/Nfce/Servicos",
+)
 PORTAL_DO_AMBIENTE = {PRODUCAO: PORTAL_PRODUCAO, HOMOLOGACAO: PORTAL_HOMOLOGACAO}
 
 #: Serviço da página -> versão esperada. Lista fechada: rótulo novo ou versão nova aborta, para alguém olhar.
@@ -138,6 +148,24 @@ CATALOGO = {
     "NFeRetAutorizacao": "NFeRetAutorizacao",
 }
 SO_NO_AN = "NFeDistribuicaoDFe"
+#: Rótulo da página da NF-e -> ele mesmo (a página da NF-e é a referência de versão e de caminho).
+CANONICO_NFE = {rotulo: rotulo for rotulo in VERSOES}
+#: Rótulo da página da NFC-e -> rótulo canônico (a página da NFC-e grafa `NFe...` onde a da NF-e grafa `Nfe...`).
+CANONICO_NFCE = {
+    "NFeAutorizacao": "NFeAutorizacao",
+    "NFeRetAutorizacao": "NFeRetAutorizacao",
+    "NFeInutilizacao": "NfeInutilizacao",
+    "NFeConsultaProtocolo": "NfeConsultaProtocolo",
+    "NFeStatusServico": "NfeStatusServico",
+    "NFeConsultaCadastro": "NfeConsultaCadastro",
+    "RecepcaoEvento": "RecepcaoEvento",
+}
+CATALOGO_NFCE = {
+    rotulo: CATALOGO[canonico] for rotulo, canonico in CANONICO_NFCE.items() if canonico in CATALOGO
+}
+MODELO_NFCE = "65"
+#: A página da NFC-e traz tabela própria só para estes autorizadores. Não traz UF -> autorizador (nem para a SVRS).
+AUTORIZADORES_NFCE = frozenset({"AM", "GO", "MS", "MT", "PR", "RS", "SP", "SVRS"})
 #: A página da SVRS não traz a consulta cadastro de todos os autorizadores; qualquer outra diferença aborta.
 SO_NO_PORTAL_NACIONAL_PERMITIDO = frozenset({"NfeConsultaCadastro"})
 
@@ -180,13 +208,11 @@ REGRAS = {
     ),
     "ambiente": "produção e homologação saem de páginas diferentes e nunca se misturam",
 }
-MODELOS_NAO_COBERTOS = {
-    "65": (
-        "NFC-e: as páginas lidas são as da NF-e (modelo 55). O endereço do modelo 65 não consta nelas e não é "
-        "presumido igual ao do 55: pendência, fonte oficial da NFC-e (relação de serviços web da NFC-e no "
-        "Portal SVRS, link 'Portal da NFCe' da página já salva)"
-    )
-}
+FONTE_QUE_FALTA_NFCE = (
+    "relação UF -> autorizador da NFC-e (Portal da NFC-e / ENCAT): a página da SVRS da NFC-e traz só as tabelas "
+    "de AM, GO, MS, MT, PR, RS, SP e SVRS e não diz quais UF a SVRS atende; a relação da NF-e não vale para o "
+    "modelo 65 (BA, MA, MG e PE, por exemplo, têm autorizador próprio na NF-e e não aparecem na página da NFC-e)"
+)
 
 
 # --- leitura -------------------------------------------------------------------------------------------------
@@ -233,13 +259,17 @@ def _caminho_confere(rotulo: str, url: str) -> bool:
     return exigido in segmento and (proibido is None or proibido not in segmento)
 
 
-def _linha_de_servico(onde: str, rotulo: str, versao: str, url: str) -> dict[str, Any]:
-    if rotulo not in VERSOES:
+def _linha_de_servico(
+    onde: str, rotulo: str, versao: str, url: str, canonico: dict[str, str] = CANONICO_NFE
+) -> dict[str, Any]:
+    if rotulo not in canonico:
         raise ErroExtracao(f"{onde}: serviço desconhecido {rotulo!r}")
-    if versao != VERSOES[rotulo]:
-        raise ErroExtracao(f"{onde}: versão {versao!r} em {rotulo}, esperado {VERSOES[rotulo]}")
+    if versao != VERSOES[canonico[rotulo]]:
+        raise ErroExtracao(
+            f"{onde}: versão {versao!r} em {rotulo}, esperado {VERSOES[canonico[rotulo]]}"
+        )
     endpoint, com_wsdl = normalizar_url(url, f"{onde}, {rotulo}")
-    if not _caminho_confere(rotulo, endpoint):
+    if not _caminho_confere(canonico[rotulo], endpoint):
         raise ErroExtracao(f"{onde}: o caminho da URL de {rotulo} é de outro serviço: {endpoint}")
     return {"versao": versao, "url": endpoint, "com_wsdl": com_wsdl}
 
@@ -291,14 +321,16 @@ def _ler_portal(dados: bytes, ambiente: str) -> dict[str, Any]:
     }
 
 
-def _tabelas_da_svrs(dados: bytes) -> dict[tuple[str, str], dict[str, dict[str, Any]]]:
+def _tabelas_da_svrs(
+    dados: bytes, canonico: dict[str, str] = CANONICO_NFE, pagina: str = "página da SVRS"
+) -> dict[tuple[str, str], dict[str, dict[str, Any]]]:
     """(sigla, ambiente) -> serviços, da página da SVRS (tabelas do corpo do artigo)."""
     tabelas = _documento(dados).xpath("//div[contains(@class, 'artigo__texto')]//table")
     achadas: dict[tuple[str, str], dict[str, dict[str, Any]]] = {}
     for tabela in tabelas:
         captions = tabela.xpath("./caption")
         if len(captions) != 1:
-            raise ErroExtracao("página da SVRS: tabela sem caption única")
+            raise ErroExtracao(f"{pagina}: tabela sem caption única")
         caption = _texto(captions[0])
         achado = RE_CAPTION_SVRS.match(caption)
         if achado is None:
@@ -306,7 +338,7 @@ def _tabelas_da_svrs(dados: bytes) -> dict[tuple[str, str], dict[str, dict[str, 
             continue
         chave = (achado["sigla"], NOME_AMBIENTE[achado["amb"]])
         if chave in achadas:
-            raise ErroExtracao(f"página da SVRS: {caption!r} repetido")
+            raise ErroExtracao(f"{pagina}: {caption!r} repetido")
         servicos: dict[str, dict[str, Any]] = {}
         for linha in tabela.xpath(".//tr"):
             if linha.xpath("./th"):
@@ -315,15 +347,30 @@ def _tabelas_da_svrs(dados: bytes) -> dict[tuple[str, str], dict[str, dict[str, 
             if celulas == [VOLTAR]:
                 continue
             if len(celulas) != 4 or celulas[0]:
-                raise ErroExtracao(f"página da SVRS, {caption}: linha fora do formato: {celulas!r}")
+                raise ErroExtracao(f"{pagina}, {caption}: linha fora do formato: {celulas!r}")
             _, rotulo, versao, url = celulas
             if rotulo in servicos:
-                raise ErroExtracao(f"página da SVRS, {caption}: serviço {rotulo} repetido")
-            servicos[rotulo] = _linha_de_servico(f"página da SVRS, {caption}", rotulo, versao, url)
+                raise ErroExtracao(f"{pagina}, {caption}: serviço {rotulo} repetido")
+            servicos[rotulo] = _linha_de_servico(
+                f"{pagina}, {caption}", rotulo, versao, url, canonico
+            )
         achadas[chave] = servicos
     if not achadas:
-        raise ErroExtracao("página da SVRS: nenhuma tabela de serviços")
+        raise ErroExtracao(f"{pagina}: nenhuma tabela de serviços")
     return achadas
+
+
+def _ler_nfce(dados: bytes) -> dict[tuple[str, str], dict[str, dict[str, Any]]]:
+    """Tabelas da página da SVRS da NFC-e: exatamente os autorizadores esperados, nos dois ambientes."""
+    tabelas = _tabelas_da_svrs(dados, CANONICO_NFCE, "página da NFC-e")
+    esperados = {(sigla, ambiente) for sigla in AUTORIZADORES_NFCE for ambiente in AMBIENTES}
+    if set(tabelas) != esperados:
+        raise ErroExtracao("página da NFC-e: autorizadores diferentes dos esperados")
+    for (sigla, ambiente), servicos in tabelas.items():
+        faltam = sorted(set(CATALOGO_NFCE) - set(servicos))
+        if faltam:
+            raise ErroExtracao(f"página da NFC-e: {sigla}/{ambiente} sem {faltam}")
+    return tabelas
 
 
 # --- relações e conferências ---------------------------------------------------------------------------------
@@ -419,8 +466,10 @@ def _conferir_com_a_svrs(
 # --- extração ------------------------------------------------------------------------------------------------
 
 
-def extrair_de_bytes(producao: bytes, homologacao: bytes, svrs: bytes) -> dict[str, Any]:
-    """Dado estruturado das três páginas. Determinístico e estrito (ver docstring do módulo)."""
+def extrair_de_bytes(
+    producao: bytes, homologacao: bytes, svrs: bytes, nfce: bytes
+) -> dict[str, Any]:
+    """Dado estruturado das quatro páginas. Determinístico e estrito (ver docstring do módulo)."""
     portais = {
         PRODUCAO: _ler_portal(producao, PRODUCAO),
         HOMOLOGACAO: _ler_portal(homologacao, HOMOLOGACAO),
@@ -478,6 +527,22 @@ def extrair_de_bytes(producao: bytes, homologacao: bytes, svrs: bytes) -> dict[s
                     }
                 )
 
+    tabelas_nfce = _ler_nfce(nfce)
+    for (sigla, ambiente), tabela in sorted(tabelas_nfce.items(), key=lambda i: (i[0][1], i[0][0])):
+        for rotulo, linha in sorted(tabela.items()):
+            servicos.append(
+                {
+                    "autorizador": sigla,
+                    "ambiente": ambiente,
+                    "modelo": MODELO_NFCE,
+                    "servico": rotulo,
+                    "servico_catalogo": CATALOGO_NFCE.get(rotulo),
+                    "versao": linha["versao"],
+                    "url": linha["url"],
+                }
+            )
+    ufs_nfce = sorted(AUTORIZADORES_NFCE & UFS)
+
     autorizadores = {
         sigla: {
             "nome": nomes[sigla],
@@ -488,10 +553,14 @@ def extrair_de_bytes(producao: bytes, homologacao: bytes, svrs: bytes) -> dict[s
     return {
         "fontes": {
             fonte.chave: fonte.descricao()
-            for fonte in (PORTAL_PRODUCAO, PORTAL_HOMOLOGACAO, PORTAL_SVRS)
+            for fonte in (PORTAL_PRODUCAO, PORTAL_HOMOLOGACAO, PORTAL_SVRS, PORTAL_SVRS_NFCE)
         },
         "regras": REGRAS,
-        "modelos_nao_cobertos": MODELOS_NAO_COBERTOS,
+        "nfce": {
+            "uf_autorizador": {uf: uf for uf in ufs_nfce},
+            "ufs_sem_fonte_oficial": sorted(UFS - set(ufs_nfce)),
+            "fonte_que_falta": FONTE_QUE_FALTA_NFCE,
+        },
         "uf_autorizador": uf_autorizador,
         "uf_consulta_cadastro_svrs": consulta_cadastro[0],
         "contingencia": contingencia,
@@ -503,27 +572,32 @@ def extrair_de_bytes(producao: bytes, homologacao: bytes, svrs: bytes) -> dict[s
 
 
 def linhas_catalogo(dado: dict[str, Any]) -> list[dict[str, str]]:
-    """Linhas de `webservices_sefaz` (modelo 55) das 27 UF, uma por serviço do enum, com a página do ambiente."""
-    por_autorizador: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    """Linhas de `webservices_sefaz`: NF-e (55) nas 27 UF e NFC-e (65) só nas UF com tabela própria na página."""
+    por_autorizador: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
     for servico in dado["servicos"]:
         if servico["servico_catalogo"] is not None:
-            chave = (servico["autorizador"], servico["ambiente"])
+            chave = (servico["modelo"], servico["autorizador"], servico["ambiente"])
             por_autorizador.setdefault(chave, []).append(servico)
+    fonte_do_modelo = {MODELO: None, MODELO_NFCE: PORTAL_SVRS_NFCE.url_pagina}
     linhas = [
         {
             "uf": uf,
-            "modelo": MODELO,
+            "modelo": modelo,
             "ambiente": ambiente,
             "servico": servico["servico_catalogo"],
             "url": servico["url"],
             "versao_soap": "1.2",
             "versao_layout": servico["versao"],
-            "fonte_url": PORTAL_DO_AMBIENTE[ambiente].url_pagina,
+            "fonte_url": fonte_do_modelo[modelo] or PORTAL_DO_AMBIENTE[ambiente].url_pagina,
             "autorizador": sigla,
         }
-        for uf, sigla in dado["uf_autorizador"].items()
+        for modelo, relacao in (
+            (MODELO, dado["uf_autorizador"]),
+            (MODELO_NFCE, dado["nfce"]["uf_autorizador"]),
+        )
+        for uf, sigla in relacao.items()
         for ambiente in AMBIENTES
-        for servico in por_autorizador[(sigla, ambiente)]
+        for servico in por_autorizador[(modelo, sigla, ambiente)]
     ]
     return sorted(linhas, key=lambda e: (e["uf"], e["modelo"], e["ambiente"], e["servico"]))
 
@@ -533,6 +607,7 @@ def gerar() -> dict[Path, bytes]:
         ler_origem(PORTAL_PRODUCAO.origem, PORTAL_PRODUCAO.sha256),
         ler_origem(PORTAL_HOMOLOGACAO.origem, PORTAL_HOMOLOGACAO.sha256),
         ler_origem(PORTAL_SVRS.origem, PORTAL_SVRS.sha256),
+        ler_origem(PORTAL_SVRS_NFCE.origem, PORTAL_SVRS_NFCE.sha256),
     )
     return {
         DESTINO_SERVICOS: serializar(dado),

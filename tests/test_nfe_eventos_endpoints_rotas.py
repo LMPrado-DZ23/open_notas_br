@@ -50,7 +50,8 @@ def _url_da_pagina(autorizador: str, ambiente: str) -> str:
     achadas = [
         s["url"]
         for s in _dado()["servicos"]
-        if s["autorizador"] == autorizador
+        if s["modelo"] == "55"
+        and s["autorizador"] == autorizador
         and s["ambiente"] == ambiente
         and s["servico"] == "RecepcaoEvento"
     ]
@@ -403,14 +404,17 @@ class TestEventoRtc:
 
 
 class TestNfce:
-    async def test_nfce_nao_tem_linha_de_evento_e_o_catalogo_recusa(
+    async def test_uf_sem_fonte_oficial_da_nfce_nao_herda_o_endereco_do_55_nem_a_svrs(
         self, sessao_db, catalogo
     ) -> None:
-        """Modelo 65 não herda o endereço do 55: sem fonte oficial do 65, a v2 recusa com 501 e diz o modelo."""
+        """Só AM, GO, MS, MT, PR, RS e SP têm linha oficial de NFC-e (`tests/test_nfce_eventos_endpoints_rotas.py`).
+
+        As outras UF recusam com 501 citando o modelo, mesmo existindo a linha do 55 (e, para AC, a da SVRS).
+        """
         from app.api.v2.documentos import _url
         from app.core.catalogo_erros import ErroDeCliente
 
-        for uf in ("SP", "GO", "AC"):
+        for uf in ("AC", "BA", "MG", "PE", "MA"):
             with pytest.raises(ErroDeCliente) as erro:
                 await _url(
                     sessao_db,
@@ -421,11 +425,10 @@ class TestNfce:
                 )
             assert erro.value.codigo.name == "TRANSMISSAO_NAO_DISPONIVEL"
             assert f"modelo 65 para {uf}" in erro.value.detalhe
-        # a mesma consulta, para o 55, acha a linha oficial
-        assert await _url(
-            sessao_db,
-            ambiente="homologacao",
-            modelo="55",
-            uf="SP",
-            servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
-        ) == _url_esperada("SP", "2")
+            assert await _url(
+                sessao_db,
+                ambiente="homologacao",
+                modelo="55",
+                uf=uf,
+                servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+            ) == _url_esperada(uf, "2")

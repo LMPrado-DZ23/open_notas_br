@@ -39,7 +39,6 @@ MODELOS_MDFE = frozenset({"58"})
 #: seis serviços, produção e homologação. A cobertura é por chave (UF, modelo, ambiente, serviço), não por UF: a
 #: fonte oficial só vale onde fala do serviço. NFC-e (65) fica de fora: a página lida não cobre esse modelo.
 OFICIAL_NFE = Path("data/endpoints_nfe_oficial.json")
-MODELO_NFE = "55"
 #: Serviços do CT-e extraídos da página oficial (URLs de QR Code por autorizador e ambiente).
 SERVICOS_CTE_OFICIAL = Path("data/cte_servicos_svrs.json")
 #: UF x ambiente -> URL de consulta do QR Code do CT-e (lida por `app.cte.qrcode`).
@@ -92,8 +91,9 @@ MAPA = {
     "nfestatusservico_4.00": "NFeStatusServico",
     "nfeconsultaprotocolo_4.00": "NFeConsultaProtocolo",
     "nfeinutilizacao_4.00": "NFeInutilizacao",
-    "recepcacevento_4.00": "NFeRecepcaoEvento",
-    "recepaoevento_4.00": "NFeRecepcaoEvento",
+    # Chave do evento no INI (NF-e e NFC-e). Estava grafada `recepcacevento`/`recepaoevento`, e o ACBr ficava sem
+    # nenhum NFeRecepcaoEvento. Onde a fonte oficial cobre a chave, vale ela (`sem_linhas_oficiais`).
+    "recepcaoevento_4.00": "NFeRecepcaoEvento",
 }
 
 
