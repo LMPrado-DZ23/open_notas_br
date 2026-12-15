@@ -43,7 +43,11 @@ from app.core.cota_emissao import (
 from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import MODELO_NFE as SLUG_NFE
+from app.core.transmissao import (
+    exigir_escopo_de_transmissao,
+    exigir_producao_habilitada,
+)
 from app.db.models.contingencia import STATUS_REJEITADA, DocumentoContingencia
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
@@ -275,6 +279,10 @@ async def emitir_nfe(
             proxima_acao=f"consulte /v1/nfe/{existente.chave}/situacao antes de repetir",
         )
 
+    # Produção é flag por tenant e modelo (E9). Depois da repetição (devolver o gravado não transmite nada) e
+    # antes do número, do certificado e da rede.
+    ambiente = _ambiente_do_pedido(pedido.ambiente)
+    exigir_producao_habilitada(tenant, modelo=SLUG_NFE, ambiente=ambiente)
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
         raise ErroDeCliente(
@@ -282,7 +290,6 @@ async def emitir_nfe(
             detalhe="nenhum certificado A1 ativo: a NF-e precisa ser assinada pelo emitente",
         )
 
-    ambiente = _ambiente_do_pedido(pedido.ambiente)
     url = (
         await _url_do_autorizador(db, uf=pedido.emitente.uf, ambiente=ambiente)
         if pedido.tipo_emissao == TPEMIS_NORMAL

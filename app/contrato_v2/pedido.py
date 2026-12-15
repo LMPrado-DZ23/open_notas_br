@@ -901,8 +901,11 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
     if not totais.vnf_conferivel:
         # W16-10, exceção 2: importação não é conferida pela fórmula; vale o vNF informado.
         icms_tot["vNF"] = informado["vNF"]
-    v_nf = icms_tot["vNF"]
-    assert isinstance(v_nf, Decimal)
+    total_a_pagar = icms_tot["vNF"]
+    if "vNFTot" in totais.grupo:
+        # Pela fórmula, não pelo `vItem` informado: se ele divergir, o erro é o da VB01-10, e não mais um no pagamento.
+        total_a_pagar = sum((valor_item(d) for d in det if "vItem" in d), Decimal(0))
+    assert isinstance(total_a_pagar, Decimal)
     calculado = {k: v for k, v in totais.grupo.items() if k != "ICMSTot"}
     _conferir_totais({**calculado, **icms_tot}, informado, erros)
     for n, item_det in enumerate(det, start=1):
@@ -922,7 +925,7 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
             transp=transp,
             pag=pag,
             inf_intermed=intermed is not None,
-            v_nf=v_nf,
+            total_a_pagar=total_a_pagar,
         ),
         erros.add,
     )

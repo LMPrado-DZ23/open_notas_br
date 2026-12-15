@@ -16,7 +16,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import exigir_admin, tenant_atual
+from app.api.admin_operador import exigir_bootstrap_ou_operador
+from app.api.deps import tenant_atual
 from app.core import auditoria
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
@@ -44,7 +45,7 @@ router = APIRouter(tags=["tenants"])
     response_model=TenantCriadoOut,
     status_code=status.HTTP_201_CREATED,
     summary="Cria um tenant e devolve a API key (uma única vez)",
-    dependencies=[Depends(exigir_admin)],
+    dependencies=[Depends(exigir_bootstrap_ou_operador)],
 )
 async def criar_tenant(
     dados: TenantCreate,
@@ -84,7 +85,7 @@ async def criar_tenant(
     "/tenants",
     response_model=PaginaTenants,
     summary="Lista tenants (administrativo)",
-    dependencies=[Depends(exigir_admin)],
+    dependencies=[Depends(exigir_bootstrap_ou_operador)],
 )
 async def listar_tenants(
     limite: int = Query(default=50, ge=1, le=200),
