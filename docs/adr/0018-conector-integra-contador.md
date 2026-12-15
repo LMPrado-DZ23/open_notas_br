@@ -200,7 +200,8 @@ leitura. O que não tem página fica pendente na matriz com o documento que falt
 | SICALC | 51 a 53 | sim (versão 2.9; os exemplos mandam códigos e valores como texto) | implementado; 54 sem página |
 | PAGTOWEB | 71 a 73 | sim | implementado |
 | SITFIS | 91 e 92 | sim (páginas de tempo de espera e cache) | implementado |
-| CAIXAPOSTAL, DTE | 61 a 66, 111 | sim (64 a 66 fora do catálogo: sem `sequencial`, caminho e procuração inferidos dos serviços irmãos; a tabela de 61 diz `Number`, o exemplo manda texto; a tabela de saída de 61 não tem `conteudo`, o exemplo tem) | implementado |
+| CAIXAPOSTAL, DTE | 61 a 63, 111 | sim (a tabela de 61 diz `Number`, o exemplo manda texto; a tabela de saída de 61 não tem `conteudo`, o exemplo tem) | implementado |
+| CAIXAPOSTAL (64 a 66) | 64 a 66 | página sim, mas fora do catálogo e da tabela de procurações | simulador só; em produção recusa: `FONTE_OFICIAL_INDISPONIVEL` até o Catálogo de Serviços oficial listá-los |
 | DCTFWEB | 31 a 33, 38, 310, 313 | sim (a tabela de 310 não traz `cnoAfericao`, nem o exemplo de categoria 44; as de 313 não trazem `numeroReciboEntrega`) | implementado; 34 a 37, 39, 311 e 312 sem página |
 | MIT | 314 a 317 | sim (a página do 314 manda conferir a `MSG_0024`; `dadosApuracaoMit` é array na tabela e objeto no exemplo; o exemplo de entrada não traz `versaoSistema`, o de saída traz) | implementado |
 | PARCSN, PARCSN-ESP, PERTSN, RELPSN, PARCMEI, PARCMEI-ESP, PERTMEI, RELPMEI | 161 a 235 | sim (a entrada é a mesma nos oito; a saída de `OBTERPARC` muda de nome por sistema; `PARCELASPARAGERAR` traz `listaParcela` na tabela e `listaParcelas` no exemplo; só CNPJ) | implementado |
@@ -227,11 +228,16 @@ leitura. O que não tem página fica pendente na matriz com o documento que falt
   quem opera). O relatório do SITFIS vai pela consulta: protocolo no `/Apoiar` (304 em cache, protocolo no `etag`)
   e relatório com 202/204 enquanto processa; não muda a Receita, então resposta perdida é falha de rede. A consulta
   devolve `http_status` e os cabeçalhos `etag`, `expires` e `cache-control`.
-- **Caixa Postal e DTE** (todas consultas, `POST /v1/integra-contador/consultas`): `MSGDETALHAMENTO62` **registra a
-  ciência da intimação** na Receita (aviso da página, art. 23, § 2º, III, do Decreto 70.235/1972), então a rota grava
-  na trilha `integra_contador.caixapostal.ciencia` o pedido (`solicitada`) antes de enviar e o desfecho (`registrada`)
-  depois, só com o `isn`; anexos só de mensagem com ciência; a URL pré-assinada (5 minutos, sem autenticação) volta ao
-  chamador e não é gravada pelo motor; `INNOVAMSG63` é `/Monitorar`, não bilhetado. O DTE e o MIT aceitam só CNPJ; o
+- **Caixa Postal e DTE** (consultas, `POST /v1/integra-contador/consultas`): `MSGDETALHAMENTO62` **registra a ciência da
+  intimação** na Receita (aviso da página, art. 23, § 2º, III, do Decreto 70.235/1972) e abre prazo, então o pedido
+  exige `confirmar_ciencia: true` (campo do motor, não vai à Receita); sem ele a rota recusa antes de credencial,
+  preflight e orçamento (`INTEGRA_CONTADOR_CIENCIA_NAO_CONFIRMADA`). A trilha `integra_contador.caixapostal.ciencia`
+  grava o pedido (`solicitada`, com quem confirmou) antes de enviar e o desfecho depois, só com o `isn`. Os anexos
+  (`ANEXOSMSG65`, `URLANEXOMSG66`) só vêm de mensagem com ciência já registrada e não a registram: a página manda
+  usar antes o detalhe. A URL pré-assinada (5 minutos, sem autenticação) volta ao chamador e não é gravada.
+  `INNOVAMSG63` é `/Monitorar`, não bilhetado. `QTQMSG64`, `ANEXOSMSG65` e `URLANEXOMSG66` têm página, mas o catálogo e
+  a tabela de procurações não os listam: o motor não deduz tipo de caminho nem procuração, então fora da simulação
+  recusa sem chamar (`INTEGRA_CONTADOR_SERVICO_SEM_CATALOGO`) e o simulador os atende. DTE e MIT aceitam só CNPJ; o
   Caixa Postal, CPF ou CNPJ.
 - **DCTFWeb**: consultas, guias (`GERARGUIA31` e `GERARGUIAANDAMENTO313` pelas emissões, travando juntas no período; sem
   consulta das guias emitidas) e `TRANSDECLARACAO310` pelas transmissões. O motor **não assina**: o XML da

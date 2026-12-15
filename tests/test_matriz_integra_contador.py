@@ -236,6 +236,7 @@ def test_servicos_sem_pagina_de_especificacao_ficam_fonte_oficial_indisponivel()
     assert {(c.escopo.identidade, c.capacidade) for c in indisponiveis} == {
         ("DCTFWEB", "leitura"),
         ("DCTFWEB", "geração de guia"),
+        ("CAIXAPOSTAL", "leitura"),
         ("PARC-PAEX e PARC-SIPADE", "leitura"),
         ("PARC-PAEX e PARC-SIPADE", "geração de guia"),
         ("SICALC", "leitura"),
@@ -246,6 +247,10 @@ def test_servicos_sem_pagina_de_especificacao_ficam_fonte_oficial_indisponivel()
         ("EPROCESSO", "leitura"),
     }
     assert all("pesquisa 2026-12-13" in c.nota for c in indisponiveis)
+    # QTQMSG64, ANEXOSMSG65 e URLANEXOMSG66: a página existe, o catálogo oficial é que não os lista.
+    caixa = next(c for c in indisponiveis if c.escopo.identidade == "CAIXAPOSTAL")
+    assert _ids(caixa) == {"QTQMSG64", "ANEXOSMSG65", "URLANEXOMSG66"}
+    assert "Catálogo de Serviços do Integra Contador" in caixa.nota
     # A célula pendente diz qual documento falta, e cada idServico dela está nesse documento.
     for celula in indisponiveis:
         faltante = celula.nota.split("documento que falta: ", 1)[1]
@@ -270,6 +275,9 @@ def test_servico_publicado_tem_pagina_e_o_indisponivel_nao_tem() -> None:
     for celula in _celulas_de_servico():
         ids = _ids(celula)
         if celula.dependencia is matriz.Dependencia.FONTE_OFICIAL_INDISPONIVEL:
+            if celula.escopo.identidade == "CAIXAPOSTAL":
+                assert ids <= com_pagina  # a página existe; falta o catálogo oficial
+                continue
             assert ids.isdisjoint(com_pagina), (celula.capacidade, celula.escopo)
         else:
             assert ids <= com_pagina, (celula.capacidade, celula.escopo, ids - com_pagina)
@@ -648,4 +656,4 @@ def test_ids_do_conector_sao_os_das_celulas_implementadas() -> None:
         if c.implementacao is matriz.Implementacao.IMPLEMENTED
         for i in _ids(c)
     }
-    assert ids == {s.id_servico for s in catalogo.SERVICOS}
+    assert ids == {s.id_servico for s in catalogo.SERVICOS} - catalogo.FORA_DO_CATALOGO

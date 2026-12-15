@@ -2511,6 +2511,8 @@ class _ServicoIntegra:
     obs: str = ""
     #: Só para `publicado=False`: o documento oficial que falta para escrever o código sem inventar.
     documento_faltante: str = ""
+    #: `publicado=False` com página de especificação: o que falta é o Catálogo de Serviços listar o serviço.
+    pagina_sem_catalogo: bool = False
 
 
 _SERVICOS_INTEGRA: tuple[_ServicoIntegra, ...] = (
@@ -2650,20 +2652,30 @@ _SERVICOS_INTEGRA: tuple[_ServicoIntegra, ...] = (
         "Integra-CaixaPostal",
         "CAIXAPOSTAL",
         "00006 (Caixa Postal - Mensagens)",
-        leitura=(
-            "MSGCONTRIBUINTE61",
-            "MSGDETALHAMENTO62",
-            "QTQMSG64",
-            "ANEXOSMSG65",
-            "URLANEXOMSG66",
-        ),
+        leitura=("MSGCONTRIBUINTE61", "MSGDETALHAMENTO62"),
         apoio=("INNOVAMSG63",),
         obs=(
             "INNOVAMSG63 (indicador de novas mensagens) é do tipo Monitorar, não bilhetado: é o gatilho para o "
-            "webhook do motor por consulta periódica, porque a plataforma não empurra aviso; 64, 65 e 66 têm "
-            "página de especificação (liberação em 31/10/2026) mas não constam do catálogo nem da tabela de "
-            "procurações: o caminho /Consultar e a procuração do sistema vão inferidos dos serviços irmãos e o "
-            "`sequencial` do X-Request-Tag fica de fora, até um catálogo novo confirmar"
+            "webhook do motor por consulta periódica, porque a plataforma não empurra aviso; MSGDETALHAMENTO62 "
+            "registra a ciência da intimação (efeito legal): exige confirmar_ciencia=true"
+        ),
+    ),
+    _ServicoIntegra(
+        "2.5",
+        "Integra-CaixaPostal",
+        "CAIXAPOSTAL",
+        "não consta da tabela Serviços x Procuração",
+        leitura=("QTQMSG64", "ANEXOSMSG65", "URLANEXOMSG66"),
+        publicado=False,
+        pagina_sem_catalogo=True,
+        obs=(
+            "têm página de especificação (liberação em 31/10/2026), mas as páginas não dizem o tipo de caminho nem a "
+            "procuração; o simulador as atende, e fora da simulação o motor recusa sem chamar"
+        ),
+        documento_faltante=(
+            "Catálogo de Serviços do Integra Contador (doc-catalogo-de-servicos) atualizado, com as linhas de "
+            "QTQMSG64, ANEXOSMSG65 e URLANEXOMSG66 (tipo de caminho e sequencial), e a linha delas na tabela "
+            "Serviços x Procuração (pt/solucoes/integra-caixapostal/caixapostal/servicos/)"
         ),
     ),
     _ServicoIntegra(
@@ -2956,10 +2968,10 @@ _IMPLEMENTADOS_INTEGRA: dict[tuple[str, str], str] = {
     ),
     ("CAIXAPOSTAL", "leitura"): (
         "POST /v1/integra-contador/consultas com MSGCONTRIBUINTE61 (50 por página pelo ponteiro de 24 dígitos, "
-        "filtros de leitura, favorita e CNPJ; página não-inicial exige o ponteiro), MSGDETALHAMENTO62 (a execução "
-        "registra a ciência da intimação: a trilha grava o pedido antes e o desfecho depois), QTQMSG64, "
-        "ANEXOSMSG65 e URLANEXOMSG66 (anexo só de mensagem com ciência; a URL pré-assinada, de 5 minutos, volta ao "
-        "chamador e o motor não a grava); contribuinte CPF ou CNPJ"
+        "filtros de leitura, favorita e CNPJ; página não-inicial exige o ponteiro) e MSGDETALHAMENTO62, que "
+        "registra a ciência da intimação (efeito legal, abre prazo): exige `confirmar_ciencia=true` no corpo, "
+        "recusa antes de qualquer chamada sem ele, e a trilha grava o pedido antes e o desfecho depois com quem "
+        "confirmou; contribuinte CPF ou CNPJ"
     ),
     ("CAIXAPOSTAL", "apoio"): (
         "POST /v1/integra-contador/consultas com INNOVAMSG63 (/Monitorar, dados vazio, não bilhetado): "
@@ -3096,6 +3108,14 @@ def _celula_integra_servico(servico: _ServicoIntegra, capacidade: str) -> Celula
             "F-IC-DOC-PAGINAS-20261213)"
         )
         dependencia = Dependencia.CONTRATO_SERPRO
+    elif servico.pagina_sem_catalogo:
+        partes.append(
+            "pesquisa 2026-12-13: a página de especificação existe, mas o Catálogo de Serviços baixado não lista o "
+            "serviço e a tabela Serviços x Procuração não o traz: tipo de caminho e procuração não se deduzem dos "
+            "serviços irmãos (REQ EMENDA-02 em `nao_encontrado` do manifesto); "
+            f"documento que falta: {servico.documento_faltante}"
+        )
+        dependencia = Dependencia.FONTE_OFICIAL_INDISPONIVEL
     else:
         partes.append(
             "pesquisa 2026-12-13: o catálogo oficial lista o serviço, mas o índice das 315 páginas baixadas e a "
