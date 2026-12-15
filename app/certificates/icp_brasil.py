@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import io
 import logging
 import zipfile
 from dataclasses import dataclass
@@ -98,7 +99,8 @@ def _do_pacote(caminho: Path, sha512_esperado: str) -> list[x509.Certificate]:
             "pacote trocado ou corrompido não vira âncora de confiança"
         )
     certificados: list[x509.Certificate] = []
-    with zipfile.ZipFile(caminho) as pacote:
+    # Os mesmos bytes do hash: abrir o arquivo de novo deixaria trocá-lo entre a conferência e a leitura.
+    with zipfile.ZipFile(io.BytesIO(bruto)) as pacote:
         for nome in pacote.namelist():
             certificados.append(_ler_certificado(pacote.read(nome)))
     return certificados

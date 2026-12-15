@@ -151,7 +151,42 @@ def _conferir_lcr(
         raise ErroDeConsulta("lcr_desatualizada")
     if agora < lcr.last_update_utc:
         raise ErroDeConsulta("lcr_do_futuro")
+    for extensao in lcr.extensions:
+        if isinstance(extensao.value, x509.DeltaCRLIndicator):
+            # Delta só lista o que mudou desde a LCR base: ausência nela não é "não revogado".
+            raise ErroDeConsulta("lcr_delta")
+        if extensao.critical and not isinstance(extensao.value, x509.IssuingDistributionPoint):
+            raise ErroDeConsulta("lcr_extensao_critica_desconhecida")
     return proxima
+
+
+def _ca(certificado: x509.Certificate) -> bool:
+    try:
+        return certificado.extensions.get_extension_for_class(x509.BasicConstraints).value.ca
+    except x509.ExtensionNotFound:
+        return False
+
+
+def _fora_do_escopo(
+    lcr: x509.CertificateRevocationList, certificado: x509.Certificate, url: str
+) -> str | None:
+    """Motivo pelo qual esta LCR não fala sobre `certificado` (issuingDistributionPoint), ou `None`."""
+    try:
+        escopo = lcr.extensions.get_extension_for_class(x509.IssuingDistributionPoint).value
+    except x509.ExtensionNotFound:
+        return None
+    if escopo.indirect_crl:
+        return "lcr_indireta"
+    if escopo.only_some_reasons is not None:
+        return "lcr_parcial_por_motivo"
+    if (
+        escopo.only_contains_attribute_certs
+        or (escopo.only_contains_ca_certs and not _ca(certificado))
+        or (escopo.only_contains_user_certs and _ca(certificado))
+        or (escopo.full_name is not None and url not in [n.value for n in escopo.full_name])
+    ):
+        return "lcr_fora_do_escopo"
+    return None
 
 
 async def _lcr(
@@ -212,6 +247,9 @@ async def consultar(
             lcr = await _lcr(url, emissor, conf, agora)
         except ErroDeConsulta as exc:
             motivos.append(str(exc))
+            continue
+        if (motivo := _fora_do_escopo(lcr, certificado, url)) is not None:
+            motivos.append(motivo)
             continue
         ate = min(
             lcr.next_update_utc or agora,

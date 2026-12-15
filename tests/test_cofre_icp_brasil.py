@@ -187,6 +187,29 @@ class TestRepositorio:
         assert confianca.raizes == (icp.raiz,)
         assert confianca.intermediarias == (icp.ac,)
 
+    def test_le_o_zip_dos_mesmos_bytes_cujo_hash_conferiu(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """Hash numa leitura e ZIP em outra deixava o arquivo ser trocado entre as duas (o disco muda aqui)."""
+        conferida, trocada = IcpSintetica("Conferida"), IcpSintetica("Trocada")
+        caminho, _ = self._pacote(tmp_path, trocada.raiz.public_bytes(Encoding.DER))
+        bom = tmp_path / "bom"
+        bom.mkdir()
+        _, sha_bom = self._pacote(bom, conferida.raiz.public_bytes(Encoding.DER))
+        bytes_bons = (bom / "pacote.zip").read_bytes()
+        original = Path.read_bytes
+        monkeypatch.setattr(
+            Path, "read_bytes", lambda eu: bytes_bons if eu == Path(caminho) else original(eu)
+        )
+        confianca = icp_brasil.repositorio(
+            _conf(
+                certificado_icp_pacote=caminho,
+                certificado_icp_pacote_sha512=sha_bom,
+                certificado_raizes_sinteticas_pem="",
+            )
+        )
+        assert confianca.raizes == (conferida.raiz,)
+
     def test_pacote_sem_raiz_utilizavel(self, tmp_path: Path) -> None:
         caminho, sha = self._pacote(tmp_path, PADRAO.ac.public_bytes(Encoding.DER))
         with pytest.raises(ErroRepositorioICP, match="nenhuma raiz"):
@@ -678,6 +701,97 @@ class TestRevogacao:
         assert len(revogacao._cache) == 1
 
 
+def _idp(**campos) -> x509.IssuingDistributionPoint:
+    padrao = {
+        "full_name": None,
+        "relative_name": None,
+        "only_contains_user_certs": False,
+        "only_contains_ca_certs": False,
+        "only_some_reasons": None,
+        "indirect_crl": False,
+        "only_contains_attribute_certs": False,
+    }
+    padrao.update(campos)
+    return x509.IssuingDistributionPoint(**padrao)
+
+
+class TestEscopoDaLcr:
+    """LCR parcial ou delta não diz "não revogado" sobre quem está fora dela (RFC 5280, 5.2.4 e 5.2.5)."""
+
+    async def _consultar(
+        self, transporte, certificado, emissor, extensoes, chave_lcr=None, nome_lcr=None
+    ):
+        transporte.respostas[URL_LCR] = _der(
+            PADRAO.lcr(extensoes=extensoes, chave=chave_lcr, emissor=nome_lcr)
+        )
+        return await revogacao.consultar(
+            certificado, emissor, conf=_conf(), agora=datetime.now(UTC)
+        )
+
+    @pytest.mark.parametrize(
+        ("extensoes", "motivo"),
+        [
+            ([(_idp(only_contains_ca_certs=True), True)], "lcr_fora_do_escopo"),
+            ([(_idp(only_contains_attribute_certs=True), True)], "lcr_fora_do_escopo"),
+            (
+                [(_idp(full_name=[x509.UniformResourceIdentifier("http://outra/ac.crl")]), True)],
+                "lcr_fora_do_escopo",
+            ),
+            (
+                [(_idp(only_some_reasons=frozenset({x509.ReasonFlags.key_compromise})), True)],
+                "lcr_parcial_por_motivo",
+            ),
+            ([(_idp(indirect_crl=True), True)], "lcr_indireta"),
+            ([(x509.DeltaCRLIndicator(7), True)], "lcr_delta"),
+            (
+                [
+                    (
+                        x509.UnrecognizedExtension(
+                            ObjectIdentifier("1.3.6.1.4.1.99999.1"), b"\x05\x00"
+                        ),
+                        True,
+                    )
+                ],
+                "lcr_extensao_critica_desconhecida",
+            ),
+        ],
+    )
+    async def test_lcr_que_nao_cobre_o_titular_e_indeterminada(
+        self, transporte, extensoes, motivo
+    ) -> None:
+        titular = PADRAO.titular(chave_rsa(), lcr=(URL_LCR,))
+        resultado = await self._consultar(transporte, titular, PADRAO.ac, extensoes)
+        assert (resultado.situacao, resultado.motivo) == (SituacaoRevogacao.INDETERMINADA, motivo)
+
+    async def test_lcr_so_de_usuario_final_nao_cobre_ac(self, transporte) -> None:
+        ac = certificado_de_ac(
+            sujeito=PADRAO.nome_ac,
+            chave=PADRAO.chave_ac,
+            emissor=PADRAO.nome_raiz,
+            chave_emissor=PADRAO.chave_raiz,
+            basicas=x509.BasicConstraints(ca=True, path_length=0),
+            uso=uso_de_ac(),
+            lcr=(URL_LCR,),
+        )
+        resultado = await self._consultar(
+            transporte,
+            ac,
+            PADRAO.raiz,
+            [(_idp(only_contains_user_certs=True), True)],
+            chave_lcr=PADRAO.chave_raiz,
+            nome_lcr=PADRAO.nome_raiz,
+        )
+        assert resultado.motivo == "lcr_fora_do_escopo"
+
+    async def test_lcr_com_escopo_que_cobre_o_titular_responde(self, transporte) -> None:
+        titular = PADRAO.titular(chave_rsa(), lcr=(URL_LCR,))
+        idp = _idp(
+            full_name=[x509.UniformResourceIdentifier(URL_LCR)], only_contains_user_certs=True
+        )
+        resultado = await self._consultar(transporte, titular, PADRAO.ac, [(idp, True)])
+        assert resultado.situacao is SituacaoRevogacao.BOA
+
+
 class TestBaixarHttp:
     def _pedido(self, limite: int = 1000) -> Pedido:
         return Pedido(url=URL_LCR, limite_bytes=limite, timeout_s=1.0)
@@ -905,6 +1019,35 @@ class TestUso:
             ("INDETERMINADA", {"motivo": "sem_endereco_de_lcr"})
         ]
         assert await self._usos(sessao_db, registro) == [(True, None), (True, None)]
+
+    async def test_titular_vencido_com_conferencia_em_cache_nao_assina(
+        self, sessao_db, monkeypatch
+    ) -> None:
+        """O prazo do cache da conferência ignora a folha; quem barra o A1 vencido é a checagem de toda abertura."""
+        from app.certificates import cofre
+        from app.certificates.cofre import ErroCertificado
+
+        chave = chave_rsa()
+        certificado = PADRAO.titular(chave, dias_validade=10)
+        registro = await self._guardado(sessao_db, _pfx(certificado, chave))
+        await certificados.abrir_para_uso(sessao_db, registro, operacao="assinatura")
+        assert len(conferencia._cache) == 1
+
+        depois = certificado.not_valid_after_utc + timedelta(days=1)
+
+        class Relogio(datetime):
+            @classmethod
+            def now(cls, tz=None):  # type: ignore[override]
+                return depois
+
+        monkeypatch.setattr(cofre, "datetime", Relogio)
+        with pytest.raises(ErroCertificado) as erro:
+            await certificados.abrir_para_uso(sessao_db, registro, operacao="assinatura")
+        assert erro.value.codigo == "CERTIFICADO_VENCIDO"
+        assert await self._usos(sessao_db, registro) == [
+            (True, None),
+            (False, "CertificadoExpirado"),
+        ]
 
     async def test_uso_com_lcr_boa_nao_gera_evento(self, sessao_db, transporte) -> None:
         chave = chave_rsa()

@@ -31,7 +31,7 @@ chaves RSA, 4 Ed448 e 1 (a raiz v7) com algoritmo de OID próprio (`1.3.6.1.4.1.
 
 1. **Repositório de confiança = pacote oficial com hash conferido.** `CERTIFICADO_ICP_PACOTE` (caminho) e
    `CERTIFICADO_ICP_PACOTE_SHA512` (valor do `hashsha512.txt` oficial) são configuráveis; o padrão aponta o pacote
-   acima. O SHA-512 é conferido antes de ler qualquer certificado: pacote divergente, ausente ou sem raiz utilizável é
+   acima. O SHA-512 é conferido antes de ler qualquer certificado, e o ZIP é aberto dos mesmos bytes: pacote divergente, ausente ou sem raiz utilizável é
    `ErroRepositorioICP` (falha de operação, 500 — não há como conferir nada). Autoassinados viram âncoras; os demais,
    o conjunto de intermediárias. Certificado com chave ilegível fica de fora, com contagem no log. O pacote entra na
    imagem Docker (é o único ZIP de `sources/` lido em runtime; `tests/test_imagem_docker.py` sabe disso).
@@ -58,6 +58,9 @@ chaves RSA, 4 Ed448 e 1 (a raiz v7) com algoritmo de OID próprio (`1.3.6.1.4.1.
      30 MB, abortado durante o download), sem seguir redirecionamento;
    - só aceita LCR do emissor certo, com assinatura válida pela chave dele, `thisUpdate` não futuro e dentro do
      `nextUpdate`;
+   - LCR delta, LCR com extensão crítica desconhecida, LCR indireta, parcial por motivo, ou cujo
+     `issuingDistributionPoint` não cobre o certificado (só AC, só usuário final, só atributo, outro ponto de
+     distribuição) não responde "não revogado": vira indeterminada com o motivo;
    - fica em cache por (endereço, emissor) até o `nextUpdate`, com teto (`CERTIFICADO_REVOGACAO_CACHE_MAX_S`, 6 h);
      falha fica em cache curto (`CERTIFICADO_REVOGACAO_CACHE_FALHA_S`, 5 min);
    - usa transporte injetável (`revogacao.transporte`); os testes trocam por dublê e nenhum fala com a rede.

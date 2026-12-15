@@ -233,6 +233,7 @@ class IcpSintetica:
         chave: Chave | None = None,
         ultima: datetime | None = None,
         proxima: datetime | None = None,
+        extensoes: Sequence[tuple[x509.ExtensionType, bool]] = (),
     ) -> x509.CertificateRevocationList:
         """LCR da AC (ou do `emissor`/`chave` dados), com os seriais revogados."""
         agora = datetime.now(UTC)
@@ -242,6 +243,8 @@ class IcpSintetica:
             .last_update(ultima or agora - timedelta(hours=1))
             .next_update(proxima or agora + timedelta(days=1))
         )
+        for extensao, critica in extensoes:
+            construtor = construtor.add_extension(extensao, critical=critica)
         for serial in revogados:
             construtor = construtor.add_revoked_certificate(
                 x509.RevokedCertificateBuilder()
