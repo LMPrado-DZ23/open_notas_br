@@ -53,3 +53,7 @@ Todos com teste que falhou antes da correção (saída no relatório do lote):
   `claude/cnpj-alfanumerico`), com inventário `tests/test_digitos_ascii_inventario.py` e exceções justificadas.
 - **Parâmetros de SQL fora de log e de coluna de erro**: `hide_parameters=True` nos engines e `app/core/erro_seguro.py`
   (`tests/test_erro_sem_parametros.py`).
+- **Dado pessoal fora da mensagem de erro** (`ddbde4c`): MDF-e, NFS-e, NF-e, EPEC e a regra CHAVE-EMIT-001 do auditor deixam de
+  repetir CPF ou documento de pessoa; o 422 do Pydantic não devolve `input` de campo de pessoa. Inventário
+  `tests/test_pii_em_mensagem_inventario.py` e testes pela rota em `tests/test_cpf_nao_volta_pela_rota.py`.
+- **Log do webhook sem a mensagem da exceção**: `logger.error` com o tipo e a pilha sem texto (`pilha_sem_mensagem`).
