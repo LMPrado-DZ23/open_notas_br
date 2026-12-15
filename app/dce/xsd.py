@@ -33,9 +33,19 @@ def validar(xml: bytes | etree._Element, nome: str) -> None:
     if not schema.validate(documento):
         erro = schema.error_log.last_error
         raise ErroDCe(
-            f"recusado por {nome}: elemento {erro.path} fora do leiaute (linha {erro.line})",
+            f"recusado por {nome}: elemento {_caminho(documento, erro.path)} fora do leiaute",
             regra=REGRA_XSD,
         )
+
+
+def _caminho(documento: etree._Element, posicional: str | None) -> str:
+    """`/DCe/infDCe/dest/xNome` a partir do caminho posicional do validador (`/*/*[1]/*[4]/*[2]`)."""
+    achados = documento.xpath(posicional) if posicional else []
+    if not achados:
+        return posicional or "?"
+    elemento = achados[0]
+    nomes = [etree.QName(no).localname for no in (*reversed(list(elemento.iterancestors())), elemento)]
+    return "/" + "/".join(nomes)
 
 
 __all__ = ["PASTA", "esquema", "validar"]
