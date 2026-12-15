@@ -190,7 +190,8 @@ class TestRecorte:
         assert documento["credenciamento"] is None, "o roteiro de credenciamento não cobre a NFCom"
         por_capacidade = {o["capacidade"]: o["estado"] for o in documento["operacoes"]}
         assert por_capacidade["inutilização"] == "nao_aplicavel"
-        assert por_capacidade["transmissão"] == "dependencia_externa"
+        assert por_capacidade["transmissão"] == "implementado"
+        assert por_capacidade["contingência"] == "nao_iniciado"
 
     async def test_sem_uf_ou_sem_ambiente_nao_ha_recorte(
         self, cliente, cabecalho, sessao_db
