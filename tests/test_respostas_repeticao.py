@@ -1,0 +1,467 @@
+"""Resposta montada a partir do que está gravado: repetição, lista e contingência dizem a situação de agora.
+
+Cada teste emite pela rota real (transporte simulado), muda a linha como o cancelamento ou a reconciliação mudariam
+e repete o pedido. O que se prova:
+
+- CT-e, CT-e OS e MDF-e rejeitados com `nProt` voltam como a rejeição gravada, nunca como autorizados;
+- documento cancelado não volta como autorizado, e a fatura da contingência não é fechada como autorizada;
+- `cstat` é código do leiaute, nunca o rótulo interno (`AUTORIZADA`, `CANCELADA`, `SEM_CONF`).
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+import pytest
+from app.contingencia import servico as contingencia
+from app.core.resiliencia import registro_padrao
+from app.db.models.auditoria import AuditoriaEvento
+from app.db.models.enums import StatusFatura
+from app.db.models.invoice import FiscalDocument, Invoice
+from app.db.session import obter_sessionmaker
+from app.nfe.reconciliacao import cstat_da_prova
+from sqlalchemy import select
+
+from tests import cteos_comum
+from tests.disputa import gravar
+from tests.nfe_comum import autorizar_enviado, retorno_nfe
+from tests.test_contingencia_cte import (
+    CHAVE_SVC,
+    EMISSAO,
+    URL_SVC_RECEPCAO,
+    URL_SVC_STATUS,
+    ret_status,
+)
+from tests.test_contingencia_cte import endpoints as endpoints_svc
+from tests.test_contingencia_cte import ret_cte as ret_cte_svc
+from tests.test_contingencia_nfce import _emitir_offline, endpoints_nfce
+from tests.test_contingencia_nfce import _pedido as _pedido_nfce
+from tests.test_contingencia_nfe import Roteador, roteador
+from tests.test_contingencia_nfe import _pedido as _pedido_nfe
+from tests.test_cte_transmissao import endpoint_cte, ret_cte
+from tests.test_mdfe_transmissao import endpoint_mdfe, ret_mdfe
+from tests.test_mdfe_transmissao import payload as pedido_mdfe
+from tests.test_transporte_schemas import cte
+
+__all__ = ["endpoint_cte", "endpoint_mdfe", "endpoints_nfce", "endpoints_svc", "roteador"]
+
+MOTIVO_REJEICAO = "Rejeicao: CNPJ do emitente invalido"
+PROTOCOLO_REJEICAO = "135260000000011"
+CANCELADO_EM = datetime(2026, 12, 10, 12, tzinfo=UTC)
+#: Prova mínima: o que interessa aqui é o `cStat` do protocolo, não o leiaute.
+PROVA = "<proc><infProt><cStat>150</cStat></infProt></proc>"
+CANCELADA = {"codigo_status": "CANCELADA", "mensagem_status": "Evento registrado"}
+
+
+@pytest.fixture(autouse=True)
+def _circuitos_limpos():
+    registro_padrao.resetar()
+    yield
+    registro_padrao.resetar()
+
+
+@dataclass(frozen=True)
+class Caso:
+    rota: str
+    corpo: dict
+    autorizado: bytes
+    #: Rejeição com `nProt` no `infProt`, como o leiaute permite.
+    rejeitado: bytes
+
+
+def _rejeicao(retorno: bytes, aceite: str) -> bytes:
+    return retorno.replace(aceite.encode(), MOTIVO_REJEICAO.encode())
+
+
+CASOS = {
+    "cte": Caso(
+        "/v1/transportes/cte/emitir",
+        cte(data_emissao="2026-11-26T12:00:00"),
+        ret_cte(),
+        _rejeicao(ret_cte("207"), "Autorizado o uso do CT-e"),
+    ),
+    "cteos": Caso(
+        "/v1/transportes/cte-os/emitir",
+        cteos_comum.pedido(),
+        cteos_comum.ret_cteos(),
+        cteos_comum.ret_cteos("207", motivo=MOTIVO_REJEICAO),
+    ),
+    "mdfe": Caso(
+        "/v1/transportes/mdfe/emitir",
+        pedido_mdfe(),
+        ret_mdfe(),
+        _rejeicao(ret_mdfe("207"), "Autorizado o uso do MDF-e"),
+    ),
+}
+
+
+@pytest.fixture
+async def endpoints_transporte(sessao_db, endpoint_cte, endpoint_mdfe) -> None:
+    sessao_db.add_all(cteos_comum.endpoints_cteos())
+    await sessao_db.commit()
+
+
+async def _documento() -> FiscalDocument:
+    async with obter_sessionmaker()() as outra:
+        return (await outra.scalars(select(FiscalDocument))).one()
+
+
+async def _proibido(*, url, corpo, timeout_s):
+    raise AssertionError("a repetição não fala com o autorizador")
+
+
+def _cab(tenant_pronto) -> dict:
+    return {**tenant_pronto["cabecalho"], "Idempotency-Key": "repeticao-0001"}
+
+
+# ------------------------------------------------------------------ CT-e, CT-e OS e MDF-e
+
+
+@pytest.mark.parametrize("linha_antiga", [False, True], ids=["linha_nova", "linha_antiga"])
+@pytest.mark.parametrize("tipo", CASOS)
+async def test_transporte_rejeitado_com_nprot_repete_a_rejeicao_gravada(
+    cliente, tenant_pronto, endpoints_transporte, transporte_falso, tipo: str, linha_antiga: bool
+) -> None:
+    caso = CASOS[tipo]
+    transporte_falso["resposta"] = caso.rejeitado
+    primeira = await cliente.post(caso.rota, json=caso.corpo, headers=tenant_pronto["cabecalho"])
+    assert primeira.status_code == 200, primeira.text
+    assert (primeira.json()["autorizado"], primeira.json()["cstat"]) == (False, "207")
+    documento = await _documento()
+    if linha_antiga:
+        await gravar(documento.id, protocolo=PROTOCOLO_REJEICAO)
+
+    transporte_falso["impl"] = _proibido
+    segunda = await cliente.post(caso.rota, json=caso.corpo, headers=tenant_pronto["cabecalho"])
+
+    assert segunda.status_code == 200, segunda.text
+    assert segunda.json() == {
+        "chave": caso.corpo["chave"],
+        "cstat": "207",
+        "motivo": MOTIVO_REJEICAO,
+        "protocolo": None,
+        "autorizado": False,
+        "em_processamento": False,
+        "contingencia": None,
+    }
+    # A coluna é o protocolo de autorização: o `nProt` de uma rejeição não vai para ela.
+    assert documento.protocolo is None
+
+
+@pytest.mark.parametrize(
+    ("gravado", "autorizado", "motivo"),
+    [
+        ({"cancelado_em": CANCELADO_EM}, False, "documento cancelado"),
+        ({"codigo_status": "AUTORIZADA"}, True, None),
+        # Encerrar é o fim normal da viagem: a autorização continua valendo.
+        ({"encerrado_em": CANCELADO_EM}, True, None),
+    ],
+    ids=["cancelado", "autorizado_por_consulta", "encerrado"],
+)
+@pytest.mark.parametrize("tipo", CASOS)
+async def test_transporte_autorizado_repete_a_situacao_de_agora(
+    cliente,
+    tenant_pronto,
+    endpoints_transporte,
+    transporte_falso,
+    tipo: str,
+    gravado: dict,
+    autorizado: bool,
+    motivo: str | None,
+) -> None:
+    caso = CASOS[tipo]
+    transporte_falso["resposta"] = caso.autorizado
+    primeira = await cliente.post(caso.rota, json=caso.corpo, headers=tenant_pronto["cabecalho"])
+    assert primeira.json()["autorizado"] is True, primeira.text
+    await gravar((await _documento()).id, **gravado)
+
+    transporte_falso["impl"] = _proibido
+    segunda = await cliente.post(caso.rota, json=caso.corpo, headers=tenant_pronto["cabecalho"])
+
+    assert segunda.status_code == 200, segunda.text
+    assert segunda.json() == {
+        **primeira.json(),
+        "autorizado": autorizado,
+        "motivo": motivo or primeira.json()["motivo"],
+    }
+
+
+async def test_transporte_em_processamento_continua_mandando_consultar(
+    cliente, tenant_pronto, endpoints_transporte, transporte_falso
+) -> None:
+    """`105` não é rejeição: o desfecho ainda não existe, e a repetição manda consultar a chave."""
+    caso = CASOS["cte"]
+    transporte_falso["resposta"] = ret_cte("105", com_protocolo=False)
+    primeira = await cliente.post(caso.rota, json=caso.corpo, headers=tenant_pronto["cabecalho"])
+    assert primeira.json()["em_processamento"] is True, primeira.text
+
+    transporte_falso["impl"] = _proibido
+    segunda = await cliente.post(caso.rota, json=caso.corpo, headers=tenant_pronto["cabecalho"])
+
+    assert segunda.status_code == 504, segunda.text
+    assert segunda.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+
+
+async def test_cte_os_lido_por_chave_segue_a_mesma_regra(
+    cliente, tenant_pronto, endpoints_transporte, transporte_falso
+) -> None:
+    caso = CASOS["cteos"]
+    rota = f"/v1/transportes/cte-os/{caso.corpo['chave']}"
+    campos = ("situacao", "cstat", "protocolo", "autorizado")
+
+    async def lido() -> tuple:
+        corpo = (await cliente.get(rota, headers=tenant_pronto["cabecalho"])).json()
+        return tuple(corpo[campo] for campo in campos)
+
+    transporte_falso["resposta"] = caso.autorizado
+    await cliente.post(caso.rota, json=caso.corpo, headers=tenant_pronto["cabecalho"])
+    documento_id = (await _documento()).id
+    protocolo = cteos_comum.PROTOCOLO
+
+    await gravar(documento_id, codigo_status="AUTORIZADA")
+    assert await lido() == ("autorizado", "100", protocolo, True)
+    await gravar(documento_id, cancelado_em=CANCELADO_EM)
+    assert await lido() == ("cancelado", "100", protocolo, False)
+    await gravar(
+        documento_id,
+        cancelado_em=None,
+        xml_autorizado=None,
+        codigo_status="207",
+        protocolo=PROTOCOLO_REJEICAO,
+    )
+    assert await lido() == ("nao_autorizado", "207", None, False)
+    await gravar(documento_id, codigo_status="SEM_CONF", protocolo=None)
+    assert await lido() == ("sem_confirmacao", None, None, False)
+
+
+# ------------------------------------------------------------------ CT-e na SVC
+
+
+@pytest.mark.parametrize(
+    ("recepcao", "http", "cstat", "processando"),
+    [
+        (ret_cte_svc(CHAVE_SVC, "516"), 200, "516", False),
+        (ret_cte_svc(CHAVE_SVC, "105"), 200, "105", True),
+        (TimeoutError("svc caiu"), 504, "", False),
+    ],
+    ids=["rejeitado", "em_processamento", "sem_confirmacao"],
+)
+async def test_cte_sem_autorizacao_da_svc_repete_o_que_a_svc_respondeu(
+    cliente,
+    tenant_pronto,
+    endpoints_svc,
+    roteador: Roteador,
+    recepcao,
+    http: int,
+    cstat: str,
+    processando: bool,
+) -> None:
+    roteador.respostas = {URL_SVC_STATUS: ret_status("113"), URL_SVC_RECEPCAO: recepcao}
+    corpo = cte(chave=CHAVE_SVC, tipo_emissao="8", data_emissao=EMISSAO.isoformat())
+    rota = "/v1/transportes/cte/emitir"
+    primeira = await cliente.post(rota, json=corpo, headers=tenant_pronto["cabecalho"])
+    assert primeira.status_code == http, primeira.text
+    # Linha gravada antes desta correção: o `nProt` da rejeição está na coluna.
+    await gravar((await _documento()).id, protocolo=PROTOCOLO_REJEICAO)
+    enviados = len(roteador.enviados)
+
+    # A leitura da contingência não promove a linha a autorizada por causa desse protocolo.
+    situacao = await cliente.get(
+        f"/v1/contingencia/{CHAVE_SVC}", headers=tenant_pronto["cabecalho"]
+    )
+    assert situacao.json()["status"] == ("sem_confirmacao" if http == 504 else "rejeitada")
+    segunda = await cliente.post(rota, json=corpo, headers=tenant_pronto["cabecalho"])
+
+    assert segunda.status_code == 200, segunda.text
+    dados = segunda.json()
+    assert (dados["autorizado"], dados["cstat"], dados["protocolo"]) == (False, cstat, None)
+    assert dados["em_processamento"] is processando
+    assert dados["contingencia"] == situacao.json()
+    assert len(roteador.enviados) == enviados
+
+
+# ------------------------------------------------------------------ NF-e e NFC-e
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nfce"])
+async def test_nota_repetida_diz_a_situacao_de_agora(
+    cliente, tenant_pronto, endpoints_nfce, transporte_falso, modelo: str
+) -> None:
+    rota = f"/v1/{modelo}/emitir"
+    corpo = _pedido_nfe() if modelo == "nfe" else _pedido_nfce()
+    transporte_falso["impl"] = autorizar_enviado
+    primeira = await cliente.post(rota, json=corpo, headers=_cab(tenant_pronto))
+    assert primeira.json()["autorizada"] is True, primeira.text
+    documento_id = (await _documento()).id
+    transporte_falso["impl"] = _proibido
+
+    # Autorizada pela reconciliação: o rótulo interno não sai como cStat.
+    await gravar(documento_id, codigo_status="AUTORIZADA")
+    autorizada = await cliente.post(rota, json=corpo, headers=_cab(tenant_pronto))
+    assert autorizada.status_code == 201, autorizada.text
+    assert autorizada.json() == {**primeira.json(), "ja_existia": True}
+
+    await gravar(documento_id, **CANCELADA)
+    cancelada = await cliente.post(rota, json=corpo, headers=_cab(tenant_pronto))
+    assert cancelada.json() == {
+        **primeira.json(),
+        "ja_existia": True,
+        "autorizada": False,
+        "motivo": "Evento registrado",
+        # O contrato da emissão só entrega o procNFe de nota autorizada.
+        "xml_autorizado": None,
+    }
+
+
+async def test_nfe_rejeitada_na_svc_nao_devolve_rotulo(
+    cliente, tenant_pronto, sessao_db, transporte_falso
+) -> None:
+    """Rejeitada pela SVC e depois sem confirmação na linha: sai o último cStat da contingência."""
+    transporte_falso["resposta"] = retorno_nfe("<cStat>225</cStat><xMotivo>Falha</xMotivo>")
+    await cliente.post("/v1/nfe/emitir", json=_pedido_nfe(), headers=_cab(tenant_pronto))
+    documento = (await sessao_db.scalars(select(FiscalDocument))).one()
+    linha = contingencia.registrar(
+        sessao_db,
+        documento=documento,
+        modelo="55",
+        tp_emis="7",
+        uf="GO",
+        ambiente="2",
+        emitido_em=CANCELADO_EM,
+        autorizador="SVC-RS",
+    )
+    contingencia.anotar_tentativa(linha, cstat="225", motivo="Falha", autorizada=False)
+    documento.codigo_status = "SEM_CONF"
+    await sessao_db.commit()
+    transporte_falso["impl"] = _proibido
+
+    resposta = await cliente.post("/v1/nfe/emitir", json=_pedido_nfe(), headers=_cab(tenant_pronto))
+
+    assert resposta.status_code == 201, resposta.text
+    assert (resposta.json()["cstat"], resposta.json()["autorizada"]) == ("225", False)
+
+
+async def test_lista_de_nfe_mostra_cstat_e_nao_conta_cancelada_como_autorizada(
+    cliente, tenant_pronto, transporte_falso
+) -> None:
+    transporte_falso["impl"] = autorizar_enviado
+    await cliente.post("/v1/nfe/emitir", json=_pedido_nfe(), headers=_cab(tenant_pronto))
+    documento = await _documento()
+
+    async def listar(filtro: str = "") -> list[tuple]:
+        resposta = await cliente.get(
+            f"/v1/nfe/documentos{filtro}", headers=tenant_pronto["cabecalho"]
+        )
+        return [(i["cstat"], i["protocolo"], i["autorizado"]) for i in resposta.json()["itens"]]
+
+    await gravar(documento.id, codigo_status="AUTORIZADA")
+    assert await listar() == [("100", documento.protocolo, True)]
+    assert await listar("?apenas_autorizados=true") == [("100", documento.protocolo, True)]
+    # Sem rótulo gravado, o protocolo basta para o filtro.
+    await gravar(documento.id, codigo_status=None)
+    assert len(await listar("?apenas_autorizados=true")) == 1
+
+    await gravar(documento.id, cancelado_em=CANCELADO_EM)
+    assert await listar() == [("100", documento.protocolo, False)]
+    assert await listar("?apenas_autorizados=true") == []
+
+    await gravar(documento.id, cancelado_em=None, **CANCELADA)
+    assert await listar() == [("100", documento.protocolo, False)]
+    assert await listar("?apenas_autorizados=true") == []
+
+    await gravar(documento.id, codigo_status="SEM_CONF", protocolo=None, xml_autorizado=None)
+    assert await listar() == [(None, None, False)]
+
+
+def test_chave_que_nao_consta_tem_codigo_conhecido() -> None:
+    """`NAO_CONSTA` só é gravado quando a consulta responde 217: o código não se perde com o rótulo."""
+    assert cstat_da_prova(FiscalDocument(codigo_status="NAO_CONSTA")) == "217"
+
+
+# ------------------------------------------------------------------ contingência
+
+
+@pytest.mark.parametrize("cancelado", [False, True], ids=["autorizado", "cancelado"])
+@pytest.mark.parametrize(
+    ("tipo", "modelo", "tp_emis"),
+    [
+        ("nfe", "55", "4"),
+        ("nfce", "65", "9"),
+        ("cte", "57", "2"),
+        ("cteos", "67", "2"),
+        ("mdfe", "58", "2"),
+    ],
+)
+async def test_contingencia_de_documento_cancelado_nao_sai_como_autorizada(
+    cliente,
+    tenant_pronto,
+    sessao_db,
+    transporte_falso,
+    tipo: str,
+    modelo: str,
+    tp_emis: str,
+    cancelado: bool,
+) -> None:
+    chave = "52261211222333000181" + modelo + "0010000000011000000011"
+    marca = (
+        {}
+        if not cancelado
+        else (CANCELADA if tipo in ("nfe", "nfce") else {"cancelado_em": CANCELADO_EM})
+    )
+    documento = FiscalDocument(
+        tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]),
+        tipo_documento=tipo,
+        ambiente="homologacao",
+        chave=chave,
+        xml_assinado="<doc/>",
+        protocolo="135260000000077",
+        xml_autorizado=PROVA,
+        **{"codigo_status": "AUTORIZADA", **marca},
+    )
+    sessao_db.add(documento)
+    await sessao_db.flush()
+    contingencia.registrar(
+        sessao_db,
+        documento=documento,
+        modelo=modelo,
+        tp_emis=tp_emis,
+        uf="GO",
+        ambiente="2",
+        emitido_em=CANCELADO_EM,
+    )
+    await sessao_db.commit()
+    transporte_falso["impl"] = _proibido
+
+    resposta = await cliente.post(
+        f"/v1/contingencia/{chave}/transmitir", headers=tenant_pronto["cabecalho"]
+    )
+
+    assert resposta.status_code == 200, resposta.text
+    dados = resposta.json()
+    assert (dados["autorizado"], dados["ja_autorizado"]) == (not cancelado, True)
+    assert (dados["cstat"], dados["protocolo"]) == ("150", "135260000000077")
+    esperado = None
+    if cancelado:
+        esperado = "Evento registrado" if marca is CANCELADA else "documento cancelado"
+    assert dados["motivo"] == esperado
+    # A contingência terminou (o autorizador aceitou o documento): a linha não volta à fila.
+    assert dados["contingencia"]["status"] == "autorizada"
+    assert await sessao_db.scalar(
+        select(AuditoriaEvento.resultado).where(AuditoriaEvento.acao == "contingencia.sincronizar")
+    ) == ("cancelada" if cancelado else "autorizada")
+
+
+async def test_fatura_de_nota_cancelada_em_contingencia_fecha_cancelada(
+    cliente, tenant_pronto, endpoints_nfce, sessao_db
+) -> None:
+    chave = (await _emitir_offline(cliente, tenant_pronto))["chave"]
+    await gravar(
+        (await _documento()).id, protocolo="135260000000077", xml_autorizado=PROVA, **CANCELADA
+    )
+
+    resposta = await cliente.get(f"/v1/contingencia/{chave}", headers=tenant_pronto["cabecalho"])
+
+    assert resposta.status_code == 200, resposta.text
+    assert await sessao_db.scalar(select(Invoice.status)) is StatusFatura.CANCELADA
