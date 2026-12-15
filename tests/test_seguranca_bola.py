@@ -205,6 +205,7 @@ class TestAtaque:
     async def test_outro_tenant_recebe_o_mesmo_que_recurso_inexistente(
         self, cliente, sessao_db, cenario, rota: str
     ) -> None:
+        # ONB-071: tenant B não lê, não consulta nem baixa o que é do A, rota a rota (inclusive `/v2`).
         caso = CASOS[rota]
         de_a, inexistente = cenario["ids"][caso.recurso]
         antes = await _foto_de_a(sessao_db, cenario["tenant_a"])

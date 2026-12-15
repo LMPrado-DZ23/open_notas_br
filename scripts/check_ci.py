@@ -55,6 +55,8 @@ CHECAGENS: tuple[Checagem, ...] = (
         "rotas dos SDKs",
         [sys.executable, "-m", "scripts.gerar_sdk_rotas", "--check"],
     ),
+    # Emenda 01: requisito ONB atendido precisa de teste que cite o id.
+    Checagem("mapa ONB -> teste", [sys.executable, "-m", "scripts.gerar_mapa_onb", "--check"]),
     Checagem(
         "colecao Postman",
         [sys.executable, "-m", "scripts.gerar_postman", "--check"],
