@@ -174,11 +174,15 @@ def verificacao_criptografica(ctx: Contexto) -> None:
 
     try:
         # Usar os bytes originais: `ET.tostring` reescreve prefixos de namespace e invalida o digest
-        # C14N, fazendo toda assinatura válida parecer inválida (§95 fechado).
+        # C14N, fazendo toda assinatura válida parecer inválida (§95 fechado). Os bytes já passaram pelo
+        # `parse_seguro` (sem DTD); o parser endurecido é a segunda trava, não a única.
+        parser = etree.XMLParser(
+            resolve_entities=False, no_network=True, load_dtd=False, huge_tree=False
+        )
         if ctx.bytes_originais is not None:
-            raiz_lxml = etree.fromstring(ctx.bytes_originais)
+            raiz_lxml = etree.fromstring(ctx.bytes_originais, parser)
         else:
-            raiz_lxml = etree.fromstring(ET.tostring(ctx.raiz))
+            raiz_lxml = etree.fromstring(ET.tostring(ctx.raiz), parser)
         # signxml aceita PEM como str; aqui o PEM vem como bytes de `public_bytes`.
         XMLVerifier().verify(raiz_lxml, x509_cert=pem.decode("ascii"), expect_references=1)
     except Exception as exc:  # a biblioteca levanta tipos próprios

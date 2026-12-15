@@ -6,9 +6,11 @@ Duas rotas, dois propósitos:
   modo de arredondamento e as fontes. Não recebe alíquota de tabela nossa porque não temos tabela oficial —
   e inventar alíquota é exatamente o que a regra A4 proíbe;
 - `GET /v1/tributario/codigos/{grupo}`: catálogo de CST/CSOSN por grupo, derivado do XSD oficial;
-- `POST /v1/tributario/regime/calcular`: tributos do item no Lucro Presumido e no Lucro Real (ICMS, ICMS-ST,
-  FCP, DIFAL, IPI, PIS, COFINS e ISS) com memória, fundamento e fontes; o que a lei manda buscar fora (alíquota
-  da UF, MVA, TIPI, alíquota municipal) entra pelo pedido, e faltando volta `pendente`, nunca zero;
+- `POST /v1/tributario/regime/calcular`: tributos do item por regime com memória, fundamento e fontes. Lucro
+  Presumido e Lucro Real: ICMS, ICMS-ST, FCP (FECOP), DIFAL, IPI, PIS, COFINS, ISS, IBS e CBS. Simples Nacional:
+  o que fica fora do DAS (ICMS-ST do substituto, FCP-ST, DIFAL da entrada) e IBS/CBS. MEI: DIFAL da entrada.
+  O que a lei manda buscar fora (alíquota da UF, MVA, TIPI, alíquota municipal) entra pelo pedido, e faltando
+  volta `pendente`, nunca zero; o que a lei afasta volta `nao_aplicavel` com o dispositivo;
 - `POST /v1/tributario/simples/previa`: Simples Nacional com **tabela oficial** (LC 123, Anexos I a V, com
   sha256 no manifesto): valor do mês, partilha por tributo, memória, versão da regra e vigência. O anexo,
   a RBT12 e a receita vêm do chamador; combinação sem regra extraída é recusa com código, nunca zero.
@@ -19,8 +21,9 @@ todo `/v1` exige, e porque o catálogo é ativo comercial.
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, Final, Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
@@ -28,6 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.api.deps import tenant_atual
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.tenant import Tenant
+from app.tax.schemas import FonteRegimeOut
 from app.tributario.calculo import (
     FONTE_CASAS,
     FONTE_MODO,
@@ -37,15 +41,19 @@ from app.tributario.calculo import (
 )
 from app.tributario.codigos import CodigoInvalido, codigos, grupos
 from app.tributario.regimes import (
+    MOC_ANEXO_I,
     ErroDeEntrada,
+    HipoteseDifal,
     MetodoDifal,
     Operacao,
     ParamDifal,
     ParamFcp,
+    ParamIbsCbs,
     ParamIcms,
     ParamIpi,
     ParamIss,
     ParamPisCofins,
+    ParamSimples,
     ParamSt,
     Regime,
     RegimeNaoSuportado,
@@ -69,6 +77,24 @@ class CalculoIn(BaseModel):
     )
 
 
+#: Aritmética de base x alíquota (`/calcular` e `/simular`): as 2 casas decimais estão no MOC 7.0, Anexo I (nota
+#: de rodapé (*4): "arredondado para um valor numérico com duas casas decimais"); o modo não está em fonte
+#: oficial nenhuma, e a resposta diz isso em vez de citar fonte que não o sustenta.
+VERSAO_ARITMETICA: Final = "aritmetica-base-aliquota-2026.12-v1"
+FONTE_FALTANTE_ARITMETICA: Final = (
+    "o MOC fixa as 2 casas decimais, não o modo de arredondamento: ROUND_HALF_UP é decisão do projeto "
+    "(ADR-009), sem fonte oficial; a alíquota é do chamador"
+)
+
+
+def _fontes_da_aritmetica() -> list[FonteRegimeOut]:
+    return [
+        FonteRegimeOut(
+            documento=MOC_ANEXO_I.documento, arquivo=MOC_ANEXO_I.arquivo, sha256=MOC_ANEXO_I.sha256
+        )
+    ]
+
+
 class CalculoOut(BaseModel):
     tributo: Tributo
     base: Decimal
@@ -78,6 +104,10 @@ class CalculoOut(BaseModel):
     modo: str = Field(description="modo de arredondamento aplicado")
     fonte_casas: str
     fonte_modo: str
+    passos: list[str] = Field(description="a conta, passo a passo")
+    versao_regra: str
+    fontes: list[FonteRegimeOut] = Field(description="fontes oficiais com arquivo e SHA-256")
+    fonte_faltante: str = Field(description="o que não tem fonte oficial")
 
 
 class CodigosOut(BaseModel):
@@ -132,6 +162,9 @@ class SimulacaoOut(BaseModel):
     total_tributos: Decimal
     total_documento: Decimal
     memoria: dict[str, str]
+    versao_regra: str
+    fontes: list[FonteRegimeOut] = Field(description="fontes oficiais com arquivo e SHA-256")
+    fonte_faltante: str = Field(description="o que não tem fonte oficial")
 
 
 class PreviaSimplesIn(BaseModel):
@@ -204,7 +237,12 @@ class PreviaSimplesOut(BaseModel):
     regra_arredondamento: str
     versao_regra: str
     vigencia_inicio: str
-    vigencia_fim_exclusivo: str
+    vigencia_fim_exclusivo: str | None = Field(
+        description=(
+            "fim exclusivo da tabela usada; null quando a tabela vale sem data de fim (Anexos XVIII a XXII da LC "
+            "214/2025, de 2033 em diante)"
+        )
+    )
     fontes: list[FonteOut]
 
 
@@ -264,6 +302,25 @@ class DifalIn(BaseModel):
         default=None,
         description="FCP da UF de destino; 0 quando a UF não cobra (sem ele, DIFAL pendente)",
     )
+    hipotese: HipoteseDifal | None = Field(
+        default=None,
+        description=(
+            "venda_a_nao_contribuinte (EC 87/2015; padrão no Presumido e no Real) ou entrada_de_outra_uf "
+            "(DIFAL do adquirente; no Simples e no MEI é a hipótese fora do DAS, Res. CGSN 140/2018, art. 5º, "
+            "XII, h)"
+        ),
+    )
+    reducao_base_destino: Decimal = Field(
+        default=Decimal("0"),
+        ge=0,
+        lt=100,
+        decimal_places=4,
+        description=(
+            "redução de base da operação interna da UF de destino concedida por convênio (Convênio ICMS 153/2015, "
+            "cl. 1ª, §1º), em percentual; o benefício e o número são da lei da UF. Com FCP do destino maior que zero, "
+            "ou na entrada de outra UF, o DIFAL fica pendente (regra da UF)"
+        ),
+    )
 
 
 class IpiRegimeIn(BaseModel):
@@ -299,13 +356,68 @@ class IssRegimeIn(BaseModel):
         decimal_places=4,
         description="alíquota municipal (LC 116/2003, art. 8º, II)",
     )
+    municipio_fato_gerador: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{7}$",
+        description="cMunFG do grupo ISSQN: código IBGE do município do fato gerador",
+    )
+    item_lista_servico: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{2}\.[0-9]{2}$",
+        description="cListServ do grupo ISSQN: item da Lista de Serviços da LC 116/2003 (NN.NN)",
+    )
+    exigibilidade: str | None = Field(
+        default=None,
+        pattern=r"^[1-7]$",
+        description=(
+            "indISS do grupo ISSQN: 1 exigível, 2 não incidência, 3 isenção, 4 exportação, 5 imunidade, 6 "
+            "suspensa por decisão judicial, 7 suspensa por processo administrativo"
+        ),
+    )
+    incentivo_fiscal: bool | None = Field(
+        default=None, description="indIncentivo do grupo ISSQN: true = 1 (sim), false = 2 (não)"
+    )
+
+
+class SimplesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    permite_credito: bool | None = Field(
+        default=None,
+        description="adquirente com direito ao crédito (LC 123/2006, art. 23): CSOSN 201; false: CSOSN 202",
+    )
+    aliquota_credito: Percentual | None = Field(
+        default=None, description="pCredSN: percentual de ICMS da faixa (LC 123/2006, art. 23, §2º)"
+    )
+
+
+class IbsCbsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    data_fato_gerador: date | None = Field(
+        default=None, description="data do fato gerador: escolhe a alíquota do ano (LC 214/2025)"
+    )
+    aliquota_cbs: Percentual | None = Field(
+        default=None,
+        description="CBS de 2027 e 2028: referência do Senado menos 0,1 p.p. (art. 347); sem ela, pendente",
+    )
+    simples_regime_regular: bool | None = Field(
+        default=None,
+        description="optante do Simples que apura IBS e CBS pelo regime regular (LC 214/2025, art. 41, §3º)",
+    )
+    nao_incidentes: set[Literal["ICMS", "FCP", "DIFAL", "PIS", "COFINS", "ISS"]] = Field(
+        default_factory=set,
+        description="tributos que saem da base do IBS e da CBS (LC 214/2025, art. 12, §2º, V; NT 2025.002, "
+        "UB16-10) e não incidem neste item, declarados pelo chamador (DIFAL inclui o FCP do destino). O dedutível "
+        "nem pedido, nem declarado, nem afastado pela regra do regime ou da operação deixa IBS e CBS `pendente`",
+    )
 
 
 class CalculoRegimeIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     regime: Regime
-    tributos: list[TributoRegime] = Field(min_length=1, max_length=8)
+    tributos: list[TributoRegime] = Field(min_length=1, max_length=11)
     operacao: OperacaoIn
     icms: IcmsRegimeIn | None = None
     icms_st: IcmsStIn | None = None
@@ -314,22 +426,18 @@ class CalculoRegimeIn(BaseModel):
     ipi: IpiRegimeIn | None = None
     pis_cofins: PisCofinsIn | None = None
     iss: IssRegimeIn | None = None
-
-
-class FonteRegimeOut(BaseModel):
-    documento: str
-    arquivo: str
-    sha256: str
+    simples: SimplesIn | None = None
+    ibs_cbs: IbsCbsIn | None = None
 
 
 class MemoriaRegimeOut(BaseModel):
     tributo: str
-    situacao: str = Field(description="calculado ou pendente")
+    situacao: str = Field(description="calculado, pendente ou nao_aplicavel")
     base: Decimal | None
     aliquota: Decimal | None
     reducao_base: Decimal | None
     valor: Decimal | None = Field(
-        description="null quando pendente: nunca zero no lugar do dado que falta"
+        description="null quando pendente ou não aplicável: nunca zero no lugar do dado que falta"
     )
     fundamento: str
     passos: list[str]
@@ -352,12 +460,13 @@ class CalculoRegimeOut(BaseModel):
 @router.post(
     "/regime/calcular",
     response_model=CalculoRegimeOut,
-    summary="Tributos do item no Lucro Presumido ou no Lucro Real, com memória, fundamento e fontes",
+    summary="Tributos do item por regime (Presumido, Real, Simples e MEI), com memória, fundamento e fontes",
     responses={
         422: {
             "description": (
                 "PEDIDO_INVALIDO (entrada ou combinação recusada, com `motivo`) ou TRIBUTO_NAO_SUPORTADO "
-                "(Simples Nacional e MEI, com `motivo` e `fonte_faltante`)"
+                "(tributo que o Simples ou o MEI recolhe no DAS, ou que a lei afasta do MEI, com `motivo` e "
+                "`fonte_faltante`)"
             )
         }
     },
@@ -381,6 +490,8 @@ async def calcular_regime(
             ipi=_ou_none(pedido.ipi, ParamIpi),
             pis_cofins=_ou_none(pedido.pis_cofins, ParamPisCofins),
             iss=_ou_none(pedido.iss, ParamIss),
+            simples=_ou_none(pedido.simples, ParamSimples),
+            ibs_cbs=_ou_none(pedido.ibs_cbs, ParamIbsCbs),
         )
     except RegimeNaoSuportado as exc:
         raise ErroDeCliente(
@@ -492,7 +603,11 @@ async def previa_simples(
         regra_arredondamento=previa.regra_arredondamento,
         versao_regra=previa.versao_regra,
         vigencia_inicio=previa.vigencia_inicio.isoformat(),
-        vigencia_fim_exclusivo=previa.vigencia_fim_exclusivo.isoformat(),
+        vigencia_fim_exclusivo=(
+            None
+            if previa.vigencia_fim_exclusivo is None
+            else previa.vigencia_fim_exclusivo.isoformat()
+        ),
         fontes=[
             FonteOut(
                 documento=fonte.documento,
@@ -529,6 +644,13 @@ async def calcular_tributo(
         modo=memoria.modo,
         fonte_casas=memoria.fonte_casas,
         fonte_modo=memoria.fonte_modo,
+        passos=[
+            f"{memoria.base} x {memoria.aliquota}% = {memoria.valor} "
+            f"({memoria.casas} casas, {memoria.modo})"
+        ],
+        versao_regra=VERSAO_ARITMETICA,
+        fontes=_fontes_da_aritmetica(),
+        fonte_faltante=FONTE_FALTANTE_ARITMETICA,
     )
 
 
@@ -575,6 +697,9 @@ async def simular_documento(
         total_tributos=resultado.total_tributos,
         total_documento=resultado.total_documento,
         memoria=resultado.memoria,
+        versao_regra=VERSAO_ARITMETICA,
+        fontes=_fontes_da_aritmetica(),
+        fonte_faltante=FONTE_FALTANTE_ARITMETICA,
     )
 
 

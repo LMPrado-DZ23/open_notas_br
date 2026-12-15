@@ -19,6 +19,7 @@ from typing import Any, Protocol
 
 from lxml import etree
 
+from app.core import xml_seguro
 from app.nfse.drivers import CategoriaErro, ResultadoDriver
 
 NS_SOAP11 = "http://schemas.xmlsoap.org/soap/envelope/"
@@ -85,7 +86,9 @@ def desenvelopar(
     """Devolve o primeiro elemento do `Body`, já como árvore."""
     ns_soap = _namespace_soap(versao_soap)
     try:
-        raiz = etree.fromstring(resposta)
+        raiz = xml_seguro.ler_xml_externo(resposta)
+    except xml_seguro.XmlComDtd as exc:
+        raise ErroAbrasf("resposta com DOCTYPE: recusada (ADR 0013)") from exc
     except etree.XMLSyntaxError:
         # Provedor legado pode responder com encoding declarado diferente do real. Decodifica
         # **estrito**: com `errors="replace"` um acento corrompido virava "?" e a resposta passava
@@ -97,7 +100,9 @@ def desenvelopar(
                 f"resposta ilegível em {encoding}: {exc.reason} na posição {exc.start}"
             ) from exc
         try:
-            raiz = etree.fromstring(texto.encode())
+            raiz = xml_seguro.ler_xml_externo(texto.encode())
+        except xml_seguro.XmlComDtd as exc:
+            raise ErroAbrasf("resposta com DOCTYPE: recusada (ADR 0013)") from exc
         except etree.XMLSyntaxError as exc:
             raise ErroAbrasf(f"resposta não é XML: {exc}") from exc
 

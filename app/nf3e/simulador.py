@@ -29,6 +29,7 @@ from lxml import etree
 from app.core.ambiente import tp_amb
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.servicos_soap import NF3E_RECEPCAO_SINC
+from app.core.xml_seguro import parser_endurecido
 from app.db.models.enums import AmbienteFiscal
 from app.nf3e import NS
 
@@ -67,12 +68,14 @@ class AutorizadorSimulado:
         self.cenario = cenario
 
     async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
-        raiz = etree.fromstring(corpo)
+        raiz = etree.fromstring(corpo, parser_endurecido())
         recepcao = NF3E_RECEPCAO_SINC
         dados = raiz.find(f".//{{{recepcao.ns_servico}}}{recepcao.elemento_dados}")
         if dados is not None:
             return self._autorizar(
-                etree.fromstring(gzip.decompress(base64.b64decode(dados.text or "")))
+                etree.fromstring(
+                    gzip.decompress(base64.b64decode(dados.text or "")), parser_endurecido()
+                )
             )
         evento = raiz.find(f".//{{{NS}}}eventoNF3e")
         if evento is not None:

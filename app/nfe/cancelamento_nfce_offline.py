@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import xml_seguro
 from app.core.ambiente import tp_amb
 from app.db.models.enums import StatusCancelamentoNfce, TipoDocumento
 from app.db.models.invoice import FiscalDocument
@@ -202,11 +203,14 @@ async def simular_retorno(
 
 def _cnpj_do_xml_assinado(xml_assinado: str, chave: str) -> str:
     bruto = xml_assinado.encode("utf-8")
-    if len(bruto) > MAX_XML_BYTES or b"<!DOCTYPE" in bruto.upper():
+    if len(bruto) > MAX_XML_BYTES:
         raise CancelamentoNfceInvalido("XML assinado inválido ou acima do limite permitido")
     try:
-        parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
-        raiz = etree.fromstring(bruto, parser)
+        raiz = xml_seguro.ler_xml_externo(bruto)
+    except xml_seguro.XmlComDtd as exc:
+        raise CancelamentoNfceInvalido(
+            "XML assinado inválido ou acima do limite permitido"
+        ) from exc
     except (etree.XMLSyntaxError, ValueError) as exc:
         raise CancelamentoNfceInvalido("XML assinado da NFC-e não pode ser lido") from exc
     namespaces = {"nfe": "http://www.portalfiscal.inf.br/nfe"}

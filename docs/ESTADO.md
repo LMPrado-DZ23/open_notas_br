@@ -11,13 +11,13 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `30917f3` (30917f3b153effe8bd179f51dc23bec1a195d0e7) |
-| Data da medição | 2026-12-13 |
-| Testes coletados | 8816 |
-| Rotas na API | 187 |
-| Tabelas ORM | 48 |
-| Migrations | 44 (head `0050`) |
-| Escopo fiscal universal V7 | 64.25%; 221 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 124/193, 28 N/A oficiais |
+| Commit | `0720a4c` (0720a4cab053ddf41d61cd373fddef032245b4d1) |
+| Data da medição | 2026-12-15 |
+| Testes coletados | 9884 |
+| Rotas na API | 196 |
+| Tabelas ORM | 52 |
+| Migrations | 46 (head `0046`) |
+| Escopo fiscal universal V7 | 77.84%; 219 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 151/194, 25 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -43,19 +43,19 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 
 | Documento/domínio | Células | Implementadas | Em andamento | Não iniciadas | Homologadas |
 |---|---|---|---|---|---|
-| **NFS-e nacional** | 17 | 11 | 0 | 1 | 6 |
+| **NFS-e nacional** | 23 | 16 | 0 | 2 | 6 |
 | **NFS-e municipal (ABRASF)** | 20 | 12 | 2 | 6 | 0 |
-| **NF-e (55)** | 17 | 16 | 1 | 0 | 0 |
-| **NFC-e (65)** | 17 | 13 | 1 | 1 | 0 |
+| **NF-e (55)** | 17 | 17 | 0 | 0 | 0 |
+| **NFC-e (65)** | 17 | 14 | 0 | 1 | 0 |
 | **CT-e (57)** | 17 | 12 | 0 | 1 | 0 |
 | **CT-e OS (67)** | 17 | 11 | 1 | 1 | 0 |
-| **MDF-e (58)** | 17 | 11 | 0 | 4 | 0 |
-| **NF3e (66)** | 17 | 10 | 0 | 1 | 0 |
+| **MDF-e (58)** | 17 | 12 | 0 | 3 | 0 |
 | **NFS-e municipal por padrão** | 3 | 0 | 0 | 3 | 0 |
 | **Recebidas e tomadas** | 7 | 4 | 2 | 1 | 0 |
-| **Motor tributário universal** | 48 | 21 | 0 | 22 | 0 |
-| **Multiconsumidor** | 14 | 8 | 0 | 6 | 0 |
-| **Capacidades de backend (V7 §10)** | 10 | 0 | 0 | 10 | 0 |
+| **Motor tributário universal** | 48 | 36 | 4 | 0 | 0 |
+| **Multiconsumidor** | 14 | 14 | 0 | 0 | 0 |
+| **Capacidades de backend (V7 §10)** | 10 | 7 | 2 | 1 | 0 |
+| **Operação e escala (V7 E15)** | 9 | 6 | 0 | 3 | 0 |
 
 ## Tabelas fiscais oficiais
 
@@ -91,8 +91,9 @@ acréscimo da reforma, e o que o repositório prova é apenas que o leiaute pres
 | **MDF-e** | **BLOCKED** — sem PL de MDF-e com fonte oficial em sources/ |
 
 **NF-e, em detalhe:** os dois níveis estão fechados. As **alíquotas** que a LC 214/2025 fixa em número estão em
-`app/tributario/reforma.py` (CBS 0,9% em 2026, art. 346; IBS de 0,10% a 1,20% de 2027 a 2032, art. 294, III), com
-recusa declarada onde a lei delega. O **grupo XML** é gerado por `app/nfe/reforma.py` e o XML assinado **passa no
+`app/tributario/reforma.py` (CBS 0,9% em 2026, art. 346; IBS 0,1% estadual em 2026, art. 343, e 0,05% + 0,05% em
+2027 e 2028, art. 344), com recusa declarada onde a lei delega ao Senado (art. 18, §8º). O cálculo por item sai em
+`POST /v1/tributario/regime/calcular` (grupo `IBSCBS` com CST 000 e cClassTrib 000001 da IT 2025.002 v1.71). O **grupo XML** é gerado por `app/nfe/reforma.py` e o XML assinado **passa no
 `nfe_v4.00.xsd`** — provado em `tests/test_nfe_reforma.py`. O que o motor **não** escolhe é `CST` e `cClassTrib`:
 são códigos de tabela da NT 2025.002, vêm do chamador, e o XSD só valida o formato. O pacote oficial (PL 010h
 v1.03) está em `sources/` com sha256.
@@ -116,4 +117,4 @@ v1.03) está em `sources/` com sha256.
 | NFS-e municipal | contrato, URL e leiaute oficial do município |
 | Representação por procuração | modelo com CNPJ do emitente separado do certificado |
 | Guias MAN/DNA/DAS | credenciamento por prefeitura/estado e fonte oficial do layout |
-| Contingência (SVC/EPEC e equivalentes) | fonte oficial vigente por documento |
+| Contingência (NF-e SVC/EPEC, NFC-e off-line, MDF-e off-line) | credenciamento na SEFAZ/SVC/AN para homologar; CT-e e CT-e OS ainda sem código |

@@ -55,13 +55,19 @@ class TestComportamentoNoAppReal:
         return _app_com(monkeypatch, rate_limit_habilitado=True, rate_limit_por_minuto=2)
 
     async def test_terceira_requisicao_vira_429(self, app_limitado) -> None:
+        """Sem credencial, a cota é do IP (a de quem autentica é do consumidor: `test_consumidores_cota.py`)."""
+        from app.core.redis import obter_redis
+
+        from tests.test_consumidores_cota import CHAVE_IP_LOCAL
+
+        await obter_redis().delete(CHAVE_IP_LOCAL)
         async with AsyncClient(
             transport=ASGITransport(app=app_limitado), base_url="http://t"
         ) as cliente:
-            cabecalho = {"X-API-Key": f"rl-{uuid.uuid4().hex[:16]}"}
-            primeira = await cliente.get("/version", headers=cabecalho)
-            segunda = await cliente.get("/version", headers=cabecalho)
-            terceira = await cliente.get("/version", headers=cabecalho)
+            primeira = await cliente.get("/version")
+            segunda = await cliente.get("/version")
+            terceira = await cliente.get("/version")
+        await obter_redis().delete(CHAVE_IP_LOCAL)
 
         assert primeira.status_code == 200
         assert segunda.status_code == 200

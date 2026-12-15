@@ -59,6 +59,7 @@ class ResultadoFalso:
 def _tenant(**extra) -> SimpleNamespace:
     base = dict(
         id=uuid.uuid4(),
+        consumidor_id=uuid.uuid4(),
         webhook_secret_selado=None,
         webhook_url=None,
         webhook_secret_anterior_selado=None,
@@ -72,6 +73,8 @@ def _entrega(tenant=None) -> SimpleNamespace:
     return SimpleNamespace(
         id=uuid.uuid4(),
         tenant_id=(tenant or _tenant()).id,
+        #: Destino: nulo = endpoint do tenant (ADR 0015).
+        consumidor_id=None,
         tipo_evento="nfse.autorizada",
         payload={"chave": "1" * 44},
         status=StatusWebhook.PENDENTE,

@@ -20,6 +20,7 @@ from pathlib import Path
 from lxml import etree
 
 from app.core.schemas import raiz_schemas
+from app.core.xml_seguro import XmlComDtd, ler_xml_externo, parser_endurecido
 
 NS = "http://www.portalfiscal.inf.br/nf3e"
 VERSAO = "1.00"
@@ -49,36 +50,20 @@ class ErroNF3e(Exception):
         self.regra = regra
 
 
-def _parser() -> etree.XMLParser:
-    """Parser endurecido (ADR 0013): sem entidades, sem DTD, sem rede e sem árvore gigante."""
-    return etree.XMLParser(
-        resolve_entities=False,
-        no_network=True,
-        load_dtd=False,
-        dtd_validation=False,
-        huge_tree=False,
-    )
-
-
 @cache
 def _schema(caminho: Path) -> etree.XMLSchema:
     """Compila o XSD uma vez por processo. Trocar schema em runtime é deploy, não requisição."""
-    return etree.XMLSchema(etree.parse(str(caminho), _parser()))
+    return etree.XMLSchema(etree.parse(str(caminho), parser_endurecido()))
 
 
 def ler_xml(xml: bytes) -> etree._Element:
-    """Lê XML recusando DOCTYPE (ADR 0013) e XML malformado com erro do domínio.
-
-    O DOCTYPE é conferido **depois** do parse, no documento lido: procurar os bytes `<!DOCTYPE` deixava passar o
-    mesmo texto em UTF-16. As entidades nunca são expandidas (`resolve_entities=False`).
-    """
+    """Lê XML pelo parser endurecido do motor (`app.core.xml_seguro`), com o erro do domínio da NF3e."""
     try:
-        raiz = etree.fromstring(xml, _parser())
+        return ler_xml_externo(xml)
+    except XmlComDtd as exc:
+        raise ErroNF3e("XML com DOCTYPE: recusado (ADR 0013)") from exc
     except etree.XMLSyntaxError as exc:
         raise ErroNF3e(f"XML malformado: {exc}") from exc
-    if raiz.getroottree().docinfo.doctype:
-        raise ErroNF3e("XML com DOCTYPE: recusado")
-    return raiz
 
 
 def validar_no_schema(raiz: etree._Element, caminho: Path, *, rotulo: str) -> None:

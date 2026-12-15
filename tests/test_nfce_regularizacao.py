@@ -26,7 +26,7 @@ def _pedido_nfce(**extra: object) -> dict:
     }
 
 
-def _retorno_epec(*, chave: str, cstat_evento: str = "135", tp_evento: str = TIPO_EVENTO) -> bytes:
+def _retorno_epec(*, chave: str, cstat_evento: str = "136", tp_evento: str = TIPO_EVENTO) -> bytes:
     return (
         f'<retEnvEvento xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00">'
         f"<cStat>128</cStat><xMotivo>Lote processado</xMotivo>"
@@ -40,7 +40,14 @@ def _retorno_epec(*, chave: str, cstat_evento: str = "135", tp_evento: str = TIP
 async def _gerar_offline(cliente, tenant_pronto) -> str:
     resposta = await cliente.post(
         "/v1/nfce/gerar",
-        json=_pedido_nfce(tipo_emissao="9", assinatura_qrcode="YXNzaW5hdHVyYQ=="),
+        json=_pedido_nfce(
+            tipo_emissao="9",
+            assinatura_qrcode="YXNzaW5hdHVyYQ==",
+            contingencia={
+                "dh_cont": "2026-01-02T08:00:00-03:00",
+                "justificativa": "SEFAZ sem resposta no PDV",
+            },
+        ),
         headers=tenant_pronto["cabecalho"],
     )
     assert resposta.status_code == 201, resposta.text
@@ -165,7 +172,7 @@ async def test_retorno_epec_persiste_e_nao_autoriza_documento(
 
     assert linha.epec_tp_evento == TIPO_EVENTO
     assert linha.epec_cstat_lote == "128"
-    assert linha.epec_cstat_evento == "135"
+    assert linha.epec_cstat_evento == "136"
     assert linha.epec_aceito is True
     assert linha.epec_protocolo == "152260000000001"
     documento = await sessao_db.scalar(select(FiscalDocument).where(FiscalDocument.chave == chave))

@@ -44,6 +44,7 @@ from tests.apoio_emissao_municipal import (
     registrar_municipio,
     remover_municipio,
 )
+from tests.test_emissoes_ramos import habilitar_producao_nfse
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 N = f"{{{NS_NFSE}}}"
@@ -122,6 +123,33 @@ async def _config(sessao, tenant) -> TenantFiscalConfig:
 
 
 class TestEmissao:
+    async def test_rota_municipal_nao_depende_da_versao_nacional(
+        self, cliente, prestador, transporte, monkeypatch
+    ) -> None:
+        """A escolha do leiaute nacional (ADR 0017) só roda na rota nacional: falhar nela não trava a ABRASF."""
+        from app.nfse import servico
+
+        def falha(*_a, **_k):
+            raise ValueError("versão nacional indisponível")
+
+        monkeypatch.setattr(servico, "versao_para_emissao", falha)
+        resposta = await emitir(cliente, prestador, "municipal-sem-versao-nacional")
+        assert resposta.status_code == 201, resposta.text
+        assert transporte.operacoes() == ["GerarNfse"]
+
+    async def test_nota_municipal_nao_carrega_versao_do_leiaute_nacional(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        """Nenhum registro da nota ABRASF leva `versao_leiaute`/`leiaute` (ADR 0017 é só da rota nacional)."""
+        resposta = await emitir(cliente, prestador, "municipal-sem-leiaute-nacional")
+        assert resposta.status_code == 201, resposta.text
+        invoice_id = resposta.json()["invoice_id"]
+        for evento in await _eventos(sessao_db, invoice_id):
+            for bloco in (evento.requisicao or {}, evento.resposta or {}):
+                assert "versao_leiaute" not in bloco and "leiaute" not in bloco, evento.tipo
+        documento = await _documento(sessao_db, invoice_id)
+        assert "versao_leiaute" not in (documento.resposta_bruta or {})
+
     async def test_emite_pelo_municipio_e_persiste_a_nfse(
         self, cliente, sessao_db, prestador, transporte
     ) -> None:
@@ -295,6 +323,7 @@ class TestRecusaAntesDeEnviar:
         )
         await enviar_certificado(cliente, tenant, gerar_pfx(), SENHA)
         await registrar_municipio(sessao_db, "9999951", homologado=False)
+        await habilitar_producao_nfse(sessao_db, tenant)
 
         resposta = await emitir(cliente, tenant, "producao-0001", ambiente="producao")
 

@@ -72,6 +72,8 @@ async def test_duas_transmissoes_simultaneas(tenant_transporte, monkeypatch) -> 
             motivo="Autorizado",
             protocolo="135260000000004",
             chave=CHAVE,
+            # O protocolo só prova a chave e o tpAmb enviados (A5): homologação é tpAmb 2.
+            protocolo_xml=b"<protCTe><infProt><tpAmb>2</tpAmb></infProt></protCTe>",
         )
 
     monkeypatch.setattr(tt.certificados, "ativo", ativo)

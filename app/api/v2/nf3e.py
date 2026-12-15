@@ -27,7 +27,6 @@ from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, Response
-from lxml import etree
 from pydantic import Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -63,6 +62,7 @@ from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz
+from app.core.transmissao import exigir_escopo_de_transmissao
 from app.danfe import ErroRepresentacao
 from app.danfe.nf3e import gerar_danf3e
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
@@ -70,7 +70,7 @@ from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
-from app.nf3e import NS, ErroNF3e, servico
+from app.nf3e import NS, ErroNF3e, ler_xml, servico
 from app.nf3e import evento as evento_nf3e
 from app.nf3e.autorizacao import extrair_prova, prova_completa
 from app.nf3e.consulta import CSTAT_COM_AUTORIZACAO, CSTAT_NAO_CONSTA
@@ -178,7 +178,7 @@ async def emitir_nf3e(
     if idempotency_key != pedido.referencia:
         raise ErroDeCliente(CodigoErro.IDEMPOTENCIA_CABECALHO_DIVERGENTE)
     _exigir_ambiente(pedido.ambiente, settings, tenant, MODELO)
-    nfe_emissao._exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     dados = pedido.model_dump(mode="json")
     hash_pedido = hash_canonico(dados)
     await travar(db, tenant.id, f"v2:{MODELO}:{pedido.referencia}")
@@ -470,7 +470,7 @@ async def pdf_nf3e(
 def _prova_evento(proc: str | None) -> ProvaEventoOut:
     if not proc:
         return ProvaEventoOut()
-    inf = etree.fromstring(proc.encode("utf-8")).find(f"{{{NS}}}retEventoNF3e/{{{NS}}}infEvento")
+    inf = ler_xml(proc.encode("utf-8")).find(f"{{{NS}}}retEventoNF3e/{{{NS}}}infEvento")
     assert inf is not None  # `procEventoNF3e` gravado só depois de validado no XSD
 
     def campo(tag: str) -> str | None:
@@ -524,7 +524,7 @@ async def pedir_evento_nf3e(
     db: AsyncSession = Depends(get_session),
     transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
 ) -> EventoV2Out:
-    nfe_emissao._exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     definicao = CONFIG.evento(pedido.tipo)
     if definicao is None:
         raise ErroDeCliente(

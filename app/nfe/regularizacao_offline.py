@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import xml_seguro
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.db.models.enums import StatusRegularizacao, TipoDocumento
 from app.db.models.invoice import FiscalDocument
@@ -68,8 +69,8 @@ def _validar_uf(uf: str) -> str:
 
 def _validar_xml_offline(xml_assinado: str, chave: str) -> None:
     try:
-        raiz = etree.fromstring(xml_assinado.encode("utf-8"))
-    except (etree.XMLSyntaxError, UnicodeEncodeError) as exc:
+        raiz = xml_seguro.ler_xml_externo(xml_assinado.encode("utf-8"))
+    except (etree.XMLSyntaxError, UnicodeEncodeError, xml_seguro.XmlComDtd) as exc:
         raise RegularizacaoInvalida("documento NFC-e não contém XML assinado legível") from exc
 
     inf = raiz.find(".//{*}infNFe")

@@ -36,9 +36,13 @@ sources/oficiais/motor-tributario-2026-12-13/* -text
 # Fontes da distribuição DF-e do CT-e (NT 2015.002, pacote PL_CTeDistDFe_100 e páginas oficiais de onde saíram o
 # link e as URLs do CTeDistribuicaoDFe): o sha256 em sources/manifest.yaml é dos bytes baixados. Mesma correção.
 sources/oficiais/cte-distdfe-2026-12-13/* -text
+# Fontes do motor tributário, lote 2 (E11): o sha256 em sources/manifest.yaml é dos bytes baixados.
+sources/oficiais/motor-tributario-2-2026-12-13/* -text
 # Fontes oficiais da distribuição do ADN (manuais dos municípios, Anexo IV e a página de endereços das APIs): o sha256
 # em sources/manifest.yaml é dos bytes baixados. Mesma correção.
 sources/oficiais/adn-distribuicao-2026-12-13/* -text
+# Fontes do motor tributário, lote 3 (E11): sha256 em sources/manifest.yaml dos bytes baixados; o JSON extraído é conferido por bytes.
+sources/oficiais/motor-tributario-3-2026-12-14/* -text
 # Fontes oficiais da NF3e (MOC, NT, pacote de schemas e as páginas Serviços e Documentos do portal): o sha256 em
 # sources/manifest.yaml é dos bytes baixados. Mesma correção.
 sources/oficiais/nf3e-2026-12-13/* -text

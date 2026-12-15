@@ -10,7 +10,7 @@ em resposta, e o segredo nunca é devolvido — só o fato de estar ou não cada
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,9 +32,14 @@ class CredencialIn(BaseModel):
     codigo_ibge: str = Field(min_length=7, max_length=7, pattern=r"^\d{7}$")
     inscricao_municipal: str | None = Field(default=None, max_length=20)
     usuario_ws: str | None = Field(default=None, max_length=200)
-    senha_ws: str | None = Field(default=None, max_length=200)
-    token_ws: str | None = Field(default=None, max_length=500)
+    #: `SecretStr`: o valor não aparece em `repr` nem em log; a rota está em `ROTAS_COM_SEGREDO_NO_CORPO`.
+    senha_ws: SecretStr | None = Field(default=None, max_length=200)
+    token_ws: SecretStr | None = Field(default=None, max_length=500)
     serie_rps_padrao: str = Field(default="1", max_length=5)
+
+
+def _revelar(segredo: SecretStr | None) -> str | None:
+    return None if segredo is None else segredo.get_secret_value()
 
 
 def _serializar(credencial: CredencialMunicipalTenant) -> dict:
@@ -91,8 +96,8 @@ async def salvar(
         codigo_ibge=dados.codigo_ibge,
         inscricao_municipal=dados.inscricao_municipal,
         usuario_ws=dados.usuario_ws,
-        senha_ws=dados.senha_ws,
-        token_ws=dados.token_ws,
+        senha_ws=_revelar(dados.senha_ws),
+        token_ws=_revelar(dados.token_ws),
         serie_rps_padrao=dados.serie_rps_padrao,
     )
     await db.commit()

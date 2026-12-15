@@ -360,7 +360,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `SIMULACAO_FISCAL_DESABILITADA` | 403 | retorno fiscal sintético desabilitado no ambiente |
 | `TRANSMISSAO_NAO_DISPONIVEL` | 501 | pedido de transmissão (não há rota) |
 | `REPRESENTACAO_BLOQUEADA` | 409 | procuração / certificado de terceiro (ADR 0005) |
-| `CONTINGENCIA_NAO_SUPORTADA` | 501 | SVC/EPEC/offline (não há rota) |
+| `CONTINGENCIA_NAO_SUPORTADA` | 501 | modalidade sem rota (CT-e/CT-e OS; FS/FS-DA da NF-e) — SVC, EPEC e off-line de NF-e, NFC-e e MDF-e estão em `/v1/nfe/emitir`, `/v1/nfce/emitir`, `/v1/transportes/mdfe/emitir` e `/v1/contingencia` |
 | `EVENTO_SEQUENCIA_EM_USO` | 409 | evento de MDF-e ou carta de correção de CT-e OS: o autorizador acusou duplicidade numa sequência que este sistema não consegue provar que é do pedido; nada foi registrado por ele |
 | `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | mesma chave em processamento — `retryable: true` |
 | `AUTORIZADOR_INACESSIVEL` | 504 | timeout/queda no envio — `retryable: true`, repetir a mesma chave |
@@ -369,7 +369,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `COTA_EXCEDIDA` | 429 | cota de emissão do tenant excedida — `retryable: true`, respeitar `Retry-After` |
 | `LIMITADOR_INDISPONIVEL` | 503 | não foi possível contar a cota; política *fail-closed* — `retryable: true` |
 | `SIMPLES_NAO_SUPORTADO` | 422 | prévia do Simples sem regra extraída (teto, faixa sem percentual, ISS > 5%, fator R, sublimite, ST, monofásico); `motivo` e `fonte_faltante` no corpo |
-| `TRIBUTO_NAO_SUPORTADO` | 422 | `POST /v1/tributario/regime/calcular` com regime sem cálculo por item: Simples Nacional (use a prévia do DAS) ou MEI (valor fixo, LC 123/2006, art. 18-A, §3º); `motivo` e `fonte_faltante` no corpo |
+| `TRIBUTO_NAO_SUPORTADO` | 422 | `POST /v1/tributario/regime/calcular` com tributo que o regime recolhe no DAS: Simples Nacional com ICMS, IPI, PIS, COFINS ou ISS (use a prévia do DAS); MEI com tributo do valor fixo (LC 123/2006, art. 18-A, §3º), com ICMS-ST (Res. CGSN 140/2018, art. 103, V) ou FCP fora do DIFAL; `motivo` e `fonte_faltante` no corpo |
 | `SIMPLES_SEM_TABELA_VIGENTE` | 422 | prévia do Simples para competência fora de [2018-01, 2027-01) |
 | `ALIQUOTA_REFERENCIA_AUSENTE` | 422 | `POST /v1/tax/simular` para ano sem alíquota de referência na calculadora oficial (hoje, fora de 2026) e sem `aliquota_cbs`/`aliquota_ibs` informadas; na apuração, o mesmo código marca cada fatura em `pendencias` quando o ano não tem alíquota oficial nem informada em `PUT /v1/me/aliquotas-ibscbs/{ano}` |
 | `ALIQUOTA_ISS_AUSENTE` | 422 | apuração: o município do tenant não tem `aliquota_iss` configurada no ambiente da apuração (`PUT /v1/me/config-fiscal`); o ISS da fatura é indeterminado e o IBS/CBS, que tem o ISS na base, não é calculado — marca cada fatura em `pendencias`, deixa a apuração `pending` com `total_iss: null` e `total_tributos: null`. Alíquota configurada como zero não é ausência: calcula ISS zero e fecha |
@@ -397,6 +397,8 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `NFSE_CREDENCIAL_MUNICIPAL_SEM_MECANISMO` | 422 | município exige credencial de webservice e o padrão 2.04 não define como enviá-la; nada foi enviado |
 | `NFSE_CINDOP_INVALIDO` | 422 | NFS-e nacional com `c_ind_op` da configuração fora do catálogo do indicador de operação (Anexo VII, extraído da calculadora oficial) ou fora de vigência na data da DPS; `situacao` (`inexistente` \| `fora_de_vigencia`), `c_ind_op` e `data_referencia` no corpo; nada foi assinado nem enviado e o número da DPS não foi consumido |
 | `ENTREGA_NAO_ENCONTRADA` | 404 | contrato v2 (`/v2`): não há entrega de webhook com este identificador para este tenant |
+| `VENDA_NAO_ENCONTRADA` | 404 | venda → documento (`/v2/vendas`): não há venda com esta referência para este tenant; registre-a em `POST /v2/vendas` |
+| `CSRT_LIMITE_DA_UF` | 409 | responsável técnico: a UF já tem 5 CSRT gravados (NT 2018.005 §2.2); apague um revogado antes de gravar o sexto |
 | `EVENTO_FORA_DO_PRAZO` | 409 | contrato v2 (`/v2`): o prazo da fonte oficial para este evento venceu |
 | `EVENTO_INEXISTENTE_NO_MODELO` | 422 | contrato v2 (`/v2`): a fonte oficial não define este evento para o modelo |
 | `EVENTO_NAO_ENCONTRADO` | 404 | contrato v2 (`/v2`): não há pedido de evento com esta idempotência na referência deste tenant |
@@ -501,7 +503,7 @@ consulta, DANFSe e cancelamento aceito.
 | Emissão na SEFIN | ✅ **real, autorizada** em Produção Restrita (§15); mTLS e `GET /dps/{id}` confirmados (§11) |
 | `cStat` do documento | ✅ persistido (`codigo_status = 100`) desde §78 — antes só existia dentro do XML. `protocolo` fica nulo **de propósito**: a NFS-e Nacional não emite número de protocolo |
 | Cancelamento e eventos | ✅ evento aceito pela SEFIN na nota de 25/11 (§15) |
-| DANFSe | ✅ PDF gerado (4.014 bytes) na nota autorizada; leiaute conferido contra NT 008 v1.02 |
+| DANFSe | ✅ PDF gerado (4.014 bytes) na nota autorizada; leiaute conferido contra NT 008 v1.02; cabeçalho v2.1 da NT 008 v1.03 |
 | Produção fiscal | ❌ **nunca**. Produção Restrita é ambiente de teste; não é prova de produção |
 
 > **Produção Restrita ≠ produção.** Uma nota autorizada em homologação prova o contrato e a assinatura,
@@ -528,7 +530,7 @@ etiquetas.
 | Emissão de NF-e | **geração e assinatura por rota**: `POST /v1/nfe/gerar` devolve XML assinado que valida no XSD 4.00 versionado. **Transmissão não existe** — exige credenciamento do emitente na UF |
 | NF-e com IBS/CBS | **`BLOCKED`** com código `NFE_REFORMA_SEM_FONTE`: o leiaute permite o grupo (`minOccurs=0`), mas falta o PL oficial de vigência com hash em `sources/` |
 | Emissão de NFC-e | representação (cupom, QR local) pronta; **sem CSC e sem transmissão** |
-| Emissão de CT-e / CT-e OS / MDF-e | **geração, assinatura e validação contra o XSD oficial** (`POST /v1/transportes/cte`, `/cte-os` e `/mdfe`, sem transmitir); **transmissão implementada** (`POST /v1/transportes/cte/emitir`, `/cte-os/emitir` e `/mdfe/emitir`), com consulta por chave (`GET /v1/transportes/consulta`) e eventos (CT-e e CT-e OS: cancelamento e carta de correção; MDF-e: cancelamento, encerramento, inclusão de condutor e de DF-e). Tudo provado só com transporte falso na suíte: **nenhum documento foi transmitido nem homologado** em autorizador real — falta credenciamento (D2) e autorização escrita do dono. Contingência e distribuição DF-e do CT-e não existem |
+| Emissão de CT-e / CT-e OS / MDF-e | **geração, assinatura e validação contra o XSD oficial** (`POST /v1/transportes/cte`, `/cte-os` e `/mdfe`, sem transmitir); **transmissão implementada** (`POST /v1/transportes/cte/emitir`, `/cte-os/emitir` e `/mdfe/emitir`), com consulta por chave (`GET /v1/transportes/consulta`) e eventos (CT-e e CT-e OS: cancelamento e carta de correção; MDF-e: cancelamento, encerramento, inclusão de condutor e de DF-e). Tudo provado só com transporte falso na suíte: **nenhum documento foi transmitido nem homologado** em autorizador real — falta credenciamento (D2) e autorização escrita do dono. Contingência do MDF-e (off-line, tpEmis 2) existe; a do CT-e e do CT-e OS ainda não |
 | Emissão de NF3e (modelo 66) | **geração, assinatura, XSD 1.00 (NT 2026.004 v1.02), transmissão, consulta, cancelamento e DANF3E** por `POST /v1/nf3e/emitir`, `/v1/nf3e/{chave}` (`/xml`, `/pdf`, `/consultar`, `/cancelar`) e pelo contrato `/v2/nf3e/documentos` (inclusive `simulacao`); numeração por tenant + CNPJ + série + ambiente. Provado só com transporte falso: **nenhuma NF3e foi transmitida nem homologada**. Produção desligada por tenant; endpoints e QR Code só das UFs publicadas no Portal NF3e (MG, MT e RS emitem; MS e PR sem QR Code publicado). Fora: contingência, ajuste, dedução, retenções, ICMS-ST e vinculação de pagamento (110300) |
 | NFP-e | **fora de escopo** — não há padrão nacional publicado (ver `docs/DOCUMENTOS-FISCAIS.md`) |
 | Etiquetas de volume por volume | **pronto** (`formato=etiquetas`) |
@@ -565,7 +567,7 @@ DPS montada → assinada → enviada → XML autorizado persistido**.
 | Cofre A1: abrir PFX, validade, CNPJ, fingerprint | implementado e testado |
 | Selagem do PFX com AES-256-GCM + `aad` por tenant | implementado e testado |
 | `POST /v1/me/certificados` (upload, listar, ativar, remover, saúde) | implementado |
-| DPS 1.01 montada (leiaute anterior e NT 009) | implementado |
+| DPS 1.01 (leiaute anterior e NT 009) e 1.02 (endpoints v2 de produção, ADR 0017) | implementado; 1.02 sem homologação (só existe em produção) |
 | Assinatura XMLDSig (RSA-SHA256, C14N exclusiva, sem prefixo) | implementado e testado |
 | `POST /v1/emissoes` idempotente | implementado |
 | Timeout de emissão tratado como **ambíguo** (consulta antes de reenviar) | implementado |
@@ -574,7 +576,7 @@ DPS montada → assinada → enviada → XML autorizado persistido**.
 | Simulação IBS/CBS (RTC) com alíquotas por ano e catálogo `cClassTrib` | **implementado**: `POST /v1/tax/simular`, `GET /v1/tax/aliquotas`, `GET /v1/tax/classificacoes` |
 | DANFSe e documentos auxiliares (DANFE, cupom, DACTE, DAMDFE, etiquetas) | **implementado**: `POST /v1/representacoes` |
 | Apuração (SIMPLE/Presumido, guia) | **implementado**: `GET /v1/apuracoes`, `GET /v1/apuracoes/{id}/guia`. IBS/CBS pela tabela oficial do ano; sem ela (hoje, fora de 2026), pela alíquota que o contribuinte grava com o ato que a sustenta em `PUT/GET/DELETE /v1/me/aliquotas-ibscbs/{ano}` — a origem sai em `fonte_aliquota_ibscbs`. Fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada, ou outra recusa do motor) deixa a apuração `pending` com `total_tributos: null` e a causa por fatura em `pendencias`; desconto acima do valor deixa também `total_iss: null`; município sem `aliquota_iss` configurada marca cada fatura com `ALIQUOTA_ISS_AUSENTE` e deixa `total_iss` e `total_tributos` nulos (alíquota configurada como zero calcula e fecha); guia recusada com `APURACAO_PENDENTE` |
-| Tributos do item no Lucro Presumido e no Lucro Real | **implementado**: `POST /v1/tributario/regime/calcular` — ICMS, ICMS-ST, FCP, DIFAL (base única ou dupla, informada), IPI, PIS, COFINS e ISS com memória (base, alíquota, redução, valor, fundamento, passos, versão da regra e fontes com sha256) e os grupos do item no formato do `/v2`. Alíquota de UF, MVA, TIPI e alíquota municipal entram pelo pedido; faltando, o tributo volta `pendente` com `fonte_faltante`, nunca zero. Decisões em `docs/DECISOES.md` (ADR-017) |
+| Tributos do item por regime | **implementado**: `POST /v1/tributario/regime/calcular` — Presumido e Real: ICMS, ICMS-ST, FCP (FECOP), DIFAL (base única ou dupla, informada; venda a não contribuinte ou entrada de outra UF), IPI, PIS, COFINS, ISS, IBS e CBS (LC 214/2025: 2026 e IBS de 2027-2028 pela lei, CBS de 2027-2028 informada); Simples: ICMS-ST do substituto (Res. CGSN 140/2018, art. 28), FCP-ST, DIFAL da entrada, IBS/CBS (2026 não aplicável); MEI: DIFAL da entrada com FCP do destino. Memória (base, alíquota, redução, valor, fundamento, passos, versão da regra e fontes com sha256) e os grupos do item no formato do `/v2`. Alíquota de UF, MVA, TIPI e alíquota municipal entram pelo pedido; faltando, o tributo volta `pendente` com `fonte_faltante`, nunca zero; o que a lei afasta volta `nao_aplicavel`. IS sempre pendente (lei ordinária). Decisões em `docs/DECISOES.md` (ADR-017 e ADR-018) |
 | Lotes assíncronos via CSV | **implementado**: `POST /v1/lotes`, `GET /v1/lotes/{id}` |
 | Webhooks assinados (HMAC-SHA256) com retry, backoff e DLQ | **implementado**: `/v1/me/webhook` |
 | Conectores de parceiros (DZ23, Brizu) | **implementado**: `/v1/integracoes/*` |
@@ -634,8 +636,10 @@ por **homologação** (`ambiente: "homologacao"`).
   Restrita houve **uma** autorização real em 25/11/2026 (`docs/REFERENCIAS.md` §15); fora dela, o
   contrato está implementado e não homologado.
 - **Versão do leiaute:** a produção usa o leiaute anterior até 30/11/2026 e passa
-  à NT 009 em 01/12/2026; a homologação já está na NT 009. O adapter escolhe por
-  data e ambiente.
+  à NT 009 em 01/12/2026; desde 08/12/2026 emite o leiaute **1.02** nos endpoints v2
+  (`NFSE_VERSAO_LEIAUTE_PRODUCAO=1.01` volta aos antigos enquanto o portal os mantiver).
+  A Produção Restrita só publica o 1.01. Eventos seguem a versão da nota (ADR 0017).
+  A Release 4 (Simples Nacional, 24/12/2026) depende do XSD que ainda não foi publicado.
 - **Lista de municípios com `aderenteEmissorNacional = 1`** não verificada.
 - **Cota e contrato da API Serpro** não exercitados.
 - **MDF-e** tem rota de geração/assinatura (`POST /v1/transportes/mdfe`) e de emissão (`/mdfe/emitir`); **etiquetas de volume** prontas; **NFP-e** fora do escopo.

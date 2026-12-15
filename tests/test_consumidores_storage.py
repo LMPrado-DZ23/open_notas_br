@@ -1,0 +1,162 @@
+"""Isolamento cruzado em storage por consumidor (ADR 0015, 2ª fatia) — PostgreSQL real, sem rede.
+
+O que o motor guarda fora das linhas de negócio são **arquivos fiscais**: XML autorizado, XML de evento, XML
+recebido e os PDFs gerados deles (DANFSe, DANFE, representação). Não há blob store: o XML fica em coluna do
+documento e o PDF é gerado na hora, e a única saída de arquivo é a rota de download. A exportação do tenant
+(`/v1/me/exportacao`) é a saída em lote. Arquivo temporário só existe para o mTLS (pasta privada apagada ao sair).
+
+Cenário: os tenants A e B do ataque BOLA (`tests/seguranca_rotas.py`), cada um de um consumidor diferente (X e Y);
+o consumidor V tem vínculo com A, e o consumidor Z tem vínculo com B. Para **cada** rota de download:
+
+- B (consumidor Y) e Z (vinculado de B) pedindo o arquivo de A recebem exatamente o que recebem para um arquivo
+  que não existe;
+- V (vinculado de A) recebe exatamente o que o dono de A recebe — o acesso por vínculo alcança os arquivos do
+  tenant vinculado, e só eles;
+- nenhuma linha de A muda.
+
+O inventário falha se aparecer rota de download sem caso aqui.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+import pytest
+from app.db.models.tenant import Tenant
+from sqlalchemy import update
+
+from tests import seguranca_rotas
+from tests.consumidor_comum import criar_consumidor, ligar_admin, vincular
+from tests.seguranca_rotas import CASOS, _chamar
+from tests.test_seguranca_bola import _foto_de_a, _normalizar
+
+cenario = seguranca_rotas.cenario
+
+#: Rotas que entregam arquivo **guardado** (identificador de documento). As `POST` de geração (`/v1/transportes/cte`,
+#: `/v1/representacoes`...) devolvem o arquivo do próprio pedido e não leem nada do banco.
+DOWNLOADS = frozenset(
+    {
+        "GET /v1/emissoes/{invoice_id}/danfse",
+        "GET /v1/emissoes/{invoice_id}/representacao",
+        "GET /v1/contingencia/{chave}/representacao",
+        "GET /v1/nfe/{chave}/danfe",
+        "GET /v1/transportes/cte-os/{chave}/xml",
+        "GET /v2/{modelo}/documentos/{referencia}/xml",
+        "GET /v2/{modelo}/documentos/{referencia}/pdf",
+        "GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v2/recebidos/{chave}/xml",
+        "GET /v2/recebidos/{chave}/pdf",
+    }
+)
+_GERACAO = frozenset(
+    {
+        "POST /v1/representacoes",
+        "POST /v1/transportes/cte",
+        "POST /v1/transportes/cte-os",
+        "POST /v1/transportes/mdfe",
+    }
+)
+#: Documentação pública gerada do OpenAPI (`llms.txt`, `docs/API.md`): mesmo conteúdo para qualquer chamador, sem
+#: dado de tenant nem de consumidor, então não há o que isolar.
+_DOCUMENTACAO_PUBLICA = frozenset({"GET /llms.txt", "GET /api.md"})
+
+
+def _rotas_de_arquivo() -> set[str]:
+    """Rotas do app vivo cujo `200` não é JSON (PDF, XML, ZIP...)."""
+    from app.main import criar_app
+
+    rotas: set[str] = set()
+    for caminho, operacoes in criar_app().openapi()["paths"].items():
+        for metodo, operacao in operacoes.items():
+            conteudo = operacao.get("responses", {}).get("200", {}).get("content", {})
+            if any(tipo != "application/json" for tipo in conteudo):
+                rotas.add(f"{metodo.upper()} {caminho}")
+    return rotas
+
+
+@pytest.fixture
+async def consumidores(cliente, app_teste, sessao_db, cenario):
+    ligar_admin(app_teste)
+    dono_a = await criar_consumidor(cliente, f"arq-x-{uuid.uuid4().hex[:6]}")
+    dono_b = await criar_consumidor(cliente, f"arq-y-{uuid.uuid4().hex[:6]}")
+    vinculado_a = await criar_consumidor(cliente, f"arq-v-{uuid.uuid4().hex[:6]}")
+    vinculado_b = await criar_consumidor(cliente, f"arq-z-{uuid.uuid4().hex[:6]}")
+    tenant_b = uuid.UUID((await cliente.get("/v1/me", headers=cenario["cab_b"])).json()["id"])
+    for tenant_id, consumidor in ((cenario["tenant_a"], dono_a), (tenant_b, dono_b)):
+        await sessao_db.execute(
+            update(Tenant)
+            .where(Tenant.id == tenant_id)
+            .values(consumidor_id=uuid.UUID(consumidor["id"]))
+        )
+    await sessao_db.commit()
+    vinculo_a = await vincular(cliente, {"cab": cenario["cab_a"]}, vinculado_a, ["leitura"])
+    vinculo_b = await vincular(cliente, {"cab": cenario["cab_b"]}, vinculado_b, ["leitura"])
+    return {"cab_v": vinculo_a["cab"], "cab_z": vinculo_b["cab"]}
+
+
+class TestInventario:
+    def test_toda_rota_de_arquivo_tem_caso_aqui_ou_e_geracao(self) -> None:
+        decididas = DOWNLOADS | _GERACAO | _DOCUMENTACAO_PUBLICA
+        assert _rotas_de_arquivo() == decididas, (
+            "rota de arquivo sem decisão de isolamento por consumidor: "
+            + ", ".join(sorted(_rotas_de_arquivo() ^ decididas))
+        )
+
+    def test_todo_download_tem_ataque_no_cenario_bola(self) -> None:
+        assert set(CASOS) >= DOWNLOADS
+
+
+class TestDownloadPorConsumidor:
+    @pytest.mark.parametrize("rota", sorted(DOWNLOADS))
+    async def test_outro_consumidor_e_o_vinculado_dele_nao_alcancam_o_arquivo(
+        self, cliente, sessao_db, cenario, consumidores, rota: str
+    ) -> None:
+        caso = CASOS[rota]
+        de_a, inexistente = cenario["ids"][caso.recurso]
+        antes = await _foto_de_a(sessao_db, cenario["tenant_a"])
+
+        for quem, cab in (
+            ("dono de B", cenario["cab_b"]),
+            ("vinculado de B", consumidores["cab_z"]),
+        ):
+            alheio = await _chamar(cliente, rota, caso, de_a, cab)
+            nada = await _chamar(cliente, rota, caso, inexistente, cab)
+            assert alheio.status_code == nada.status_code == 404, (quem, rota, alheio.text)
+            assert _normalizar(alheio.text, de_a, inexistente) == _normalizar(
+                nada.text, de_a, inexistente
+            ), f"{quem} em {rota}: a resposta revela que o arquivo de A existe"
+
+        assert await _foto_de_a(sessao_db, cenario["tenant_a"]) == antes
+
+    @pytest.mark.parametrize("rota", sorted(DOWNLOADS))
+    async def test_vinculado_de_a_alcanca_exatamente_o_que_o_dono_de_a_alcanca(
+        self, cliente, cenario, consumidores, rota: str
+    ) -> None:
+        caso = CASOS[rota]
+        de_a, _ = cenario["ids"][caso.recurso]
+
+        do_dono = await _chamar(cliente, rota, caso, de_a, cenario["cab_a"])
+        do_vinculado = await _chamar(cliente, rota, caso, de_a, consumidores["cab_v"])
+
+        assert do_vinculado.status_code == do_dono.status_code, (rota, do_vinculado.text)
+        assert do_vinculado.status_code != 404, (
+            f"{rota}: o vinculado de A deveria alcançar o arquivo de A"
+        )
+        assert do_vinculado.content == do_dono.content
+
+
+class TestExportacao:
+    async def test_exportacao_em_lote_e_so_do_dono_e_so_do_tenant_dele(
+        self, cliente, cenario, consumidores
+    ) -> None:
+        tenant_b = (await cliente.get("/v1/me", headers=cenario["cab_b"])).json()["id"]
+
+        do_dono = await cliente.get("/v1/me/exportacao", headers=cenario["cab_a"])
+        do_vinculado = await cliente.get("/v1/me/exportacao", headers=consumidores["cab_v"])
+
+        assert do_dono.status_code == 200, do_dono.text
+        assert tenant_b not in do_dono.text
+        assert do_vinculado.status_code == 403, (
+            "a exportação do tenant inteiro é do dono, não do vínculo"
+        )
+        assert do_vinculado.json()["codigo"] == "ESCOPO_INSUFICIENTE"

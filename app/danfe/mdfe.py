@@ -37,11 +37,14 @@ from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
 from app.danfe.comum import (
+    TEXTO_MDFE_CONTINGENCIA,
+    VERMELHO,
     ZONA_AVISO_PAISAGEM,
     avisos_sem_valor_fiscal,
     chave_em_blocos,
     data_hora_completa,
     desenhar_avisos,
+    mdfe_em_contingencia,
     protocolo_com_data,
     qr_para_imagem,
 )
@@ -60,6 +63,7 @@ class DadosDamdfe:
     modelo: str = ""
     emissao: str = ""
     ambiente: str = ""
+    tipo_emissao: str = ""
     tipo_transportador: str = ""
     modal: str = ""
 
@@ -191,6 +195,7 @@ def extrair_damdfe(xml: bytes | str) -> DadosDamdfe:
         modelo=_procurar(raiz, "MDFe/infMDFe/ide/mod"),
         emissao=_data(_procurar(raiz, "MDFe/infMDFe/ide/dhEmi")),
         ambiente=_procurar(raiz, "MDFe/infMDFe/ide/tpAmb"),
+        tipo_emissao=_procurar(raiz, "MDFe/infMDFe/ide/tpEmis"),
         tipo_transportador=TRANSPORTADORES.get(transportador, transportador),
         modal=MODAIS.get(modal, modal),
         emitente_nome=_procurar(raiz, "MDFe/infMDFe/emit/xNome"),
@@ -323,7 +328,13 @@ def _cabecalho(f: Folhas, dados: DadosDamdfe) -> float:
     # Homologação, documento sem protocolo ou com uso não autorizado: marca de "sem valor fiscal".
     desenhar_avisos(
         pdf,
-        avisos_sem_valor_fiscal("mdfe", dados.ambiente, dados.protocolo, status=dados.status),
+        avisos_sem_valor_fiscal(
+            "mdfe",
+            dados.ambiente,
+            dados.protocolo,
+            tipo_emissao=dados.tipo_emissao,
+            status=dados.status,
+        ),
         x_inicio=ZONA_AVISO_PAISAGEM[0],
         x_fim=ZONA_AVISO_PAISAGEM[1],
         y=y,
@@ -342,11 +353,18 @@ def _cabecalho(f: Folhas, dados: DadosDamdfe) -> float:
     pdf.drawString(margem + 150 * mm, y, "PROTOCOLO")
     pdf.setFont("Helvetica-Bold", 7)
     pdf.setFillColor(ESCURO)
-    pdf.drawString(
-        margem + 170 * mm,
-        y,
-        protocolo_com_data(dados.protocolo, dados.data_autorizacao) or "—",
-    )
+    # Off-line sem protocolo: "EMISSÃO EM CONTINGÊNCIA" "no local destinado a impressão do Protocolo de
+    # Autorização" (MOC MDF-e 3.00b Anexo II §2.4).
+    if mdfe_em_contingencia("mdfe", dados.tipo_emissao, dados.protocolo):
+        pdf.setFillColor(VERMELHO)
+        pdf.drawString(margem + 170 * mm, y, TEXTO_MDFE_CONTINGENCIA)
+        pdf.setFillColor(ESCURO)
+    else:
+        pdf.drawString(
+            margem + 170 * mm,
+            y,
+            protocolo_com_data(dados.protocolo, dados.data_autorizacao) or "—",
+        )
     y -= 4 * mm
     if dados.chave:
         barra = code128.Code128(dados.chave, barHeight=7 * mm, barWidth=0.4)

@@ -9,8 +9,12 @@ aqui nos bytes versionados (`sources/oficiais/lc123/lcp123.htm`, sha256 do manif
 | ISS | §3º, V, c | R$ 5,00 de ISS, caso seja contribuinte |
 | IPI, PIS, COFINS | §3º, VI | "terá isenção dos tributos referidos nos incisos I a VI do caput" do art. 13 (II = IPI, IV = COFINS, V = PIS), "sem prejuízo do disposto nos §§ 1º a 3º do art. 13" |
 
-O §1º do art. 13 continua valendo (importação, ICMS-ST, DIFAL): por isso ICMS-ST, DIFAL e FCP do MEI **não**
-são marcados N/A. A rota de cálculo por item recusa o MEI com erro estável.
+O §1º do art. 13 continua valendo (importação, ICMS-ST, DIFAL): por isso DIFAL, FCP e FECOP do MEI **não** são
+N/A (o DIFAL da entrada e o FCP do destino são calculados, `tests/test_motor_tributario_simples_mei.py`). O
+ICMS-ST do MEI é N/A por outra norma, a Resolução CGSN 140/2018, art. 103, V (o MEI não é substituto), e IBS e
+CBS do MEI são N/A pela LC 214/2025 (art. 348, III, c, em 2026; valor fixo do art. 18-A, §3º, V, d, da LC 123 de
+2027 em diante): os três têm a própria evidência. A rota de cálculo por item recusa com erro estável o que o MEI
+recolhe em valor fixo.
 """
 
 from __future__ import annotations
@@ -93,7 +97,7 @@ def test_matriz_marca_nao_aplicavel_com_fonte_e_esta_evidencia(tributo: str) -> 
     assert celula.fonte.startswith("LC 123/2006, art. 18-A, §3º")
 
 
-@pytest.mark.parametrize("tributo", ["ICMS-ST", "DIFAL", "FCP", "FECOP", "CBS", "IBS", "IS"])
+@pytest.mark.parametrize("tributo", ["DIFAL", "FCP", "FECOP", "IS"])
 def test_mei_fora_do_das_nao_e_marcado_nao_aplicavel(tributo: str) -> None:
     celula = next(
         c
@@ -114,3 +118,26 @@ async def test_rota_recusa_o_mei_com_erro_estavel(cliente, tenant_pronto) -> Non
     assert resposta.status_code == 422
     assert resposta.json()["codigo"] == "TRIBUTO_NAO_SUPORTADO"
     assert "art. 18-A, §3º, V e VI" in resposta.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("tributo", "evidencia", "dispositivo"),
+    [
+        ("ICMS-ST", "tests/test_motor_tributario_simples_mei.py", "art. 103, V"),
+        ("CBS", "tests/test_motor_tributario_ibs_cbs.py", "art. 348, III, c"),
+        ("IBS", "tests/test_motor_tributario_ibs_cbs.py", "art. 348, III, c"),
+    ],
+)
+def test_mei_nao_aplicavel_por_outra_norma_tem_fonte_e_evidencia(
+    tributo: str, evidencia: str, dispositivo: str
+) -> None:
+    celula = next(
+        c
+        for c in matriz.CELULAS
+        if c.documento == "Motor tributário universal"
+        and c.escopo.regime == "MEI"
+        and c.escopo.tributo == tributo
+    )
+    assert celula.implementacao is matriz.Implementacao.NOT_APPLICABLE
+    assert celula.evidencia == evidencia
+    assert dispositivo in celula.fonte

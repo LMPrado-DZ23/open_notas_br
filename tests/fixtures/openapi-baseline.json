@@ -74,6 +74,27 @@
     ],
     "resposta": ""
   },
+  "DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "id_csrt",
+        "path",
+        true
+      ],
+      [
+        "uf",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
   "DELETE /v1/me/vinculos/{vinculo_id}": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -227,6 +248,32 @@
       ]
     ],
     "resposta": "array"
+  },
+  "GET /v1/capacidades": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        false
+      ],
+      [
+        "modelo",
+        "query",
+        false
+      ],
+      [
+        "uf",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/CapacidadesOut"
   },
   "GET /v1/cep/{cep}": {
     "corpo_obrigatorio": [],
@@ -440,6 +487,91 @@
       ]
     ],
     "resposta": "array"
+  },
+  "GET /v1/consumidor/webhook": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/WebhookConfigOut"
+  },
+  "GET /v1/consumidor/webhook/entregas": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/contingencia": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "modelo",
+        "query",
+        false
+      ],
+      [
+        "status",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/contingencia/{chave}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__contingencia__servico__ContingenciaOut"
+  },
+  "GET /v1/contingencia/{chave}/representacao": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ],
+      [
+        "via",
+        "query",
+        false
+      ]
+    ],
+    "resposta": ""
   },
   "GET /v1/credenciais-municipais": {
     "corpo_obrigatorio": [],
@@ -791,6 +923,28 @@
       ]
     ],
     "resposta": "object"
+  },
+  "GET /v1/me/regras-documento": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/RegrasOut"
+  },
+  "GET /v1/me/responsavel-tecnico": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ResponsavelTecnicoOut"
   },
   "GET /v1/me/vinculos": {
     "corpo_obrigatorio": [],
@@ -1146,6 +1300,63 @@
       ]
     ],
     "resposta": "#/components/schemas/SituacaoOut"
+  },
+  "GET /v1/rejeicoes": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "deslocamento",
+        "query",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ],
+      [
+        "modelo",
+        "query",
+        false
+      ],
+      [
+        "retentavel",
+        "query",
+        false
+      ],
+      [
+        "tipo",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ListaRejeicoesOut"
+  },
+  "GET /v1/rejeicoes/{modelo}/{codigo}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "codigo",
+        "path",
+        true
+      ],
+      [
+        "modelo",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/RejeicaoOut"
   },
   "GET /v1/representacoes": {
     "corpo_obrigatorio": [],
@@ -1621,6 +1832,22 @@
     "parametros": [],
     "resposta": "#/components/schemas/VersaoOut"
   },
+  "PATCH /v1/admin/consumidores/{consumidor_id}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-Admin-Key",
+        "header",
+        false
+      ],
+      [
+        "consumidor_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ConsumidorOut"
+  },
   "POST /v1/admin/consumidores": {
     "corpo_obrigatorio": [
       "nome",
@@ -1660,6 +1887,11 @@
       [
         "X-Admin-Key",
         "header",
+        false
+      ],
+      [
+        "consumidor_id",
+        "query",
         false
       ],
       [
@@ -1805,6 +2037,62 @@
       ]
     ],
     "resposta": "#/components/schemas/VinculoCredencialOut"
+  },
+  "POST /v1/consumidor/webhook": {
+    "corpo_obrigatorio": [
+      "url"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/WebhookConfigOut"
+  },
+  "POST /v1/consumidor/webhook/confirmar-rotacao": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/WebhookConfigOut"
+  },
+  "POST /v1/contingencia/{chave}/epec": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__contingencia__servico__ContingenciaOut"
+  },
+  "POST /v1/contingencia/{chave}/transmitir": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/TransmissaoContingenciaOut"
   },
   "POST /v1/credenciais-municipais": {
     "corpo_obrigatorio": [
@@ -2925,5 +3213,49 @@
       ]
     ],
     "resposta": "#/components/schemas/TenantFiscalConfigOut"
+  },
+  "PUT /v1/me/regras-documento": {
+    "corpo_obrigatorio": [
+      "regras"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/RegrasOut"
+  },
+  "PUT /v1/me/responsavel-tecnico": {
+    "corpo_obrigatorio": [
+      "cnpj",
+      "contato",
+      "email",
+      "fone"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ResponsavelTecnicoOut"
+  },
+  "PUT /v1/me/responsavel-tecnico/csrt": {
+    "corpo_obrigatorio": [
+      "csrt",
+      "id_csrt",
+      "uf"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/CsrtOut"
   }
 }

@@ -24,12 +24,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
-from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
+from app.api.v1.nfe_emissao import obter_transporte
 from app.api.v1.transportes import recusa_de_leiaute
+from app.contrato_v2.modelos import ModeloV2
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.resiliencia import chave_sefaz
+from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.danfe import ErroRepresentacao
 from app.danfe.nf3e import gerar_danf3e
 from app.db.models.enums import AmbienteFiscal
@@ -138,21 +140,6 @@ async def _saida(db: AsyncSession, documento: FiscalDocument) -> NF3eOut:
     )
 
 
-def _exigir_producao(tenant: Tenant) -> None:
-    """Produção desligada por padrão: o operador habilita o modelo e a chave precisa do escopo `producao`."""
-    if "nf3e" not in (tenant.producao_modelos or []):
-        raise ErroDeCliente(
-            CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO,
-            detalhe="produção da NF3e não está habilitada para este tenant",
-        )
-    if "producao" not in (tenant.api_key_escopos or []):
-        raise ErroDeCliente(
-            CodigoErro.ESCOPO_INSUFICIENTE,
-            detalhe="ambiente=producao exige o escopo `producao` na chave de API",
-            escopo_exigido="producao",
-        )
-
-
 def _incerto(exc: Exception, chave: str) -> ErroDeCliente:
     return ErroDeCliente(
         CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -187,10 +174,9 @@ async def emitir_nf3e(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> NF3eOut:
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     ambiente = AmbienteFiscal(pedido.ambiente)
-    if ambiente is AmbienteFiscal.PRODUCAO:
-        _exigir_producao(tenant)
+    exigir_producao_habilitada(tenant, modelo=ModeloV2.NF3E, ambiente=ambiente)
     codigo_amb = tp_amb(ambiente)
     uf = pedido.emit.enderEmit.UF
     certificado = await servico.certificado_do_emitente(db, tenant.id, pedido.emit.CNPJ)
@@ -328,7 +314,7 @@ async def cancelar_nf3e(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> NF3eOut:
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     documento = await servico.documento_da_chave(db, tenant_id=tenant.id, chave=chave)
     uf = servico.uf_da_chave(chave)
     url = await servico.url_do_servico(

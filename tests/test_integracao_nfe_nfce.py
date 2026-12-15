@@ -367,6 +367,10 @@ class TestNFCe:
             **PEDIDO_NFCE,
             "tipo_emissao": "9",
             "assinatura_qrcode": "YXNzaW5hdHVyYQ==",
+            "contingencia": {
+                "dh_cont": "2026-01-02T08:00:00-03:00",
+                "justificativa": "SEFAZ sem resposta no PDV",
+            },
         }
         resposta = await cliente.post(
             "/v1/nfce/gerar", json=offline, headers=emissores["a"]["cabecalho"]
