@@ -7,7 +7,9 @@ Varre `app/` e `src/` pela AST e falha quando aparece:
 2. leitura (`fromstring`, `XML`, `parse`, `iterparse`, `fromstringlist`) **sem parser** explícito — o
    parser padrão do lxml resolve entidade interna — fora da lista de exceções abaixo;
 3. recusa de DOCTYPE por busca de bytes (`b"<!DOCTYPE"`): UTF-16 passa por ela (ver
-   `tests/test_xml_seguro.py`); a recusa é pelo `docinfo` do documento lido (`app.core.xml_seguro`).
+   `tests/test_xml_seguro.py`); a recusa é pelo `docinfo` do documento lido (`app.core.xml_seguro`);
+4. import que tiraria a leitura do alcance dos itens 1 e 2: função de leitura ou `XMLParser` importada
+   direto (`from lxml.etree import fromstring`) ou módulo XML com outro apelido (`import lxml.etree as x`).
 
 A lista de exceções é de leituras **sem parser** de XML que não vem de fora: o próprio motor acabou de
 gerar, assinar ou serializar o documento (ou é um XSD local do pacote). Cada entrada diz por quê, e entrada
@@ -156,6 +158,22 @@ class _Varredor(ast.NodeVisitor):
         if isinstance(no.value, bytes) and b"<!DOCTYPE" in no.value.upper():
             self._registrar(no, "recusa de DOCTYPE por busca de bytes", self.achados)
 
+    def visit_ImportFrom(self, no: ast.ImportFrom) -> None:
+        do_modulo_xml = (no.module or "").rsplit(".", 1)[-1] in MODULOS_XML
+        for nome in no.names:
+            if do_modulo_xml and nome.name in LEITURAS | {"XMLParser"}:
+                self._registrar(
+                    no, f"import direto de {nome.name}: chame pelo módulo", self.achados
+                )
+            elif nome.name in MODULOS_XML and nome.asname not in (None, *MODULOS_XML):
+                self._registrar(no, f"{nome.name} importado como {nome.asname}", self.achados)
+
+    def visit_Import(self, no: ast.Import) -> None:
+        for nome in no.names:
+            modulo = nome.name.rsplit(".", 1)[-1]
+            if modulo in MODULOS_XML and nome.asname not in (None, *MODULOS_XML):
+                self._registrar(no, f"{nome.name} importado como {nome.asname}", self.achados)
+
     def visit_Call(self, no: ast.Call) -> None:
         if isinstance(no.func, ast.Attribute):
             modulo = _modulo_xml(no.func.value)
@@ -245,6 +263,28 @@ def frouxo(dados):
         "etree.iterparse sem parser explícito",
     ]
     assert {a.funcao for a in varredor.achados} == {"frouxo"}
+
+
+def test_varredor_pega_import_que_escaparia_da_varredura() -> None:
+    """Leitura chamada por nome solto ou por apelido estranho não passaria pelos itens 1 e 2."""
+    codigo = """
+from lxml import etree
+from lxml import etree as lx
+from lxml.etree import fromstring, XMLParser
+from xml.etree.ElementTree import iterparse
+from xml.etree import ElementTree as ET
+import lxml.etree as arvore
+import xml.etree.ElementTree
+"""
+    varredor = _Varredor("exemplo.py")
+    varredor.visit(ast.parse(codigo))
+    assert [a.motivo for a in varredor.achados] == [
+        "etree importado como lx",
+        "import direto de fromstring: chame pelo módulo",
+        "import direto de XMLParser: chame pelo módulo",
+        "import direto de iterparse: chame pelo módulo",
+        "lxml.etree importado como arvore",
+    ]
 
 
 def _textos_de_doctype() -> list[tuple[str, int, str]]:
