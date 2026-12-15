@@ -341,6 +341,7 @@ deliberado — renumerar ADR aceita reescreveria histórico — mas é preciso s
 | [`0006-sast-sbom`](adr/0006-sast-sbom.md) | SAST (bandit) no gate; pip-audit e SBOM no CI | 2026-12-02 | aceita e implementada |
 | [`0015-multiconsumidor`](adr/0015-multiconsumidor.md) | Consumidor acima do tenant, vínculo autorizado e expand-contract; cota, webhook e isolamento por consumidor | 2026-12-13 | aceita (primeira e segunda fatias do E10) |
 | [`0016-venda-preflight-responsavel-tecnico`](adr/0016-venda-preflight-responsavel-tecnico.md) | Venda → documento por regra da empresa, preflight por UF/município e infRespTec com CSRT no cofre | 2026-12-13 | aceita (V7 §10.2, §10.3 e §10.10) |
+| [`0017-nfse-leiaute-102-transicao`](adr/0017-nfse-leiaute-102-transicao.md) | NFS-e nacional: leiaute 1.02 por envio (endpoints v2 em produção), 1.01 só como escolha explícita na transição; Release 4 pendente de XSD | 2026-12-14 | aceita |
 
 Regra prática: decisão que muda **como o projeto é construído** (dependência, auth, observabilidade,
 ferramenta) vai para `docs/adr/`. Decisão que muda **o que o núcleo afirma sobre um XML** fica aqui,
@@ -691,3 +692,47 @@ manifesto.
 - **ratear o IBS/CBS do DAS pelo valor do item** para preencher o gTribSN: seria o algoritmo do fisco adivinhado;
 - **aplicar a MP 1.399/2026 já**: a eficácia em 2027 depende da conversão, e o leiaute do IS não está ativo;
 - **aplicar a redução do destino também ao FCP**: o convênio fala do ICMS; o adicional é da lei da UF.
+
+## ADR-020 — PL 010i v1.02 e NT 2025.002-RTC v1.61: o que muda no contrato v2 (2026-12-14)
+
+Status: aceita. Código: `app/contrato_v2/grupos.py`, `pedido.py`, `regras_rtc.py`, `app/nfe/totais.py`,
+`app/nfe/eventos_rtc.py`, `app/danfe/a4.py`. Fontes: `docs/REFERENCIAS.md` §36.
+
+### Contexto
+
+A etapa 1 da NT 2025.002 v1.60 (produção em 14/12/2026) troca o schema da NF-e/NFC-e pelo PL 010i v1.02; as etapas
+2 (22/03/2027) e 3 (26/04/2027) só ligam regras de validação. A v1.61 altera regras com aplicação imediata.
+
+### Decisão
+
+1. **Schema**: os XSD de NF-e e de eventos RTC passam a ser os bytes do PL 010i v1.02. Tudo o que o 010h aceitava o
+   010i aceita, **exceto** `gTransfCred` sem `competApur`, que o 010i torna obrigatório. A mudança não aditiva é da NT:
+   o pedido v2 ganha `gTransfCred.competApur` (opcional no modelo) e a falta volta `422 REGRA_LEIAUTE` com o caminho
+   da tag, conferida pelo XSD.
+2. **Campos aditivos** no pedido v2: `itens[].nDPI`, `itens[].indBemMovelUsado` (1 a 3), `itens[].vItem_cents`,
+   `gIBSCBS.gRedBC`, `gCBS.indTransicao408`, `gEstornoCred.dPerda`, `gCredPresOper.xDecPag` e `total.vNFTot_cents`.
+   O marcador `itens[].vItem` (que só devolvia 409) sai: quem o mandava recebe `422 PEDIDO_INVALIDO` (campo
+   desconhecido) e passa a usar `vItem_cents`.
+3. **Regras com vigência** ficam em `app/contrato_v2/regras_rtc.py` e valem pela **data de emissão** (`dhEmi` no fuso
+   do documento, ou hoje em Brasília): homologação e simulação (que responde como homologação) usam a data de teste da NT; produção, a de produção.
+4. `vItem` informado é conferido pela VB01-10 e `vNFTot` pela soma dos `vItem` (W60-10), como os demais totais
+   (`TOTAL_DIVERGENTE`); a SEFAZ marca a VB01-10 como "implementação futura", o motor confere desde já porque nunca
+   aceita total que não fecha.
+5. Eventos 211122 e 211134 (NT 2026.011) e as datas do cronograma no próprio montador: antes da data do serviço o
+   evento é recusado localmente. A data comparada é a do **relógio do servidor em Brasília**, nunca o `dhEvento` do
+   chamador (contraprova Codex): `dhEvento` sem fuso, inválido ou mais de 5 minutos à frente do servidor é recusado.
+   A rota envia o 211122 ao AN e os demais eventos da NT 2026.011 à SVRS (seção 2.1), pela tabela de serviços.
+   `cOrgaoAutor` é a UF do autor (P20): com `tpAutor` 2 (destinatário), `uf_autor` é obrigatória e, com o emitente
+   como autor, recusada (o emitente é da UF da chave); o 211122 exige
+   `tipo_autor` (o autor depende do `tpNF`, 2P21-30/40). O `procEventoNFe` é de um evento só (a NT 2026.011, 2.2,
+   orienta não compor lote), com o `retEvento` pareado por `chNFe`, `nSeqEvento` e `tpEvento`.
+6. A data de vigência das regras do pedido v2 é a do `dhEmi` **convertido para Brasília**
+   (`2027-04-26T02:00:00+00:00` ainda é 25/04).
+
+### Consequências
+
+- XML gerado nos testes passa a ser validado no PL 010i (mesmos arquivos instalados em `src/notasbr/schemas`);
+- a partir de 26/04/2027, pedido com `gIBSCBS` sem `vItem_cents`/`vNFTot_cents` é recusado (VB01-05/W60-05);
+- `finNFe` 5 e 6 continuam indisponíveis; com eles, as regras da nota de débito (tpNFDebito 09, B25.1-30) ficam como
+  pendência nomeada.
+

@@ -152,6 +152,21 @@ DOMINIOS_UNIVERSAIS: tuple[str, ...] = (
     "Motor tributário universal",
     "Multiconsumidor",
     "Capacidades de backend (V7 §10)",
+    "Operação e escala (V7 E15)",
+)
+
+#: Capacidades de operação (V7 E15). Tupla própria: `CAPACIDADES_UNIVERSAIS` é indexada por posição (os
+#: requisitos de backend §10 saem de `[25:]`), então acrescentar ali mudaria as células de backend.
+CAPACIDADES_OPERACAO: tuple[str, ...] = (
+    "backup e restore com integridade, RPO e RTO medidos",
+    "métricas HTTP com rótulo de rota fiel",
+    "logs sem PII nem segredo",
+    "contexto de trace (W3C) e log correlacionado",
+    "tracing distribuído com spans e exportação (OTLP)",
+    "imagem Docker AMD64 e ARM64 com smoke",
+    "compose sem banco e Redis expostos",
+    "carga multi-instância com p50/p95/p99 e zero número duplicado",
+    "teste de mutação (≥80% críticos, ≥60% demais)",
 )
 
 
@@ -321,7 +336,10 @@ _CELULAS_NFSE_NACIONAL = (
         evidencia=_EVIDENCIA_INTEGRACAO_NFSE,
         nota=(
             "POST /v1/emissoes: a DPS que sai para o dublê da SEFIN é conferida campo a campo contra pedido e "
-            "configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura"
+            "configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute "
+            "1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no "
+            "DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da "
+            "NT 009 (vAjusteBC, atvEvento/cMun, imovel, bensMoveis, condominios) só na biblioteca"
         ),
     ),
     _c(
@@ -330,7 +348,11 @@ _CELULAS_NFSE_NACIONAL = (
         Implementacao.IMPLEMENTED,
         Validacao.HOMOLOGATED,
         evidencia="docs/REFERENCIAS.md",
-        nota="XSD da DPS aceito pela SEFIN na autorização real (§15)",
+        nota=(
+            "XSD da DPS 1.01 aceito pela SEFIN na autorização real (§15). 1.02: DPS e pedidos de evento "
+            "validados localmente no XSD v1.02 oficial (tests/test_nfse_leiaute_102.py); sem endpoint 1.02 "
+            "na Produção Restrita não há homologação possível"
+        ),
     ),
     _c(
         "NFS-e nacional",
@@ -338,7 +360,7 @@ _CELULAS_NFSE_NACIONAL = (
         Implementacao.IMPLEMENTED,
         Validacao.HOMOLOGATED,
         evidencia="docs/REFERENCIAS.md",
-        nota="assinatura aceita na autorização real (§15)",
+        nota="assinatura aceita na autorização real (§15); DPS 1.02 assinada valida no XSD v1.02 (local)",
     ),
     _c(
         "NFS-e nacional",
@@ -347,7 +369,11 @@ _CELULAS_NFSE_NACIONAL = (
         Validacao.HOMOLOGATED,
         Dependencia.AUTORIZACAO_DO_DONO,
         "docs/REFERENCIAS.md",
-        "Produção Restrita (tpAmb=2) real; produção (tpAmb=1) nunca exercitada, por A6",
+        (
+            "Produção Restrita (tpAmb=2) real, leiaute 1.01; produção (tpAmb=1) nunca exercitada, por A6. "
+            "Endpoints 1.02 (sefin.nfse.gov.br/v2, adn.nfse.gov.br/v2) só cadastrados, sem chamada; rotas "
+            "relativas inferidas (Swagger v2 exige certificado)"
+        ),
     ),
     _c(
         "NFS-e nacional",
@@ -355,7 +381,7 @@ _CELULAS_NFSE_NACIONAL = (
         Implementacao.IMPLEMENTED,
         Validacao.HOMOLOGATED,
         evidencia="docs/REFERENCIAS.md",
-        nota="cStat 100 em Produção Restrita",
+        nota="cStat 100 em Produção Restrita (1.01); 1.02 só com o dublê",
     ),
     _c(
         "NFS-e nacional",
@@ -375,6 +401,7 @@ _CELULAS_NFSE_NACIONAL = (
         Implementacao.IMPLEMENTED,
         Validacao.HOMOLOGATED,
         evidencia="tests/test_nfse_servico.py",
+        nota="1.01 em Produção Restrita; consulta 1.02 no endpoint v2 só com transporte falso",
     ),
     _c(
         "NFS-e nacional",
@@ -382,7 +409,10 @@ _CELULAS_NFSE_NACIONAL = (
         Implementacao.IMPLEMENTED,
         Validacao.HOMOLOGATED,
         evidencia="tests/test_cancelamento.py",
-        nota="ciclo real: emitir → consultar → cancelar",
+        nota=(
+            "ciclo real (1.01): emitir → consultar → cancelar. 1.02: pedido na versão da nota, chave com série "
+            "e código alfanumérico, validado no pedRegEvento_v1.02.xsd (local)"
+        ),
     ),
     _c(
         "NFS-e nacional",
@@ -408,7 +438,7 @@ _CELULAS_NFSE_NACIONAL = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_LOCAL,
         evidencia="tests/test_nfse_roteamento.py",
-        nota="ADN implementado; sem chamada real",
+        nota="ADN implementado; sem chamada real; 1.02 usa /v2 no lugar de /contribuintes (inferido)",
     ),
     _c(
         "NFS-e nacional",
@@ -426,7 +456,8 @@ _CELULAS_NFSE_NACIONAL = (
         nota=(
             "GET /v1/emissoes/{id}/danfse desenha o PDF do XML gravado (texto do PDF com chave, prestador, "
             "descrição e valor do pedido; outro tenant recebe 404); fidelidade campo a campo contra o gerador "
-            "oficial da Receita em tests/test_danfse_oraculo_oficial.py. A evidência antiga citava o DANFE da NF-e"
+            "oficial da Receita em tests/test_danfse_oraculo_oficial.py. Cabeçalho DANFSe v2.1 (NT 008 v1.03); "
+            "bloco Simples Nacional depende da Release 4 e DANFSe Especial (99.02 a 99.05) do gerador oficial"
         ),
     ),
     _c(
@@ -447,6 +478,83 @@ _CELULAS_NFSE_NACIONAL = (
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_concorrencia_numeracao.py",
         nota="UPDATE ... RETURNING, provado com dois contextos de banco",
+    ),
+)
+
+#: Leiaute 1.02 da NFS-e nacional (NT 009 v1.02, Releases 1 a 3; ADR 0017). As células-base acima, sem escopo,
+#: são as que a Produção Restrita exercitou no 1.01; o 1.02 só existe em produção (endpoints v2) e não tem
+#: endpoint de Produção Restrita, então aqui o teto é transporte falso e XSD oficial.
+_ESCOPO_NFSE_102 = Escopo(versao="1.02")
+_EVIDENCIA_LEIAUTE_102 = "tests/test_nfse_leiaute_102.py"
+_EVIDENCIA_LEIAUTE_102_SERVICO = "tests/test_nfse_leiaute_102_servico.py"
+
+_CELULAS_NFSE_NACIONAL_102 = (
+    _c(
+        "NFS-e nacional",
+        "geração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_LEIAUTE_102_SERVICO,
+        nota=(
+            "emissão em produção a partir de 08/12/2026 sai 1.02 (NFSE_VERSAO_LEIAUTE_PRODUCAO, 1.01 só como "
+            "escolha explícita); evento autorizada registra versão, série na chave e emitRepres. Grupos da "
+            "NT 009 montados e validados no XSD só na biblioteca; /v1/emissoes ainda não os recebe"
+        ),
+        escopo=_ESCOPO_NFSE_102,
+    ),
+    _c(
+        "NFS-e nacional",
+        "validação XSD",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        evidencia=_EVIDENCIA_LEIAUTE_102,
+        nota="DPS e pedRegEvento validados no XSD v1.02 oficial (src/notasbr/schemas/nfse-1.02, byte a byte do ZIP)",
+        escopo=_ESCOPO_NFSE_102,
+    ),
+    _c(
+        "NFS-e nacional",
+        "assinatura",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        evidencia=_EVIDENCIA_LEIAUTE_102,
+        nota="DPS 1.02 assinada com certificado de teste valida no XSD v1.02",
+        escopo=_ESCOPO_NFSE_102,
+    ),
+    _c(
+        "NFS-e nacional",
+        "transmissão",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        Dependencia.AUTORIZACAO_DO_DONO,
+        evidencia=_EVIDENCIA_LEIAUTE_102,
+        nota=(
+            "endpoints sefin.nfse.gov.br/v2 e adn.nfse.gov.br/v2 cadastrados sem chamada real; rotas relativas "
+            "inferidas das do 1.01 (Swagger v2 exige certificado); cliente recusa documento de outra versão; "
+            "só existe em produção (A6)"
+        ),
+        escopo=_ESCOPO_NFSE_102,
+    ),
+    _c(
+        "NFS-e nacional",
+        "cancelamento",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_LEIAUTE_102_SERVICO,
+        nota="pedido na versão da nota (chave com série e código alfanumérico), validado no pedRegEvento_v1.02.xsd",
+        escopo=_ESCOPO_NFSE_102,
+    ),
+    _c(
+        "NFS-e nacional",
+        "geração",
+        Implementacao.NOT_STARTED,
+        dependencia=Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        nota=(
+            "Release 4 (Simples Nacional, NT 009 v1.02 item 2.4; produção em 24/12/2026): opSimpNac 4, "
+            "regApIBSCBSSN, cAtvSN, vReceitaBrutaSN e gTribSN estão no texto da NT, mas não no XSD v1.02 "
+            "(08/12/2026) nem no Anexo I v1.02 (10/12/2026) — TSOpSimpNac só tem 1, 2 e 3. Depende da "
+            "publicação do XSD/Anexo da Release 4"
+        ),
+        escopo=Escopo(versao="1.02", regime="Simples Nacional (Release 4)"),
     ),
 )
 
@@ -628,7 +736,9 @@ _CELULAS_NFE = (
         nota=(
             "POST /v1/nfe/gerar e /v1/nfe/emitir: XML conferido campo a campo contra o pedido (ide, emit, dest, "
             "itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; "
-            "eventos RTC (112110-112150) em tests/test_nfe_eventos_rtc.py"
+            "NT 2025.002-RTC v1.61 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de "
+            "emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, "
+            "211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py"
         ),
     ),
     _c(
@@ -638,7 +748,8 @@ _CELULAS_NFE = (
         Validacao.TESTED_INTEGRATION,
         evidencia=_EVIDENCIA_INTEGRACAO_NFE,
         nota=(
-            "XML da rota e envelope enviado validados no nfe_v4.00.xsd/enviNFe_v4.00.xsd oficiais carregados pelo "
+            "XML da rota e envelope enviado validados no nfe_v4.00.xsd/enviNFe_v4.00.xsd oficiais (leiaute do PL "
+            "010i v1.02, NT 2025.002 v1.60) carregados pelo "
             "teste; XML fora do leiaute recusado com REGRA_LEIAUTE, sem envio, sem gravar e sem consumir número "
             "(tests/test_nfe_rotas_v1_leiaute.py)"
         ),
@@ -785,7 +896,7 @@ _CELULAS_NFE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do texto do DANFE A4 conferido contra o MOC 7.0 Anexo II: chave em 11 blocos, protocolo com data, colunas do item 3.1.7, FOLHA n/N com paginação (1 a 120 itens), fonte Times e corpos mínimos, marca SEM VALOR FISCAL; contingência SVC (dhCont/xJust) e EPEC (expressão e protocolo do evento no campo 2) em tests/test_contingencia_nfe.py; fora: colunas opcionais (desconto, ICMS ST, IPI) suprimidas e contingência FS/FS-DA",
+        nota="golden do texto do DANFE A4 conferido contra o MOC 7.0 Anexo II: chave em 11 blocos, protocolo com data, colunas do item 3.1.7, FOLHA n/N com paginação (1 a 120 itens), fonte Times e corpos mínimos, marca SEM VALOR FISCAL; contingência SVC (dhCont/xJust) e EPEC (expressão e protocolo do evento no campo 2) em tests/test_contingencia_nfe.py; NT 2026.010 v1.10: bloco Total do IBS/CBS/IS (4.1) e total da nota pelo vNFTot (4.11) em tests/test_nfe_rtc_v161.py; fora: colunas opcionais (desconto, ICMS ST, IPI) suprimidas, contingência FS/FS-DA e o resto da NT 2026.010 (emitente, colunas IBS/CBS/IS por item, QR Code no modelo 55, valores comerciais transitórios)",
     ),
     _c(
         "NF-e (55)",
@@ -2337,8 +2448,96 @@ def _celulas_universais() -> tuple[Celula, ...]:
 
 CELULAS_UNIVERSAIS = _celulas_universais()
 
+_EVIDENCIA_BACKUP = "tests/test_backup_restore.py"
+_EVIDENCIA_OBSERVABILIDADE = "tests/test_observabilidade_operacao.py"
+
+_CELULAS_OPERACAO: tuple[Celula, ...] = tuple(
+    _c("Operação e escala (V7 E15)", capacidade, *estado[:3], evidencia=estado[3], nota=estado[4])
+    for capacidade, estado in {
+        CAPACIDADES_OPERACAO[0]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            _EVIDENCIA_BACKUP,
+            "scripts/backup_restore.py com pg_dump/pg_restore reais: documentos, eventos e numeração gerados pelas "
+            "rotas, banco destruído, restaurado num banco novo, XML byte a byte, contadores iguais e a próxima "
+            "emissão sai com o número seguinte; backup adulterado recusado, restore não sobrescreve; RPO/RTO "
+            "medidos e registrados em docs/runbooks/restore-backup.md (10 000 documentos: RTO 5,3 s). Sem PITR/WAL, "
+            "sem volume de produção, sem restore em outra versão maior do PostgreSQL",
+        ),
+        CAPACIDADES_OPERACAO[1]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            _EVIDENCIA_OBSERVABILIDADE,
+            "rótulo é o template completo com prefixo (/v1/x e /v2/x distintos; antes saíam como /x), sem valor "
+            "de caminho; exceção não tratada entra como 500; histograma cumulativo uma vez só (o bucket passava "
+            "do total); /metrics fora da conta",
+        ),
+        CAPACIDADES_OPERACAO[2]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            _EVIDENCIA_OBSERVABILIDADE,
+            "emissão sintética completa (emitir, cancelar, consultar, credencial inválida, corpo inválido, upload "
+            "de A1) sob LOG_LEVEL=DEBUG e o formatador de produção: varredura de CPF e CNPJ (dígito verificador "
+            "válido), e-mail, chave de API, PEM, senha e .pfx sem achado; controle negativo reprova com signxml "
+            "em DEBUG e sqlalchemy.engine em INFO, que vazavam XML e SQL com parâmetros e agora ficam em WARNING",
+        ),
+        CAPACIDADES_OPERACAO[3]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_trace.py",
+            "traceparent do chamador continuado ou descartado se inválido, devolvido na resposta; todo log da "
+            "requisição, de qualquer módulo, com trace_id, span_id e request_id; sem vazamento entre requisições "
+            "simultâneas. Não chega ao worker (a fila é tabela; ADR 0003)",
+        ),
+        CAPACIDADES_OPERACAO[4]: (
+            Implementacao.NOT_STARTED,
+            Validacao.NONE,
+            Dependencia.NONE,
+            "docs/adr/0003-traces.md",
+            "decisão registrada de não instalar OpenTelemetry sem coletor; gatilho de adoção no ADR",
+        ),
+        CAPACIDADES_OPERACAO[5]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_LOCAL,
+            Dependencia.NONE,
+            "tests/test_smoke_imagem.py",
+            "scripts/smoke_imagem.py: build e execução de linux/amd64 e linux/arm64 (QEMU) sem publicar; banco "
+            "vazio migrado dentro da imagem, alembic check, /health 200 com banco e Redis, /version, /metrics e "
+            "dados de runtime. Testes provam a decisão do smoke e o workflow; o build roda no CI (TESTED_LOCAL "
+            "até o CI do SHA ficar verde)",
+        ),
+        CAPACIDADES_OPERACAO[6]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_compose_exposicao.py",
+            "todo compose do repositório lido: banco e Redis só em 127.0.0.1, sem network_mode host; analisador "
+            "provado com controles negativos (sem IP, 0.0.0.0, variável, forma curta, sintaxe longa)",
+        ),
+        CAPACIDADES_OPERACAO[7]: (
+            Implementacao.NOT_STARTED,
+            Validacao.NONE,
+            Dependencia.NONE,
+            "",
+            "",
+        ),
+        CAPACIDADES_OPERACAO[8]: (
+            Implementacao.NOT_STARTED,
+            Validacao.NONE,
+            Dependencia.NONE,
+            "",
+            "",
+        ),
+    }.items()
+)
+
 CELULAS: tuple[Celula, ...] = (
     *_CELULAS_NFSE_NACIONAL,
+    *_CELULAS_NFSE_NACIONAL_102,
     *_CELULAS_NFSE_MUNICIPAL,
     *_CELULAS_NFE,
     *_CELULAS_NFCE,
@@ -2347,6 +2546,7 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_CONTINGENCIA_CTE,
     *_CELULAS_MDFE,
     *CELULAS_UNIVERSAIS,
+    *_CELULAS_OPERACAO,
 )
 
 #: Tabela "antes → depois": como cada célula era classificada na matriz antiga (uma dimensão) e por quê.
@@ -2398,7 +2598,7 @@ def validar() -> list[str]:
     erros: list[str] = []
     vistas: set[tuple[str, str, Escopo]] = set()
     categorias = (*DOCUMENTOS, *DOMINIOS_UNIVERSAIS)
-    capacidades_validas = (*CAPACIDADES, *CAPACIDADES_UNIVERSAIS)
+    capacidades_validas = (*CAPACIDADES, *CAPACIDADES_UNIVERSAIS, *CAPACIDADES_OPERACAO)
 
     for celula in CELULAS:
         chave = (celula.documento, celula.capacidade, celula.escopo)

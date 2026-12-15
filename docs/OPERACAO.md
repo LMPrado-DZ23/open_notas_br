@@ -24,6 +24,10 @@ precisa do mesmo cuidado do banco: acesso restrito e criptografia em repouso no 
 
 ## 2. Backup
 
+> **Use o script**: `python -m scripts.backup_restore ... backup` faz o dump, o hash de cada XML e o manifesto, e
+> o `restaurar` confere o resultado (contagens, XML, numeração). Procedimento, RPO e RTO medidos em
+> [`docs/runbooks/restore-backup.md`](runbooks/restore-backup.md). O comando abaixo é o `pg_dump` cru.
+
 ```bash
 # Lógico, comprimido, com o schema inteiro.
 pg_dump --format=custom --no-owner --file=notasbr-$(date +%F).dump "$DATABASE_URL"
@@ -38,6 +42,9 @@ Regras que vêm do desenho do sistema:
 3. Frequência e retenção: **decisão do operador**. O sistema não impõe nem sugere periodicidade.
 
 ## 3. Restore
+
+> Preferir `python -m scripts.backup_restore ... restaurar`, que restaura num banco novo e confere (ver §2).
+> Os passos abaixo são o caminho manual.
 
 ```bash
 createdb notasbr_restaurado

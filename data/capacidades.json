@@ -13,7 +13,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfe_nfce.py",
           "fonte": "",
-          "nota": "POST /v1/nfe/gerar e /v1/nfe/emitir: XML conferido campo a campo contra o pedido (ide, emit, dest, itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; eventos RTC (112110-112150) em tests/test_nfe_eventos_rtc.py"
+          "nota": "POST /v1/nfe/gerar e /v1/nfe/emitir: XML conferido campo a campo contra o pedido (ide, emit, dest, itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; NT 2025.002-RTC v1.61 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, 211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py"
         },
         {
           "capacidade": "validação XSD",
@@ -23,7 +23,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfe_nfce.py",
           "fonte": "",
-          "nota": "XML da rota e envelope enviado validados no nfe_v4.00.xsd/enviNFe_v4.00.xsd oficiais carregados pelo teste; XML fora do leiaute recusado com REGRA_LEIAUTE, sem envio, sem gravar e sem consumir número (tests/test_nfe_rotas_v1_leiaute.py)"
+          "nota": "XML da rota e envelope enviado validados no nfe_v4.00.xsd/enviNFe_v4.00.xsd oficiais (leiaute do PL 010i v1.02, NT 2025.002 v1.60) carregados pelo teste; XML fora do leiaute recusado com REGRA_LEIAUTE, sem envio, sem gravar e sem consumir número (tests/test_nfe_rotas_v1_leiaute.py)"
         },
         {
           "capacidade": "assinatura",
@@ -153,7 +153,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_golden_representacoes.py",
           "fonte": "",
-          "nota": "golden do texto do DANFE A4 conferido contra o MOC 7.0 Anexo II: chave em 11 blocos, protocolo com data, colunas do item 3.1.7, FOLHA n/N com paginação (1 a 120 itens), fonte Times e corpos mínimos, marca SEM VALOR FISCAL; contingência SVC (dhCont/xJust) e EPEC (expressão e protocolo do evento no campo 2) em tests/test_contingencia_nfe.py; fora: colunas opcionais (desconto, ICMS ST, IPI) suprimidas e contingência FS/FS-DA"
+          "nota": "golden do texto do DANFE A4 conferido contra o MOC 7.0 Anexo II: chave em 11 blocos, protocolo com data, colunas do item 3.1.7, FOLHA n/N com paginação (1 a 120 itens), fonte Times e corpos mínimos, marca SEM VALOR FISCAL; contingência SVC (dhCont/xJust) e EPEC (expressão e protocolo do evento no campo 2) em tests/test_contingencia_nfe.py; NT 2026.010 v1.10: bloco Total do IBS/CBS/IS (4.1) e total da nota pelo vNFTot (4.11) em tests/test_nfe_rtc_v161.py; fora: colunas opcionais (desconto, ICMS ST, IPI) suprimidas, contingência FS/FS-DA e o resto da NT 2026.010 (emitente, colunas IBS/CBS/IS por item, QR Code no modelo 55, valores comerciais transitórios)"
         },
         {
           "capacidade": "armazenamento",
@@ -888,7 +888,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfse_nacional.py",
           "fonte": "",
-          "nota": "POST /v1/emissoes: a DPS que sai para o dublê da SEFIN é conferida campo a campo contra pedido e configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura"
+          "nota": "POST /v1/emissoes: a DPS que sai para o dublê da SEFIN é conferida campo a campo contra pedido e configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute 1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da NT 009 (vAjusteBC, atvEvento/cMun, imovel, bensMoveis, condominios) só na biblioteca"
         },
         {
           "capacidade": "validação XSD",
@@ -898,7 +898,7 @@
           "dependencia": "NONE",
           "evidencia": "docs/REFERENCIAS.md",
           "fonte": "",
-          "nota": "XSD da DPS aceito pela SEFIN na autorização real (§15)"
+          "nota": "XSD da DPS 1.01 aceito pela SEFIN na autorização real (§15). 1.02: DPS e pedidos de evento validados localmente no XSD v1.02 oficial (tests/test_nfse_leiaute_102.py); sem endpoint 1.02 na Produção Restrita não há homologação possível"
         },
         {
           "capacidade": "assinatura",
@@ -908,7 +908,7 @@
           "dependencia": "NONE",
           "evidencia": "docs/REFERENCIAS.md",
           "fonte": "",
-          "nota": "assinatura aceita na autorização real (§15)"
+          "nota": "assinatura aceita na autorização real (§15); DPS 1.02 assinada valida no XSD v1.02 (local)"
         },
         {
           "capacidade": "transmissão",
@@ -918,7 +918,7 @@
           "dependencia": "AUTORIZACAO_DO_DONO",
           "evidencia": "docs/REFERENCIAS.md",
           "fonte": "",
-          "nota": "Produção Restrita (tpAmb=2) real; produção (tpAmb=1) nunca exercitada, por A6"
+          "nota": "Produção Restrita (tpAmb=2) real, leiaute 1.01; produção (tpAmb=1) nunca exercitada, por A6. Endpoints 1.02 (sefin.nfse.gov.br/v2, adn.nfse.gov.br/v2) só cadastrados, sem chamada; rotas relativas inferidas (Swagger v2 exige certificado)"
         },
         {
           "capacidade": "autorização síncrona",
@@ -928,7 +928,7 @@
           "dependencia": "NONE",
           "evidencia": "docs/REFERENCIAS.md",
           "fonte": "",
-          "nota": "cStat 100 em Produção Restrita"
+          "nota": "cStat 100 em Produção Restrita (1.01); 1.02 só com o dublê"
         },
         {
           "capacidade": "autorização assíncrona",
@@ -958,7 +958,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_nfse_servico.py",
           "fonte": "",
-          "nota": ""
+          "nota": "1.01 em Produção Restrita; consulta 1.02 no endpoint v2 só com transporte falso"
         },
         {
           "capacidade": "cancelamento",
@@ -968,7 +968,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_cancelamento.py",
           "fonte": "",
-          "nota": "ciclo real: emitir → consultar → cancelar"
+          "nota": "ciclo real (1.01): emitir → consultar → cancelar. 1.02: pedido na versão da nota, chave com série e código alfanumérico, validado no pedRegEvento_v1.02.xsd (local)"
         },
         {
           "capacidade": "carta de correção",
@@ -1008,7 +1008,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_nfse_roteamento.py",
           "fonte": "",
-          "nota": "ADN implementado; sem chamada real"
+          "nota": "ADN implementado; sem chamada real; 1.02 usa /v2 no lugar de /contribuintes (inferido)"
         },
         {
           "capacidade": "contingência",
@@ -1028,7 +1028,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfse_nacional.py",
           "fonte": "",
-          "nota": "GET /v1/emissoes/{id}/danfse desenha o PDF do XML gravado (texto do PDF com chave, prestador, descrição e valor do pedido; outro tenant recebe 404); fidelidade campo a campo contra o gerador oficial da Receita em tests/test_danfse_oraculo_oficial.py. A evidência antiga citava o DANFE da NF-e"
+          "nota": "GET /v1/emissoes/{id}/danfse desenha o PDF do XML gravado (texto do PDF com chave, prestador, descrição e valor do pedido; outro tenant recebe 404); fidelidade campo a campo contra o gerador oficial da Receita em tests/test_danfse_oraculo_oficial.py. Cabeçalho DANFSe v2.1 (NT 008 v1.03); bloco Simples Nacional depende da Release 4 e DANFSe Especial (99.02 a 99.05) do gerador oficial"
         },
         {
           "capacidade": "armazenamento",
@@ -1049,6 +1049,79 @@
           "evidencia": "tests/test_concorrencia_numeracao.py",
           "fonte": "",
           "nota": "UPDATE ... RETURNING, provado com dois contextos de banco"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "versao": "1.02"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_nfse_leiaute_102_servico.py",
+          "fonte": "",
+          "nota": "emissão em produção a partir de 08/12/2026 sai 1.02 (NFSE_VERSAO_LEIAUTE_PRODUCAO, 1.01 só como escolha explícita); evento autorizada registra versão, série na chave e emitRepres. Grupos da NT 009 montados e validados no XSD só na biblioteca; /v1/emissoes ainda não os recebe"
+        },
+        {
+          "capacidade": "validação XSD",
+          "escopo": {
+            "versao": "1.02"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_nfse_leiaute_102.py",
+          "fonte": "",
+          "nota": "DPS e pedRegEvento validados no XSD v1.02 oficial (src/notasbr/schemas/nfse-1.02, byte a byte do ZIP)"
+        },
+        {
+          "capacidade": "assinatura",
+          "escopo": {
+            "versao": "1.02"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_nfse_leiaute_102.py",
+          "fonte": "",
+          "nota": "DPS 1.02 assinada com certificado de teste valida no XSD v1.02"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "versao": "1.02"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "AUTORIZACAO_DO_DONO",
+          "evidencia": "tests/test_nfse_leiaute_102.py",
+          "fonte": "",
+          "nota": "endpoints sefin.nfse.gov.br/v2 e adn.nfse.gov.br/v2 cadastrados sem chamada real; rotas relativas inferidas das do 1.01 (Swagger v2 exige certificado); cliente recusa documento de outra versão; só existe em produção (A6)"
+        },
+        {
+          "capacidade": "cancelamento",
+          "escopo": {
+            "versao": "1.02"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_nfse_leiaute_102_servico.py",
+          "fonte": "",
+          "nota": "pedido na versão da nota (chave com série e código alfanumérico), validado no pedRegEvento_v1.02.xsd"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "versao": "1.02",
+            "regime": "Simples Nacional (Release 4)"
+          },
+          "implementacao": "NOT_STARTED",
+          "validacao": "NONE",
+          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
+          "evidencia": "",
+          "fonte": "",
+          "nota": "Release 4 (Simples Nacional, NT 009 v1.02 item 2.4; produção em 24/12/2026): opSimpNac 4, regApIBSCBSSN, cAtvSN, vReceitaBrutaSN e gTribSN estão no texto da NT, mas não no XSD v1.02 (08/12/2026) nem no Anexo I v1.02 (10/12/2026) — TSOpSimpNac só tem 1, 2 e 3. Depende da publicação do XSD/Anexo da Release 4"
         }
       ]
     },

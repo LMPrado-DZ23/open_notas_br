@@ -35,6 +35,18 @@ CHAVE = "52261211222333000181550010000000011000000019"
 CNPJ = "11222333000181"
 
 
+@pytest.fixture(autouse=True)
+def _servidor_com_os_eventos_da_nt_2026_011_disponiveis(monkeypatch):
+    """Relógio do servidor em 18/01/2027: os eventos 211122/211134 já existem em teste (NT 2026.011, cronograma)."""
+    from datetime import datetime
+
+    from app.nfe import eventos_rtc
+
+    monkeypatch.setattr(
+        eventos_rtc, "_agora", lambda: datetime.fromisoformat("2027-01-18T12:00:00-03:00")
+    )
+
+
 @pytest.fixture(scope="module")
 def certificado():
     return CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())
@@ -52,6 +64,12 @@ def evento(tipo: str, **extra: object) -> etree._Element:
         base |= {"numero_item": "1", "quantidade": "1.0000", "unidade": "UN"}
     if tipo == "112150":
         base |= {"data_previsao_entrega": "2026-12-20"}
+    if (
+        tipo == "211122"
+    ):  # NT 2026.011: serviço disponível em teste a partir de 11/01/2027 (relógio fixado)
+        base |= {"creditos_cbs": {"1": "10.00"}, "tipo_autor": "1"}
+    if tipo == "211134":
+        base |= {"ind_aceitacao": "1", "uf_autor": "GO"}
     base.update(extra)
     return montar_evento(**base)  # type: ignore[arg-type]
 

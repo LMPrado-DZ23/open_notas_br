@@ -3,7 +3,7 @@
 **Fonte única: o XSD.** Ordem dos grupos, obrigatoriedade (`minOccurs`), repetição (`maxOccurs`), escolhas
 (`xs:choice`), sequências opcionais aninhadas, enumerações, padrões (`xs:pattern`) e tamanhos
 (`minLength`/`maxLength`) vêm de `leiauteNFe_v4.00.xsd` + `tiposBasico_v4.00.xsd` +
-`DFeTiposBasicos_v1.00.xsd` (pacote PL 010h, os mesmos arquivos que `app.nfe.validacao` usa para validar o
+`DFeTiposBasicos_v1.00.xsd` (pacote PL 010i v1.02, os mesmos arquivos que `app.nfe.validacao` usa para validar o
 XML assinado). Nenhuma lista de tags, de CST por grupo ou de ordem é escrita à mão neste módulo: quem
 precisa de um domínio (por exemplo, os CST aceitos pelo grupo `ICMS40`) pergunta a `enumeracao()`.
 

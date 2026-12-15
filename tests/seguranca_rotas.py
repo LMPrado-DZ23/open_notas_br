@@ -311,6 +311,20 @@ async def cenario(cliente, app_teste, sessao_db):
                     fonte_url="https://www.nfe.fazenda.gov.br/portal/",
                 )
             )
+    # Eventos da reforma (NT 2026.011, 2.1): autorizados na SVRS, não na UF da chave.
+    sessao_db.add(
+        WebserviceSefaz(
+            uf="RS",
+            ambiente="2",
+            modelo="55",
+            servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+            url="https://homologacao.svrs.invalida/ws",
+            versao_soap="1.2",
+            versao_layout="1.00",
+            fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+            autorizador="SVRS",
+        )
+    )
     sessao_db.add(
         MunicipioNFSe(
             codigo_ibge="5200258",

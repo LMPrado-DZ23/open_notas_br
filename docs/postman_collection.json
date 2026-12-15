@@ -4972,7 +4972,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tipo\": \"\",\n  \"numero_item\": \"\",\n  \"quantidade\": 0,\n  \"unidade\": \"\",\n  \"valor_ibs\": 0,\n  \"valor_cbs\": 0,\n  \"valor_ibs_estorno\": 0,\n  \"valor_cbs_estorno\": 0,\n  \"ind_quitacao\": \"\",\n  \"data_previsao_entrega\": \"\",\n  \"ambiente\": \"2\"\n}",
+              "raw": "{\n  \"tipo\": \"\",\n  \"numero_item\": \"\",\n  \"quantidade\": 0,\n  \"unidade\": \"\",\n  \"valor_ibs\": 0,\n  \"valor_cbs\": 0,\n  \"valor_ibs_estorno\": 0,\n  \"valor_cbs_estorno\": 0,\n  \"ind_quitacao\": \"\",\n  \"data_previsao_entrega\": \"\",\n  \"tipo_autor\": \"\",\n  \"uf_autor\": \"\",\n  \"ind_aceitacao\": \"\",\n  \"creditos_cbs\": [\n    {}\n  ],\n  \"ambiente\": \"2\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

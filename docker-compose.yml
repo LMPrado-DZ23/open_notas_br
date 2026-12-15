@@ -5,6 +5,10 @@
 #
 # Portas no host foram escolhidas fora das padrão (5432/6379) para não colidir
 # com um PostgreSQL ou Redis já instalado na máquina.
+#
+# Banco e Redis são publicados **só no loopback** (`127.0.0.1:`): nenhuma outra máquina da rede alcança
+# o PostgreSQL (senha de desenvolvimento) nem o Redis (sem senha). Só a API é para a rede.
+# `tests/test_compose_exposicao.py` reprova a publicação sem o IP de loopback.
 
 name: open-notas-br
 
@@ -36,8 +40,8 @@ services:
       POSTGRES_DB: notasbr
     ports:
       # Porta do host configurável: a 55432 padrão pode estar ocupada por outro
-      # projeto local. 5432 do container não muda.
-      - "${POSTGRES_HOST_PORT:-55434}:5432"
+      # projeto local. 5432 do container não muda. Só loopback.
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-55434}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -52,7 +56,7 @@ services:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
     ports:
-      - "${REDIS_HOST_PORT:-56379}:6379"
+      - "127.0.0.1:${REDIS_HOST_PORT:-56379}:6379"
     volumes:
       - redisdata:/data
     healthcheck:
