@@ -55,6 +55,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorIndisponivel
+from app.core.erro_seguro import cnpj_recebido
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
@@ -359,7 +360,7 @@ async def _certificado_do_emitente(db: AsyncSession, tenant: Tenant, cnpj_emiten
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
             detalhe=(
                 f"CNPJ-base do certificado {cnpj_certificado[:8] or 'ausente'} "
-                f"≠ CNPJ-base do emitente {cnpj_emitente[:8]}"
+                f"≠ CNPJ do emitente {cnpj_recebido(cnpj_emitente)}"
             ),
         )
     return certificado

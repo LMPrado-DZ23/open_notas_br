@@ -47,6 +47,7 @@ from app.certificates import service as certificados
 from app.contrato_v2.modelos import ModeloV2
 from app.core.ambiente import ambiente_fiscal, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.erro_seguro import cnpj_recebido
 from app.core.rejeicoes import orientacao_de
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
@@ -384,7 +385,7 @@ async def _interessado(sessao: AsyncSession, tenant: Tenant, *, cnpj: str | None
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
             detalhe=(
-                f"o CNPJ consultado ({interessado}) não tem a base do certificado ativo ({do_certificado}); "
+                f"o CNPJ consultado {cnpj_recebido(interessado)} não tem a base do certificado ativo ({do_certificado}); "
                 "o Ambiente Nacional recusaria a consulta"
             ),
         )

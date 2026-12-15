@@ -24,6 +24,7 @@ import re
 from dataclasses import dataclass
 from typing import TypedDict
 
+from app.core.erro_seguro import cnpj_recebido
 from app.nfse.constants import NS_NFSE, VersaoLeiaute
 from app.nfse.leiaute import perfil
 
@@ -324,7 +325,7 @@ def construir_evento(
     if ambiente not in ("1", "2"):
         raise ErroDeEventoCatalogo("tpAmb deve ser '1' ou '2'")
     if not re.fullmatch(r"[0-9A-Z]{12}[0-9]{2}", cnpj_autor):
-        raise ErroDeEventoCatalogo(f"CNPJAutor inválido: {cnpj_autor!r}")
+        raise ErroDeEventoCatalogo(f"CNPJAutor inválido {cnpj_recebido(cnpj_autor)}")
     regra = perfil(versao)
     if not regra.chave_valida(chave):
         raise ErroDeEventoCatalogo(

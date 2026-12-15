@@ -42,6 +42,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente, problema
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings, validar_ambiente_de_execucao
 from app.core.crypto import ErroDeCriptografia
+from app.core.erro_seguro import CNPJ_BEM_FORMADO as _CNPJ_BEM_FORMADO
 from app.core.errors import de_http_exception, validacao
 from app.core.logging import configurar_logging
 from app.core.metrics import ROTA_DESCONHECIDA
@@ -223,6 +224,9 @@ def _observar_metrica(request: Request, status: int, segundos: float) -> None:
 _CAMPO_DE_PESSOA = re.compile(r"cpf|documento|e_?mail|telefone|fone|cnpj_?cpf", re.IGNORECASE)
 
 
+_CAMPO_DE_CNPJ = re.compile(r"cnpj|interessado", re.IGNORECASE)
+
+
 def _carrega_campo_de_pessoa(valor: Any) -> bool:
     """Objeto ou lista (o erro de modelo traz o corpo) com algum campo de pessoa dentro."""
     if isinstance(valor, dict):
@@ -238,7 +242,10 @@ def _carrega_campo_de_pessoa(valor: Any) -> bool:
 def _sem_dado_de_pessoa(erro: dict[str, Any]) -> dict[str, Any]:
     """Tira `input` e `ctx` do erro de validação quando o campo é de pessoa ou o valor é um objeto com campo de pessoa."""
     campo_de_pessoa = any(_CAMPO_DE_PESSOA.search(str(parte)) for parte in erro.get("loc", ()))
-    if not (campo_de_pessoa or _carrega_campo_de_pessoa(erro.get("input"))):
+    # Campo de CNPJ: o valor só fica se for um CNPJ bem formado. CPF digitado nele, com ou sem máscara, não volta.
+    campo_de_cnpj = any(_CAMPO_DE_CNPJ.search(str(parte)) for parte in erro.get("loc", ()))
+    cnpj_malformado = campo_de_cnpj and not _CNPJ_BEM_FORMADO.fullmatch(str(erro.get("input")))
+    if not (campo_de_pessoa or cnpj_malformado or _carrega_campo_de_pessoa(erro.get("input"))):
         return erro
     return {k: v for k, v in erro.items() if k not in {"input", "ctx"}}
 

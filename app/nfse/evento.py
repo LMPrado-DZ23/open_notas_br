@@ -39,6 +39,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
+from app.core.erro_seguro import cnpj_recebido
 from app.nfse.constants import NS_NFSE, VersaoLeiaute
 from app.nfse.leiaute import perfil
 
@@ -135,7 +136,7 @@ class PedidoCancelamento:
             raise ErroDeEvento("verAplic deve ter de 1 a 20 caracteres")
 
         if not re.fullmatch(r"[0-9A-Z]{12}[0-9]{2}", self.cnpj_autor):
-            raise ErroDeEvento(f"CNPJAutor inválido: {self.cnpj_autor!r}")
+            raise ErroDeEvento(f"CNPJAutor inválido {cnpj_recebido(self.cnpj_autor)}")
 
         if self.c_motivo not in MOTIVOS_CANCELAMENTO:
             aceitos = ", ".join(sorted(MOTIVOS_CANCELAMENTO))

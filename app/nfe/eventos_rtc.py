@@ -38,6 +38,7 @@ from lxml import etree
 
 from app.core import xml_seguro
 from app.core.ambiente import ambiente_fiscal
+from app.core.erro_seguro import cnpj_recebido
 from app.core.fiscal import FUSO_BRASILIA, dh_emi
 from app.core.schemas import raiz_schemas
 from app.core.ufs import codigo_de
@@ -247,7 +248,7 @@ def montar_evento(
     if len(chave) != 44 or not chave.isdigit():
         raise ErroEventoRTC(f"chave da NF-e precisa ter 44 dígitos: {chave!r}")
     if len(cnpj) != 14 or not cnpj.isdigit():
-        raise ErroEventoRTC(f"CNPJ do autor precisa ter 14 dígitos: {cnpj!r}")
+        raise ErroEventoRTC(f"CNPJ do autor precisa ter 14 dígitos {cnpj_recebido(cnpj)}")
     if ambiente not in {"1", "2"}:
         raise ErroEventoRTC(f"ambiente precisa ser '1' ou '2': {ambiente!r}")
     if not 1 <= sequencia <= 20:

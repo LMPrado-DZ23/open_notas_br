@@ -13,7 +13,9 @@ expressão que fala de CPF, documento, e-mail, telefone ou pessoa (`tomador`, `p
 - chamada de `logger`/`log` (texto, argumentos e valores de `extra`);
 - `ctx.erro(...)`, `ctx.aviso(...)` e `ctx.info(...)` das regras do auditor.
 
-`len(x)` não conta: o tamanho não identifica ninguém. As exceções são o que o nome engana: `documento` que é o tipo do
+`len(x)` e `cnpj_recebido(x)` não contam: o tamanho não identifica ninguém, e o CNPJ bem formado pode aparecer.
+Campo de CNPJ (`cnpj`, `interessado`, `autor`) entra na regra: um CPF digitado nele, com ou sem pontuação (14 posições),
+voltaria na mensagem de formato. As exceções são o que o nome engana: `documento` que é o tipo do
 documento fiscal (`nfe`, `cte`, `mdfe`), nunca o número de uma pessoa.
 """
 
@@ -27,6 +29,13 @@ RAIZ = Path(__file__).resolve().parent.parent
 PASTAS = ("app", "src/notasbr")
 
 _TIPO_DOC = "`documento` é o tipo do documento fiscal (nfe, cte, mdfe...) ou a tag dele, não o número de uma pessoa"
+_CNPJ_DO_CERTIFICADO = (
+    "CNPJ do certificado do tenant (dado da empresa, gravado no cofre), não valor digitado"
+)
+_CNPJ_DA_CHAVE = (
+    "CNPJ do emitente de CT-e/MDF-e vindo da chave de acesso: emitente desses modelos é sempre CNPJ"
+)
+_CNPJ_JA_VALIDADO = "CNPJ já aceito (normalizado e com dígito verificador) antes de chegar aqui"
 _GUARDADO = (
     "CNPJ do emitente só vai ao relatório quando não é CPF (`e_cpf` troca por `(CPF omitido)`)"
 )
@@ -66,6 +75,23 @@ EXCECOES: dict[tuple[str, str], str] = {
     ): "código IBGE do município do documento fiscal (`doc` é docAjusteBC)",
     ("app/recebidos/distribuicao.py", "MAX_DOCUMENTOS_POR_LOTE"): "constante numérica do lote",
     ("app/recebidos/leitura_cte.py", "documento"): _TIPO_DOC,
+    ("app/api/v1/nfe_emissao.py", "cnpj_certificado or 'sem CNPJ'"): _CNPJ_DO_CERTIFICADO,
+    ("app/api/v1/transportes.py", "cnpj_certificado or 'sem CNPJ'"): _CNPJ_DO_CERTIFICADO,
+    ("app/api/v2/documentos.py", "cnpj_certificado[:8] or 'ausente'"): _CNPJ_DO_CERTIFICADO,
+    (
+        "app/api/v2/recebidos.py",
+        "linha.cnpj",
+    ): "CNPJ do interessado que recebeu a nota, gravado na distribuição (linha do banco)",
+    ("app/certificates/service.py", "r.cnpj or chr(63)"): _CNPJ_DO_CERTIFICADO,
+    ("app/cnpj/service.py", "cnpj"): _CNPJ_JA_VALIDADO,
+    ("app/cte/evento_registro.py", "do_certificado or 'sem CNPJ'"): _CNPJ_DO_CERTIFICADO,
+    ("app/cte/evento_registro.py", "cnpj_emitente"): _CNPJ_DA_CHAVE,
+    ("app/mdfe/evento_servico.py", "do_certificado or 'sem CNPJ'"): _CNPJ_DO_CERTIFICADO,
+    ("app/mdfe/evento_servico.py", "cnpj_emitente"): _CNPJ_DA_CHAVE,
+    (
+        "app/nfe/eventos_rtc.py",
+        "autor",
+    ): "`autor` é o código tpAutor (1 ou 2) do evento, não uma pessoa",
     ("src/notasbr/regras/chave_regras.py", "documento if not e_cpf else _OMITIDO"): _GUARDADO,
     (
         "src/notasbr/regras/chave_regras.py",
@@ -75,7 +101,7 @@ EXCECOES: dict[tuple[str, str], str] = {
 
 _PESSOA = re.compile(
     r"cpf|\bdocumento\b|documento_|_documento|\bdoc\b|e_?mail|telefone|\bfone\b|pagador|contratante|"
-    r"identificacao|condutor|proprietario|\bpessoa\b|tomador|intermediario",
+    r"identificacao|condutor|proprietario|\bpessoa\b|tomador|intermediario|cnpj|interessado|\bautor\b",
     re.IGNORECASE,
 )
 _LOGGERS = frozenset({"logger", "log", "logging", "_logger"})
@@ -83,8 +109,12 @@ _CAMPOS = frozenset({"detalhe", "detail", "motivo", "mensagem", "message", "desc
 _REGISTRO_DO_AUDITOR = frozenset({"erro", "aviso", "info"})
 
 
+_SEGURAS = frozenset({"len", "cnpj_recebido"})
+
+
 def _e_len(no: ast.AST) -> bool:
-    return isinstance(no, ast.Call) and isinstance(no.func, ast.Name) and no.func.id == "len"
+    """`len(x)` e `cnpj_recebido(x)` (CNPJ bem formado ou só o tamanho) não identificam ninguém."""
+    return isinstance(no, ast.Call) and isinstance(no.func, ast.Name) and no.func.id in _SEGURAS
 
 
 def _interpoladas(no: ast.AST) -> list[ast.expr]:
@@ -226,3 +256,10 @@ class TestDetector:
         assert self._um('raise ErroX("CPF inválido")\n') == []
         assert self._um('raise ErroX(f"chave {chave}")\n') == []
         assert self._um('def f():\n    """usa {cpf}"""\n    # {cpf}\n') == []
+
+    def test_campo_de_cnpj_entra_na_regra_e_cnpj_recebido_nao(self) -> None:
+        assert self._um('raise ErroX(f"CNPJ inválido: {cnpj!r}")\n') == ["cnpj"]
+        assert self._um('raise ErroX(f"CNPJ de {interessado}")\n') == ["interessado"]
+        assert self._um('raise ErroX(f"autor {autor}")\n') == ["autor"]
+        assert self._um('raise ErroX(f"CNPJ inválido {cnpj_recebido(cnpj)}")\n') == []
+        assert self._um('raise ErroX(f"sem endpoint na {autorizador}")\n') == []

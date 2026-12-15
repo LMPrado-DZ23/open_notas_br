@@ -22,6 +22,7 @@ from typing import Final
 from lxml import etree
 
 from app.core import xml_seguro
+from app.core.erro_seguro import cnpj_recebido
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
 
@@ -87,7 +88,7 @@ def montar_inutilizacao(
         raise ErroValidacaoNFe(f"ano inválido: {ano!r} (dois dígitos, ex.: 26)")
 
     if len(cnpj) != 14 or not cnpj.isdigit():
-        raise ErroValidacaoNFe(f"CNPJ inválido: {cnpj!r}")
+        raise ErroValidacaoNFe(f"CNPJ inválido {cnpj_recebido(cnpj)}")
 
     if modelo not in MODELOS:
         raise ErroValidacaoNFe(f"modelo inválido: {modelo!r} (55 ou 65)")

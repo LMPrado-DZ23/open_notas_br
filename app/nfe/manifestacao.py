@@ -26,6 +26,7 @@ from datetime import datetime, timedelta, timezone
 from lxml import etree
 
 from app.core import xml_seguro
+from app.core.erro_seguro import cnpj_recebido
 from app.core.schemas import raiz_schemas
 from app.nfe.validacao import ErroValidacaoNFe
 
@@ -98,7 +99,7 @@ def montar_evento(
     if len(chave) != 44 or not chave.isdigit():
         raise ErroManifestacao(f"chave da NF-e precisa ter 44 dígitos: {chave!r}")
     if len(cnpj) != 14 or not cnpj.isdigit():
-        raise ErroManifestacao(f"CNPJ do destinatário precisa ter 14 dígitos: {cnpj!r}")
+        raise ErroManifestacao(f"CNPJ do destinatário precisa ter 14 dígitos {cnpj_recebido(cnpj)}")
     if not 1 <= sequencia <= 20:
         raise ErroManifestacao(f"sequência do evento vai de 1 a 20: {sequencia}")
     if ambiente not in {"1", "2"}:

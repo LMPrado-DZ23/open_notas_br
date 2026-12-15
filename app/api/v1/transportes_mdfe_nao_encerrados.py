@@ -31,6 +31,7 @@ from app.api.deps import get_session, tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.erro_seguro import cnpj_recebido
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -89,7 +90,7 @@ async def interessado_do_certificado(
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
             detalhe=(
-                f"o CNPJ consultado ({interessado}) não tem a base do certificado ativo ({do_certificado}); "
+                f"o CNPJ consultado {cnpj_recebido(interessado)} não tem a base do certificado ativo ({do_certificado}); "
                 "o autorizador recusaria com 213 (MDF-e) ou 491 (distribuição DF-e)"
             ),
         )

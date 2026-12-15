@@ -133,6 +133,40 @@ async def test_nfse_documento_do_tomador_com_tamanho_errado_nao_volta(
     _sem_o_cpf(caplog.text, CPF_12_DIGITOS)
 
 
+async def test_nfe_cpf_digitado_no_cnpj_do_emitente_nao_volta(
+    cliente, tenant_pronto, caplog: pytest.LogCaptureFixture
+) -> None:
+    """CPF com máscara cabe no campo do CNPJ (14 caracteres); a recusa do certificado só diz o tamanho."""
+    pedido = {**PEDIDO, "emitente": {**PEDIDO["emitente"], "cnpj": CPF_COM_MASCARA}}
+
+    resposta = await cliente.post(
+        "/v1/nfe/emitir",
+        json=pedido,
+        headers={**tenant_pronto["cabecalho"], "Idempotency-Key": "cpf-no-cnpj-0001"},
+    )
+
+    assert resposta.status_code == 422, resposta.text
+    assert "recebido com 11 posições" in resposta.text
+    _sem_o_cpf(resposta.text, CPF_COM_MASCARA)
+    _sem_o_cpf(caplog.text, CPF_COM_MASCARA)
+
+
+async def test_cte_cpf_curto_no_campo_de_cnpj_nao_volta_no_422_do_schema(
+    cliente, ambiente_emissao, caplog: pytest.LogCaptureFixture
+) -> None:
+    """O 422 do Pydantic repetia o `input`: CPF digitado no campo de CNPJ voltava na resposta."""
+    corpo = cte(data_emissao="2026-11-26T12:00:00")
+    corpo["destinatario"] = {**corpo["destinatario"], "cnpj": CPF_COM_DV_ERRADO}
+
+    resposta = await cliente.post(
+        "/v1/transportes/cte", json=corpo, headers=ambiente_emissao["cabecalho"]
+    )
+
+    assert resposta.status_code == 422, resposta.text
+    _sem_o_cpf(resposta.text, CPF_COM_DV_ERRADO)
+    _sem_o_cpf(caplog.text, CPF_COM_DV_ERRADO)
+
+
 class TestErroDeValidacaoSemDadoDePessoa:
     """O 422 do Pydantic repete o `input`; o de campo de pessoa (ou de objeto com um) sai sem ele."""
 

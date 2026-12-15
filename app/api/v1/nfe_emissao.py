@@ -40,6 +40,7 @@ from app.core.cota_emissao import (
     EmissaoCota,
     LimitadorIndisponivel,
 )
+from app.core.erro_seguro import cnpj_recebido
 from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
@@ -307,7 +308,7 @@ async def emitir_nfe(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=(
                 "o certificado ativo não pertence ao CNPJ do emitente: "
-                f"certificado {cnpj_certificado or 'sem CNPJ'}, emitente {cnpj_emitente or 'vazio'}"
+                f"certificado {cnpj_certificado or 'sem CNPJ'}, emitente {cnpj_recebido(cnpj_emitente)}"
             ),
             proxima_acao="envie o certificado do CNPJ emitente em POST /v1/me/certificados",
         )

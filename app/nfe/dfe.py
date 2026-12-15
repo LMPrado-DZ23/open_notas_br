@@ -28,6 +28,7 @@ from itertools import islice
 from lxml import etree
 
 from app.core import xml_seguro
+from app.core.erro_seguro import cnpj_recebido
 from app.core.ufs import codigo_de
 from app.nfe.validacao import ErroValidacaoNFe
 
@@ -111,7 +112,7 @@ def _validar(xml: bytes) -> None:
 
 def _base(*, cnpj: str, ambiente: str, uf: str | None) -> etree._Element:
     if len(cnpj) != 14 or not cnpj.isdigit():
-        raise ErroValidacaoNFe(f"CNPJ do interessado precisa ter 14 dígitos: {cnpj!r}")
+        raise ErroValidacaoNFe(f"CNPJ do interessado precisa ter 14 dígitos {cnpj_recebido(cnpj)}")
     if ambiente not in {"1", "2"}:
         raise ErroValidacaoNFe(f"ambiente precisa ser '1' ou '2': {ambiente!r}")
 

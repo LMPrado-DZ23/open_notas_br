@@ -30,6 +30,7 @@ from decimal import Decimal
 
 from lxml import etree
 
+from app.core.erro_seguro import cnpj_recebido
 from app.mdfe import ErroMDFe
 from notasbr.cadastros import cnpj_valido, cpf_valido
 
@@ -250,7 +251,7 @@ def _conferir_pagamento(pagamento: Pagamento, *, data_emissao: date) -> None:
         raise _recusa(
             "F57",
             "728",
-            f"CNPJ da instituição de pagamento eletrônico inválido: {pagamento.cnpj_ipef}",
+            f"CNPJ da instituição de pagamento eletrônico inválido {cnpj_recebido(pagamento.cnpj_ipef)}",
         )
     componentes = sum((c.valor for c in pagamento.componentes), Decimal("0"))
     if abs(componentes - pagamento.valor_contrato) > TOLERANCIA:
@@ -320,7 +321,7 @@ def _conferir_antt(antt: InformacoesANTT, *, data_emissao: date, regras_de_prest
                 raise _recusa(
                     "F96",
                     "732",
-                    f"CNPJ do fornecedor do vale-pedágio inválido: {dispositivo.cnpj_fornecedor}",
+                    f"CNPJ do fornecedor do vale-pedágio inválido {cnpj_recebido(dispositivo.cnpj_fornecedor)}",
                 )
             pagador = dispositivo.cnpj_pagador or dispositivo.cpf_pagador
             if pagador is not None and not _documento_valido(pagador):

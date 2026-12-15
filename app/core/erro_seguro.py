@@ -19,7 +19,7 @@ def descrever_erro(exc: BaseException, *, limite: int = 300) -> str:
     return type(exc).__name__
 
 
-_CNPJ_BEM_FORMADO = re.compile(r"[0-9A-Z]{12}[0-9]{2}")
+CNPJ_BEM_FORMADO = re.compile(r"[0-9A-Z]{12}[0-9]{2}")
 
 
 def cnpj_recebido(valor: object) -> str:
@@ -29,7 +29,7 @@ def cnpj_recebido(valor: object) -> str:
     errado, com ou sem pontuação (a máscara dá 14 posições), é dado pessoal. Aí só o tamanho.
     """
     texto = str(valor)
-    if _CNPJ_BEM_FORMADO.fullmatch(texto):
+    if CNPJ_BEM_FORMADO.fullmatch(texto):
         return f"(recebido {texto!r})"
     return f"(recebido com {len(texto)} posições)"
 

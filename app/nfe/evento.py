@@ -22,6 +22,7 @@ from typing import Final
 from lxml import etree
 
 from app.core import xml_seguro
+from app.core.erro_seguro import cnpj_recebido
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
 
@@ -82,7 +83,7 @@ def _validar_comum(chave: str, cnpj: str, sequencia: int, tp_amb: str) -> None:
     if len(chave) != 44 or not chave.isdigit():
         raise ErroValidacaoNFe(f"chave da NF-e inválida: {chave!r}")
     if len(cnpj) != 14 or not cnpj.isdigit():
-        raise ErroValidacaoNFe(f"CNPJ do autor do evento inválido: {cnpj!r}")
+        raise ErroValidacaoNFe(f"CNPJ do autor do evento inválido {cnpj_recebido(cnpj)}")
     if not 1 <= sequencia <= MAX_SEQUENCIA:
         raise ErroValidacaoNFe(f"sequência do evento fora de 1..{MAX_SEQUENCIA}: {sequencia}")
     if tp_amb not in {"1", "2"}:
