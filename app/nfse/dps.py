@@ -441,12 +441,16 @@ def id_dps(c_mun: str, documento: str, serie: str | int, n_dps: int) -> str:
     return f"DPS{c_mun}{tp_insc}{doc.zfill(14)}{int(serie):05d}{int(n_dps):015d}"
 
 
+def _em_centavos(valor: Decimal) -> Decimal:
+    """Arredondamento de todo valor escrito no XML."""
+    return valor.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
 def formatar_decimal(valor: Decimal | None) -> str | None:
     """Formata com 2 casas e ponto decimal, como o leiaute exige."""
     if valor is None:
         return None
-    quantizado = valor.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    return f"{quantizado:.2f}"
+    return f"{_em_centavos(valor):.2f}"
 
 
 def _decimal(valor: object | None) -> Decimal | None:
@@ -733,7 +737,8 @@ def _validar_imovel(imovel: Imovel, versao: VersaoLeiaute) -> None:
 
 
 def _soma(valores: list[Decimal]) -> Decimal:
-    return sum((Decimal(str(v)) for v in valores), Decimal(0)).quantize(Decimal("0.01"))
+    """Soma dos valores como saem no XML: cada um arredondado antes, não o total."""
+    return sum((_em_centavos(Decimal(str(v))) for v in valores), Decimal(0))
 
 
 def _validar_condominios(entrada: DpsInput, ibs: Ibscbs) -> None:

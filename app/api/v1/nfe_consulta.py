@@ -285,10 +285,11 @@ async def reconciliar_nfe(
     except ValueError as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 
-    metricas.registrar_emissao(
-        autorizador=uf.upper(),
-        resultado="autorizada" if resultado.autorizada else "rejeitada",
-    )
+    if not resultado.cancelada:
+        metricas.registrar_emissao(
+            autorizador=uf.upper(),
+            resultado="autorizada" if resultado.autorizada else "rejeitada",
+        )
     await auditoria.registrar(
         db,
         acao="nfe.reconciliar",
@@ -296,7 +297,11 @@ async def reconciliar_nfe(
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
         recurso_id=chave,
-        resultado="autorizada" if resultado.autorizada else "sem_autorizacao",
+        resultado=(
+            "cancelada"
+            if resultado.cancelada
+            else ("autorizada" if resultado.autorizada else "sem_autorizacao")
+        ),
         detalhe={"chave": chave, "cstat": resultado.cstat, "uf": uf.upper()},
     )
     await db.commit()

@@ -13,9 +13,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.documento_travado import reler_com_trava
 from app.db.models.invoice import FiscalDocument
 
 
@@ -81,12 +81,13 @@ async def aplicar_retorno(
     O filtro de tenant e modelo é obrigatório. A chave do protocolo também precisa coincidir
     com a consultada; isso impede gravar prova de outro documento em um ``SEM_CONF``.
     """
-    documento = await sessao.scalar(
-        select(FiscalDocument).where(
-            FiscalDocument.tenant_id == tenant_id,
-            FiscalDocument.tipo_documento == tipo_documento,
-            FiscalDocument.chave == chave,
-        )
+    # A consulta já voltou: daqui até o commit a linha fica travada, e a autorização que outra transação gravou
+    # enquanto a rede respondia é vista aqui, não sobrescrita.
+    documento = await reler_com_trava(
+        sessao,
+        tenant_id,
+        FiscalDocument.tipo_documento == tipo_documento,
+        FiscalDocument.chave == chave,
     )
     if documento is None:
         raise DocumentoNaoEncontrado(chave)
@@ -95,6 +96,8 @@ async def aplicar_retorno(
     if chave_retorno and chave_retorno != chave:
         raise RetornoInconsistente("retorno de consulta pertence a outra chave")
 
+    # Só o XML é prova aqui: a autorização grava XML e protocolo juntos, e protocolo sem XML é de rejeição que
+    # veio com `nProt` (a emissão grava o protocolo de qualquer resposta). Esse documento pode ser atualizado.
     if documento.xml_autorizado is not None:
         if not getattr(retorno, "autorizada", False):
             raise RetornoInconsistente("documento já autorizado não pode ser degradado")

@@ -25,8 +25,10 @@ from app.api.v1.nfe_consulta import (
 from app.api.v1.nfe_emissao import (
     NfeEmitidaOut,
     _ambiente_do_pedido,
+    desfecho_da_emissao,
     obter_cota,
     obter_transporte,
+    status_da_fatura,
 )
 from app.certificates import service as certificados
 from app.contingencia import nfe as contingencia_nfe
@@ -414,7 +416,7 @@ async def emitir_nfce(
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
         recurso_id=resultado.chave,
-        resultado="autorizada" if resultado.autorizada else "rejeitada",
+        resultado=desfecho_da_emissao(resultado),
         detalhe={
             "chave": resultado.chave,
             "cstat": resultado.cstat,
@@ -426,23 +428,23 @@ async def emitir_nfce(
             "idempotency_key": idempotency_key,
         },
     )
-    metricas.registrar_emissao(
-        autorizador=pedido.emitente.uf.upper(),
-        resultado="autorizada" if resultado.autorizada else "rejeitada",
-    )
+    if not resultado.cancelada:
+        metricas.registrar_emissao(
+            autorizador=pedido.emitente.uf.upper(),
+            resultado="autorizada" if resultado.autorizada else "rejeitada",
+        )
     await db.execute(
         update(FiscalDocument)
         .where(FiscalDocument.id == resultado.documento_id)
         .values(invoice_id=fatura.id)
     )
-    fatura.status = (
-        StatusFatura.AUTORIZADA
-        if resultado.autorizada
-        else (
+    fatura.status = status_da_fatura(
+        resultado,
+        sem_autorizacao=(
             StatusFatura.PROCESSANDO
             if resultado.cstat in {"103", "105"}
             else StatusFatura.REJEITADA
-        )
+        ),
     )
     await db.commit()
 
@@ -457,7 +459,7 @@ async def emitir_nfce(
         motivo=resultado.motivo,
         xml_autorizado=(
             resultado.xml_autorizado.decode("utf-8", errors="replace")
-            if resultado.xml_autorizado
+            if resultado.xml_autorizado and resultado.autorizada
             else None
         ),
     )
@@ -979,10 +981,11 @@ async def reconciliar_nfce(
     except ValueError as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 
-    metricas.registrar_emissao(
-        autorizador=uf.upper(),
-        resultado="autorizada" if resultado.autorizada else "rejeitada",
-    )
+    if not resultado.cancelada:
+        metricas.registrar_emissao(
+            autorizador=uf.upper(),
+            resultado="autorizada" if resultado.autorizada else "rejeitada",
+        )
     await auditoria.registrar(
         db,
         acao="nfce.reconciliar",
@@ -990,7 +993,11 @@ async def reconciliar_nfce(
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
         recurso_id=chave,
-        resultado="autorizada" if resultado.autorizada else "sem_autorizacao",
+        resultado=(
+            "cancelada"
+            if resultado.cancelada
+            else ("autorizada" if resultado.autorizada else "sem_autorizacao")
+        ),
         detalhe={"chave": chave, "cstat": resultado.cstat, "uf": uf.upper()},
     )
     await db.commit()

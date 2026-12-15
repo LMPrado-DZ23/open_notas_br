@@ -1094,6 +1094,37 @@ def test_recusas_locais_dos_grupos(caso: str, campos: dict[str, object], mensage
         dps_para_bytes(_entrada(**campos))
 
 
+def _condominio(valor: str, cobrancas: list[str], **campos: object) -> DpsInput:
+    cobrancas_dps = [CobrancaCondominio("01", Decimal(c)) for c in cobrancas]
+    descontos = [DescontoCondominio("1", "Pontualidade", Decimal("0.005"))] * 2
+    return _entrada(
+        c_trib_nac="990501",
+        valor=Decimal(valor),
+        ibscbs=_com_ibs(
+            imovel=_IMOVEL, condominios=Condominios(date(2026, 12, 10), cobrancas_dps, descontos)
+        ),
+        **campos,
+    )
+
+
+def test_total_do_condominio_confere_com_os_valores_que_vao_no_xml() -> None:
+    """Cada valor sai no XML com 2 casas: a conferência soma o que foi escrito, não o que foi informado."""
+    xml = dps_para_bytes(
+        _condominio("20.02", ["10.005", "10.005"], v_desc_incond=Decimal("0.02"))
+    ).decode()
+    assert "<vServ>20.02</vServ>" in xml
+    assert xml.count("<vCobranca>10.01</vCobranca>") == 2
+    assert "<vDescIncond>0.02</vDescIncond>" in xml
+    assert xml.count("<vDesconto>0.01</vDesconto>") == 2
+
+    # Iguais como informados, diferentes no XML: 10.01 contra 10.00 e 20.01 contra 2 x 10.01.
+    for valor, cobrancas in (("10.005", ["10.00"]), ("20.01", ["10.005", "10.005"])):
+        with pytest.raises(ErroDps, match="soma de vCobranca"):
+            dps_para_bytes(_condominio(valor, cobrancas, v_desc_incond=Decimal("0.02")))
+    with pytest.raises(ErroDps, match="vDescIncond"):
+        dps_para_bytes(_condominio("10.00", ["10.00"], v_desc_incond=Decimal("0.01")))
+
+
 # ---------------------------------------------------------------------------
 # Eventos
 # ---------------------------------------------------------------------------
