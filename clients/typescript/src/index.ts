@@ -836,13 +836,16 @@ export interface Nf3e {
   numero?: string | null;
   serie?: string | null;
   ambiente: string;
-  situacao: "sem_confirmacao" | "autorizado" | "nao_autorizado" | "cancelado";
+  /** `contingencia`: emitida off-line (`tipo_emissao` 2), pendente de `POST /v1/contingencia/{chave}/transmitir`. */
+  situacao: "sem_confirmacao" | "autorizado" | "nao_autorizado" | "cancelado" | "contingencia";
+  /** `cStat` da autoridade; nunca um rótulo interno. */
   cstat?: string | null;
   motivo?: string | null;
   protocolo?: string | null;
   autorizado: boolean;
   cancelado_em?: string | null;
   eventos: EventoNf3e[];
+  contingencia?: Contingencia | null;
 }
 
 export interface Opcoes {

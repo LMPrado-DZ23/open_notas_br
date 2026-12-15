@@ -30,7 +30,8 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 class ContingenciaOut(BaseModel):
     """Estado da contingência de um documento. `status=autorizada` só existe com protocolo no documento."""
 
-    chave: str = Field(min_length=44, max_length=44, pattern=r"^[0-9]{44}$")
+    #: CNPJ alfanumérico nas posições 7 a 20 (NT Conjunta 2025.001), como a chave da NF3e.
+    chave: str = Field(min_length=44, max_length=44, pattern=r"^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$")
     modelo: str
     tp_emis: str = Field(description="tpEmis do XML (faz parte da chave de acesso)")
     modalidade: str = Field(description="SVC-AN, SVC-RS, SVC-SP, EPEC, FS-DA ou off-line")

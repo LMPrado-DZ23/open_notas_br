@@ -1,8 +1,9 @@
-"""`/v1/contingencia` — regularização dos documentos emitidos em contingência (NF-e, NFC-e, CT-e, CT-e OS e MDF-e).
+"""`/v1/contingencia` — regularização dos documentos emitidos em contingência (NF-e, NFC-e, CT-e, CT-e OS, MDF-e e
+NF3e).
 
 O documento nasce nas rotas de emissão de cada modelo (`/v1/nfe/emitir`, `/v1/nfce/emitir`, `/v1/nfce/gerar`,
-`/v1/transportes/cte/emitir`, `/v1/transportes/cte-os/emitir`, `/v1/transportes/mdfe/emitir`) com o `tpEmis` da
-contingência. Daqui em diante o caminho é comum:
+`/v1/transportes/cte/emitir`, `/v1/transportes/cte-os/emitir`, `/v1/transportes/mdfe/emitir`, `/v1/nf3e/emitir`)
+com o `tpEmis` da contingência. Daqui em diante o caminho é comum:
 
 - `GET /v1/contingencia` lista o que está em contingência, com o prazo do manual e `fora_do_prazo`;
 - `POST /v1/contingencia/{chave}/transmitir` envia ao autorizador **normal** o XML gravado na emissão, com a mesma
@@ -56,7 +57,10 @@ from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSO
 
 router = APIRouter(prefix="/contingencia", tags=["contingencia"])
 
-CHAVE = Path(pattern=r"^[0-9]{44}$", description="chave de acesso (44 dígitos)")
+CHAVE = Path(
+    pattern=r"^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+    description="chave de acesso (44 posições; CNPJ alfanumérico nas posições 7 a 20)",
+)
 StatusContingencia = Literal[
     "pendente", "autorizada", "rejeitada", "sem_confirmacao", "epec_recusado"
 ]
@@ -69,6 +73,7 @@ _REPRESENTACAO: dict[str, tuple[str, str, str, str, str]] = {
     "58": ("mdfe", "damdfe", "mdfeProc", "http://www.portalfiscal.inf.br/mdfe", "3.00"),
     "57": ("cte", "dacte", "cteProc", "http://www.portalfiscal.inf.br/cte", "4.00"),
     "67": ("cteos", "dacte_os", "cteOSProc", "http://www.portalfiscal.inf.br/cte", "4.00"),
+    "66": ("nf3e", "danf3e", "nf3eProc", "http://www.portalfiscal.inf.br/nf3e", "1.00"),
 }
 #: Documento de `GET /v1/transportes/consulta`, que consulta a chave e grava o `proc` (transporte).
 _CONSULTA_TRANSPORTE = {"57": "cte", "67": "cteos", "58": "mdfe"}
@@ -187,6 +192,8 @@ def _como_consultar(linha: DocumentoContingencia) -> str:
             f"GET /v1/transportes/consulta?documento={documento}&chave={linha.chave}&uf={linha.uf}"
             f"&ambiente={linha.ambiente}"
         )
+    if linha.modelo == "66":
+        return f"POST /v1/nf3e/{linha.chave}/consultar"
     rota = "nfce" if linha.modelo == "65" else "nfe"
     return f"POST /v1/{rota}/{linha.chave}/reconciliar?uf={linha.uf}"
 
@@ -198,7 +205,7 @@ def _como_consultar(linha: DocumentoContingencia) -> str:
 )
 async def listar(
     status: StatusContingencia | None = None,
-    modelo: Literal["55", "57", "58", "65", "67"] | None = None,
+    modelo: Literal["55", "57", "58", "65", "66", "67"] | None = None,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> list[contingencia.ContingenciaOut]:
@@ -433,7 +440,7 @@ def _embrulhar(xml_assinado: bytes, raiz: str, ns: str, versao: str) -> bytes:
 
 @router.get(
     "/{chave}/representacao",
-    summary="DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência",
+    summary="DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE ou DANF3E do documento em contingência",
     response_class=Response,
     responses={
         200: {"content": {"application/pdf": {}}, "description": "PDF"},

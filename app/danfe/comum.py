@@ -110,6 +110,10 @@ TEXTO_MDFE_CONTINGENCIA = "EMISSÃO EM CONTINGÊNCIA"
 #: normativo da FS-DA. Falta só a confirmação por um Anexo II (DACTE) atualizado.
 TIPO_EMISSAO_CTE_OFFLINE = "2"
 TEXTO_CTE_CONTINGENCIA = "DACTE em Contingência - impresso em decorrência de problemas técnicos"
+#: NF3e off-line (`tpEmis` 2), sem protocolo: "texto em duas linhas: 'EMITIDO EM CONTINGÊNCIA Pendente de
+#: autorização'", na Divisão III no lugar do protocolo (MOC NF3e 1.00a Anexo II §2.7).
+TIPO_EMISSAO_NF3E_OFFLINE = "2"
+TEXTO_NF3E_CONTINGENCIA = ("EMITIDO EM CONTINGÊNCIA", "Pendente de autorização")
 
 
 def titulo_contingencia_cte(tipo_emissao: str) -> str:
@@ -181,6 +185,11 @@ def cte_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bo
     return documento == "cte" and tipo_emissao == TIPO_EMISSAO_CTE_OFFLINE and not protocolo
 
 
+def nf3e_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bool:
+    """NF3e emitida off-line e ainda sem protocolo de autorização."""
+    return documento == "nf3e" and tipo_emissao == TIPO_EMISSAO_NF3E_OFFLINE and not protocolo
+
+
 def mdfe_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bool:
     """MDF-e emitido off-line e ainda sem protocolo de autorização."""
     return documento == "mdfe" and tipo_emissao == TIPO_EMISSAO_MDFE_OFFLINE and not protocolo
@@ -228,6 +237,8 @@ def avisos_sem_valor_fiscal(
         avisos.append(TEXTO_MDFE_CONTINGENCIA)
     elif cte_em_contingencia(documento, tipo_emissao, protocolo):
         avisos.append(TEXTO_CTE_CONTINGENCIA)
+    elif nf3e_em_contingencia(documento, tipo_emissao, protocolo):
+        avisos.extend(TEXTO_NF3E_CONTINGENCIA)
     elif not protocolo:
         prefixo = "" if avisos else f"SEM VALOR FISCAL {TRAVESSAO} "
         avisos.append(prefixo + TEXTO_SEM_PROTOCOLO)

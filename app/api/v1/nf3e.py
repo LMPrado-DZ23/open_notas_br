@@ -2,7 +2,9 @@
 
 - `POST /v1/nf3e/emitir` — numera (tenant + CNPJ + série + ambiente), confere, monta, assina, valida no XSD,
   transmite (`NF3eRecepcaoSinc`) e grava o `nf3eProc` com prova. Produção só com a habilitação do modelo
-  `nf3e` pelo operador **e** o escopo `producao` na chave (desligada por padrão, por tenant e ambiente).
+  `nf3e` pelo operador **e** o escopo `producao` na chave (desligada por padrão, por tenant e ambiente). Com
+  `tipo_emissao` 2 (contingência off-line, Visão Geral §11) emite e assina **sem transmitir**, com `dhCont`/`xJust`
+  e o `sign` no QR Code; a transmissão é a de `POST /v1/contingencia/{chave}/transmitir`.
 - `GET /v1/nf3e/{chave}` e `GET /v1/nf3e/{chave}/xml` — o documento gravado, lido por chave **e tenant**;
 - `GET /v1/nf3e/{chave}/pdf` — DANF3E gerado do XML guardado (MOC NF3e 1.00a, Anexo II);
 - `POST /v1/nf3e/{chave}/consultar` — pergunta ao `NF3eConsulta` e grava o veredito com prova; nunca reenvia;
@@ -19,13 +21,16 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
 from app.api.v1.transportes import recusa_de_leiaute
+from app.api.v1.transportes_transmissao import exigir_contingencia_so_no_offline
+from app.contingencia import servico as contingencia
+from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.modelos import ModeloV2
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -40,6 +45,7 @@ from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nf3e import ErroNF3e, servico
 from app.nf3e.pedido import NF3eIn
+from app.nfe.pedido import ContingenciaIn
 from app.nfe.reconciliacao import cstat_da_prova
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 
@@ -53,7 +59,7 @@ ChaveNF3e = Annotated[
         description="chave de acesso da NF3e (44 posições)",
     ),
 ]
-Situacao = Literal["sem_confirmacao", "autorizado", "nao_autorizado", "cancelado"]
+Situacao = Literal["sem_confirmacao", "autorizado", "nao_autorizado", "cancelado", "contingencia"]
 
 
 class NF3eEmissaoIn(NF3eIn):
@@ -61,6 +67,23 @@ class NF3eEmissaoIn(NF3eIn):
         default="homologacao",
         description="produção exige a habilitação do modelo nf3e no tenant e o escopo `producao` na chave",
     )
+    tipo_emissao: Literal["1", "2"] = Field(
+        default="1",
+        description=(
+            "tpEmis: 1 normal (transmite agora); 2 contingência off-line (MOC NF3e 1.00a, Visão Geral §11): emite "
+            "e assina sem transmitir, com contingencia (dhCont/xJust) e sign no QR Code; transmita até o fim do "
+            "primeiro dia útil seguinte à emissão por POST /v1/contingencia/{chave}/transmitir"
+        ),
+    )
+    contingencia: ContingenciaIn | None = Field(
+        default=None,
+        description="dhCont/xJust: obrigatório com tipo_emissao 2 e só nele (Anexo I, G04 e G05)",
+    )
+
+    @model_validator(mode="after")
+    def _contingencia_so_no_offline(self) -> NF3eEmissaoIn:
+        exigir_contingencia_so_no_offline(self.tipo_emissao, self.contingencia)
+        return self
 
 
 class CancelamentoNF3eIn(BaseModel):
@@ -87,7 +110,8 @@ class NF3eOut(BaseModel):
     situacao: Situacao = Field(
         description=(
             "sem_confirmacao (enviada sem desfecho conhecido: reconsulte), autorizado (com protocolo e "
-            "nf3eProc), nao_autorizado (rejeitada, recusada no envelope ou não consta) ou cancelado"
+            "nf3eProc), nao_autorizado (rejeitada, recusada no envelope ou não consta), cancelado ou "
+            "contingencia (emitida off-line, pendente de transmissão)"
         )
     )
     cstat: str | None = None
@@ -96,11 +120,16 @@ class NF3eOut(BaseModel):
     autorizado: bool = Field(description="true só com protocolo e nf3eProc validado gravados")
     cancelado_em: datetime | None = None
     eventos: list[EventoNF3eOut] = Field(default_factory=list)
+    contingencia: ContingenciaOut | None = Field(
+        default=None, description="presente quando a NF3e foi emitida em contingência off-line"
+    )
 
 
 def situacao_de(documento: FiscalDocument) -> Situacao:
     if documento.cancelado_em is not None:
         return "cancelado"
+    if servico.em_contingencia(documento):
+        return "contingencia"
     if servico.encerrada_sem_prova(documento):
         # 101/102 na consulta sem o evento com prova: nem autorizada, nem cancelada. A reconsulta decide.
         return "sem_confirmacao"
@@ -126,6 +155,7 @@ async def _saida(db: AsyncSession, documento: FiscalDocument) -> NF3eOut:
             .order_by(NfeEvento.tipo_evento, NfeEvento.sequencia)
         )
     ).all()
+    linha = await contingencia.obter(db, tenant_id=documento.tenant_id, chave=documento.chave or "")
     return NF3eOut(
         chave=documento.chave or "",
         numero=documento.numero,
@@ -148,6 +178,7 @@ async def _saida(db: AsyncSession, documento: FiscalDocument) -> NF3eOut:
             )
             for evento in eventos
         ],
+        contingencia=contingencia.para_saida(linha) if linha is not None else None,
     )
 
 
@@ -191,10 +222,26 @@ async def emitir_nf3e(
     codigo_amb = tp_amb(ambiente)
     uf = pedido.emit.enderEmit.UF
     certificado = await servico.certificado_do_emitente(db, tenant.id, pedido.emit.CNPJ)
+    conteudo = NF3eIn.model_validate(
+        pedido.model_dump(exclude={"ambiente", "tipo_emissao", "contingencia"})
+    )
+    if pedido.contingencia is not None:
+        try:
+            documento, _ = await servico.emitir_em_contingencia(
+                db,
+                tenant_id=tenant.id,
+                pedido=conteudo,
+                tp_amb_emissao=codigo_amb,
+                certificado=certificado,
+                dh_cont=pedido.contingencia.dh_cont,
+                justificativa=pedido.contingencia.justificativa.strip(),
+            )
+        except ErroNF3e as exc:
+            raise recusa_de_leiaute(exc, regra=exc.regra) from exc
+        return await _saida(db, documento)
     url = await servico.url_do_servico(
         db, uf=uf, tp_amb=codigo_amb, servico=ServicoSefaz.NF3E_RECEPCAO_SINC
     )
-    conteudo = NF3eIn.model_validate(pedido.model_dump(exclude={"ambiente"}))
     gravado: list[FiscalDocument] = []
     # `ao_persistir` roda antes do commit e de qualquer envio: `ErroTransporte` só existe depois dele.
     try:

@@ -14,6 +14,11 @@ Ordem, e por que ela importa:
 3. **assina** `infNF3e` (Visão Geral §3.2: RSA-SHA1, C14N, `Reference` = `#NF3e<chave>`), pelo assinador da NF-e;
 4. **valida** no XSD oficial — fora do leiaute é `ErroNF3e`, e nada é gravado nem transmitido.
 
+**Contingência off-line** (`tpEmis` 2, Visão Geral §11 e §11.1): `tpEmis` 2 na chave e no `ide`, `dhCont`/`xJust`
+obrigatórios (Anexo I, G05, 416), `dhCont` não posterior ao `dhEmi` (G06, 417), só NF3e normal (G08, 419) e o QR
+Code com `sign`, a assinatura RSA-SHA1 da chave pelo certificado que assina a NF3e (§9.2; G167, 469). O resto é
+igual à emissão normal; a transmissão vem depois, por `/v1/contingencia` (`app.contingencia`).
+
 A chave segue a Visão Geral §7.3 com a regra do CNPJ alfanumérico (NT Conjunta 2025.001 §5: cada caractere
 vale o código ASCII menos 48 no módulo 11). O QR Code (§9.2) usa o endereço publicado na página Serviços do
 Portal NF3e para a UF do emitente; UF sem endereço publicado recusa (ver `QRCODE`).
@@ -22,12 +27,14 @@ Portal NF3e para a UF do emitente; UF sem endereço publicado recusa (ver `QRCOD
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
 from lxml import etree
 
 from app.certificates.cofre import CertificadoA1
+from app.contingencia.assinatura import assinar_chave
 from app.contrato_v2.pedido import _Coletor, arredonda_par
 from app.core.catalogo_erros import CodigoErro
 from app.nf3e import MODELO, NS, VERSAO, ErroNF3e, validar
@@ -65,6 +72,11 @@ class Identidade:
     c_nf: str
     #: Visão Geral §7.4/§7.6: "0 = Padrão" para autorizador de um site só.
     n_site_autoriz: str = "0"
+    #: `tpEmis`: 1 normal, 2 contingência off-line (Visão Geral §11.1); entra na chave.
+    tp_emis: str = "1"
+    #: `dhCont`/`xJust` da contingência (Anexo I, G04 e G05): só com `tp_emis` 2.
+    dh_cont: datetime | None = None
+    x_just: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,7 +104,7 @@ def chave_de(pedido: NF3eIn, identidade: Identidade) -> str:
         + str(MODELO)
         + f"{pedido.serie:03d}"
         + f"{identidade.numero:09d}"
-        + "1"
+        + identidade.tp_emis
         + identidade.n_site_autoriz
         + identidade.c_nf
     )
@@ -232,9 +244,10 @@ def _conferir_item(n: int, item: ItemIn, erros: _Coletor) -> None:
             _conta(erros, n, f"IBSCBS/{tag}", g.vBC_cents, ppm, valor, "ONB-013")
 
 
-def conferir(pedido: NF3eIn) -> None:
+def conferir(pedido: NF3eIn, identidade: Identidade) -> None:
     """Todas as regras conferíveis sem a autoridade; recusa com todas as divergências de um código."""
     erros = _Coletor()
+    _conferir_contingencia(pedido, identidade, erros)
     if pedido.finNF3e == "3":
         erros.add(
             CodigoErro.REGRA_LEIAUTE,
@@ -267,6 +280,38 @@ def conferir(pedido: NF3eIn) -> None:
             diferenca=pedido.vNF_cents - soma,
         )
     erros.levantar()
+
+
+def _conferir_contingencia(pedido: NF3eIn, identidade: Identidade, erros: _Coletor) -> None:
+    """Anexo I, G04 a G08: `dhCont`/`xJust` só e sempre no off-line, antes da emissão, só para NF3e normal."""
+    contingencia = identidade.tp_emis == "2"
+    informada = identidade.dh_cont is not None or identidade.x_just is not None
+    if contingencia and (identidade.dh_cont is None or not identidade.x_just):
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            tag="ide/dhCont",
+            regra=f"{_MOC}, G05 (416): dhCont e xJust devem ser informados na contingência off-line",
+        )
+    if not contingencia and informada:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            tag="ide/dhCont",
+            regra=f"{_MOC}, G04 (415): dhCont e xJust não são informados na emissão normal",
+        )
+    if identidade.dh_cont is not None and identidade.dh_cont > pedido.dhEmi:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            tag="ide/dhCont",
+            regra=f"{_MOC}, G06 (417): a entrada em contingência não pode ser posterior à emissão",
+            recebido=identidade.dh_cont.isoformat(timespec="seconds"),
+        )
+    if contingencia and pedido.finNF3e != "1":
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            tag="ide/finNF3e",
+            regra=f"{_MOC}, G08 (419): emissão off-line só para NF3e normal (finNF3e 1)",
+            recebido=pedido.finNF3e,
+        )
 
 
 # ----------------------------------------------------------------------------------- montagem
@@ -451,8 +496,11 @@ def _total(inf: etree._Element, pedido: NF3eIn) -> None:
     _el(total, "vTotDFe", _reais(pedido.vNF_cents + tributos))
 
 
-def montar(pedido: NF3eIn, identidade: Identidade, chave: str) -> bytes:
-    """`NF3e` sem assinatura, na ordem do `TNF3e`. Recusa UF sem endereço de QR Code publicado."""
+def montar(pedido: NF3eIn, identidade: Identidade, chave: str, *, sign: str | None = None) -> bytes:
+    """`NF3e` sem assinatura, na ordem do `TNF3e`. Recusa UF sem endereço de QR Code publicado.
+
+    `sign` (contingência off-line) vai como último parâmetro do QR Code (Visão Geral §9.2, "3ª parte").
+    """
     uf = pedido.emit.enderEmit.UF
     url_qrcode = QRCODE.get((uf, identidade.tp_amb))
     if url_qrcode is None:
@@ -476,11 +524,16 @@ def montar(pedido: NF3eIn, identidade: Identidade, chave: str) -> bytes:
         ("cNF", identidade.c_nf),
         ("cDV", chave[-1]),
         ("dhEmi", pedido.dhEmi.isoformat(timespec="seconds")),
-        ("tpEmis", "1"),
+        ("tpEmis", identidade.tp_emis),
         ("nSiteAutoriz", identidade.n_site_autoriz),
         ("cMunFG", pedido.cMunFG),
         ("finNF3e", pedido.finNF3e),
         ("verProc", f"notasbr {APP_VERSION}"[:20]),
+        (
+            "dhCont",
+            identidade.dh_cont.isoformat(timespec="seconds") if identidade.dh_cont else None,
+        ),
+        ("xJust", identidade.x_just),
     )
 
     emit = _el(inf, "emit")
@@ -581,7 +634,8 @@ def montar(pedido: NF3eIn, identidade: Identidade, chave: str) -> bytes:
             _el(adic, "infCpl", texto)
 
     supl = _el(raiz, "infNF3eSupl")
-    _el(supl, "qrCodNF3e", f"{url_qrcode}?chNF3e={chave}&tpAmb={identidade.tp_amb}")
+    qrcode = f"{url_qrcode}?chNF3e={chave}&tpAmb={identidade.tp_amb}"
+    _el(supl, "qrCodNF3e", qrcode + (f"&sign={sign}" if sign else ""))
     return etree.tostring(raiz, encoding="utf-8")
 
 
@@ -589,9 +643,11 @@ def gerar_assinado(
     pedido: NF3eIn, identidade: Identidade, certificado: CertificadoA1
 ) -> NF3eGerada:
     """Confere, monta, assina e valida no XSD. Nada sai daqui fora do leiaute."""
-    conferir(pedido)
+    conferir(pedido, identidade)
     chave = chave_de(pedido, identidade)
-    assinado = assinar_nfe(montar(pedido, identidade, chave), certificado)
+    # O `sign` é do mesmo certificado que assina a NF3e (Visão Geral §9.2; Anexo I, G169).
+    sign = assinar_chave(chave, certificado) if identidade.tp_emis == "2" else None
+    assinado = assinar_nfe(montar(pedido, identidade, chave, sign=sign), certificado)
     validar(assinado)
     return NF3eGerada(chave=chave, xml=assinado)
 

@@ -290,10 +290,6 @@ CAPACIDADES = Capacidades(
             motivo="NF3e normal com ajuste descontinuada (NT 2026.004 §7, 370)",
         ),
         Indisponivel(
-            capacidade="tpEmis=2",
-            motivo="contingência off-line ainda não montada",
-        ),
-        Indisponivel(
             capacidade="cClass 5xxxxxx",
             motivo="item de dedução ainda não montado",
         ),

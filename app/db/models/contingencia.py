@@ -1,7 +1,7 @@
 """Documento emitido em contingência: o que foi emitido fora do fluxo normal e o que falta para regularizar.
 
-Uma linha por chave (tenant + chave), para os modelos com contingência implementada (55, 57, 58, 65 e 67; o
-`CHECK` de 57 e 67 vem da migration 0047):
+Uma linha por chave (tenant + chave), para os modelos com contingência implementada (55, 57, 58, 65, 66 e 67; o
+`CHECK` de 57 e 67 vem da migration 0047, o de 66 da 0059):
 
 | Modelo | `tpEmis` | O que a linha guarda | Fonte |
 |---|---|---|---|
@@ -11,6 +11,7 @@ Uma linha por chave (tenant + chave), para os modelos com contingência implemen
 | CT-e 57 e CT-e OS 67 | 2 (off-line) | `dhCont`/`xJust` e o prazo de 168 h (depois, autorização fora de prazo, 150) | NT CT-e 2026.004 v1.02 §6 |
 | CT-e 57 e CT-e OS 67 | 7 / 8 (SVC-RS / SVC-SP) | autorização obtida na SVC; nada a transmitir depois | MOC CT-e 4.00 §11.3.3 |
 | MDF-e 58 | 2 (off-line) | prazo de 168 h a partir da emissão | MOC MDF-e 3.00b §11.1 |
+| NF3e 66 | 2 (off-line) | `dhCont`/`xJust` e o prazo até o fim do 1º dia útil seguinte à emissão | MOC NF3e 1.00a §11 |
 
 A linha **não é prova fiscal**: a autorização continua sendo o protocolo e o `proc` no `FiscalDocument`. Ela
 diz em que modalidade o documento nasceu, até quando ele tem de chegar ao autorizador e o que aconteceu nas
@@ -100,7 +101,7 @@ class DocumentoContingencia(Base, MixinId, MixinTimestamps):
             ondelete="CASCADE",
         ),
         UniqueConstraint("tenant_id", "chave", name="uq_documentos_contingencia_tenant_chave"),
-        CheckConstraint("modelo IN ('55','57','58','65','67')", name="modelo"),
+        CheckConstraint("modelo IN ('55','57','58','65','66','67')", name="modelo"),
         CheckConstraint("tp_emis IN ('2','4','5','6','7','8','9')", name="tp_emis"),
         CheckConstraint("ambiente IN ('1','2')", name="ambiente"),
         CheckConstraint(

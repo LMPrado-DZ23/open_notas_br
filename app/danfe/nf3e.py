@@ -14,6 +14,8 @@ Campos: MOC NF3e 1.00a, Anexo II (Manual de Especificações Técnicas do DANF3E
   e a linha TOTAL; "(Devolução)" na descrição do item com `indDevolucao`;
 - V (2.6) tributos com base, alíquota e valor (PIS, COFINS, IBS e CBS);
 - VIII (2.7) `infAdFisco` e, em homologação, o texto "EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO", travessão, "SEM VALOR FISCAL";
+  em contingência off-line sem protocolo, "EMITIDO EM CONTINGÊNCIA" e "Pendente de autorização", em destaque e na
+  Divisão III no lugar do protocolo;
 - IX (2.8) `infCpl`; X/XI (2.9 e 2.10) o histórico de faturamento do `gANEEL`.
 
 **Todo campo sai do XML**: o que não estiver nele imprime vazio. Posições e medidas não são reguladas pelo
@@ -32,11 +34,13 @@ from reportlab.pdfgen import canvas
 
 from app.danfe import base
 from app.danfe.comum import (
+    TEXTO_NF3E_CONTINGENCIA,
     ZONA_AVISO_PAISAGEM,
     avisos_sem_valor_fiscal,
     chave_em_blocos,
     data_hora_completa,
     desenhar_avisos,
+    nf3e_em_contingencia,
     protocolo_com_data,
     qr_para_imagem,
 )
@@ -226,8 +230,14 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
     data_aut = data_hora_completa(x.t("n:dhRecbto", prot)) if prot is not None else ""
     chave = (nf3e.find(f"{{{NS}}}infNF3e").get("Id") or "").removeprefix("NF3e")
     qrcode = x.t("n:infNF3eSupl/n:qrCodNF3e")
+    tipo_emissao = x.t("n:infNF3e/n:ide/n:tpEmis")
     avisos = avisos_sem_valor_fiscal(
-        "nf3e", x.t("n:infNF3e/n:ide/n:tpAmb"), protocolo, status=status
+        "nf3e", x.t("n:infNF3e/n:ide/n:tpAmb"), protocolo, tipo_emissao=tipo_emissao, status=status
+    )
+    linha_protocolo = (
+        TEXTO_NF3E_CONTINGENCIA
+        if nf3e_em_contingencia("nf3e", tipo_emissao, protocolo)
+        else ("Protocolo de autorização:", protocolo_com_data(protocolo, data_aut))
     )
 
     itens = [_item(x, det) for det in x.todos("n:infNF3e/n:NFdet/n:det")]
@@ -325,7 +335,7 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
                 ("Número da fatura", x.t("n:infNF3e/n:gFat/n:nFat")),
                 ("Consulte pela Chave de Acesso em", consulta),
                 ("Chave de acesso", chave_em_blocos(chave)),
-                ("Protocolo de autorização:", protocolo_com_data(protocolo, data_aut)),
+                linha_protocolo,
             ],
         )
         folhas.imagem("QR CODE", imagem, lado=26 * mm)

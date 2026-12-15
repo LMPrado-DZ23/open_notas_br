@@ -6,9 +6,12 @@ grupo montado é validado no `nf3e_v1.00.xsd` oficial (pacote da NT 2026.004 v1.
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
 from app.certificates.cofre import CertificadoA1
 from app.core.catalogo_erros import ErroDeCliente
+from app.core.fiscal import FUSO_BRASILIA
 from app.nf3e import NS, ErroNF3e, ler_xml, validar
 from app.nf3e.autorizacao import (
     chave_valida,
@@ -394,3 +397,50 @@ class TestLeitura:
                     codificacao
                 )
             )
+
+
+class TestContingenciaOffline:
+    """Anexo I, G04 e G05: `dhCont`/`xJust` só e sempre com `tpEmis` 2 (a rota já recusa; o gerador também)."""
+
+    @pytest.mark.parametrize(
+        ("identidade", "regra"),
+        [
+            (Identidade(numero=7, tp_amb="2", c_nf="1234567", tp_emis="2"), "G05 (416)"),
+            (
+                Identidade(
+                    numero=7,
+                    tp_amb="2",
+                    c_nf="1234567",
+                    tp_emis="2",
+                    dh_cont=datetime(2026, 12, 10, 9, 0, tzinfo=FUSO_BRASILIA),
+                ),
+                "G05 (416)",
+            ),
+            (
+                Identidade(
+                    numero=7, tp_amb="2", c_nf="1234567", x_just="Falha de comunicacao com a UF"
+                ),
+                "G04 (415)",
+            ),
+        ],
+    )
+    def test_dhcont_xjust(self, certificado, identidade, regra) -> None:
+        with pytest.raises(ErroDeCliente) as exc:
+            gerar_assinado(NF3eIn.model_validate(pedido()), identidade, certificado)
+        assert regra in exc.value.extras["detalhes"][0]["regra"]
+
+    def test_offline_valida_no_xsd_com_tpemis_2_e_sign(self, certificado) -> None:
+        identidade = Identidade(
+            numero=7,
+            tp_amb="2",
+            c_nf="1234567",
+            tp_emis="2",
+            dh_cont=datetime(2026, 12, 10, 9, 0, tzinfo=FUSO_BRASILIA),
+            x_just="Falha de comunicacao com a UF",
+        )
+        gerada = gerar_assinado(NF3eIn.model_validate(pedido()), identidade, certificado)
+        validar(gerada.xml)
+        assert gerada.chave[34] == "2"
+        raiz = ler_xml(gerada.xml)
+        assert _t(raiz, "n:infNF3e/n:ide/n:tpEmis") == "2"
+        assert "&sign=" in (_t(raiz, "n:infNF3eSupl/n:qrCodNF3e") or "")

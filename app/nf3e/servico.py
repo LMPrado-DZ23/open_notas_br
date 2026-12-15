@@ -18,6 +18,10 @@ série e ambiente). Sem resposta, SOAP Fault ou autorizada não provam nada: rec
 Sem nova tentativa automática: reenviar às cegas pode duplicar documento fiscal. A NF3e não tem serviço de
 inutilização (MOC NF3e 1.00a, Visão Geral §3.3), então número consumido sem nota fica como lacuna registrada.
 
+**Contingência off-line** (`tpEmis` 2, Visão Geral §11): numera, gera com `dhCont`/`xJust` e o `sign` no QR Code,
+grava o assinado e a linha de `documentos_contingencia` (prazo: fim do primeiro dia útil seguinte à emissão) no
+mesmo commit, e **não transmite**. A transmissão é a de `/v1/contingencia/{chave}/transmitir`, com a mesma chave.
+
 **Reconsulta**: pergunta ao `NF3eConsulta` e grava o veredito com prova (autorizada, cancelada ou "não consta").
 Nunca reenvia. Prova já gravada nunca é trocada.
 
@@ -43,6 +47,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
 from app.certificates.cofre import CertificadoA1
+from app.contingencia import servico as contingencia
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import FUSO_BRASILIA
@@ -50,6 +55,7 @@ from app.core.idempotencia import travar
 from app.core.resiliencia import executar, registro_padrao
 from app.core.ufs import sigla_de
 from app.db.documento_travado import reler_com_trava
+from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -282,6 +288,70 @@ async def emitir(
     return documento
 
 
+#: `tpEmis` da contingência off-line (Visão Geral §11.1; `TtpEmis` só aceita 1 e 2).
+TP_EMIS_OFFLINE = "2"
+
+
+async def emitir_em_contingencia(
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    pedido: NF3eIn,
+    tp_amb_emissao: str,
+    certificado: CertificadoA1,
+    dh_cont: datetime,
+    justificativa: str,
+) -> tuple[FiscalDocument, DocumentoContingencia]:
+    """Emite sem autorização prévia e grava documento e prazo juntos; nada vai à rede."""
+    numero = await numeracao.reservar(
+        db, tenant_id, cnpj=pedido.emit.CNPJ, serie=pedido.serie, tp_amb=tp_amb_emissao
+    )
+    identidade = Identidade(
+        numero=numero,
+        tp_amb=tp_amb_emissao,
+        c_nf=f"{secrets.randbelow(10**7):07d}",
+        tp_emis=TP_EMIS_OFFLINE,
+        dh_cont=dh_cont,
+        x_just=justificativa,
+    )
+    gerada = gerar_assinado(pedido, identidade, certificado)
+    documento = FiscalDocument(
+        tenant_id=tenant_id,
+        tipo_documento=TipoDocumento.NF3E,
+        ambiente=ambiente_fiscal(tp_amb_emissao),
+        chave=gerada.chave,
+        numero=str(numero),
+        serie=str(pedido.serie),
+        xml_assinado=gerada.xml.decode("utf-8"),
+        emitido_em=pedido.dhEmi,
+        mensagem_status="emitida em contingência off-line (tpEmis 2), sem autorização",
+    )
+    db.add(documento)
+    await db.flush()
+    linha = contingencia.registrar(
+        db,
+        documento=documento,
+        modelo=str(MODELO),
+        tp_emis=TP_EMIS_OFFLINE,
+        uf=pedido.emit.enderEmit.UF,
+        ambiente=tp_amb_emissao,
+        emitido_em=pedido.dhEmi,
+        dh_cont=dh_cont,
+        justificativa=justificativa,
+    )
+    await db.commit()
+    return documento, linha
+
+
+def em_contingencia(documento: FiscalDocument) -> bool:
+    """Emitida off-line e ainda sem desfecho do autorizador (o `tpEmis` está na posição 35 da chave)."""
+    return (
+        documento.xml_autorizado is None
+        and documento.codigo_status is None
+        and (documento.chave or "")[34:35] == TP_EMIS_OFFLINE
+    )
+
+
 async def documento_da_chave(
     db: AsyncSession, *, tenant_id: uuid.UUID, chave: str
 ) -> FiscalDocument:
@@ -484,12 +554,15 @@ __all__ = [
     "CSTAT_ENCERRADA",
     "RECUSA_ENVELOPE",
     "SEM_CONFIRMACAO",
+    "TP_EMIS_OFFLINE",
     "Cancelamento",
     "RespostaForaDoLeiaute",
     "cancelar",
     "certificado_do_emitente",
     "documento_da_chave",
+    "em_contingencia",
     "emitir",
+    "emitir_em_contingencia",
     "encerrada_sem_prova",
     "finalidade",
     "numero_reaproveitavel",
