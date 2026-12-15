@@ -107,6 +107,12 @@ transporte ou retorno fora do leiaute é 502, nunca lista vazia.
 
 **Intenção antes da rede.** Como na NF-e, o lote e a substituição são gravados e commitados **antes** de chamar o município: lote em `enviando` (com o XML assinado, o número do lote e um evento `envio_iniciado` por fatura) ou substituta `processing` com a nota que ela substitui. Se o envio for interrompido (cancelamento, queda do processo), o registro existe: a mesma chave devolve o que está gravado e nunca reenvia, e a consulta (`/consultar` do lote, ou `/reconciliar` da fatura) pergunta por RPS antes de qualquer nova tentativa. Falha local (leiaute, assinatura) acontece antes do commit e desfaz tudo. Provas: `TestCrash` em `tests/test_nfse_lote_municipal.py` e `tests/test_nfse_substituicao_municipal.py` (crash antes do commit, depois do commit e antes da resposta, e depois do envio).
 
+**Resposta atrasada.** Enquanto a resposta não chega, a consulta do lote ou `/reconciliar` da fatura podem concluir o lote ou um item. Depois da rede o lote e as faturas (ou a substituta e a substituída) são relidos com trava, nessa ordem: lote que já saiu de `enviando` não é tocado, e autorizar ou rejeitar só mexe em fatura ainda `processing`. Uma recusa atrasada nunca desfaz nota que o município mostrou, nem um sucesso atrasado grava segundo documento (`TestRespostaAtrasada` nos dois arquivos de teste).
+
+**Nota já cancelada.** `CompNfse` com `NfseCancelamento` (achado na consulta por RPS, no lote ou na reconciliação) não é autorização: o documento é gravado com `cancelado_em`, a fatura fica `cancelled` com o evento `cancelada_no_municipio` e não há webhook de autorização.
+
+**Produção.** O lote e a substituição passam pela mesma trava da emissão unitária: em `producao`, o modelo `nfse-municipal` precisa estar em `tenant.producao_modelos` e a chave precisa do escopo `producao` (403 `AMBIENTE_PRODUCAO_NAO_HABILITADO` ou `ESCOPO_INSUFICIENTE`, antes do certificado e do número). As consultas de leitura não passam por ela.
+
 Exceção inesperada do transporte (não só `ErroTransporteAbrasf`) na recepção, na consulta por RPS ou na consulta do lote é desfecho ambíguo: o lote fica `ambiguo` e gravado, e a mesma chave nunca reenvia. Na recusa, o item sem mensagem própria leva as dos outros RPS, com o RPS de origem.
 
 O lote ABRASF é tudo-ou-nada (manual 2.04, 5.2) e só devolve um **protocolo**; por isso é um recurso próprio
