@@ -59,8 +59,13 @@ def ret_inut(
     final: str = "12",
     cstat: str = "102",
     protocolo: str = "152260000000654",
+    fora_do_xsd: bool = False,
 ) -> bytes:
-    """`retInutNFe` sintético, validado no XSD oficial antes de sair do dublê."""
+    """`retInutNFe` sintético, validado no XSD oficial antes de sair do dublê.
+
+    `fora_do_xsd` deixa passar o retorno inválido de propósito: o motor não valida o `retInutNFe` no XSD,
+    então campo vazio ou não numérico chega à conferência da faixa.
+    """
     interno = (
         f'<retInutNFe xmlns="{NS}" versao="4.00"><infInut><tpAmb>2</tpAmb><verAplic>GO-NFCE</verAplic>'
         f"<cStat>{cstat}</cStat><xMotivo>Inutilizacao de numero homologado</xMotivo><cUF>52</cUF>"
@@ -69,7 +74,7 @@ def ret_inut(
         f"<dhRecbto>2026-12-12T12:00:00-03:00</dhRecbto><nProt>{protocolo}</nProt></infInut>"
         "</retInutNFe>"
     ).encode()
-    assert erros_xsd(interno, "nfe-4.00/retInutNFe_v4.00.xsd") == []
+    assert (erros_xsd(interno, "nfe-4.00/retInutNFe_v4.00.xsd") == []) is not fora_do_xsd
     return (
         b'<?xml version="1.0" encoding="utf-8"?>'
         b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
@@ -222,3 +227,25 @@ async def test_102_de_outra_faixa_nao_e_prova_e_nada_e_gravado(
     assert de_novo.status_code == 200, de_novo.text
     (registro,) = await _registros()
     assert (registro.modelo, registro.numero_inicial, registro.numero_final) == ("65", "10", "12")
+
+
+@pytest.mark.parametrize(
+    "malformado",
+    [{"inicial": ""}, {"final": "doze"}, {"serie": " "}],
+    ids=["numero-inicial-vazio", "numero-final-nao-numerico", "serie-em-branco"],
+)
+async def test_campo_numerico_invalido_no_retorno_nao_e_500_nem_prova(
+    cliente, emissor, transporte_falso, malformado
+) -> None:
+    """Depois da transmissão, retorno com faixa ilegível é recusado como resposta, não estoura em 500."""
+    transporte_falso["impl"] = _Autorizador(ret_inut(**malformado, fora_do_xsd=True), ret_inut())
+    cab = emissor["cabecalho"]
+
+    recusada = await cliente.post("/v1/nfe/inutilizacao", json=_corpo(), headers=cab)
+
+    assert recusada.status_code == 504, recusada.text
+    assert recusada.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+    assert await _registros() == []
+    assert (
+        await cliente.post("/v1/nfe/inutilizacao", json=_corpo(), headers=cab)
+    ).status_code == 200

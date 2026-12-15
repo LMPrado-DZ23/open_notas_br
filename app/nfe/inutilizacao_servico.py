@@ -108,17 +108,26 @@ def _conferir_faixa(elemento: etree._Element, pedido: Inutilizacao) -> None:
 
     No XSD esses campos são opcionais (`minOccurs=0`): o que não veio não é conferido aqui, e a falta do
     protocolo continua sendo tratada por quem lê o resultado (102 sem `nProt` não é prova completa).
+    O `infInut` existe: quem chama só chega aqui com cStat 102/256, e `interpretar_retorno` lê esse cStat
+    de `retInutNFe/infInut/cStat` do mesmo `retInutNFe` (o próprio elemento, ou o primeiro descendente)
+    que o caminho abaixo escolhe.
     """
-    inf = elemento.xpath(".//nfe:infInut", namespaces={"nfe": NS})[0]
+    inf = elemento.xpath(
+        "(descendant-or-self::nfe:retInutNFe)[1]/nfe:infInut", namespaces={"nfe": NS}
+    )[0]
     for campo, atributo, numerico in _CAMPOS_DA_FAIXA:
         valor = inf.findtext(f"{{{NS}}}{campo}")
         if valor is None:
             continue
+        valor = valor.strip()
         esperado = getattr(pedido, atributo)
-        igual = int(valor) == int(esperado) if numerico else valor.strip() == esperado
+        if numerico and not valor.isdigit():
+            # Vazio ou não numérico: a resposta não se lê como faixa; depois da transmissão não é 500.
+            raise RetornoDeOutraFaixa(f"retorno com {campo} ilegível: {valor!r}")
+        igual = int(valor) == int(esperado) if numerico else valor == esperado
         if not igual:
             raise RetornoDeOutraFaixa(
-                f"retorno de outra faixa: {campo} {valor.strip()} no lugar de {esperado}"
+                f"retorno de outra faixa: {campo} {valor} no lugar de {esperado}"
             )
 
 
