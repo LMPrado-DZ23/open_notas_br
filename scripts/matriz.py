@@ -1822,10 +1822,11 @@ _CELULAS_NFCOM = (
         Dependencia.CREDENCIAMENTO,
         "tests/test_nfcom_vinculacao.py",
         "eventos do emitente (o emissor do DFe, com o certificado do CNPJ-base) 110300 Vinculação do Pagamento e "
-        "110301 Cancelamento da vinculação (NT NFCom 2026.001 v1.01 §3 e §4), pelo /v2/nfcom/documentos/{ref}/"
-        "eventos: evVincPgto/evCancVincPgto no XSD oficial (os do pacote corrigido da NT são os bytes do "
-        "versionado), sequência 1 a 999 por tipo (L02/Q02), CNPJ do recebedor conferido (L11, 1001), prova só do "
-        "retorno deste evento, idempotência, queda reenvia o mesmo evento, 631 só vira registro com o evento "
+        "110301 Cancelamento da vinculação (NT NFCom 2026.001 v1.01 §3 e §4), pelo núcleo comum com a NFAg e a "
+        "NFGás (POST /v1/nfcom/{chave}/vincular-pagamento e /cancelar-vinculacao e /v2/nfcom/documentos/{ref}/"
+        "eventos; tests/test_dfe_servicos_vinculacao.py): evVincPgto/evCancVincPgto no XSD oficial (os do pacote corrigido da NT são os bytes do "
+        "versionado), sequência 1 a 999 por tipo (L02/Q02), nPag 1 a 990, CNPJ do recebedor conferido (L11, 1001), "
+        "prova só do retorno deste evento, nenhuma trava durante a rede, idempotência, queda reenvia o mesmo evento, 631 só vira registro com o evento "
         "assinado aqui listado pela consulta, cancelamento pelo protocolo da vinculação (Q05). Vale a partir de "
         "06/04/2026 em homologação e 04/05/2026 em produção (cronograma da NT, p. 3), conferido pela data do "
         "dhEvento; o split payment que dá uso aos campos está previsto para 2027 (NT p. 3). Códigos de "
@@ -1942,7 +1943,12 @@ _CELULAS_NFAG = (
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
             "POST /v1/nfag/{chave}/consultar e /v2 reconsultar: consSitNFAg no XSD, completa a prova sem "
-            "confirmação, marca o cancelamento (101) e grava o procEventoNFAg de evento do emitente sem desfecho; "
+            "confirmação; o 101 sozinho não marca o cancelamento (só o procEventoNFAg do 110111 vinculado desta chave "
+            "e ambiente, no pedido e no retorno; sem ele `situacao_incerta`); eventos de marcação do Fisco "
+            "(240140, 240160 a 240162, 240170; MOC §3.6.1) gravados só com prova, com 240140 marcando a nota "
+            "substituída e L06/L09 recusando o cancelamento, também em GET /v2/nfag/documentos/{ref}/eventos-fisco "
+            "(tests/test_dfe_servicos_fisco.py); retorno incompleto não autoriza; consulta v1 exige escopo de "
+            "transmissão e grava trilha (tests/test_dfe_servicos_prova.py); "
             "217 depois da emissão vira erro_envio no /v2; status do serviço por GET /v1/nfag/status-servico e "
             "/v2/nfag/status-servico (consStatServNFAg, 107/108/109, §4.4); retorno sintético"
         ),
@@ -1952,7 +1958,8 @@ _CELULAS_NFAG = (
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
             "evento 110111 sequência 1 (§6.1, L02) no eventoNFAg/evCancNFAg; 135 grava procEventoNFAg válido e "
-            "cancela; repetição não reenvia; intenção gravada antes do envio; /v2 ONB-040/041/052, inclusive o "
+            "cancela; 631 não é aceite (a repetição consulta, nunca reenvia; só o procEvento vinculado prova); repetição reenvia o mesmo evento assinado e outra justificativa é 409; L06/L07/L09 recusados sem ir à rede "
+            "(tests/test_dfe_servicos_prova.py); repetição não reenvia; intenção gravada antes do envio; /v2 ONB-040/041/052, inclusive o "
             "cancelamento pedido pela v2 de nota já cancelada pela v1 (tests/test_nfag_v2.py)"
         ),
     ),
@@ -2146,7 +2153,12 @@ _CELULAS_NFGAS = (
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
             "POST /v1/nfgas/{chave}/consultar e /v2 reconsultar: consSitNFGas no XSD, completa a prova sem "
-            "confirmação, marca o cancelamento (101) e grava o procEventoNFGas de evento do emitente sem desfecho; "
+            "confirmação; o 101 sozinho não marca o cancelamento (só o procEventoNFGas do 110111 vinculado desta chave "
+            "e ambiente, no pedido e no retorno; sem ele `situacao_incerta`); eventos de marcação do Fisco "
+            "(240140, 240160 a 240162, 240170; MOC §3.6.1) gravados só com prova, com 240140 marcando a nota "
+            "substituída e L06/L09 recusando o cancelamento, também em GET /v2/nfgas/documentos/{ref}/eventos-fisco "
+            "(tests/test_dfe_servicos_fisco.py); retorno incompleto não autoriza; consulta v1 exige escopo de "
+            "transmissão e grava trilha (tests/test_dfe_servicos_prova.py); "
             "217 depois da emissão vira erro_envio no /v2; status do serviço por GET /v1/nfgas/status-servico e "
             "/v2/nfgas/status-servico (consStatServNFGas, 107/108/109, §4.4); retorno sintético"
         ),
@@ -2156,7 +2168,8 @@ _CELULAS_NFGAS = (
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
             "evento 110111 sequência 1 (§6.1, L02) no eventoNFGas/evCancNFGas; 135 grava procEventoNFGas válido e "
-            "cancela; repetição não reenvia; intenção gravada antes do envio; retorno que não traz chave, tipo e "
+            "cancela; 631 não é aceite (a repetição consulta, nunca reenvia; só o procEvento vinculado prova); repetição reenvia o mesmo evento assinado e outra justificativa é 409; L06/L07/L09 recusados sem ir à rede "
+            "(tests/test_dfe_servicos_prova.py); repetição não reenvia; intenção gravada antes do envio; retorno que não traz chave, tipo e "
             "sequência deste evento não prova nada (fica pendente, a consulta fecha: "
             "tests/test_nfgas_prova_evento.py); /v2 ONB-040/041/052, inclusive o cancelamento pedido pela v2 de "
             "nota já cancelada pela v1 (tests/test_nfgas_v2.py)"

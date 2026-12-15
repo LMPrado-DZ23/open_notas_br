@@ -786,6 +786,28 @@ export interface EventoTransporte {
   comprovado?: boolean;
 }
 
+/** Evento de marcação do Fisco (240140, 240160 a 240162, 240170; 240150/240151 só na NFCom). */
+export interface EventoFisco {
+  tipo_evento: string;
+  descricao: string;
+  sequencia: number;
+  cstat?: string | null;
+  protocolo?: string | null;
+}
+
+/** `StatusNFComOut` — status do serviço da NFCom: 107 em operação, 108/109 paralisado. */
+export interface StatusNFComOut {
+  uf: string;
+  ambiente: string;
+  cstat: string;
+  motivo?: string | null;
+  em_operacao: boolean;
+  recebido_em?: string | null;
+  tempo_medio_s?: string | null;
+  retorno_previsto?: string | null;
+  observacao?: string | null;
+}
+
 /** `NFComOut` — NFCom gravada (`/v1/nfcom`): `autorizado` só com protocolo de 16 dígitos e `nfcomProc`; `cstat` é
  * sempre o do autorizador. */
 export interface NFComOut {
@@ -798,6 +820,12 @@ export interface NFComOut {
   protocolo?: string | null;
   autorizado: boolean;
   cancelado: boolean;
+  /** A consulta deu o documento por cancelado (cStat 101) sem o procEvento que prova: nem autorizado nem cancelado. */
+  situacao_incerta?: boolean;
+  /** O Fisco registrou 240140 (documento de substituição autorizado). */
+  substituida?: boolean;
+  /** Eventos de marcação do Fisco (§3.6.2 dos MOC) gravados com prova pela consulta. */
+  eventos_fisco?: EventoFisco[];
   /** Envio sem desfecho comprovado (sem resposta, ou autorização sem protocolo válido): `cstat` vem nulo. */
   sem_confirmacao?: boolean;
   /** Emitida off-line (`tipo_emissao` 2, MOC NFCom §11): prazo e situação da transmissão posterior. */
@@ -1513,6 +1541,30 @@ export class ClienteNotas {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ justificativa }),
+    });
+  }
+
+  /** `GET /v1/nfcom/status` — status do serviço de autorização da NFCom na UF (MOC §4.4); não emite. */
+  statusNfcom(uf: string, ambiente: "homologacao" | "producao" = "homologacao"): Promise<StatusNFComOut> {
+    const consulta = `uf=${encodeURIComponent(uf)}&ambiente=${encodeURIComponent(ambiente)}`;
+    return this.pedir<StatusNFComOut>(`/v1/nfcom/status?${consulta}`, { method: "GET" });
+  }
+
+  /** `POST /v1/nfcom/{chave}/vincular-pagamento` — evento 110300 (NT NFCom 2026.001 v1.01 §3). */
+  vincularPagamentoNfcom(chave: string, pgto: PagamentoVinculado): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfcom/${encodeURIComponent(chave)}/vincular-pagamento`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pgto }),
+    });
+  }
+
+  /** `POST /v1/nfcom/{chave}/cancelar-vinculacao` — evento 110301 (NT NFCom 2026.001 v1.01 §4). */
+  cancelarVinculacaoNfcom(chave: string, protocoloVinculacao: string): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(`/v1/nfcom/${encodeURIComponent(chave)}/cancelar-vinculacao`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ protocolo_vinculacao: protocoloVinculacao }),
     });
   }
 

@@ -620,6 +620,18 @@ DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE ou DANFE-COM do documento em conting
 
 ## contrato-v2
 
+### `GET /v2/nfcom/status-servico`
+
+Status do serviço de autorização da NFCom na UF (NFComStatusServico); simulação responde 107
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | sim | string | UF do emitente |
+| `ambiente` | query | não | simulacao\|homologacao\|producao |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `POST /v2/nfcom/documentos`
 
 Emite a NFCom: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
@@ -783,6 +795,17 @@ Consulta a autoridade agora e grava o veredito (nunca reenvia)
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `GET /v2/nfag/documentos/{referencia}/eventos-fisco`
+
+Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFAg §3.6.2)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `GET /v2/nfag/documentos/{referencia}/xml`
 
 XML autorizado com o protocolo (nfagProc)
@@ -812,7 +835,7 @@ DANFAG gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
 
 ### `POST /v2/nfag/documentos/{referencia}/eventos`
 
-Cancela a NFAg (110111) com prova; idempotente por `idempotencia` (ONB-040/041)
+Eventos do emitente da NFAg com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -897,6 +920,17 @@ Consulta a autoridade agora e grava o veredito (nunca reenvia)
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `GET /v2/nfgas/documentos/{referencia}/eventos-fisco`
+
+Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFGás §3.6.2)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `GET /v2/nfgas/documentos/{referencia}/xml`
 
 XML autorizado com o protocolo (nfgasProc)
@@ -926,7 +960,7 @@ DANFGas gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
 
 ### `POST /v2/nfgas/documentos/{referencia}/eventos`
 
-Cancela a NFGás (110111) com prova; idempotente por `idempotencia` (ONB-040/041)
+Eventos do emitente da NFGás com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -1862,8 +1896,8 @@ Vincula pagamentos à NFAg autorizada (evento 110300, NT 2026.001 v1.01 §3)
 Corpo: `application/json`: VinculacaoIn
 
 - `200`: Successful Response
-- `409`: NFAg não autorizada, cancelada, ou antes da vigência da NT
-- `422`: CNPJ do recebedor inválido (L11, 1001) ou pagamento repetido
+- `409`: NFAg não autorizada ou cancelada (L04, 218)
+- `422`: CNPJ do recebedor inválido (L11, 1001) ou antes da vigência da NT
 - `504`: Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)
 
 ### `POST /v1/nfag/{chave}/cancelar-vinculacao`
@@ -2154,6 +2188,36 @@ Corpo: `application/json`: app__api__v1__nfcom__CancelamentoIn
 - `409`: NFCom sem protocolo ou já cancelada
 - `502`: O autorizador recusou o envelope (SOAP Fault)
 - `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `422`: Validation Error
+
+### `POST /v1/nfcom/{chave}/vincular-pagamento`
+
+Vincula pagamentos à NFCom autorizada (evento 110300, NT NFCom 2026.001 v1.01 §3)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: VinculacaoIn
+
+- `200`: Successful Response
+- `409`: NFCom não autorizada ou cancelada (L04, 218)
+- `422`: CNPJ do recebedor inválido (L11, 1001) ou antes da vigência da NT
+- `504`: Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)
+
+### `POST /v1/nfcom/{chave}/cancelar-vinculacao`
+
+Cancela uma vinculação de pagamento registrada (evento 110301, NT NFCom 2026.001 v1.01 §4)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: CancelamentoVinculacaoIn
+
+- `200`: Successful Response
+- `409`: Sem vinculação registrada com esse protocolo (Q05)
+- `504`: Sem resposta: repita o mesmo pedido
 - `422`: Validation Error
 
 ## nfe
@@ -2485,8 +2549,8 @@ Vincula pagamentos à NFGás autorizada (evento 110300, NT 2026.001 v1.01 §3)
 Corpo: `application/json`: VinculacaoIn
 
 - `200`: Successful Response
-- `409`: NFGás não autorizada, cancelada, ou antes da vigência da NT
-- `422`: CNPJ do recebedor inválido (L11, 1001) ou pagamento repetido
+- `409`: NFGás não autorizada ou cancelada (L04, 218)
+- `422`: CNPJ do recebedor inválido (L11, 1001) ou antes da vigência da NT
 - `504`: Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)
 
 ### `POST /v1/nfgas/{chave}/cancelar-vinculacao`

@@ -74,6 +74,10 @@ EXCECOES: dict[tuple[str, str], str] = {
         "ambiente: Literal['simulacao', 'homologacao', 'producao'] = Query(default='homologacao')",
     ): "padrão público do status do serviço da NFAg no /v2; só leitura, produção passa pela trava do ambiente",
     (
+        "app/api/v2/nfcom.py",
+        "ambiente: Literal['simulacao', 'homologacao', 'producao'] = Query(default='homologacao')",
+    ): "padrão público do status do serviço da NFCom no /v2; só leitura, produção passa pela trava do ambiente",
+    (
         "app/api/v1/nfgas.py",
         "ambiente: Literal['homologacao', 'producao'] = Query(default='homologacao')",
     ): ("padrão público do status do serviço da NFGás; só leitura, sem emissão"),

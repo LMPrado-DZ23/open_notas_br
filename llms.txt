@@ -96,6 +96,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 
 ## contrato-v2
 
+- `GET /v2/nfcom/status-servico`: Status do serviço de autorização da NFCom na UF (NFComStatusServico); simulação responde 107
 - `POST /v2/nfcom/documentos`: Emite a NFCom: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
 - `GET /v2/nfcom/documentos/{referencia}`: Estado da NFCom com prova, sem ir à autoridade
 - `POST /v2/nfcom/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
@@ -109,18 +110,20 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v2/nfag/documentos`: Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
 - `GET /v2/nfag/documentos/{referencia}`: Estado da NFAg com prova, sem ir à autoridade
 - `POST /v2/nfag/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
+- `GET /v2/nfag/documentos/{referencia}/eventos-fisco`: Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFAg §3.6.2)
 - `GET /v2/nfag/documentos/{referencia}/xml`: XML autorizado com o protocolo (nfagProc)
 - `GET /v2/nfag/documentos/{referencia}/pdf`: DANFAG gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
-- `POST /v2/nfag/documentos/{referencia}/eventos`: Cancela a NFAg (110111) com prova; idempotente por `idempotencia` (ONB-040/041)
+- `POST /v2/nfag/documentos/{referencia}/eventos`: Eventos do emitente da NFAg com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)
 - `GET /v2/nfag/documentos/{referencia}/eventos`: Linha do tempo de eventos da NFAg com prova
 - `GET /v2/nfag/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNFAg, ONB-052)
 - `GET /v2/nfgas/status-servico`: Status do serviço de autorização da NFGás na UF (NFGasStatusServico); simulação responde 107
 - `POST /v2/nfgas/documentos`: Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
 - `GET /v2/nfgas/documentos/{referencia}`: Estado da NFGás com prova, sem ir à autoridade
 - `POST /v2/nfgas/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
+- `GET /v2/nfgas/documentos/{referencia}/eventos-fisco`: Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFGás §3.6.2)
 - `GET /v2/nfgas/documentos/{referencia}/xml`: XML autorizado com o protocolo (nfgasProc)
 - `GET /v2/nfgas/documentos/{referencia}/pdf`: DANFGas gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
-- `POST /v2/nfgas/documentos/{referencia}/eventos`: Cancela a NFGás (110111) com prova; idempotente por `idempotencia` (ONB-040/041)
+- `POST /v2/nfgas/documentos/{referencia}/eventos`: Eventos do emitente da NFGás com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)
 - `GET /v2/nfgas/documentos/{referencia}/eventos`: Linha do tempo de eventos da NFGás com prova
 - `GET /v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNFGas, ONB-052)
 - `GET /v2/version`: Versão da API e do contrato
@@ -267,6 +270,8 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/nfcom/{chave}/xml`: XML autorizado com o protocolo (nfcomProc)
 - `GET /v1/nfcom/{chave}/danfecom`: DANFE-COM em PDF; sem protocolo, com a marca de sem valor fiscal
 - `POST /v1/nfcom/{chave}/cancelar`: Cancela a NFCom (evento 110111, sequência 1) e grava o procEventoNFCom
+- `POST /v1/nfcom/{chave}/vincular-pagamento`: Vincula pagamentos à NFCom autorizada (evento 110300, NT NFCom 2026.001 v1.01 §3)
+- `POST /v1/nfcom/{chave}/cancelar-vinculacao`: Cancela uma vinculação de pagamento registrada (evento 110301, NT NFCom 2026.001 v1.01 §4)
 
 ## nfe
 

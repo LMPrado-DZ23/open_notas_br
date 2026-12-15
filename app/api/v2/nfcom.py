@@ -250,7 +250,10 @@ async def pdf_documento(
     "/documentos/{referencia}/eventos",
     response_model=EventoV2Out,
     status_code=HTTP_201,
-    summary="Cancela a NFCom (110111) com prova; idempotente por `idempotencia` (ONB-040/041)",
+    summary=(
+        "Eventos do emitente da NFCom com prova: cancelamento (110111), vinculação do pagamento (110300) e "
+        "cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)"
+    ),
 )
 async def pedir_evento(
     referencia: str,

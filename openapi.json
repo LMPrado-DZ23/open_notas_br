@@ -12115,6 +12115,89 @@
         }
       }
     },
+    "/v1/nfcom/status": {
+      "get": {
+        "tags": [
+          "nfcom"
+        ],
+        "summary": "Status do serviço de autorização da NFCom na UF (NFComStatusServico; não emite)",
+        "operationId": "status_nfcom_v1_nfcom_status_get",
+        "parameters": [
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 2,
+              "description": "UF do emitente",
+              "title": "Uf"
+            },
+            "description": "UF do emitente"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AmbienteFiscal",
+              "description": "ambiente do autorizador consultado"
+            },
+            "description": "ambiente do autorizador consultado"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusNFComOut"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "UF sem endpoint de status publicado"
+          },
+          "502": {
+            "description": "O autorizador recusou o envelope (SOAP Fault)"
+          },
+          "504": {
+            "description": "Autorizador sem resposta"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/nfcom/{chave}": {
       "get": {
         "tags": [
@@ -12415,6 +12498,151 @@
           },
           "504": {
             "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfcom/{chave}/vincular-pagamento": {
+      "post": {
+        "tags": [
+          "nfcom"
+        ],
+        "summary": "Vincula pagamentos à NFCom autorizada (evento 110300, NT NFCom 2026.001 v1.01 §3)",
+        "operationId": "vincular_pagamento_nfcom_v1_nfcom__chave__vincular_pagamento_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VinculacaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoNFComOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "NFCom não autorizada ou cancelada (L04, 218)"
+          },
+          "422": {
+            "description": "CNPJ do recebedor inválido (L11, 1001) ou antes da vigência da NT"
+          },
+          "504": {
+            "description": "Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)"
+          }
+        }
+      }
+    },
+    "/v1/nfcom/{chave}/cancelar-vinculacao": {
+      "post": {
+        "tags": [
+          "nfcom"
+        ],
+        "summary": "Cancela uma vinculação de pagamento registrada (evento 110301, NT NFCom 2026.001 v1.01 §4)",
+        "operationId": "cancelar_vinculacao_nfcom_v1_nfcom__chave__cancelar_vinculacao_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelamentoVinculacaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoNFComOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Sem vinculação registrada com esse protocolo (Q05)"
+          },
+          "504": {
+            "description": "Sem resposta: repita o mesmo pedido"
           },
           "422": {
             "description": "Validation Error",
@@ -13007,10 +13235,10 @@
             }
           },
           "409": {
-            "description": "NFAg não autorizada, cancelada, ou antes da vigência da NT"
+            "description": "NFAg não autorizada ou cancelada (L04, 218)"
           },
           "422": {
-            "description": "CNPJ do recebedor inválido (L11, 1001) ou pagamento repetido"
+            "description": "CNPJ do recebedor inválido (L11, 1001) ou antes da vigência da NT"
           },
           "504": {
             "description": "Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)"
@@ -13672,10 +13900,10 @@
             }
           },
           "409": {
-            "description": "NFGás não autorizada, cancelada, ou antes da vigência da NT"
+            "description": "NFGás não autorizada ou cancelada (L04, 218)"
           },
           "422": {
-            "description": "CNPJ do recebedor inválido (L11, 1001) ou pagamento repetido"
+            "description": "CNPJ do recebedor inválido (L11, 1001) ou antes da vigência da NT"
           },
           "504": {
             "description": "Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)"
@@ -14160,6 +14388,84 @@
         }
       }
     },
+    "/v2/nfcom/status-servico": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Status do serviço de autorização da NFCom na UF (NFComStatusServico); simulação responde 107",
+        "operationId": "status_servico_v2_nfcom_status_servico_get",
+        "parameters": [
+          {
+            "name": "uf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$",
+              "description": "UF do emitente",
+              "title": "Uf"
+            },
+            "description": "UF do emitente"
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "simulacao",
+                "homologacao",
+                "producao"
+              ],
+              "type": "string",
+              "default": "homologacao",
+              "title": "Ambiente"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__api__v2__nfcom__StatusV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/nfcom/documentos": {
       "post": {
         "tags": [
@@ -14354,6 +14660,70 @@
         }
       }
     },
+    "/v2/nfcom/documentos/{referencia}/eventos-fisco": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFCom §3.6.2)",
+        "operationId": "listar_eventos_fisco_v2_nfcom_documentos__referencia__eventos_fisco_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoFiscoOut"
+                  },
+                  "title": "Response Listar Eventos Fisco V2 Nfcom Documentos  Referencia  Eventos Fisco Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/nfcom/documentos/{referencia}/xml": {
       "get": {
         "tags": [
@@ -14518,7 +14888,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Cancela a NFCom (110111) com prova; idempotente por `idempotencia` (ONB-040/041)",
+        "summary": "Eventos do emitente da NFCom com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)",
         "operationId": "pedir_evento_v2_nfcom_documentos__referencia__eventos_post",
         "parameters": [
           {
@@ -14994,6 +15364,70 @@
         }
       }
     },
+    "/v2/nfag/documentos/{referencia}/eventos-fisco": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFAg §3.6.2)",
+        "operationId": "listar_eventos_fisco_v2_nfag_documentos__referencia__eventos_fisco_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoFiscoOut"
+                  },
+                  "title": "Response Listar Eventos Fisco V2 Nfag Documentos  Referencia  Eventos Fisco Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/nfag/documentos/{referencia}/xml": {
       "get": {
         "tags": [
@@ -15158,7 +15592,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Cancela a NFAg (110111) com prova; idempotente por `idempotencia` (ONB-040/041)",
+        "summary": "Eventos do emitente da NFAg com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)",
         "operationId": "pedir_evento_v2_nfag_documentos__referencia__eventos_post",
         "parameters": [
           {
@@ -15634,6 +16068,70 @@
         }
       }
     },
+    "/v2/nfgas/documentos/{referencia}/eventos-fisco": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFGás §3.6.2)",
+        "operationId": "listar_eventos_fisco_v2_nfgas_documentos__referencia__eventos_fisco_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoFiscoOut"
+                  },
+                  "title": "Response Listar Eventos Fisco V2 Nfgas Documentos  Referencia  Eventos Fisco Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/nfgas/documentos/{referencia}/xml": {
       "get": {
         "tags": [
@@ -15798,7 +16296,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Cancela a NFGás (110111) com prova; idempotente por `idempotencia` (ONB-040/041)",
+        "summary": "Eventos do emitente da NFGás com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)",
         "operationId": "pedir_evento_v2_nfgas_documentos__referencia__eventos_post",
         "parameters": [
           {
@@ -23769,6 +24267,30 @@
       },
       "DetNFComIn": {
         "properties": {
+          "chNFComAnt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{44}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chnfcomant"
+          },
+          "nItemAnt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,3}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nitemant"
+          },
           "prod": {
             "$ref": "#/components/schemas/ProdNFComIn"
           },
@@ -24621,7 +25143,7 @@
           "infAdic": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__dfe_servicos__leiaute__InfAdicIn"
+                "$ref": "#/components/schemas/InfAdicIn"
               },
               {
                 "type": "null"
@@ -24651,6 +25173,16 @@
           "assinante": {
             "$ref": "#/components/schemas/AssinanteIn"
           },
+          "gSub": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubstituicaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "det": {
             "items": {
               "$ref": "#/components/schemas/DetNFComIn"
@@ -24676,7 +25208,7 @@
           "infAdic": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__nfcom__pedido__InfAdicIn"
+                "$ref": "#/components/schemas/InfAdicIn"
               },
               {
                 "type": "null"
@@ -24779,7 +25311,7 @@
           "infAdic": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__dfe_servicos__leiaute__InfAdicIn"
+                "$ref": "#/components/schemas/InfAdicIn"
               },
               {
                 "type": "null"
@@ -25440,7 +25972,7 @@
           "enderEmit"
         ],
         "title": "EmitenteNFComIn",
-        "description": "Grupo `emit`. CNPJ numérico: a chave de acesso deste motor ainda não monta CNPJ alfanumérico."
+        "description": "Grupo `emit`. CNPJ só numérico: o `TCnpj` do pacote aceita letras, mas a NT 2025.001-RTC v1.14a §15 manda não\nusá-las até a NT que mude as validações (também no `dest`)."
       },
       "EmitenteNFGasIn": {
         "properties": {
@@ -26245,6 +26777,54 @@
           "aceito"
         ],
         "title": "EventoCTeOSOut"
+      },
+      "EventoFiscoOut": {
+        "properties": {
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "cstat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tipo_evento",
+          "descricao",
+          "sequencia",
+          "cstat",
+          "protocolo"
+        ],
+        "title": "EventoFiscoOut",
+        "description": "Evento de marcação do Fisco (§3.6.2 dos MOC) gravado com prova pela consulta."
       },
       "EventoGravadoOut": {
         "properties": {
@@ -29118,7 +29698,11 @@
           },
           "finNFCom": {
             "type": "string",
-            "pattern": "^[0-9]$",
+            "enum": [
+              "0",
+              "3",
+              "4"
+            ],
             "title": "Finnfcom"
           },
           "tpFat": {
@@ -29647,6 +30231,43 @@
           "documentos"
         ],
         "title": "InclusaoDFeMDFeIn"
+      },
+      "InfAdicIn": {
+        "properties": {
+          "infAdFisco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infadfisco"
+          },
+          "infCpl": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 3000,
+                  "minLength": 1
+                },
+                "type": "array",
+                "maxItems": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infcpl"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "InfAdicIn"
       },
       "InfIntermedIn": {
         "properties": {
@@ -33547,7 +34168,28 @@
           "cancelado": {
             "type": "boolean",
             "title": "Cancelado",
+            "description": "true só com o procEventoNFAg do cancelamento (110111, vinculado) gravado",
             "default": false
+          },
+          "situacao_incerta": {
+            "type": "boolean",
+            "title": "Situacao Incerta",
+            "description": "a consulta deu o documento por cancelado (cStat 101), mas sem o procEventoNFAg que prova o cancelamento: nem autorizado nem cancelado até a reconsulta trazer o evento",
+            "default": false
+          },
+          "substituida": {
+            "type": "boolean",
+            "title": "Substituida",
+            "description": "o Fisco registrou 240140 (Autorizada NFAg de Substituição): outro documento o substitui",
+            "default": false
+          },
+          "eventos_fisco": {
+            "items": {
+              "$ref": "#/components/schemas/EventoFiscoOut"
+            },
+            "type": "array",
+            "title": "Eventos Fisco",
+            "description": "eventos de marcação do Fisco (MOC §3.6.2) gravados com prova pela consulta"
           },
           "sem_confirmacao": {
             "type": "boolean",
@@ -33743,7 +34385,28 @@
           "cancelado": {
             "type": "boolean",
             "title": "Cancelado",
+            "description": "true só com o procEventoNFCom do cancelamento (110111, vinculado) gravado",
             "default": false
+          },
+          "situacao_incerta": {
+            "type": "boolean",
+            "title": "Situacao Incerta",
+            "description": "a consulta deu o documento por cancelado (cStat 101), mas sem o procEventoNFCom que prova o cancelamento: nem autorizado nem cancelado até a reconsulta trazer o evento",
+            "default": false
+          },
+          "substituida": {
+            "type": "boolean",
+            "title": "Substituida",
+            "description": "o Fisco registrou 240140 (Autorizada NFCom de Substituição): outro documento o substitui",
+            "default": false
+          },
+          "eventos_fisco": {
+            "items": {
+              "$ref": "#/components/schemas/EventoFiscoOut"
+            },
+            "type": "array",
+            "title": "Eventos Fisco",
+            "description": "eventos de marcação do Fisco (MOC §3.6.2) gravados com prova pela consulta"
           },
           "sem_confirmacao": {
             "type": "boolean",
@@ -33939,7 +34602,28 @@
           "cancelado": {
             "type": "boolean",
             "title": "Cancelado",
+            "description": "true só com o procEventoNFGas do cancelamento (110111, vinculado) gravado",
             "default": false
+          },
+          "situacao_incerta": {
+            "type": "boolean",
+            "title": "Situacao Incerta",
+            "description": "a consulta deu o documento por cancelado (cStat 101), mas sem o procEventoNFGas que prova o cancelamento: nem autorizado nem cancelado até a reconsulta trazer o evento",
+            "default": false
+          },
+          "substituida": {
+            "type": "boolean",
+            "title": "Substituida",
+            "description": "o Fisco registrou 240140 (Autorizada NFGas de Substituição): outro documento o substitui",
+            "default": false
+          },
+          "eventos_fisco": {
+            "items": {
+              "$ref": "#/components/schemas/EventoFiscoOut"
+            },
+            "type": "array",
+            "title": "Eventos Fisco",
+            "description": "eventos de marcação do Fisco (MOC §3.6.2) gravados com prova pela consulta"
           },
           "sem_confirmacao": {
             "type": "boolean",
@@ -33968,6 +34652,62 @@
           "autorizado"
         ],
         "title": "NFGasOut"
+      },
+      "NFPapelIn": {
+        "properties": {
+          "CNPJ": {
+            "type": "string",
+            "pattern": "^[0-9]{14}$",
+            "title": "Cnpj"
+          },
+          "mod": {
+            "type": "string",
+            "enum": [
+              "21",
+              "22"
+            ],
+            "title": "Mod"
+          },
+          "serie": {
+            "type": "string",
+            "pattern": "^\\S.\\S$",
+            "title": "Serie"
+          },
+          "nNF": {
+            "type": "string",
+            "pattern": "^[0-9]{1,9}$",
+            "title": "Nnf"
+          },
+          "CompetEmis": {
+            "type": "string",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
+            "title": "Competemis",
+            "description": "AAAAMM"
+          },
+          "hash115": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9+/]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hash115"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CNPJ",
+          "mod",
+          "serie",
+          "nNF",
+          "CompetEmis"
+        ],
+        "title": "NFPapelIn",
+        "description": "`gSub/gNF`: a NF modelo 21 ou 22 em papel que a NFCom de substituição troca (Anexo I, campos 77 a 83)."
       },
       "NaoEncerradosOut": {
         "properties": {
@@ -39420,6 +40160,99 @@
         "title": "StatusNFAgOut",
         "description": "Status do serviço (MOC NFAg 1.00l §4.4): 107 em operação, 108/109 paralisado."
       },
+      "StatusNFComOut": {
+        "properties": {
+          "uf": {
+            "type": "string",
+            "title": "Uf"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat",
+            "description": "cStat do autorizador: 107 em operação, 108/109 paralisado (MOC §4.4.6)"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "em_operacao": {
+            "type": "boolean",
+            "title": "Em Operacao"
+          },
+          "recebido_em": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recebido Em",
+            "description": "dhRecbto"
+          },
+          "tempo_medio_s": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tempo Medio S",
+            "description": "tMed: tempo médio de resposta dos últimos 5 minutos"
+          },
+          "retorno_previsto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retorno Previsto",
+            "description": "dhRetorno"
+          },
+          "observacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observacao",
+            "description": "xObs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uf",
+          "ambiente",
+          "cstat",
+          "motivo",
+          "em_operacao",
+          "recebido_em",
+          "tempo_medio_s",
+          "retorno_previsto",
+          "observacao"
+        ],
+        "title": "StatusNFComOut"
+      },
       "StatusNFGasOut": {
         "properties": {
           "cstat": {
@@ -39652,6 +40485,51 @@
           "suspended"
         ],
         "title": "StatusTenant"
+      },
+      "SubstituicaoIn": {
+        "properties": {
+          "chNFCom": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{44}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chnfcom"
+          },
+          "gNF": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NFPapelIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "motSub": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "05",
+              "06"
+            ],
+            "title": "Motsub"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "motSub"
+        ],
+        "title": "SubstituicaoIn",
+        "description": "Grupo `gSub`: a NFCom (`chNFCom`) **ou** a NF em papel (`gNF`) que esta nota substitui, e o motivo."
       },
       "TaxaRegulatoriaIn": {
         "properties": {
@@ -43460,6 +44338,73 @@
         "title": "StatusV2Out",
         "description": "Status do serviço da NFAg na UF (MOC NFAg 1.00l §4.4): 107 em operação, 108/109 paralisado."
       },
+      "app__api__v2__nfcom__StatusV2Out": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "uf": {
+            "type": "string",
+            "title": "Uf"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "cStat": {
+            "type": "string",
+            "title": "Cstat"
+          },
+          "xMotivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmotivo"
+          },
+          "em_operacao": {
+            "type": "boolean",
+            "title": "Em Operacao"
+          },
+          "tMed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tmed"
+          },
+          "dhRetorno": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhretorno"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "uf",
+          "ambiente",
+          "cStat",
+          "em_operacao"
+        ],
+        "title": "StatusV2Out",
+        "description": "Status do serviço da NFCom na UF (MOC NFCom 1.00a §4.4): 107 em operação, 108/109 paralisado."
+      },
       "app__api__v2__nfgas__StatusV2Out": {
         "properties": {
           "modelo": {
@@ -45006,43 +45951,6 @@
         "title": "EnderecoIn",
         "description": "`TEndeEmi`. `xMun` ausente sai da tabela do IBGE pelo `cMun` (ONB-T24)."
       },
-      "app__dfe_servicos__leiaute__InfAdicIn": {
-        "properties": {
-          "infAdFisco": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 2000,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Infadfisco"
-          },
-          "infCpl": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string",
-                  "maxLength": 3000,
-                  "minLength": 1
-                },
-                "type": "array",
-                "maxItems": 5
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Infcpl"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "InfAdicIn"
-      },
       "app__dfe_servicos__v1__PagamentoIn": {
         "properties": {
           "nPag": {
@@ -45050,7 +45958,7 @@
             "maximum": 990.0,
             "minimum": 1.0,
             "title": "Npag",
-            "description": "numerador único do pagamento no evento"
+            "description": "numerador único do pagamento no evento (1 a 990)"
           },
           "idTransacao": {
             "type": "string",
@@ -46654,41 +47562,6 @@
           "vICMS_cents"
         ],
         "title": "IcmsTotIn"
-      },
-      "app__nfcom__pedido__InfAdicIn": {
-        "properties": {
-          "infAdFisco": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 2000,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Infadfisco"
-          },
-          "infCpl": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array",
-                "maxItems": 5
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Infcpl"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "InfAdicIn"
       },
       "app__nfcom__pedido__PisIn": {
         "properties": {

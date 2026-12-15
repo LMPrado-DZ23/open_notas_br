@@ -1907,7 +1907,7 @@
           }
         },
         {
-          "name": "Cancela a NFAg (110111) com prova; idempotente por `idempotencia` (ONB-040/041)",
+          "name": "Eventos do emitente da NFAg com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)",
           "request": {
             "method": "POST",
             "header": [
@@ -1972,6 +1972,37 @@
                 "documentos",
                 "{referencia}",
                 "eventos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFAg §3.6.2)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfag/documentos/{referencia}/eventos-fisco",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfag",
+                "documentos",
+                "{referencia}",
+                "eventos-fisco"
               ]
             },
             "description": ""
@@ -2500,6 +2531,35 @@
           }
         },
         {
+          "name": "Status do serviço de autorização da NFCom na UF (NFComStatusServico); simulação responde 107",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfcom/status-servico",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfcom",
+                "status-servico"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
           "request": {
             "method": "POST",
@@ -2568,7 +2628,7 @@
           }
         },
         {
-          "name": "Cancela a NFGás (110111) com prova; idempotente por `idempotencia` (ONB-040/041)",
+          "name": "Eventos do emitente da NFGás com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)",
           "request": {
             "method": "POST",
             "header": [
@@ -2633,6 +2693,37 @@
                 "documentos",
                 "{referencia}",
                 "eventos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFGás §3.6.2)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfgas/documentos/{referencia}/eventos-fisco",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfgas",
+                "documentos",
+                "{referencia}",
+                "eventos-fisco"
               ]
             },
             "description": ""
@@ -5938,6 +6029,45 @@
           }
         },
         {
+          "name": "Cancela uma vinculação de pagamento registrada (evento 110301, NT NFCom 2026.001 v1.01 §4)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfcom/{chave}/cancelar-vinculacao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfcom",
+                "{chave}",
+                "cancelar-vinculacao"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"protocolo_vinculacao\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Consulta a situação no autorizador e completa a prova (protocolo, cancelamento)",
           "request": {
             "method": "POST",
@@ -5995,6 +6125,45 @@
               ]
             },
             "description": ""
+          }
+        },
+        {
+          "name": "Vincula pagamentos à NFCom autorizada (evento 110300, NT NFCom 2026.001 v1.01 §3)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfcom/{chave}/vincular-pagamento",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfcom",
+                "{chave}",
+                "vincular-pagamento"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pgto\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           }
         },
         {
