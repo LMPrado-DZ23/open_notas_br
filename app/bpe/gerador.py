@@ -19,6 +19,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from typing import Protocol
 
 from lxml import etree
 
@@ -42,6 +43,12 @@ TP_EMIS_OFFLINE = "2"
 SERIE_MAXIMA = 999
 NUMERO_MAXIMO = 999_999_999
 REGRA_CHAVE = "MOC BP-e 1.00b, Visão Geral, §2.1 (chave de acesso)"
+
+
+class ComCnpj(Protocol):
+    """Qualquer emitente do modelo 63 (normal, TM ou TA): a chave só precisa do CNPJ."""
+
+    CNPJ: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -287,7 +294,7 @@ def _valores(inf: etree._Element, documento: DocumentoBPeIn, totais: Totais) -> 
         plano(inf, "infAdic", documento.infAdic)
 
 
-def chave_de(emitente: EmitenteBPeIn, identificacao: Identificacao, *, cuf: str) -> str:
+def chave_de(emitente: ComCnpj, identificacao: Identificacao, *, cuf: str) -> str:
     return montar_chave(
         cuf=cuf,
         dh_emissao=identificacao.dh_emissao,

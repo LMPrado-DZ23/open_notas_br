@@ -16,7 +16,7 @@ devolve o `protBPe` (a prova) e `GET .../xml-assinado` o `BPeTA` assinado.
 import hashlib
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import AwareDatetime, Field
@@ -56,6 +56,17 @@ from app.nfe.transporte import TransporteSOAP
 MEDIA_XML = "application/xml"
 
 
+class PedidoBase(Estrito):
+    """Envelope comum; `emitente` e `documento` ganham o tipo de cada variante na subclasse da fábrica."""
+
+    serie: int = Field(default=1, ge=0, le=999)
+    dhEmi: AwareDatetime | None = Field(
+        default=None, description="ISO 8601 com fuso; sem valor, agora"
+    )
+    emitente: Any
+    documento: Any
+
+
 def _tipos_de(variante: Variante) -> str:
     return ", ".join(sorted(variante.eventos))
 
@@ -71,13 +82,18 @@ def montar_router(
     router = APIRouter(prefix=f"/{variante.slug}", tags=[variante.slug])
     nome = variante.nome
 
-    class PedidoIn(Estrito):
-        serie: int = Field(default=1, ge=0, le=999)
-        dhEmi: AwareDatetime | None = Field(
-            default=None, description="ISO 8601 com fuso; sem valor, agora"
-        )
-        emitente: emitente_in  # type: ignore[valid-type]
-        documento: documento_in  # type: ignore[valid-type]
+    if (
+        TYPE_CHECKING
+    ):  # em tempo de execução o corpo tem o leiaute da variante; para o mypy, o envelope comum
+
+        class PedidoIn(PedidoBase):
+            pass
+
+    else:
+
+        class PedidoIn(PedidoBase):
+            emitente: emitente_in
+            documento: documento_in
 
     class EmitirIn(PedidoIn):
         ambiente: Literal["homologacao", "producao"] = Field(

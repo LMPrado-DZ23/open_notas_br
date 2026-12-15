@@ -303,6 +303,8 @@ def criar_app() -> FastAPI:
     # Contrato v2 (ONB-002): aditivo; o v1 continua funcionando para quem o usa.
     # BP-e com motor próprio: as rotas literais `/v2/bpe/...` precisam vir antes das genéricas `/{modelo}`.
     app.include_router(bpe_v2.router, prefix="/v2")
+    app.include_router(bpe_v2.router_tm, prefix="/v2")
+    app.include_router(bpe_v2.router_ta, prefix="/v2")
     app.include_router(v2_router, prefix="/v2")
 
     # Painel web: mesma origem da API, sem build de frontend. `html=True` serve `index.html` na raiz.

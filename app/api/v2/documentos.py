@@ -192,6 +192,8 @@ class MotorProprio:
 #: Registro único dos modelos com motor próprio; um modelo novo entra aqui e no seu router.
 MOTORES_PROPRIOS: dict[ModeloV2, MotorProprio] = {
     ModeloV2.BPE: MotorProprio(leiaute=bpe.LEIAUTE, conteudo_fiscal=bpe.CAPACIDADES),
+    ModeloV2.BPE_TM: MotorProprio(leiaute=bpe.LEIAUTE, conteudo_fiscal=bpe.CAPACIDADES_TM),
+    ModeloV2.BPE_TA: MotorProprio(leiaute=bpe.LEIAUTE, conteudo_fiscal=bpe.CAPACIDADES_TA),
 }
 
 

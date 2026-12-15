@@ -181,7 +181,7 @@ def _ja_autorizada(
     )
 
 
-def _como_consultar(linha: DocumentoContingencia, documento: FiscalDocument) -> str:
+def _como_consultar(linha: DocumentoContingencia, fiscal: FiscalDocument) -> str:
     """Rota que consulta a chave e grava o `proc` quando o autorizador acusa duplicidade."""
     documento = _CONSULTA_TRANSPORTE.get(linha.modelo)
     if documento is not None:
@@ -190,7 +190,7 @@ def _como_consultar(linha: DocumentoContingencia, documento: FiscalDocument) -> 
             f"&ambiente={linha.ambiente}"
         )
     if linha.modelo == "63":
-        return f"POST /v1/{da_raiz(documento.xml_assinado).slug}/{linha.chave}/consultar"
+        return f"POST /v1/{da_raiz(fiscal.xml_assinado).slug}/{linha.chave}/consultar"
     rota = "nfce" if linha.modelo == "65" else "nfe"
     return f"POST /v1/{rota}/{linha.chave}/reconciliar?uf={linha.uf}"
 

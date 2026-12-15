@@ -27,6 +27,8 @@ class ModeloV2(StrEnum):
     NF3E = "nf3e"
     NFAG = "nfag"
     BPE = "bpe"
+    BPE_TM = "bpe-tm"
+    BPE_TA = "bpe-ta"
     GTVE = "gtve"
 
 
@@ -131,6 +133,36 @@ MODELOS: dict[ModeloV2, Modelo] = {
             EventoModelo("excesso_bagagem", "110117", True),
             EventoModelo("vinculacao_pagamento", "110300", True),
             EventoModelo("cancelamento_vinculacao", "110301", True),
+            EventoModelo("confirmacao_embarque", "110130", False),
+            EventoModelo("cancelamento_confirmacao_embarque", "110131", False),
+        ),
+    ),
+    # BP-e TM: NT 2020.002 v1.01 §3 e §4 (só cancelamento; não embarque, excesso de bagagem e substituição vedados),
+    # NT 2026.004 v1.02 §6 (112140 vedado), NT 2026.006 (não aplicável ao TM) e NT 2026.001 (vinculação).
+    ModeloV2.BPE_TM: Modelo(
+        ModeloV2.BPE_TM,
+        "63",
+        True,
+        True,
+        (
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
+        ),
+    ),
+    # BP-e TA: NT TA 2025.002 v2.00 §2.6 e §6, NT 2026.004 v1.02 §6, NT 2026.006 e NT 2026.001.
+    ModeloV2.BPE_TA: Modelo(
+        ModeloV2.BPE_TA,
+        "63",
+        True,
+        True,
+        (
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo("nao_embarque", "110115", True),
+            EventoModelo("fornecimento_nao_realizado", "112140", True),
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
+            EventoModelo("ajuste_bpe_ta", "112130", False),
             EventoModelo("confirmacao_embarque", "110130", False),
             EventoModelo("cancelamento_confirmacao_embarque", "110131", False),
         ),
