@@ -873,42 +873,42 @@ async def test_v2_cancelamento_reconsultado_trava_documento_antes_do_registro(
     assert ordem[0] == "fiscal_documents" and "documentos_v2" in ordem
 
 
-# ------------------------------------------------------------------ protocolo gravado sem o XML da prova
+# ------------------------------------------------------------------ transporte rejeitado com protocolo
 
 
 @pytest.mark.parametrize("tipo", ["cte", "cteos", "mdfe"])
 @pytest.mark.parametrize(
-    ("autorizada", "protocolo", "recusa"),
+    ("cstat", "protocolo", "esperado"),
     [
-        (False, None, "não pode ser degradado"),
-        (True, "135260000000088", "protocolo divergente"),
-        (True, PROTOCOLO, None),
+        ("217", None, ("217", "135260000000011", None)),
+        ("100", PROTOCOLO, ("AUTORIZADA", PROTOCOLO, "<signed /><prot />")),
     ],
-    ids=["nao_autorizada", "protocolo_divergente", "completa_o_xml"],
+    ids=["outra_rejeicao", "autorizacao"],
 )
-async def test_transporte_com_protocolo_sem_xml_so_aceita_a_propria_prova(
-    sessao_db, tenant_id, tipo: str, autorizada: bool, protocolo: str | None, recusa: str | None
+async def test_transporte_rejeitado_com_protocolo_e_atualizado_pela_consulta(
+    sessao_db, tenant_id, tipo: str, cstat: str, protocolo: str | None, esperado: tuple
 ) -> None:
+    """A rejeição pode trazer `nProt`: protocolo sem XML não é autorização e não trava o documento."""
     documento = FiscalDocument(
         tenant_id=tenant_id,
         tipo_documento=tipo,
         chave="5" * 44,
         xml_assinado="<signed />",
-        codigo_status="100",
-        protocolo=PROTOCOLO,
+        codigo_status="539",
+        protocolo="135260000000011",
     )
     sessao_db.add(documento)
     await sessao_db.commit()
-    documento_id = documento.id
-    aplicar = transportes.aplicar_retorno(
+
+    resultado = await transportes.aplicar_retorno(
         sessao_db,
         tenant_id=tenant_id,
         tipo_documento=tipo,
         chave="5" * 44,
         retorno=SimpleNamespace(
             chave="5" * 44,
-            cstat="100" if autorizada else "217",
-            autorizada=autorizada,
+            cstat=cstat,
+            autorizada=protocolo is not None,
             protocolo=protocolo,
             protocolo_xml=b"<prot />",
         ),
@@ -916,15 +916,8 @@ async def test_transporte_com_protocolo_sem_xml_so_aceita_a_propria_prova(
         validar_proc=lambda _: None,
     )
 
-    if recusa is None:
-        assert (await aplicar).autorizada is True
-        esperado = ("AUTORIZADA", PROTOCOLO, "<signed /><prot />")
-    else:
-        with pytest.raises(transportes.RetornoInconsistente, match=recusa):
-            await aplicar
-        await sessao_db.rollback()
-        esperado = ("100", PROTOCOLO, None)
-    assert await situacao_gravada(documento_id) == esperado
+    assert (resultado.autorizada, resultado.protocolo) == (protocolo is not None, protocolo)
+    assert await situacao_gravada(documento.id) == esperado
 
 
 # ------------------------------------------------------------------ cancelada durante a emissão
