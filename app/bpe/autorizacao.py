@@ -71,13 +71,19 @@ def interpretar_retorno(raiz: etree._Element) -> ResultadoBPe:
     )
 
 
-def montar_proc(bpe_assinado: bytes, protocolo_xml: bytes) -> bytes:
-    """`bpeProc` = BP-e assinado + `protBPe` (`procBPe_v1.00.xsd`), validado antes de sair."""
-    raiz = etree.Element(f"{{{NS}}}bpeProc", nsmap={None: NS}, versao=VERSAO)
-    raiz.append(etree.fromstring(bpe_assinado))
-    raiz.append(etree.fromstring(protocolo_xml))
-    proc = etree.tostring(raiz, encoding="utf-8", xml_declaration=True)
-    xsd.validar(proc, "procBPe_v1.00.xsd")
+def montar_proc(
+    bpe_assinado: bytes,
+    protocolo_xml: bytes,
+    *,
+    raiz: str = "bpeProc",
+    xsd_proc: str = "procBPe_v1.00.xsd",
+) -> bytes:
+    """`bpeProc` = BP-e assinado + `protBPe` (`procBPe_v1.00.xsd`), validado antes de sair; o TM usa `bpeTMProc`."""
+    no = etree.Element(f"{{{NS}}}{raiz}", nsmap={None: NS}, versao=VERSAO)
+    no.append(etree.fromstring(bpe_assinado))
+    no.append(etree.fromstring(protocolo_xml))
+    proc = etree.tostring(no, encoding="utf-8", xml_declaration=True)
+    xsd.validar(proc, xsd_proc)
     return proc
 
 

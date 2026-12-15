@@ -13,9 +13,17 @@ from app.nfe.transporte import RespostaSefaz, TransporteSOAP
 SERVICO = servicos_soap.BPE_RECEPCAO
 
 
-async def enviar(transporte: TransporteSOAP, *, url: str, bpe_assinado: bytes) -> RespostaSefaz:
+async def enviar(
+    transporte: TransporteSOAP,
+    *,
+    url: str,
+    bpe_assinado: bytes,
+    servico: servicos_soap.ServicoSoap = SERVICO,
+    rotulo: str = "BP-e",
+) -> RespostaSefaz:
+    """Recepção do BP-e; o BP-e TM e o TA passam o próprio serviço (`app.bpe.variante`)."""
     return await recepcao_compactada.enviar(
-        transporte, url=url, xml_assinado=bpe_assinado, servico=SERVICO, rotulo="BP-e"
+        transporte, url=url, xml_assinado=bpe_assinado, servico=servico, rotulo=rotulo
     )
 
 

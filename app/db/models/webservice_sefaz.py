@@ -57,6 +57,10 @@ class ServicoSefaz(enum.StrEnum):
     BPE_CONSULTA = "BPeConsulta"
     BPE_RECEPCAO_EVENTO = "BPeRecepcaoEvento"
     BPE_STATUS = "BPeStatusServico"
+    #: Recepção do BP-e TM (NT BP-e 2020.002 v1.01 §1, `bpeRecepcaoTM`; só MG e SVRS) e do BP-e TA (NT BP-e TA 2025.002
+    #: v2.00 §4.1, `bpeRecepcaoTA`; só SVRS). Sem migration: a coluna é `VARCHAR(32)` sem CHECK de valores.
+    BPE_RECEPCAO_TM = "BPeRecepcaoTM"
+    BPE_RECEPCAO_TA = "BPeRecepcaoTA"
 
 
 class VersaoSOAP(enum.StrEnum):

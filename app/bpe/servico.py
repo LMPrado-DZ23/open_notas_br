@@ -40,9 +40,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bpe import MODELO, NS, ErroBPe, consulta, evento, gerador, numeracao, transmissao, xsd
-from app.bpe.autorizacao import CSTAT_AUTORIZADA, ResultadoBPe, interpretar_retorno, montar_proc
+from app.bpe.autorizacao import CSTAT_AUTORIZADA, ResultadoBPe, interpretar_retorno
 from app.bpe.pedido import ContingenciaBPeIn, DocumentoBPeIn, EmitenteBPeIn, Totais
 from app.bpe.qrcode import SemFonteOficial
+from app.bpe.variante import COMUM, Variante, da_raiz
 from app.certificates import service as certificados
 from app.contingencia import servico as contingencia_servico
 from app.core import auditoria
@@ -74,12 +75,15 @@ def foi_substituido(documento: FiscalDocument) -> bool:
     return documento.codigo_status == consulta.CSTAT_SUBSTITUIDA
 
 
-def exigir_producao(tenant: Tenant) -> None:
-    """Produção exige o modelo habilitado pelo operador **e** o escopo `producao` na chave (desligada por padrão)."""
-    if SLUG not in (tenant.producao_modelos or []):
+def exigir_producao(tenant: Tenant, variante: Variante = COMUM) -> None:
+    """Produção exige o modelo habilitado pelo operador **e** o escopo `producao` na chave (desligada por padrão).
+
+    O BP-e TM e o TA têm credenciamento próprio: cada variante tem o próprio valor em `producao_modelos`.
+    """
+    if variante.slug not in (tenant.producao_modelos or []):
         raise ErroDeCliente(
             CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO,
-            detalhe="produção do BP-e não está habilitada para este tenant",
+            detalhe=f"produção do {variante.nome} não está habilitada para este tenant",
         )
     if "producao" not in (tenant.api_key_escopos or []):
         raise ErroDeCliente(
@@ -151,6 +155,7 @@ async def gerar_documento(
     certificado,
     contingencia: ContingenciaBPeIn | None = None,
     numero: int | None = None,
+    gerar=gerador.gerar_assinado,
 ) -> FiscalDocument:
     """Reserva o número (ou usa o dado), gera, assina, valida e acrescenta o documento à sessão (sem commit).
 
@@ -169,7 +174,7 @@ async def gerar_documento(
     )
     uf = emitente.enderEmit.UF
     try:
-        chave, xml = gerador.gerar_assinado(
+        chave, xml = gerar(
             emitente, documento, identificacao, totais, certificado, cuf=codigo_de(uf)
         )
     except ErroBPe as exc:
@@ -209,8 +214,8 @@ def uf_do_documento(documento: FiscalDocument) -> str:
     return sigla_de((documento.chave or "")[:2])
 
 
-def circuito(uf: str) -> str:
-    return chave_sefaz(uf, "bpe")
+def circuito(uf: str, variante: Variante = COMUM) -> str:
+    return chave_sefaz(uf, variante.slug)
 
 
 def _ambiente(documento: FiscalDocument) -> str:
@@ -222,14 +227,17 @@ def _autoriza(documento: FiscalDocument, resultado: ResultadoBPe) -> bool:
 
 
 def proc_autorizado(documento: FiscalDocument, resultado: ResultadoBPe) -> str | None:
-    """`bpeProc` validado no XSD, só com o protocolo **deste** bilhete; o que não monta um processado não é prova."""
+    """`bpeProc` validado no XSD (o da variante), só com o protocolo **deste** bilhete; o que não monta um
+    processado não é prova. No BP-e TA, sem XSD de processado publicado, é o `protBPe`."""
     if not _autoriza(documento, resultado):
         return None
     assert resultado.protocolo_xml is not None  # `autoriza` exige o protBPe
     try:
-        return montar_proc(
-            (documento.xml_assinado or "").encode("utf-8"), resultado.protocolo_xml
-        ).decode("utf-8")
+        return (
+            da_raiz(documento.xml_assinado)
+            .montar_proc((documento.xml_assinado or "").encode("utf-8"), resultado.protocolo_xml)
+            .decode("utf-8")
+        )
     except ErroBPe:
         return None
 
@@ -257,7 +265,14 @@ async def transmitir(
     assinado = (documento.xml_assinado or "").encode("utf-8")
 
     async def chamada():
-        return await transmissao.enviar(transporte, url=url, bpe_assinado=assinado)
+        variante = da_raiz(documento.xml_assinado)
+        return await transmissao.enviar(
+            transporte,
+            url=url,
+            bpe_assinado=assinado,
+            servico=variante.recepcao,
+            rotulo=variante.nome,
+        )
 
     try:
         resposta = await executar(
@@ -421,13 +436,25 @@ class RegistroEvento:
     cancelou: bool
 
 
-def tipo_disponivel(nome: str) -> evento.TipoEvento:
-    """O tipo do registro, ou a recusa com o motivo (tipo desconhecido, sem XSD ou sem código)."""
+def tipo_disponivel(nome: str, variante: Variante = COMUM) -> evento.TipoEvento:
+    """O tipo do registro, ou a recusa com o motivo (tipo desconhecido, vedado à variante, sem XSD ou sem código)."""
     definicao = evento.POR_TIPO.get(nome)
     if definicao is None:
         raise ErroDeCliente(
             CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
-            detalhe=f"o BP-e não tem o evento {nome!r} do emitente (MOC BP-e 1.00b §3.6)",
+            detalhe=f"o {variante.nome} não tem o evento {nome!r} do emitente (MOC BP-e 1.00b §3.6)",
+        )
+    if nome not in variante.eventos and nome not in variante.pendentes:
+        motivo = variante.vedados.get(nome, "não consta da relação de eventos da variante")
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
+            detalhe=f"o {variante.nome} não aceita o evento {nome!r}: {motivo}",
+        )
+    if nome in variante.pendentes:
+        raise ErroDeCliente(
+            CodigoErro.CAPACIDADE_INDISPONIVEL,
+            detalhe=f"evento {nome} no {variante.nome} ainda não é transmitido: {variante.pendentes[nome]}",
+            capacidade=f"{variante.slug}.evento.{nome}",
         )
     if not definicao.disponivel:
         raise ErroDeCliente(
@@ -519,13 +546,13 @@ async def registrar_evento(
             registrados[0], aceito=True, duplicado=True, cancelou=documento.cancelado_em is not None
         )
     _exigir_vivo(documento, definicao)
-    for codigo in definicao.impedido_por:
+    for codigo, regra in definicao.impedido_por:
         if any(_registrado(linha) for linha in await _linhas(db, documento, codigo)):
             raise ErroDeCliente(
                 CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
                 detalhe=(
                     f"o BP-e tem o evento {codigo} registrado: o autorizador recusa {definicao.tipo} "
-                    f"({definicao.fonte}, regra J07, rejeição 705); nada foi enviado"
+                    f"({regra}); nada foi enviado"
                 ),
             )
     ambiente = _ambiente(documento)

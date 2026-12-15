@@ -834,12 +834,36 @@ def _servico_bpe(servico_ws: str, metodo: str, secao: str, *, exemplo_no_moc: bo
     )
 
 
+_NT_BPE_TM = "sources/oficiais/bpe-nts-2026-12-15/BPe_NT-2020.002-BPeTM_v1.01.pdf"
+_NT_BPE_TA = "sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/BP-e-TA-NT-BP-e-TA-NT-2025-002-RTC-v2.00.pdf"
+
+
+def _servico_variante(servico_ws: str, metodo: str, nota: str, arquivo: str) -> Fonte:
+    """Fonte do serviço de recepção do BP-e TM e do TA: a NT dá o método e o formato; o WSDL não foi lido."""
+    return Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        f"{nota}: 'Método: {metodo}', processo síncrono, área de dados 'Compactada utilizando GZip (Base64)' e o "
+        f"serviço {servico_ws} da página oficial de serviços (oficiais); o namespace {_WSDL_BPE}/{servico_ws} segue a "
+        "forma que o MOC §3.2/§3.4 escreve para a recepção, e a action <namespace>/<método> a dos demais DF-e",
+        arquivo=arquivo,
+        pendencia=f"WSDL do {servico_ws} — {_SEM_WSDL_BPE}",
+    )
+
+
 def _bpe(
-    nome: str, servico_ws: str, metodo: str, retorno: str, secao: str, *, recepcao: bool = False
+    nome: str,
+    servico_ws: str,
+    metodo: str,
+    retorno: str,
+    secao: str,
+    *,
+    recepcao: bool = False,
+    fonte_variante: Fonte | None = None,
+    documento: str = "BP-e",
 ) -> ServicoSoap:
     return ServicoSoap(
         nome=nome,
-        documento="BP-e",
+        documento=documento,
         servico_ws=servico_ws,
         metodo=metodo,
         soap_versao="1.2",
@@ -850,7 +874,8 @@ def _bpe(
         retorno_fiscal=f"{{{NS_BPE}}}{retorno}",
         retornos_envelope=(("bpeResultMsg",), (f"{metodo}Result",)),
         fonte_envelope=_ENVELOPE_BPE_RECEPCAO if recepcao else _ENVELOPE_BPE,
-        fonte_servico=_servico_bpe(
+        fonte_servico=fonte_variante
+        or _servico_bpe(
             servico_ws,
             metodo,
             secao,
@@ -868,6 +893,30 @@ BPE_STATUS = _bpe(
 )
 BPE_RECEPCAO_EVENTO = _bpe(
     "bpe.recepcao_evento", "BPeRecepcaoEvento", "bpeRecepcaoEvento", "retEventoBPe", "§6"
+)
+BPE_RECEPCAO_TM = _bpe(
+    "bpe.recepcao_tm",
+    "BPeRecepcaoTM",
+    "bpeRecepcaoTM",
+    "retBPe",
+    "",
+    recepcao=True,
+    fonte_variante=_servico_variante(
+        "BPeRecepcaoTM", "bpeRecepcaoTM", "NT BP-e 2020.002 v1.01 §1", _NT_BPE_TM
+    ),
+    documento="BP-e TM",
+)
+BPE_RECEPCAO_TA = _bpe(
+    "bpe.recepcao_ta",
+    "BPeRecepcaoTA",
+    "bpeRecepcaoTA",
+    "retBPe",
+    "",
+    recepcao=True,
+    fonte_variante=_servico_variante(
+        "BPeRecepcaoTA", "bpeRecepcaoTA", "NT BP-e TA 2025.002 v2.00 §4.1", _NT_BPE_TA
+    ),
+    documento="BP-e TA",
 )
 
 #: Todas as entradas, na ordem do relatório. O inventário confere que cada uma tem fonte declarada.
@@ -895,12 +944,16 @@ SERVICOS: tuple[ServicoSoap, ...] = (
     BPE_CONSULTA,
     BPE_STATUS,
     BPE_RECEPCAO_EVENTO,
+    BPE_RECEPCAO_TM,
+    BPE_RECEPCAO_TA,
 )
 
 __all__ = [
     "BPE_CONSULTA",
     "BPE_RECEPCAO",
     "BPE_RECEPCAO_EVENTO",
+    "BPE_RECEPCAO_TA",
+    "BPE_RECEPCAO_TM",
     "BPE_STATUS",
     "CTE_CONSULTA",
     "CTE_DISTRIBUICAO_DFE",

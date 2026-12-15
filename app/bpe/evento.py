@@ -50,11 +50,17 @@ _MOC = "MOC BP-e 1.00b, Visão Geral"
 _NT_2026_004 = "NT BP-e 2026.004 v1.02 §6 (produção 14/12/2026)"
 _NT_2026_006 = "NT BP-e 2026.006 v1.00 (homologação 02/2027, produção 03/2027)"
 PENDENCIA_NT_2026_006 = "XSD da NT 2026.006"
+_NT_TA = "NT BP-e TA 2025.002 v2.00"
+PENDENCIA_AJUSTE_TA = (
+    "especificação do evento 112130 (a NT BP-e TA §6.4 o marca 'PENDENTE DE ESPECIFICAÇÃO' e não há XSD "
+    "evAjusteBPeTA)"
+)
 _NT_2020_001 = "NT BP-e 2020.001 v1.01 §1"
 _NT_2026_001 = "NT BP-e 2026.001 v1.01"
 #: NT BP-e 2026.001 v1.01, Histórico de Alterações / Cronograma (p. 3): homologação (tpAmb 2) e produção (tpAmb 1).
 VIGENCIA_VINCULACAO = {"2": date(2026, 4, 6), "1": date(2026, 5, 4)}
 NAO_EMBARQUE = "110115"
+FORNECIMENTO_NAO_REALIZADO = "112140"
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,8 +185,9 @@ class TipoEvento:
     pendencia: str | None = None
     #: Primeiro dia (Brasília) em que o autorizador aceita o evento, por `tpAmb`; `None` = desde o MOC.
     vigencia: dict[str, date] | None = None
-    #: Eventos que, registrados, fazem o autorizador recusar este (o motor confere antes de enviar).
-    impedido_por: tuple[str, ...] = ()
+    #: Eventos que, registrados, fazem o autorizador recusar este (o motor confere antes de enviar): código do
+    #: evento e a regra da fonte (com a rejeição).
+    impedido_por: tuple[tuple[str, str], ...] = ()
 
     @property
     def disponivel(self) -> bool:
@@ -198,6 +205,10 @@ TIPOS: tuple[TipoEvento, ...] = (
         f"{_MOC} §7.1 (regra J02: nSeqEvento = 1)",
         _justificativa,
         cancela=True,
+        impedido_por=(
+            (NAO_EMBARQUE, f"{_MOC} §7.1, regra J09, rejeição 504"),
+            (FORNECIMENTO_NAO_REALIZADO, f"{_NT_2026_004}, rejeição 1086"),
+        ),
     ),
     TipoEvento(
         "nao_embarque",
@@ -228,6 +239,7 @@ TIPOS: tuple[TipoEvento, ...] = (
         1,
         f"{_NT_2026_004} (regra J01: nSeqEvento = 1)",
         _tributos,
+        impedido_por=((NAO_EMBARQUE, f"{_NT_2026_004}, regra J07, rejeição 1084"),),
     ),
     TipoEvento(
         "excesso_bagagem",
@@ -238,7 +250,7 @@ TIPOS: tuple[TipoEvento, ...] = (
         99,
         f"{_NT_2020_001} (regra J02: nSeqEvento até 99)",
         _bagagem,
-        impedido_por=(NAO_EMBARQUE,),
+        impedido_por=((NAO_EMBARQUE, f"{_NT_2020_001}, regra J07, rejeição 705"),),
     ),
     TipoEvento(
         "vinculacao_pagamento",
@@ -261,6 +273,17 @@ TIPOS: tuple[TipoEvento, ...] = (
         f"{_NT_2026_001} §4 (regra Q02: nSeqEvento de 1 a 999)",
         _cancela_vinculacao,
         vigencia=VIGENCIA_VINCULACAO,
+    ),
+    TipoEvento(
+        "ajuste_bpe_ta",
+        "112130",
+        "Ajuste de BPe TA",
+        "evAjusteBPeTA",
+        None,
+        1,
+        f"{_NT_TA} §6.4 (regra J01: nSeqEvento = 1)",
+        None,
+        pendencia=PENDENCIA_AJUSTE_TA,
     ),
     TipoEvento(
         "confirmacao_embarque",
@@ -439,6 +462,7 @@ __all__ = [
     "CSTAT_VINCULADO",
     "MAX_JUSTIFICATIVA",
     "MIN_JUSTIFICATIVA",
+    "PENDENCIA_AJUSTE_TA",
     "PENDENCIA_NT_2026_006",
     "POR_CODIGO",
     "POR_TIPO",

@@ -29,6 +29,7 @@ from app.bpe.pedido import (
     EmitenteBPeIn,
     EnderecoIn,
     EnderEmitIn,
+    IbsCbsIn,
     Totais,
 )
 from app.core.fiscal import FUSO_BRASILIA, dh_emi
@@ -92,16 +93,16 @@ def montar_chave(
     )
 
 
-def _sub(pai: etree._Element, tag: str, texto: object | None = None) -> etree._Element:
+def sub(pai: etree._Element, tag: str, texto: object | None = None) -> etree._Element:
     elemento = etree.SubElement(pai, tag)
     if texto is not None:
         elemento.text = str(texto)
     return elemento
 
 
-def _opcional(pai: etree._Element, tag: str, valor: object | None) -> None:
+def opcional(pai: etree._Element, tag: str, valor: object | None) -> None:
     if valor is not None:
-        _sub(pai, tag, valor)
+        sub(pai, tag, valor)
 
 
 def moeda(centavos: int) -> str:
@@ -114,69 +115,69 @@ def percentual(ppm: int) -> str:
     return f"{valor:.2f}" if valor == valor.quantize(Decimal("0.01")) else f"{valor:.4f}"
 
 
-def _endereco(pai: etree._Element, tag: str, endereco: EnderEmitIn | EnderecoIn) -> None:
-    grupo = _sub(pai, tag)
-    _sub(grupo, "xLgr", endereco.xLgr)
-    _sub(grupo, "nro", endereco.nro)
-    _opcional(grupo, "xCpl", endereco.xCpl)
-    _sub(grupo, "xBairro", endereco.xBairro)
-    _sub(grupo, "cMun", endereco.cMun)
+def endereco(pai: etree._Element, tag: str, endereco: EnderEmitIn | EnderecoIn) -> None:
+    grupo = sub(pai, tag)
+    sub(grupo, "xLgr", endereco.xLgr)
+    sub(grupo, "nro", endereco.nro)
+    opcional(grupo, "xCpl", endereco.xCpl)
+    sub(grupo, "xBairro", endereco.xBairro)
+    sub(grupo, "cMun", endereco.cMun)
     # Sem `xMun`, o nome sai da tabela do IBGE (o `cMun` já foi conferido nela); exterior é "EXTERIOR" (TEndereco).
     nome = endereco.xMun or (
         "EXTERIOR" if endereco.UF == "EX" else (municipio(endereco.cMun) or ("",))[0]
     )
-    _sub(grupo, "xMun", nome)
-    _opcional(grupo, "CEP", endereco.CEP)
-    _sub(grupo, "UF", endereco.UF)
+    sub(grupo, "xMun", nome)
+    opcional(grupo, "CEP", endereco.CEP)
+    sub(grupo, "UF", endereco.UF)
     if isinstance(endereco, EnderecoIn):
-        _opcional(grupo, "cPais", endereco.cPais)
-        _opcional(grupo, "xPais", endereco.xPais)
-    _opcional(grupo, "fone", endereco.fone)
-    _opcional(grupo, "email", endereco.email)
+        opcional(grupo, "cPais", endereco.cPais)
+        opcional(grupo, "xPais", endereco.xPais)
+    opcional(grupo, "fone", endereco.fone)
+    opcional(grupo, "email", endereco.email)
 
 
-def _plano(pai: etree._Element, tag: str, grupo_in) -> None:
+def plano(pai: etree._Element, tag: str, grupo_in) -> None:
     """Grupo plano: a ordem dos campos do modelo é a do XSD; o sufixo vira a unidade do leiaute."""
-    grupo = _sub(pai, tag)
+    grupo = sub(pai, tag)
     for chave, valor in grupo_in.model_dump(exclude_none=True).items():
         if chave.endswith("_cents"):
-            _sub(grupo, chave.removesuffix("_cents"), moeda(valor))
+            sub(grupo, chave.removesuffix("_cents"), moeda(valor))
         elif chave.endswith("_ppm"):
-            _sub(grupo, chave.removesuffix("_ppm"), percentual(valor))
+            sub(grupo, chave.removesuffix("_ppm"), percentual(valor))
         else:
-            _sub(grupo, chave, valor)
+            sub(grupo, chave, valor)
 
 
-def _ibscbs(imp: etree._Element, documento: DocumentoBPeIn) -> None:
-    ibscbs = documento.imp.IBSCBS
+def ibscbs(imp: etree._Element, ibscbs: IbsCbsIn | None) -> None:
+    """Grupo `IBSCBS` (CST, cClassTrib, indDoacao e `gIBSCBS` simples) sob `imp` (BP-e normal e TA)."""
     if ibscbs is None:
         return
-    grupo = _sub(imp, "IBSCBS")
-    _sub(grupo, "CST", ibscbs.CST)
-    _sub(grupo, "cClassTrib", ibscbs.cClassTrib)
-    _opcional(grupo, "indDoacao", ibscbs.indDoacao)
+    grupo = sub(imp, "IBSCBS")
+    sub(grupo, "CST", ibscbs.CST)
+    sub(grupo, "cClassTrib", ibscbs.cClassTrib)
+    opcional(grupo, "indDoacao", ibscbs.indDoacao)
     valores = ibscbs.gIBSCBS
     if valores is None:
         return
-    g = _sub(grupo, "gIBSCBS")
-    _sub(g, "vBC", moeda(valores.vBC_cents))
-    uf = _sub(g, "gIBSUF")
-    _sub(uf, "pIBSUF", percentual(valores.gIBSUF.pIBSUF_ppm))
-    _sub(uf, "vIBSUF", moeda(valores.gIBSUF.vIBSUF_cents))
-    mun = _sub(g, "gIBSMun")
-    _sub(mun, "pIBSMun", percentual(valores.gIBSMun.pIBSMun_ppm))
-    _sub(mun, "vIBSMun", moeda(valores.gIBSMun.vIBSMun_cents))
-    _sub(g, "vIBS", moeda(valores.vIBS_cents))
-    cbs = _sub(g, "gCBS")
-    _sub(cbs, "pCBS", percentual(valores.gCBS.pCBS_ppm))
-    _sub(cbs, "vCBS", moeda(valores.gCBS.vCBS_cents))
+    g = sub(grupo, "gIBSCBS")
+    sub(g, "vBC", moeda(valores.vBC_cents))
+    uf = sub(g, "gIBSUF")
+    sub(uf, "pIBSUF", percentual(valores.gIBSUF.pIBSUF_ppm))
+    sub(uf, "vIBSUF", moeda(valores.gIBSUF.vIBSUF_cents))
+    mun = sub(g, "gIBSMun")
+    sub(mun, "pIBSMun", percentual(valores.gIBSMun.pIBSMun_ppm))
+    sub(mun, "vIBSMun", moeda(valores.gIBSMun.vIBSMun_cents))
+    sub(g, "vIBS", moeda(valores.vIBS_cents))
+    cbs = sub(g, "gCBS")
+    sub(cbs, "pCBS", percentual(valores.gCBS.pCBS_ppm))
+    sub(cbs, "vCBS", moeda(valores.gCBS.vCBS_cents))
 
 
 def _ide(
     inf: etree._Element, chave: str, cuf: str, documento: DocumentoBPeIn, ident: Identificacao
 ) -> None:
     ide_in = documento.ide
-    ide = _sub(inf, "ide")
+    ide = sub(inf, "ide")
     for tag, valor in (
         ("cUF", cuf),
         ("tpAmb", ident.ambiente),
@@ -196,94 +197,94 @@ def _ide(
         ("UFFim", ide_in.UFFim),
         ("cMunFim", ide_in.cMunFim),
     ):
-        _sub(ide, tag, valor)
+        sub(ide, tag, valor)
     if ident.contingencia is not None:
-        _sub(ide, "dhCont", dh_emi(ident.contingencia.dhCont))
-        _sub(ide, "xJust", ident.contingencia.xJust)
+        sub(ide, "dhCont", dh_emi(ident.contingencia.dhCont))
+        sub(ide, "xJust", ident.contingencia.xJust)
 
 
-def _emit(inf: etree._Element, emitente: EmitenteBPeIn) -> None:
-    emit = _sub(inf, "emit")
+def emit(inf: etree._Element, emitente: EmitenteBPeIn) -> None:
+    emit = sub(inf, "emit")
     for tag in ("CNPJ", "IE", "IEST", "xNome", "xFant", "IM", "CNAE", "CRT"):
-        _opcional(emit, tag, getattr(emitente, tag))
-    _endereco(emit, "enderEmit", emitente.enderEmit)
+        opcional(emit, tag, getattr(emitente, tag))
+    endereco(emit, "enderEmit", emitente.enderEmit)
     for tag in ("TAR", "ISUFEmit", "tpRegimeIBSCBS"):
-        _opcional(emit, tag, getattr(emitente, tag))
+        opcional(emit, tag, getattr(emitente, tag))
 
 
 def _partes(inf: etree._Element, documento: DocumentoBPeIn) -> None:
     comp_in = documento.comp
     if comp_in is not None:
-        comp = _sub(inf, "comp")
+        comp = sub(inf, "comp")
         for tag in ("xNome", "CNPJ", "CPF", "idEstrangeiro", "IE"):
-            _opcional(comp, tag, getattr(comp_in, tag))
-        _endereco(comp, "enderComp", comp_in.enderComp)
+            opcional(comp, tag, getattr(comp_in, tag))
+        endereco(comp, "enderComp", comp_in.enderComp)
     agencia_in = documento.agencia
     if agencia_in is not None:
-        agencia = _sub(inf, "agencia")
-        _sub(agencia, "xNome", agencia_in.xNome)
-        _sub(agencia, "CNPJ", agencia_in.CNPJ)
-        _endereco(agencia, "enderAgencia", agencia_in.enderAgencia)
+        agencia = sub(inf, "agencia")
+        sub(agencia, "xNome", agencia_in.xNome)
+        sub(agencia, "CNPJ", agencia_in.CNPJ)
+        endereco(agencia, "enderAgencia", agencia_in.enderAgencia)
 
 
 def _passagem(inf: etree._Element, documento: DocumentoBPeIn, totais: Totais) -> None:
     passagem_in = documento.infPassagem
-    passagem = _sub(inf, "infPassagem")
+    passagem = sub(inf, "infPassagem")
     for tag in ("cLocOrig", "xLocOrig", "cLocDest", "xLocDest"):
-        _sub(passagem, tag, getattr(passagem_in, tag))
-    _sub(passagem, "dhEmb", dh_emi(passagem_in.dhEmb))
-    _sub(passagem, "dhValidade", dh_emi(totais.dh_validade))
+        sub(passagem, tag, getattr(passagem_in, tag))
+    sub(passagem, "dhEmb", dh_emi(passagem_in.dhEmb))
+    sub(passagem, "dhValidade", dh_emi(totais.dh_validade))
     if passagem_in.infPassageiro is not None:
-        _plano(passagem, "infPassageiro", passagem_in.infPassageiro)
+        plano(passagem, "infPassageiro", passagem_in.infPassageiro)
     for viagem_in in documento.infViagem:
-        viagem = _sub(inf, "infViagem")
+        viagem = sub(inf, "infViagem")
         for tag in ("cPercurso", "xPercurso", "tpViagem", "tpServ", "tpAcomodacao", "tpTrecho"):
-            _sub(viagem, tag, getattr(viagem_in, tag))
-        _sub(viagem, "dhViagem", dh_emi(viagem_in.dhViagem))
+            sub(viagem, tag, getattr(viagem_in, tag))
+        sub(viagem, "dhViagem", dh_emi(viagem_in.dhViagem))
         if viagem_in.dhConexao is not None:
-            _sub(viagem, "dhConexao", dh_emi(viagem_in.dhConexao))
+            sub(viagem, "dhConexao", dh_emi(viagem_in.dhConexao))
         for tag in ("prefixo", "poltrona", "plataforma"):
-            _opcional(viagem, tag, getattr(viagem_in, tag))
+            opcional(viagem, tag, getattr(viagem_in, tag))
         if viagem_in.infTravessia is not None:
-            _plano(viagem, "infTravessia", viagem_in.infTravessia)
+            plano(viagem, "infTravessia", viagem_in.infTravessia)
 
 
 def _valores(inf: etree._Element, documento: DocumentoBPeIn, totais: Totais) -> None:
     valor_in = documento.infValorBPe
-    valor = _sub(inf, "infValorBPe")
-    _sub(valor, "vBP", moeda(valor_in.vBP_cents))
+    valor = sub(inf, "infValorBPe")
+    sub(valor, "vBP", moeda(valor_in.vBP_cents))
     if valor_in.vBPLiq_cents is not None:
-        _sub(valor, "vBPLiq", moeda(valor_in.vBPLiq_cents))
+        sub(valor, "vBPLiq", moeda(valor_in.vBPLiq_cents))
     for tag in ("vDesconto", "vPgto", "vTroco"):
-        _sub(valor, tag, moeda(getattr(valor_in, f"{tag}_cents")))
+        sub(valor, tag, moeda(getattr(valor_in, f"{tag}_cents")))
     for tag in ("tpDesconto", "xDesconto", "cDesconto"):
-        _opcional(valor, tag, getattr(valor_in, tag))
+        opcional(valor, tag, getattr(valor_in, tag))
     for componente in valor_in.Comp:
-        _plano(valor, "Comp", componente)
+        plano(valor, "Comp", componente)
 
     imp_in = documento.imp
-    imp = _sub(inf, "imp")
+    imp = sub(inf, "imp")
     nome, grupo = imp_in.icms
-    _plano(_sub(imp, "ICMS"), nome, grupo)
+    plano(sub(imp, "ICMS"), nome, grupo)
     if imp_in.vTotTrib_cents is not None:
-        _sub(imp, "vTotTrib", moeda(imp_in.vTotTrib_cents))
-    _opcional(imp, "infAdFisco", imp_in.infAdFisco)
-    _ibscbs(imp, documento)
+        sub(imp, "vTotTrib", moeda(imp_in.vTotTrib_cents))
+    opcional(imp, "infAdFisco", imp_in.infAdFisco)
+    ibscbs(imp, documento.imp.IBSCBS)
     if totais.vTotDFe is not None:
-        _sub(imp, "vTotDFe", moeda(totais.vTotDFe))
+        sub(imp, "vTotDFe", moeda(totais.vTotDFe))
 
     for pagamento_in in documento.pag:
-        pag = _sub(inf, "pag")
-        _sub(pag, "tPag", pagamento_in.tPag)
-        _opcional(pag, "xPag", pagamento_in.xPag)
-        _opcional(pag, "nDocPag", pagamento_in.nDocPag)
-        _sub(pag, "vPag", moeda(pagamento_in.vPag_cents))
+        pag = sub(inf, "pag")
+        sub(pag, "tPag", pagamento_in.tPag)
+        opcional(pag, "xPag", pagamento_in.xPag)
+        opcional(pag, "nDocPag", pagamento_in.nDocPag)
+        sub(pag, "vPag", moeda(pagamento_in.vPag_cents))
         if pagamento_in.card is not None:
-            _plano(pag, "card", pagamento_in.card)
+            plano(pag, "card", pagamento_in.card)
     for autorizado in documento.autXML or ():
-        _plano(inf, "autXML", autorizado)
+        plano(inf, "autXML", autorizado)
     if documento.infAdic is not None:
-        _plano(inf, "infAdic", documento.infAdic)
+        plano(inf, "infAdic", documento.infAdic)
 
 
 def chave_de(emitente: EmitenteBPeIn, identificacao: Identificacao, *, cuf: str) -> str:
@@ -310,16 +311,16 @@ def gerar(
     """Monta o XML (sem assinatura) e devolve `(chave, raiz)`; `sign` vai no QR Code da contingência."""
     chave = chave_de(emitente, identificacao, cuf=cuf)
     raiz = etree.Element("BPe", nsmap={None: NS})
-    inf = _sub(raiz, "infBPe")
+    inf = sub(raiz, "infBPe")
     inf.set("versao", VERSAO)
     inf.set("Id", f"BPe{chave}")
     _ide(inf, chave, cuf, documento, identificacao)
-    _emit(inf, emitente)
+    emit(inf, emitente)
     _partes(inf, documento)
     _passagem(inf, documento, totais)
     _valores(inf, documento, totais)
-    supl = _sub(raiz, "infBPeSupl")
-    _sub(
+    supl = sub(raiz, "infBPeSupl")
+    sub(
         supl,
         "qrCodBPe",
         qrcode.montar(
@@ -359,9 +360,15 @@ __all__ = [
     "Identificacao",
     "cbp_aleatorio",
     "chave_de",
+    "emit",
+    "endereco",
     "gerar",
     "gerar_assinado",
+    "ibscbs",
     "moeda",
     "montar_chave",
+    "opcional",
     "percentual",
+    "plano",
+    "sub",
 ]
