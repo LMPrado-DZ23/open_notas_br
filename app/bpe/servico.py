@@ -328,12 +328,17 @@ async def consultar(
 def _confere(
     resultado: evento.ResultadoEvento, *, chave: str, ambiente: str, codigo: str, sequencia: int
 ) -> bool:
-    """O retorno fala deste evento? Campo opcional ausente não reprova (o `TRetEvento` os deixa 0-1)."""
+    """O retorno prova **este** evento? Ambiente, chave, tipo e sequência têm de vir e bater.
+
+    O `TRetEvento` deixa `chBPe`, `tpEvento` e `nSeqEvento` opcionais (0-1): o retorno sem eles é válido no XSD, mas
+    não diz de qual BP-e nem de qual evento fala. Num aceite (135, 134, 136 ou 631) sem eles, a tentativa fica
+    pendente e o desfecho sai da consulta, que traz o `procEventoBPe` completo; a rejeição é gravada sem eles.
+    """
     return (
         resultado.ambiente == ambiente
-        and resultado.chave in (None, chave)
-        and resultado.tipo in (None, codigo)
-        and resultado.sequencia in (None, str(sequencia))
+        and resultado.chave == chave
+        and resultado.tipo == codigo
+        and resultado.sequencia == str(sequencia)
     )
 
 

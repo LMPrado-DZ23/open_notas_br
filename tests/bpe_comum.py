@@ -201,7 +201,7 @@ def ret_evento(
     cstat: str = "135",
     protocolo: str | None = PROTOCOLO_EVENTO,
     tp_amb: str = "2",
-    **campos: str,
+    **campos: str | None,
 ) -> bytes:
     """`retEventoBPe` (MOC §6); `campos` troca chBPe, tpEvento ou nSeqEvento."""
     return envelope(
@@ -216,15 +216,19 @@ def inf_ret_evento(
     cstat: str = "135",
     protocolo: str | None = PROTOCOLO_EVENTO,
     tp_amb: str = "2",
-    **campos: str,
+    **campos: str | None,
 ) -> str:
     valores = {"chBPe": chave, "tpEvento": "110111", "nSeqEvento": "1", **campos}
+
+    def tag(nome: str) -> str:
+        # `None` omite o campo (o TRetEvento os deixa 0-1).
+        return "" if valores[nome] is None else f"<{nome}>{valores[nome]}</{nome}>"
+
     nprot = f"<nProt>{protocolo}</nProt>" if protocolo else ""
     return (
         f'<retEventoBPe xmlns="{NS}" versao="1.00"><infEvento><tpAmb>{tp_amb}</tpAmb>'
         f"<verAplic>SVRS</verAplic><cOrgao>43</cOrgao><cStat>{cstat}</cStat><xMotivo>Evento {cstat}</xMotivo>"
-        f"<chBPe>{valores['chBPe']}</chBPe><tpEvento>{valores['tpEvento']}</tpEvento>"
-        f"<xEvento>Cancelamento</xEvento><nSeqEvento>{valores['nSeqEvento']}</nSeqEvento>"
+        f"{tag('chBPe')}{tag('tpEvento')}<xEvento>Cancelamento</xEvento>{tag('nSeqEvento')}"
         f"<dhRegEvento>{DH_RECEBIMENTO}</dhRegEvento>{nprot}</infEvento></retEventoBPe>"
     )
 
