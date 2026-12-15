@@ -45,10 +45,10 @@ from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.comum import InfoContingencia, data_hora_completa
-from app.db.documento_travado import reler_com_trava
+from app.db.documento_travado import fechar_fatura, reler_com_trava
 from app.db.models.contingencia import STATUS, STATUS_AUTORIZADA, DocumentoContingencia
 from app.db.models.enums import StatusFatura
-from app.db.models.invoice import FiscalDocument, Invoice
+from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfe.reconciliacao import (
@@ -135,18 +135,6 @@ def _xml_assinado(documento: FiscalDocument) -> bytes:
     return documento.xml_assinado.encode("utf-8")
 
 
-async def _atualizar_fatura(
-    db: AsyncSession, documento: FiscalDocument, status: StatusFatura
-) -> None:
-    """A fatura da emissão em contingência fecha no mesmo estado que a emissão normal deixaria."""
-    if documento.invoice_id is None:
-        return
-    fatura = await db.get(Invoice, documento.invoice_id)
-    # Inalcançável sem fatura: `fiscal_documents.invoice_id` tem FK com CASCADE para `invoices`.
-    assert fatura is not None
-    fatura.status = status
-
-
 async def _sincronizar(
     db: AsyncSession, tenant: Tenant, linha: DocumentoContingencia, documento: FiscalDocument
 ) -> bool:
@@ -162,7 +150,7 @@ async def _sincronizar(
         return False
     contingencia.anotar_autorizada_por_consulta(linha)
     cancelada = foi_cancelada(documento)
-    await _atualizar_fatura(
+    await fechar_fatura(
         db, documento, StatusFatura.CANCELADA if cancelada else StatusFatura.AUTORIZADA
     )
     await auditoria.registrar(
@@ -342,7 +330,7 @@ async def transmitir(
         )
         documento.protocolo = retorno.protocolo
         documento.xml_autorizado = proc.decode("utf-8")
-        await _atualizar_fatura(db, documento, StatusFatura.AUTORIZADA)
+        await fechar_fatura(db, documento, StatusFatura.AUTORIZADA)
     elif retorno.cstat in CSTAT_DUPLICIDADE:
         # 204: a mesma chave já está no autorizador (MOC 7.0 Anexo I 2B08-20; MOC MDF-e Anexo I F82; MOC CT-e Anexo
         # I G158) — o
@@ -353,7 +341,7 @@ async def transmitir(
         contingencia.anotar_tentativa(
             linha, cstat=retorno.cstat, motivo=retorno.motivo, autorizada=False
         )
-        await _atualizar_fatura(db, documento, StatusFatura.REJEITADA)
+        await fechar_fatura(db, documento, StatusFatura.REJEITADA)
     await auditoria.registrar(
         db,
         acao="contingencia.transmitir",

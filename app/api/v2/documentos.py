@@ -59,9 +59,9 @@ from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao
-from app.db.documento_travado import reler_com_trava
+from app.db.documento_travado import fechar_fatura, reler_com_trava
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
-from app.db.models.enums import TipoDocumento
+from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -1296,6 +1296,9 @@ async def reconsultar_evento(
         if evento.tipo == "cancelamento":
             registro.estado = "cancelado"
             await _avisar(db, tenant, registro)
+            # A fatura por último: documento, registro, fatura.
+            await db.flush()
+            await fechar_fatura(db, documento, StatusFatura.CANCELADA)
 
     # Queda entre o commit do `NfeEvento` (feito por `evento_servico.registrar`) e o do vínculo: o registro
     # local existe, com o mesmo tipo e o mesmo texto deste pedido, mas sem `EventoV2` apontando para ele.

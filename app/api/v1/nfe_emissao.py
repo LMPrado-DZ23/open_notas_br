@@ -44,7 +44,7 @@ from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao
-from app.db.models.contingencia import STATUS_REJEITADA, DocumentoContingencia
+from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
@@ -264,19 +264,16 @@ async def emitir_nfe(
         cstat = (
             cstat_da_prova(existente) or (linha.ultimo_cstat if linha is not None else None) or ""
         )
-        if (
-            linha is not None
-            and linha.status == STATUS_REJEITADA
-            and veredito_gravado(existente, cstat)
-        ):
-            # SVC que respondeu e recusou: o desfecho é conhecido e está gravado; não é "sem confirmação".
+        if veredito_gravado(existente, cstat):
+            # O autorizador (o normal ou a SVC) recusou: o desfecho é conhecido e está gravado; não é "sem
+            # confirmação", e mandar consultar seria à toa.
             return NfeEmitidaOut(
                 chave=existente.chave or "",
                 numero=int(existente.numero or 0),
                 serie=int(existente.serie or 1),
                 cstat=cstat,
                 autorizada=False,
-                motivo=existente.mensagem_status or linha.ultimo_motivo,
+                motivo=existente.mensagem_status or (linha.ultimo_motivo if linha else None),
                 ja_existia=True,
                 contingencia=saida,
             )

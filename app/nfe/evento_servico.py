@@ -28,6 +28,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import servicos_soap
 from app.core.ambiente import tp_amb
 from app.core.idempotencia import travar
+from app.db.documento_travado import fechar_fatura
+from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.nfe.evento import (
     TP_CANCELAMENTO,
@@ -219,9 +221,12 @@ async def registrar(
     sessao.add(registro)
 
     if cstat in CSTAT_SUCESSO and tipo == TP_CANCELAMENTO:
-        # Cancelamento aceito muda o estado do documento: a nota deixa de ser "autorizada viva".
+        # Cancelamento aceito: a nota deixa de ser "autorizada viva", e a fatura também. Relê o documento com trava
+        # antes de gravar, e a fatura depois dele.
+        await sessao.refresh(documento, with_for_update=True)
         documento.codigo_status = "CANCELADA"
         documento.mensagem_status = motivo
+        await fechar_fatura(sessao, documento, StatusFatura.CANCELADA)
     await sessao.commit()
 
     return ResultadoRegistro(

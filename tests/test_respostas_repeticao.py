@@ -33,8 +33,9 @@ from app.transportes import reconciliacao as transportes
 from sqlalchemy import select
 
 from tests import cteos_comum
+from tests.contrato_v2_comum import prot_nfe, ret_evento, situacao
 from tests.disputa import gravar, situacao_gravada
-from tests.nfe_comum import autorizar_enviado, retorno_nfe
+from tests.nfe_comum import autorizar_enviado, retorno_evento, retorno_nfe
 from tests.test_contingencia_cte import (
     CHAVE_SVC,
     EMISSAO,
@@ -49,6 +50,13 @@ from tests.test_contingencia_nfce import _emitir_offline, _offline, endpoints_nf
 from tests.test_contingencia_nfce import _pedido as _pedido_nfce
 from tests.test_contingencia_nfe import Roteador, roteador
 from tests.test_contingencia_nfe import _pedido as _pedido_nfe
+from tests.test_contrato_v2_reconsulta import (
+    _consulta_cadastrada,
+    _digest,
+    _emitido,
+    _evento_incerto,
+    _responder,
+)
 from tests.test_cte_transmissao import endpoint_cte, ret_cte
 from tests.test_mdfe_transmissao import endpoint_mdfe, ret_mdfe
 from tests.test_mdfe_transmissao import payload as pedido_mdfe
@@ -667,3 +675,115 @@ def test_so_o_veredito_do_catalogo_decide(
     modelo: str, cstat: str, consulta: bool, decide: bool
 ) -> None:
     assert rejeicoes.decide_o_documento(modelo, cstat, consulta=consulta) is decide
+
+
+# ------------------------------------------------------------------ fatura do documento cancelado
+
+
+async def _fatura_do_documento() -> StatusFatura:
+    async with obter_sessionmaker()() as outra:
+        documento = (await outra.scalars(select(FiscalDocument))).one()
+        fatura = await outra.get(Invoice, documento.invoice_id)
+        assert fatura is not None
+        return fatura.status
+
+
+@pytest.mark.parametrize(
+    ("tipo", "cstat", "fatura", "documento"),
+    [
+        ("110111", "135", StatusFatura.CANCELADA, "CANCELADA"),
+        ("110110", "135", StatusFatura.AUTORIZADA, "100"),
+    ],
+    ids=["cancelamento", "carta_de_correcao"],
+)
+async def test_cancelamento_v1_fecha_a_fatura_cancelada(
+    cliente, tenant_pronto, transporte_falso, tipo: str, cstat: str, fatura, documento: str
+) -> None:
+    transporte_falso["impl"] = autorizar_enviado
+    emitida = await cliente.post("/v1/nfe/emitir", json=_pedido_nfe(), headers=_cab(tenant_pronto))
+    chave = emitida.json()["chave"]
+    assert await _fatura_do_documento() is StatusFatura.AUTORIZADA
+
+    transporte_falso["impl"] = None
+    transporte_falso["resposta"] = retorno_evento(chave=chave, tipo=tipo, cstat=cstat)
+    rota, corpo = (
+        ("cancelar", {"justificativa": "Cancelamento por erro de digitacao"})
+        if tipo == "110111"
+        else ("carta-correcao", {"correcao": "Correcao do endereco de entrega do destinatario"})
+    )
+    resposta = await cliente.post(
+        f"/v1/nfe/{chave}/{rota}", json=corpo, headers=tenant_pronto["cabecalho"]
+    )
+
+    assert resposta.status_code == 200, resposta.text
+    assert await _fatura_do_documento() is fatura
+    assert (await _documento()).codigo_status == documento
+
+
+async def test_cancelamento_v2_confirmado_por_reconsulta_fecha_a_fatura(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+) -> None:
+    await _consulta_cadastrada(sessao_db)
+    cab = tenant_pronto["cabecalho"]
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    # O v2 não cria fatura; aqui ela é ligada à mão para provar que a reconsulta também a fecha.
+    fatura = Invoice(
+        tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]),
+        idempotency_key=f"v2-{ref}",
+        status=StatusFatura.AUTORIZADA,
+        valor_servico="10.00",
+        descricao_servico="venda",
+        competencia="2026-12",
+    )
+    sessao_db.add(fatura)
+    await sessao_db.commit()
+    await gravar((await _documento()).id, invoice_id=fatura.id)
+    pedido_evento, evento_xml = await _evento_incerto(cliente, tenant_pronto, transporte_falso, ref)
+    digest = await _digest(sessao_db, chave)
+    _responder(
+        transporte_falso,
+        situacao(
+            chave,
+            cstat="101",
+            protocolo=prot_nfe(chave, digest),
+            eventos=(evento_xml + ret_evento(chave, nprot="135260000000077"),),
+        ),
+    )
+
+    resolvido = await cliente.post(
+        f"/v2/nfe/documentos/{ref}/eventos/{pedido_evento['idempotencia']}/reconsultar",
+        headers=cab,
+    )
+
+    assert resolvido.json()["estado"] == "registrado", resolvido.text
+    assert await _fatura_do_documento() is StatusFatura.CANCELADA
+
+
+# ------------------------------------------------------------------ NF-e rejeitada fora da contingência
+
+
+@pytest.mark.parametrize(("cstat", "http"), [("225", 201), ("108", 504), ("204", 504)])
+async def test_nfe_rejeitada_repete_a_rejeicao_e_sem_veredito_manda_consultar(
+    cliente, tenant_pronto, transporte_falso, cstat: str, http: int
+) -> None:
+    transporte_falso["resposta"] = retorno_nfe(
+        f"<cStat>{cstat}</cStat><xMotivo>Motivo {cstat}</xMotivo>"
+    )
+    primeira = await cliente.post("/v1/nfe/emitir", json=_pedido_nfe(), headers=_cab(tenant_pronto))
+    assert primeira.json()["cstat"] == cstat, primeira.text
+
+    transporte_falso["impl"] = _proibido
+    segunda = await cliente.post("/v1/nfe/emitir", json=_pedido_nfe(), headers=_cab(tenant_pronto))
+
+    assert segunda.status_code == http, segunda.text
+    if http == 504:
+        assert segunda.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        return
+    dados = segunda.json()
+    assert (dados["cstat"], dados["motivo"], dados["autorizada"]) == ("225", "Motivo 225", False)
+    assert (dados["ja_existia"], dados["protocolo"], dados["chave"]) == (
+        True,
+        None,
+        primeira.json()["chave"],
+    )
