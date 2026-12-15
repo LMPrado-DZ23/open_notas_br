@@ -352,6 +352,12 @@ def _confere(resultado: evento.ResultadoEvento, *, chave: str, ambiente: str) ->
     )
 
 
+def _justificativa_gravada(registro: NfeEvento) -> str | None:
+    """`xJust` do evento gravado (montado e assinado aqui)."""
+    raiz = etree.fromstring((registro.xml_evento or "<x/>").encode("utf-8"), parser_endurecido())
+    return raiz.findtext(f".//{{{NS}}}xJust")
+
+
 async def _assinar_cancelamento(
     db: AsyncSession,
     tenant: Tenant,
@@ -406,6 +412,11 @@ async def cancelar(
     if registro is not None and (
         registro.proc_evento is not None or registro.cstat == evento.CSTAT_DUPLICADO
     ):
+        if _justificativa_gravada(registro) != justificativa:
+            raise ErroDeCliente(
+                CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+                detalhe="a NFCom já tem cancelamento registrado com outra justificativa",
+            )
         return Cancelamento(
             registro, aceito=True, duplicado=True, cancelou=documento.cancelado_em is not None
         )
@@ -416,7 +427,16 @@ async def cancelar(
         )
     ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
     if registro is not None and registro.cstat is None and registro.xml_evento:
-        # Tentativa sem desfecho: reenvia o mesmo evento assinado (mesmo `dhEvento`), não um novo.
+        # Tentativa sem desfecho: reenvia o mesmo evento assinado (mesmo `dhEvento`), não um novo. Outra
+        # justificativa não troca o que pode já estar registrado no autorizador.
+        if _justificativa_gravada(registro) != justificativa:
+            raise ErroDeCliente(
+                CodigoErro.IDEMPOTENCIA_CONFLITO,
+                detalhe=(
+                    "há cancelamento desta NFCom sem desfecho com outra justificativa: repita o mesmo pedido "
+                    "ou consulte a chave"
+                ),
+            )
         assinado = registro.xml_evento.encode("utf-8")
     else:
         assinado = await _assinar_cancelamento(

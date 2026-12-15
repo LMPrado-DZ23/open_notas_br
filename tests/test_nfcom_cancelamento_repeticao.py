@@ -102,3 +102,36 @@ async def test_repeticao_depois_da_queda_reenvia_o_mesmo_evento_assinado(
     assert repetido.status_code == 200, repetido.text
     assert repetido.json()["comprovado"] is True
     assert len(enviados) == 2 and enviados[0] == enviados[1]
+
+
+async def test_outra_justificativa_nao_recebe_o_pendente_nem_o_registrado(
+    cliente, tenant, transporte_falso
+) -> None:
+    chave = await _autorizada(cliente, tenant, transporte_falso)
+    enviados: list[bytes] = []
+
+    async def cai(*, url, corpo, timeout_s):
+        enviados.append(corpo)
+        raise TimeoutError("sem resposta")
+
+    transporte_falso["impl"] = cai
+    assert (await _cancelar(cliente, tenant, chave)).status_code == 504
+
+    pendente_outra = await _cancelar(cliente, tenant, chave, OUTRA)
+    assert pendente_outra.status_code == 409, pendente_outra.text
+    assert pendente_outra.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
+    assert len(enviados) == 1, "o pedido divergente não vai ao autorizador"
+
+    async def registra(*, url, corpo, timeout_s):
+        enviados.append(corpo)
+        return c.ret_evento(chave)
+
+    transporte_falso["impl"] = registra
+    assert (await _cancelar(cliente, tenant, chave)).json()["comprovado"] is True
+
+    registrado_outra = await _cancelar(cliente, tenant, chave, OUTRA)
+    assert registrado_outra.status_code == 409, registrado_outra.text
+    assert registrado_outra.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+    mesma = await _cancelar(cliente, tenant, chave)
+    assert mesma.status_code == 200 and mesma.json()["duplicado"] is True
+    assert len(enviados) == 2
