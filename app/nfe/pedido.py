@@ -131,6 +131,18 @@ class PedidoNfeIn(BaseModel):
         return self
 
 
+#: Por que o EPEC da NFC-e não é emitido, com as fontes. A modalidade existe só "a critério da UF" (MOC 7.0 Anexo I,
+#: regra B22-60, rejeição 714) e a SEFAZ-SP é a única que a mantém (NT 2016.002 v1.61, "SEFAZ-SP mantém a
+#: possibilidade de uso do EPEC para a NFC-e"). Do serviço, o repositório tem só o leiaute (pacote oficial "Evento
+#: EPEC NFC-e v1.00"): falta o endereço do autorizador — a página oficial da SEFAZ-SP em `sources/oficiais` lista só
+#: os serviços da NF-e — e as regras de validação e o `cStat` de sucesso do evento.
+EPEC_NFCE_FORA = (
+    "EPEC da NFC-e (tpEmis 4) não é emitido: a modalidade é 'a critério da UF' (MOC 7.0 Anexo I, regra B22-60, "
+    "rejeição 714) e só a SEFAZ-SP a mantém (NT 2016.002 v1.61); o endereço do serviço de EPEC da NFC-e e as "
+    "regras do evento não estão em fonte oficial do repositório. Use a contingência off-line (tipo_emissao 9)"
+)
+
+
 class PedidoNfceIn(PedidoNfeIn):
     """Contrato próprio da NFC-e, incluindo lote assíncrono testável localmente."""
 
@@ -144,6 +156,14 @@ class PedidoNfceIn(PedidoNfeIn):
     #: exercitado somente com transporte sintético.
     sincrono: bool = True
     assinatura_qrcode: str | None = Field(default=None, max_length=10000)
+
+    @field_validator("tipo_emissao", mode="before")
+    @classmethod
+    def _sem_epec_da_nfce(cls, valor: object) -> object:
+        """EPEC da NFC-e (tpEmis 4) recusado com o motivo, em vez do erro genérico de valor fora da lista."""
+        if valor == "4":
+            raise ValueError(EPEC_NFCE_FORA)
+        return valor
 
 
 class _Pronto(BaseModel):

@@ -11,7 +11,11 @@
 
 O que fica **fora**, com motivo:
 
-- FS/FS-DA da NF-e (tpEmis 2/5) e EPEC da NFC-e (tpEmis 4) não estão no escopo; o modelo 65 nunca aceita SVC e o
+- EPEC da NFC-e (tpEmis 4): só "a critério da UF" (MOC 7.0 Anexo I, regra B22-60, rejeição 714), e a única UF que o
+  mantém é São Paulo (NT 2016.002 v1.61). O repositório tem o leiaute (pacote oficial "Evento EPEC NFC-e v1.00"), mas
+  não o endereço do serviço da SEFAZ-SP nem as regras e o `cStat` de sucesso do evento: o pedido é recusado com o
+  motivo (`app.nfe.pedido.EPEC_NFCE_FORA`) até essa fonte chegar.
+- FS/FS-DA da NF-e (tpEmis 2/5) não estão no escopo; o modelo 65 nunca aceita SVC e o
   55 nunca aceita off-line (Anexo IV §2: "não sendo aceita esta modalidade de contingência, em nenhuma hipótese,
   para a NF-e").
 - EPEC do CT-e (tpEmis 4) e FS-DA (tpEmis 5) do CT-e e do CT-e OS: "O tipo de emissão (tpEmis) deixa de aceitar
