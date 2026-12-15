@@ -106,8 +106,8 @@ _CAMPOS_DA_FAIXA = (
 def _conferir_faixa(elemento: etree._Element, pedido: Inutilizacao, *, homologada: bool) -> None:
     """Todo campo de faixa que o retorno traz tem de ser o do pedido, e na homologação (102) todos têm de vir.
 
-    No XSD esses campos são opcionais (`minOccurs=0`), mas 102 que não diz a faixa não prova que foi esta. O 256 (já
-    inutilizada) pode vir sem eles. A falta do protocolo continua com quem lê o resultado.
+    No XSD esses campos e o `nProt` são opcionais (`minOccurs=0`), mas 102 sem a faixa ou sem o protocolo não prova a
+    inutilização. O 256 (já inutilizada) pode vir sem eles.
     O `infInut` existe: quem chama só chega aqui com cStat 102/256, e `interpretar_retorno` lê esse cStat
     de `retInutNFe/infInut/cStat` do mesmo `retInutNFe` (o próprio elemento, ou o primeiro descendente)
     que o caminho abaixo escolhe.
@@ -115,6 +115,8 @@ def _conferir_faixa(elemento: etree._Element, pedido: Inutilizacao, *, homologad
     inf = elemento.xpath(
         "(descendant-or-self::nfe:retInutNFe)[1]/nfe:infInut", namespaces={"nfe": NS}
     )[0]
+    if homologada and not (inf.findtext(f"{{{NS}}}nProt") or "").strip():
+        raise RetornoDeOutraFaixa("homologação sem nProt: não há protocolo que a prove")
     for campo, atributo, numerico in _CAMPOS_DA_FAIXA:
         valor = inf.findtext(f"{{{NS}}}{campo}")
         if valor is None:

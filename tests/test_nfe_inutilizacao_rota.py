@@ -62,10 +62,10 @@ def _retorno(cstat: str = "102", protocolo: str = "135260000000099", modelo: str
 
 
 class TestRetornoSemIdentificacao:
-    """102 que não diz de qual faixa fala não prova a inutilização; os campos são opcionais no XSD, não na prova."""
+    """102 sem a faixa ou sem o protocolo não prova a inutilização: os campos são opcionais no XSD, não na prova."""
 
     @pytest.mark.parametrize(
-        "tag", ["tpAmb", "cUF", "ano", "CNPJ", "mod", "serie", "nNFIni", "nNFFin"]
+        "tag", ["tpAmb", "cUF", "ano", "CNPJ", "mod", "serie", "nNFIni", "nNFFin", "nProt"]
     )
     async def test_102_sem_um_campo_da_faixa_nao_grava_e_pede_repeticao(
         self, cliente, tenant_pronto, sessao_db, transporte_falso, tag

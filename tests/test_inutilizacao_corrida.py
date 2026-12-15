@@ -72,7 +72,7 @@ def _dubles(
                 b'<retInutNFe xmlns="http://www.portalfiscal.inf.br/nfe"><infInut>'
                 b"<tpAmb>2</tpAmb><cStat>102</cStat><cUF>35</cUF><ano>26</ano><CNPJ>11222333000181</CNPJ>"
                 b"<mod>55</mod><serie>1</serie><nNFIni>10</nNFIni><nNFFin>12</nNFFin>"
-                b"</infInut></retInutNFe>"
+                b"<nProt>135260000000099</nProt></infInut></retInutNFe>"
             )
         )
 
