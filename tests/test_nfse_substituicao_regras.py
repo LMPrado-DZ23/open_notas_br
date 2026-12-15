@@ -145,3 +145,62 @@ class TestDubleDaSefin:
         from app.nfse.adapter import _substituicao_da_dps
 
         assert _substituicao_da_dps(b"<DPS") is None
+
+
+class TestDesfechoDaTroca:
+    ANTIGA, NOVA = "1" * 50, "2" * 50
+
+    def _nfse(self, chave: str, subst: str | None = None, dps: bool = True) -> bytes:
+        grupo = f"<subst><chSubstda>{subst}</chSubstda></subst>" if subst else ""
+        corpo = f"<DPS><infDPS>{grupo}</infDPS></DPS>" if dps else ""
+        return (
+            f'<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse"><infNFSe Id="NFS{chave}">{corpo}'
+            "</infNFSe></NFSe>"
+        ).encode()
+
+    def _evento(self, antiga: str, substituta: str) -> bytes:
+        return (
+            '<evento xmlns="http://www.sped.fazenda.gov.br/nfse"><infEvento><pedRegEvento><infPedReg>'
+            f"<chNFSe>{antiga}</chNFSe><e105102><chSubstituta>{substituta}</chSubstituta></e105102>"
+            "</infPedReg></pedRegEvento></infEvento></evento>"
+        ).encode()
+
+    def _desfecho(self, nfse: bytes, evento: bytes | None) -> bool | None:
+        return substituicao.desfecho_da_troca(
+            nfse, evento, chave_antiga=self.ANTIGA, chave_substituta=self.NOVA
+        )
+
+    def test_chave_na_substituta_prova_a_troca(self) -> None:
+        assert self._desfecho(self._nfse(self.NOVA, self.ANTIGA), None) is True
+
+    def test_evento_desta_troca_prova_a_troca(self) -> None:
+        assert self._desfecho(b"<NFSe", self._evento(self.ANTIGA, self.NOVA)) is True
+
+    def test_negativa_exige_nfse_valida_sem_subst_e_evento_ausente(self) -> None:
+        assert self._desfecho(self._nfse(self.NOVA), None) is False
+
+    @pytest.mark.parametrize(
+        ("nfse", "evento"),
+        [
+            (b"<NFSe", None),
+            (b"", None),
+            ("outra-chave", None),
+            ("sem-dps", None),
+            ("subst-de-outra", None),
+            ("valida", b"<evento"),
+            ("valida", "evento-de-outra-troca"),
+            ("valida", "evento-de-outra-nota"),
+        ],
+    )
+    def test_o_que_nao_prova_e_inconclusivo(self, nfse, evento) -> None:
+        nfses = {
+            "outra-chave": self._nfse("3" * 50),
+            "sem-dps": self._nfse(self.NOVA, dps=False),
+            "subst-de-outra": self._nfse(self.NOVA, "4" * 50),
+            "valida": self._nfse(self.NOVA),
+        }
+        eventos = {
+            "evento-de-outra-troca": self._evento(self.ANTIGA, "5" * 50),
+            "evento-de-outra-nota": self._evento("6" * 50, self.NOVA),
+        }
+        assert self._desfecho(nfses.get(nfse, nfse), eventos.get(evento, evento)) is None

@@ -51,7 +51,7 @@ from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant, TenantFiscalConfig
 from app.nfse.adapter import RespostaEmissao, SefinAdapter, SefinNacionalClient
-from app.nfse.constants import FUSO_BR
+from app.nfse.constants import FUSO_BR, NS_NFSE
 from app.nfse.dps import (
     MOTIVOS_SUBSTITUICAO,
     ErroDps,
@@ -267,8 +267,8 @@ async def confirmacao_aberta(sessao: AsyncSession, original_id: uuid.UUID) -> di
     """O vínculo `substituicao_a_confirmar` da nota que nenhuma reconciliação resolveu ainda, ou `None`.
 
     A substituta foi autorizada sem trazer a chave desta nota: a troca pode ter acontecido. Enquanto ninguém prova
-    que sim (a nota vira `CANCELADA`, e o estado já bloqueia) ou que não (`substituicao_nao_ocorreu`), uma segunda
-    substituição poderia gerar a segunda substituta: fica bloqueada.
+    que sim (evento `substituicao`, e a nota vira `CANCELADA`) ou que não (`substituicao_nao_ocorreu`), uma segunda
+    substituição poderia gerar a segunda substituta: fica bloqueada. As duas provas fecham o vínculo.
     """
     eventos = (
         (
@@ -276,7 +276,9 @@ async def confirmacao_aberta(sessao: AsyncSession, original_id: uuid.UUID) -> di
                 select(InvoiceEvent)
                 .where(
                     InvoiceEvent.invoice_id == original_id,
-                    InvoiceEvent.tipo.in_(("substituicao_a_confirmar", "substituicao_nao_ocorreu")),
+                    InvoiceEvent.tipo.in_(
+                        ("substituicao_a_confirmar", "substituicao_nao_ocorreu", "substituicao")
+                    ),
                 )
                 .order_by(InvoiceEvent.created_at, InvoiceEvent.id)
             )
@@ -603,6 +605,60 @@ async def evento_da_substituicao(cliente: SefinAdapter, chave: str) -> bytes | N
         return None
 
 
+_SEM_SUBST = ""
+
+
+def _subst_da_substituta(nfse_xml: bytes, chave_substituta: str) -> str | None:
+    """`chSubstda` de uma NFS-e **válida e desta chave**; `""` se ela de fato não traz `subst`; `None` se não dá
+    para afirmar nada (XML vazio ou ilegível, de outra chave, sem a DPS dentro)."""
+    try:
+        raiz = ler_xml_externo(nfse_xml)
+    except (etree.XMLSyntaxError, XmlComDtd, ValueError):
+        return None
+    inf = navegar(raiz, "infNFSe")
+    if (
+        inf is None
+        or inf.get("Id") != f"NFS{chave_substituta}"
+        or navegar(inf, "DPS/infDPS") is None
+    ):
+        return None
+    return texto_em(inf, "DPS/infDPS/subst/chSubstda") or _SEM_SUBST
+
+
+def _evento_da_troca(
+    evento_xml: bytes | None, chave_antiga: str, chave_substituta: str
+) -> bool | None:
+    """O 105102 respondido: `False` sem evento, `True` se é o desta troca, `None` se ilegível ou de outra troca."""
+    if evento_xml is None:
+        return False
+    try:
+        raiz = ler_xml_externo(evento_xml)
+    except (etree.XMLSyntaxError, XmlComDtd, ValueError):
+        return None
+    grupo = next(raiz.iter(f"{{{NS_NFSE}}}e105102"), None)
+    nota = next(raiz.iter(f"{{{NS_NFSE}}}chNFSe"), None)
+    if grupo is None or nota is None or nota.text != chave_antiga:
+        return None
+    return texto_em(grupo, "chSubstituta") == chave_substituta or None
+
+
+def desfecho_da_troca(
+    nfse_xml: bytes, evento_xml: bytes | None, *, chave_antiga: str, chave_substituta: str
+) -> bool | None:
+    """`True` a troca aconteceu, `False` provadamente não, `None` inconclusivo (nada muda).
+
+    Negativa só com as duas provas: a NFS-e válida da substituta sem `subst` **e** a consulta de eventos da antiga
+    respondida sem o 105102. Qualquer leitura que não afirma nada é inconclusiva.
+    """
+    subst = _subst_da_substituta(nfse_xml, chave_substituta)
+    evento = _evento_da_troca(evento_xml, chave_antiga, chave_substituta)
+    if subst == chave_antiga or evento is True:
+        return True
+    if subst == _SEM_SUBST and evento is False:
+        return False
+    return None
+
+
 def substituida_na_nota(nfse_xml: bytes) -> str | None:
     """`subst/chSubstda` da NFS-e substituta: a chave que a SEFIN registrou como substituída."""
     try:
@@ -695,7 +751,7 @@ async def _cancelar_substituida(
     """A substituída, relida com trava, vira `CANCELADA` com o evento `substituicao` e o webhook."""
     original.status = StatusFatura.CANCELADA
     original.erro = None
-    documento.cancelado_em = datetime.now(UTC)
+    documento.cancelado_em = documento.cancelado_em or datetime.now(UTC)
     sessao.add(
         InvoiceEvent(
             tenant_id=tenant.id,
@@ -834,7 +890,14 @@ async def reconciliar_confirmacao(
             extra={"invoice_id": str(substituta.id), "erro": erro.tipo.value},
         )
         return substituta
-    trocou = substituida_na_nota(nfse.nfse_xml) == chave_antiga or bool(evento_xml)
+    trocou = desfecho_da_troca(
+        nfse.nfse_xml, evento_xml, chave_antiga=chave_antiga, chave_substituta=chave_substituta
+    )
+    if trocou is None:
+        logger.warning(
+            "substituicao_confirmacao_inconclusiva", extra={"invoice_id": str(substituta.id)}
+        )
+        return substituta
 
     substituta = await _reler(sessao, tenant, substituta.id)
     original = await _reler(sessao, tenant, uuid.UUID(str(original_id)))
@@ -853,26 +916,26 @@ async def reconciliar_confirmacao(
             requisicao=vinculo_aberto,
         )
         return substituta
-    if original.status is not StatusFatura.CANCELADA:
-        documento = await sessao.scalar(
-            select(FiscalDocument).where(
-                FiscalDocument.tenant_id == tenant.id,
-                FiscalDocument.invoice_id == original.id,
-                FiscalDocument.chave == chave_antiga,
-            )
+    # Mesmo já cancelada por outro caminho, a troca provada é registrada: o evento `substituicao` fecha o vínculo.
+    documento = await sessao.scalar(
+        select(FiscalDocument).where(
+            FiscalDocument.tenant_id == tenant.id,
+            FiscalDocument.invoice_id == original.id,
+            FiscalDocument.chave == chave_antiga,
         )
-        assert documento is not None  # o vínculo nasceu de nota autorizada com chave
-        await _cancelar_substituida(
-            sessao,
-            tenant,
-            original,
-            documento,
-            vinculo_aberto,
-            evento_xml,
-            confirmado_por=(
-                f"evento {EVENTO_CANCELAMENTO_POR_SUBSTITUICAO}"
-                if evento_xml
-                else "subst/chSubstda da substituta (reconciliação)"
-            ),
-        )
+    )
+    assert documento is not None  # o vínculo nasceu de nota autorizada com chave
+    await _cancelar_substituida(
+        sessao,
+        tenant,
+        original,
+        documento,
+        vinculo_aberto,
+        evento_xml,
+        confirmado_por=(
+            f"evento {EVENTO_CANCELAMENTO_POR_SUBSTITUICAO}"
+            if evento_xml
+            else "subst/chSubstda da substituta (reconciliação)"
+        ),
+    )
     return substituta
