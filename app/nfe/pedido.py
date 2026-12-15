@@ -82,7 +82,7 @@ def exigir_emitente_assinavel(emitente: EmitenteIn) -> None:
         raise ErroDeCliente(
             CodigoErro.EMITENTE_CPF_NAO_SUPORTADO,
             detalhe=(
-                f"emitente CPF {emitente.cpf}: o CPF do certificado e-CPF não pode ser lido sem o leiaute do "
+                "emitente pessoa física (emitente.cpf): o CPF do certificado e-CPF não pode ser lido sem o leiaute do "
                 "otherName 2.16.76.1.3.1 (NT 2018.001 v1.10, 2.3; MOC 7.0, Visão Geral, 4.2.4.1)"
             ),
             fonte_faltante=FONTE_E_CPF,

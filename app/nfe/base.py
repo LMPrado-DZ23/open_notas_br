@@ -267,7 +267,9 @@ class NotaFiscal:
                 "emitente com CPF e CNPJ: informe só um (o leiaute é escolha entre C02 e C02a)"
             )
         if not re.fullmatch(r"\d{11}", cpf) or not cpf_valido(cpf):
-            raise ErroDeNFe(f"CPF do emitente inválido (regra C02a-20, rejeição 401): {cpf}")
+            raise ErroDeNFe(
+                "CPF do emitente (emitente.cpf) inválido: formato ou dígito verificador (regra C02a-20, rejeição 401)"
+            )
         if self.serie not in SERIES_EMITENTE_CPF:
             raise ErroDeNFe(
                 f"CPF do emitente com série {self.serie}: o aplicativo do contribuinte usa 920 a 969 "
@@ -312,7 +314,7 @@ class NotaFiscal:
         if len(destinatario.documento) == 11:
             if not cpf_valido(destinatario.documento):
                 raise ErroDeNFe(
-                    f"CPF do destinatário com dígito verificador inválido: {destinatario.documento}"
+                    "CPF do destinatário (destinatario.documento) com dígito verificador inválido"
                 )
         elif not cnpj_valido(destinatario.documento):
             raise ErroDeNFe(

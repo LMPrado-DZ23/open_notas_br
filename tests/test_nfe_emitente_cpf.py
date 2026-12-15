@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import logging
 from pathlib import Path
 
 import pytest
@@ -40,6 +41,7 @@ from tests import nfe_conteudo_comum as c
 from tests.contrato_v2_comum import cabecalho, pedido
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_nfe_emissao_servico import PEDIDO
+from tests.test_nfe_rotas_v1_leiaute import _endpoint_nfce
 
 CPF = c.CPF_PRODUTOR
 
@@ -247,3 +249,79 @@ async def test_rota_v2_recusa_o_emitente_cpf_sem_gravar(
     )
     _recusa(resposta)
     await _nada_gravado(sessao_db)
+
+
+# ------------------------------------------------------------------ CPF fora da resposta e do log
+
+#: CPF com dígito errado: o destinatário é recusado pelo motor, e o valor não pode voltar na mensagem.
+CPF_INVALIDO = CPF[:-1] + "0"
+
+
+def _sem_documento(resposta, caplog, *documentos: str) -> None:
+    assert resposta.status_code == 422, resposta.text
+    for documento in documentos:
+        for forma in (
+            documento,
+            f"{documento[:3]}.{documento[3:6]}.{documento[6:9]}-{documento[9:]}",
+        ):
+            assert forma not in resposta.text
+            assert forma not in caplog.text
+
+
+ROTAS_V1 = [
+    ("/v1/nfe/gerar", PEDIDO, False),
+    ("/v1/nfe/emitir", PEDIDO, True),
+    ("/v1/nfce/gerar", NFCE, False),
+    ("/v1/nfce/emitir", NFCE, True),
+]
+
+
+@pytest.mark.parametrize(("rota", "base", "idempotente"), ROTAS_V1)
+async def test_recusa_v1_nao_repete_o_cpf(
+    cliente, tenant_pronto, sessao_db, caplog, rota: str, base: dict, idempotente: bool
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    if rota == "/v1/nfce/emitir":
+        await _endpoint_nfce(sessao_db)  # sem endpoint a rota para antes de validar o destinatário
+    cab = dict(tenant_pronto["cabecalho"])
+    if idempotente:
+        cab["Idempotency-Key"] = "emitente-cpf-log"
+    emitente = await cliente.post(rota, json=_emitente_cpf(base), headers=cab)
+    assert emitente.json()["codigo"] == "EMITENTE_CPF_NAO_SUPORTADO"
+    assert "emitente.cpf" in emitente.json()["detail"]
+    _sem_documento(emitente, caplog, CPF)
+    if idempotente:
+        cab["Idempotency-Key"] = "destinatario-cpf-log"
+    corpo = {**base, "destinatario": {**base["destinatario"], "documento": CPF_INVALIDO}}
+    destinatario = await cliente.post(rota, json=corpo, headers=cab)
+    assert "destinatario.documento" in destinatario.json()["detail"]
+    _sem_documento(destinatario, caplog, CPF_INVALIDO)
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nfce"])
+async def test_recusa_v2_nao_repete_o_cpf(cliente, tenant_pronto, caplog, modelo: str) -> None:
+    caplog.set_level(logging.DEBUG)
+    extra = (
+        {"nfce": {"url_qrcode": c.URL_QRCODE, "url_consulta": c.URL_CONSULTA}}
+        if modelo == "nfce"
+        else {}
+    )
+    corpo = pedido(emitente=c._produtor(), serie=920, **extra)
+    emitente = await cliente.post(
+        f"/v2/{modelo}/documentos", json=corpo, headers=cabecalho(tenant_pronto["cabecalho"], corpo)
+    )
+    assert emitente.json()["codigo"] == "EMITENTE_CPF_NAO_SUPORTADO"
+    _sem_documento(emitente, caplog, CPF)
+    corpo = pedido(**extra)
+    corpo["destinatario"]["documento"] = CPF_INVALIDO
+    destinatario = await cliente.post(
+        f"/v2/{modelo}/documentos", json=corpo, headers=cabecalho(tenant_pronto["cabecalho"], corpo)
+    )
+    _sem_documento(destinatario, caplog, CPF_INVALIDO)
+
+
+def test_motor_nao_repete_o_cpf_do_emitente() -> None:
+    with pytest.raises(ErroDeCliente) as erro:
+        _xml(920, cpf=CPF_INVALIDO)
+    assert CPF_INVALIDO not in str(erro.value)
+    assert "emitente.cpf" in str(erro.value)
