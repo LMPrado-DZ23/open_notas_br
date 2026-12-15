@@ -221,9 +221,12 @@ async def _renovar(sessao: AsyncSession, pedido: Pedido, settings: Settings, **c
             Exportacao.processador == pedido.processador,
             Exportacao.estado == "processando",
         )
+        # `campos` pode soltar a trava (`travada_ate=None` ao concluir): o que vem nele prevalece.
         .values(
-            travada_ate=func.now() + timedelta(seconds=settings.exportacao_trava_segundos),
-            **campos,
+            {
+                "travada_ate": func.now() + timedelta(seconds=settings.exportacao_trava_segundos),
+                **campos,
+            }
         )
         .returning(Exportacao.id)
     )
