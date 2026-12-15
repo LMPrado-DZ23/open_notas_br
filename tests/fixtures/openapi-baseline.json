@@ -2699,7 +2699,6 @@
   },
   "POST /v1/transportes/cte": {
     "corpo_obrigatorio": [
-      "carga",
       "cfop",
       "data_emissao",
       "emitente",
@@ -2711,7 +2710,6 @@
       "natureza_operacao",
       "papel_tomador",
       "retira",
-      "rntrc",
       "serie",
       "tipo_cte",
       "tipo_servico",
@@ -2813,7 +2811,6 @@
   },
   "POST /v1/transportes/cte/emitir": {
     "corpo_obrigatorio": [
-      "carga",
       "cfop",
       "chave",
       "data_emissao",
@@ -2827,7 +2824,6 @@
       "numero",
       "papel_tomador",
       "retira",
-      "rntrc",
       "serie",
       "tipo_cte",
       "tipo_servico",

@@ -831,3 +831,7 @@ emissão (`/v1/transportes/cte/emitir`) usa esse gerador: CT-e de verdade sairia
   commit `feat(cte)!` e no retrato do contrato `tests/fixtures/openapi-baseline.json`).
 - O DACTE imprime o que o XML traz: tomador com IE e endereço, quantidades, RNTRC, outros documentos, documentos
   anteriores, desoneração, partilha, IBS/CBS, total do documento e observações; o golden passa a vir do gerador.
+- Tipos e modais (mesma decisão, segundo commit): `tpCTe` 1 (complementar, `infCteComp` com 1 a 10 chaves, sem
+  `infCTeNorm`) e 3 (substituição, `infCteSub`) passam a ser gerados com as regras locais 459, 849, 907, 269, 517, 505,
+  503, 847 e 510. CT-e Simplificado (`tpCTe` 5/6, documento `cteSimp`) e os modais 02 a 06 recebem 422 com o motivo e
+  têm célula própria `NOT_STARTED` na matriz.

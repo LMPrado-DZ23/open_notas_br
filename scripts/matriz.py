@@ -1135,6 +1135,86 @@ _FONTE_SINCRONO_CTE = (
 )
 _EVIDENCIA_NAO_APLICAVEL_CTE = "tests/test_cte_nao_aplicavel.py"
 
+_EVIDENCIA_CONTEUDO_CTE = "tests/test_cte_conteudo.py"
+_MODAIS_CTE_PENDENTES = (
+    ("aéreo (02)", "cteModalAereo_v4.00.xsd", "3.2"),
+    ("aquaviário (03)", "cteModalAquaviario_v4.00.xsd", "3.4"),
+    ("ferroviário (04)", "cteModalFerroviario_v4.00.xsd", "3.3"),
+    ("dutoviário (05)", "cteModalDutoviario_v4.00.xsd", "3.5"),
+    ("multimodal (06)", "cteMultiModal_v4.00.xsd", "3.6"),
+)
+#: Uma célula por tipo de CT-e e por modal: a falta aparece na matriz em vez de sumir no agregado.
+_CELULAS_CTE_TIPOS_E_MODAIS = (
+    _c(
+        "CT-e (57)",
+        "geração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        evidencia=_EVIDENCIA_CONTEUDO_CTE,
+        nota="tpCTe 0 com infCTeNorm completo do pedido, validado no XSD do documento e do modal",
+        escopo=Escopo(operacao="tipo normal (tpCTe 0)"),
+    ),
+    _c(
+        "CT-e (57)",
+        "geração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        evidencia=_EVIDENCIA_CONTEUDO_CTE,
+        nota=(
+            "tpCTe 1: infCteComp com 1 a 10 chaves, sem infCTeNorm; regras 459, 849, 907, 269 e 517 locais; "
+            "800 a 812, 267, 491, 655, 657 e 520 dependem do CT-e complementado no autorizador"
+        ),
+        escopo=Escopo(operacao="tipo complementar (tpCTe 1)"),
+    ),
+    _c(
+        "CT-e (57)",
+        "geração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        evidencia=_EVIDENCIA_CONTEUDO_CTE,
+        nota=(
+            "tpCTe 3: infCteSub (chCte, indAlteraToma) no infCTeNorm; regras 505, 503, 847 e 510 locais; "
+            "568 a 571, 659, 739, 511 a 563, 834 e 738 a 742 dependem do CT-e substituído no autorizador"
+        ),
+        escopo=Escopo(operacao="tipo substituição (tpCTe 3)"),
+    ),
+    _c(
+        "CT-e (57)",
+        "geração",
+        Implementacao.NOT_STARTED,
+        evidencia=_EVIDENCIA_CONTEUDO_CTE,
+        nota=(
+            "CT-e Simplificado (tpCTe 5 e 6, NT CT-e 2024.002 v1.05 e NT 2026.004 §8; XSD cteSimp_v4.00.xsd no "
+            "repositório): documento próprio com entregas em det e IBS/CBS por item; pedido recebe 422 com o "
+            "motivo; ONB-160 pendente (rota /v2/cte-simplificado)"
+        ),
+        escopo=Escopo(operacao="CT-e Simplificado (tpCTe 5/6)"),
+    ),
+    _c(
+        "CT-e (57)",
+        "geração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        evidencia=_EVIDENCIA_CONTEUDO_CTE,
+        nota="rodo com RNTRC validado em cteModalRodoviario_v4.00.xsd; ordens de coleta (occ) não expostas",
+        escopo=Escopo(operacao="modal rodoviário (01)"),
+    ),
+    *(
+        _c(
+            "CT-e (57)",
+            "geração",
+            Implementacao.NOT_STARTED,
+            evidencia=_EVIDENCIA_CONTEUDO_CTE,
+            nota=(
+                f"XSD do modal ({xsd}) e leiaute (Anexo I, item {item}) no repositório, sem montagem nem regras "
+                "neste lote; o pedido recebe 422 com o motivo"
+            ),
+            escopo=Escopo(operacao=f"modal {modal}"),
+        )
+        for modal, xsd, item in _MODAIS_CTE_PENDENTES
+    ),
+)
+
 _CELULAS_CTE = (
     _c(
         "CT-e (57)",
@@ -2551,6 +2631,7 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_NFE,
     *_CELULAS_NFCE,
     *_CELULAS_CTE,
+    *_CELULAS_CTE_TIPOS_E_MODAIS,
     *_CELULAS_CTE_OS,
     *_CELULAS_CONTINGENCIA_CTE,
     *_CELULAS_MDFE,

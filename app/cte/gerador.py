@@ -19,6 +19,10 @@ Forma de emissão (`tpEmis`): 1 normal, 2 contingência off-line (NT CT-e 2026.0
 CT-e normal (`tpCTe` 0, Anexo I G012). No off-line vão `dhCont`/`xJust` (G008/G009) e o QR Code leva o `sign` do
 certificado que assina (MOC §9.2.2; G215). EPEC (4) e FS-DA (5) saíram com a NT 2026.004.
 
+Tipos (`tpCTe`): 0 normal, 1 complementar (`infCteComp`, até 10 CT-e, sem `infCTeNorm`) e 3 substituição
+(`infCteSub` dentro do `infCTeNorm`). O CT-e Simplificado (5 e 6) é outro documento (`cteSimp_v4.00.xsd`). Modal: só
+o rodoviário; os demais recusam com mensagem clara.
+
 O leiaute 4.00 não tem grupo de seguro da carga no CT-e (saiu para o MDF-e); o que existe é `vCargaAverb`, valor da
 carga para averbação, levado em `Carga.valor_averbacao`. O CT-e globalizado foi vedado (NT 2026.004 §9, rejeição
 1085) e não é gerado.
@@ -29,6 +33,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal
+from typing import cast
 
 from lxml import etree
 
@@ -65,10 +70,15 @@ VERSAO = "4.00"
 AMBIENTES = ("1", "2")
 #: `tpEmis` emitidos: normal, off-line e SVC-RS/SVC-SP.
 FORMAS_DE_EMISSAO = ("1", EMISSAO_OFFLINE, "7", "8")
-#: `tpCTe` gerados neste módulo: 0 normal.
-TIPOS_CTE = ("0",)
-#: `modal` gerados: 01 rodoviário.
+#: `tpCTe` do `TFinCTe`: 0 normal, 1 complementar, 3 substituição. O CT-e Simplificado (5 e 6, NT 2024.002) tem
+#: documento próprio (`cteSimp_v4.00.xsd`) e não é gerado aqui.
+TIPOS_CTE = ("0", "1", "3")
+TIPO_NORMAL, TIPO_COMPLEMENTAR, TIPO_SUBSTITUICAO = TIPOS_CTE
+#: `modal` gerados: 01 rodoviário. Os demais (02 aéreo, 03 aquaviário, 04 ferroviário, 05 dutoviário, 06
+#: multimodal) têm XSD de modal no pacote, mas não são montados por este motor: recusa com célula pendente.
 MODAIS = ("01",)
+#: `infCteComp` tem de 1 a 10 ocorrências (XSD).
+LIMITE_COMPLEMENTADOS = 10
 #: `tpServ`: 0 normal, 1 subcontratação, 2 redespacho, 3 redespacho intermediário, 4 serviço vinculado a multimodal.
 TIPOS_SERVICO = ("0", "1", "2", "3", "4")
 #: Tipos de serviço sem documentos transportados e com expedidor/recebedor obrigatórios (693, 694, 474, 475).
@@ -215,6 +225,14 @@ class Observacao:
 
 
 @dataclass(frozen=True, slots=True)
+class Substituicao:
+    """`infCteSub`: chave do CT-e substituído e, quando for o caso, o indicador de alteração do tomador."""
+
+    chave: str
+    altera_tomador: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class DadosCTe:
     numero: int
     serie: int
@@ -237,8 +255,10 @@ class DadosCTe:
     valor_total: Decimal
     valor_receber: Decimal
     icms: Icms
-    carga: Carga
-    rntrc: str
+    #: `infCarga`: obrigatório no normal e na substituição; o complementar não tem `infCTeNorm`.
+    carga: Carga | None
+    #: RNTRC do modal rodoviário (`infCTeNorm/infModal/rodo`); idem.
+    rntrc: str | None
     remetente: Pessoa | None = None
     expedidor: Pessoa | None = None
     recebedor: Pessoa | None = None
@@ -259,6 +279,10 @@ class DadosCTe:
     chaves_dce: tuple[str, ...] = ()
     documentos_anteriores: tuple[EmissorDocumentoAnterior, ...] = ()
     chaves_multimodal: tuple[str, ...] = ()
+    #: `infCteComp/chCTe`: CT-e complementados (só no `tpCTe` 1).
+    chaves_complementadas: tuple[str, ...] = ()
+    #: `infCteSub`: CT-e substituído (só no `tpCTe` 3).
+    substituicao: Substituicao | None = None
     caracteristica_transporte: str | None = None
     caracteristica_servico: str | None = None
     funcionario_emissor: str | None = None
@@ -647,6 +671,87 @@ def _validar_autorizados(dados: DadosCTe) -> None:
         vistos.add(documento)
 
 
+#: Grupos de `infCTeNorm`, que o complementar não tem (Anexo I, G016/G017: rejeições 458 e 459).
+GRUPOS_DO_NORMAL = (
+    ("carga", "carga"),
+    ("rntrc", "rntrc"),
+    ("chaves_documentos", "chaves_documentos"),
+    ("documentos_nfe", "documentos_nfe"),
+    ("outros_documentos", "outros_documentos"),
+    ("chaves_dce", "chaves_dce"),
+    ("documentos_anteriores", "documentos_anteriores"),
+    ("chaves_multimodal", "chaves_multimodal"),
+)
+
+
+def _validar_complementar(dados: DadosCTe) -> None:
+    """CT-e complementar (`tpCTe` 1): só `infCteComp`, sem os grupos do CT-e normal."""
+    informados = [nome for atributo, nome in GRUPOS_DO_NORMAL if getattr(dados, atributo)]
+    if informados:
+        raise ValueError(
+            "CT-e complementar não tem infCTeNorm (Anexo I, G016/G017): retire "
+            + ", ".join(informados)
+        )
+    complementados = dados.chaves_complementadas
+    if not complementados:
+        raise ValueError(
+            "rejeição 459: grupo de CT-e complementar (chaves_complementadas) não informado para CT-e complementar"
+        )
+    if len(complementados) > LIMITE_COMPLEMENTADOS:
+        raise ValueError("chaves_complementadas: no máximo 10 CT-e por complementar (infCteComp)")
+    _conferir_chaves(complementados, modelo="57", duplicada="907", invalida="849")
+    for complementado in complementados:
+        if ChaveAcesso.parse(complementado).cnpj != dados.emitente.cnpj:
+            raise ValueError(
+                "rejeição 269: CNPJ do emitente do CT-e complementar difere do CNPJ do CT-e complementado"
+            )
+
+
+def _validar_substituto(dados: DadosCTe) -> None:
+    """CT-e de substituição (`tpCTe` 3): `infCteSub` com a chave do substituído, emissão normal."""
+    substituicao = dados.substituicao
+    if substituicao is None:
+        raise ValueError(
+            "rejeição 505: grupo de substituição (substituicao) não informado para o CT-e de substituição"
+        )
+    if dados.tipo_emissao != "1":
+        raise ValueError("rejeição 503: CT-e substituto deve ter tipo de emissão normal (tpEmis 1)")
+    _conferir_chaves((substituicao.chave,), modelo="57", duplicada="847", invalida="847")
+    if ChaveAcesso.parse(substituicao.chave).cnpj != dados.emitente.cnpj:
+        raise ValueError(
+            "rejeição 510: CNPJ do emitente do CT-e substituto deve ser igual ao do CT-e substituído"
+        )
+
+
+def _validar_tipo(dados: DadosCTe, chave: ChaveAcesso) -> bool:
+    """Regras do tipo do CT-e; devolve `True` no complementar (sem `infCTeNorm`)."""
+    tipo = dados.tipo_cte
+    if tipo not in TIPOS_CTE:
+        raise ValueError(
+            f"tipo do CT-e (tpCTe) {tipo!r} não gerado: só 0 (normal), 1 (complementar) e 3 (substituição)"
+        )
+    if tipo != TIPO_NORMAL and chave.tp_emis in ("7", "8"):
+        raise ValueError("rejeição 517: CT-e informado em SVC deve ser normal (tpCTe 0)")
+    if tipo != TIPO_COMPLEMENTAR and dados.chaves_complementadas:
+        raise ValueError("chaves_complementadas só no CT-e complementar (tpCTe 1)")
+    if tipo != TIPO_SUBSTITUICAO and dados.substituicao is not None:
+        raise ValueError("substituicao só no CT-e de substituição (tpCTe 3)")
+    if tipo == TIPO_COMPLEMENTAR:
+        _validar_complementar(dados)
+        return True
+    if tipo == TIPO_SUBSTITUICAO:
+        _validar_substituto(dados)
+    if dados.carga is None:
+        raise ValueError("CT-e normal e de substituição exigem a carga (infCarga): informe `carga`")
+    if dados.carga.valor is None:
+        raise ValueError(
+            "rejeição 581: valor total da carga (vCarga) deve ser informado para modal diferente de dutoviário"
+        )
+    if not dados.rntrc:
+        raise ValueError("CT-e rodoviário exige RNTRC do emitente")
+    return False
+
+
 def validar_regras(dados: DadosCTe) -> ChaveAcesso:
     """Aplica as regras locais e devolve a chave interpretada. Levanta `ValueError` com a rejeição."""
     # Primeiro de tudo: um ambiente fora do domínio não pode chegar ao `ide`, ao QR Code nem à assinatura.
@@ -658,12 +763,9 @@ def validar_regras(dados: DadosCTe) -> ChaveAcesso:
     chave = _validar_chave(dados)
     if dados.serie in SERIES_RESERVADAS:
         raise ValueError("rejeição 670: série 890-899 é reservada")
-    if dados.tipo_cte not in TIPOS_CTE:
-        raise ValueError(f"tipo do CT-e (tpCTe) não gerado: {dados.tipo_cte!r}; só 0 (normal)")
     if dados.modal not in MODAIS:
         raise ValueError(f"modal {dados.modal!r} não gerado: só 01 (rodoviário)")
-    if not dados.rntrc:
-        raise ValueError("CT-e rodoviário exige RNTRC do emitente")
+    complementar = _validar_tipo(dados, chave)
     _conferir_municipio(
         dados.emitente.endereco.municipio_ibge,
         dados.emitente.endereco.uf,
@@ -676,11 +778,8 @@ def validar_regras(dados: DadosCTe) -> ChaveAcesso:
     _validar_pessoas(dados)
     tomador = _validar_tomador(dados)
     _validar_servico(dados)
-    _validar_documentos(dados)
-    if dados.carga.valor is None:
-        raise ValueError(
-            "rejeição 581: valor total da carga (vCarga) deve ser informado para modal diferente de dutoviário"
-        )
+    if not complementar:
+        _validar_documentos(dados)
     _validar_valores(dados, tomador)
     _validar_autorizados(dados)
     return chave
@@ -894,13 +993,23 @@ def _anteriores(norm: etree._Element, dados: DadosCTe) -> None:
 
 
 def _normal(inf: etree._Element, dados: DadosCTe) -> None:
+    if dados.tipo_cte == TIPO_COMPLEMENTAR:
+        for chave in dados.chaves_complementadas:
+            sub(sub(inf, "infCteComp"), "chCTe", chave)
+        return
     norm = sub(inf, "infCTeNorm")
-    _carga(norm, dados.carga)
+    # `_validar_tipo` garantiu carga e RNTRC no normal e na substituição.
+    _carga(norm, cast(Carga, dados.carga))
     _documentos(norm, dados)
     _anteriores(norm, dados)
     inf_modal = sub(norm, "infModal")
     inf_modal.set("versaoModal", VERSAO)
-    sub(sub(inf_modal, "rodo"), "RNTRC", dados.rntrc)
+    sub(sub(inf_modal, "rodo"), "RNTRC", cast(str, dados.rntrc))
+    if dados.substituicao is not None:
+        sub_el = sub(norm, "infCteSub")
+        sub(sub_el, "chCte", dados.substituicao.chave)
+        if dados.substituicao.altera_tomador:
+            sub(sub_el, "indAlteraToma", "1")
     if dados.chaves_multimodal:
         vinc = sub(norm, "infServVinc")
         for chave in dados.chaves_multimodal:
@@ -972,6 +1081,7 @@ __all__ = [
     "OutroDocumento",
     "Pessoa",
     "QuantidadeCarga",
+    "Substituicao",
     "gerar",
     "gerar_assinado",
     "validar_regras",

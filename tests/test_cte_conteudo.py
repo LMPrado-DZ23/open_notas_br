@@ -486,7 +486,6 @@ def _rejeita(padrao: str, **extra: Any) -> None:
 
 class TestIdentificacao:
     def test_tipo_e_modal_nao_gerados(self) -> None:
-        _rejeita("tpCTe", tipo_cte="1")
         _rejeita("tpServ", tipo_servico="9")
         _rejeita("modal '02'", modal="02")
 
@@ -1105,3 +1104,155 @@ class TestDacte:
         inf.remove(inf.find(f"{{{NS}}}imp"))
         texto = _texto_dacte(documento)
         assert "IBS E CBS" not in texto and "OBSERVAÇÕES" not in texto
+
+
+# ---------------------------------------------------------------------------
+# Tipos do CT-e (tpCTe 0, 1 e 3) e o que fica recusado (simplificado e outros modais)
+# ---------------------------------------------------------------------------
+
+
+def _complementar(**extra: Any) -> dict[str, Any]:
+    base: dict[str, Any] = {
+        "tipo_cte": "1",
+        "carga": None,
+        "rntrc": None,
+        "chaves_documentos": [],
+        "chaves_complementadas": [chave_cte(numero=5)],
+    }
+    base.update(extra)
+    return base
+
+
+class TestTiposDeCTe:
+    def test_complementar_valida_no_xsd(self, certificado) -> None:
+        corpo = pedido(
+            **_complementar(chaves_complementadas=[chave_cte(numero=5), chave_cte(numero=6)])
+        )
+        raiz = etree.fromstring(
+            gerar_assinado(CTeIn(**corpo).para_dominio(ambiente="2"), certificado)
+        )
+        inf = raiz.find(f"{{{NS}}}infCte")
+        assert _t(inf, "ide/tpCTe") == "1"
+        assert inf.find(f"{{{NS}}}infCTeNorm") is None
+        assert [e.findtext(f"{{{NS}}}chCTe") for e in inf.iter(f"{{{NS}}}infCteComp")] == [
+            chave_cte(numero=5),
+            chave_cte(numero=6),
+        ]
+
+    def test_substituicao_valida_no_xsd(self, certificado) -> None:
+        corpo = pedido(
+            tipo_cte="3", substituicao={"chave": chave_cte(numero=4), "altera_tomador": True}
+        )
+        raiz = etree.fromstring(
+            gerar_assinado(CTeIn(**corpo).para_dominio(ambiente="2"), certificado)
+        )
+        inf = raiz.find(f"{{{NS}}}infCte")
+        assert _t(inf, "ide/tpCTe") == "3"
+        assert _t(inf, "infCTeNorm/infCteSub/chCte") == chave_cte(numero=4)
+        assert _t(inf, "infCTeNorm/infCteSub/indAlteraToma") == "1"
+
+    def test_substituicao_sem_alterar_tomador(self) -> None:
+        documento = gerar(_dominio(tipo_cte="3", substituicao={"chave": chave_cte(numero=4)}))
+        assert _t(documento, "infCte/infCTeNorm/infCteSub/indAlteraToma") is None
+
+    def test_regras_do_complementar(self) -> None:
+        def complementar(**extra: Any):
+            return replace(
+                dados(),
+                **{
+                    **{"tipo_cte": "1", "carga": None, "rntrc": None, "chaves_documentos": ()},
+                    **extra,
+                },
+            )
+
+        with pytest.raises(ValueError, match="retire carga, rntrc"):
+            gerar(
+                complementar(
+                    carga=dados().carga,
+                    rntrc="12345678",
+                    chaves_complementadas=(chave_cte(numero=5),),
+                )
+            )
+        with pytest.raises(ValueError, match="rejeição 459"):
+            gerar(complementar())
+        with pytest.raises(ValueError, match="no máximo 10"):
+            gerar(
+                complementar(chaves_complementadas=tuple(chave_cte(numero=n) for n in range(2, 13)))
+            )
+        with pytest.raises(ValueError, match="rejeição 907"):
+            gerar(complementar(chaves_complementadas=(chave_cte(numero=5),) * 2))
+        with pytest.raises(ValueError, match="rejeição 849"):
+            gerar(complementar(chaves_complementadas=(chave_nfe(),)))
+        from notasbr.chave import montar_chave
+
+        outro = montar_chave(
+            c_uf="52",
+            aamm="2611",
+            cnpj=CNPJ_DESTINATARIO,
+            modelo="57",
+            serie="1",
+            numero="5",
+            tp_emis="1",
+            c_nf="1",
+        )
+        with pytest.raises(ValueError, match="rejeição 269"):
+            gerar(complementar(chaves_complementadas=(outro,)))
+        svc = {"chave": chave_cte(tp_emis="7"), "tipo_emissao": "7"}
+        with pytest.raises(ValueError, match="rejeição 517"):
+            gerar(complementar(chaves_complementadas=(chave_cte(numero=5),), **svc))
+
+    def test_regras_da_substituicao(self) -> None:
+        from app.cte.gerador import Substituicao
+
+        from notasbr.chave import montar_chave
+
+        _rejeita("rejeição 505", tipo_cte="3")
+        offline = {
+            "chave": chave_cte(tp_emis="2"),
+            "tipo_emissao": "2",
+            "dh_cont": datetime(2026, 11, 26, 11, 0).astimezone(),
+            "justificativa": "AUTORIZADOR FORA DO AR",
+            "data_emissao": datetime(2026, 11, 26, 12, 0).astimezone(),
+        }
+        _rejeita(
+            "rejeição 503", tipo_cte="3", substituicao=Substituicao(chave_cte(numero=4)), **offline
+        )
+        _rejeita("rejeição 847", tipo_cte="3", substituicao=Substituicao(chave_nfe()))
+        outro = montar_chave(
+            c_uf="52",
+            aamm="2611",
+            cnpj=CNPJ_DESTINATARIO,
+            modelo="57",
+            serie="1",
+            numero="4",
+            tp_emis="1",
+            c_nf="1",
+        )
+        _rejeita("rejeição 510", tipo_cte="3", substituicao=Substituicao(outro))
+
+    def test_grupos_fora_do_tipo(self) -> None:
+        from app.cte.gerador import Substituicao
+
+        _rejeita("só no CT-e complementar", chaves_complementadas=(chave_cte(numero=5),))
+        _rejeita("só no CT-e de substituição", substituicao=Substituicao(chave_cte(numero=4)))
+        _rejeita("exigem a carga", carga=None)
+        _rejeita("tpCTe\\) '2'", tipo_cte="2")
+
+    @pytest.mark.parametrize("tipo", ["5", "6"])
+    def test_simplificado_recusa_com_motivo(self, tipo: str) -> None:
+        with pytest.raises(ValidationError, match="CT-e Simplificado"):
+            CTeIn(**pedido(tipo_cte=tipo))
+
+    @pytest.mark.parametrize(
+        ("modal", "nome"),
+        [
+            ("02", "aéreo"),
+            ("03", "aquaviário"),
+            ("04", "ferroviário"),
+            ("05", "dutoviário"),
+            ("06", "multimodal"),
+        ],
+    )
+    def test_outros_modais_recusam_com_motivo(self, modal: str, nome: str) -> None:
+        with pytest.raises(ValidationError, match=f"modal {modal} \\({nome}\\) ainda não é gerado"):
+            CTeIn(**pedido(modal=modal))

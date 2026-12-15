@@ -526,6 +526,126 @@
           "nota": "reserva atômica por tenant+série+modelo; cinco requisições simultâneas, cada uma com app, cliente e sessão próprios, recebem 1 a 5 sem repetir nem pular; chave composta quando a identidade é omitida. A evidência antiga (tests/test_transporte_emissao_rota.py) só tinha reserva sequencial"
         },
         {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "tipo normal (tpCTe 0)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_conteudo.py",
+          "fonte": "",
+          "nota": "tpCTe 0 com infCTeNorm completo do pedido, validado no XSD do documento e do modal"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "tipo complementar (tpCTe 1)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_conteudo.py",
+          "fonte": "",
+          "nota": "tpCTe 1: infCteComp com 1 a 10 chaves, sem infCTeNorm; regras 459, 849, 907, 269 e 517 locais; 800 a 812, 267, 491, 655, 657 e 520 dependem do CT-e complementado no autorizador"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "tipo substituição (tpCTe 3)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_conteudo.py",
+          "fonte": "",
+          "nota": "tpCTe 3: infCteSub (chCte, indAlteraToma) no infCTeNorm; regras 505, 503, 847 e 510 locais; 568 a 571, 659, 739, 511 a 563, 834 e 738 a 742 dependem do CT-e substituído no autorizador"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "CT-e Simplificado (tpCTe 5/6)"
+          },
+          "implementacao": "NOT_STARTED",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_conteudo.py",
+          "fonte": "",
+          "nota": "CT-e Simplificado (tpCTe 5 e 6, NT CT-e 2024.002 v1.05 e NT 2026.004 §8; XSD cteSimp_v4.00.xsd no repositório): documento próprio com entregas em det e IBS/CBS por item; pedido recebe 422 com o motivo; ONB-160 pendente (rota /v2/cte-simplificado)"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "modal rodoviário (01)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_conteudo.py",
+          "fonte": "",
+          "nota": "rodo com RNTRC validado em cteModalRodoviario_v4.00.xsd; ordens de coleta (occ) não expostas"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "modal aéreo (02)"
+          },
+          "implementacao": "NOT_STARTED",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_conteudo.py",
+          "fonte": "",
+          "nota": "XSD do modal (cteModalAereo_v4.00.xsd) e leiaute (Anexo I, item 3.2) no repositório, sem montagem nem regras neste lote; o pedido recebe 422 com o motivo"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "modal aquaviário (03)"
+          },
+          "implementacao": "NOT_STARTED",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_conteudo.py",
+          "fonte": "",
+          "nota": "XSD do modal (cteModalAquaviario_v4.00.xsd) e leiaute (Anexo I, item 3.4) no repositório, sem montagem nem regras neste lote; o pedido recebe 422 com o motivo"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "modal ferroviário (04)"
+          },
+          "implementacao": "NOT_STARTED",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_conteudo.py",
+          "fonte": "",
+          "nota": "XSD do modal (cteModalFerroviario_v4.00.xsd) e leiaute (Anexo I, item 3.3) no repositório, sem montagem nem regras neste lote; o pedido recebe 422 com o motivo"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "modal dutoviário (05)"
+          },
+          "implementacao": "NOT_STARTED",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_conteudo.py",
+          "fonte": "",
+          "nota": "XSD do modal (cteModalDutoviario_v4.00.xsd) e leiaute (Anexo I, item 3.5) no repositório, sem montagem nem regras neste lote; o pedido recebe 422 com o motivo"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "modal multimodal (06)"
+          },
+          "implementacao": "NOT_STARTED",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_conteudo.py",
+          "fonte": "",
+          "nota": "XSD do modal (cteMultiModal_v4.00.xsd) e leiaute (Anexo I, item 3.6) no repositório, sem montagem nem regras neste lote; o pedido recebe 422 com o motivo"
+        },
+        {
           "capacidade": "contingência",
           "escopo": {
             "operacao": "FS-DA (tpEmis 5)"

@@ -44,6 +44,7 @@ SUBMODELOS_SEM_AMBIENTE = {
     ("app/cte/schemas.py", "o"),
     ("app/cte/schemas.py", "p"),
     ("app/cte/schemas.py", "q"),
+    ("app/cte/schemas.py", "self.substituicao"),
     ("app/cte/pedido_comum.py", "desoneracao"),
     ("app/cteos/schemas.py", "self.endereco"),
     ("app/cteos/schemas.py", "self.veiculo"),

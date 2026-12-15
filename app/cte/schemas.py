@@ -36,6 +36,7 @@ from app.cte.gerador import (
     OutroDocumento,
     Pessoa,
     QuantidadeCarga,
+    Substituicao,
 )
 from app.cte.pedido_comum import (
     UF,
@@ -75,7 +76,6 @@ CAMPOS_FISCAIS = (
     "ind_ie_tomador",
     "valor_receber",
     "icms",
-    "carga",
 )
 #: Campos do contrato anterior que deixaram de existir, com o substituto.
 CAMPOS_ANTIGOS = {
@@ -87,6 +87,42 @@ MUDANCA_DO_CONTRATO = (
     "retira 1, indIEToma 1, início no município do emitente, valor da carga igual ao do frete, tpCTe 0 e tpServ 0. "
     "Informe-os no pedido (schema CTeIn do openapi.json; ADR-023)"
 )
+
+
+#: CT-e Simplificado: mesmo modelo 57, `tpCTe` 5 e 6 (NT CT-e 2024.002 v1.05), documento próprio.
+TIPOS_SIMPLIFICADO = {
+    tipo: (
+        f"tipo_cte {tipo} é CT-e Simplificado (NT CT-e 2024.002 v1.05): documento próprio "
+        "(cteSimp_v4.00.xsd, entregas em det) que esta rota não gera; célula pendente na matriz"
+    )
+    for tipo in ("5", "6")
+}
+#: Modais que o leiaute 4.00 tem e este motor não monta (XSD do modal presente, regras do Anexo I itens 3.2 a 3.6).
+MODAIS_NAO_GERADOS = {
+    codigo: (
+        f"modal {codigo} ({nome}) ainda não é gerado por esta rota: só 01 (rodoviário). "
+        f"O XSD do modal ({xsd}) está no repositório; célula pendente na matriz"
+    )
+    for codigo, nome, xsd in (
+        ("02", "aéreo", "cteModalAereo_v4.00.xsd"),
+        ("03", "aquaviário", "cteModalAquaviario_v4.00.xsd"),
+        ("04", "ferroviário", "cteModalFerroviario_v4.00.xsd"),
+        ("05", "dutoviário", "cteModalDutoviario_v4.00.xsd"),
+        ("06", "multimodal", "cteMultiModal_v4.00.xsd"),
+    )
+}
+
+
+class SubstituicaoIn(BaseModel):
+    """`infCteSub`: chave do CT-e substituído; `altera_tomador` marca a substituição para trocar o tomador."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    chave: Chave
+    altera_tomador: bool = False
+
+    def para_dominio(self) -> Substituicao:
+        return Substituicao(chave=self.chave, altera_tomador=self.altera_tomador)
 
 
 class EnderecoPessoaIn(EnderecoIn):
@@ -488,13 +524,13 @@ class CTeIn(BaseModel):
     numero: int | None = Field(default=None, ge=1, le=999_999_999)
     serie: int = Field(ge=0, le=999)
     chave: str | None = Field(default=None, min_length=44, max_length=44, pattern=r"^[0-9]{44}$")
-    #: 0 normal. Complementar (1) e substituição (3) ainda não são gerados por esta rota.
-    tipo_cte: Literal["0"]
+    #: 0 normal, 1 complementar (`chaves_complementadas`), 3 substituição (`substituicao`).
+    tipo_cte: Literal["0", "1", "3"]
     cfop: str = Field(pattern=r"^[123567][0-9]([0-9][1-9]|[1-9][0-9])$")
     natureza_operacao: str = Field(min_length=1, max_length=60)
     data_emissao: datetime
     formato_impressao: Literal["1", "2"] = "1"
-    #: 01 rodoviário (único modal gerado).
+    #: 01 rodoviário (único modal gerado; os demais recebem 422 com `MODAIS_NAO_GERADOS`).
     modal: Literal["01"]
     #: 0 normal, 1 subcontratação, 2 redespacho, 3 redespacho intermediário, 4 vinculado a multimodal.
     tipo_servico: Literal["0", "1", "2", "3", "4"]
@@ -522,8 +558,9 @@ class CTeIn(BaseModel):
     valor_total_tributos: Dinheiro | None = None
     informacoes_fisco: str | None = Field(default=None, min_length=1, max_length=2000)
     valor_total_dfe: Dinheiro | None = None
-    carga: CargaIn
-    rntrc: str = Field(min_length=8, max_length=8, pattern=r"^\d{8}$")
+    #: Obrigatória no normal e na substituição; o complementar não leva carga.
+    carga: CargaIn | None = None
+    rntrc: str | None = Field(default=None, min_length=8, max_length=8, pattern=r"^\d{8}$")
     #: Chaves das NF-e transportadas (forma curta de `documentos_nfe`).
     chaves_documentos: list[Chave] = Field(default_factory=list)
     documentos_nfe: list[DocumentoNFeIn] = Field(default_factory=list)
@@ -540,6 +577,8 @@ class CTeIn(BaseModel):
     observacoes_contribuinte: list[ObservacaoIn] = Field(default_factory=list, max_length=10)
     observacoes_fisco: list[ObservacaoIn] = Field(default_factory=list, max_length=10)
     autorizados_xml: list[str] = Field(default_factory=list, max_length=10)
+    chaves_complementadas: list[Chave] = Field(default_factory=list, max_length=10)
+    substituicao: SubstituicaoIn | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -547,6 +586,10 @@ class CTeIn(BaseModel):
         """Pedido no formato anterior (reduzido) recebe um erro só, com tudo o que falta informar."""
         if not isinstance(dados, dict):
             return dados
+        if dados.get("tipo_cte") in TIPOS_SIMPLIFICADO:
+            raise ValueError(TIPOS_SIMPLIFICADO[dados["tipo_cte"]])
+        if dados.get("modal") in MODAIS_NAO_GERADOS:
+            raise ValueError(MODAIS_NAO_GERADOS[dados["modal"]])
         antigos = [
             f"{campo} (use {novo})" for campo, novo in CAMPOS_ANTIGOS.items() if campo in dados
         ]
@@ -623,7 +666,7 @@ class CTeIn(BaseModel):
             valor_total_tributos=self.valor_total_tributos,
             informacoes_fisco=self.informacoes_fisco,
             valor_total_dfe=self.valor_total_dfe,
-            carga=self.carga.para_dominio(),
+            carga=self.carga.para_dominio() if self.carga else None,
             rntrc=self.rntrc,
             chaves_documentos=tuple(self.chaves_documentos),
             documentos_nfe=tuple(d.para_dominio() for d in self.documentos_nfe),
@@ -640,6 +683,8 @@ class CTeIn(BaseModel):
             observacoes_contribuinte=tuple(o.para_dominio() for o in self.observacoes_contribuinte),
             observacoes_fisco=tuple(o.para_dominio() for o in self.observacoes_fisco),
             autorizados_xml=tuple(self.autorizados_xml),
+            chaves_complementadas=tuple(self.chaves_complementadas),
+            substituicao=self.substituicao.para_dominio() if self.substituicao else None,
         )
 
 

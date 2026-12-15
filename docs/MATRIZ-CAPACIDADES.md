@@ -4,8 +4,8 @@
 > O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
 > ou se um caminho de teste/evidência citado não existir.
 
-**225 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 155/196 células concluídas** (79.08%); 29 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 225/225 células: esse recorte é prova de homologação e não multiplica o denominador.
+**235 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
+**Cobertura funcional V7: 155/206 células concluídas** (75.24%); 29 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 235/235 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -16,14 +16,14 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 4 |
-| implementacao | `IMPLEMENTED` | 165 |
+| implementacao | `IMPLEMENTED` | 169 |
 | implementacao | `IN_PROGRESS` | 7 |
 | implementacao | `NOT_APPLICABLE` | 29 |
-| implementacao | `NOT_STARTED` | 20 |
+| implementacao | `NOT_STARTED` | 26 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 53 |
+| validacao | `NONE` | 59 |
 | validacao | `TESTED_INTEGRATION` | 154 |
-| validacao | `TESTED_LOCAL` | 12 |
+| validacao | `TESTED_LOCAL` | 16 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 6 |
 | dependencia | `CERTIFICADO_A1` | 8 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
@@ -31,7 +31,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | dependencia | `CSC` | 1 |
 | dependencia | `CSRT` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 9 |
-| dependencia | `NONE` | 153 |
+| dependencia | `NONE` | 163 |
 
 ## 2. Células
 
@@ -153,6 +153,16 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_golden_representacoes.py`](../tests/test_golden_representacoes.py) | golden do DACTE montado pelo gerador de produção (tests/golden_documentos.py, cte_dacte) e conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador com IE, endereço e indicador, quantidades, RNTRC, outros documentos, documentos anteriores, desoneração, partilha com a UF de término, IBS/CBS, vTotDFe e observações (tests/test_cte_conteudo.py), tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência off-line, sem protocolo, o DACTE sai com 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC CT-e 4.00 §11.3.2, FS-DA; a NT 2026.004 v1.02 §6, G008/G009 e H004/H005, troca FS-DA por OffLine) sem 'SEM VALOR FISCAL', e o quadro do dhCont/xJust que o XML traz, titulado pelo tpEmis lido do XML; pendente só a confirmação por um Anexo II atualizado em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários |
 | armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_transportes.py`](../tests/test_integracao_transportes.py) | XML assinado gravado sem protocolo (rota local), relido depois de descartar o pool byte a byte igual à resposta; a rota de evento acha o documento do tenant e devolve 404 a outro tenant, sem transmitir |
 | numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_transportes.py`](../tests/test_integracao_transportes.py) | reserva atômica por tenant+série+modelo; cinco requisições simultâneas, cada uma com app, cliente e sessão próprios, recebem 1 a 5 sem repetir nem pular; chave composta quando a identidade é omitida. A evidência antiga (tests/test_transporte_emissao_rota.py) só tinha reserva sequencial |
+| geração | operacao=tipo normal (tpCTe 0) | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_cte_conteudo.py`](../tests/test_cte_conteudo.py) | tpCTe 0 com infCTeNorm completo do pedido, validado no XSD do documento e do modal |
+| geração | operacao=tipo complementar (tpCTe 1) | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_cte_conteudo.py`](../tests/test_cte_conteudo.py) | tpCTe 1: infCteComp com 1 a 10 chaves, sem infCTeNorm; regras 459, 849, 907, 269 e 517 locais; 800 a 812, 267, 491, 655, 657 e 520 dependem do CT-e complementado no autorizador |
+| geração | operacao=tipo substituição (tpCTe 3) | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_cte_conteudo.py`](../tests/test_cte_conteudo.py) | tpCTe 3: infCteSub (chCte, indAlteraToma) no infCTeNorm; regras 505, 503, 847 e 510 locais; 568 a 571, 659, 739, 511 a 563, 834 e 738 a 742 dependem do CT-e substituído no autorizador |
+| geração | operacao=CT-e Simplificado (tpCTe 5/6) | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` | [`tests/test_cte_conteudo.py`](../tests/test_cte_conteudo.py) | CT-e Simplificado (tpCTe 5 e 6, NT CT-e 2024.002 v1.05 e NT 2026.004 §8; XSD cteSimp_v4.00.xsd no repositório): documento próprio com entregas em det e IBS/CBS por item; pedido recebe 422 com o motivo; ONB-160 pendente (rota /v2/cte-simplificado) |
+| geração | operacao=modal rodoviário (01) | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_cte_conteudo.py`](../tests/test_cte_conteudo.py) | rodo com RNTRC validado em cteModalRodoviario_v4.00.xsd; ordens de coleta (occ) não expostas |
+| geração | operacao=modal aéreo (02) | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` | [`tests/test_cte_conteudo.py`](../tests/test_cte_conteudo.py) | XSD do modal (cteModalAereo_v4.00.xsd) e leiaute (Anexo I, item 3.2) no repositório, sem montagem nem regras neste lote; o pedido recebe 422 com o motivo |
+| geração | operacao=modal aquaviário (03) | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` | [`tests/test_cte_conteudo.py`](../tests/test_cte_conteudo.py) | XSD do modal (cteModalAquaviario_v4.00.xsd) e leiaute (Anexo I, item 3.4) no repositório, sem montagem nem regras neste lote; o pedido recebe 422 com o motivo |
+| geração | operacao=modal ferroviário (04) | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` | [`tests/test_cte_conteudo.py`](../tests/test_cte_conteudo.py) | XSD do modal (cteModalFerroviario_v4.00.xsd) e leiaute (Anexo I, item 3.3) no repositório, sem montagem nem regras neste lote; o pedido recebe 422 com o motivo |
+| geração | operacao=modal dutoviário (05) | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` | [`tests/test_cte_conteudo.py`](../tests/test_cte_conteudo.py) | XSD do modal (cteModalDutoviario_v4.00.xsd) e leiaute (Anexo I, item 3.5) no repositório, sem montagem nem regras neste lote; o pedido recebe 422 com o motivo |
+| geração | operacao=modal multimodal (06) | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` | [`tests/test_cte_conteudo.py`](../tests/test_cte_conteudo.py) | XSD do modal (cteMultiModal_v4.00.xsd) e leiaute (Anexo I, item 3.6) no repositório, sem montagem nem regras neste lote; o pedido recebe 422 com o motivo |
 | contingência | operacao=FS-DA (tpEmis 5) | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_contingencia_regras.py`](../tests/test_contingencia_regras.py) | NT CT-e 2026.004 v1.02 §6 (sources/oficiais/cte-nt-2026-004-2026-12-14/CTe-NT-2026.004-v1.02.pdf, produção 14/12/2026): 'O tipo de emissão (tpEmis) deixa de aceitar o valor 5'; XSD vigente src/notasbr/schemas/cte-4.00/cteTiposBasico_v4.00.xsd (pacote das NT 2026.004/2026.005): ide/tpEmis do TCTe só aceita 1, 2, 3, 4, 7 e 8 (sem o 5) |
 | contingência | operacao=EPEC (tpEmis 4) | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_contingencia_regras.py`](../tests/test_contingencia_regras.py) | NT CT-e 2026.004 v1.02 §6 (sources/oficiais/cte-nt-2026-004-2026-12-14/CTe-NT-2026.004-v1.02.pdf, produção 14/12/2026): 'O evento EPEC deixa de ser aceito pelo ambiente de autorização' (110113 recusado com 629); o CT-e tpEmis 4 segue recepcionado só para conciliar EPEC já registrado, e este motor não registrou EPEC de CT-e antes da NT |
 | contingência | operacao=off-line (tpEmis 2) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_contingencia_cte.py`](../tests/test_contingencia_cte.py) | NT CT-e 2026.004 v1.02 §6 (sources/oficiais/cte-nt-2026-004-2026-12-14/CTe-NT-2026.004-v1.02.pdf, produção 14/12/2026): off-line por POST /v1/transportes/cte/emitir com tipo_emissao 2 e contingencia; transmissão posterior com a mesma chave e o mesmo XML; fora de prazo depois de 168 h (150) aceito |
