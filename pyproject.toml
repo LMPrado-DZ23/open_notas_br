@@ -90,6 +90,8 @@ dev = [
   "bandit>=1.7",
   "pip-audit>=2.7",
   "cyclonedx-bom>=4.1",
+  # Teste de propriedade e fuzz (ADR 0018). Só os testes importam; perfis em `tests/propriedades.py`.
+  "hypothesis>=6.100,<7",
 ]
 
 [project.urls]
