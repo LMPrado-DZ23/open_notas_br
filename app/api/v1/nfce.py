@@ -48,6 +48,7 @@ from app.core.transmissao import (
     exigir_escopo_de_transmissao,
     exigir_producao_habilitada,
 )
+from app.db.models.contingencia import STATUS_PENDENTE
 from app.db.models.enums import (
     AmbienteFiscal,
     StatusCancelamentoNfce,
@@ -239,16 +240,37 @@ async def _url_do_autorizador_nfce(db: AsyncSession, *, uf: str, ambiente: Ambie
 
 
 async def _resposta_nfce_existente(db: AsyncSession, documento: FiscalDocument) -> NfeEmitidaOut:
-    """Converte um documento já associado à chave de idempotência em resposta estável."""
+    """Converte um documento já associado à chave de idempotência em resposta estável.
+
+    Só com desfecho conhecido: autorizada (ou cancelada), veredito do autorizador ou off-line à espera da
+    transmissão. Sem ele, a nota pode existir no autorizador, e a resposta manda consultar, como na NF-e.
+    """
     linha = await contingencia.obter(db, tenant_id=documento.tenant_id, chave=documento.chave or "")
+    pendente = linha is not None and linha.status == STATUS_PENDENTE
+    if not (
+        reconciliacao.tem_autorizacao(documento)
+        or pendente
+        or reconciliacao.veredito_gravado(documento)
+    ):
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                "o desfecho da tentativa anterior desta NFC-e não está confirmado "
+                f"(status gravado: {documento.codigo_status or 'SEM_CONF'}); reemitir pode duplicar"
+            ),
+            proxima_acao=f"consulte /v1/nfce/{documento.chave}/situacao antes de repetir",
+        )
+    vigente = reconciliacao.autorizacao_vigente(documento)
     return NfeEmitidaOut(
         chave=documento.chave or "",
         numero=int(documento.numero or 0),
         serie=int(documento.serie or 1),
-        cstat=documento.codigo_status or "",
-        autorizada=bool(documento.protocolo),
+        cstat=reconciliacao.cstat_gravado(documento),
+        autorizada=vigente,
         protocolo=documento.protocolo,
-        xml_autorizado=documento.xml_autorizado,
+        # Sem autorização, o motivo é o que diz a situação (cancelada, rejeitada, sem confirmação).
+        motivo=None if vigente else reconciliacao.motivo_gravado(documento),
+        xml_autorizado=documento.xml_autorizado if vigente else None,
         ja_existia=True,
         contingencia=contingencia.para_saida(linha) if linha is not None else None,
     )

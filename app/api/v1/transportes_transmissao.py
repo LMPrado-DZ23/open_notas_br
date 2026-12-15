@@ -74,7 +74,7 @@ from app.cte import autorizacao as cte_autorizacao
 from app.cte.gerador import gerar_assinado as gerar_cte
 from app.cte.schemas import CTeIn
 from app.cte.transmissao import enviar as enviar_cte
-from app.db.models.contingencia import DocumentoContingencia
+from app.db.models.contingencia import STATUS_PENDENTE, DocumentoContingencia
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
@@ -87,6 +87,13 @@ from app.mdfe.gerador import gerar_assinado as gerar_mdfe
 from app.mdfe.schemas import MDFeIn
 from app.mdfe.transmissao import enviar as enviar_mdfe
 from app.nfe.pedido import ContingenciaIn
+from app.nfe.reconciliacao import (
+    autorizacao_vigente,
+    cstat_gravado,
+    motivo_gravado,
+    tem_autorizacao,
+    veredito_gravado,
+)
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, RespostaSefaz, TransporteSOAP
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
@@ -277,7 +284,7 @@ async def _fluxo(
 
     # Replay da mesma chave: transmitir de novo e só então descobrir que o documento
     # existe custa uma segunda chamada ao autorizador e termina em 500 na constraint.
-    # Sucesso anterior devolve a prova; tentativa sem confirmação devolve 504 com a
+    # Sucesso anterior devolve a prova, e rejeição devolve a rejeição; desfecho incerto devolve 504 com a
     # instrução de consultar — reenviar às cegas é como se duplica documento fiscal.
     existente = await db.scalar(
         select(FiscalDocument).where(
@@ -289,29 +296,25 @@ async def _fluxo(
     if existente is not None:
         linha = await contingencia.obter(db, tenant_id=tenant_id, chave=chave)
         saida = contingencia.para_saida(linha) if linha is not None else None
-        if existente.protocolo:
+        com_prova = tem_autorizacao(existente)
+        pendente = linha is not None and linha.status == STATUS_PENDENTE
+        # Respondem com o que está gravado: o autorizado (ou cancelado), o que tem veredito do autorizador e o emitido
+        # em contingência que espera a transmissão. O resto (processamento, serviço, duplicidade, "não consta") pode
+        # existir no autorizador: só a consulta resolve.
+        if com_prova or pendente or veredito_gravado(existente):
             return DocumentoEmitidoOut(
                 chave=existente.chave or chave,
-                cstat=existente.codigo_status or "",
-                motivo=existente.mensagem_status,
-                protocolo=existente.protocolo,
-                autorizado=True,
-                contingencia=saida,
-            )
-        if saida is not None:
-            # Emitido em contingência: existe de propósito sem protocolo; regulariza-se por /v1/contingencia.
-            return DocumentoEmitidoOut(
-                chave=existente.chave or chave,
-                cstat=existente.codigo_status or "",
-                motivo=existente.mensagem_status,
-                autorizado=False,
+                cstat=cstat_gravado(existente),
+                motivo=motivo_gravado(existente),
+                protocolo=existente.protocolo if com_prova else None,
+                autorizado=autorizacao_vigente(existente),
                 contingencia=saida,
             )
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=(
-                f"tentativa anterior deste {perfil.rotulo} terminou sem confirmação "
-                f"(status {existente.codigo_status or 'SEM_CONF'}); reenviar pode duplicar"
+                f"o desfecho da tentativa anterior deste {perfil.rotulo} não está confirmado "
+                f"(status gravado: {existente.codigo_status or 'SEM_CONF'}); reenviar pode duplicar"
             ),
             proxima_acao=f"consulte a chave {chave} antes de reenviar",
         )
@@ -437,7 +440,6 @@ async def _fluxo(
         serie=str(serie),
         codigo_status=resultado.cstat,
         mensagem_status=resultado.motivo,
-        protocolo=resultado.protocolo,
         xml_assinado=assinado.decode("utf-8"),
     )
 
@@ -460,6 +462,8 @@ async def _fluxo(
                 ),
             )
         validar_proc(proc)
+        # Só com a prova: a rejeição também pode trazer `nProt`, e a coluna é lida como protocolo de autorização.
+        documento.protocolo = resultado.protocolo
         documento.xml_autorizado = proc.decode("utf-8")
 
     db.add(documento)

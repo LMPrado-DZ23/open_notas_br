@@ -30,12 +30,14 @@ from app.api.v1.nfe_emissao import obter_transporte
 from app.api.v1.nfe_eventos import _emitente
 from app.certificates import service as certificados
 from app.contingencia.servico import url_do_servico
+from app.contrato_v2.reconsulta import CSTAT_EVENTO_REGISTRADO
 from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import MODELO_NFCE as SLUG_NFCE
+from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.db.documento_travado import reler_com_trava
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
@@ -80,6 +82,13 @@ class CancelamentoSubstituicaoOut(BaseModel):
         description="true quando nada foi enviado agora: o evento já estava registrado (repetição) ou o "
         "autorizador respondeu 573",
     )
+    cancelamento_a_confirmar: bool = Field(
+        default=False,
+        description=(
+            "true quando o autorizador diz que o evento já consta (573), mas a consulta de situação não trouxe a "
+            "prova: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo"
+        ),
+    )
 
 
 def _chave_referenciada(evento: NfeEvento) -> str | None:
@@ -96,7 +105,8 @@ async def _ja_registrado(
             select(NfeEvento).where(
                 NfeEvento.fiscal_document_id == documento_id,
                 NfeEvento.tipo_evento == TP_CANCELAMENTO_SUBSTITUICAO,
-                NfeEvento.cstat.in_(evento_servico.CSTAT_SUCESSO),
+                NfeEvento.cstat.in_(CSTAT_EVENTO_REGISTRADO),
+                NfeEvento.protocolo_evento.is_not(None),
             )
         )
     ).all()
@@ -113,6 +123,21 @@ async def _ja_registrado(
                 ja_estava_registrado=True,
             )
     return None
+
+
+async def _url_consulta(db: AsyncSession, *, uf: str, ambiente: str) -> str | None:
+    """Consulta de situação, para provar o 110112 que volta 573; sem endpoint, o cancelamento fica a confirmar."""
+    try:
+        return await url_do_servico(
+            db,
+            uf=uf,
+            modelo=MODELO_NFCE,
+            ambiente=ambiente,
+            servico=ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+            rotulo="consulta de NFC-e",
+        )
+    except ErroDeCliente:
+        return None
 
 
 @router.post(
@@ -162,6 +187,7 @@ async def cancelar_por_substituicao(
         raise substituicao.erro_de_cliente(exc) from exc
 
     documento = par.cancelada
+    exigir_producao_habilitada(tenant, modelo=SLUG_NFCE, ambiente=documento.ambiente)
     cnpj, uf = _emitente(documento)
     url = await url_do_servico(
         db,
@@ -171,6 +197,7 @@ async def cancelar_por_substituicao(
         servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
         rotulo="evento de NFC-e",
     )
+    url_consulta = await _url_consulta(db, uf=uf, ambiente=tp_amb(documento.ambiente))
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
         raise ErroDeCliente(
@@ -193,6 +220,7 @@ async def cancelar_por_substituicao(
             transporte=transporte,
             tipo_documento=documento.tipo_documento,
             chave_substituta=pedido.chave_substituta,
+            url_consulta=url_consulta,
         )
 
     try:
@@ -266,7 +294,7 @@ async def cancelar_por_substituicao(
         recurso_id=chave,
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
-        resultado="registrado",
+        resultado="a_confirmar" if resultado.cancelamento_a_confirmar else "registrado",
         detalhe={
             "cstat": resultado.cstat,
             "protocolo": resultado.protocolo,
@@ -300,8 +328,10 @@ async def cancelar_por_substituicao(
         cstat=resultado.cstat,
         motivo=resultado.motivo,
         protocolo=resultado.protocolo,
-        registrado=resultado.registrado or resultado.ja_estava_registrado,
+        registrado=resultado.registrado
+        or (resultado.ja_estava_registrado and not resultado.cancelamento_a_confirmar),
         ja_estava_registrado=resultado.ja_estava_registrado,
+        cancelamento_a_confirmar=resultado.cancelamento_a_confirmar,
     )
 
 

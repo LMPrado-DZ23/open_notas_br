@@ -30,6 +30,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.transmissao import MODELO_NFCE as SLUG_NFCE
 from app.core.transmissao import MODELO_NFE as SLUG_NFE
 from app.core.transmissao import (
     exigir_escopo_de_transmissao,
@@ -42,8 +43,10 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe.evento import TP_CANCELAMENTO, TP_CARTA_CORRECAO
 from app.nfe.evento_servico import (
+    DocumentoJaCancelado,
     DocumentoNaoAutorizado,
     EventoRecusado,
+    cancelamento_com_prova,
     registrar,
 )
 from app.nfe.transporte import (
@@ -58,6 +61,7 @@ from app.rbac.permissoes import Permissao
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
 MODELO_NFE = "55"
+MODELO_NFCE = "65"
 
 
 class CancelamentoIn(BaseModel):
@@ -87,6 +91,13 @@ class EventoOut(BaseModel):
     ja_estava_registrado: bool = Field(
         default=False, description="true quando o autorizador respondeu 573 (duplicidade)"
     )
+    cancelamento_a_confirmar: bool = Field(
+        default=False,
+        description=(
+            "true quando o autorizador diz que o cancelamento já consta (573), mas a consulta de situação não "
+            "trouxe a prova do evento: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo"
+        ),
+    )
 
 
 def _uf_da_chave(chave: str) -> str:
@@ -97,10 +108,12 @@ def _uf_da_chave(chave: str) -> str:
     return chave[:2]
 
 
-async def _url_evento(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) -> str:
+async def _url_evento(
+    db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal, modelo: str = MODELO_NFE
+) -> str:
     url = await db.scalar(
         select(WebserviceSefaz.url).where(
-            WebserviceSefaz.modelo == MODELO_NFE,
+            WebserviceSefaz.modelo == modelo,
             WebserviceSefaz.uf == uf,
             WebserviceSefaz.ambiente == tp_amb(ambiente),
             WebserviceSefaz.servico == ServicoSefaz.NFE_RECEPCAO_EVENTO,
@@ -109,17 +122,36 @@ async def _url_evento(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) ->
     if url is None:
         raise ErroDeCliente(
             CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
-            detalhe=f"sem endpoint de evento de NF-e para UF {uf} no ambiente {ambiente.value}",
+            detalhe=(
+                f"sem endpoint de evento do modelo {modelo} para UF {uf} no ambiente {ambiente.value}"
+            ),
         )
     return url
 
 
-async def _documento(db: AsyncSession, *, tenant_id: uuid.UUID, chave: str) -> FiscalDocument:
+async def _url_consulta(
+    db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal, modelo: str = MODELO_NFE
+) -> str | None:
+    """Consulta de situação, para provar o cancelamento que volta 573; sem endpoint, o cancelamento fica a confirmar."""
+    url: str | None = await db.scalar(
+        select(WebserviceSefaz.url).where(
+            WebserviceSefaz.modelo == modelo,
+            WebserviceSefaz.uf == uf,
+            WebserviceSefaz.ambiente == tp_amb(ambiente),
+            WebserviceSefaz.servico == ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+        )
+    )
+    return url
+
+
+async def _documento(
+    db: AsyncSession, *, tenant_id: uuid.UUID, chave: str, tipo_documento: str = "nfe"
+) -> FiscalDocument:
     documento = await db.scalar(
         select(FiscalDocument).where(
             FiscalDocument.tenant_id == tenant_id,
             FiscalDocument.chave == chave,
-            FiscalDocument.tipo_documento == "nfe",
+            FiscalDocument.tipo_documento == tipo_documento,
         )
     )
     if documento is None:
@@ -159,13 +191,25 @@ async def _registrar(
     tenant: Tenant,
     db: AsyncSession,
     transporte: TransporteSOAP,
+    modelo: str = MODELO_NFE,
 ) -> EventoOut:
+    """Registro de evento com prova, comum à NF-e (`/v1/nfe/{chave}/...`) e à NFC-e (`/v1/nfce/{chave}/cancelamento`):
+    o modelo escolhe o documento, o endereço do autorizador e a trava de produção."""
+    tipo_documento = "nfce" if modelo == MODELO_NFCE else "nfe"
     exigir_escopo_de_transmissao(tenant)
     _uf_da_chave(chave)  # valida formato; o cOrgao do evento sai da chave
-    documento = await _documento(db, tenant_id=tenant.id, chave=chave)
-    exigir_producao_habilitada(tenant, modelo=SLUG_NFE, ambiente=documento.ambiente)
+    documento = await _documento(
+        db, tenant_id=tenant.id, chave=chave, tipo_documento=tipo_documento
+    )
+    documento_id = documento.id
+    exigir_producao_habilitada(
+        tenant,
+        modelo=SLUG_NFCE if modelo == MODELO_NFCE else SLUG_NFE,
+        ambiente=documento.ambiente,
+    )
     cnpj, uf = _emitente(documento)
-    url = await _url_evento(db, uf=uf, ambiente=documento.ambiente)
+    url = await _url_evento(db, uf=uf, ambiente=documento.ambiente, modelo=modelo)
+    url_consulta = await _url_consulta(db, uf=uf, ambiente=documento.ambiente, modelo=modelo)
 
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
@@ -187,6 +231,8 @@ async def _registrar(
             id_lote=str(int(uuid.uuid4().int % 10**15)),
             certificado=certificado,
             transporte=transporte,
+            tipo_documento=tipo_documento,
+            url_consulta=url_consulta,
         )
 
     try:
@@ -206,6 +252,26 @@ async def _registrar(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=str(exc) or "o autorizador de eventos não respondeu",
         ) from exc
+    except DocumentoJaCancelado as exc:
+        # A nota já está cancelada (pedido repetido ou concorrente): nada sai de novo. A repetição do mesmo evento
+        # devolve o registro gravado; cancelada por outro evento (110112), não há o que cancelar.
+        await db.rollback()
+        gravado = await cancelamento_com_prova(db, documento_id, tipo)
+        if gravado is None:
+            raise ErroDeCliente(
+                CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+                detalhe=f"a nota {chave} já foi cancelada por outro evento; nada foi enviado",
+            ) from exc
+        return EventoOut(
+            chave=chave,
+            tipo_evento=tipo,
+            sequencia=gravado.sequencia,
+            cstat=gravado.cstat or "",
+            motivo=gravado.motivo,
+            protocolo=gravado.protocolo_evento,
+            registrado=True,
+            ja_estava_registrado=True,
+        )
     except DocumentoNaoAutorizado as exc:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA,
@@ -214,8 +280,8 @@ async def _registrar(
     except EventoRecusado as exc:
         await auditoria.registrar(
             db,
-            acao=f"nfe.evento.{tipo}.recusado",
-            recurso_tipo="nfe",
+            acao=f"{tipo_documento}.evento.{tipo}.recusado",
+            recurso_tipo=tipo_documento,
             recurso_id=chave,
             ator=tenant.api_key_prefix,
             tenant_id=tenant.id,
@@ -230,12 +296,12 @@ async def _registrar(
 
     await auditoria.registrar(
         db,
-        acao=f"nfe.evento.{tipo}.registrado",
-        recurso_tipo="nfe",
+        acao=f"{tipo_documento}.evento.{tipo}.registrado",
+        recurso_tipo=tipo_documento,
         recurso_id=chave,
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
-        resultado="registrado",
+        resultado="a_confirmar" if resultado.cancelamento_a_confirmar else "registrado",
         detalhe={
             "cstat": resultado.cstat,
             "protocolo": resultado.protocolo,
@@ -254,6 +320,7 @@ async def _registrar(
         protocolo=resultado.protocolo,
         registrado=resultado.registrado or resultado.ja_estava_registrado,
         ja_estava_registrado=resultado.ja_estava_registrado,
+        cancelamento_a_confirmar=resultado.cancelamento_a_confirmar,
     )
 
 

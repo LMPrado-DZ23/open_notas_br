@@ -197,7 +197,9 @@ async def test_reconciliar_nfce_preserva_desfecho_sem_autorizar(
     assert resultado.autorizada is False
     atualizado = await sessao_db.get(FiscalDocument, documento.id)
     await sessao_db.refresh(atualizado)
-    assert atualizado.codigo_status == ("NAO_CONSTA" if cstat == "217" else "105")
+    # 217 fica como informação; 105 (lote em processamento) não decide nada sobre a NFC-e e não apaga o `SEM_CONF`
+    # (`reconciliacao.consulta_registra`, com o catálogo do modelo 65 pela página da SVRS).
+    assert atualizado.codigo_status == ("NAO_CONSTA" if cstat == "217" else "SEM_CONF")
 
 
 async def test_reconciliar_nfce_chave_de_outro_tenant_e_tipo_isolada(sessao_db, tenant_id) -> None:
