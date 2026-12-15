@@ -59,6 +59,8 @@ class ResultadoReconciliacao:
     protocolo: str | None
     xml_autorizado: bytes | None
     documento_id: uuid.UUID
+    #: Cancelada por outra requisição durante a consulta: tem prova, mas não é autorizada.
+    cancelada: bool = False
 
 
 def montar_procnfe(nfe_assinada: bytes, protocolo_xml: bytes) -> bytes:
@@ -102,6 +104,11 @@ def tem_autorizacao(documento: FiscalDocument) -> bool:
     Vale também para o documento cancelado, que guarda a prova da autorização.
     """
     return bool(documento.protocolo or documento.xml_autorizado)
+
+
+def foi_cancelada(documento: FiscalDocument) -> bool:
+    """Cancelamento registrado (`evento_servico.registrar` e o v2 gravam este rótulo)."""
+    return documento.codigo_status == "CANCELADA"
 
 
 def cstat_da_prova(documento: FiscalDocument) -> str:
@@ -166,7 +173,8 @@ async def reconciliar(
 
     Se outra transação autorizou o documento durante a consulta, nada é gravado e o resultado descreve a
     autorização que está no banco (`autorizada=True`, com o protocolo, o XML e o `cStat` dela), seja qual for a
-    resposta da consulta. Se o documento foi removido, ou a chave passou a outro documento, é
+    resposta da consulta. Se ela também já o cancelou, é `cancelada=True` e `autorizada=False`, com a mesma prova e
+    `cStat` vazio: o banco não guarda o código de situação da nota cancelada. Se o documento foi removido, ou a chave passou a outro documento, é
     `DocumentoNaoEncontrado`.
 
     `ambiente` é o `tpAmb` da consulta, sem padrão: tem de ser o do documento gravado (`ambiente_do_documento`),
@@ -211,11 +219,13 @@ async def reconciliar(
     documento = atual
     if tem_autorizacao(documento):
         await sessao.commit()
+        cancelada = foi_cancelada(documento)
         return ResultadoReconciliacao(
             chave=chave,
-            cstat=cstat_da_prova(documento),
+            cstat="" if cancelada else cstat_da_prova(documento),
             motivo=documento.mensagem_status,
-            autorizada=True,
+            autorizada=not cancelada,
+            cancelada=cancelada,
             protocolo=documento.protocolo,
             xml_autorizado=(
                 documento.xml_autorizado.encode("utf-8") if documento.xml_autorizado else None
@@ -255,6 +265,7 @@ __all__ = [
     "ambiente_do_documento",
     "aplicar_recibo",
     "cstat_da_prova",
+    "foi_cancelada",
     "montar_procnfe",
     "reconciliar",
     "tem_autorizacao",

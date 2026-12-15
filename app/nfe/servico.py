@@ -41,7 +41,7 @@ from app.nfe.base import NS_NFE, VERSAO, NotaFiscal
 from app.nfe.gerador import gerar_nfe
 from app.nfe.lote import montar_enviNFe
 from app.nfe.pedido import PedidoNfceIn, PedidoNfeIn, _extrair_chave, montar_nota
-from app.nfe.reconciliacao import cstat_da_prova, tem_autorizacao
+from app.nfe.reconciliacao import cstat_da_prova, foi_cancelada, tem_autorizacao
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 from app.nfe.validacao import validar_xsd
 
@@ -67,6 +67,8 @@ class ResultadoEmissao:
     motivo: str | None
     xml_autorizado: bytes | None
     documento_id: uuid.UUID
+    #: Autorizada e cancelada por outras requisições durante o envio: não é autorizada nem rejeitada.
+    cancelada: bool = False
 
 
 def _texto(elemento: etree._Element, tag: str) -> str | None:
@@ -161,7 +163,8 @@ async def emitir(
     permite ao chamador ligar o seu registro ao documento mesmo que o envio estoure no meio.
 
     Se a reconciliação autorizou o documento durante o envio, o resultado é todo o da autorização gravada, seja
-    qual for a resposta do envio. Sem resposta (queda de rede), o documento fica como está, mas o erro de
+    qual for a resposta do envio. Se também já foi cancelado, é `cancelada=True` e `autorizada=False`, com `cStat`
+    vazio. Sem resposta (queda de rede), o documento fica como está, mas o erro de
     transporte sobe mesmo assim: quem emitiu tem de consultar a situação.
     """
     if isinstance(pedido, PedidoNfceIn) and pedido.tipo_emissao == "9":
@@ -245,12 +248,14 @@ async def emitir(
         )
     documento = atual
     if tem_autorizacao(documento):
+        cancelada = foi_cancelada(documento)
         return ResultadoEmissao(
             chave=chave,
             numero=numero,
             serie=serie,
-            cstat=cstat_da_prova(documento),
-            autorizada=True,
+            cstat="" if cancelada else cstat_da_prova(documento),
+            autorizada=not cancelada,
+            cancelada=cancelada,
             protocolo=documento.protocolo,
             recibo=documento.recibo,
             motivo=documento.mensagem_status,

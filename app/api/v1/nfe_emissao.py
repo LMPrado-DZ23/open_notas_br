@@ -92,6 +92,21 @@ class NfeEmitidaOut(BaseModel):
     )
 
 
+def desfecho_da_emissao(resultado: emissao.ResultadoEmissao) -> str:
+    """Rótulo do desfecho na auditoria."""
+    if resultado.cancelada:
+        return "cancelada"
+    return "autorizada" if resultado.autorizada else "rejeitada"
+
+
+def status_da_fatura(
+    resultado: emissao.ResultadoEmissao, *, sem_autorizacao: StatusFatura
+) -> StatusFatura:
+    if resultado.cancelada:
+        return StatusFatura.CANCELADA
+    return StatusFatura.AUTORIZADA if resultado.autorizada else sem_autorizacao
+
+
 def obter_cota() -> EmissaoCota:
     """Cota de emissão. Testes sobrescrevem com limite pequeno."""
     return COTA_PADRAO
@@ -393,7 +408,7 @@ async def emitir_nfe(
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
         recurso_id=resultado.chave,
-        resultado="autorizada" if resultado.autorizada else "rejeitada",
+        resultado=desfecho_da_emissao(resultado),
         detalhe={
             "chave": resultado.chave,
             "cstat": resultado.cstat,
@@ -407,10 +422,11 @@ async def emitir_nfe(
     )
 
     # Desfecho do leiaute: autorizada (com protocolo) ou rejeitada. É o que o alerta consome.
-    metricas.registrar_emissao(
-        autorizador=pedido.emitente.uf.upper(),
-        resultado="autorizada" if resultado.autorizada else "rejeitada",
-    )
+    if not resultado.cancelada:
+        metricas.registrar_emissao(
+            autorizador=pedido.emitente.uf.upper(),
+            resultado="autorizada" if resultado.autorizada else "rejeitada",
+        )
 
     # `emitir()` devolve o id do documento que ele mesmo criou nesta sessão: vínculo direto, sem `get`
     # com ramo de "não achei" que nunca acontece.
@@ -419,7 +435,7 @@ async def emitir_nfe(
         .where(FiscalDocument.id == resultado.documento_id)
         .values(invoice_id=fatura.id)
     )
-    fatura.status = StatusFatura.AUTORIZADA if resultado.autorizada else StatusFatura.PROCESSANDO
+    fatura.status = status_da_fatura(resultado, sem_autorizacao=StatusFatura.PROCESSANDO)
     await db.commit()
 
     return NfeEmitidaOut(
@@ -433,7 +449,7 @@ async def emitir_nfe(
         motivo=resultado.motivo,
         xml_autorizado=(
             resultado.xml_autorizado.decode("utf-8", errors="replace")
-            if resultado.xml_autorizado
+            if resultado.xml_autorizado and resultado.autorizada
             else None
         ),
     )
@@ -656,14 +672,18 @@ async def _emitir_na_svc(
 
     linha = linhas[0]
     contingencia.anotar_tentativa(
-        linha, cstat=resultado.cstat, motivo=resultado.motivo, autorizada=resultado.autorizada
+        linha,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        # A contingência acaba na autorização; o cancelamento posterior não a transforma em rejeição.
+        autorizada=resultado.autorizada or resultado.cancelada,
     )
     await db.execute(
         update(FiscalDocument)
         .where(FiscalDocument.id == resultado.documento_id)
         .values(invoice_id=fatura.id)
     )
-    fatura.status = StatusFatura.AUTORIZADA if resultado.autorizada else StatusFatura.REJEITADA
+    fatura.status = status_da_fatura(resultado, sem_autorizacao=StatusFatura.REJEITADA)
     await auditoria.registrar(
         db,
         acao="nfe.emitir",
@@ -671,7 +691,7 @@ async def _emitir_na_svc(
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
         recurso_id=resultado.chave,
-        resultado="autorizada" if resultado.autorizada else "rejeitada",
+        resultado=desfecho_da_emissao(resultado),
         detalhe={
             "chave": resultado.chave,
             "cstat": resultado.cstat,
@@ -691,7 +711,9 @@ async def _emitir_na_svc(
         protocolo=resultado.protocolo,
         motivo=resultado.motivo,
         xml_autorizado=(
-            resultado.xml_autorizado.decode("utf-8") if resultado.xml_autorizado else None
+            resultado.xml_autorizado.decode("utf-8")
+            if resultado.xml_autorizado and resultado.autorizada
+            else None
         ),
         contingencia=contingencia.para_saida(linha),
     )

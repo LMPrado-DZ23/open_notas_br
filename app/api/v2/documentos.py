@@ -71,7 +71,7 @@ from app.nfe import evento_servico
 from app.nfe import servico as emissao
 from app.nfe.base import NotaFiscal
 from app.nfe.reconciliacao import DocumentoNaoEncontrado as DocumentoFiscalRemovido
-from app.nfe.reconciliacao import reconciliar
+from app.nfe.reconciliacao import foi_cancelada, reconciliar
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 from app.versao import APP_VERSION
@@ -285,6 +285,13 @@ async def _fechado_por_outra_requisicao(db: AsyncSession, registro: DocumentoV2)
     """
     await db.refresh(registro, with_for_update=True)
     return registro.estado in COM_XML
+
+
+def _estado_com_prova(*, cancelada: bool, prova_ok: bool) -> str:
+    """Estado do documento que tem protocolo gravado. Sem prova completa, nem autorizado nem cancelado (ONB-031)."""
+    if not prova_ok:
+        return "situacao_incerta"
+    return "cancelado" if cancelada else "autorizado"
 
 
 def _documento_fiscal_removido(referencia: str) -> ErroDeCliente:
@@ -635,13 +642,14 @@ async def emitir_documento(
         resultado.xml_autorizado.decode("utf-8") if resultado.xml_autorizado else None
     )
     fechado = await _fechado_por_outra_requisicao(db, registro)
-    if not fechado:
+    prova_ok = provas.prova_completa(
+        prova, modelo=str(cfg.codigo), tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
+    )
+    if resultado.cancelada and not fechado:
+        registro.estado = _estado_com_prova(cancelada=True, prova_ok=prova_ok)
+    elif not fechado:
         registro.estado = provas.estado_do_desfecho(
-            cstat=resultado.cstat,
-            autorizada=resultado.autorizada,
-            prova_ok=provas.prova_completa(
-                prova, modelo=str(cfg.codigo), tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
-            ),
+            cstat=resultado.cstat, autorizada=resultado.autorizada, prova_ok=prova_ok
         )
         if not resultado.autorizada and registro.estado != "processando":
             registro.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
@@ -749,14 +757,13 @@ async def reconsultar_documento(
 
     fechado = await _fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
-    if resultado.autorizada and not fechado:
+    if (resultado.autorizada or resultado.cancelada) and not fechado:
         prova = provas.extrair_prova(documento.xml_autorizado)
-        registro.estado = (
-            "autorizado"
-            if provas.prova_completa(
+        registro.estado = _estado_com_prova(
+            cancelada=foi_cancelada(documento),
+            prova_ok=provas.prova_completa(
                 prova, modelo=str(cfg.codigo), tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
-            )
-            else "situacao_incerta"
+            ),
         )
         registro.rejeicao = None
     elif resultado.cstat == "217" and not emissao_ativa and anterior in A_RECONSULTAR:
@@ -875,7 +882,7 @@ async def _completar_prova(
         documento.xml_autorizado = nfeproc
         documento.protocolo = protocolo
     if not fechado and completa(documento.xml_autorizado):
-        registro.estado = "autorizado"
+        registro.estado = _estado_com_prova(cancelada=foi_cancelada(documento), prova_ok=True)
         registro.rejeicao = None
     if registro.estado != anterior:
         await _avisar(db, tenant, registro)
