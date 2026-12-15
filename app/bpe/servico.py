@@ -1,0 +1,609 @@
+"""Fluxos do BP-e com banco: gerar, transmitir, consultar, registrar eventos e status. Usados pela rota v1 e pelo
+`/v2/bpe`.
+
+Ordem da emissão, e por que ela importa:
+
+1. **conferência** do pedido (`app.bpe.pedido.conferir`), sem efeito colateral;
+2. **certificado** do emitente (CNPJ-base igual ao do emitente: MOC BP-e 1.00b §3.2 e regra E03, rejeição 213);
+3. **número** reservado por identidade, série e ambiente (`app.bpe.numeracao`), na mesma transação;
+4. **gera, assina e valida** no XSD; fora do leiaute é `REGRA_LEIAUTE` e o rollback devolve o número;
+5. o documento é **gravado antes do envio** (commit de quem chama): se a conexão cai depois de enviar, o BP-e existe
+   aqui, com o XML assinado, e a consulta pela chave resolve o desfecho — reenviar às cegas pode duplicar;
+6. **transmite** e, depois da resposta, **relê o documento com trava** (`reler_com_trava`) antes de gravar: uma
+   resposta atrasada nunca troca a prova que outra transação gravou nesse meio tempo. Autorizado só com `protBPe`
+   desta chave e deste `tpAmb`, `nProt` de 15 dígitos e `bpeProc` válido no XSD; o resto fica sem prova.
+
+**Contingência off-line** (`tpEmis` 2, MOC §12): o bilhete é gerado com `dhCont`, `xJust` e o `sign` no QR Code, e
+nasce com a linha de `documentos_contingencia` (prazo até o fim do primeiro dia útil seguinte); a transmissão é a
+posterior, com a mesma chave, por `/v1/contingencia/{chave}/transmitir`.
+
+**Eventos** (`registrar_evento`): os tipos são dado (`app.bpe.evento.TIPOS`). Uma trava por (tenant, chave, tipo)
+serializa pedidos; a intenção (evento assinado, `cstat` nulo) é gravada antes do envio e a trava é retomada para a
+janela da rede. Pedido repetido de evento de sequência única já registrado devolve o gravado; evento sem desfecho é
+reenviado igual, e pedido diferente com um sem desfecho é recusado (409) em vez de abrir outra sequência.
+
+Produção fica **desligada por padrão**, por tenant: exige o modelo `bpe` habilitado pelo operador
+(`tenants.producao_modelos`) **e** o escopo `producao` na chave de API (mesma regra do `/v2`, ONB-070/074).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from lxml import etree
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.bpe import MODELO, NS, ErroBPe, consulta, evento, gerador, numeracao, transmissao, xsd
+from app.bpe.autorizacao import CSTAT_AUTORIZADA, ResultadoBPe, interpretar_retorno, montar_proc
+from app.bpe.pedido import ContingenciaBPeIn, DocumentoBPeIn, EmitenteBPeIn, Totais
+from app.bpe.qrcode import SemFonteOficial
+from app.certificates import service as certificados
+from app.contingencia import servico as contingencia_servico
+from app.core import auditoria
+from app.core.ambiente import tp_amb
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.idempotencia import travar
+from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.ufs import codigo_de, sigla_de
+from app.db.documento_travado import reler_com_trava
+from app.db.models.enums import AmbienteFiscal, TipoDocumento
+from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.db.models.tenant import Tenant
+from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from app.nfe.reconciliacao import tem_autorizacao
+from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+
+#: Valor do modelo em `tenants.producao_modelos` (o mesmo slug do `/v2`).
+SLUG = "bpe"
+SEM_CONFIRMACAO = "SEM_CONF"
+#: SOAP Fault: o autorizador recusou o envelope sem receber o bilhete.
+RECUSA_ENVELOPE = "FAULT"
+#: Cancelamento registrado com prova (o mesmo rótulo da NF-e, `app.nfe.reconciliacao.foi_cancelada`).
+CANCELADA = "CANCELADA"
+
+
+def exigir_producao(tenant: Tenant) -> None:
+    """Produção exige o modelo habilitado pelo operador **e** o escopo `producao` na chave (desligada por padrão)."""
+    if SLUG not in (tenant.producao_modelos or []):
+        raise ErroDeCliente(
+            CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO,
+            detalhe="produção do BP-e não está habilitada para este tenant",
+        )
+    if "producao" not in (tenant.api_key_escopos or []):
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe="ambiente de produção exige o escopo `producao` na chave de API",
+            escopo_exigido="producao",
+        )
+
+
+def recusa_de_leiaute(exc: ErroBPe) -> ErroDeCliente:
+    return ErroDeCliente(
+        CodigoErro.REGRA_LEIAUTE,
+        detalhe=str(exc),
+        detalhes=[{"regra": exc.regra, "recebido": str(exc)[:500]}],
+    )
+
+
+def sem_fonte(exc: SemFonteOficial) -> ErroDeCliente:
+    return ErroDeCliente(CodigoErro.CAPACIDADE_INDISPONIVEL, detalhe=str(exc), capacidade="bpe")
+
+
+async def url_servico(db: AsyncSession, *, uf: str, ambiente: str, servico: ServicoSefaz) -> str:
+    url = await db.scalar(
+        select(WebserviceSefaz.url).where(
+            WebserviceSefaz.modelo == MODELO,
+            WebserviceSefaz.uf == uf.upper(),
+            WebserviceSefaz.ambiente == ambiente,
+            WebserviceSefaz.servico == servico,
+        )
+    )
+    if url is None:
+        raise ErroDeCliente(
+            CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
+            detalhe=f"sem endpoint {servico} do BP-e para {uf.upper()} no ambiente {ambiente}",
+        )
+    return url
+
+
+async def certificado_do_emitente(db: AsyncSession, tenant: Tenant, cnpj: str):
+    registro = await certificados.ativo(db, tenant.id)
+    if registro is None:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe="nenhum certificado A1 ativo: o BP-e precisa ser assinado pelo emitente",
+        )
+    certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+    do_certificado = re.sub(r"[^0-9A-Z]", "", (getattr(certificado, "cnpj", None) or "").upper())
+    if do_certificado[:8] != cnpj[:8]:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
+            detalhe=(
+                f"CNPJ-base do certificado {do_certificado[:8] or 'ausente'} ≠ CNPJ-base do emitente "
+                f"{cnpj[:8]} (MOC BP-e 1.00b, regra E03, rejeição 213)"
+            ),
+        )
+    return certificado
+
+
+async def gerar_documento(
+    db: AsyncSession,
+    *,
+    tenant: Tenant,
+    emitente: EmitenteBPeIn,
+    documento: DocumentoBPeIn,
+    totais: Totais,
+    serie: int,
+    ambiente: AmbienteFiscal,
+    dh_emissao: datetime,
+    certificado,
+    contingencia: ContingenciaBPeIn | None = None,
+    numero: int | None = None,
+) -> FiscalDocument:
+    """Reserva o número (ou usa o dado), gera, assina, valida e acrescenta o documento à sessão (sem commit).
+
+    Em contingência, a linha de `documentos_contingencia` entra na mesma transação.
+    """
+    tp = tp_amb(ambiente)
+    if numero is None:
+        numero = await numeracao.reservar(db, tenant.id, cnpj=emitente.CNPJ, serie=serie, tp_amb=tp)
+    identificacao = gerador.Identificacao(
+        serie=serie,
+        numero=numero,
+        cbp=gerador.cbp_aleatorio(),
+        ambiente=tp,
+        dh_emissao=dh_emissao,
+        contingencia=contingencia,
+    )
+    uf = emitente.enderEmit.UF
+    try:
+        chave, xml = gerador.gerar_assinado(
+            emitente, documento, identificacao, totais, certificado, cuf=codigo_de(uf)
+        )
+    except ErroBPe as exc:
+        raise recusa_de_leiaute(exc) from exc
+    except SemFonteOficial as exc:
+        raise sem_fonte(exc) from exc
+    gravado = FiscalDocument(
+        tenant_id=tenant.id,
+        tipo_documento=TipoDocumento.BPE,
+        ambiente=ambiente,
+        chave=chave,
+        numero=str(numero),
+        serie=str(serie),
+        xml_assinado=xml.decode("utf-8"),
+        emitido_em=datetime.now(UTC),
+    )
+    db.add(gravado)
+    await db.flush()
+    if contingencia is not None:
+        contingencia_servico.registrar(
+            db,
+            documento=gravado,
+            modelo=MODELO,
+            tp_emis=gerador.TP_EMIS_OFFLINE,
+            uf=uf,
+            ambiente=tp,
+            emitido_em=dh_emissao,
+            dh_cont=contingencia.dhCont,
+            justificativa=contingencia.xJust,
+        )
+        await db.flush()
+    return gravado
+
+
+def uf_do_documento(documento: FiscalDocument) -> str:
+    """UF do autorizador: a do emitente, pela posição cUF da chave."""
+    return sigla_de((documento.chave or "")[:2])
+
+
+def circuito(uf: str) -> str:
+    return chave_sefaz(uf, "bpe")
+
+
+def _ambiente(documento: FiscalDocument) -> str:
+    return tp_amb(AmbienteFiscal(documento.ambiente))
+
+
+def _autoriza(documento: FiscalDocument, resultado: ResultadoBPe) -> bool:
+    return resultado.autoriza(chave=documento.chave or "", tp_amb=_ambiente(documento))
+
+
+def proc_autorizado(documento: FiscalDocument, resultado: ResultadoBPe) -> str | None:
+    """`bpeProc` validado no XSD, só com o protocolo **deste** bilhete; o que não monta um processado não é prova."""
+    if not _autoriza(documento, resultado):
+        return None
+    assert resultado.protocolo_xml is not None  # `autoriza` exige o protBPe
+    try:
+        return montar_proc(
+            (documento.xml_assinado or "").encode("utf-8"), resultado.protocolo_xml
+        ).decode("utf-8")
+    except ErroBPe:
+        return None
+
+
+async def _reler(db: AsyncSession, documento: FiscalDocument) -> FiscalDocument:
+    atual = await reler_com_trava(db, documento.tenant_id, FiscalDocument.id == documento.id)
+    # O documento foi gravado e commitado antes do envio; só a exclusão do tenant o apagaria (CASCADE).
+    assert atual is not None
+    return atual
+
+
+async def transmitir(
+    db: AsyncSession,
+    documento: FiscalDocument,
+    *,
+    transporte: TransporteSOAP,
+    url: str,
+    circuito: str,
+) -> ResultadoBPe:
+    """Envia o BP-e gravado e anota o desfecho no documento relido com trava (sem commit).
+
+    Levanta `CircuitoAberto` (nada saiu), `ErroSefazDefinitivo` (SOAP Fault, documento marcado `FAULT`) e
+    `ErroTransporte` (sem resposta, documento `SEM_CONF`). Prova já gravada nunca é trocada.
+    """
+    assinado = (documento.xml_assinado or "").encode("utf-8")
+
+    async def chamada():
+        return await transmissao.enviar(transporte, url=url, bpe_assinado=assinado)
+
+    try:
+        resposta = await executar(
+            registro_padrao, circuito, chamada, erros_transitorios=(ErroTransporte,)
+        )
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        atual = await _reler(db, documento)
+        if not tem_autorizacao(atual):
+            falha = isinstance(exc, ErroSefazDefinitivo)
+            atual.codigo_status = RECUSA_ENVELOPE if falha else SEM_CONFIRMACAO
+            atual.mensagem_status = (f"SOAP Fault: {exc}" if falha else str(exc))[:500] or None
+        raise
+    resultado = interpretar_retorno(resposta.elemento)
+    atual = await _reler(db, documento)
+    if tem_autorizacao(atual):
+        return resultado
+    atual.codigo_status = resultado.cstat
+    atual.mensagem_status = (resultado.motivo or "")[:500] or None
+    proc = proc_autorizado(atual, resultado)
+    if proc is not None:
+        atual.xml_autorizado = proc
+        atual.protocolo = resultado.protocolo
+    elif resultado.cstat in CSTAT_AUTORIZADA:
+        # Autorização sem protocolo de 15 dígitos, de outra chave ou ambiente, ou com `protBPe` fora do leiaute,
+        # não é autorização (A5): o desfecho fica sem prova, e a consulta pela chave resolve.
+        atual.codigo_status = SEM_CONFIRMACAO
+        atual.mensagem_status = f"autorizador respondeu {resultado.cstat} sem protocolo válido"
+    return resultado
+
+
+async def consultar(
+    db: AsyncSession, documento: FiscalDocument, *, transporte: TransporteSOAP, url: str
+) -> consulta.Situacao:
+    """Consulta a situação e completa a prova quando o autorizador a tiver (sem commit).
+
+    Documento sem desfecho que o autorizador lista como autorizado ganha o `bpeProc`; cancelamento (101) com o
+    situação 101 ("Cancelamento de BP-e homologado") de um bilhete autorizado o marca cancelado; evento gravado aqui
+    sem desfecho ganha o `procEventoBPe` que a consulta lista. Nada que já tem prova é trocado.
+    """
+    situacao = await consulta.consultar(
+        transporte, url=url, chave=documento.chave or "", tp_amb=_ambiente(documento)
+    )
+    atual = await _reler(db, documento)
+    if not tem_autorizacao(atual):
+        proc = proc_autorizado(atual, situacao.autorizacao)
+        if proc is not None:
+            atual.xml_autorizado = proc
+            atual.protocolo = situacao.autorizacao.protocolo
+            atual.codigo_status = situacao.autorizacao.cstat
+            atual.mensagem_status = situacao.autorizacao.motivo
+    if situacao.cstat == consulta.CSTAT_CANCELADA and tem_autorizacao(atual):
+        _marcar_cancelado(atual, situacao.motivo)
+    await _provas_dos_eventos(db, atual, situacao)
+    await db.flush()
+    return situacao
+
+
+def _confere(
+    resultado: evento.ResultadoEvento, *, chave: str, ambiente: str, codigo: str, sequencia: int
+) -> bool:
+    """O retorno fala deste evento? Campo opcional ausente não reprova (o `TRetEvento` os deixa 0-1)."""
+    return (
+        resultado.ambiente == ambiente
+        and resultado.chave in (None, chave)
+        and resultado.tipo in (None, codigo)
+        and resultado.sequencia in (None, str(sequencia))
+    )
+
+
+def _registrado(linha: NfeEvento) -> bool:
+    return linha.proc_evento is not None or linha.cstat == evento.CSTAT_DUPLICADO
+
+
+async def _provas_dos_eventos(
+    db: AsyncSession, documento: FiscalDocument, situacao: consulta.Situacao
+) -> None:
+    """Evento gravado aqui sem `procEventoBPe` ganha o que a consulta lista, se vinculado (135), desta chave e deste
+    ambiente, com protocolo de 15 dígitos e válido no XSD (§4.2, `procEventoBPe` 0-N)."""
+    linhas = (
+        await db.scalars(
+            select(NfeEvento).where(
+                NfeEvento.fiscal_document_id == documento.id, NfeEvento.proc_evento.is_(None)
+            )
+        )
+    ).all()
+    ambiente = _ambiente(documento)
+    for linha in linhas:
+        for item in situacao.eventos:
+            if item.tipo != linha.tipo_evento or item.sequencia != linha.sequencia:
+                continue
+            proc = etree.fromstring(item.xml, xsd.PARSER)
+            try:
+                xsd.validar(proc, "procEventoBPe_v1.00.xsd")
+            except ErroBPe:
+                continue
+            retorno = proc.find(f"{{{NS}}}retEventoBPe")
+            assert retorno is not None  # obrigatório no procEventoBPe validado
+            resultado = evento.interpretar_retorno(retorno)
+            vinculado = resultado.registrado and resultado.cstat == evento.CSTAT_VINCULADO
+            if not vinculado or not _confere(
+                resultado,
+                chave=documento.chave or "",
+                ambiente=ambiente,
+                codigo=linha.tipo_evento,
+                sequencia=linha.sequencia,
+            ):
+                continue
+            linha.cstat = resultado.cstat
+            linha.motivo = resultado.motivo
+            linha.protocolo_evento = resultado.protocolo
+            linha.proc_evento = item.xml.decode("utf-8")
+            tipo = evento.POR_CODIGO.get(linha.tipo_evento)
+            if tipo is not None and tipo.cancela:
+                _marcar_cancelado(documento, resultado.motivo)
+            break
+
+
+def _marcar_cancelado(documento: FiscalDocument, motivo: str | None) -> None:
+    documento.codigo_status = CANCELADA
+    documento.mensagem_status = (motivo or "")[:500] or None
+    documento.cancelado_em = documento.cancelado_em or datetime.now(UTC)
+
+
+async def status_servico(
+    transporte: TransporteSOAP, *, url: str, tp_amb: str, uf: str
+) -> consulta.Status:
+    """`BPeStatusServico` (§4.3), pelo circuito do autorizador da UF."""
+    return await executar(
+        registro_padrao,
+        chave_sefaz(uf, "bpe-status"),
+        lambda: consulta.status(transporte, url=url, tp_amb=tp_amb),
+        erros_transitorios=(ErroTransporte,),
+    )
+
+
+# ------------------------------------------------------------------------------------------- eventos
+
+
+@dataclass(frozen=True, slots=True)
+class RegistroEvento:
+    registro: NfeEvento
+    aceito: bool
+    duplicado: bool
+    #: O BP-e ficou cancelado: cancelamento 135 ou 631 (o evento é único por bilhete). 134 e 136 registram o
+    #: evento sem vinculá-lo a um BP-e autorizado (§6, "Final do Processamento") e não cancelam.
+    cancelou: bool
+
+
+def tipo_disponivel(nome: str) -> evento.TipoEvento:
+    """O tipo do registro, ou a recusa com o motivo (tipo desconhecido, sem XSD ou sem código)."""
+    definicao = evento.POR_TIPO.get(nome)
+    if definicao is None:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
+            detalhe=f"o BP-e não tem o evento {nome!r} do emitente (MOC BP-e 1.00b §3.6)",
+        )
+    if not definicao.disponivel:
+        raise ErroDeCliente(
+            CodigoErro.CAPACIDADE_INDISPONIVEL,
+            detalhe=f"evento {nome} ainda não é transmitido: {definicao.pendencia} ({definicao.fonte})",
+            capacidade=f"bpe.evento.{nome}",
+        )
+    return definicao
+
+
+def _cnpj_emitente(documento: FiscalDocument) -> str:
+    raiz = etree.fromstring((documento.xml_assinado or "").encode("utf-8"), xsd.PARSER)
+    return raiz.findtext(f".//{{{NS}}}emit/{{{NS}}}CNPJ") or ""
+
+
+def _detalhe(xml_evento: str | None) -> list[tuple[str, str]]:
+    """Campos do `detEvento` gravado, sem `descEvento` e `nProt` (o que o pedido informa)."""
+    raiz = etree.fromstring((xml_evento or "").encode("utf-8"), xsd.PARSER)
+    especifico = raiz.find(f".//{{{NS}}}detEvento")
+    assert especifico is not None and len(
+        especifico
+    )  # gravado por `evento.montar`, validado no XSD
+    return [
+        (etree.QName(no).localname, no.text or "")
+        for no in especifico[0]
+        if etree.QName(no).localname not in ("descEvento", "nProt")
+    ]
+
+
+async def _linhas(db: AsyncSession, documento: FiscalDocument, codigo: str) -> list[NfeEvento]:
+    return list(
+        (
+            await db.scalars(
+                select(NfeEvento)
+                .where(
+                    NfeEvento.fiscal_document_id == documento.id, NfeEvento.tipo_evento == codigo
+                )
+                .order_by(NfeEvento.sequencia)
+            )
+        ).all()
+    )
+
+
+async def registrar_evento(
+    db: AsyncSession,
+    *,
+    tenant: Tenant,
+    documento: FiscalDocument,
+    definicao: evento.TipoEvento,
+    dados: dict[str, Any],
+    transporte: TransporteSOAP,
+    url: str,
+) -> RegistroEvento:
+    """Registra o evento e grava a prova. Commit próprio (ver o topo do módulo)."""
+    assert definicao.codigo is not None and definicao.campos is not None
+    chave = documento.chave or ""
+    trava = f"evento:bpe:{chave}:{definicao.codigo}"
+    await travar(db, tenant.id, trava)
+    linhas = await _linhas(db, documento, definicao.codigo)
+    registrados = [linha for linha in linhas if _registrado(linha)]
+    if definicao.sequencia_maxima == 1 and registrados:
+        return RegistroEvento(
+            registrados[0], aceito=True, duplicado=True, cancelou=documento.cancelado_em is not None
+        )
+    if not documento.protocolo or documento.cancelado_em is not None:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe=f"{definicao.tipo} pede BP-e autorizado e não cancelado",
+        )
+    try:
+        pedidos = definicao.campos(dados)
+    except ErroBPe as exc:
+        raise recusa_de_leiaute(exc) from exc
+    pendente = next((linha for linha in linhas if linha.cstat is None), None)
+    if pendente is not None:
+        if definicao.sequencia_maxima > 1 and _detalhe(pendente.xml_evento) != pedidos:
+            raise ErroDeCliente(
+                CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
+                detalhe=(
+                    f"há {definicao.tipo} sequência {pendente.sequencia} sem desfecho: repita o MESMO pedido "
+                    "antes de pedir outro"
+                ),
+            )
+        registro, sequencia = pendente, pendente.sequencia
+    else:
+        sequencia = max((linha.sequencia for linha in registrados), default=0) + 1
+        if sequencia > definicao.sequencia_maxima:
+            raise ErroDeCliente(
+                CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+                detalhe=f"{definicao.tipo} chegou à sequência máxima {definicao.sequencia_maxima} ({definicao.fonte})",
+            )
+        registro = next(
+            (linha for linha in linhas if linha.sequencia == sequencia), None
+        ) or NfeEvento(
+            tenant_id=tenant.id,
+            fiscal_document_id=documento.id,
+            tipo_evento=definicao.codigo,
+            sequencia=sequencia,
+        )
+    cnpj = _cnpj_emitente(documento)
+    certificado = await certificado_do_emitente(db, tenant, cnpj)
+    ambiente = _ambiente(documento)
+    assinado = evento.assinar(
+        evento.montar(
+            definicao,
+            chave=chave,
+            cnpj=cnpj,
+            protocolo=documento.protocolo,
+            dados=dados,
+            tp_amb=ambiente,
+            momento=datetime.now(UTC),
+            sequencia=sequencia,
+        ),
+        certificado,
+    )
+    registro.cstat = None
+    registro.motivo = None
+    registro.xml_evento = assinado.decode("utf-8")
+    db.add(registro)
+    await db.commit()
+
+    # O commit soltou a trava: retomada para toda a janela da rede. Outro pedido que gravou a própria intenção
+    # (ou concluiu o evento) nesse intervalo ganha; este desiste sem transmitir.
+    await travar(db, tenant.id, trava)
+    await db.refresh(registro)
+    if registro.xml_evento != assinado.decode("utf-8") or registro.cstat is not None:
+        raise ErroDeCliente(
+            CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
+            detalhe=f"outro pedido de {definicao.tipo} deste BP-e está em curso ou terminou; consulte os eventos",
+        )
+
+    async def chamada():
+        return await evento.enviar(transporte, url=url, evento_assinado=assinado)
+
+    resposta = await executar(
+        registro_padrao,
+        chave_sefaz(uf_do_documento(documento), "bpe-evento"),
+        chamada,
+        erros_transitorios=(ErroTransporte,),
+    )
+    resultado = evento.interpretar_retorno(resposta.elemento)
+    duplicado = resultado.cstat == evento.CSTAT_DUPLICADO
+    aceito = resultado.registrado or duplicado
+    proc = None
+    try:
+        if aceito and not _confere(
+            resultado, chave=chave, ambiente=ambiente, codigo=definicao.codigo, sequencia=sequencia
+        ):
+            raise ErroBPe(
+                "o retorno não corresponde ao evento enviado (ambiente, chave, tipo ou sequência)"
+            )
+        if resultado.registrado:
+            proc = evento.montar_proc(assinado, resposta.elemento).decode("utf-8")
+    except ErroBPe as exc:
+        # Registro anunciado sem prova que confere não é aceite: a intenção fica pendente, sem desfecho.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"{exc}; o desfecho não foi gravado. Repita o mesmo pedido",
+        ) from exc
+    atual = await _reler(db, documento)
+    registro.cstat = resultado.cstat
+    registro.motivo = resultado.motivo
+    registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
+    registro.proc_evento = proc
+    cancelou = definicao.cancela and (resultado.cstat == evento.CSTAT_VINCULADO or duplicado)
+    if cancelou:
+        _marcar_cancelado(atual, resultado.motivo)
+    await auditoria.registrar(
+        db,
+        acao="bpe.evento",
+        recurso_tipo=SLUG,
+        recurso_id=chave,
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        resultado=resultado.cstat,
+        detalhe={"chave": chave, "tipo_evento": definicao.codigo, "aceito": aceito},
+    )
+    await db.commit()
+    return RegistroEvento(registro, aceito=aceito, duplicado=duplicado, cancelou=cancelou)
+
+
+__all__ = [
+    "CANCELADA",
+    "RECUSA_ENVELOPE",
+    "SEM_CONFIRMACAO",
+    "SLUG",
+    "RegistroEvento",
+    "certificado_do_emitente",
+    "circuito",
+    "consultar",
+    "exigir_producao",
+    "gerar_documento",
+    "proc_autorizado",
+    "recusa_de_leiaute",
+    "registrar_evento",
+    "sem_fonte",
+    "status_servico",
+    "tipo_disponivel",
+    "transmitir",
+    "uf_do_documento",
+    "url_servico",
+]

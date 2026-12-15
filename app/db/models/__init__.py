@@ -6,6 +6,7 @@ autogenerate nem para o `create_all` de teste, e o erro aparece só em runtime.
 """
 
 from app.db.models.auditoria import AuditoriaEvento
+from app.db.models.bpe import NumeracaoBPe
 from app.db.models.certificado_uso import CertificadoUso
 from app.db.models.consumidor import (
     Consumidor,
@@ -94,6 +95,7 @@ __all__ = [
     "NfceRegularizacao",
     "NfeEventoRTC",
     "NfeManifestacao",
+    "NumeracaoBPe",
     "NumeracaoNFe",
     "OrigemFatura",
     "Papel",

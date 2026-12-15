@@ -400,6 +400,17 @@ class DacteOS:
         return gerar_dacte_os(extrair_dacte_os(xml))
 
 
+class Dabpe:
+    """Representação `bpe/dabpe` — DABPE (MOC BP-e 1.00b, Anexo II) em A4 paisagem."""
+
+    tipo = TipoRepresentacao(documento="bpe", formato="dabpe")
+
+    def gerar(self, xml: bytes) -> bytes:
+        from app.danfe.bpe import extrair_dabpe, gerar_dabpe
+
+        return gerar_dabpe(extrair_dabpe(xml))
+
+
 class Damdfe:
     """Representação `mdfe/damdfe` — DAMDFE em A4 paisagem."""
 
@@ -435,6 +446,7 @@ def registrar_todas() -> None:
     registrar(DacteOS())
     registrar(Damdfe())
     registrar(Danfse())
+    registrar(Dabpe())
 
 
 __all__ = [

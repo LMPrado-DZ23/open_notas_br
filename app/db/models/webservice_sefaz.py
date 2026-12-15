@@ -51,6 +51,12 @@ class ServicoSefaz(enum.StrEnum):
     MDFE_CONS_NAO_ENC = "MDFeConsNaoEnc"
     #: Distribuição de DF-e de interesse dos atores do MDF-e (NT MDF-e 2015.002 v1.03, `MDFeDistribuicaoDFe`).
     MDFE_DISTRIBUICAO = "MDFeDistribuicaoDFe"
+    #: BP-e (modelo 63), MOC BP-e 1.00b §4.1 a §4.3 e §6: recepção síncrona, consulta, status e eventos. Linhas com
+    #: `modelo='63'` (CHECK ampliado na migration 0052).
+    BPE_RECEPCAO = "BPeRecepcao"
+    BPE_CONSULTA = "BPeConsulta"
+    BPE_RECEPCAO_EVENTO = "BPeRecepcaoEvento"
+    BPE_STATUS = "BPeStatusServico"
 
 
 class VersaoSOAP(enum.StrEnum):
@@ -97,7 +103,9 @@ class WebserviceSefaz(Base, MixinTimestamps):
             "uf", "modelo", "ambiente", "servico", name="uq_webservices_sefaz_endpoint"
         ),
         CheckConstraint("ambiente IN ('1','2')", name="ck_webservices_sefaz_ambiente"),
-        CheckConstraint("modelo IN ('55','65','57','58','67')", name="ck_webservices_sefaz_modelo"),
+        CheckConstraint(
+            "modelo IN ('55','65','57','58','67','63')", name="ck_webservices_sefaz_modelo"
+        ),
         CheckConstraint("url LIKE 'https://%'", name="ck_webservices_sefaz_url_https"),
         CheckConstraint("fonte_url LIKE 'https://%'", name="ck_webservices_sefaz_fonte_https"),
     )
