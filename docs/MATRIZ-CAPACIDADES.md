@@ -4,8 +4,8 @@
 > O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
 > ou se um caminho de teste/evidência citado não existir.
 
-**225 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 155/196 células concluídas** (79.08%); 29 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 225/225 células: esse recorte é prova de homologação e não multiplica o denominador.
+**227 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
+**Cobertura funcional V7: 157/198 células concluídas** (79.29%); 29 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 227/227 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -16,15 +16,15 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 4 |
-| implementacao | `IMPLEMENTED` | 165 |
+| implementacao | `IMPLEMENTED` | 167 |
 | implementacao | `IN_PROGRESS` | 7 |
 | implementacao | `NOT_APPLICABLE` | 29 |
 | implementacao | `NOT_STARTED` | 20 |
 | validacao | `HOMOLOGATED` | 6 |
 | validacao | `NONE` | 53 |
-| validacao | `TESTED_INTEGRATION` | 154 |
+| validacao | `TESTED_INTEGRATION` | 156 |
 | validacao | `TESTED_LOCAL` | 12 |
-| dependencia | `AUTORIZACAO_DO_DONO` | 6 |
+| dependencia | `AUTORIZACAO_DO_DONO` | 8 |
 | dependencia | `CERTIFICADO_A1` | 8 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
 | dependencia | `CREDENCIAMENTO` | 33 |
@@ -48,6 +48,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Manual NFS-e nacional: não há recibo de lote no padrão nacional |
 | consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `HOMOLOGATED` | `NONE` | [`tests/test_nfse_servico.py`](../tests/test_nfse_servico.py) | 1.01 em Produção Restrita; consulta 1.02 no endpoint v2 só com transporte falso |
 | cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `HOMOLOGATED` | `NONE` | [`tests/test_cancelamento.py`](../tests/test_cancelamento.py) | ciclo real (1.01): emitir → consultar → cancelar. 1.02: pedido na versão da nota, chave com série e código alfanumérico, validado no pedRegEvento_v1.02.xsd (local) |
+| cancelamento | operacao=substituição | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `AUTORIZACAO_DO_DONO` | [`tests/test_nfse_substituicao_nacional.py`](../tests/test_nfse_substituicao_nacional.py) | POST /v1/emissoes/{id}/substituicao: DPS com subst (chSubstda, cMotivo, xMotivo) e a competência da substituída, validada no DPS_v1.01.xsd; o 105102 é do Sistema Nacional (Anexo II v1.02, autor MEmis) e o motor nunca o envia. Regras locais do Anexo I v1.02 (E0042, E0046, E0050 com teto de 2 anos, E0059 a E0064, E0070/E0072, E0078); substituta gravada antes da rede, antiga cancelada só com a substituta autorizada trazendo a chave dela, nenhuma trava durante a rede, uma substituta por vez; prova do 105102 guardada; webhooks nfse.autorizada (com substitui) e nfse.substituida; DANFSe da substituta com a chave substituída; as duas pontas em GET /v1/emissoes/{id}. Só com o dublê da SEFIN: nenhuma substituição real em Produção Restrita |
 | carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Manual NFS-e nacional: correção é por substituição, não por CC-e |
 | inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Manual NFS-e nacional: numeração de DPS não tem inutilização |
 | manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` |  | Padrão nacional da NFS-e não define manifestação do destinatário |
@@ -61,6 +62,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | assinatura | versao=1.02 | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_nfse_leiaute_102.py`](../tests/test_nfse_leiaute_102.py) | DPS 1.02 assinada com certificado de teste valida no XSD v1.02 |
 | transmissão | versao=1.02 | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `AUTORIZACAO_DO_DONO` | [`tests/test_nfse_leiaute_102.py`](../tests/test_nfse_leiaute_102.py) | endpoints sefin.nfse.gov.br/v2 e adn.nfse.gov.br/v2 cadastrados sem chamada real; rotas relativas inferidas das do 1.01 (Swagger v2 exige certificado); cliente recusa documento de outra versão; só existe em produção (A6) |
 | cancelamento | versao=1.02 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nfse_leiaute_102_servico.py`](../tests/test_nfse_leiaute_102_servico.py) | pedido na versão da nota (chave com série e código alfanumérico), validado no pedRegEvento_v1.02.xsd |
+| cancelamento | versao=1.02; operacao=substituição | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `AUTORIZACAO_DO_DONO` | [`tests/test_nfse_substituicao_102.py`](../tests/test_nfse_substituicao_102.py) | substituta em produção sai 1.02 e valida no DPS_v1.02.xsd, para nota 1.02 e para nota 1.01 (a chave do 1.01 cabe no TSChaveNFSe do 1.02); nota 1.02 com DPS 1.01 é recusada antes do envio; trava de produção antes de tudo. Só com o dublê da SEFIN |
 | geração | versao=1.02; regime=Simples Nacional (Release 4) | `PENDENTE` | `NOT_STARTED` | `NONE` | `FONTE_OFICIAL_INDISPONIVEL` |  | Release 4 (Simples Nacional, NT 009 v1.02 item 2.4; produção em 24/12/2026): opSimpNac 4, regApIBSCBSSN, cAtvSN, vReceitaBrutaSN e gTribSN estão no texto da NT, mas não no XSD v1.02 (08/12/2026) nem no Anexo I v1.02 (10/12/2026) — TSOpSimpNac só tem 1, 2 e 3. Depende da publicação do XSD/Anexo da Release 4 |
 
 ### NFS-e municipal (ABRASF)

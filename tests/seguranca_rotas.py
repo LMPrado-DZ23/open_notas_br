@@ -81,6 +81,8 @@ class Caso:
     #: Parâmetros de caminho com valor fixo (o `{modelo}` do `/v2`, o `{tipo}`/`{sequencia}` do evento): só
     #: o que sobra recebe o identificador atacado.
     fixos: dict[str, str] = field(default_factory=dict)
+    #: Cabeçalhos próprios do caso (o `Idempotency-Key` que a rota exige antes de olhar o recurso).
+    cabecalhos: dict[str, str] = field(default_factory=dict)
 
 
 _JUSTIFICATIVA = "Cliente desistiu da compra antes da entrega"
@@ -103,6 +105,11 @@ CASOS: dict[str, Caso] = {
     ),
     "POST /v1/emissoes/{invoice_id}/eventos": Caso(
         "invoice", json={"codigo": "202201", "campos": {}}
+    ),
+    "POST /v1/emissoes/{invoice_id}/substituicao": Caso(
+        "invoice",
+        json={"valor": "10.00", "descricao": "Servico refeito", "codigo_cancelamento": "1"},
+        cabecalhos={"Idempotency-Key": "bola-substituicao-0001"},
     ),
     # Certificados
     "POST /v1/me/certificados/{certificado_id}/ativar": Caso("certificado"),
@@ -564,5 +571,9 @@ async def _chamar(cliente, rota: str, caso: Caso, ident: str, cabecalho: dict[st
     else:
         caminho = re.sub(r"\{[^}]+\}", ident, molde)
     return await cliente.request(
-        metodo, caminho, json=caso.json, params=params or None, headers=cabecalho
+        metodo,
+        caminho,
+        json=caso.json,
+        params=params or None,
+        headers={**cabecalho, **caso.cabecalhos},
     )

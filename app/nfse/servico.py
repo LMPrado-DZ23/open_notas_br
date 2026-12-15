@@ -180,8 +180,10 @@ async def _notificar_autorizacao(
     tenant: Tenant,
     invoice: Invoice,
     documento: FiscalDocument,
+    *,
+    extra: dict[str, Any] | None = None,
 ) -> None:
-    """Registra o evento de webhook da nota autorizada.
+    """Registra o evento de webhook da nota autorizada (`extra`: campos a mais do payload, como `substitui`).
 
     Isolado e tolerante a falha de propósito: webhook é notificação, não parte da
     transação fiscal. Se a criação do registro falhar, a nota continua autorizada
@@ -202,6 +204,7 @@ async def _notificar_autorizacao(
                 "competencia": invoice.competencia,
                 "idempotency_key": invoice.idempotency_key,
                 "tipo_documento": documento.tipo_documento.value,
+                **(extra or {}),
             },
             consumidor_origem=invoice.consumidor_id,
         )
@@ -844,7 +847,7 @@ async def reconciliar_emissao(
     Emissão municipal ABRASF: o evento guarda o RPS (não há `id_dps`) e a consulta é
     `ConsultarNfsePorRps` no município onde o RPS foi enviado.
     """
-    from app.nfse import emissao_municipal
+    from app.nfse import emissao_municipal, substituicao
 
     conf = settings or get_settings()
     # Leitura SEM trava: a pergunta à SEFIN vem antes de qualquer trava (`app/db/documento_travado.py`). Quem
@@ -942,12 +945,17 @@ async def reconciliar_emissao(
             versao_leiaute=versao,
         )
 
+    substitui: dict[str, Any] | None = requisicao.get("substitui")
+    evento_xml: bytes | None = None
     try:
         chave = await em_thread(cliente.consultar_dps, str(id_dps))
         if not chave:
             # A DPS não gerou nota: mantém PROCESSANDO e deixa a decisão com quem chamou.
             return invoice
         resposta = await em_thread(cliente.consultar_nfse, chave)
+        if substitui is not None:
+            # Substituta: a prova do cancelamento da substituída também é pergunta à SEFIN, antes de qualquer trava.
+            evento_xml = await substituicao.evento_da_substituicao(cliente, str(substitui["chave"]))
     except ErroSefin as erro:
         logger.warning(
             "reconciliacao_inconclusiva",
@@ -968,14 +976,25 @@ async def reconciliar_emissao(
         )
         return invoice
 
-    documento = await _persistir_autorizacao(
-        sessao,
-        invoice=invoice,
-        resposta=resposta,
-        dps_assinada=b"",
-        ambiente=config.ambiente,
-    )
-    await _notificar_autorizacao(sessao, tenant, invoice, documento)
+    if substitui is not None:
+        await substituicao.concluir(
+            sessao,
+            tenant,
+            invoice,
+            resposta=resposta,
+            dps_assinada=b"",
+            substitui=substitui,
+            evento_xml=evento_xml,
+        )
+    else:
+        documento = await _persistir_autorizacao(
+            sessao,
+            invoice=invoice,
+            resposta=resposta,
+            dps_assinada=b"",
+            ambiente=config.ambiente,
+        )
+        await _notificar_autorizacao(sessao, tenant, invoice, documento)
     logger.warning(
         "emissao_reconciliada",
         extra={"invoice_id": str(invoice.id), "chave": resposta.chave_acesso},

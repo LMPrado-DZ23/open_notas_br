@@ -47,6 +47,7 @@ from app.db.session import get_session
 from app.nfse import cancelamento as cancelamento_service
 from app.nfse import eventos as eventos_service
 from app.nfse import servico as emissao_service
+from app.nfse import substituicao as substituicao_service
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
 from app.nfse.adapter import SefinMockAdapter
@@ -62,7 +63,13 @@ from app.nfse.injecao import (
     executar_com_circuito,
 )
 from app.nfse.resiliencia import registro_padrao
-from app.nfse.schemas import DocumentoOut, EmissaoDetalheOut, EmissaoIn, EmissaoOut
+from app.nfse.schemas import (
+    DocumentoOut,
+    EmissaoDetalheOut,
+    EmissaoIn,
+    EmissaoOut,
+    VinculoSubstituicaoOut,
+)
 from app.nfse.servico import (
     CertificadoAusente,
     ConfiguracaoFiscalAusente,
@@ -440,6 +447,18 @@ async def emitir_nfse(
     return _emissao_out(invoice, documento, ja_existia=False)
 
 
+async def _detalhe(db: AsyncSession, invoice: Invoice) -> EmissaoDetalheOut:
+    """A emissão com o XML autorizado e, se houver, as duas pontas da substituição."""
+    documento = await _documento_da_fatura(db, invoice)
+    base = _emissao_out(invoice, documento, ja_existia=False)
+    vinculo = await substituicao_service.vinculo(db, invoice)
+    return EmissaoDetalheOut(
+        **base.model_dump(),
+        xml_autorizado=documento.xml_autorizado if documento else None,
+        substituicao=None if vinculo is None else VinculoSubstituicaoOut(**vinculo),
+    )
+
+
 @router.get(
     "/emissoes/{invoice_id}",
     response_model=EmissaoDetalheOut,
@@ -457,12 +476,7 @@ async def consultar_emissao(
     if invoice is None:
         raise HTTPException(status_code=404, detail="emissão não encontrada")
 
-    documento = await _documento_da_fatura(db, invoice)
-    base = _emissao_out(invoice, documento, ja_existia=False)
-    return EmissaoDetalheOut(
-        **base.model_dump(),
-        xml_autorizado=documento.xml_autorizado if documento else None,
-    )
+    return await _detalhe(db, invoice)
 
 
 @router.post(
@@ -513,12 +527,7 @@ async def reconciliar_emissao(
         await db.rollback()
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
-    documento = await _documento_da_fatura(db, invoice)
-    base = _emissao_out(invoice, documento, ja_existia=False)
-    return EmissaoDetalheOut(
-        **base.model_dump(),
-        xml_autorizado=documento.xml_autorizado if documento else None,
-    )
+    return await _detalhe(db, invoice)
 
 
 @router.get(
@@ -817,6 +826,8 @@ async def eventos_disponiveis(
         "tipos": eventos_service.tipos_disponiveis(incluir_oficio=incluir_oficio),
         "observacao": (
             "Cancelamento (101101) não aparece: use POST /v1/emissoes/{id}/cancelamento. "
+            "Cancelamento por substituição (105102) também não: o Sistema Nacional o registra ao gerar a "
+            "substituta de POST /v1/emissoes/{id}/substituicao. "
             "Os tipos de ofício só aparecem com incluir_oficio=true e são disparados "
             "pelo fisco, não pelo contribuinte."
         ),

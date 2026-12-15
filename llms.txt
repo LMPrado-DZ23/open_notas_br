@@ -141,6 +141,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/emissoes/eventos/tipos`: Catálogo dos 16 tipos de evento da NFS-e (do XSD oficial)
 - `GET /v1/emissoes/eventos/disponiveis`: Tipos de evento que o contribuinte pode registrar
 - `POST /v1/emissoes/{invoice_id}/eventos`: Registra um evento do catálogo na NFS-e
+- `POST /v1/emissoes/{invoice_id}/substituicao`: Substitui a NFS-e por outra (DPS com `subst` no nacional), idempotente por Idempotency-Key
 
 ## erros
 

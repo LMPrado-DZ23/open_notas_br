@@ -578,6 +578,7 @@ _OPERACOES = [
     "GET /v1/emissoes/{invoice_id}/representacao",
     "POST /v1/emissoes/{invoice_id}/cancelamento",
     "POST /v1/emissoes/{invoice_id}/eventos",
+    "POST /v1/emissoes/{invoice_id}/substituicao",
     "POST /v1/tax/simular",
     "GET /v1/tax/audit",
     "GET /v1/tax/audit/{registro_id}",

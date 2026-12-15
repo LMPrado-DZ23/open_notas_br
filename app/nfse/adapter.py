@@ -540,6 +540,8 @@ class SefinMockAdapter:
         self._emitidas: dict[str, RespostaEmissao] = {}
         self._por_dps: dict[str, str] = {}
         self._eventos: dict[tuple[str, str, int], bytes] = {}
+        #: Notas que o dublê já cancelou por substituição (o 105102 que a SEFIN registra sozinha).
+        self._substituidas: set[str] = set()
 
     def fechar(self) -> None:
         return None
@@ -563,6 +565,14 @@ class SefinMockAdapter:
         id_dps = _extrair_id_dps(dps_assinada)
         versao = _versao_para_o_duble(dps_assinada)
         chave = _chave_simulada(id_dps, versao)
+        substituida = _substituicao_da_dps(dps_assinada)
+        if substituida is not None and substituida[0] in self._substituidas:
+            # E0046 do Anexo I: nota cancelada (inclusive por substituição) não pode ser substituída.
+            raise ErroSefin(
+                TipoErroFiscal.REJEICAO,
+                "a SEFIN recusou a DPS",
+                [MensagemSefin("E0046", "Uma NFS-e cancelada não pode ser substituída.")],
+            )
         # Se o XML da NFS-e não foi fixado explicitamente, deriva da DPS recebida:
         # um dublê que devolve XML vazio faz o DANFSe parecer quebrado e esconde
         # erro real de extração.
@@ -583,6 +593,14 @@ class SefinMockAdapter:
         self._emitidas[chave] = resposta
         if id_dps:
             self._por_dps[id_dps] = chave
+        if substituida is not None:
+            # Como o Sistema Nacional: a substituta nasce e, no mesmo processamento, a substituída ganha o 105102,
+            # com cMotivo/xMotivo da DPS e a chave da substituta (Anexo II v1.02).
+            antiga, c_motivo, x_motivo = substituida
+            self._substituidas.add(antiga)
+            self._eventos[(antiga, "105102", 1)] = _evento_105102(
+                antiga, chave, c_motivo, x_motivo, versao
+            )
         return resposta
 
     def consultar_dps(self, id_dps: str) -> str | None:
@@ -654,6 +672,36 @@ class SefinMockAdapter:
         return LoteDistribuicao(status=status, documentos=documentos)
 
 
+def _substituicao_da_dps(dps: bytes) -> tuple[str, str, str | None] | None:
+    """`(chSubstda, cMotivo, xMotivo)` do grupo `subst` da DPS, ou `None` sem ele (ou com XML ilegível)."""
+    from notasbr.erros import XmlInvalido
+    from notasbr.xml_util import navegar, parse_seguro, texto_em
+
+    try:
+        grupo = navegar(parse_seguro(dps), "infDPS/subst")
+    except XmlInvalido:
+        return None
+    chave = texto_em(grupo, "chSubstda")
+    if not chave:
+        return None
+    return chave, texto_em(grupo, "cMotivo") or "", texto_em(grupo, "xMotivo")
+
+
+def _evento_105102(
+    antiga: str, substituta: str, c_motivo: str, x_motivo: str | None, versao: VersaoLeiaute
+) -> bytes:
+    """Evento de cancelamento por substituição como o dublê o devolve na consulta de eventos da nota antiga."""
+    descricao = f"<xMotivo>{x_motivo}</xMotivo>" if x_motivo else ""
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        f'<evento xmlns="{NS_NFSE_MOCK}" versao="{versao.value}"><infEvento>'
+        f"<pedRegEvento><infPedReg><chNFSe>{antiga}</chNFSe><e105102>"
+        "<xDesc>Cancelamento de NFS-e por Substituição</xDesc>"
+        f"<cMotivo>{c_motivo}</cMotivo>{descricao}<chSubstituta>{substituta}</chSubstituta>"
+        "</e105102></infPedReg></pedRegEvento></infEvento></evento>"
+    ).encode()
+
+
 def _versao_para_o_duble(xml: bytes) -> VersaoLeiaute:
     """O dublê aceita qualquer coisa (inclusive XML quebrado, para exercitar erro): sem versão legível, 1.01."""
     try:
@@ -705,6 +753,9 @@ def _nfse_de_dps(
     c_trib = buscar(["infDPS", "serv", "cServ", "cTribNac"])
     c_nbs = buscar(["infDPS", "serv", "cServ", "cNBS"])
     municipio = buscar(["infDPS", "cLocEmi"])
+    c_trib_mun = buscar(["infDPS", "serv", "cServ", "cTribMun"])
+    op_simp_nac = buscar(["infDPS", "prest", "regTrib", "opSimpNac"])
+    substituida = _substituicao_da_dps(dps)
     prestador_doc = buscar(["infDPS", "prest", "CNPJ"]) or buscar(["infDPS", "prest", "CPF"])
     prestador_nome = buscar(["infDPS", "prest", "xNome"])
     tomador_doc = buscar(["infDPS", "toma", "CNPJ"]) or buscar(["infDPS", "toma", "CPF"])
@@ -723,6 +774,15 @@ def _nfse_de_dps(
 
     def esc(valor_texto: str) -> str:
         return valor_texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+    subst = ""
+    if substituida is not None:
+        subst = f"<subst><chSubstda>{esc(substituida[0])}</chSubstda><cMotivo>{esc(substituida[1])}</cMotivo></subst>"
+    prest = f"<prest><CNPJ>{esc(prestador_doc)}</CNPJ>"
+    if op_simp_nac:
+        prest += f"<regTrib><opSimpNac>{esc(op_simp_nac)}</opSimpNac></regTrib>"
+    prest += "</prest>"
+    trib_mun = f"<cTribMun>{esc(c_trib_mun)}</cTribMun>" if c_trib_mun else ""
 
     emit_repres = ""
     if representacao is not None:
@@ -745,9 +805,10 @@ def _nfse_de_dps(
         f"{emit_repres}"
         f"<DPS><infDPS><serie>{esc(serie)}</serie><nDPS>{esc(numero_dps)}</nDPS>"
         f"<dCompet>{esc(competencia)}</dCompet><dhEmi>{esc(dh_emi)}</dhEmi>"
+        f"<cLocEmi>{esc(municipio)}</cLocEmi>{subst}{prest}"
         f"<toma><CNPJ>{esc(tomador_doc)}</CNPJ><xNome>{esc(tomador_nome)}</xNome></toma>"
         f"<serv><locPrest><cLocPrestacao>{esc(municipio)}</cLocPrestacao></locPrest>"
-        f"<cServ><cTribNac>{esc(c_trib)}</cTribNac><cNBS>{esc(c_nbs)}</cNBS>"
+        f"<cServ><cTribNac>{esc(c_trib)}</cTribNac>{trib_mun}<cNBS>{esc(c_nbs)}</cNBS>"
         f"<xDescServ>{esc(descricao)}</xDescServ></cServ></serv>"
         f"<valores><vServPrest><vServ>{esc(valor)}</vServ></vServPrest>"
         "<trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN>"

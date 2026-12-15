@@ -600,6 +600,24 @@ export interface Emissao {
   idempotency_key?: string;
 }
 
+/**
+ * Substituição de NFS-e (`POST /v1/emissoes/{invoice_id}/substituicao`): o serviço da substituta e o motivo.
+ *
+ * NFS-e nacional: `codigo_cancelamento` é o `cMotivo` da substituição ("01" a "05" ou "99") e `motivo` (15 a 255
+ * caracteres) é obrigatório com "99"; a competência é a da substituída. NFS-e municipal ABRASF 2.04: "1" a "5".
+ */
+export interface SubstituicaoNfse {
+  valor: number;
+  descricao: string;
+  competencia?: string;
+  tomador_documento?: string;
+  tomador_nome?: string;
+  tomador_email?: string;
+  referencia_externa?: string;
+  codigo_cancelamento: "01" | "02" | "03" | "04" | "05" | "99" | "1" | "2" | "3" | "4" | "5";
+  motivo?: string;
+}
+
 export interface Cancelamento {
   c_motivo: string;
   x_motivo: string;
@@ -957,6 +975,30 @@ export class ClienteNotas {
   /** `GET /v1/emissoes/{invoice_id}` */
   obterEmissao(invoiceId: string): Promise<unknown> {
     return this.pedir(`/v1/emissoes/${encodeURIComponent(invoiceId)}`);
+  }
+
+  /** `POST /v1/emissoes/{invoice_id}/reconciliar` — consulta a DPS da emissão em `processing` e a conclui se a nota existe. */
+  reconciliarEmissao(invoiceId: string): Promise<unknown> {
+    return this.pedir(`/v1/emissoes/${encodeURIComponent(invoiceId)}/reconciliar`, { method: "POST" });
+  }
+
+  /**
+   * `POST /v1/emissoes/{invoice_id}/substituicao` — emite a substituta e, confirmada a troca, cancela a antiga.
+   *
+   * NFS-e nacional: a DPS sai com o grupo `subst` e o Sistema Nacional registra sozinho o cancelamento por
+   * substituição (105102) na antiga. A substituta é uma emissão nova, idempotente por `Idempotency-Key`; resposta
+   * 502 ambígua não se repete com outra chave: reconcilie a substituta em `reconciliarEmissao`.
+   */
+  substituirEmissao(
+    invoiceId: string,
+    substituicao: SubstituicaoNfse,
+    idempotencyKey: string,
+  ): Promise<unknown> {
+    return this.pedir(`/v1/emissoes/${encodeURIComponent(invoiceId)}/substituicao`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(substituicao),
+    });
   }
 
   /** `POST /v1/emissoes/{invoice_id}/cancelamento` (NFS-e nacional) */

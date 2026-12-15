@@ -4631,6 +4631,97 @@
         }
       }
     },
+    "/v1/emissoes/{invoice_id}/substituicao": {
+      "post": {
+        "tags": [
+          "emissao"
+        ],
+        "summary": "Substitui a NFS-e por outra (DPS com `subst` no nacional), idempotente por Idempotency-Key",
+        "description": "A substituta é uma fatura nova; a substituída só vira `cancelled` quando a SEFIN confirma a troca.",
+        "operationId": "substituir_nfse_v1_emissoes__invoice_id__substituicao_post",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubstituicaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmissaoOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "A Idempotency-Key já havia criado a substituta"
+          },
+          "403": {
+            "description": "AMBIENTE_PRODUCAO_NAO_HABILITADO ou ESCOPO_INSUFICIENTE; recusado antes de qualquer envio"
+          },
+          "404": {
+            "description": "Emissão inexistente ou de outro tenant"
+          },
+          "409": {
+            "description": "NFS-e não substituível (cancelada, já substituída, com substituta sem desfecho, fora do prazo, com confirmação registrada), chave reutilizada com outro corpo ou sem procuração"
+          },
+          "422": {
+            "description": "Configuração, certificado ou DPS inválida, motivo fora do domínio ou campo que a regra do Anexo I não deixa mudar (E0059 a E0064)"
+          },
+          "502": {
+            "description": "A SEFIN recusou ou não confirmou a substituição"
+          }
+        }
+      }
+    },
     "/v1/cnpj/{cnpj}": {
       "get": {
         "tags": [
@@ -20782,6 +20873,16 @@
               }
             ],
             "title": "Xml Autorizado"
+          },
+          "substituicao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VinculoSubstituicaoOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -33234,6 +33335,121 @@
         ],
         "title": "StatusTenant"
       },
+      "SubstituicaoIn": {
+        "properties": {
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "descricao": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Descricao"
+          },
+          "competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Competencia",
+            "description": "AAAA-MM. NFS-e nacional: a substituta mantém a competência da substituída (regras E0059 a E0064 do Anexo I); vazio usa a dela, e outro mês é recusado."
+          },
+          "tomador_documento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Documento"
+          },
+          "tomador_nome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Nome"
+          },
+          "tomador_email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "email"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Email"
+          },
+          "referencia_externa": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencia Externa"
+          },
+          "codigo_cancelamento": {
+            "type": "string",
+            "pattern": "^(0[1-5]|99|[1-5])$",
+            "title": "Codigo Cancelamento",
+            "description": "NFS-e nacional: `cMotivo` da substituição (`TSCodJustSubst`): 01 desenquadramento do Simples Nacional, 02 enquadramento no Simples Nacional, 03 inclusão retroativa de imunidade/isenção, 04 exclusão retroativa de imunidade/isenção, 05 rejeição pelo tomador ou intermediário responsável pelo recolhimento, 99 outros. NFS-e municipal ABRASF 2.04: `tsCodigoCancelamentoNfse` de 1 a 5.",
+            "examples": [
+              "99"
+            ]
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 15
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo",
+            "description": "NFS-e nacional: `xMotivo` (15 a 255 caracteres), obrigatório com `codigo_cancelamento` 99."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valor",
+          "descricao",
+          "codigo_cancelamento"
+        ],
+        "title": "SubstituicaoIn",
+        "description": "Substituição de NFS-e: o serviço da nota nova (a substituta) e o motivo da troca.\n\nContrato único de `POST /v1/emissoes/{id}/substituicao`, para a NFS-e nacional e a municipal ABRASF 2.04: os\ncampos de negócio são os de `EmissaoIn`; o ambiente, o município e o prestador são os da nota substituída.\nO domínio de `codigo_cancelamento` depende do leiaute da nota substituída e é conferido por ele."
+      },
       "TenantCreate": {
         "properties": {
           "slug": {
@@ -35778,6 +35994,73 @@
           "created_at"
         ],
         "title": "VinculoOut"
+      },
+      "VinculoSubstituicaoOut": {
+        "properties": {
+          "substitui_invoice_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Invoice Id",
+            "description": "Fatura da NFS-e que esta substituiu."
+          },
+          "substitui_chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Chave"
+          },
+          "substituida_por_invoice_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substituida Por Invoice Id",
+            "description": "Fatura da NFS-e que substituiu esta."
+          },
+          "substituida_por_chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substituida Por Chave"
+          },
+          "situacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Situacao",
+            "description": "`substituida`: o autorizador cancelou esta nota pela substituta; `a_confirmar`: a substituta existe, mas o cancelamento desta ainda não foi confirmado; `aguardando_autorizador`: a substituta ainda não tem desfecho."
+          }
+        },
+        "type": "object",
+        "title": "VinculoSubstituicaoOut",
+        "description": "As duas pontas de uma substituição, vistas de qualquer uma delas."
       },
       "VivoOut": {
         "properties": {

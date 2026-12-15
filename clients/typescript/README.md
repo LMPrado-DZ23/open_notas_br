@@ -97,6 +97,15 @@ if (nota.autorizada) {
 | `consultarReciboNfe(recibo, uf)` | `POST /v1/nfe/recibos/{recibo}` | desfecho do lote assíncrono (`105`) |
 | `danfeNfe(chave)` | `GET /v1/nfe/{chave}/danfe` | PDF do DANFE; só documento autorizado |
 
+## NFS-e: substituição e reconciliação
+
+| Método | Rota | Para quê |
+|---|---|---|
+| `substituirEmissao(id, corpo, chave)` | `POST /v1/emissoes/{id}/substituicao` | NFS-e nacional: DPS com `subst`; a SEFIN cancela a antiga (105102) ao gerar a substituta. `codigo_cancelamento` "01" a "05" ou "99" (com `motivo`) |
+| `reconciliarEmissao(id)` | `POST /v1/emissoes/{id}/reconciliar` | emissão ou substituta em `processing` depois de queda de rede: consulta a DPS, não reenvia |
+
+`obterEmissao(id)` devolve `substituicao` com as duas pontas (`substitui_*`, `substituida_por_*` e `situacao`).
+
 ## NFC-e (modelo 65)
 
 A NFC-e transmite de verdade. Ela exige duas URLs públicas no pedido (`url_qrcode`, `url_consulta`) e

@@ -3069,6 +3069,45 @@
             },
             "description": "Escolhe a representação pelo tipo do documento.\n\nPedir representação inexistente devolve 422 com a lista do que existe — nunca\num PDF incompleto, que pareceria válido."
           }
+        },
+        {
+          "name": "Substitui a NFS-e por outra (DPS com `subst` no nacional), idempotente por Idempotency-Key",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/emissoes/{invoice_id}/substituicao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "emissoes",
+                "{invoice_id}",
+                "substituicao"
+              ]
+            },
+            "description": "A substituta é uma fatura nova; a substituída só vira `cancelled` quando a SEFIN confirma a troca.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"codigo_cancelamento\": \"99\",\n  \"motivo\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
         }
       ]
     },
