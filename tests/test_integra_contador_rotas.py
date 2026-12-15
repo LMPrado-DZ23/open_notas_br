@@ -498,6 +498,25 @@ async def test_conferencia_de_2027_recusa_cbs_e_ibs_sem_codigo_e_erro_do_motor(
     assert teto.json()["codigo"] == "SIMPLES_NAO_SUPORTADO"
 
 
+async def test_atividade_com_substituicao_recusa_a_conferencia_e_nada_sai(
+    cliente, configuracao
+) -> None:
+    tenant = await _tenant(cliente)
+    await _configurar(cliente, tenant)
+    corpo = _declaracao()
+    corpo["declaracao"]["receitaPaCompetenciaInterno"] = "1000.00"
+    corpo["declaracao"]["estabelecimentos"][0]["atividades"] = [
+        {"idAtividade": 1, "valorAtividade": "600.00", "receitasAtividade": [{"valor": "600.00"}]},
+        {"idAtividade": 2, "valorAtividade": "400.00", "receitasAtividade": [{"valor": "400.00"}]},
+    ]
+    corpo["conferencia"] = {"previa": {"rbt12": "100000.00", "anexos": {"1": "I", "2": "I"}}}
+    recusa = await _declarar(cliente, tenant, "st-1", corpo)
+    assert recusa.status_code == 422
+    assert recusa.json()["codigo"] == "SIMPLES_NAO_SUPORTADO"
+    assert recusa.json()["motivo"] == "SIMPLES_ST_NAO_SUPORTADA"
+    assert _simulador(tenant).chamadas == []
+
+
 async def test_valores_informados_divergentes_sao_recusa_da_receita_gravada(
     cliente, configuracao
 ) -> None:

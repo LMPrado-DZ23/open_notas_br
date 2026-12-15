@@ -146,6 +146,22 @@ def test_atividade_com_substituicao_vai_ao_motor_que_recusa() -> None:
         )
 
 
+def test_substituicao_em_uma_atividade_recusa_o_anexo_inteiro_sem_valor_parcial() -> None:
+    """Contraprova: ST numa atividade não exclui ICMS de parte da receita — a conferência inteira é recusada.
+
+    `valores_pela_previa` marca o anexo e o motor recusa antes de qualquer conta
+    (`app/tributario/simples_previa.py`, `_recusar_combinacoes`: SIMPLES_ST_NAO_SUPORTADA). Nenhum valor sai.
+    """
+    with pytest.raises(NaoSuportado) as erro:
+        pgdasd.valores_pela_previa(
+            pa=202610,
+            declaracao=_declaracao(_atividade(1, "600.00"), _atividade(2, "400.00")),
+            rbt12=Decimal("100000.00"),
+            anexos={1: "I", 2: "I"},
+        )
+    assert erro.value.codigo == "SIMPLES_ST_NAO_SUPORTADA"
+
+
 def test_dados_da_entrega_seguem_o_leiaute() -> None:
     dados = pgdasd.dados_da_entrega(
         contribuinte="11444777000161",
