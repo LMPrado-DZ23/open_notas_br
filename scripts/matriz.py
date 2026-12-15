@@ -1835,6 +1835,80 @@ _MEI_NAO_APLICAVEL = {
 }
 
 
+@dataclass(frozen=True)
+class TrechoLegal:
+    """Texto literal de um ato versionado em `sources/oficiais/`; o teste o procura nos bytes do arquivo."""
+
+    arquivo: str
+    dispositivo: str
+    trecho: str
+
+
+_LC123_HTML = "sources/oficiais/lc123/lcp123.htm"
+_LC214_HTML = "sources/oficiais/insumos-2026-12-03/lc-214-2025.htm"
+_CGSN140_JSON = (
+    "sources/oficiais/motor-tributario-2-2026-12-13/resolucao-cgsn-140-2018-vigente.json"
+)
+_ISENCAO_MEI = TrechoLegal(
+    _LC123_HTML,
+    "LC 123/2006, art. 18-A, §3º, VI",
+    "o MEI terá isenção dos tributos referidos nos incisos I a VI do caput daquele artigo",
+)
+#: Toda célula `NOT_APPLICABLE` do MEI cita o trecho que a sustenta. Sem trecho no repositório a célula não pode ser
+#: N/A: `tests/test_motor_tributario_nao_aplicavel.py` procura cada trecho no arquivo e exige um por célula N/A.
+TRECHOS_MEI_NAO_APLICAVEL: dict[str, tuple[TrechoLegal, ...]] = {
+    "ICMS": (
+        TrechoLegal(
+            _LC123_HTML,
+            "LC 123/2006, art. 18-A, §3º, V, b",
+            "b) R$ 1,00 (um real), a título do imposto referido no inciso VII do caput do art. 13",
+        ),
+    ),
+    "ISS": (
+        TrechoLegal(
+            _LC123_HTML,
+            "LC 123/2006, art. 18-A, §3º, V, c",
+            "c) R$ 5,00 (cinco reais), a título do imposto referido no inciso VIII do caput",
+        ),
+    ),
+    "IPI": (_ISENCAO_MEI,),
+    "PIS": (_ISENCAO_MEI,),
+    "COFINS": (_ISENCAO_MEI,),
+    "ICMS-ST": (
+        TrechoLegal(
+            _CGSN140_JSON,
+            "Resolução CGSN 140/2018, art. 103, caput e V",
+            "V - atribuições da qualidade de substituto tributário",
+        ),
+        TrechoLegal(
+            _CGSN140_JSON,
+            "Resolução CGSN 140/2018, art. 103, caput",
+            "Durante a vigência da opção pelo Simei, não se aplicam ao MEI:",
+        ),
+    ),
+    "CBS": (
+        TrechoLegal(
+            _LC214_HTML,
+            "LC 214/2025, art. 348, III, c (2026)",
+            "c) não serão aplicadas em relação às operações dos contribuintes optantes pelo Simples Nacional",
+        ),
+        TrechoLegal(
+            _LC214_HTML,
+            "LC 123/2006, art. 18-A, §3º, V, d, na redação do art. 517 da LC 214/2025 (2027 em diante)",
+            "d) IBS e CBS nos valores discriminados no Anexo VII desta Lei Complementar",
+        ),
+    ),
+}
+TRECHOS_MEI_NAO_APLICAVEL["IBS"] = TRECHOS_MEI_NAO_APLICAVEL["CBS"]
+
+
+def _nota_com_trecho(tributo: str, comportamento: str) -> str:
+    citacoes = "; ".join(
+        f'{trecho.dispositivo}: "{trecho.trecho}"' for trecho in TRECHOS_MEI_NAO_APLICAVEL[tributo]
+    )
+    return f"{citacoes}. {comportamento}"
+
+
 _EVIDENCIA_SIMPLES_MEI = "tests/test_motor_tributario_simples_mei.py"
 _EVIDENCIA_IBS_CBS = "tests/test_motor_tributario_ibs_cbs.py"
 _EVIDENCIA_FECOP = "tests/test_motor_tributario_fecop.py"
@@ -1949,7 +2023,7 @@ def _celula_tributaria(regime: str, tributo: str) -> Celula:
             Implementacao.NOT_APPLICABLE,
             evidencia=evidencia,
             fonte=fonte,
-            nota=nota,
+            nota=_nota_com_trecho(tributo, nota),
             escopo=escopo,
         )
     if regime == "Simples Nacional" and tributo in ("CBS", "IBS"):
@@ -1996,8 +2070,10 @@ def _celula_tributaria(regime: str, tributo: str) -> Celula:
             evidencia=_EVIDENCIA_SIMPLES_DAS,
             nota=(
                 f"POST /v1/tributario/simples/previa: parcela do {tributo} no DAS pela partilha da LC "
-                f"123/2006 ({_SIMPLES_DAS[tributo]}, art. 18); fora do DAS (art. 13, §1º: ST, DIFAL) e "
-                "segregação de ST/monofásico/fator R recusados com SIMPLES_NAO_SUPORTADO"
+                f"123/2006 ({_SIMPLES_DAS[tributo]}, art. 18); até 2026, teto de 5% do ISS e 6ª faixa com sublimite "
+                "não excedido pela Resolução CGSN 140/2018, art. 21, III, a e b; fora do DAS (art. 13, §1º: ST, "
+                "DIFAL), sublimite excedido (art. 24) e segregação de ST/monofásico/fator R recusados com "
+                "SIMPLES_NAO_SUPORTADO"
             ),
             escopo=escopo,
         )
@@ -2008,7 +2084,10 @@ def _celula_tributaria(regime: str, tributo: str) -> Celula:
             Implementacao.NOT_APPLICABLE,
             evidencia=_EVIDENCIA_NAO_APLICAVEL_TRIBUTOS,
             fonte=f"LC 123/2006, art. 18-A, §3º, {_MEI_NAO_APLICAVEL[tributo]}",
-            nota="POST /v1/tributario/regime/calcular com regime=mei volta 422 TRIBUTO_NAO_SUPORTADO",
+            nota=_nota_com_trecho(
+                tributo,
+                "POST /v1/tributario/regime/calcular com regime=mei volta 422 TRIBUTO_NAO_SUPORTADO",
+            ),
             escopo=escopo,
         )
     return _c(
