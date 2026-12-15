@@ -60,12 +60,12 @@ class GravacaoConcorrente:
         await self._sessao.close()
 
 
-async def gravar(documento_id: uuid.UUID, **valores: object) -> None:
+async def gravar(
+    linha_id: uuid.UUID, modelo: type[Base] = FiscalDocument, **valores: object
+) -> None:
     """Grava e confirma por outra sessão, antes de devolver o controle."""
     async with obter_sessionmaker()() as outra:
-        await outra.execute(
-            update(FiscalDocument).where(FiscalDocument.id == documento_id).values(**valores)
-        )
+        await outra.execute(update(modelo).where(modelo.id == linha_id).values(**valores))
         await outra.commit()
 
 

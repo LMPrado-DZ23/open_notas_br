@@ -7,22 +7,24 @@ autorização (ou o cancelamento, ou apaga o documento) e só então a resposta 
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
+from app.contingencia import servico as contingencia
 from app.contrato_v2.prova import PARSER_SEGURO
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.resiliencia import registro_padrao
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument
 from app.db.models.ops import WebhookDelivery
-from app.db.session import obter_sessionmaker
+from app.db.session import obter_engine, obter_sessionmaker
 from app.nfe import reconciliacao
 from app.nfe.recibo import ResultadoPorChave, ResultadoRecibo
 from app.nfe.transporte import ErroTransporte
 from app.transportes import reconciliacao as transportes
 from lxml import etree
-from sqlalchemy import func, select, update
+from sqlalchemy import event, func, select, update
 
 from tests.contrato_v2_comum import (
     NS,
@@ -31,12 +33,18 @@ from tests.contrato_v2_comum import (
     pedido,
     prot_nfe,
     resposta_homologacao,
+    ret_evento,
     situacao,
 )
 from tests.disputa import GravacaoConcorrente, gravar, remover, situacao_gravada
 from tests.nfe_comum import retorno_nfe
 from tests.test_contingencia_nfce import _emitir_offline, endpoints_nfce
-from tests.test_contrato_v2_reconsulta import _consulta_cadastrada
+from tests.test_contrato_v2_reconsulta import (
+    _consulta_cadastrada,
+    _emitido,
+    _evento_incerto,
+    _incerto_com_protocolo,
+)
 from tests.test_nfe_consulta import CHAVE as CHAVE_CONSULTA
 from tests.test_nfe_consulta import _documento, resposta_situacao
 from tests.test_nfe_emissao_servico import _autorizada, _emitir, _retorno, certificado
@@ -175,12 +183,14 @@ async def test_chave_que_passou_a_outro_documento_nao_recebe_a_resposta(
     ("xml", "codigo_status", "esperado"),
     [
         (PROVA, "AUTORIZADA", "150"),
-        ("<nfeProc/>", "AUTORIZADA", "AUTORIZADA"),
+        (PROVA.replace(NS, "http://www.portalfiscal.inf.br/mdfe"), "CANCELADA", "150"),
+        ("<nfeProc/>", "AUTORIZADA", ""),
+        (None, "CANCELADA", ""),
         (None, "100", "100"),
         (None, None, ""),
     ],
 )
-def test_cstat_da_prova_vem_do_protocolo_e_so_na_falta_dele_do_rotulo(
+def test_cstat_da_prova_vem_do_protocolo_e_nunca_e_rotulo_interno(
     xml, codigo_status, esperado
 ) -> None:
     documento = FiscalDocument(xml_autorizado=xml, codigo_status=codigo_status)
@@ -342,20 +352,29 @@ async def _unico_documento() -> uuid.UUID:
         return (await outra.scalars(select(FiscalDocument.id))).one()
 
 
+@pytest.mark.parametrize("recibo", [None, "521000000000009"], ids=["sem_recibo", "com_recibo"])
 @pytest.mark.parametrize("gravado", [AUTORIZADA, CANCELADA], ids=["autorizada", "cancelada"])
-async def test_rejeicao_atrasada_da_emissao_nao_degrada_o_documento(
-    sessao_db, tenant_id, certificado, gravado: dict
+async def test_resposta_atrasada_da_emissao_nao_degrada_o_documento(
+    sessao_db, tenant_id, certificado, gravado: dict, recibo: str | None
 ) -> None:
     async with GravacaoConcorrente() as outra:
 
         async def durante() -> None:
-            await outra.segurar(await _unico_documento(), **gravado)
+            await outra.segurar(
+                await _unico_documento(), **gravado, recibo=recibo, mensagem_status="Motivo gravado"
+            )
 
         resultado = await _emitir(
             sessao_db,
             tenant_id,
             certificado,
-            Transporte(durante, _retorno("<cStat>204</cStat><xMotivo>Duplicidade</xMotivo>")),
+            Transporte(
+                durante,
+                _retorno(
+                    "<cStat>105</cStat><xMotivo>Lote em processamento</xMotivo>"
+                    "<infRec><nRec>521000000000001</nRec></infRec>"
+                ),
+            ),
         )
         await sessao_db.commit()
 
@@ -367,7 +386,8 @@ async def test_rejeicao_atrasada_da_emissao_nao_degrada_o_documento(
     assert resultado.autorizada is True
     assert (resultado.cstat, resultado.protocolo) == ("150", PROTOCOLO)
     assert resultado.xml_autorizado == PROVA.encode()
-    assert resultado.motivo is None
+    # Recibo e motivo também são os gravados, nunca os do envio atrasado.
+    assert (resultado.recibo, resultado.motivo) == (recibo, "Motivo gravado")
 
 
 async def test_queda_da_emissao_nao_troca_autorizacao_por_sem_conf(
@@ -539,3 +559,278 @@ async def test_v2_reconsulta_de_documento_removido_no_meio_e_404(
     )
     assert resposta.status_code == 404, resposta.text
     assert resposta.json()["codigo"] == "DOCUMENTO_NAO_ENCONTRADO"
+
+
+@pytest.mark.parametrize("rotulo", ["AUTORIZADA", "CANCELADA"])
+@pytest.mark.parametrize(
+    ("tipo", "modelo", "tp_emis", "ns"),
+    [
+        ("nfe", "55", "4", NS),
+        ("nfce", "65", "9", NS),
+        ("mdfe", "58", "2", "http://www.portalfiscal.inf.br/mdfe"),
+    ],
+)
+async def test_contingencia_ja_autorizada_devolve_o_cstat_do_protocolo(
+    cliente, tenant_pronto, sessao_db, tipo: str, modelo: str, tp_emis: str, ns: str, rotulo: str
+) -> None:
+    chave = CHAVE_RECIBO[:20] + modelo + CHAVE_RECIBO[22:]
+    documento = FiscalDocument(
+        tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]),
+        tipo_documento=tipo,
+        ambiente="homologacao",
+        chave=chave,
+        xml_assinado="<doc/>",
+        protocolo=PROTOCOLO,
+        codigo_status=rotulo,
+        xml_autorizado=PROVA.replace(NS, ns),
+    )
+    sessao_db.add(documento)
+    await sessao_db.flush()
+    contingencia.registrar(
+        sessao_db,
+        documento=documento,
+        modelo=modelo,
+        tp_emis=tp_emis,
+        uf="GO",
+        ambiente="2",
+        emitido_em=datetime(2026, 12, 1, 12, tzinfo=UTC),
+    )
+    await sessao_db.commit()
+
+    resposta = await cliente.post(
+        f"/v1/contingencia/{chave}/transmitir", headers=tenant_pronto["cabecalho"]
+    )
+
+    assert resposta.status_code == 200, resposta.text
+    assert resposta.json()["ja_autorizado"] is True
+    assert resposta.json()["cstat"] == "150"
+
+
+# ------------------------------------------------------------------ contrato v2: reconsulta atrasada
+
+
+async def _registro_v2() -> tuple[uuid.UUID, str, int, dict | None]:
+    async with obter_sessionmaker()() as outra:
+        linha = (await outra.scalars(select(DocumentoV2))).one()
+        return linha.id, linha.estado, linha.sequencia_aviso, linha.rejeicao
+
+
+async def _v2_incerto(cliente, tenant_pronto, transporte_falso) -> str:
+    """Emissão sem resposta: registro em `situacao_incerta`. Devolve a rota do documento."""
+    corpo = pedido(ambiente="homologacao")
+
+    async def cai(*, url, corpo, timeout_s):
+        raise TimeoutError("sem resposta")
+
+    transporte_falso["impl"] = cai
+    resposta = await cliente.post(
+        "/v2/nfe/documentos", json=corpo, headers=cabecalho(tenant_pronto["cabecalho"], corpo)
+    )
+    assert resposta.status_code == 504, resposta.text
+    return f"/v2/nfe/documentos/{corpo['referencia']}"
+
+
+async def _prova_completa(nprot: str) -> str:
+    """`nfeProc` com prova completa do único documento gravado."""
+    async with obter_sessionmaker()() as outra:
+        documento = (await outra.scalars(select(FiscalDocument))).one()
+    digest = etree.fromstring(documento.xml_assinado.encode()).findtext(
+        f".//{{{NS_DSIG}}}DigestValue"
+    )
+    protocolo = prot_nfe(documento.chave, digest, nprot=nprot).replace(
+        "<protNFe ", f'<protNFe xmlns="{NS}" ', 1
+    )
+    return reconciliacao.montar_procnfe(
+        documento.xml_assinado.encode(), protocolo.encode()
+    ).decode()
+
+
+@pytest.mark.parametrize("final", ["autorizado", "cancelado"])
+async def test_v2_reconsulta_atrasada_nao_muda_o_registro_fechado(
+    cliente, tenant_pronto, transporte_falso, sessao_db, final: str
+) -> None:
+    """Emissão fecha o registro, o cliente cancela e só então a resposta da reconsulta é gravada."""
+    await _consulta_cadastrada(sessao_db)
+    rota = await _v2_incerto(cliente, tenant_pronto, transporte_falso)
+    registro_id, _, avisos, _ = await _registro_v2()
+    prova = await _prova_completa("152260000000009")
+    documento_id = await _unico_documento()
+
+    async with GravacaoConcorrente() as outra:
+
+        async def consulta(*, url, corpo, timeout_s):
+            chave = etree.fromstring(corpo).findtext(f".//{{{NS}}}chNFe")
+            await gravar(
+                documento_id,
+                codigo_status="100",
+                protocolo="152260000000009",
+                xml_autorizado=prova,
+            )
+            await outra.segurar(registro_id, DocumentoV2, estado=final, rejeicao={"cStat": "x"})
+            return situacao(chave, cstat="217")
+
+        transporte_falso["impl"] = consulta
+        resposta = await cliente.post(f"{rota}/reconsultar", headers=tenant_pronto["cabecalho"])
+
+    assert resposta.status_code == 200, resposta.text
+    assert resposta.json()["estado"] == final
+    # Nem estado, nem rejeição, nem aviso.
+    assert await _registro_v2() == (registro_id, final, avisos, {"cStat": "x"})
+
+
+@pytest.mark.parametrize(
+    ("no_envio", "na_resposta"),
+    [("processando", "situacao_incerta"), ("situacao_incerta", "rejeitado")],
+)
+async def test_v2_217_nao_libera_a_referencia_se_a_emissao_terminou_no_meio(
+    cliente, tenant_pronto, transporte_falso, sessao_db, no_envio: str, na_resposta: str
+) -> None:
+    """O 217 vale pelo estado de quando a pergunta saiu: com a emissão em curso ele não prova nada."""
+    await _consulta_cadastrada(sessao_db)
+    rota = await _v2_incerto(cliente, tenant_pronto, transporte_falso)
+    registro_id, *_ = await _registro_v2()
+    await gravar(registro_id, DocumentoV2, estado=no_envio)
+
+    async def consulta(*, url, corpo, timeout_s):
+        await gravar(registro_id, DocumentoV2, estado=na_resposta)
+        return situacao(etree.fromstring(corpo).findtext(f".//{{{NS}}}chNFe"), cstat="217")
+
+    transporte_falso["impl"] = consulta
+    resposta = await cliente.post(f"{rota}/reconsultar", headers=tenant_pronto["cabecalho"])
+
+    assert resposta.status_code == 200, resposta.text
+    assert (await _registro_v2())[1] == na_resposta
+
+
+async def _prova_da_consulta(corpo: bytes, nprot: str) -> bytes:
+    chave = etree.fromstring(corpo).findtext(f".//{{{NS}}}chNFe")
+    async with obter_sessionmaker()() as outra:
+        xml = (await outra.scalars(select(FiscalDocument.xml_assinado))).one()
+    digest = etree.fromstring(xml.encode()).findtext(f".//{{{NS_DSIG}}}DigestValue")
+    return situacao(chave, protocolo=prot_nfe(chave, digest, nprot=nprot))
+
+
+async def test_v2_completar_prova_nao_reabre_registro_cancelado(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+) -> None:
+    await _consulta_cadastrada(sessao_db)
+    corpo, _ = await _incerto_com_protocolo(cliente, tenant_pronto, transporte_falso)
+    registro_id, _, avisos, _ = await _registro_v2()
+
+    async with GravacaoConcorrente() as outra:
+
+        async def consulta(*, url, corpo, timeout_s):
+            await outra.segurar(registro_id, DocumentoV2, estado="cancelado")
+            return await _prova_da_consulta(corpo, "152260000000003")
+
+        transporte_falso["impl"] = consulta
+        resposta = await cliente.post(
+            f"/v2/nfe/documentos/{corpo['referencia']}/reconsultar",
+            headers=tenant_pronto["cabecalho"],
+        )
+
+    assert resposta.status_code == 200, resposta.text
+    assert (await _registro_v2())[1:3] == ("cancelado", avisos)
+
+
+async def test_v2_completar_prova_nao_troca_prova_completa_gravada_no_meio(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+) -> None:
+    await _consulta_cadastrada(sessao_db)
+    corpo, _ = await _incerto_com_protocolo(cliente, tenant_pronto, transporte_falso)
+    prova = await _prova_completa("152260000000009")
+    documento_id = await _unico_documento()
+
+    async with GravacaoConcorrente() as outra:
+
+        async def consulta(*, url, corpo, timeout_s):
+            await outra.segurar(documento_id, protocolo="152260000000009", xml_autorizado=prova)
+            return await _prova_da_consulta(corpo, "152260000000003")
+
+        transporte_falso["impl"] = consulta
+        resposta = await cliente.post(
+            f"/v2/nfe/documentos/{corpo['referencia']}/reconsultar",
+            headers=tenant_pronto["cabecalho"],
+        )
+
+    assert (await situacao_gravada(documento_id))[1:] == ("152260000000009", prova)
+    assert resposta.json()["estado"] == "autorizado"
+    assert resposta.json()["prova"]["nProt"] == "152260000000009"
+
+
+async def test_v2_completar_prova_de_documento_removido_e_404(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+) -> None:
+    await _consulta_cadastrada(sessao_db)
+    corpo, _ = await _incerto_com_protocolo(cliente, tenant_pronto, transporte_falso)
+
+    async def consulta(*, url, corpo, timeout_s):
+        resposta = await _prova_da_consulta(corpo, "152260000000003")
+        await remover(await _unico_documento())
+        return resposta
+
+    transporte_falso["impl"] = consulta
+    resposta = await cliente.post(
+        f"/v2/nfe/documentos/{corpo['referencia']}/reconsultar", headers=tenant_pronto["cabecalho"]
+    )
+    assert resposta.status_code == 404, resposta.text
+    assert resposta.json()["codigo"] == "DOCUMENTO_NAO_ENCONTRADO"
+
+
+@pytest.mark.parametrize("final", ["autorizado", "cancelado"])
+async def test_v2_rejeicao_atrasada_nao_entra_em_registro_fechado(
+    cliente, tenant_pronto, transporte_falso, final: str
+) -> None:
+    corpo = pedido(ambiente="homologacao")
+
+    async def rejeita(*, url, corpo, timeout_s):
+        registro_id, *_ = await _registro_v2()
+        await gravar(registro_id, DocumentoV2, estado=final)
+        return retorno_nfe("<cStat>225</cStat><xMotivo>Falha no Schema XML</xMotivo>")
+
+    transporte_falso["impl"] = rejeita
+    resposta = await cliente.post(
+        "/v2/nfe/documentos",
+        json=corpo,
+        headers=cabecalho(tenant_pronto["cabecalho"], corpo),
+    )
+    assert resposta.status_code == 201, resposta.text
+    assert resposta.json()["estado"] == final and resposta.json()["rejeicao"] is None
+    assert (await _registro_v2())[3] is None
+
+
+async def test_v2_cancelamento_reconsultado_trava_documento_antes_do_registro(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+) -> None:
+    """Mesma ordem da emissão e da reconsulta (documento, depois registro): a inversa permite deadlock."""
+    await _consulta_cadastrada(sessao_db)
+    cab = tenant_pronto["cabecalho"]
+    await cliente.post(
+        "/v1/me/webhook", json={"url": "https://erp.example.com/webhook"}, headers=cab
+    )
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    evento, enviado = await _evento_incerto(cliente, tenant_pronto, transporte_falso, ref)
+
+    async def consulta(*, url, corpo, timeout_s):
+        prova = enviado + ret_evento(chave, nprot="135260000000011")
+        return situacao(chave, eventos=(prova,))
+
+    transporte_falso["impl"] = consulta
+    ordem: list[str] = []
+
+    def observar(_conexao, _cursor, comando: str, *_resto) -> None:
+        if comando.startswith(("UPDATE fiscal_documents", "UPDATE documentos_v2")):
+            ordem.append(comando.split()[1])
+
+    motor = obter_engine().sync_engine
+    event.listen(motor, "before_cursor_execute", observar)
+    try:
+        resposta = await cliente.post(
+            f"/v2/nfe/documentos/{ref}/eventos/{evento['idempotencia']}/reconsultar", headers=cab
+        )
+    finally:
+        event.remove(motor, "before_cursor_execute", observar)
+
+    assert resposta.json()["estado"] == "registrado", resposta.text
+    assert ordem[0] == "fiscal_documents" and "documentos_v2" in ordem
