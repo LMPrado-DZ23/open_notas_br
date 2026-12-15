@@ -27,7 +27,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
-from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
+from app.api.v1.nfe_emissao import obter_transporte
 from app.certificates import service as certificados
 from app.contingencia import nfe as contingencia_nfe
 from app.contingencia import regras
@@ -39,6 +39,7 @@ from app.core.circuit import CircuitoAberto
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.transmissao import exigir_escopo_de_transmissao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.comum import InfoContingencia, data_hora_completa
 from app.db.models.contingencia import STATUS, STATUS_AUTORIZADA, DocumentoContingencia
@@ -206,7 +207,7 @@ async def transmitir(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> TransmissaoContingenciaOut:
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     # Duas transmissões da mesma chave ao mesmo tempo: a segunda espera e vê o desfecho da primeira.
     await travar(db, tenant.id, f"contingencia:{chave}")
     linha = await _linha(db, tenant, chave, para_atualizar=True)
@@ -350,7 +351,7 @@ async def enviar_epec(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> contingencia.ContingenciaOut:
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     await travar(db, tenant.id, f"contingencia:{chave}")
     linha = await _linha(db, tenant, chave, para_atualizar=True)
     if not regras.modalidade(linha.modelo, linha.tp_emis).evento_previo or linha.modelo != "55":

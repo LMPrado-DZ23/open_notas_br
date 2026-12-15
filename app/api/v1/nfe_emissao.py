@@ -43,6 +43,7 @@ from app.core.cota_emissao import (
 from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.transmissao import exigir_escopo_de_transmissao
 from app.db.models.contingencia import STATUS_REJEITADA, DocumentoContingencia
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
@@ -116,24 +117,6 @@ async def obter_transporte(
     return TransporteDoTenant(db, tenant.id)
 
 
-def _exigir_escopo_de_transmissao(tenant: Tenant) -> None:
-    """Transmissão exige escopo **declarado**: chave legada (sem lista) não emite por omissão.
-
-    Só o caso `None` é tratado aqui: chave com lista e sem `emissao` já é barrada por `deps._exigir_escopo`
-    em qualquer método que não seja leitura, antes de chegar ao handler. Duplicar a checagem criaria um
-    ramo que nenhum request alcança — cobertura morta disfarçada de defesa.
-    """
-    if tenant.api_key_escopos is None:
-        raise ErroDeCliente(
-            CodigoErro.ESCOPO_INSUFICIENTE,
-            detalhe=(
-                "transmissão exige chave com escopo explícito; esta chave é anterior ao conceito de escopo "
-                "e não tem restrição declarada"
-            ),
-            proxima_acao="emita uma chave nova com escopo 'emissao' e use-a para transmitir",
-        )
-
-
 def _ambiente_do_pedido(codigo: str) -> AmbienteFiscal:
     """`ambiente` do pedido (`tpAmb` "1"/"2") → ambiente fiscal. Outro valor é 422 antes de reservar número ou
     escolher endpoint — nunca homologação por omissão."""
@@ -194,7 +177,7 @@ async def emitir_nfe(
     transporte: TransporteSOAP = Depends(obter_transporte),
     cota: EmissaoCota = Depends(obter_cota),
 ) -> NfeEmitidaOut:
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     # Cota **antes** da trava e de qualquer trabalho: o pedido repetido com a mesma chave de idempotência sai
     # pelo caminho de "já existia" abaixo, então a cota não pune retry legítimo — mas um laço novo, sim.
     try:

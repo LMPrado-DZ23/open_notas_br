@@ -51,7 +51,7 @@
           }
         },
         {
-          "name": "Habilita (ou desliga) a produção do contrato v2 por modelo para um tenant (operador)",
+          "name": "Habilita (ou desliga) a produção por modelo para um tenant (operador): contrato v2 e NFS-e",
           "request": {
             "method": "PUT",
             "header": [
@@ -78,7 +78,7 @@
                 "producao"
               ]
             },
-            "description": "Ato do dono (ONB-070), executado pelo operador. Não basta: a chave do tenant ainda precisa do escopo\n`producao` (ONB-074), e o v2 só transmite produção depois da homologação real (ONB-106).",
+            "description": "Ato do dono (ONB-070), executado pelo operador. Não basta: a chave do tenant ainda precisa do escopo\n`producao` (ONB-074), e o v2 só transmite produção depois da homologação real (ONB-106). Para a NFS-e\n(`nfse-nacional`, `nfse-municipal`) as duas chaves bastam.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"modelos\": [\n    \"\"\n  ]\n}",

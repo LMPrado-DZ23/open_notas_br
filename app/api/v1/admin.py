@@ -135,15 +135,20 @@ async def revogar_chave_do_tenant(
 
 
 class ProducaoIn(BaseModel):
-    """Modelos do contrato v2 com produção habilitada (ONB-070). Lista vazia desliga a produção."""
+    """Modelos com produção habilitada (ONB-070). Lista vazia desliga a produção.
 
-    modelos: list[Literal["nfe", "nfce"]] = Field(max_length=2)
+    `nfe`/`nfce` valem para o contrato v2; `nfse-nacional`/`nfse-municipal` para toda transmissão de NFS-e em
+    produção (`/v1/emissoes`, integrações, lotes, cancelamento e eventos). Sem o modelo aqui, a produção dele
+    é recusada com `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de qualquer envio.
+    """
+
+    modelos: list[Literal["nfe", "nfce", "nfse-nacional", "nfse-municipal"]] = Field(max_length=4)
 
 
 @router.put(
     "/tenants/{tenant_id}/producao",
     dependencies=[Depends(exigir_admin)],
-    summary="Habilita (ou desliga) a produção do contrato v2 por modelo para um tenant (operador)",
+    summary="Habilita (ou desliga) a produção por modelo para um tenant (operador): contrato v2 e NFS-e",
 )
 async def habilitar_producao(
     tenant_id: uuid.UUID,
@@ -151,7 +156,8 @@ async def habilitar_producao(
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     """Ato do dono (ONB-070), executado pelo operador. Não basta: a chave do tenant ainda precisa do escopo
-    `producao` (ONB-074), e o v2 só transmite produção depois da homologação real (ONB-106)."""
+    `producao` (ONB-074), e o v2 só transmite produção depois da homologação real (ONB-106). Para a NFS-e
+    (`nfse-nacional`, `nfse-municipal`) as duas chaves bastam."""
     from app.db.models.tenant import Tenant
 
     tenant = await db.get(Tenant, tenant_id)

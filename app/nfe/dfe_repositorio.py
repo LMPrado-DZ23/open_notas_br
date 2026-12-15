@@ -92,9 +92,11 @@ def chave_do_xml(xml: bytes) -> str | None:
     """
     from lxml import etree
 
+    from app.core import xml_seguro
+
     try:
-        raiz = etree.fromstring(xml, etree.XMLParser(resolve_entities=False, no_network=True))
-    except etree.XMLSyntaxError:
+        raiz = xml_seguro.ler_xml_externo(xml)
+    except (etree.XMLSyntaxError, xml_seguro.XmlComDtd):
         return None
     for candidato in raiz.iter():
         nome = etree.QName(candidato).localname

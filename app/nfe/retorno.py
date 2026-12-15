@@ -17,6 +17,7 @@ from enum import StrEnum
 
 from lxml import etree
 
+from app.core import xml_seguro
 from app.nfe.lote import NS
 
 #: `cStat` do protocolo de autorização. 100 = "Autorizado o uso da NF-e" (MOC).
@@ -100,7 +101,9 @@ def _texto(raiz: etree._Element, tag: str) -> str | None:
 def ler(xml: bytes) -> Retorno:
     """Lê `retEnviNFe`, `retConsReciNFe` ou `retConsSitNFe`."""
     try:
-        raiz = etree.fromstring(xml)
+        raiz = xml_seguro.ler_xml_externo(xml)
+    except xml_seguro.XmlComDtd as exc:
+        raise ErroDeRetorno("retorno com DOCTYPE: recusado (ADR 0013)") from exc
     except etree.XMLSyntaxError as exc:
         raise ErroDeRetorno(f"XML inválido: {exc}") from exc
 

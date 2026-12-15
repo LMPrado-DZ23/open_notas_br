@@ -36,6 +36,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
 from app.core.config import Settings, get_settings
+from app.core.transmissao import (
+    MODELO_NFSE_MUNICIPAL,
+    MODELO_NFSE_NACIONAL,
+    exigir_producao_habilitada,
+)
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.procuracao import Procuracao
@@ -470,6 +475,13 @@ async def emitir(
         optante_mei=config.optante_mei,
         competencia=invoice.competencia,
         ambiente=str(config.ambiente),
+    )
+    # 1a) Produção é flag desligada por padrão, por tenant e documento (E9): a recusa vem antes de resolver o
+    # município, abrir o certificado, reservar número ou transmitir. Homologação não passa por aqui.
+    exigir_producao_habilitada(
+        tenant,
+        modelo=MODELO_NFSE_MUNICIPAL if decisao.rota == "municipal" else MODELO_NFSE_NACIONAL,
+        ambiente=config.ambiente,
     )
     emissor: Emissor | None = None
     if decisao.rota == "municipal":

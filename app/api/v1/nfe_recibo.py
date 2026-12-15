@@ -22,11 +22,12 @@ from app.api.v1.nfe_consulta import (
     ambiente_da_consulta,
     ambiente_gravado,
 )
-from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
+from app.api.v1.nfe_emissao import obter_transporte
 from app.core import auditoria, servicos_soap
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.metrics import registro as metricas
+from app.core.transmissao import exigir_escopo_de_transmissao
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
@@ -88,7 +89,7 @@ async def consultar_recibo(
     transporte: TransporteSOAP = Depends(obter_transporte),
     ambiente: TpAmbConsulta | None = AMBIENTE_CONSULTA,
 ) -> ResultadoReciboOut:
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     if not recibo.isdigit() or not (1 <= len(recibo) <= 15):
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
