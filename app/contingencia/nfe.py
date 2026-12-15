@@ -35,7 +35,7 @@ from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.webservice_sefaz import ServicoSefaz
-from app.nfe import epec, numeracao
+from app.nfe import epec, numeracao, responsavel_tecnico_servico
 from app.nfe.assinatura import gerar_e_assinar_nfe
 from app.nfe.pedido import PedidoNfceIn, PedidoNfeIn, _extrair_chave, montar_nota
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
@@ -73,6 +73,10 @@ async def emitir_sem_autorizacao(
     numero = await numeracao.reservar(sessao, tenant_id, serie=pedido.serie, modelo=int(modelo))
     nota = montar_nota(pedido, numero=numero, serie=pedido.serie, permitir_nfce=eh_nfce)
     nota.ambiente = tp_amb(ambiente)
+    # `infRespTec` também no documento em contingência (V7 §10.10, NT 2018.005): é o mesmo XML que vai depois.
+    nota.responsavel_tecnico = await responsavel_tecnico_servico.do_tenant(
+        sessao, tenant_id, uf=nota.emitente.uf
+    )
     assinada = gerar_e_assinar_nfe(nota, certificado)  # type: ignore[arg-type]
     validar_xsd(assinada)
 
