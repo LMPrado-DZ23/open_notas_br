@@ -411,6 +411,28 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `TENTATIVA_ANTERIOR_NAO_FINAL` | 409 | contrato v2 (`/v2`): `substitui_referencia` só vale para documento rejeitado ou com erro de envio |
 | `TOTAL_DIVERGENTE` | 422 | contrato v2 (`/v2`): um total do pedido não é a soma exata dos itens |
 | `TRIBUTO_INCONSISTENTE` | 422 | contrato v2 (`/v2`): um valor de tributo não é base x alíquota arredondado pela ABNT NBR 5891 (empate para o par) |
+| `INTEGRA_CONTADOR_CREDENCIAL_AUSENTE` | 422 | Integra Contador (`/v1/integra-contador`): o tenant não tem a credencial do contrato do Integra Contador configurada; nada foi enviado |
+| `INTEGRA_CONTADOR_CREDENCIAL_INVALIDA` | 502 | Integra Contador (`/v1/integra-contador`): o Serpro recusou a autenticação do contratante; nada foi enviado ao serviço |
+| `INTEGRA_CONTADOR_CREDENCIAL_ILEGIVEL` | 422 | Integra Contador (`/v1/integra-contador`): a credencial selada deste tenant não abre com a chave-mestra atual (chave trocada, banco restaurado de outro ambiente ou registro adulterado); nada foi enviado |
+| `INTEGRA_CONTADOR_ENTRADA_INVALIDA` | 422 | Integra Contador (`/v1/integra-contador`): o gateway recusou o pedido (400 ou 404); nada mudou na Receita |
+| `INTEGRA_CONTADOR_ACESSO_NEGADO` | 502 | Integra Contador (`/v1/integra-contador`): o gerenciador do Integra Contador negou o acesso (403); a requisição é cobrada |
+| `INTEGRA_CONTADOR_PROCURACAO_AUSENTE` | 502 | Integra Contador (`/v1/integra-contador`): o autor do pedido não tem procuração do contribuinte no e-CAC para o serviço, ou falta o termo de autorização do procurador (403, cobrado) |
+| `INTEGRA_CONTADOR_RECUSA_SERPRO` | 422 | Integra Contador (`/v1/integra-contador`): o serviço recusou o pedido com mensagem de negócio; nada foi gravado na Receita |
+| `INTEGRA_CONTADOR_INACESSIVEL` | 503 | Integra Contador (`/v1/integra-contador`): o Integra Contador não respondeu ou respondeu erro transitório; nada mudou na Receita |
+| `INTEGRA_CONTADOR_RESULTADO_INDETERMINADO` | 504 | Integra Contador (`/v1/integra-contador`): a declaração ou a guia foi enviada e a resposta se perdeu (504, 5xx, 429 ou queda): a Receita pode ter concluído |
+| `INTEGRA_CONTADOR_TRANSMISSAO_DESLIGADA` | 403 | Integra Contador (`/v1/integra-contador`): a transmissão de declaração em produção está desligada nesta instalação (padrão) |
+| `INTEGRA_CONTADOR_CONFIRMACAO_AUSENTE` | 422 | Integra Contador (`/v1/integra-contador`): declarar é ato oficial perante a Receita e exige confirmação explícita; nada foi enviado |
+| `INTEGRA_CONTADOR_CIENCIA_NAO_CONFIRMADA` | 422 | Integra Contador (`/v1/integra-contador`): abrir uma mensagem da Caixa Postal registra a ciência da intimação na Receita (art. 23, § 2º, III, do Decreto 70.235/1972) e abre prazo para o contribuinte; nada foi enviado |
+| `INTEGRA_CONTADOR_SERVICO_SEM_CATALOGO` | 422 | Integra Contador (`/v1/integra-contador`): o serviço tem página de especificação, mas o Catálogo de Serviços oficial baixado não o lista: tipo de caminho e procuração não são confirmados e o motor não os deduz; nada foi enviado |
+| `INTEGRA_CONTADOR_OPERACAO_EM_ABERTO` | 409 | Integra Contador (`/v1/integra-contador`): há operação do mesmo contribuinte e período ainda sem desfecho; nada foi enviado |
+| `INTEGRA_CONTADOR_OPERACAO_NAO_ENCONTRADA` | 404 | Integra Contador (`/v1/integra-contador`): não há operação com este identificador para este tenant |
+| `INTEGRA_CONTADOR_TIPO_DECLARACAO_DIVERGENTE` | 409 | Integra Contador (`/v1/integra-contador`): o tipo pedido (original ou retificadora) não confere com o que a Receita já tem para o período; nada foi enviado |
+| `INTEGRA_CONTADOR_CONTRATANTE_DIVERGENTE` | 422 | Integra Contador (`/v1/integra-contador`): o certificado A1 ativo não é do CNPJ do contratante cadastrado; o Serpro recusaria (ICGERENCIADOR-016) e cobraria |
+| `INTEGRA_CONTADOR_CONFERENCIA_NAO_SUPORTADA` | 422 | Integra Contador (`/v1/integra-contador`): a prévia do Simples não cobre esta declaração com fonte oficial; nada foi enviado |
+| `INTEGRA_CONTADOR_LIMITE_NAO_CONFIGURADO` | 403 | Integra Contador (`/v1/integra-contador`): em produção cada requisição é cobrada pelo Serpro e o dono ainda não definiu teto e orçamento (D37); nada foi enviado |
+| `INTEGRA_CONTADOR_LIMITE_EXCEDIDO` | 429 | Integra Contador (`/v1/integra-contador`): o pedido passaria do teto de requisições ou do orçamento da janela definidos pelo dono; nada foi enviado |
+| `INTEGRA_CONTADOR_PROCURADOR_SEM_TERMO` | 422 | Integra Contador (`/v1/integra-contador`): o pedido é em nome de um procurador que não tem termo de autorização válido neste tenant; o Serpro recusaria com 403 cobrado, então nada foi enviado |
+| `INTEGRA_CONTADOR_TERMO_INVALIDO` | 422 | Integra Contador (`/v1/integra-contador`): o termo precisa ser o XML assinado em base64, com raiz termoDeAutorizacao (Autentica Procurador, mensagens 019 e 020); nada foi enviado |
 
 O catálogo vive em [`app/core/catalogo_erros.py`](app/core/catalogo_erros.py) e tem teste por código
 (`tests/test_catalogo_erros.py`). Capacidade sem rota **não** ganhou endpoint só para devolver erro:
