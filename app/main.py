@@ -219,6 +219,30 @@ def _observar_metrica(request: Request, status: int, segundos: float) -> None:
     registro.observar(metodo=request.method, rota=_rota(request), status=status, segundos=segundos)
 
 
+#: Campo cujo valor é dado de pessoa: o 422 diz qual campo e a regra, não devolve o que veio.
+_CAMPO_DE_PESSOA = re.compile(r"cpf|documento|e_?mail|telefone|fone|cnpj_?cpf", re.IGNORECASE)
+
+
+def _carrega_campo_de_pessoa(valor: Any) -> bool:
+    """Objeto ou lista (o erro de modelo traz o corpo) com algum campo de pessoa dentro."""
+    if isinstance(valor, dict):
+        return any(
+            _CAMPO_DE_PESSOA.search(str(chave)) or _carrega_campo_de_pessoa(filho)
+            for chave, filho in valor.items()
+        )
+    if isinstance(valor, list):
+        return any(_carrega_campo_de_pessoa(filho) for filho in valor)
+    return False
+
+
+def _sem_dado_de_pessoa(erro: dict[str, Any]) -> dict[str, Any]:
+    """Tira `input` e `ctx` do erro de validação quando o campo é de pessoa ou o valor é um objeto com campo de pessoa."""
+    campo_de_pessoa = any(_CAMPO_DE_PESSOA.search(str(parte)) for parte in erro.get("loc", ()))
+    if not (campo_de_pessoa or _carrega_campo_de_pessoa(erro.get("input"))):
+        return erro
+    return {k: v for k, v in erro.items() if k not in {"input", "ctx"}}
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Inicialização e encerramento do processo."""
@@ -535,6 +559,10 @@ def criar_app() -> FastAPI:
         if request.url.path in ROTAS_COM_SEGREDO_NO_CORPO:
             # O `input` do erro ecoaria o corpo (ou o valor do campo) — com o segredo dentro (ONB-073).
             erros = [{k: v for k, v in erro.items() if k not in {"input", "ctx"}} for erro in erros]
+        else:
+            # CPF, documento, e-mail e telefone mandados errados não voltam no `input`/`ctx` do erro. Objeto e lista
+            # inteiros também saem: o erro de modelo carrega o corpo (e o CPF dentro dele).
+            erros = [_sem_dado_de_pessoa(erro) for erro in erros]
         problema = validacao("requisição inválida: confira os campos enviados").para_dict()
         problema["detail"] = erros
         problema["errors"] = erros

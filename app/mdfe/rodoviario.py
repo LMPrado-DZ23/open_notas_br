@@ -216,6 +216,14 @@ def _recusa(regra: str, rejeicao: str, mensagem: str) -> ErroMDFe:
     )
 
 
+def _documento_invalido(quem: str, documento: str) -> str:
+    """Mensagem de CPF/CNPJ inválido: diz o campo e a regra, nunca o valor (pode ser CPF de pessoa)."""
+    return (
+        f"CPF/CNPJ {quem} inválido: precisa ser CPF (11 dígitos) ou CNPJ (14) com dígito verificador "
+        f"correto (recebido com {len(documento)} posições)"
+    )
+
+
 def _documento_valido(documento: str) -> bool:
     return cpf_valido(documento) if len(documento) == 11 else cnpj_valido(documento)
 
@@ -228,7 +236,7 @@ def _conferir_proprietario(
     documento = proprietario.cpf or proprietario.cnpj or ""
     if not _documento_valido(documento):
         raise _recusa(
-            regra, rejeicao, f"CPF/CNPJ do proprietário do {veiculo} inválido: {documento}"
+            regra, rejeicao, _documento_invalido(f"do proprietário do {veiculo}", documento)
         )
 
 
@@ -236,7 +244,7 @@ def _conferir_pagamento(pagamento: Pagamento, *, data_emissao: date) -> None:
     documento = pagamento.cpf or pagamento.cnpj
     if documento is not None and not _documento_valido(documento):
         raise _recusa(
-            "F56", "727", f"CPF/CNPJ do responsável pelo pagamento do frete inválido: {documento}"
+            "F56", "727", _documento_invalido("do responsável pelo pagamento do frete", documento)
         )
     if pagamento.cnpj_ipef is not None and not cnpj_valido(pagamento.cnpj_ipef):
         raise _recusa(
@@ -297,7 +305,7 @@ def _conferir_antt(antt: InformacoesANTT, *, data_emissao: date, regras_de_prest
         documento = ciot.cpf or ciot.cnpj or ""
         if not _documento_valido(documento):
             raise _recusa(
-                "F101", "716", f"CPF/CNPJ do responsável pela geração do CIOT inválido: {documento}"
+                "F101", "716", _documento_invalido("do responsável pela geração do CIOT", documento)
             )
     vale = antt.vale_pedagio
     if vale is not None:
@@ -319,19 +327,20 @@ def _conferir_antt(antt: InformacoesANTT, *, data_emissao: date, regras_de_prest
                 raise _recusa(
                     "F98",
                     "734",
-                    f"CPF/CNPJ do responsável pelo pagamento do vale-pedágio inválido: {pagador}",
+                    _documento_invalido("do responsável pelo pagamento do vale-pedágio", pagador),
                 )
     vistos: set[str] = set()
-    for contratante in antt.contratantes:
+    for indice, contratante in enumerate(antt.contratantes, start=1):
         documento_contratante = contratante.cpf or contratante.cnpj
         if documento_contratante is not None and not _documento_valido(documento_contratante):
             raise _recusa(
-                "F102", "717", f"CPF/CNPJ do contratante inválido: {documento_contratante}"
+                "F102", "717", _documento_invalido("do contratante", documento_contratante)
             )
         identificacao = documento_contratante or contratante.id_estrangeiro or ""
         if identificacao in vistos:
+            # Sem o identificador: pode ser CPF de pessoa. O número do contratante na lista basta para achar.
             raise _recusa(
-                "F66", "742", f"contratante informado duplicado [Contratante: {identificacao}]"
+                "F66", "742", f"contratante informado duplicado [Contratante nº {indice}]"
             )
         vistos.add(identificacao)
     if regras_de_prestador:
@@ -371,7 +380,12 @@ def conferir(
     cpfs = [condutor.cpf for condutor in tracao.condutores]
     for cpf in cpfs:
         if not cpf_valido(cpf):
-            raise _recusa("F100", "645", f"CPF do condutor inválido: {cpf}")
+            raise _recusa(
+                "F100",
+                "645",
+                f"CPF do condutor inválido: precisa ser um CPF com dígito verificador correto "
+                f"(recebido com {len(cpf)} posições)",
+            )
     if len(set(cpfs)) != len(cpfs):
         raise _recusa("F99", "577", "CPF de condutor repetido no veículo de tração")
     _conferir_proprietario(

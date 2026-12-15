@@ -264,12 +264,12 @@ class NotaFiscal:
         # biblioteca (`notasbr.cadastros`) e não era usada aqui — 11 dígitos passavam como CPF válido.
         if len(destinatario.documento) == 11:
             if not cpf_valido(destinatario.documento):
-                raise ErroDeNFe(
-                    f"CPF do destinatário com dígito verificador inválido: {destinatario.documento}"
-                )
+                raise ErroDeNFe("CPF do destinatário com dígito verificador inválido")
         elif not cnpj_valido(destinatario.documento):
+            # Sem o valor: um CPF com pontuação também tem 14 posições e cai neste ramo.
             raise ErroDeNFe(
-                f"CNPJ do destinatário com dígito verificador inválido: {destinatario.documento}"
+                "CNPJ do destinatário com dígito verificador inválido "
+                f"(recebido com {len(destinatario.documento)} posições)"
             )
 
 

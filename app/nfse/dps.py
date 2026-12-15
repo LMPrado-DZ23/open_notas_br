@@ -572,7 +572,10 @@ def _validar(entrada: DpsInput) -> None:
             if pessoa.documento:
                 doc = normalizar_cnpj(pessoa.documento)
                 if len(doc) not in (11, 14):
-                    raise ErroDps(f"documento do {papel} inválido: {pessoa.documento!r}")
+                    raise ErroDps(
+                        f"documento do {papel} inválido: precisa ser CPF (11 dígitos) ou CNPJ (14), "
+                        f"recebido com {len(doc)} posições"
+                    )
             if pessoa.endereco is not None:
                 _validar_endereco(pessoa.endereco, papel)
 
@@ -1005,7 +1008,10 @@ def _prestador(pai: ET.Element, prestador: Prestador) -> None:
     elif len(doc) == 11:
         _sub(elemento, "CPF", doc)
     else:
-        raise ErroDps(f"documento do prestador inválido: {prestador.documento!r}")
+        raise ErroDps(
+            "documento do prestador inválido: precisa ser CPF (11 dígitos) ou CNPJ (14), "
+            f"recebido com {len(doc)} posições"
+        )
 
     _opt(elemento, "IM", prestador.inscricao_municipal)
     _opt(elemento, "fone", apenas_digitos(prestador.telefone) or None)

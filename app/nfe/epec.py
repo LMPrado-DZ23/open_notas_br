@@ -147,7 +147,9 @@ def montar_evento(
     if dest_cnpj and (len(dest_cnpj) != 14 or not dest_cnpj.isdigit()):
         raise ErroEPEC(f"CNPJ do destinatário precisa ter 14 dígitos: {dest_cnpj!r}")
     if dest_cpf and (len(dest_cpf) != 11 or not dest_cpf.isdigit()):
-        raise ErroEPEC(f"CPF do destinatário precisa ter 11 dígitos: {dest_cpf!r}")
+        raise ErroEPEC(
+            f"CPF do destinatário precisa ter 11 dígitos (recebido com {len(dest_cpf)} posições)"
+        )
 
     momento = dh_evento or formatar_dh_fiscal(datetime.now(UTC))
     emissao = dh_emi or formatar_dh_fiscal(datetime.now(UTC))
