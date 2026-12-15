@@ -234,25 +234,43 @@ def validar_termo(xml_base64: str) -> None:
         raise ErroDeCliente(CodigoErro.INTEGRA_CONTADOR_TERMO_INVALIDO)
 
 
+def _sem_validade(resposta: Resposta, motivo: str) -> Inacessivel:
+    return Inacessivel(
+        CodigoErro.INTEGRA_CONTADOR_INACESSIVEL,
+        f"AUTENTICAPROCURADOR.ENVIOXMLASSINADO81: {motivo}",
+        http_status=resposta.http_status,
+    )
+
+
+def _validade(valor: Any, *, rfc7231: bool) -> datetime | None:
+    """Validade como `datetime` com fuso, ou `None` se ausente ou ilegível. A página do 200 mostra
+    `yyyy-MM-dd'T'HH:mm:ss` sem fuso (horário de Brasília) e a do 304, `Sat, 15 Oct 2022 00:00:01 GMT` (RFC 7231):
+    sem fuso marca Brasília; com fuso converte."""
+    if not valor:
+        return None
+    try:
+        data = parsedate_to_datetime(str(valor)) if rfc7231 else datetime.fromisoformat(str(valor))
+    except (TypeError, ValueError):
+        return None
+    return data.replace(tzinfo=FUSO_BRASILIA) if data.tzinfo is None else data.astimezone(UTC)
+
+
 def _token_do_termo(resposta: Resposta) -> tuple[str, datetime]:
-    """Token e validade: no 200, `dados` (`data_hora_expiracao` em horário de Brasília); no 304, os cabeçalhos
-    `etag` (`"autenticar_procurador_token:<token>"`) e `expires` (RFC 7231, GMT) — página `cache`."""
+    """Token e validade: no 200, `dados` (`data_hora_expiracao`); no 304, os cabeçalhos `etag`
+    (`"autenticar_procurador_token:<token>"`) e `expires` — página `cache`. Resposta sem token ou sem validade legível
+    é `Inacessivel` do catálogo, nunca erro de conversão."""
     if resposta.http_status == 304:
         etag = resposta.cabecalhos.get("etag", "").strip('"')
         token = etag.split(":", 1)[1] if ":" in etag else ""
-        expira = parsedate_to_datetime(resposta.cabecalhos.get("expires", ""))
+        expira = _validade(resposta.cabecalhos.get("expires"), rfc7231=True)
     else:
         dados = resposta.dados if isinstance(resposta.dados, dict) else {}
         token = str(dados.get("autenticar_procurador_token") or "")
-        expira = datetime.fromisoformat(str(dados.get("data_hora_expiracao"))).replace(
-            tzinfo=FUSO_BRASILIA
-        )
+        expira = _validade(dados.get("data_hora_expiracao"), rfc7231=False)
     if not token:
-        raise Inacessivel(
-            CodigoErro.INTEGRA_CONTADOR_INACESSIVEL,
-            "AUTENTICAPROCURADOR.ENVIOXMLASSINADO81: resposta sem o token do procurador",
-            http_status=resposta.http_status,
-        )
+        raise _sem_validade(resposta, "resposta sem o token do procurador")
+    if expira is None:
+        raise _sem_validade(resposta, "resposta sem validade legível do token do procurador")
     return token, expira
 
 

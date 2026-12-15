@@ -841,3 +841,71 @@ async def test_operacao_aberta_so_trava_o_proprio_grupo(cliente, configuracao) -
     assert (await _transmitir(cliente, tenant, "gr-2", OPCAO, "2027")).status_code == 409
     defis = await _transmitir(cliente, tenant, "gr-3", _defis(ano=2027), "2027")
     assert defis.status_code == 200, defis.text
+
+
+async def _enviar_termo(cliente, tenant):
+    return await cliente.post(
+        "/v1/integra-contador/procuradores/termo",
+        json={
+            "ambiente": "simulacao",
+            "procurador": PROCURADOR,
+            "contribuinte": CONTRIBUINTE,
+            "xml_base64": _termo(),
+        },
+        headers=_cab(tenant),
+    )
+
+
+@pytest.mark.parametrize(
+    ("campo", "valor"),
+    [
+        ("EXPIRACAO_TERMO", ""),
+        ("EXPIRACAO_TERMO", "amanhã"),
+        ("EXPIRES_TERMO", ""),
+        ("EXPIRES_TERMO", "ontem"),
+    ],
+)
+async def test_termo_sem_validade_legivel_e_inacessivel_e_nao_500(
+    cliente, configuracao, monkeypatch, campo: str, valor: str
+) -> None:
+    """O 200 sem `data_hora_expiracao` e o 304 sem `Expires` (ou ilegíveis) são resposta sem validade."""
+    from app.integra_contador import simulador_servicos
+
+    tenant = await _pronto(cliente)
+    monkeypatch.setattr(simulador_servicos, campo, valor)
+    if campo == "EXPIRES_TERMO":
+        assert (await _enviar_termo(cliente, tenant)).status_code == 200  # o 200 grava
+    resposta = await _enviar_termo(cliente, tenant)  # o mesmo termo outra vez: 304 (cache)
+    if campo == "EXPIRACAO_TERMO":
+        assert resposta.status_code == 503, resposta.text
+    else:
+        assert resposta.status_code == 503, resposta.text
+    assert resposta.json()["codigo"] == "INTEGRA_CONTADOR_INACESSIVEL"
+    assert "validade" in resposta.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado_utc"),
+    [
+        ("2099-01-02T00:00:00", datetime(2099, 1, 2, 3, tzinfo=UTC)),  # sem fuso: Brasília (UTC-3)
+        ("2099-01-02T00:00:00-03:00", datetime(2099, 1, 2, 3, tzinfo=UTC)),
+        (
+            "2099-01-02T00:00:00+00:00",
+            datetime(2099, 1, 2, 0, tzinfo=UTC),
+        ),  # com fuso: converte, não troca
+    ],
+)
+async def test_validade_do_termo_respeita_o_fuso_da_string(
+    cliente, configuracao, sessao_db, monkeypatch, texto: str, esperado_utc: datetime
+) -> None:
+    from app.integra_contador import simulador_servicos
+
+    tenant = await _pronto(cliente)
+    monkeypatch.setattr(simulador_servicos, "EXPIRACAO_TERMO", texto)
+    assert (await _enviar_termo(cliente, tenant)).status_code == 200
+    registro = await sessao_db.scalar(
+        select(ProcuradorIntegraContador).where(
+            ProcuradorIntegraContador.tenant_id == uuid.UUID(tenant["id"])
+        )
+    )
+    assert registro.expira_em == esperado_utc
