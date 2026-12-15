@@ -506,6 +506,79 @@ class TestLinhaDeComando:
         assert codigo == 2
         assert "pg_dump/pg_restore não encontrados" in capsys.readouterr().err
 
+    async def test_verificar_nao_procura_o_cliente_do_postgres(
+        self, banco_limpo, pg, tmp_path, capsys, monkeypatch
+    ) -> None:
+        manifesto = await br.fazer_backup(banco_limpo, tmp_path, pg=pg)
+
+        def procurar(*_a, **_k) -> br.Pg:
+            raise AssertionError("verificar não usa pg_dump nem pg_restore")
+
+        monkeypatch.setattr(br, "detectar_pg", procurar)
+        codigo = await self._main(
+            "--database-url", banco_limpo, "verificar", "--backup", manifesto["pasta"]
+        )
+        assert codigo == 0
+        assert json.loads(capsys.readouterr().out) == []
+
+
+class TestOpcoesDeConexaoDaUrl:
+    """O que a URL pede de TLS chega ao asyncpg, ao `pg_dump` e ao Alembic, ou a execução é recusada."""
+
+    URL = "postgresql+asyncpg://u:p@db.interno:5433/notasbr"
+
+    def test_tls_vai_para_a_dsn_e_para_o_ambiente_dos_clientes(self) -> None:
+        alvo = br.alvo_de_url(f"{self.URL}?ssl=verify-full&sslrootcert=/certs/raiz.pem")
+
+        assert alvo.ambiente_tls() == {
+            "PGSSLMODE": "verify-full",
+            "PGSSLROOTCERT": "/certs/raiz.pem",
+        }
+        # A DSN relida dá o mesmo alvo, e trocar de banco mantém o TLS.
+        assert br.alvo_de_url(alvo.dsn()) == alvo
+        assert alvo.com_banco("outro").tls == alvo.tls
+        _, ambiente = br.Pg().comando("pg_dump", alvo, [])
+        assert ambiente.items() >= alvo.ambiente_tls().items()
+
+    def test_no_container_a_conexao_e_local_e_o_tls_nao_vai(self, monkeypatch) -> None:
+        monkeypatch.delenv("PGSSLMODE", raising=False)
+        alvo = br.alvo_de_url(f"{self.URL}?ssl=verify-full")
+        comando, ambiente = br.Pg(container="meu-pg").comando("pg_dump", alvo, [])
+        assert "PGSSLMODE" not in ambiente
+        assert "PGSSLMODE" not in comando
+
+    @pytest.mark.parametrize(
+        ("opcoes", "erro"),
+        [
+            ("application_name=x", "não suportada.*'application_name'"),
+            ("ssl=require&sslmode=disable", "repetida.*'sslmode'"),
+            ("ssl=require&ssl=disable", "repetida.*'sslmode'"),
+        ],
+    )
+    def test_opcao_desconhecida_ou_repetida_e_recusada(self, opcoes, erro) -> None:
+        with pytest.raises(br.ErroOperacao, match=erro):
+            br.alvo_de_url(f"{self.URL}?{opcoes}")
+
+    async def test_tls_exigido_e_servidor_sem_tls_nao_faz_backup(
+        self, banco_limpo, pg, tmp_path
+    ) -> None:
+        """O PostgreSQL dos testes não tem TLS: exigir TLS tem de falhar, não cair para texto claro."""
+        with pytest.raises(ConnectionError, match="SSL"):
+            await br.fazer_backup(f"{banco_limpo}?ssl=require", tmp_path, pg=pg)
+        assert not list(tmp_path.rglob(br.ARQUIVO_DUMP))
+
+    def test_migracao_recebe_o_tls_pelo_ambiente(self, monkeypatch) -> None:
+        recebido: dict[str, str] = {}
+
+        def rodar(*_a, env, **_k):
+            recebido.update(env)
+            return subprocess.CompletedProcess([], 0, "", "")
+
+        monkeypatch.setattr(br.subprocess, "run", rodar)
+        br._migrar(br.alvo_de_url(f"{self.URL}?ssl=require"))
+        assert recebido["DATABASE_URL"] == self.URL
+        assert recebido["PGSSLMODE"] == "require"
+
 
 class TestEntradasDoScript:
     def test_migracao_que_falha_vira_erro_legivel(self) -> None:

@@ -40,7 +40,12 @@ python -m scripts.backup_restore --database-url "$DATABASE_URL" ensaio --documen
 ```
 
 O cliente do PostgreSQL vem de `--pg-bin`/`OPS_PG_BIN`, do `PATH` ou de um contêiner (`--pg-container`/
-`OPS_PG_CONTAINER`; sem opção, o contêiner que publica a porta do banco). O script cita o que faltar.
+`OPS_PG_CONTAINER`; sem opção, o contêiner que publica a porta do banco). O script cita o que faltar. `verificar`
+não usa esse cliente.
+
+O TLS pedido na URL (`?ssl=verify-full&sslrootcert=/certs/raiz.pem`; também `sslcert`, `sslkey` e `sslcrl`) vale para
+todas as conexões, inclusive as do `pg_dump` e do `pg_restore`. No modo contêiner, esses dois conectam ao `127.0.0.1` de
+dentro dele, sem essas opções. Qualquer outra opção na URL é recusada, em vez de ignorada.
 
 ### O que cada backup contém
 
