@@ -90,7 +90,8 @@ class TestIndependeDaOrdemDeImportacao:
                 if not (
                     isinstance(no, ast.Subscript)
                     and isinstance(no.value, ast.Name | ast.Attribute)
-                    and (no.value.id if isinstance(no.value, ast.Name) else no.value.attr) == "Literal"
+                    and (no.value.id if isinstance(no.value, ast.Name) else no.value.attr)
+                    == "Literal"
                 ):
                     continue
                 elementos = no.slice.elts if isinstance(no.slice, ast.Tuple) else [no.slice]
@@ -100,6 +101,8 @@ class TestIndependeDaOrdemDeImportacao:
                 local = f"{arquivo.relative_to(RAIZ).as_posix()}:{no.lineno}"
                 ordens.setdefault(frozenset(valores), {}).setdefault(valores, []).append(local)
         divergentes = {
-            str(sorted(map(str, chave))): variantes for chave, variantes in ordens.items() if len(variantes) > 1
+            str(sorted(map(str, chave))): variantes
+            for chave, variantes in ordens.items()
+            if len(variantes) > 1
         }
         assert not divergentes, divergentes
