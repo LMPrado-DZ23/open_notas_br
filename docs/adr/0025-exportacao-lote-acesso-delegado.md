@@ -76,8 +76,8 @@ documentos (`nfe`, `nfce`, `nfse`, `cte`, `cteos`, `mdfe`), direções (`emitido
 - **Memória:** `FluxoZip` é o destino do `zipfile` sem `seek` (descritor de dados, ZIP64 automático); depois de cada
   página o buffer sai em partes de `EXPORTACAO_PARTE_BYTES` (1 MiB). Na memória ficam a página em curso (50 documentos),
   o resto de uma parte e os metadados das entradas (diretório central, ~0,2 KB por entrada); os objetos lidos saem do
-  mapa de identidade a cada página e as partes são gravadas por Core. Medido no teste: 240 XML de 100 KB (24 MB) com
-  pico abaixo de 1/3 do lote.
+  mapa de identidade a cada página e as partes são gravadas por Core. Medido no teste (`tracemalloc`): o pico de 240 XML
+  de 100 KB (24 MB) fica abaixo de 1,5 vez o de 60 XML e abaixo de metade do lote — não cresce com o lote.
 - **Byte a byte:** cada XML sai como está na coluna (texto em UTF-8), sem reformatar nem reassinar.
 - **Nomes seguros:** `{direcao}/{documento}/{ordem:06d}-{chave}.xml` e, para evento,
   `...-evento-{codigo}-{sequencia}-{coluna}.xml`; a chave e o código passam por `segmento_seguro` (só `[0-9A-Za-z_]`,

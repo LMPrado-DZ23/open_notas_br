@@ -2431,7 +2431,7 @@ def _celulas_universais() -> tuple[Celula, ...]:
             "a exportação em curso; concessão, uso e revogação na trilha. POST /v1/exportacoes por período, "
             "documento, direção (emitidos e recebidos) e situação, processado pela fila do worker com trava com "
             "dono, progresso, repetição idempotente (também concorrente), coleta retomável e limite por tenant; "
-            "ZIP em fluxo (pico de memória medido abaixo de 1/3 do lote) guardado em partes no PostgreSQL, nomes "
+            "ZIP em fluxo (pico de memória de 240 XML no nível do de 60) guardado em partes no PostgreSQL, nomes "
             "seguros, manifesto.json com SHA-256 de cada XML, contagem conferível e situação (autorizado, "
             "cancelado, denegado, rejeitado, pendente) com eventos; XML byte a byte; download em fluxo, sem "
             "endereço adivinhável, expiração com 410. Isolamento entre tenants e delegados em leitura, download, "
