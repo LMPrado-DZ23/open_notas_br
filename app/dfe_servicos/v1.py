@@ -308,6 +308,9 @@ async def consultar(
     motor: Motor, chave: str, *, tenant: Tenant, db: AsyncSession, transporte: TransporteSOAP
 ) -> FiscalDocument:
     perfil = motor.perfil
+    # Vai ao autorizador com o A1 do tenant e grava o veredito: a régua da transmissão, como a reconciliação da
+    # NF-e (`POST /v1/nfe/{chave}/reconciliar`).
+    exigir_escopo_de_transmissao(tenant)
     gravado = await documento(perfil, db, tenant, chave)
     url = await servico.url_servico(
         perfil,
@@ -317,7 +320,7 @@ async def consultar(
         servico=perfil.ws_consulta,
     )
     try:
-        await servico.consultar(perfil, db, gravado, transporte=transporte, url=url)
+        situacao = await servico.consultar(perfil, db, gravado, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o autorizador respondeu e recusou a consulta; nada é gravado.
         raise ErroDeCliente(
@@ -329,6 +332,16 @@ async def consultar(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"consulta sem resposta: {exc}"
         ) from exc
+    await auditoria.registrar(
+        db,
+        acao=f"{perfil.slug}.consultar",
+        recurso_tipo=perfil.slug,
+        recurso_id=chave,
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        resultado=situacao.cstat,
+        detalhe={"chave": chave, "cstat": situacao.cstat},
+    )
     await db.commit()
     return gravado
 
