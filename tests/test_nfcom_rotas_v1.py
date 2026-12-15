@@ -531,15 +531,17 @@ class TestCancelamento:
         repetido = await self._cancelar(cliente, tenant, chave)
         assert repetido.json()["duplicado"] is True and len(enviados) == 1
 
-    async def test_631_e_aceite_sem_prova(self, cliente, tenant, transporte_falso) -> None:
+    async def test_631_sem_prova_nao_e_aceite(self, cliente, tenant, transporte_falso) -> None:
         chave = await self._autorizada(cliente, tenant, transporte_falso)
         _autorizador(
-            transporte_falso, evento=lambda corpo: c.ret_evento(chave, cstat="631", protocolo=None)
+            transporte_falso,
+            evento=lambda corpo: c.ret_evento(chave, cstat="631", protocolo=None),
+            consulta=lambda corpo: c.ret_cons_sit(chave),
         )
 
         resposta = await self._cancelar(cliente, tenant, chave)
 
-        assert resposta.json()["aceito"] is True and resposta.json()["comprovado"] is False
+        assert resposta.json()["aceito"] is False and resposta.json()["comprovado"] is False
 
     async def test_rejeicao_nao_cancela_e_permite_nova_tentativa(
         self, cliente, tenant, transporte_falso
@@ -724,7 +726,9 @@ async def test_consulta_completa_a_prova_do_cancelamento_aceito_por_631(
     _autorizador(transporte_falso, recepcao=lambda corpo: c.ret_nfcom(c.chave_do_envio(corpo)))
     chave = (await _emitir(cliente, tenant)).json()["chave"]
     _autorizador(
-        transporte_falso, evento=lambda corpo: c.ret_evento(chave, cstat="631", protocolo=None)
+        transporte_falso,
+        evento=lambda corpo: c.ret_evento(chave, cstat="631", protocolo=None),
+        consulta=lambda corpo: c.ret_cons_sit(chave),
     )
     await cliente.post(
         f"/v1/nfcom/{chave}/cancelar",

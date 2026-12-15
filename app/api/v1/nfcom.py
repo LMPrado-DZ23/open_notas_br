@@ -344,11 +344,13 @@ async def cancelar_nfcom(
 ) -> EventoNFComOut:
     exigir_escopo_de_transmissao(tenant)
     documento = await _documento(db, tenant, chave)
+    uf = servico.uf_do_documento(documento)
+    ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
     url = await servico.url_servico(
-        db,
-        uf=servico.uf_do_documento(documento),
-        ambiente=tp_amb(AmbienteFiscal(documento.ambiente)),
-        servico=ServicoSefaz.NFCOM_RECEPCAO_EVENTO,
+        db, uf=uf, ambiente=ambiente, servico=ServicoSefaz.NFCOM_RECEPCAO_EVENTO
+    )
+    url_consulta = await servico.url_servico(
+        db, uf=uf, ambiente=ambiente, servico=ServicoSefaz.NFCOM_CONSULTA
     )
     try:
         resultado = await servico.cancelar(
@@ -358,6 +360,7 @@ async def cancelar_nfcom(
             justificativa=pedido.justificativa,
             transporte=transporte,
             url=url,
+            url_consulta=url_consulta,
         )
     except CircuitoAberto as exc:
         raise ErroDeCliente(

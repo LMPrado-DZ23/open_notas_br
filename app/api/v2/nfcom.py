@@ -656,6 +656,7 @@ async def pedir_evento(
     assert documento is not None  # `autorizado` (ou evento já pedido) só existe com documento
     uf = servico.uf_do_documento(documento)
     url = await _url(db, registro, uf, ServicoSefaz.NFCOM_RECEPCAO_EVENTO)
+    url_consulta = await _url(db, registro, uf, ServicoSefaz.NFCOM_CONSULTA)
     #: Primeira tentativa deste pedido: nenhuma transmissão anterior pode ter registrado o evento.
     primeira = item is None
     if item is None:
@@ -678,6 +679,7 @@ async def pedir_evento(
             justificativa=justificativa,
             transporte=transporte,
             url=url,
+            url_consulta=url_consulta,
         )
     except CircuitoAberto as exc:
         raise ErroDeCliente(
@@ -716,7 +718,9 @@ async def pedir_evento(
             registro.estado = "cancelado"
         await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
         await avisar(db, tenant, registro)
-    else:
+    elif not resultado.duplicado:
+        # O 631 sem a prova que a consulta traria deixa o evento sem desfecho (`situacao_incerta`): o mesmo pedido
+        # volta a consultar, nunca reenvia.
         item.estado = "rejeitado"
         item.rejeicao = {"cStat": resultado.registro.cstat, "xMotivo": resultado.registro.motivo}
         await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)

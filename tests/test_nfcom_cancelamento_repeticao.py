@@ -12,8 +12,15 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from app.nfcom import servico
+from app.core import servicos_soap
+from app.db.models.auditoria import AuditoriaEvento
+from app.db.models.contrato_v2 import DocumentoV2
+from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.db.session import obter_sessionmaker
+from app.nfcom import evento, servico
+from app.nfe.soap import desenvelopar
 from lxml import etree
+from sqlalchemy import select
 
 from tests import nfcom_comum as c
 
@@ -135,3 +142,97 @@ async def test_outra_justificativa_nao_recebe_o_pendente_nem_o_registrado(
     mesma = await _cancelar(cliente, tenant, chave)
     assert mesma.status_code == 200 and mesma.json()["duplicado"] is True
     assert len(enviados) == 2
+
+
+async def _unico(modelo):
+    async with obter_sessionmaker()() as outra:
+        return (await outra.scalars(select(modelo))).one()
+
+
+async def _unico_onde(modelo, *condicoes):
+    async with obter_sessionmaker()() as outra:
+        return (await outra.scalars(select(modelo).where(*condicoes))).one()
+
+
+async def _proc_vinculado(chave: str) -> str:
+    """`procEventoNFCom` do cancelamento gravado aqui, registrado e vinculado (135), como a consulta o lista."""
+    assinado = (await _unico(NfeEvento)).xml_evento.encode()
+    retorno = desenvelopar(c.ret_evento(chave), servicos_soap.NFCOM_RECEPCAO_EVENTO)
+    return evento.montar_proc(assinado, retorno).decode().split("?>", 1)[1]
+
+
+def _sefaz(estado: dict, chave: str, enviados: list[str], *, eventos: str = "") -> None:
+    async def responder(*, url, corpo, timeout_s):
+        if b"consSitNFCom" in corpo:
+            enviados.append("consulta")
+            return c.ret_cons_sit(chave, cstat="101" if eventos else "100", eventos=eventos)
+        enviados.append("evento")
+        return c.ret_evento(chave, cstat="631", protocolo=None)
+
+    estado["impl"] = responder
+
+
+async def test_v1_631_sem_prova_nao_cancela_e_a_repeticao_so_consulta(
+    cliente, tenant, transporte_falso
+) -> None:
+    chave = await _autorizada(cliente, tenant, transporte_falso)
+    enviados: list[str] = []
+    _sefaz(transporte_falso, chave, enviados)
+
+    duplicado = await _cancelar(cliente, tenant, chave)
+
+    assert duplicado.status_code == 200, duplicado.text
+    assert (duplicado.json()["aceito"], duplicado.json()["comprovado"]) == (False, False)
+    assert duplicado.json()["duplicado"] is True and duplicado.json()["cstat"] == "631"
+    situacao = await cliente.get(f"/v1/nfcom/{chave}", headers=tenant["cabecalho"])
+    assert situacao.json()["cancelado"] is False
+    assert enviados == ["evento", "consulta"]
+    trilha = await _unico_onde(AuditoriaEvento, AuditoriaEvento.acao == "nfcom.evento")
+    assert (trilha.resultado, trilha.detalhe["aceito"]) == ("631", "False")
+
+    _sefaz(transporte_falso, chave, enviados, eventos=await _proc_vinculado(chave))
+    repetido = await _cancelar(cliente, tenant, chave)
+
+    assert (repetido.json()["aceito"], repetido.json()["comprovado"]) == (True, True)
+    assert repetido.json()["cstat"] == "135"
+    assert enviados == ["evento", "consulta", "consulta"], "a repetição consulta, não reenvia"
+    situacao = await cliente.get(f"/v1/nfcom/{chave}", headers=tenant["cabecalho"])
+    assert situacao.json()["cancelado"] is True
+
+
+async def test_v2_631_sem_prova_deixa_o_evento_incerto_e_a_nota_autorizada(
+    cliente, tenant, transporte_falso
+) -> None:
+    from tests.test_nfcom_v2 import _emitir as emitir_v2
+    from tests.test_nfcom_v2 import pedido as pedido_v2
+
+    async def autoriza(*, url, corpo, timeout_s):
+        return c.ret_nfcom(c.chave_do_envio(corpo))
+
+    transporte_falso["impl"] = autoriza
+    corpo = pedido_v2(ambiente="homologacao")
+    assert (await emitir_v2(cliente, tenant, corpo)).json()["estado"] == "autorizado"
+    chave = (await _unico(FiscalDocument)).chave
+    rota = f"/v2/nfcom/documentos/{corpo['referencia']}"
+    pedido_evento = {
+        "tipo": "cancelamento",
+        "idempotencia": "d" * 32,
+        "dados": {"justificativa": JUSTIFICATIVA},
+    }
+    enviados: list[str] = []
+    _sefaz(transporte_falso, chave, enviados)
+
+    incerto = await cliente.post(f"{rota}/eventos", json=pedido_evento, headers=tenant["cabecalho"])
+
+    assert incerto.json()["estado"] == "situacao_incerta", incerto.text
+    assert (await _unico(DocumentoV2)).estado == "autorizado"
+
+    _sefaz(transporte_falso, chave, enviados, eventos=await _proc_vinculado(chave))
+    registrado = await cliente.post(
+        f"{rota}/eventos", json=pedido_evento, headers=tenant["cabecalho"]
+    )
+
+    assert registrado.json()["estado"] == "registrado", registrado.text
+    assert registrado.json()["prova_evento"]["cStat"] == "135"
+    assert (await _unico(DocumentoV2)).estado == "cancelado"
+    assert enviados == ["evento", "consulta", "consulta"]

@@ -332,8 +332,8 @@ class Cancelamento:
     registro: NfeEvento
     aceito: bool
     duplicado: bool
-    #: A NFCom ficou cancelada: 135 (evento vinculado) ou 631 (o cancelamento já existe). 134 e 136 registram
-    #: o evento sem vinculá-lo a uma NFCom autorizada (§5.1.7) e não cancelam.
+    #: A NFCom ficou cancelada: 135 (evento vinculado), ou o 631 com o `procEventoNFCom` vinculado que a consulta
+    #: trouxe. 134 e 136 registram o evento sem vinculá-lo a uma NFCom autorizada (§5.1.7) e não cancelam.
     cancelou: bool
 
 
@@ -392,12 +392,17 @@ async def cancelar(
     justificativa: str,
     transporte: TransporteSOAP,
     url: str,
+    url_consulta: str,
 ) -> Cancelamento:
     """Registra o cancelamento (110111, sequência 1) e grava a prova. Commit próprio, como o MDF-e.
 
     A intenção é gravada **antes** do envio (linha com o evento assinado e `cstat` nulo): sem resposta, o pedido
-    repetido reenvia o mesmo evento, e um 631 depois dele vale como aceite — o evento é único por NFCom. Já
-    registrado (135/134/136 ou 631), devolve o gravado sem chamar o autorizador.
+    repetido reenvia o mesmo evento. Já registrado com prova, devolve o gravado sem chamar o autorizador.
+
+    631 (duplicidade de evento) diz que **um** cancelamento desta chave existe no autorizador, não que é este nem
+    em que ambiente: não é aceite. A NFCom só fica cancelada com o `procEventoNFCom` vinculado (135) que a consulta
+    da situação lista (MOC NFCom 1.00a §4.3.2); sem ele, o estado é incerto, e o pedido repetido volta a consultar
+    (nunca reenvia).
     """
     chave = documento.chave or ""
     trava = f"evento:nfcom:{chave}:{evento.TIPO_CANCELAMENTO}"
@@ -408,7 +413,7 @@ async def cancelar(
             NfeEvento.tipo_evento == evento.TIPO_CANCELAMENTO,
         )
     )
-    # Aceite gravado: registro com prova (procEventoNFCom) ou duplicidade (o evento é único por NFCom).
+    # Aceite gravado (procEventoNFCom) ou duplicidade ainda sem prova: nada é reenviado.
     if registro is not None and (
         registro.proc_evento is not None or registro.cstat == evento.CSTAT_DUPLICADO
     ):
@@ -416,6 +421,10 @@ async def cancelar(
             raise ErroDeCliente(
                 CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
                 detalhe="a NFCom já tem cancelamento registrado com outra justificativa",
+            )
+        if registro.proc_evento is None:
+            return await _provar_duplicidade(
+                db, documento, registro, transporte=transporte, url=url_consulta
             )
         return Cancelamento(
             registro, aceito=True, duplicado=True, cancelou=documento.cancelado_em is not None
@@ -468,10 +477,10 @@ async def cancelar(
     )
     resultado = evento.interpretar_retorno(resposta.elemento)
     duplicado = resultado.cstat == evento.CSTAT_DUPLICADO
-    aceito = resultado.registrado or duplicado
+    aceito = resultado.registrado
     proc = None
     try:
-        if aceito and not _confere(resultado, chave=chave, ambiente=ambiente):
+        if (aceito or duplicado) and not _confere(resultado, chave=chave, ambiente=ambiente):
             raise ErroNFCom(
                 "o retorno não corresponde ao evento enviado (ambiente, chave, tipo ou sequência)"
             )
@@ -496,7 +505,7 @@ async def cancelar(
     registro.motivo = resultado.motivo
     registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
     registro.proc_evento = proc
-    cancelou = resultado.cstat == evento.CSTAT_VINCULADO or duplicado
+    cancelou = resultado.cstat == evento.CSTAT_VINCULADO
     if cancelou:
         documento.cancelado_em = datetime.now(UTC)
     await auditoria.registrar(
@@ -510,7 +519,29 @@ async def cancelar(
         detalhe={"chave": chave, "tipo_evento": evento.TIPO_CANCELAMENTO, "aceito": aceito},
     )
     await db.commit()
-    return Cancelamento(registro, aceito=aceito, duplicado=duplicado, cancelou=cancelou)
+    if duplicado:
+        return await _provar_duplicidade(
+            db, documento, registro, transporte=transporte, url=url_consulta
+        )
+    return Cancelamento(registro, aceito=aceito, duplicado=False, cancelou=cancelou)
+
+
+async def _provar_duplicidade(
+    db: AsyncSession,
+    documento: FiscalDocument,
+    registro: NfeEvento,
+    *,
+    transporte: TransporteSOAP,
+    url: str,
+) -> Cancelamento:
+    """Depois de um 631: a consulta da situação traz o `procEventoNFCom` do cancelamento, se for desta chave e
+    deste ambiente e estiver vinculado (`_prova_do_cancelamento`). Sem ele, nada é marcado cancelado."""
+    await consultar(db, documento, transporte=transporte, url=url)
+    comprovado = registro.proc_evento is not None
+    if comprovado and documento.cancelado_em is None:
+        documento.cancelado_em = datetime.now(UTC)
+    await db.commit()
+    return Cancelamento(registro, aceito=comprovado, duplicado=True, cancelou=comprovado)
 
 
 __all__ = [
