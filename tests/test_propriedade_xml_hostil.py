@@ -30,8 +30,8 @@ from notasbr.xml_util import parse_seguro
 SEGREDO = "conteudo-da-entidade-que-nunca-pode-aparecer"
 
 CODIFICACOES = ["utf-8", "utf-16", "utf-16-le", "utf-16-be", "iso-8859-1"]
-#: Declaradas sem BOM, o libxml2 não lê estas: o documento é recusado como mal formado (`XMLSyntaxError`), o que
-#: também é recusa. Nas outras, a recusa tem de ser **pelo DTD**.
+#: Declaradas sem BOM, o libxml2 pode não ler estas (no Windows recusa como mal formado, `XMLSyntaxError`, que
+#: também é recusa; no Linux lê). Nas outras, a recusa tem de ser **pelo DTD**.
 ILEGIVEIS_PELO_LIBXML2 = {"utf-16-le", "utf-16-be"}
 
 #: Texto que cabe em XML 1.0 (sem caracteres de controle nem substitutos) e não tem marcação.
@@ -98,11 +98,13 @@ class TestLerXmlExterno:
             dados = _documento("", corpo, codificacao)
         except UnicodeEncodeError:
             return
-        if codificacao in ILEGIVEIS_PELO_LIBXML2:
-            with pytest.raises(etree.XMLSyntaxError):
-                ler_xml_externo(dados)
+        try:
+            raiz = ler_xml_externo(dados)
+        except etree.XMLSyntaxError:
+            # Sem BOM, o libxml2 lê ou recusa conforme a plataforma (Linux lê, Windows recusa). Só essas
+            # codificações podem ser recusadas; lida, a regra do mesmo texto vale para todas.
+            assert codificacao in ILEGIVEIS_PELO_LIBXML2
             return
-        raiz = ler_xml_externo(dados)
         assert (raiz.text or "") == corpo
         assert SEGREDO not in etree.tostring(raiz, encoding="unicode")
 
