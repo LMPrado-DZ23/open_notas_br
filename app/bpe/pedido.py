@@ -21,24 +21,20 @@ emissão", 366 dias quando o período passa por 29 de fevereiro).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from decimal import Decimal
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, AwareDatetime, Field, model_validator
 
+from app.bpe.conferencia import Coletor, aritmetica, municipio_confere, total
 from app.contrato_v2.grupos import Centavos, Estrito, Ppm
-from app.contrato_v2.pedido import arredonda_par
-from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.catalogo_erros import CodigoErro
 from app.core.fiscal import FUSO_BRASILIA
-from app.danfse.localidades import municipio
 from notasbr.cadastros import cnpj_valido, cpf_valido
 
-MILHAO = Decimal(1_000_000)
 #: F57 (rejeição 434): o valor do bilhete não passa de R$ 999.999,99.
 LIMITE_VBP = 99_999_999
-MUNICIPIO_EXTERIOR = "9999999"
 #: Modal aquaviário e tipo de serviço "travessia" (F18, F26, F27).
 MODAL_RODOVIARIO, MODAL_AQUAVIARIO, MODAL_FERROVIARIO = "1", "3", "4"
 SERVICO_TRAVESSIA = "9"
@@ -397,32 +393,6 @@ class Totais:
     vTotDFe: int | None
 
 
-@dataclass(slots=True)
-class _Coletor:
-    itens: dict[CodigoErro, list[dict[str, object]]] = field(default_factory=dict)
-
-    def add(self, codigo: CodigoErro, **detalhe: object) -> None:
-        self.itens.setdefault(codigo, []).append(detalhe)
-
-    def levantar(self) -> None:
-        for codigo in (
-            CodigoErro.CAPACIDADE_INDISPONIVEL,
-            CodigoErro.REGRA_LEIAUTE,
-            CodigoErro.TRIBUTO_INCONSISTENTE,
-            CodigoErro.TOTAL_DIVERGENTE,
-        ):
-            if codigo in self.itens:
-                detalhes = self.itens[codigo]
-                raise ErroDeCliente(
-                    codigo,
-                    detalhe=f"{len(detalhes)} divergência(s); veja `detalhes`",
-                    detalhes=detalhes,
-                )
-
-    def regra(self, campo: str, regra: str, **extra: object) -> None:
-        self.add(CodigoErro.REGRA_LEIAUTE, campo=campo, regra=regra, **extra)
-
-
 def validade(dh_emissao: datetime) -> datetime:
     """F55 (rejeição 506): 1 ano após a emissão — 366 dias se o período passa por um 29 de fevereiro, senão 365."""
     local = dh_emissao.astimezone(FUSO_BRASILIA)
@@ -434,24 +404,8 @@ def validade(dh_emissao: datetime) -> datetime:
     return local + timedelta(days=366 if bissexto else 365)
 
 
-def _municipio(
-    erros: _Coletor, campo: str, codigo: str, uf: str, regras: tuple[str, str, str]
-) -> None:
-    """Município existe no IBGE e é da UF; no exterior ("EX"), só 9999999 (regras: existe, UF, exterior)."""
-    existe, da_uf, exterior = regras
-    if uf == "EX":
-        if codigo != MUNICIPIO_EXTERIOR:
-            erros.regra(campo, exterior, recebido=codigo)
-        return
-    achado = municipio(codigo)
-    if achado is None:
-        erros.regra(campo, existe, recebido=codigo)
-    elif achado[1] != uf:
-        erros.regra(campo, da_uf, recebido=f"{codigo}/{uf}")
-
-
 def _conferir_cabecalho(
-    erros: _Coletor, emitente: EmitenteBPeIn, documento: DocumentoBPeIn, dh_emissao: datetime
+    erros: Coletor, emitente: EmitenteBPeIn, documento: DocumentoBPeIn, dh_emissao: datetime
 ) -> None:
     ide = documento.ide
     if ide.tpBPe != "0":
@@ -464,7 +418,7 @@ def _conferir_cabecalho(
     if not cnpj_valido(emitente.CNPJ):
         erros.regra("emitente.CNPJ", "F28 (rejeição 207)")
     endereco = emitente.enderEmit
-    _municipio(
+    municipio_confere(
         erros,
         "emitente.enderEmit.cMun",
         endereco.cMun,
@@ -473,14 +427,14 @@ def _conferir_cabecalho(
     )
     if ide.modal == MODAL_RODOVIARIO and emitente.TAR is None:
         erros.regra("emitente.TAR", "F37 (rejeição 414): modal rodoviário exige o TAR")
-    _municipio(
+    municipio_confere(
         erros,
         "ide.cMunIni",
         ide.cMunIni,
         ide.UFIni,
         ("F14 (rejeição 405)", "F12 (rejeição 409)", ""),
     )
-    _municipio(
+    municipio_confere(
         erros,
         "ide.cMunFim",
         ide.cMunFim,
@@ -496,7 +450,7 @@ def _conferir_cabecalho(
         if comp.CPF is not None and not cpf_valido(comp.CPF):
             erros.regra("comp.CPF", "F39 (rejeição 423)")
         ender = comp.enderComp
-        _municipio(
+        municipio_confere(
             erros,
             "comp.enderComp.cMun",
             ender.cMun,
@@ -509,7 +463,7 @@ def _conferir_cabecalho(
         exterior = ender.UF == "EX" and set(agencia.CNPJ) == {"0"}
         if not exterior and not cnpj_valido(agencia.CNPJ):
             erros.regra("agencia.CNPJ", "F47 (rejeição 431)")
-        _municipio(
+        municipio_confere(
             erros,
             "agencia.enderAgencia.cMun",
             ender.cMun,
@@ -544,7 +498,7 @@ def _conferir_cabecalho(
         erros.regra("autXML", "F104 (rejeição 412): CPF/CNPJ repetido")
 
 
-def _conferir_viagens(erros: _Coletor, documento: DocumentoBPeIn) -> None:
+def _conferir_viagens(erros: Coletor, documento: DocumentoBPeIn) -> None:
     viagens, modal = documento.infViagem, documento.ide.modal
     trechos = [v.tpTrecho for v in viagens]
     if len(viagens) == 1:
@@ -571,37 +525,12 @@ def _conferir_viagens(erros: _Coletor, documento: DocumentoBPeIn) -> None:
             erros.regra(f"infViagem[{n}].tpServ", "F27 (rejeição 498): travessia só no aquaviário")
 
 
-def _aritmetica(
-    erros: _Coletor, grupo: str, base: int | None, ppm: int | None, valor: int | None, regra: str
-) -> None:
-    if base is None or ppm is None or valor is None:
-        return
-    esperado = arredonda_par(Decimal(base) * ppm / MILHAO)
-    if valor != esperado:
-        erros.add(
-            CodigoErro.TRIBUTO_INCONSISTENTE,
-            grupo=grupo,
-            esperado=esperado,
-            recebido=valor,
-            regra=f"NBR 5891 (nbr5891-half-even-v1); {regra}",
-        )
-
-
-def _total(erros: _Coletor, tag: str, esperado: int, recebido: int, regra: str) -> None:
-    if esperado != recebido:
-        erros.add(
-            CodigoErro.TOTAL_DIVERGENTE, tag=tag, esperado=esperado, recebido=recebido, regra=regra
-        )
-
-
-def _conferir_valores(
-    erros: _Coletor, documento: DocumentoBPeIn, *, ano_emissao: int
-) -> int | None:
+def _conferir_valores(erros: Coletor, documento: DocumentoBPeIn, *, ano_emissao: int) -> int | None:
     """Regras F57 a F71 e os tributos; devolve o `vTotDFe` do motor (`None` sem IBSCBS e sem valor informado)."""
     valor, imp = documento.infValorBPe, documento.imp
     if valor.vBP_cents > LIMITE_VBP:
         erros.regra("infValorBPe.vBP_cents", "F57 (rejeição 434): acima de R$ 999.999,99")
-    _total(
+    total(
         erros,
         "infValorBPe.Comp",
         sum(c.vComp_cents for c in valor.Comp),
@@ -622,14 +551,14 @@ def _conferir_valores(
             erros.regra(
                 "infValorBPe.vBP_cents", "F65 (rejeição 501): bilhete sem desconto não vale zero"
             )
-    _total(
+    total(
         erros,
         "infValorBPe.vPgto_cents",
         valor.vBP_cents - valor.vDesconto_cents,
         valor.vPgto_cents,
         "F68 (rejeição 403): vPgto = vBP - vDesconto",
     )
-    _total(
+    total(
         erros,
         "pag.vPag_cents",
         valor.vPgto_cents + valor.vTroco_cents,
@@ -644,7 +573,7 @@ def _conferir_valores(
             erros.regra(f"pag[{n}].card.CNPJ", "F71 (rejeição 502)")
     nome, icms = imp.icms
     v_icms = getattr(icms, "vICMS_cents", None)
-    _aritmetica(
+    aritmetica(
         erros,
         nome,
         getattr(icms, "vBC_cents", None),
@@ -661,7 +590,7 @@ def _conferir_valores(
         v_ibs = v_cbs = 0
     else:
         regra = "NT BP-e 2025.001 RTC v1.14a (rejeições 318, 323 e 327)"
-        _aritmetica(
+        aritmetica(
             erros,
             "gIBSUF",
             grupo.vBC_cents,
@@ -669,7 +598,7 @@ def _conferir_valores(
             grupo.gIBSUF.vIBSUF_cents,
             regra,
         )
-        _aritmetica(
+        aritmetica(
             erros,
             "gIBSMun",
             grupo.vBC_cents,
@@ -677,7 +606,7 @@ def _conferir_valores(
             grupo.gIBSMun.vIBSMun_cents,
             regra,
         )
-        _aritmetica(
+        aritmetica(
             erros, "gCBS", grupo.vBC_cents, grupo.gCBS.pCBS_ppm, grupo.gCBS.vCBS_cents, regra
         )
         soma = grupo.gIBSUF.vIBSUF_cents + grupo.gIBSMun.vIBSMun_cents
@@ -697,7 +626,7 @@ def _conferir_valores(
         else valor.vBP_cents - valor.vDesconto_cents + v_ibs + v_cbs
     )
     if imp.vTotDFe_cents is not None:
-        _total(
+        total(
             erros,
             "imp.vTotDFe_cents",
             v_tot,
@@ -715,7 +644,7 @@ def conferir(
     contingencia: ContingenciaBPeIn | None = None,
 ) -> Totais:
     """Confere o pedido inteiro e devolve o que o motor calcula; qualquer divergência recusa (nunca corrige)."""
-    erros = _Coletor()
+    erros = Coletor()
     _conferir_cabecalho(erros, emitente, documento, dh_emissao)
     _conferir_viagens(erros, documento)
     if contingencia is not None and contingencia.dhCont > dh_emissao:
