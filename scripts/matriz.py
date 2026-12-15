@@ -1812,7 +1812,8 @@ _ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] 
         _EVIDENCIA_NF3E_V1,
         "POST /v1/nf3e/{chave}/consultar e /v2/.../reconsultar: consSitNF3e validado no XSD; SEM_CONF vira "
         "autorizada com nf3eProc, 217 vira não autorizada (erro_envio no v2 depois da janela), 101 grava o "
-        "cancelamento listado; protocolo de outra chave recusado sem gravar; prova gravada nunca é trocada",
+        "cancelamento listado (101/102 sem o evento com prova não é autorizada); protocolo de outra chave ou de "
+        "rejeição recusado sem gravar; prova gravada nunca é trocada, nem por resposta atrasada",
     ),
     "cancelamento": (
         Implementacao.IMPLEMENTED,
@@ -1822,7 +1823,8 @@ _ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] 
         "evento 110111 (Visão Geral §6.1) validado em eventoNF3e e evCancNF3e, nSeqEvento 1 (L02), "
         "135/134/136 gravam procEventoNF3e validado; 631 fica sem prova até a consulta; intenção gravada "
         "antes do envio; substituição recusada sem chamar o autorizador (L08, 505); /v2 com idempotência e "
-        "reconsulta do evento incerto. Vinculação de pagamento (110300, NT 2026.001) ainda não transmitida",
+        "reconsulta do evento incerto. Vinculação de pagamento (110300) e o cancelamento dela (110301), da NT "
+        "2026.001 v1.01 §3-4, ainda não transmitidos (split payment só a partir de 2027, NT p. 3)",
     ),
     "representação (PDF)": (
         Implementacao.IMPLEMENTED,
