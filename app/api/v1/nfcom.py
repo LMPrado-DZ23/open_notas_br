@@ -84,7 +84,15 @@ class NFComOut(BaseModel):
     autorizado: bool = Field(
         description="true só com cStat 100/150 e protocolo de 16 dígitos gravado"
     )
-    cancelado: bool = False
+    cancelado: bool = Field(
+        default=False,
+        description="true só com o procEventoNFCom do cancelamento (110111, vinculado) desta NFCom gravado",
+    )
+    situacao_incerta: bool = Field(
+        default=False,
+        description="a consulta deu a NFCom por cancelada (cStat 101), mas sem o procEventoNFCom que prova o "
+        "cancelamento: nem autorizada nem cancelada até a reconsulta trazer o evento",
+    )
     sem_confirmacao: bool = Field(
         default=False,
         description="o envio ficou sem desfecho comprovado (sem resposta ou autorização sem protocolo válido): "
@@ -135,6 +143,7 @@ def eventos_fisco(fiscal: servico.SituacaoFiscal) -> list[EventoFiscoOut]:
 
 async def _saida(db: AsyncSession, documento: FiscalDocument) -> NFComOut:
     fiscal = await servico.situacao_fiscal(db, documento)
+    incerta = servico.encerrada_sem_prova(documento)
     return NFComOut(
         chave=documento.chave or "",
         numero=int(documento.numero or 0),
@@ -143,8 +152,9 @@ async def _saida(db: AsyncSession, documento: FiscalDocument) -> NFComOut:
         cstat=cstat_da_prova(documento) or None,
         motivo=documento.mensagem_status,
         protocolo=documento.protocolo,
-        autorizado=bool(documento.xml_autorizado),
+        autorizado=bool(documento.xml_autorizado) and not incerta,
         cancelado=documento.cancelado_em is not None,
+        situacao_incerta=incerta,
         sem_confirmacao=documento.codigo_status == servico.SEM_CONFIRMACAO,
         substituida=fiscal.substituida,
         eventos_fisco=eventos_fisco(fiscal),

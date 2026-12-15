@@ -152,14 +152,16 @@ def prova_completa(prova: dict[str, str | None], *, tp_amb: str, chave: str | No
 def _estado(documento: FiscalDocument, registro: DocumentoV2) -> str:
     """Desfecho da transmissão no vocabulário da ONB-030 (a NFCom não tem denegação nem lote em processamento).
 
-    Com prova completa, a NFCom cancelada (`cancelado_em`, gravado pelo evento ou pela consulta 101) é `cancelado`:
-    o protocolo de autorização que ela guarda não a faz autorizada.
+    Com prova completa, a NFCom cancelada (`cancelado_em`, gravado só com o `procEventoNFCom` do cancelamento) é
+    `cancelado`: o protocolo de autorização que ela guarda não a faz autorizada. O 101 da consulta sem esse evento
+    deixa a situação incerta.
     """
     if documento.xml_autorizado:
         prova = extrair_prova(documento.xml_autorizado)
         return estado_com_prova(
             cancelada=documento.cancelado_em is not None,
-            prova_ok=prova_completa(prova, tp_amb=_tp(registro), chave=documento.chave),
+            prova_ok=prova_completa(prova, tp_amb=_tp(registro), chave=documento.chave)
+            and not servico.encerrada_sem_prova(documento),
         )
     if documento.codigo_status in CSTAT_INCERTA | {servico.SEM_CONFIRMACAO}:
         return "situacao_incerta"
@@ -480,7 +482,8 @@ async def reconsultar(
     # `servico.consultar` já releu o documento com trava; agora o registro.
     fechado = await fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
-    if not fechado and documento.xml_autorizado:
+    if documento.xml_autorizado and registro.estado in A_RECONSULTAR | {"autorizado"}:
+        # Também a autorizada: a consulta pode ter trazido o cancelamento com prova, ou o 101 sem ela.
         registro.estado = _estado(documento, registro)
         registro.rejeicao = None
     elif not fechado and situacao.cstat == CSTAT_NAO_CONSTA and not emissao_ativa:

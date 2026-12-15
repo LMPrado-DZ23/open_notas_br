@@ -169,6 +169,12 @@ def fechado(documento: FiscalDocument) -> bool:
     return tem_autorizacao(documento) or documento.cancelado_em is not None
 
 
+def encerrada_sem_prova(documento: FiscalDocument) -> bool:
+    """O autorizador disse 101 na consulta, mas o `procEventoNFCom` do cancelamento desta nota ainda não está
+    gravado: nem autorizada, nem cancelada. A reconsulta (ou o pedido de cancelamento repetido) decide."""
+    return documento.codigo_status == consulta.CSTAT_CANCELADA and documento.cancelado_em is None
+
+
 async def anotar_falha(
     db: AsyncSession, documento: FiscalDocument, *, mensagem: str, codigo: str | None = None
 ) -> None:
@@ -255,8 +261,9 @@ async def consultar(
 ) -> consulta.Situacao:
     """Consulta a situação e completa a prova quando o autorizador a tiver (sem commit).
 
-    NFCom gravada sem desfecho que o autorizador lista como autorizada ganha o `nfcomProc`; cancelamento (101)
-    listado marca `cancelado_em`. Nada que já tem prova é trocado.
+    NFCom gravada sem desfecho que o autorizador lista como autorizada ganha o `nfcomProc`. O cancelamento só é
+    marcado (`cancelado_em`) com o `procEventoNFCom` da consulta: o cStat 101 sem ele deixa a situação incerta
+    (`encerrada_sem_prova`). Nada que já tem prova é trocado.
     """
     situacao = await consulta.consultar(
         transporte,
@@ -264,6 +271,9 @@ async def consultar(
         chave=documento.chave or "",
         tp_amb=tp_amb(AmbienteFiscal(documento.ambiente)),
     )
+    if any(item.tipo == evento.TIPO_CANCELAMENTO for item in situacao.eventos):
+        # Mesma trava e mesma ordem do cancelamento (evento, depois documento): a prova pode criar o registro.
+        await travar(db, documento.tenant_id, _trava_cancelamento(documento))
     await reler(db, documento)
     autorizacao = situacao.autorizacao
     proc = (
@@ -276,12 +286,23 @@ async def consultar(
         documento.protocolo = autorizacao.protocolo
         documento.codigo_status = autorizacao.cstat
         documento.mensagem_status = autorizacao.motivo
-    if situacao.cstat == consulta.CSTAT_CANCELADA and documento.cancelado_em is None:
-        documento.cancelado_em = datetime.now(UTC)
     await _prova_do_cancelamento(db, documento, situacao)
+    if (
+        situacao.cstat == consulta.CSTAT_CANCELADA
+        and tem_autorizacao(documento)
+        and documento.cancelado_em is None
+    ):
+        # 101 sozinho não prova o cancelamento (nem desta nota nem deste ambiente): fica incerto até a consulta
+        # listar o `procEventoNFCom` vinculado, como na NF3e.
+        documento.codigo_status = consulta.CSTAT_CANCELADA
+        documento.mensagem_status = situacao.motivo
     await _registrar_eventos_do_fisco(db, documento, situacao)
     await db.flush()
     return situacao
+
+
+def _trava_cancelamento(documento: FiscalDocument) -> str:
+    return f"evento:nfcom:{documento.chave}:{evento.TIPO_CANCELAMENTO}"
 
 
 async def _registrar_eventos_do_fisco(
@@ -308,8 +329,14 @@ async def _registrar_eventos_do_fisco(
         except ErroNFCom:
             continue
         resultado = evento.interpretar_retorno(proc.find(f"{{{NS}}}retEventoNFCom"))
-        if not resultado.registrado or not _confere(
-            resultado, chave=chave, ambiente=ambiente, tipo=item.tipo, sequencia=item.sequencia
+        # Só o 135 vincula o evento a esta NFCom autorizada (MOC §5.1.7): o 136 (NFCom inexistente quando o evento
+        # chegou) e o 134 (NFCom em outra situação) não bloqueiam o cancelamento nem marcam a nota substituída.
+        if (
+            resultado.cstat != evento.CSTAT_VINCULADO
+            or not resultado.registrado
+            or not _confere(
+                resultado, chave=chave, ambiente=ambiente, tipo=item.tipo, sequencia=item.sequencia
+            )
         ):
             continue
         pedido = proc.find(f"{{{NS}}}eventoNFCom")
@@ -388,32 +415,70 @@ def exigir_cancelavel(fiscal: SituacaoFiscal) -> None:
 async def _prova_do_cancelamento(
     db: AsyncSession, documento: FiscalDocument, situacao: consulta.Situacao
 ) -> None:
-    """Cancelamento aceito por 631 (ou sem desfecho) ganha o `procEventoNFCom` que a consulta lista (§4.3.2).
+    """Cancelamento com o `procEventoNFCom` que a consulta lista (§4.3.2): grava a prova e marca a NFCom cancelada.
 
-    Só o do cancelamento desta chave, neste ambiente, vinculado (135), com protocolo de 16 dígitos e válido no XSD.
+    Só vale o evento desta chave, deste ambiente, de tipo 110111 e sequência 1, vinculado (135), com protocolo de
+    16 dígitos e válido no XSD. Registro nosso ainda sem prova ganha o `procEventoNFCom`; sem registro (cancelado
+    por outro meio), a prova cria o registro.
     """
     registro = await db.scalar(
-        select(NfeEvento).where(
+        select(NfeEvento)
+        .where(
             NfeEvento.fiscal_document_id == documento.id,
             NfeEvento.tipo_evento == evento.TIPO_CANCELAMENTO,
         )
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
-    if registro is None or registro.proc_evento is not None:
+    if registro is not None and registro.proc_evento is not None:
         return
     ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
     for item in situacao.eventos:
-        resultado = _cancelamento_vinculado(item, chave=documento.chave or "", ambiente=ambiente)
-        if resultado is not None:
-            registro.cstat = resultado.cstat
-            registro.motivo = resultado.motivo
-            registro.protocolo_evento = resultado.protocolo
-            registro.proc_evento = item.xml.decode("utf-8")
-            return
+        achado = _cancelamento_vinculado(item, chave=documento.chave or "", ambiente=ambiente)
+        if achado is None:
+            continue
+        resultado, pedido = achado
+        if registro is None:
+            registro = NfeEvento(
+                tenant_id=documento.tenant_id,
+                fiscal_document_id=documento.id,
+                tipo_evento=evento.TIPO_CANCELAMENTO,
+                sequencia=evento.SEQUENCIA_CANCELAMENTO,
+            )
+            db.add(registro)
+            registro.xml_evento = etree.tostring(pedido).decode("utf-8")
+        registro.cstat = resultado.cstat
+        registro.motivo = resultado.motivo
+        registro.protocolo_evento = resultado.protocolo
+        registro.proc_evento = item.xml.decode("utf-8")
+        documento.cancelado_em = documento.cancelado_em or datetime.now(UTC)
+        return
+
+
+def _do_pedido(
+    proc: etree._Element, *, chave: str, ambiente: str, tipo: str, sequencia: int
+) -> etree._Element | None:
+    """O `eventoNFCom` do `procEventoNFCom`, se é desta chave, deste ambiente, tipo e sequência."""
+    pedido = proc.find(f"{{{NS}}}eventoNFCom")
+    assert pedido is not None  # obrigatório no `procEventoNFCom`, validado no XSD antes
+    campos = {
+        tag: (pedido.findtext(f"{{{NS}}}infEvento/{{{NS}}}{tag}") or "").strip()
+        for tag in ("chNFCom", "tpAmb", "tpEvento", "nSeqEvento")
+    }
+    esperado = {
+        "chNFCom": chave,
+        "tpAmb": ambiente,
+        "tpEvento": tipo,
+        "nSeqEvento": str(sequencia),
+    }
+    return pedido if campos == esperado else None
 
 
 def _cancelamento_vinculado(
     item: consulta.EventoConsultado, *, chave: str, ambiente: str
-) -> evento.ResultadoEvento | None:
+) -> tuple[evento.ResultadoEvento, etree._Element] | None:
+    """O cancelamento listado, se prova o desta nota: o pedido e o retorno falam desta chave, ambiente, tipo e
+    sequência (todos presentes), e o evento está vinculado (135)."""
     if item.tipo != evento.TIPO_CANCELAMENTO:
         return None
     proc = etree.fromstring(item.xml, parser_endurecido())
@@ -421,10 +486,18 @@ def _cancelamento_vinculado(
         xsd.validar(proc, "procEventoNFCom_v1.00.xsd")
     except ErroNFCom:
         return None
-    retorno = proc.find(f"{{{NS}}}retEventoNFCom")
-    resultado = evento.interpretar_retorno(retorno)
+    pedido = _do_pedido(
+        proc,
+        chave=chave,
+        ambiente=ambiente,
+        tipo=evento.TIPO_CANCELAMENTO,
+        sequencia=evento.SEQUENCIA_CANCELAMENTO,
+    )
+    resultado = evento.interpretar_retorno(proc.find(f"{{{NS}}}retEventoNFCom"))
     vinculado = resultado.registrado and resultado.cstat == evento.CSTAT_VINCULADO
-    return resultado if vinculado and _confere(resultado, chave=chave, ambiente=ambiente) else None
+    if pedido is None or not vinculado or not _confere(resultado, chave=chave, ambiente=ambiente):
+        return None
+    return resultado, pedido
 
 
 # ------------------------------------------------------------------------------------------- cancelamento
@@ -453,12 +526,17 @@ def _confere(
     tipo: str = evento.TIPO_CANCELAMENTO,
     sequencia: int = evento.SEQUENCIA_CANCELAMENTO,
 ) -> bool:
-    """O retorno fala deste evento? Campo opcional ausente não reprova (o `TRetEvento` os deixa 0-1)."""
+    """O retorno prova **este** evento? Ambiente, chave, tipo e sequência têm de vir e bater.
+
+    O `TRetEvento` deixa chave, tipo e sequência opcionais (0-1): o retorno sem eles é válido no XSD, mas não diz de
+    qual NFCom nem de qual evento fala. Faltando um, não é prova: a tentativa fica pendente e o desfecho sai da
+    consulta, que traz o `procEventoNFCom` completo. Rejeição pode vir sem os campos (não passa por aqui).
+    """
     return (
         resultado.ambiente == ambiente
-        and resultado.chave in (None, chave)
-        and resultado.tipo in (None, tipo)
-        and resultado.sequencia in (None, str(sequencia))
+        and resultado.chave == chave
+        and resultado.tipo == tipo
+        and resultado.sequencia == str(sequencia)
     )
 
 
@@ -515,7 +593,7 @@ async def cancelar(
     (nunca reenvia).
     """
     chave = documento.chave or ""
-    trava = f"evento:nfcom:{chave}:{evento.TIPO_CANCELAMENTO}"
+    trava = _trava_cancelamento(documento)
     await travar(db, tenant.id, trava)
     registro = await db.scalar(
         select(NfeEvento).where(
@@ -538,6 +616,14 @@ async def cancelar(
             )
         return Cancelamento(
             registro, aceito=True, duplicado=True, cancelou=documento.cancelado_em is not None
+        )
+    if encerrada_sem_prova(documento):
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe=(
+                "o autorizador deu a NFCom por cancelada (101), mas a consulta ainda não trouxe o evento que "
+                "prova: reconsulte"
+            ),
         )
     if not documento.protocolo or documento.cancelado_em is not None:
         raise ErroDeCliente(
@@ -649,8 +735,6 @@ async def _provar_duplicidade(
     deste ambiente e estiver vinculado (`_prova_do_cancelamento`). Sem ele, nada é marcado cancelado."""
     await consultar(db, documento, transporte=transporte, url=url)
     comprovado = registro.proc_evento is not None
-    if comprovado and documento.cancelado_em is None:
-        documento.cancelado_em = datetime.now(UTC)
     await db.commit()
     return Cancelamento(registro, aceito=comprovado, duplicado=True, cancelou=comprovado)
 
@@ -798,7 +882,11 @@ async def registrar_de_pagamento(
         registro = anterior
         assinado = anterior.xml_evento.encode("utf-8")
     else:
-        if not documento.protocolo or documento.cancelado_em is not None:
+        if (
+            not documento.protocolo
+            or documento.cancelado_em is not None
+            or encerrada_sem_prova(documento)
+        ):
             raise ErroDeCliente(
                 CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
                 detalhe=f"o evento {tipo} pede NFCom autorizada e não cancelada (NT 2026.001, L04/218)",
@@ -886,6 +974,7 @@ __all__ = [
     "certificado_do_emitente",
     "circuito",
     "consultar",
+    "encerrada_sem_prova",
     "exigir_cancelavel",
     "fechado",
     "gerar_documento",

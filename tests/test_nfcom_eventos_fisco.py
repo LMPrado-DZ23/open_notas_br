@@ -195,6 +195,8 @@ async def test_so_o_evento_do_fisco_com_prova_desta_nota_e_gravado(
         _proc(cert, outra_chave, "240140")
         + _proc(cert, chave, "240150", cstat="999", protocolo=None)
         + _proc(cert, chave, "240160", tp_amb="1")
+        + _proc(cert, chave, "240140", cstat="136")
+        + _proc(cert, chave, "240150", cstat="134")
         + fora_do_xsd
         + _proc(cert, chave, "240170")
     )
@@ -204,7 +206,8 @@ async def test_so_o_evento_do_fisco_com_prova_desta_nota_e_gravado(
     await _consultar(cliente, tenant, chave)
 
     assert [e["tipo_evento"] for e in corpo["eventos_fisco"]] == ["240170"]
-    assert corpo["substituida"] is False
+    assert corpo["substituida"] is False  # o 136 (sem vínculo) não marca a nota como substituída
+    assert (await _cancelar(cliente, tenant, chave)).status_code == 200, "136 e 134 não bloqueiam"
     assert [item.tipo_evento for item in await _fiscais()] == ["240170"], (
         "a consulta repetida não duplica"
     )

@@ -798,6 +798,8 @@ export interface NFComOut {
   protocolo?: string | null;
   autorizado: boolean;
   cancelado: boolean;
+  /** A consulta deu a NFCom por cancelada (cStat 101) sem o procEventoNFCom que prova: nem autorizada nem cancelada. */
+  situacao_incerta?: boolean;
   /** Envio sem desfecho comprovado (sem resposta, ou autorização sem protocolo válido): `cstat` vem nulo. */
   sem_confirmacao?: boolean;
   /** O Fisco registrou 240140 (Autorizada NFCom de Substituição). */

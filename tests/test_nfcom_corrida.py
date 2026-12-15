@@ -135,10 +135,11 @@ async def test_v2_reconsulta_atrasada_nao_troca_autorizacao_por_erro_envio(
     assert atual.json()["rejeicao"] is None
 
 
-async def test_v2_reconsulta_de_nota_cancelada_nao_devolve_autorizado(
+async def test_v2_reconsulta_101_sem_o_evento_nao_devolve_autorizado_nem_cancelado(
     cliente, tenant, transporte_falso
 ) -> None:
-    """Consulta 101 (cancelada) com o `protNFCom` da autorização: a prova é gravada, e o estado é `cancelado`."""
+    """Consulta 101 com o `protNFCom` da autorização, sem o evento do cancelamento: a prova da autorização é
+    gravada, e o estado é `situacao_incerta` (nem autorizado, nem cancelado)."""
     cab = tenant["cabecalho"]
     corpo = pedido_v2(ambiente="homologacao")
 
@@ -156,9 +157,9 @@ async def test_v2_reconsulta_de_nota_cancelada_nao_devolve_autorizado(
         f"/v2/nfcom/documentos/{corpo['referencia']}/reconsultar", headers=cab
     )
 
-    assert resposta.json()["estado"] == "cancelado", resposta.text
+    assert resposta.json()["estado"] == "situacao_incerta", resposta.text
     assert resposta.json()["prova"]["nProt"] == c.PROTOCOLO
-    # Cancelada não aceita outro cancelamento nem volta a `autorizado` numa reconsulta seguinte.
+    # Incerta não aceita cancelamento novo nem volta a `autorizado` numa reconsulta seguinte.
     evento = await cliente.post(
         f"/v2/nfcom/documentos/{corpo['referencia']}/eventos",
         json={

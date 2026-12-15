@@ -419,3 +419,30 @@ class TestProvaGravadaPorOutraRequisicao:
 
         assert repetido.json()["estado"] == "registrado", repetido.text
         assert len(enviados) == 1, "com a prova gravada, a repetição não vai à rede"
+
+
+@pytest.mark.parametrize("campo", ["chNFCom", "tpEvento", "nSeqEvento"])
+async def test_aceite_sem_chave_tipo_ou_sequencia_nao_e_prova_da_vinculacao(
+    cliente, tenant, transporte_falso, campo
+) -> None:
+    """O `TRetEvento` deixa os três opcionais: o 135 sem um deles não diz de qual evento fala. A tentativa fica
+    pendente (504) e o desfecho sai da consulta, não do retorno."""
+    import re
+
+    async def autoriza(*, url, corpo, timeout_s):
+        return c.ret_nfcom(c.chave_do_envio(corpo))
+
+    transporte_falso["impl"] = autoriza
+    rota = await _autorizada(cliente, tenant, ambiente="homologacao")
+    chave = (await _unico(FiscalDocument)).chave
+
+    async def incompleto(*, url, corpo, timeout_s):
+        bruto = c.ret_evento(chave, tpEvento="110300")
+        return re.sub(rf"<{campo}>[^<]*</{campo}>".encode(), b"", bruto)
+
+    transporte_falso["impl"] = incompleto
+    resposta = await _evento(cliente, tenant, rota, "vinculacao_pagamento", "i" * 32, PAGAMENTO)
+
+    assert resposta.status_code == 504, resposta.text
+    gravado = (await _eventos_gravados(evento.TIPO_VINCULACAO))[0]
+    assert gravado.cstat is None and gravado.proc_evento is None
