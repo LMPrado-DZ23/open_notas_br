@@ -2991,6 +2991,30 @@ _IMPLEMENTADOS_INTEGRA: dict[tuple[str, str], str] = {
         "por padrão (D38). Fora: categoria 44 (a tabela não traz cnoAfericao) e 50 e 51 (a rota de transmissão "
         "só aceita CNPJ)"
     ),
+    ("MIT", "leitura"): (
+        "POST /v1/integra-contador/consultas com CONSAPURACAO316 (idApuracao, inclusive 0) e LISTAAPURACOES317 "
+        "(ano, mês e situação opcionais; MSG_0025 sem apurações); só contribuinte CNPJ, como diz a página do "
+        "sistema"
+    ),
+    ("MIT", "apoio"): (
+        "POST /v1/integra-contador/consultas com SITUACAOENC315 (/Apoiar, gratuito): situação do encerramento "
+        "pelo protocoloEncerramento (ENCERRAMENTO_EM_CURSO até ENCERRADA)"
+    ),
+    ("MIT", "transmissão"): (
+        "POST /v1/integra-contador/transmissoes com ENCAPURACAO314 (objeto completo da página: período, eventos, "
+        "dados iniciais, débitos por grupo, suspensões, TransmissaoImediata; valores com 2 casas), confirmação do "
+        "CNPJ e do período (AAAAMM), Idempotency-Key e prova (protocoloEncerramento e idApuracao); só vale como "
+        "aceito com a MSG_0024 (200 sem ela fica indeterminado); aceite não é encerramento: o envio à DCTFWeb é "
+        "posterior e se acompanha pelo SITUACAOENC315; resposta perdida reconciliada pelo idApuracao novo do "
+        "período em LISTAAPURACOES317 (apuração em edição sobrescrita pode manter o número: sem número novo a "
+        "operação continua aberta e só a decisão de quem opera a libera). Conferido antes de gastar: movimento e "
+        "TransmissaoImediata (MSG_0004, 0005 e 0020), grupo de débito x qualificação e tributação (MSG_0035), "
+        "RegimePisCofins, sequências de IdEvento e IdDebito (MSG_0009), débito após evento (MSG_0011), município do "
+        "ouro, suspensões e suas referências. Pendente (a página depende da tabela de códigos de débito do MIT, "
+        "manual do MIT, que não está nas fontes): periodicidade e sufixo do código (PaDebito, AnoPostergado, "
+        "TrimPostergado, AnoDebito), CnpjEstabelecimento, CnpjIncorporacao, CnpjScp, BalancoLucroReal, data do "
+        "evento contra o fim do mês e MSG_0030; a Receita valida. Em produção desligada por padrão (D38)"
+    ),
     ("AUTENTICAPROCURADOR", "apoio"): (
         "POST /v1/integra-contador/procuradores/termo: o termo XML assinado vai como veio, depois de conferido "
         "como base64 de XML com raiz termoDeAutorizacao (parser endurecido, sem DTD); o token (200 em `dados`, "
@@ -3005,6 +3029,7 @@ _EVIDENCIA_POR_SISTEMA: dict[str, str] = {
     **dict.fromkeys(("PAGTOWEB", "SICALC", "SITFIS"), "tests/test_integra_contador_pagamentos.py"),
     **dict.fromkeys(("CAIXAPOSTAL", "DTE"), "tests/test_integra_contador_caixapostal.py"),
     "DCTFWEB": "tests/test_integra_contador_dctfweb.py",
+    "MIT": "tests/test_integra_contador_mit.py",
 }
 
 

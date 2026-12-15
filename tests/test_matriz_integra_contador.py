@@ -610,6 +610,9 @@ def test_servico_sem_codigo_continua_not_started_e_so_o_implementado_aparece() -
         ("DCTFWEB", "leitura"),
         ("DCTFWEB", "geração de guia"),
         ("DCTFWEB", "transmissão"),
+        ("MIT", "leitura"),
+        ("MIT", "apoio"),
+        ("MIT", "transmissão"),
     }
     for celula in _celulas_de_servico():
         if (celula.escopo.identidade, celula.capacidade) not in implementadas:

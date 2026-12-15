@@ -51,6 +51,9 @@ class Servico:
     #: assíncrono, só onde a página do serviço os descreve) e o 304 (termo de autorização em cache). Em outro
     #: serviço, esses códigos estão fora do contrato.
     sucessos: frozenset[int] = frozenset({200})
+    #: Trecho do código de mensagem que a página manda conferir antes de dar o pedido por aceito (o MIT: "Se for
+    #: `MSG_0024`, a apuração foi aceita"). Vazio = o 200 basta. Sem ele, a escrita fica indeterminada.
+    aceite: str = ""
 
 
 _PREFIXO = "pt__solucoes__"
@@ -69,6 +72,7 @@ def _servico(
     procuracao: tuple[str, ...] = (),
     versao: str = "1.0",
     sucessos: frozenset[int] = frozenset({200}),
+    aceite: str = "",
 ) -> Servico:
     return Servico(
         sistema,
@@ -79,6 +83,7 @@ def _servico(
         sequencial=sequencial,
         procuracao=procuracao,
         sucessos=sucessos,
+        aceite=aceite,
     )
 
 
@@ -390,6 +395,37 @@ GERAR_GUIA_ANDAMENTO_DCTFWEB = _dctfweb(
     "GERARGUIAANDAMENTO313", TipoCaminho.EMITIR, "gerar_guia_andamento", 40
 )
 
+# -- MIT (Integra-DCTFWeb) -------------------------------------------------------------------------------------------
+
+#: O MIT não consta da tabela Serviços x Procuração: sem preflight de procuração (o 403 é cobrado).
+
+
+def _mit(
+    id_servico: str, tipo: TipoCaminho, pagina: str, sequencial: int, aceite: str = ""
+) -> Servico:
+    return _servico(
+        "MIT",
+        id_servico,
+        tipo,
+        f"integra-dctfweb__mit__servicos__{pagina}",
+        sequencial,
+        aceite=aceite,
+    )
+
+
+#: `MSG_0024` é o aceite que a página manda conferir: 200 sem ele não prova que a apuração foi enviada.
+ENCERRAR_APURACAO_MIT = _mit(
+    "ENCAPURACAO314", TipoCaminho.DECLARAR, "encerrar_apuracao", 41, aceite="MSG_0024"
+)
+#: Apoiar: gratuito, a consulta do protocolo devolvido pelo encerramento.
+SITUACAO_ENCERRAMENTO_MIT = _mit(
+    "SITUACAOENC315", TipoCaminho.APOIAR, "consultar_situacao_encerramento", 42
+)
+CONSULTAR_APURACAO_MIT = _mit("CONSAPURACAO316", TipoCaminho.CONSULTAR, "consultar_apuracao", 43)
+LISTAR_APURACOES_MIT = _mit(
+    "LISTAAPURACOES317", TipoCaminho.CONSULTAR, "consultar_apuracao_ano_mes", 44
+)
+
 #: Serviços com página de especificação que o Catálogo de Serviços baixado ainda não lista: tipo de caminho e
 #: procuração são inferidos dos serviços do mesmo sistema, e a confirmação depende de um catálogo novo.
 FORA_DO_CATALOGO: Final = frozenset({"QTQMSG64", "ANEXOSMSG65", "URLANEXOMSG66"})
@@ -454,6 +490,10 @@ SERVICOS: Final[tuple[Servico, ...]] = (
     CONSULTAR_XML_DCTFWEB,
     TRANSMITIR_DCTFWEB,
     GERAR_GUIA_ANDAMENTO_DCTFWEB,
+    ENCERRAR_APURACAO_MIT,
+    SITUACAO_ENCERRAMENTO_MIT,
+    CONSULTAR_APURACAO_MIT,
+    LISTAR_APURACOES_MIT,
 )
 POR_ID: Final[dict[str, Servico]] = {s.id_servico: s for s in SERVICOS}
 

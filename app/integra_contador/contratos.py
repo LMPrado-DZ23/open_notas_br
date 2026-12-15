@@ -983,6 +983,348 @@ DCTFWEB: Final = integra.Reconciliacao(
 )
 
 
+# -- MIT --------------------------------------------------------------------------------------------------------
+
+Mes = Annotated[int, Field(ge=1, le=12)]
+#: Débitos agrupados por tributo, na ordem em que a página os apresenta ("devem ser informados na ordem").
+GRUPOS_DE_DEBITO_MIT: Final = (
+    "Irpj",
+    "Csll",
+    "Irrf",
+    "Ipi",
+    "Iof",
+    "PisPasep",
+    "Cofins",
+    "ContribuicoesDiversas",
+    "Cpss",
+    "RetPagamentoUnificado",
+)
+#: Quando a página restringe o grupo pela qualificação da PJ e pela forma de tributação do lucro (7 = Simples):
+#: `(qualificacao, tributacao) -> pode existir`. Os demais grupos só dependem de `Debitos` existir.
+_GRUPO_PERMITIDO: Final[dict[str, Any]] = {
+    "Irpj": lambda q, t: q != 11,
+    "Csll": lambda q, t: q != 11 and t != 7,
+    "Irrf": lambda q, t: q not in (9, 11) and t != 7,
+    "Ipi": lambda q, t: q not in (2, 3, 4, 5, 6) and t != 7,
+    "Cpss": lambda q, t: q in (2, 9, 11, 12) and t != 7,
+    "RetPagamentoUnificado": lambda q, t: q in (1, 7, 10, 12) and t != 7,
+}
+CODIGO_DEBITO_OURO: Final = "402802"
+
+
+class PeriodoApuracaoMit(_Oficial):
+    MesApuracao: Mes
+    AnoApuracao: Ano
+
+
+class EventoEspecialMit(_Oficial):
+    IdEvento: Annotated[int, Field(ge=1, le=5)]
+    DiaEvento: Annotated[int, Field(ge=1, le=31)]
+    TipoEvento: Literal[1, 2, 3, 4, 5, 6]
+
+
+class TelefoneMit(_Oficial):
+    Ddd: Annotated[str, StringConstraints(pattern=r"^[0-9]{2}$")]
+    NumTelefone: Annotated[str, StringConstraints(pattern=r"^[0-9]{8,9}$")]
+
+
+class RegistroCrcMit(_Oficial):
+    UfRegistro: Uf
+    NumRegistro: Annotated[str, StringConstraints(pattern=r"^[0-9A-Z]{6,11}$")]
+
+
+class ResponsavelMit(_Oficial):
+    CpfResponsavel: Annotated[str, StringConstraints(pattern=r"^[0-9]{11}$")]
+    TelResponsavel: TelefoneMit | None = None
+    EmailResponsavel: Annotated[str, StringConstraints(min_length=1, max_length=60)] | None = None
+    RegistroCrc: RegistroCrcMit | None = None
+
+
+class DadosIniciaisMit(_Oficial):
+    SemMovimento: bool
+    QualificacaoPj: Annotated[int, Field(ge=1, le=12)]
+    TributacaoLucro: Annotated[int, Field(ge=1, le=7)] | None = None
+    VariacoesMonetarias: Annotated[int, Field(ge=1, le=3)] | None = None
+    RegimePisCofins: Annotated[int, Field(ge=1, le=4)] | None = None
+    ResponsavelApuracao: ResponsavelMit
+
+
+class DebitoMit(_Oficial):
+    IdDebito: Annotated[int, Field(ge=1)]
+    IdEventoDebito: Annotated[int, Field(ge=1, le=5)] | None = None
+    CodigoDebito: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")]
+    PaDebito: Annotated[int, Field(ge=1, le=31)] | None = None
+    AnoPostergado: Ano | None = None
+    TrimPostergado: Annotated[int, Field(ge=1, le=4)] | None = None
+    AnoDebito: Ano | None = None
+    CnpjEstabelecimento: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")] | None = None
+    CnpjIncorporacao: (
+        Annotated[str, StringConstraints(pattern=r"^([0-9]{6}|[0-9]{14})$")] | None
+    ) = None
+    CnpjScp: Annotated[str, StringConstraints(pattern=r"^[0-9]{14}$")] | None = None
+    CodigoMunicipioOuro: Annotated[str, StringConstraints(pattern=r"^[0-9]{7}$")] | None = None
+    ValorDebito: Valor
+
+    @model_validator(mode="after")
+    def _ouro(self) -> Self:
+        if self.CodigoDebito == CODIGO_DEBITO_OURO and self.CodigoMunicipioOuro is None:
+            raise ValueError("CodigoMunicipioOuro é obrigatório para o CodigoDebito 402802")
+        return self
+
+
+class GrupoDebitosMit(_Oficial):
+    ListaDebitos: Annotated[list[DebitoMit], Field(min_length=1)] | None = None
+    ListaDebitosAposEvento: Annotated[list[DebitoMit], Field(min_length=1)] | None = None
+
+    @model_validator(mode="after")
+    def _alguma_lista(self) -> Self:
+        if self.ListaDebitos is None and self.ListaDebitosAposEvento is None:
+            raise ValueError("ListaDebitos é obrigatória, salvo se houver ListaDebitosAposEvento")
+        return self
+
+    def debitos(self) -> list[DebitoMit]:
+        return [*(self.ListaDebitos or []), *(self.ListaDebitosAposEvento or [])]
+
+
+class DebitosMit(_Oficial):
+    BalancoLucroReal: bool | None = None
+    Irpj: GrupoDebitosMit | None = None
+    Csll: GrupoDebitosMit | None = None
+    Irrf: GrupoDebitosMit | None = None
+    Ipi: GrupoDebitosMit | None = None
+    Iof: GrupoDebitosMit | None = None
+    PisPasep: GrupoDebitosMit | None = None
+    Cofins: GrupoDebitosMit | None = None
+    ContribuicoesDiversas: GrupoDebitosMit | None = None
+    Cpss: GrupoDebitosMit | None = None
+    RetPagamentoUnificado: GrupoDebitosMit | None = None
+
+    def grupos(self) -> dict[str, GrupoDebitosMit]:
+        return {
+            nome: grupo
+            for nome in GRUPOS_DE_DEBITO_MIT
+            if (grupo := getattr(self, nome)) is not None
+        }
+
+
+class DebitoSuspensoMit(_Oficial):
+    IdDebitoSuspenso: Annotated[int, Field(ge=1)]
+    ValorSuspenso: Valor
+
+
+class SuspensaoMit(_Oficial):
+    TipoSuspensao: Literal[1, 2]
+    MotivoSuspensao: Literal[1, 2, 4, 5, 8, 9, 10, 11, 12, 13] | None = None
+    ComDeposito: bool | None = None
+    NumeroProcesso: Annotated[str, StringConstraints(pattern=r"^([0-9]{17}|[0-9]{20})$")]
+    ProcessoTerceiro: bool | None = None
+    DataDecisao: Data8 | None = None
+    VaraJudiciaria: Annotated[int, Field(ge=1, le=9999)] | None = None
+    CodigoMunicipioSj: Annotated[str, StringConstraints(pattern=r"^[0-9]{7}$")] | None = None
+    ListaDebitosSuspensos: Annotated[list[DebitoSuspensoMit], Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def _judicial(self) -> Self:
+        if self.TipoSuspensao == 2:
+            faltam = [
+                campo
+                for campo in (
+                    "MotivoSuspensao",
+                    "ProcessoTerceiro",
+                    "DataDecisao",
+                    "VaraJudiciaria",
+                    "CodigoMunicipioSj",
+                )
+                if getattr(self, campo) is None
+            ]
+            if self.MotivoSuspensao != 2 and self.ComDeposito is None:
+                faltam.append("ComDeposito")
+            if faltam:
+                raise ValueError(f"suspensão judicial exige {', '.join(faltam)}")
+        return self
+
+
+def _exige_regime_pis_cofins(qualificacao: int, tributacao: int | None) -> bool:
+    return (
+        qualificacao == 9
+        or (qualificacao == 1 and tributacao in (1, 2, 5, 6))
+        or (qualificacao in (4, 8, 10) and tributacao not in (3, 4, 5, 7))
+        or (qualificacao == 12 and tributacao != 7)
+    )
+
+
+class EncerrarApuracaoMit(_Escrita):
+    """`ENCAPURACAO314`: encerra a apuração do período (com efeito fiscal: vira declaração na DCTFWeb).
+
+    O envio à DCTFWeb é posterior (assíncrono): o aceite é a mensagem `MSG_0024` e o acompanhamento, o
+    `SITUACAOENC315` com o `protocoloEncerramento`. Apuração em edição do mesmo período é sobrescrita (aviso da
+    página). Regras de obrigatoriedade da tabela conferidas antes de gastar: movimento e `TransmissaoImediata`,
+    qualificação x grupo de débito, `RegimePisCofins`, sequência de `IdEvento` e `IdDebito`, débito após evento,
+    município do ouro, suspensões e suas referências. **Não conferidas** (dependem da tabela de códigos de débito
+    do MIT, que as páginas não trazem; a Receita valida, `MSG_0003` e `MSG_0013`): periodicidade e sufixo do código
+    (`PaDebito`, `AnoPostergado`, `TrimPostergado`, `AnoDebito`), `CnpjEstabelecimento`, `CnpjIncorporacao`,
+    `CnpjScp`, `BalancoLucroReal`, a data do evento contra o fim do mês e `MSG_0030`.
+    """
+
+    SERVICO = catalogo.ENCERRAR_APURACAO_MIT
+    GRUPO = ("ENCAPURACAO314",)
+    servico: Literal["ENCAPURACAO314"]
+    PeriodoApuracao: PeriodoApuracaoMit
+    ListaEventosEspeciais: (
+        Annotated[list[EventoEspecialMit], Field(min_length=1, max_length=5)] | None
+    ) = None
+    DadosIniciais: DadosIniciaisMit
+    Debitos: DebitosMit | None = None
+    ListaSuspensoes: Annotated[list[SuspensaoMit], Field(min_length=1)] | None = None
+    TransmissaoImediata: bool | None = None
+
+    @model_validator(mode="after")
+    def _regras_da_apuracao(self) -> Self:
+        iniciais = self.DadosIniciais
+        if iniciais.SemMovimento:
+            if self.Debitos is not None or self.ListaSuspensoes is not None:
+                raise ValueError(
+                    "apuração sem movimento não admite Debitos nem ListaSuspensoes (MSG_0004)"
+                )
+            if self.TransmissaoImediata is None:
+                raise ValueError("TransmissaoImediata é obrigatório na apuração sem movimento")
+        else:
+            self._com_movimento(iniciais)
+        self._conferir_eventos()
+        ids = self._conferir_debitos(iniciais)
+        self._conferir_suspensoes(ids)
+        return self
+
+    def _com_movimento(self, iniciais: DadosIniciaisMit) -> None:
+        if self.TransmissaoImediata is not None:
+            raise ValueError("TransmissaoImediata só vale para apuração sem movimento (MSG_0020)")
+        if self.Debitos is None or not self.Debitos.grupos():
+            raise ValueError("apuração com movimento exige ao menos um débito (MSG_0005)")
+        if iniciais.VariacoesMonetarias is None:
+            raise ValueError("VariacoesMonetarias é obrigatório na apuração com movimento")
+        if iniciais.QualificacaoPj != 11 and iniciais.TributacaoLucro is None:
+            raise ValueError("TributacaoLucro é obrigatório quando QualificacaoPj não é 11")
+        if iniciais.RegimePisCofins is None and _exige_regime_pis_cofins(
+            iniciais.QualificacaoPj, iniciais.TributacaoLucro
+        ):
+            raise ValueError(
+                "RegimePisCofins é obrigatório para esta QualificacaoPj e TributacaoLucro"
+            )
+
+    def _eventos(self) -> list[EventoEspecialMit]:
+        return self.ListaEventosEspeciais or []
+
+    def _conferir_eventos(self) -> None:
+        eventos = self._eventos()
+        if [e.IdEvento for e in eventos] != list(range(1, len(eventos) + 1)):
+            raise ValueError("IdEvento deve ser uma sequência numérica começando em 1 (MSG_0009)")
+        dias = [e.DiaEvento for e in eventos]
+        if dias != sorted(set(dias)):
+            raise ValueError("eventos em ordem cronológica e sem repetir o dia")
+
+    def _conferir_debitos(self, iniciais: DadosIniciaisMit) -> list[int]:
+        if self.Debitos is None:
+            return []
+        ids: list[int] = []
+        for nome, grupo in self.Debitos.grupos().items():
+            permitido = _GRUPO_PERMITIDO.get(nome)
+            if permitido is not None and not permitido(
+                iniciais.QualificacaoPj, iniciais.TributacaoLucro
+            ):
+                raise ValueError(
+                    f"{nome} é incompatível com QualificacaoPj e TributacaoLucro (MSG_0035)"
+                )
+            if grupo.ListaDebitosAposEvento is not None:
+                self._conferir_apos_evento(nome, grupo.ListaDebitosAposEvento)
+            ids.extend(d.IdDebito for d in grupo.debitos())
+        if sorted(ids) != list(range(1, len(ids) + 1)):
+            raise ValueError("IdDebito deve ser uma sequência única começando em 1 (MSG_0009)")
+        return ids
+
+    def _conferir_apos_evento(self, grupo: str, debitos: list[DebitoMit]) -> None:
+        if not any(e.TipoEvento in (4, 6) for e in self._eventos()):
+            raise ValueError(f"{grupo}.ListaDebitosAposEvento exige evento especial do tipo 4 ou 6")
+        existentes = {e.IdEvento for e in self._eventos()}
+        for debito in debitos:
+            if debito.IdEventoDebito not in existentes:
+                raise ValueError("IdEventoDebito precisa de um IdEvento correspondente (MSG_0011)")
+
+    def _conferir_suspensoes(self, ids: list[int]) -> None:
+        if self.ListaSuspensoes is None:
+            return
+        if self.ListaEventosEspeciais is not None:
+            raise ValueError(
+                "ListaSuspensoes não existe junto com ListaEventosEspeciais (MSG_0016)"
+            )
+        for suspensao in self.ListaSuspensoes:
+            for suspenso in suspensao.ListaDebitosSuspensos:
+                if suspenso.IdDebitoSuspenso not in ids:
+                    raise ValueError(
+                        "IdDebitoSuspenso precisa de um IdDebito correspondente (MSG_0011)"
+                    )
+
+    def periodo(self) -> str:
+        return f"{self.PeriodoApuracao.AnoApuracao}{self.PeriodoApuracao.MesApuracao:02d}"
+
+
+class ConsultarSituacaoEncerramentoMit(_Pedido):
+    """`SITUACAOENC315` (`/Apoiar`, gratuito): o encerramento é assíncrono; o protocolo vem do `ENCAPURACAO314`."""
+
+    SERVICO = catalogo.SITUACAO_ENCERRAMENTO_MIT
+    servico: Literal["SITUACAOENC315"]
+    protocoloEncerramento: Annotated[str, StringConstraints(min_length=1)]
+
+
+class ConsultarApuracaoMit(_Pedido):
+    SERVICO = catalogo.CONSULTAR_APURACAO_MIT
+    servico: Literal["CONSAPURACAO316"]
+    idApuracao: Annotated[int, Field(ge=0)]
+
+
+class ListarApuracoesMit(_Pedido):
+    SERVICO = catalogo.LISTAR_APURACOES_MIT
+    servico: Literal["LISTAAPURACOES317"]
+    anoApuracao: Ano
+    mesApuracao: Mes | None = None
+    situacaoApuracao: Literal[1, 2, 3, 4] | None = Field(
+        default=None,
+        description="1 e 2 em edição, 3 encerrada, 4 encerramento em curso (dados_de_dominio)",
+    )
+
+
+def _apuracoes_do_mit(dados: Any) -> list[dict[str, Any]]:
+    lista = dados.get("Apuracoes") if isinstance(dados, dict) else None
+    return [a for a in lista or [] if isinstance(a, dict) and a.get("idApuracao") is not None]
+
+
+async def _indice_mit(chamada: integra.Chamada, periodo: str) -> integra.Indice:
+    """Os `idApuracao` do período; `MSG_0025` (não existem apurações) é índice vazio, em 200 ou recusa."""
+    try:
+        resposta = await chamada(
+            catalogo.LISTAR_APURACOES_MIT,
+            {"anoApuracao": int(periodo[:4]), "mesApuracao": int(periodo[4:])},
+        )
+    except RecusaDefinitiva as erro:
+        if _sem_registro(erro, "MSG_0025"):
+            return {"apuracoes": []}
+        raise
+    return {"apuracoes": sorted(str(a["idApuracao"]) for a in _apuracoes_do_mit(resposta.dados))}
+
+
+async def _prova_mit(chamada: integra.Chamada, numero: str) -> Resposta:
+    return await chamada(catalogo.CONSULTAR_APURACAO_MIT, {"idApuracao": int(numero)})
+
+
+def _id_apuracao(dados: Any) -> str | None:
+    identificador = dados.get("idApuracao") if isinstance(dados, dict) else None
+    return None if identificador is None else str(identificador)
+
+
+MIT: Final = integra.Reconciliacao.de_periodo(
+    "apuracoes", "numero_declaracao", _indice_mit, _prova_mit, _id_apuracao
+)
+
+
 # -- registro ------------------------------------------------------------------------------------------------------
 
 Consulta = Annotated[
@@ -1011,7 +1353,10 @@ Consulta = Annotated[
     | ConsultarDte
     | ConsultarReciboDctfweb
     | ConsultarDeclaracaoCompletaDctfweb
-    | ConsultarXmlDctfweb,
+    | ConsultarXmlDctfweb
+    | ConsultarSituacaoEncerramentoMit
+    | ConsultarApuracaoMit
+    | ListarApuracoesMit,
     Field(discriminator="servico"),
 ]
 Transmissao = Annotated[
@@ -1019,7 +1364,8 @@ Transmissao = Annotated[
     | TransmitirDefis
     | AtualizarBeneficioMei
     | TransmitirDasnSimei
-    | TransmitirDctfweb,
+    | TransmitirDctfweb
+    | EncerrarApuracaoMit,
     Field(discriminator="servico"),
 ]
 #: Geração de guia ou documento (`/Emitir`) sem efeito na apuração: repetição segura pela idempotência.
@@ -1047,6 +1393,7 @@ RECONCILIACOES: Final[dict[str, integra.Reconciliacao]] = {
     "TRANSDECLARACAO141": DEFIS,
     "TRANSDECLARACAO151": DASNSIMEI,
     "TRANSDECLARACAO310": DCTFWEB,
+    "ENCAPURACAO314": MIT,
 }
 #: Por que a operação não tem consulta que prove (o que a resposta da reconciliação explica a quem opera).
 SEM_CONSULTA: Final[dict[str, str]] = {

@@ -202,7 +202,7 @@ leitura. O que não tem página fica pendente na matriz com o documento que falt
 | SITFIS | 91 e 92 | sim (páginas de tempo de espera e cache) | implementado |
 | CAIXAPOSTAL, DTE | 61 a 66, 111 | sim (64 a 66 fora do catálogo: sem `sequencial`, caminho e procuração inferidos dos serviços irmãos; a tabela de 61 diz `Number`, o exemplo manda texto; a tabela de saída de 61 não tem `conteudo`, o exemplo tem) | implementado |
 | DCTFWEB | 31 a 33, 38, 310, 313 | sim (a tabela de 310 não traz `cnoAfericao`, nem o exemplo de categoria 44; as de 313 não trazem `numeroReciboEntrega`) | implementado; 34 a 37, 39, 311 e 312 sem página |
-| MIT | 314 a 317 | sim | pendente de código |
+| MIT | 314 a 317 | sim (a página do 314 manda conferir a `MSG_0024`; `dadosApuracaoMit` é array na tabela e objeto no exemplo; o exemplo de entrada não traz `versaoSistema`, o de saída traz) | implementado |
 | PARCSN, PARCSN-ESP, PERTSN, RELPSN, PARCMEI, PARCMEI-ESP, PERTMEI, RELPMEI | 161 a 235 | sim | pendente de código |
 | PARC-PAEX, PARC-SIPADE | 171 a 173, 181 a 183 | não há página | pendente: `FONTE_OFICIAL_INDISPONIVEL` |
 | EVENTOSATUALIZACAO | 131 a 134 | não há página de serviço | pendente: `FONTE_OFICIAL_INDISPONIVEL` |
@@ -243,6 +243,14 @@ leitura. O que não tem página fica pendente na matriz com o documento que falt
   processo, e não só pelo período); sem prova nenhuma outra transmissão do período sai, e a Receita ainda recusa a
   segunda (`TRANS11`). Fora da rota: categoria 44 e as de pessoa física (50 e 51, a rota de transmissão só aceita
   CNPJ).
+- **MIT**: `ENCAPURACAO314` pelas transmissões (só CNPJ), com o objeto completo da página e as regras de obrigatoriedade
+  que não dependem da tabela de códigos de débito conferidas antes de gastar; as que dependem dela (periodicidade e
+  sufixo do código, estabelecimento, SCP, incorporação) ficam para a Receita validar. O aceite é a `MSG_0024`: um 200
+  sem ela deixa a operação `indeterminada` (`Servico.aceite`), porque a página diz que só ela prova que a apuração foi
+  aceita. Aceite não é encerramento (o envio à DCTFWeb é posterior; `SITUACAOENC315`, `/Apoiar`, acompanha pelo
+  protocolo). A resposta perdida conclui pelo `idApuracao` novo no período (`LISTAAPURACOES317`); apuração em edição
+  é sobrescrita pela nova (aviso da página), então um período que já tinha `idApuracao` mantido não prova nada e só a
+  decisão de quem opera libera.
 - **Procuração antes de gastar**: em toda chamada a serviço com código de procuração, se o autor não é o contribuinte,
   o motor lê `OBTERPROCURACAO41` (outorgante = contribuinte, outorgado = autor) e confere o nome do sistema da tabela
   Serviços x Procuração e a `dtexpiracao`. Sem procuração vigente, o serviço não é chamado. A confirmação fica em

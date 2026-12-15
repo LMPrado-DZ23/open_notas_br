@@ -732,6 +732,17 @@ async def escrever(
     except ErroIntegra as erro:
         await _gravar(db, tenant, operacao_id, _desfecho(_situacao_do_erro(erro), erro))
         raise erro_de_cliente(erro, operacao_id=str(operacao_id)) from erro
+    aceite = pedido.servico.aceite
+    if aceite and not any(aceite in m.codigo for m in resposta.mensagens):
+        # A página manda conferir o aceite: 200 sem ele não prova o envio, e só a consulta decide.
+        sem_aceite = ResultadoIndeterminado(
+            CodigoErro.INTEGRA_CONTADOR_RESULTADO_INDETERMINADO,
+            f"{pedido.servico.id_sistema}.{pedido.servico.id_servico}: 200 sem a mensagem de aceite {aceite}",
+            http_status=resposta.http_status,
+            mensagens=resposta.mensagens,
+        )
+        await _gravar(db, tenant, operacao_id, _desfecho("indeterminada", sem_aceite))
+        raise erro_de_cliente(sem_aceite, operacao_id=str(operacao_id)) from None
     return await _gravar(db, tenant, operacao_id, _concluir(resposta, reconciliacao))
 
 

@@ -19780,6 +19780,27 @@
         ],
         "title": "ConsultarAnosRegime"
       },
+      "ConsultarApuracaoMit": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "CONSAPURACAO316",
+            "title": "Servico"
+          },
+          "idApuracao": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Idapuracao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "idApuracao"
+        ],
+        "title": "ConsultarApuracaoMit"
+      },
       "ConsultarDadosCcmei": {
         "properties": {
           "servico": {
@@ -20279,6 +20300,28 @@
         ],
         "title": "ConsultarSituacaoCcmei",
         "description": "`CCMEISITCADASTRAL123`: o contribuinte é o **CPF** (`EntradaIncorreta-CCMEI-CRT-5010`)."
+      },
+      "ConsultarSituacaoEncerramentoMit": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "SITUACAOENC315",
+            "title": "Servico"
+          },
+          "protocoloEncerramento": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Protocoloencerramento"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "protocoloEncerramento"
+        ],
+        "title": "ConsultarSituacaoEncerramentoMit",
+        "description": "`SITUACAOENC315` (`/Apoiar`, gratuito): o encerramento é assíncrono; o protocolo vem do `ENCAPURACAO314`."
       },
       "ConsultarUltimaDefis": {
         "properties": {
@@ -21677,6 +21720,70 @@
         ],
         "title": "CsrtOut"
       },
+      "DadosIniciaisMit": {
+        "properties": {
+          "SemMovimento": {
+            "type": "boolean",
+            "title": "Semmovimento"
+          },
+          "QualificacaoPj": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Qualificacaopj"
+          },
+          "TributacaoLucro": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 7.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tributacaolucro"
+          },
+          "VariacoesMonetarias": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variacoesmonetarias"
+          },
+          "RegimePisCofins": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regimepiscofins"
+          },
+          "ResponsavelApuracao": {
+            "$ref": "#/components/schemas/ResponsavelMit"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "SemMovimento",
+          "QualificacaoPj",
+          "ResponsavelApuracao"
+        ],
+        "title": "DadosIniciaisMit"
+      },
       "DasIn": {
         "properties": {
           "ambiente": {
@@ -21779,6 +21886,297 @@
           "tipo"
         ],
         "title": "DasIn"
+      },
+      "DebitoMit": {
+        "properties": {
+          "IdDebito": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Iddebito"
+          },
+          "IdEventoDebito": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ideventodebito"
+          },
+          "CodigoDebito": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Codigodebito"
+          },
+          "PaDebito": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 31.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Padebito"
+          },
+          "AnoPostergado": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2099.0,
+                "minimum": 2000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anopostergado"
+          },
+          "TrimPostergado": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trimpostergado"
+          },
+          "AnoDebito": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2099.0,
+                "minimum": 2000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anodebito"
+          },
+          "CnpjEstabelecimento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpjestabelecimento"
+          },
+          "CnpjIncorporacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9]{6}|[0-9]{14})$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpjincorporacao"
+          },
+          "CnpjScp": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpjscp"
+          },
+          "CodigoMunicipioOuro": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigomunicipioouro"
+          },
+          "ValorDebito": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valordebito"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "IdDebito",
+          "CodigoDebito",
+          "ValorDebito"
+        ],
+        "title": "DebitoMit"
+      },
+      "DebitoSuspensoMit": {
+        "properties": {
+          "IdDebitoSuspenso": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Iddebitosuspenso"
+          },
+          "ValorSuspenso": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valorsuspenso"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "IdDebitoSuspenso",
+          "ValorSuspenso"
+        ],
+        "title": "DebitoSuspensoMit"
+      },
+      "DebitosMit": {
+        "properties": {
+          "BalancoLucroReal": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Balancolucroreal"
+          },
+          "Irpj": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrupoDebitosMit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "Csll": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrupoDebitosMit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "Irrf": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrupoDebitosMit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "Ipi": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrupoDebitosMit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "Iof": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrupoDebitosMit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "PisPasep": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrupoDebitosMit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "Cofins": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrupoDebitosMit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ContribuicoesDiversas": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrupoDebitosMit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "Cpss": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrupoDebitosMit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "RetPagamentoUnificado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GrupoDebitosMit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DebitosMit"
       },
       "Declaracao": {
         "properties": {
@@ -23935,6 +24333,82 @@
         ],
         "title": "EncerramentoMDFeIn"
       },
+      "EncerrarApuracaoMit": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "ENCAPURACAO314",
+            "title": "Servico"
+          },
+          "PeriodoApuracao": {
+            "$ref": "#/components/schemas/PeriodoApuracaoMit"
+          },
+          "ListaEventosEspeciais": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EventoEspecialMit"
+                },
+                "type": "array",
+                "maxItems": 5,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listaeventosespeciais"
+          },
+          "DadosIniciais": {
+            "$ref": "#/components/schemas/DadosIniciaisMit"
+          },
+          "Debitos": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DebitosMit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ListaSuspensoes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SuspensaoMit"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listasuspensoes"
+          },
+          "TransmissaoImediata": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transmissaoimediata"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "PeriodoApuracao",
+          "DadosIniciais"
+        ],
+        "title": "EncerrarApuracaoMit",
+        "description": "`ENCAPURACAO314`: encerra a apuração do período (com efeito fiscal: vira declaração na DCTFWeb).\n\nO envio à DCTFWeb é posterior (assíncrono): o aceite é a mensagem `MSG_0024` e o acompanhamento, o\n`SITUACAOENC315` com o `protocoloEncerramento`. Apuração em edição do mesmo período é sobrescrita (aviso da\npágina). Regras de obrigatoriedade da tabela conferidas antes de gastar: movimento e `TransmissaoImediata`,\nqualificação x grupo de débito, `RegimePisCofins`, sequência de `IdEvento` e `IdDebito`, débito após evento,\nmunicípio do ouro, suspensões e suas referências. **Não conferidas** (dependem da tabela de códigos de débito\ndo MIT, que as páginas não trazem; a Receita valida, `MSG_0003` e `MSG_0013`): periodicidade e sufixo do código\n(`PaDebito`, `AnoPostergado`, `TrimPostergado`, `AnoDebito`), `CnpjEstabelecimento`, `CnpjIncorporacao`,\n`CnpjScp`, `BalancoLucroReal`, a data do evento contra o fim do mês e `MSG_0030`."
+      },
       "EnderecoIn": {
         "properties": {
           "logradouro": {
@@ -24859,6 +25333,42 @@
           "aceito"
         ],
         "title": "EventoCTeOSOut"
+      },
+      "EventoEspecialMit": {
+        "properties": {
+          "IdEvento": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Idevento"
+          },
+          "DiaEvento": {
+            "type": "integer",
+            "maximum": 31.0,
+            "minimum": 1.0,
+            "title": "Diaevento"
+          },
+          "TipoEvento": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "title": "Tipoevento"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "IdEvento",
+          "DiaEvento",
+          "TipoEvento"
+        ],
+        "title": "EventoEspecialMit"
       },
       "EventoGravadoOut": {
         "properties": {
@@ -26830,6 +27340,43 @@
         ],
         "title": "GerarGuiaDctfweb",
         "description": "`GERARGUIA31`: guia (DARF) da declaração ATIVA. Os dois serviços de guia da DCTFWeb travam juntos no período."
+      },
+      "GrupoDebitosMit": {
+        "properties": {
+          "ListaDebitos": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DebitoMit"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listadebitos"
+          },
+          "ListaDebitosAposEvento": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DebitoMit"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Listadebitosaposevento"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "GrupoDebitosMit"
       },
       "GuiaOut": {
         "properties": {
@@ -31596,6 +32143,59 @@
         ],
         "title": "ListaRejeicoesOut"
       },
+      "ListarApuracoesMit": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "LISTAAPURACOES317",
+            "title": "Servico"
+          },
+          "anoApuracao": {
+            "type": "integer",
+            "maximum": 2099.0,
+            "minimum": 2000.0,
+            "title": "Anoapuracao"
+          },
+          "mesApuracao": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 12.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mesapuracao"
+          },
+          "situacaoApuracao": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  1,
+                  2,
+                  3,
+                  4
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Situacaoapuracao",
+            "description": "1 e 2 em edição, 3 encerrada, 4 encerramento em curso (dados_de_dominio)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "anoApuracao"
+        ],
+        "title": "ListarApuracoesMit"
+      },
       "ListarMensagens": {
         "properties": {
           "servico": {
@@ -34871,6 +35471,29 @@
         "title": "PendenciaApuracaoOut",
         "description": "Fatura cujo tributo não pôde ser apurado — o motivo de a apuração estar `pending`."
       },
+      "PeriodoApuracaoMit": {
+        "properties": {
+          "MesApuracao": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Mesapuracao"
+          },
+          "AnoApuracao": {
+            "type": "integer",
+            "maximum": 2099.0,
+            "minimum": 2000.0,
+            "title": "Anoapuracao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "MesApuracao",
+          "AnoApuracao"
+        ],
+        "title": "PeriodoApuracaoMit"
+      },
       "PisCofinsIn": {
         "properties": {
           "aliquota_pis": {
@@ -36994,6 +37617,27 @@
         ],
         "title": "Regime"
       },
+      "RegistroCrcMit": {
+        "properties": {
+          "UfRegistro": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Ufregistro"
+          },
+          "NumRegistro": {
+            "type": "string",
+            "pattern": "^[0-9A-Z]{6,11}$",
+            "title": "Numregistro"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "UfRegistro",
+          "NumRegistro"
+        ],
+        "title": "RegistroCrcMit"
+      },
       "RegraIn-Output": {
         "properties": {
           "nome": {
@@ -37343,6 +37987,54 @@
           "itens"
         ],
         "title": "RelatorioUsoOut"
+      },
+      "ResponsavelMit": {
+        "properties": {
+          "CpfResponsavel": {
+            "type": "string",
+            "pattern": "^[0-9]{11}$",
+            "title": "Cpfresponsavel"
+          },
+          "TelResponsavel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TelefoneMit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "EmailResponsavel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emailresponsavel"
+          },
+          "RegistroCrc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegistroCrcMit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CpfResponsavel"
+        ],
+        "title": "ResponsavelMit"
       },
       "ResponsavelTecnicoIn": {
         "properties": {
@@ -38611,6 +39303,143 @@
           "suspended"
         ],
         "title": "StatusTenant"
+      },
+      "SuspensaoMit": {
+        "properties": {
+          "TipoSuspensao": {
+            "type": "integer",
+            "enum": [
+              1,
+              2
+            ],
+            "title": "Tiposuspensao"
+          },
+          "MotivoSuspensao": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  1,
+                  2,
+                  4,
+                  5,
+                  8,
+                  9,
+                  10,
+                  11,
+                  12,
+                  13
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivosuspensao"
+          },
+          "ComDeposito": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comdeposito"
+          },
+          "NumeroProcesso": {
+            "type": "string",
+            "pattern": "^([0-9]{17}|[0-9]{20})$",
+            "title": "Numeroprocesso"
+          },
+          "ProcessoTerceiro": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processoterceiro"
+          },
+          "DataDecisao": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 20991231.0,
+                "minimum": 19000101.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datadecisao"
+          },
+          "VaraJudiciaria": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9999.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Varajudiciaria"
+          },
+          "CodigoMunicipioSj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigomunicipiosj"
+          },
+          "ListaDebitosSuspensos": {
+            "items": {
+              "$ref": "#/components/schemas/DebitoSuspensoMit"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Listadebitossuspensos"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "TipoSuspensao",
+          "NumeroProcesso",
+          "ListaDebitosSuspensos"
+        ],
+        "title": "SuspensaoMit"
+      },
+      "TelefoneMit": {
+        "properties": {
+          "Ddd": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "title": "Ddd"
+          },
+          "NumTelefone": {
+            "type": "string",
+            "pattern": "^[0-9]{8,9}$",
+            "title": "Numtelefone"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "Ddd",
+          "NumTelefone"
+        ],
+        "title": "TelefoneMit"
       },
       "TenantCreate": {
         "properties": {
@@ -39931,6 +40760,9 @@
               },
               {
                 "$ref": "#/components/schemas/TransmitirDctfweb"
+              },
+              {
+                "$ref": "#/components/schemas/EncerrarApuracaoMit"
               }
             ],
             "title": "Pedido",
@@ -39939,6 +40771,7 @@
               "mapping": {
                 "ATUBENEFICIO23": "#/components/schemas/AtualizarBeneficioMei",
                 "EFETUAROPCAOREGIME101": "#/components/schemas/EfetuarOpcaoRegime",
+                "ENCAPURACAO314": "#/components/schemas/EncerrarApuracaoMit",
                 "TRANSDECLARACAO141": "#/components/schemas/TransmitirDefis",
                 "TRANSDECLARACAO151": "#/components/schemas/TransmitirDasnSimei",
                 "TRANSDECLARACAO310": "#/components/schemas/TransmitirDctfweb"
@@ -42001,6 +42834,15 @@
               },
               {
                 "$ref": "#/components/schemas/ConsultarXmlDctfweb"
+              },
+              {
+                "$ref": "#/components/schemas/ConsultarSituacaoEncerramentoMit"
+              },
+              {
+                "$ref": "#/components/schemas/ConsultarApuracaoMit"
+              },
+              {
+                "$ref": "#/components/schemas/ListarApuracoesMit"
               }
             ],
             "title": "Pedido",
@@ -42010,6 +42852,7 @@
               "mapping": {
                 "ANEXOSMSG65": "#/components/schemas/AnexosMensagem",
                 "CCMEISITCADASTRAL123": "#/components/schemas/ConsultarSituacaoCcmei",
+                "CONSAPURACAO316": "#/components/schemas/ConsultarApuracaoMit",
                 "CONSDECCOMPLETA33": "#/components/schemas/ConsultarDeclaracaoCompletaDctfweb",
                 "CONSDECLARACAO142": "#/components/schemas/ConsultarDeclaracoesDefis",
                 "CONSDECREC144": "#/components/schemas/ConsultarDefis",
@@ -42026,12 +42869,14 @@
                 "DADOSCCMEI122": "#/components/schemas/ConsultarDadosCcmei",
                 "DIVIDAATIVA24": "#/components/schemas/ConsultarDividaAtivaMei",
                 "INNOVAMSG63": "#/components/schemas/IndicadorNovasMensagens",
+                "LISTAAPURACOES317": "#/components/schemas/ListarApuracoesMit",
                 "MSGCONTRIBUINTE61": "#/components/schemas/ListarMensagens",
                 "MSGDETALHAMENTO62": "#/components/schemas/DetalharMensagem",
                 "OBTERPROCURACAO41": "#/components/schemas/ObterProcuracao",
                 "PAGAMENTOS71": "#/components/schemas/ConsultarPagamentos",
                 "QTQMSG64": "#/components/schemas/QuantidadeMensagens",
                 "RELATORIOSITFIS92": "#/components/schemas/EmitirRelatorioSitfis",
+                "SITUACAOENC315": "#/components/schemas/ConsultarSituacaoEncerramentoMit",
                 "SOLICITARPROTOCOLO91": "#/components/schemas/SolicitarProtocoloSitfis",
                 "URLANEXOMSG66": "#/components/schemas/UrlAnexo"
               }
