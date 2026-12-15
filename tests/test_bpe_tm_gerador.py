@@ -261,3 +261,15 @@ def test_tm_assinatura_confere_e_um_byte_adulterado_invalida(certificado, pfx) -
     assert verificar_assinatura(xml, der).tag == f"{NS}infBPe"
     with pytest.raises(AssinaturaInvalida):
         verificar_assinatura(adulterar_um_byte(xml, b"<xNome>"), der)
+
+
+@pytest.mark.parametrize("xml", [None, "", "<BPeTM", "<qualquer xmlns='x'/>"])
+def test_variante_sem_xml_legivel_ou_de_raiz_desconhecida_e_o_bpe_normal(xml) -> None:
+    """Documentos gravados antes das variantes (e dado ilegível) seguem como BP-e normal."""
+    assert variante.da_raiz(xml) is variante.COMUM
+
+
+def test_variante_pela_raiz_e_pelo_slug() -> None:
+    assert variante.da_raiz("<BPeTM xmlns='x'/>") is variante.TM
+    assert variante.da_raiz("<BPeTA xmlns='x'/>") is variante.TA
+    assert variante.POR_SLUG["bpe-tm"] is variante.TM

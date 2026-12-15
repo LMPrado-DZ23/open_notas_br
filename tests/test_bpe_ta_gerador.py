@@ -373,3 +373,35 @@ def test_ta_sign_do_qr_code_da_contingencia_confere_com_a_chave_publica(certific
     assinatura = base64.b64decode(qr.split("&sign=", 1)[1])
     publica = load_der_x509_certificate(certificado_der(pfx, SENHA.decode())).public_key()
     publica.verify(assinatura, chave.encode(), padding.PKCS1v15(), hashes.SHA1())
+
+
+def test_ta_multiplo_sem_passageiro_e_comprador_sem_endereco_valida_no_xsd(certificado) -> None:
+    """tpCompra 1 (fretamento): comprador obrigatório, sem passageiro (F51 e F52); o endereço do comprador do TA é
+    opcional (NT BP-e 2026.004 v1.02 §5)."""
+    doc = v.documento_ta()
+    doc["ide"]["tpCompra"] = "1"
+    doc["infPassagem"].pop("infPassageiro")
+    doc["comp"] = {"xNome": "FRETADOR", "CNPJ": "11444777000161"}
+    _, xml = _gerar(certificado, documento=doc)
+    raiz = etree.fromstring(xml)
+    assert erros_xsd(xml, XSD) == []
+    assert raiz.find(f"{NS}infBPe/{NS}comp/{NS}enderComp") is None
+    assert raiz.find(f"{NS}infBPe/{NS}infPassagem/{NS}infPassageiro") is None
+
+
+def test_ta_comprador_com_endereco_leva_o_endereco_do_ibge(certificado) -> None:
+    doc = v.documento_ta()
+    doc["comp"] = {
+        "xNome": "COMPRADOR",
+        "CPF": "11144477735",
+        "enderComp": {
+            "xLgr": "RUA",
+            "nro": "1",
+            "xBairro": "CENTRO",
+            "cMun": c.PORTO_ALEGRE,
+            "UF": "RS",
+        },
+    }
+    _, xml = _gerar(certificado, documento=doc)
+    ender = etree.fromstring(xml).find(f"{NS}infBPe/{NS}comp/{NS}enderComp")
+    assert ender.findtext(f"{NS}xMun") == "PORTO ALEGRE" and erros_xsd(xml, XSD) == []

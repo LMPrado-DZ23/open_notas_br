@@ -7,6 +7,22 @@
 
 | Método | Rota | Para quê | Parâmetros |
 |---|---|---|---|
+| `POST` | `/v2/bpe-ta/documentos` | Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
+| `GET` | `/v2/bpe-ta/documentos/{referencia}` | Estado do BP-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
+| `GET` | `/v2/bpe-ta/documentos/{referencia}/eventos` | Linha do tempo de eventos do BP-e com prova | `referencia` (path, obrigatório) |
+| `POST` | `/v2/bpe-ta/documentos/{referencia}/eventos` | Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/bpe-ta/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoBPe, ONB-052) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
+| `GET` | `/v2/bpe-ta/documentos/{referencia}/pdf` | DABPE gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051) | `referencia` (path, obrigatório), `formato` (query), `If-None-Match` (header) |
+| `GET` | `/v2/bpe-ta/documentos/{referencia}/protocolo` | protBPe: a prova de autorização do BP-e TA (o pacote oficial não traz XSD do processado) | `referencia` (path, obrigatório) |
+| `POST` | `/v2/bpe-ta/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/bpe-ta/documentos/{referencia}/xml-assinado` | BPeTA assinado, como foi transmitido | `referencia` (path, obrigatório) |
+| `POST` | `/v2/bpe-tm/documentos` | Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
+| `GET` | `/v2/bpe-tm/documentos/{referencia}` | Estado do BP-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
+| `GET` | `/v2/bpe-tm/documentos/{referencia}/eventos` | Linha do tempo de eventos do BP-e com prova | `referencia` (path, obrigatório) |
+| `POST` | `/v2/bpe-tm/documentos/{referencia}/eventos` | Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/bpe-tm/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoBPe, ONB-052) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
+| `POST` | `/v2/bpe-tm/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/bpe-tm/documentos/{referencia}/xml` | XML autorizado com o protocolo (bpeTMProc) | `referencia` (path, obrigatório) |
 | `POST` | `/v2/bpe/documentos` | Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/bpe/documentos/{referencia}` | Estado do BP-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/bpe/documentos/{referencia}/eventos` | Linha do tempo de eventos do BP-e com prova | `referencia` (path, obrigatório) |
@@ -47,7 +63,43 @@
 
 ## Corpos de entrada
 
-### `PedidoBPeV2In` — `POST /v2/bpe/documentos`
+### `app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__3` — `POST /v2/bpe-ta/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `referencia` | string | sim |
+| `substitui_referencia` | string ou null | não |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `dhEmi` | string ou null | não |
+| `serie` | integer | não |
+| `emitente` | EmitenteTAIn | sim |
+| `documento` | DocumentoTAIn | sim |
+| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
+
+### `EventoV2In` — `POST /v2/bpe-ta/documentos/{referencia}/eventos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `tipo` | string | sim |
+| `idempotencia` | string | sim |
+| `dados` | object | não |
+
+### `app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__2` — `POST /v2/bpe-tm/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `referencia` | string | sim |
+| `substitui_referencia` | string ou null | não |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `dhEmi` | string ou null | não |
+| `serie` | integer | não |
+| `emitente` | EmitenteBPeIn | sim |
+| `documento` | DocumentoTMIn | sim |
+| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
+
+### `app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__1` — `POST /v2/bpe/documentos`
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
@@ -60,14 +112,6 @@
 | `emitente` | EmitenteBPeIn | sim |
 | `documento` | DocumentoBPeIn | sim |
 | `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
-
-### `EventoV2In` — `POST /v2/bpe/documentos/{referencia}/eventos`
-
-| Campo | Tipo | Obrigatório |
-|---|---|---|
-| `tipo` | string | sim |
-| `idempotencia` | string | sim |
-| `dados` | object | não |
 
 ### `CscIn` — `PUT /v2/nfce/credenciais/csc`
 

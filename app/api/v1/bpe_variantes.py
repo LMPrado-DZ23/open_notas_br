@@ -82,9 +82,8 @@ def montar_router(
     router = APIRouter(prefix=f"/{variante.slug}", tags=[variante.slug])
     nome = variante.nome
 
-    if (
-        TYPE_CHECKING
-    ):  # em tempo de execução o corpo tem o leiaute da variante; para o mypy, o envelope comum
+    # Em tempo de execução o corpo tem o leiaute da variante; para o mypy, o envelope comum.
+    if TYPE_CHECKING:
 
         class PedidoIn(PedidoBase):
             pass

@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from app.bpe import evento
+from app.bpe import evento, variante
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from pypdf import PdfReader
 from scripts import extrair_servicos_bpe as bpe_svrs
@@ -138,10 +138,21 @@ def test_frases_do_anexo_ii_e_das_nts() -> None:
     assert "(tpEvento = 110130)" in nt_006 and "110131" in nt_006
 
 
-def test_registro_de_eventos_do_motor_e_do_contrato_v2_sao_o_mesmo() -> None:
-    do_contrato = {(e.tipo, e.codigo, e.implementado) for e in MODELOS[ModeloV2.BPE].eventos}
-    do_motor = {(t.tipo, t.codigo, t.disponivel) for t in evento.TIPOS}
+@pytest.mark.parametrize(
+    ("modelo", "var"),
+    [
+        (ModeloV2.BPE, variante.COMUM),
+        (ModeloV2.BPE_TM, variante.TM),
+        (ModeloV2.BPE_TA, variante.TA),
+    ],
+)
+def test_registro_de_eventos_do_motor_e_do_contrato_v2_sao_o_mesmo(modelo, var) -> None:
+    """O catálogo do v2 de cada variante é o registro do motor filtrado pelos eventos que a fonte permite a ela."""
+    do_contrato = {(e.tipo, e.codigo, e.implementado) for e in MODELOS[modelo].eventos}
+    do_motor = {(t.tipo, t.codigo, t.disponivel) for t in evento.TIPOS if t.tipo in var.eventos}
     assert do_contrato == do_motor
+    # O que a variante veda ou deixa pendente nunca está no catálogo do contrato dela.
+    assert not {e.tipo for e in MODELOS[modelo].eventos} & (set(var.vedados) | set(var.pendentes))
 
 
 def test_eventos_da_nt_2026_006_declarados_sem_xsd() -> None:
@@ -214,7 +225,7 @@ class TestServicosOficiais:
         assert not catalogadas & {
             (a["autorizador"], a["ambiente"], a["url"]) for a in dado["anomalias"]
         }
-        assert len(linhas) == 44 and {linha["modelo"] for linha in linhas} == {"63"}
+        assert len(linhas) == 50 and {linha["modelo"] for linha in linhas} == {"63"}
         assert {
             "uf": "RS",
             "modelo": "63",
@@ -324,9 +335,23 @@ def test_linhas_extraidas_passam_no_importador_do_catalogo() -> None:
         json.loads(bpe_svrs.DESTINO_ENDPOINTS.read_text(encoding="utf-8"))
     )
 
-    assert erros == [] and len(validas) == 44
+    assert erros == [] and len(validas) == 50
 
 
 def test_tipos_transmitidos_cabem_no_pedido_de_evento_do_v2() -> None:
     """`EventoV2In.tipo` e `eventos_v2.tipo` têm 30 caracteres: tipo maior nunca chegaria pela /v2."""
     assert all(len(t.tipo) <= 30 for t in evento.TIPOS if t.disponivel)
+
+
+def test_catalogo_tem_a_recepcao_do_tm_so_em_mg_e_svrs_e_a_do_ta_so_na_svrs() -> None:
+    """A página oficial de serviços: `BPeRecepcaoTM` em MG e SVRS, `BPeRecepcaoTA` só na SVRS (ADR 0020 §4)."""
+    linhas = json.loads(bpe_svrs.DESTINO_ENDPOINTS.read_text(encoding="utf-8"))
+    por_servico: dict[str, set[tuple[str, str]]] = {}
+    for linha in linhas:
+        por_servico.setdefault(linha["servico"], set()).add((linha["uf"], linha["ambiente"]))
+    assert por_servico["BPeRecepcaoTM"] == {("MG", "1"), ("MG", "2"), ("RS", "1"), ("RS", "2")}
+    assert por_servico["BPeRecepcaoTA"] == {("RS", "1"), ("RS", "2")}
+    tm_rs = next(
+        linha for linha in linhas if (linha["uf"], linha["servico"]) == ("RS", "BPeRecepcaoTM")
+    )
+    assert tm_rs["url"].endswith("bpeRecepcaoTM.asmx")

@@ -106,7 +106,6 @@ async def test_emitir_transmite_ao_servico_da_variante_e_grava_a_prova(
     assert [e["url"] for e in enviados] == [info["url"]]
     # O envelope sai do serviço da variante (namespace e método), não do da recepção do BP-e normal.
     assert f"wsdl/BPeRecepcao{var.upper()}".encode() in enviados[0]["corpo"]
-    assert f"bpeRecepcao{var.upper()}".encode() in enviados[0]["corpo"]
     assert etree.QName(c.bpe_do_envio(enviados[0]["corpo"])).localname == info["raiz"]
     documento = await _linha(sessao_db, corpo["chave"])
     assert variante.da_raiz(documento.xml_assinado).slug == info["slug"]

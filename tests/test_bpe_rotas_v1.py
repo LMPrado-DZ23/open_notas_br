@@ -848,6 +848,46 @@ class TestEventos:
         fechado = await _evento(cliente, tenant, chave)
         assert fechado.status_code == 504 and "circuito aberto" in fechado.json()["detail"]
 
+    async def test_nao_embarque_impede_cancelamento_e_fornecimento_antes_da_rede(
+        self, cliente, tenant, transporte_falso
+    ) -> None:
+        """MOC §7.1 J09 (504) e NT 2026.004 §6 J07 (1084): o motor confere antes de enviar."""
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        enviados: list[dict] = []
+
+        def responde(corpo: bytes) -> bytes:
+            inf = c.pedido_do_envio(corpo).find(f"{NS}infEvento")
+            return c.ret_evento(
+                chave,
+                tpEvento=inf.findtext(f"{NS}tpEvento"),
+                nSeqEvento=inf.findtext(f"{NS}nSeqEvento"),
+            )
+
+        _autorizador(transporte_falso, evento=responde, enviados=enviados)
+        assert (
+            await _evento(cliente, tenant, chave, "nao_embarque", justificativa=JUSTIFICATIVA)
+        ).status_code == 200
+        cancelamento = await _evento(cliente, tenant, chave, "cancelamento")
+        fornecimento = await _evento(
+            cliente, tenant, chave, "fornecimento_nao_realizado", vIBS_cents=1, vCBS_cents=1
+        )
+        assert cancelamento.status_code == 409 and "504" in cancelamento.json()["detail"]
+        assert fornecimento.status_code == 409 and "1084" in fornecimento.json()["detail"]
+        assert len(enviados) == 1
+
+    async def test_fornecimento_nao_realizado_impede_o_cancelamento(
+        self, cliente, tenant, transporte_falso
+    ) -> None:
+        """NT 2026.004 §6 (rejeição 1086)."""
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        _autorizador(transporte_falso, evento=lambda corpo: c.ret_evento(chave, tpEvento="112140"))
+        aceito = await _evento(
+            cliente, tenant, chave, "fornecimento_nao_realizado", vIBS_cents=1, vCBS_cents=1
+        )
+        assert aceito.status_code == 200
+        cancelamento = await _evento(cliente, tenant, chave, "cancelamento")
+        assert cancelamento.status_code == 409 and "1086" in cancelamento.json()["detail"]
+
     async def test_nao_embarque_poltrona_e_fornecimento(
         self, cliente, tenant, transporte_falso, sessao_db
     ) -> None:
@@ -863,27 +903,28 @@ class TestEventos:
             )
 
         _autorizador(transporte_falso, evento=responde, enviados=enviados)
-        embarque = await _evento(
-            cliente, tenant, chave, "nao_embarque", justificativa=JUSTIFICATIVA
-        )
-        primeira = await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="15")
-        segunda = await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="16")
+        # O 112140 vem antes do não embarque: com não embarque registrado o autorizador o recusa (NT 2026.004, J07).
         fornecimento = await _evento(
             cliente, tenant, chave, "fornecimento_nao_realizado", vIBS_cents=8, vCBS_cents=76
         )
+        primeira = await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="15")
+        segunda = await _evento(cliente, tenant, chave, "alteracao_poltrona", poltrona="16")
+        embarque = await _evento(
+            cliente, tenant, chave, "nao_embarque", justificativa=JUSTIFICATIVA
+        )
 
-        assert [r.json()["tipo_evento"] for r in (embarque, primeira, segunda, fornecimento)] == [
-            "110115",
-            "110116",
-            "110116",
+        assert [r.json()["tipo_evento"] for r in (fornecimento, primeira, segunda, embarque)] == [
             "112140",
+            "110116",
+            "110116",
+            "110115",
         ]
         assert [primeira.json()["sequencia"], segunda.json()["sequencia"]] == [1, 2]
         assert all(r.json()["comprovado"] for r in (embarque, primeira, segunda, fornecimento))
         poltrona = c.pedido_do_envio(enviados[2]["corpo"])
         assert poltrona.find(f"{NS}infEvento").get("Id") == f"ID110116{chave}02"
         assert poltrona.findtext(f".//{NS}evAlteracaoPoltrona/{NS}poltrona") == "16"
-        tributos = c.pedido_do_envio(enviados[3]["corpo"])
+        tributos = c.pedido_do_envio(enviados[0]["corpo"])
         assert tributos.findtext(f".//{NS}evFornNaoRealizBPe/{NS}vCBS") == "0.76"
         assert (await cliente.get(f"/v1/bpe/{chave}", headers=tenant["cabecalho"])).json()[
             "cancelado"

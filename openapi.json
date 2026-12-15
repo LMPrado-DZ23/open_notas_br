@@ -652,6 +652,990 @@
         }
       }
     },
+    "/v1/bpe-tm": {
+      "post": {
+        "tags": [
+          "bpe-tm"
+        ],
+        "summary": "Gera e assina um BP-e TM em homologação (não transmite)",
+        "operationId": "gerar_xml_v1_bpe_tm_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__v1__bpe_variantes__montar_router___locals___PedidoIn__1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "BP-e TM assinado e validado no XSD oficial",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Capacidade fora desta entrega ou UF sem autorizador publicado"
+          },
+          "422": {
+            "description": "Pedido, regra do leiaute, tributo ou valor divergente"
+          }
+        }
+      }
+    },
+    "/v1/bpe-tm/emitir": {
+      "post": {
+        "tags": [
+          "bpe-tm"
+        ],
+        "summary": "Emite BP-e TM: confere, numera, gera, assina, valida, transmite e grava o protocolo",
+        "operationId": "emitir_v1_bpe_tm_emitir_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__v1__bpe_variantes__montar_router___locals___EmitirIn__1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BPeOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Produção não habilitada, capacidade fora desta entrega"
+          },
+          "502": {
+            "description": "O autorizador recusou o envelope (SOAP Fault)"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bpe-tm/{chave}": {
+      "get": {
+        "tags": [
+          "bpe-tm"
+        ],
+        "summary": "Situação gravada do BP-e TM",
+        "operationId": "situacao_v1_bpe_tm__chave__get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BPeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bpe-tm/{chave}/consultar": {
+      "post": {
+        "tags": [
+          "bpe-tm"
+        ],
+        "summary": "Consulta a situação do BP-e TM no autorizador e completa a prova",
+        "operationId": "consultar_v1_bpe_tm__chave__consultar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BPeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bpe-tm/{chave}/xml": {
+      "get": {
+        "tags": [
+          "bpe-tm"
+        ],
+        "summary": "XML autorizado do BP-e TM com o protocolo (bpeTMProc)",
+        "operationId": "xml_v1_bpe_tm__chave__xml_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem protocolo"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bpe-tm/{chave}/eventos": {
+      "post": {
+        "tags": [
+          "bpe-tm"
+        ],
+        "summary": "Registra evento do BP-e TM (cancelamento, cancelamento_vinculacao, vinculacao_pagamento) e grava o procEventoBPe",
+        "operationId": "registrar_evento_v1_bpe_tm__chave__eventos_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoBPeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoBPeOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Sem protocolo, cancelado, evento sem XSD ou outro pedido em curso"
+          },
+          "422": {
+            "description": "Evento que o BP-e TM não aceita"
+          },
+          "502": {
+            "description": "O autorizador recusou o envelope (SOAP Fault)"
+          },
+          "504": {
+            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "bpe-tm"
+        ],
+        "summary": "Eventos do BP-e TM gravados aqui, com a prova (procEventoBPe) quando houver",
+        "operationId": "listar_eventos_v1_bpe_tm__chave__eventos_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoBPeOut"
+                  },
+                  "title": "Response Listar Eventos V1 Bpe Tm  Chave  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bpe-ta": {
+      "post": {
+        "tags": [
+          "bpe-ta"
+        ],
+        "summary": "Gera e assina um BP-e TA em homologação (não transmite)",
+        "operationId": "gerar_xml_v1_bpe_ta_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__v1__bpe_variantes__montar_router___locals___PedidoIn__2"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "BP-e TA assinado e validado no XSD oficial",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Capacidade fora desta entrega ou UF sem autorizador publicado"
+          },
+          "422": {
+            "description": "Pedido, regra do leiaute, tributo ou valor divergente"
+          }
+        }
+      }
+    },
+    "/v1/bpe-ta/emitir": {
+      "post": {
+        "tags": [
+          "bpe-ta"
+        ],
+        "summary": "Emite BP-e TA: confere, numera, gera, assina, valida, transmite e grava o protocolo",
+        "operationId": "emitir_v1_bpe_ta_emitir_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__v1__bpe_variantes__montar_router___locals___EmitirIn__2"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BPeOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Produção não habilitada, capacidade fora desta entrega"
+          },
+          "502": {
+            "description": "O autorizador recusou o envelope (SOAP Fault)"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bpe-ta/{chave}": {
+      "get": {
+        "tags": [
+          "bpe-ta"
+        ],
+        "summary": "Situação gravada do BP-e TA",
+        "operationId": "situacao_v1_bpe_ta__chave__get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BPeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bpe-ta/{chave}/consultar": {
+      "post": {
+        "tags": [
+          "bpe-ta"
+        ],
+        "summary": "Consulta a situação do BP-e TA no autorizador e completa a prova",
+        "operationId": "consultar_v1_bpe_ta__chave__consultar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BPeOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bpe-ta/{chave}/protocolo": {
+      "get": {
+        "tags": [
+          "bpe-ta"
+        ],
+        "summary": "protBPe: a prova de autorização do BP-e TA (o pacote oficial não traz XSD do processado)",
+        "operationId": "protocolo_v1_bpe_ta__chave__protocolo_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem protocolo"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bpe-ta/{chave}/xml-assinado": {
+      "get": {
+        "tags": [
+          "bpe-ta"
+        ],
+        "summary": "BPeTA assinado, como foi transmitido",
+        "operationId": "xml_assinado_v1_bpe_ta__chave__xml_assinado_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bpe-ta/{chave}/dabpe": {
+      "get": {
+        "tags": [
+          "bpe-ta"
+        ],
+        "summary": "DABPE em PDF (Anexo II do MOC); sem protocolo, com a marca de sem valor fiscal",
+        "operationId": "dabpe_v1_bpe_ta__chave__dabpe_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/bpe-ta/{chave}/eventos": {
+      "post": {
+        "tags": [
+          "bpe-ta"
+        ],
+        "summary": "Registra evento do BP-e TA (ajuste_bpe_ta, cancelamento, cancelamento_confirmacao_embarque, cancelamento_vinculacao, confirmacao_embarque, fornecimento_nao_realizado, nao_embarque, vinculacao_pagamento) e grava o procEventoBPe",
+        "operationId": "registrar_evento_v1_bpe_ta__chave__eventos_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoBPeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoBPeOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Sem protocolo, cancelado, evento sem XSD ou outro pedido em curso"
+          },
+          "422": {
+            "description": "Evento que o BP-e TA não aceita"
+          },
+          "502": {
+            "description": "O autorizador recusou o envelope (SOAP Fault)"
+          },
+          "504": {
+            "description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "bpe-ta"
+        ],
+        "summary": "Eventos do BP-e TA gravados aqui, com a prova (procEventoBPe) quando houver",
+        "operationId": "listar_eventos_v1_bpe_ta__chave__eventos_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoBPeOut"
+                  },
+                  "title": "Response Listar Eventos V1 Bpe Ta  Chave  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/health/live": {
       "get": {
         "tags": [
@@ -13010,7 +13994,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PedidoBPeV2In"
+                "$ref": "#/components/schemas/app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__1"
               }
             }
           }
@@ -13459,6 +14443,1092 @@
         ],
         "summary": "XML do evento com o protocolo (procEventoBPe, ONB-052)",
         "operationId": "xml_evento_v2_bpe_documentos__referencia__eventos__tipo___sequencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Sequencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/bpe-tm/documentos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+        "operationId": "emitir_v2_bpe_tm_documentos_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__2"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"
+          },
+          "409": {
+            "description": "Referência com outro corpo, capacidade fora desta entrega"
+          },
+          "422": {
+            "description": "Pedido inválido, regra do leiaute, tributo ou total divergente"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          }
+        }
+      }
+    },
+    "/v2/bpe-tm/documentos/{referencia}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Estado do BP-e com prova, sem ir à autoridade",
+        "operationId": "consultar_v2_bpe_tm_documentos__referencia__get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/bpe-tm/documentos/{referencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "operationId": "reconsultar_v2_bpe_tm_documentos__referencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/bpe-tm/documentos/{referencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML autorizado com o protocolo (bpeTMProc)",
+        "operationId": "xml_documento_v2_bpe_tm_documentos__referencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem prova"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/bpe-tm/documentos/{referencia}/eventos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041)",
+        "operationId": "pedir_evento_v2_bpe_tm_documentos__referencia__eventos_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Linha do tempo de eventos do BP-e com prova",
+        "operationId": "listar_eventos_v2_bpe_tm_documentos__referencia__eventos_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoV2Out"
+                  },
+                  "title": "Response Listar Eventos V2 Bpe Tm Documentos  Referencia  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/bpe-tm/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML do evento com o protocolo (procEventoBPe, ONB-052)",
+        "operationId": "xml_evento_v2_bpe_tm_documentos__referencia__eventos__tipo___sequencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Sequencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/bpe-ta/documentos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)",
+        "operationId": "emitir_v2_bpe_ta_documentos_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__3"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"
+          },
+          "409": {
+            "description": "Referência com outro corpo, capacidade fora desta entrega"
+          },
+          "422": {
+            "description": "Pedido inválido, regra do leiaute, tributo ou total divergente"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          }
+        }
+      }
+    },
+    "/v2/bpe-ta/documentos/{referencia}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Estado do BP-e com prova, sem ir à autoridade",
+        "operationId": "consultar_v2_bpe_ta_documentos__referencia__get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/bpe-ta/documentos/{referencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Consulta a autoridade agora e grava o veredito (nunca reenvia)",
+        "operationId": "reconsultar_v2_bpe_ta_documentos__referencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/bpe-ta/documentos/{referencia}/protocolo": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "protBPe: a prova de autorização do BP-e TA (o pacote oficial não traz XSD do processado)",
+        "operationId": "protocolo_documento_v2_bpe_ta_documentos__referencia__protocolo_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem prova"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/bpe-ta/documentos/{referencia}/xml-assinado": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "BPeTA assinado, como foi transmitido",
+        "operationId": "xml_assinado_documento_v2_bpe_ta_documentos__referencia__xml_assinado_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/bpe-ta/documentos/{referencia}/pdf": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "DABPE gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)",
+        "operationId": "pdf_documento_v2_bpe_ta_documentos__referencia__pdf_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "dabpe",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "só dabpe",
+              "title": "Formato"
+            },
+            "description": "só dabpe"
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "304": {
+            "description": "If-None-Match igual ao ETag: o PDF não mudou"
+          },
+          "409": {
+            "description": "Documento sem XML gerado"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/bpe-ta/documentos/{referencia}/eventos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Evento do BP-e com prova (110111, 110115, 110116, 110117, 110300, 110301, 112140); idempotente por `idempotencia` (ONB-040/041)",
+        "operationId": "pedir_evento_v2_bpe_ta_documentos__referencia__eventos_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Linha do tempo de eventos do BP-e com prova",
+        "operationId": "listar_eventos_v2_bpe_ta_documentos__referencia__eventos_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoV2Out"
+                  },
+                  "title": "Response Listar Eventos V2 Bpe Ta Documentos  Referencia  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/bpe-ta/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML do evento com o protocolo (procEventoBPe, ONB-052)",
+        "operationId": "xml_evento_v2_bpe_ta_documentos__referencia__eventos__tipo___sequencia__xml_get",
         "parameters": [
           {
             "name": "referencia",
@@ -19207,6 +21277,57 @@
         ],
         "title": "ComponentePagamentoIn"
       },
+      "ComponenteTAIn": {
+        "properties": {
+          "tpComp": {
+            "type": "string",
+            "enum": [
+              "01",
+              "03",
+              "06",
+              "07",
+              "08",
+              "99"
+            ],
+            "title": "Tpcomp"
+          },
+          "vComp_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcomp Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tpComp",
+          "vComp_cents"
+        ],
+        "title": "ComponenteTAIn"
+      },
+      "ComponenteTMIn": {
+        "properties": {
+          "xNome": {
+            "type": "string",
+            "maxLength": 15,
+            "minLength": 1,
+            "title": "Xnome"
+          },
+          "qComp": {
+            "type": "string",
+            "pattern": "^[0-9]{5}$",
+            "title": "Qcomp"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xNome",
+          "qComp"
+        ],
+        "title": "ComponenteTMIn"
+      },
       "CompradorIn": {
         "properties": {
           "xNome": {
@@ -19276,6 +21397,82 @@
         ],
         "title": "CompradorIn",
         "description": "Grupo `comp`: exatamente um de CNPJ, CPF e idEstrangeiro (escolha do XSD)."
+      },
+      "CompradorTAIn": {
+        "properties": {
+          "xNome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xnome"
+          },
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "idEstrangeiro": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idestrangeiro"
+          },
+          "IE": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9]{0,14}|ISENTO)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ie"
+          },
+          "enderComp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__bpe__pedido__EnderecoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xNome"
+        ],
+        "title": "CompradorTAIn",
+        "description": "`comp`: um de CNPJ, CPF e idEstrangeiro; endereço opcional (NT 2026.004 §5)."
       },
       "CondicaoIn": {
         "properties": {
@@ -22182,6 +24379,150 @@
         "type": "object",
         "title": "DocumentoReferenciadoIn"
       },
+      "DocumentoTAIn": {
+        "properties": {
+          "ide": {
+            "$ref": "#/components/schemas/IdeTAIn"
+          },
+          "comp": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompradorTAIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "agencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgenciaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "infPassagem": {
+            "$ref": "#/components/schemas/PassagemTAIn"
+          },
+          "infViagem": {
+            "items": {
+              "$ref": "#/components/schemas/ViagemTAIn"
+            },
+            "type": "array",
+            "maxItems": 99,
+            "minItems": 1,
+            "title": "Infviagem"
+          },
+          "infValorBPe": {
+            "$ref": "#/components/schemas/ValorTAIn"
+          },
+          "imp": {
+            "$ref": "#/components/schemas/ImpTAIn"
+          },
+          "pag": {
+            "items": {
+              "$ref": "#/components/schemas/app__bpe__pedido__PagamentoIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Pag"
+          },
+          "autXML": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AutXmlIn"
+                },
+                "type": "array",
+                "maxItems": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autxml"
+          },
+          "infAdic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InfAdicIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ide",
+          "infPassagem",
+          "infViagem",
+          "infValorBPe",
+          "imp",
+          "pag"
+        ],
+        "title": "DocumentoTAIn",
+        "description": "Corpo do BP-e TA (as tags do leiaute, na mesma árvore do XML)."
+      },
+      "DocumentoTMIn": {
+        "properties": {
+          "ide": {
+            "$ref": "#/components/schemas/IdeTMIn"
+          },
+          "detBPeTM": {
+            "items": {
+              "$ref": "#/components/schemas/ViagemTMIn"
+            },
+            "type": "array",
+            "maxItems": 99,
+            "minItems": 1,
+            "title": "Detbpetm"
+          },
+          "total": {
+            "$ref": "#/components/schemas/TotalTMIn"
+          },
+          "autXML": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AutXmlIn"
+                },
+                "type": "array",
+                "maxItems": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autxml"
+          },
+          "infAdic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InfAdicIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ide",
+          "detBPeTM",
+          "total"
+        ],
+        "title": "DocumentoTMIn",
+        "description": "Corpo do BP-e TM: as tags do leiaute, na mesma árvore do XML."
+      },
       "DocumentoV2Out": {
         "properties": {
           "modelo": {
@@ -22814,6 +25155,97 @@
           "nome"
         ],
         "title": "EmitenteRecebidoOut"
+      },
+      "EmitenteTAIn": {
+        "properties": {
+          "CNPJ": {
+            "type": "string",
+            "pattern": "^[0-9]{14}$",
+            "title": "Cnpj"
+          },
+          "IE": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{2,14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ie"
+          },
+          "xNome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xnome"
+          },
+          "xFant": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xfant"
+          },
+          "CRT": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "title": "Crt"
+          },
+          "enderEmit": {
+            "$ref": "#/components/schemas/EnderEmitIn"
+          },
+          "ISUFEmit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{8,9}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Isufemit"
+          },
+          "tpRegimeIBSCBS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3",
+                  "4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpregimeibscbs"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CNPJ",
+          "xNome",
+          "CRT",
+          "enderEmit"
+        ],
+        "title": "EmitenteTAIn",
+        "description": "Grupo `emit` do TA: IE opcional, sem IEST, IM, CNAE nem TAR. CNPJ numérico (a chave ainda não monta o\nalfanumérico)."
       },
       "EmpresaIn": {
         "properties": {
@@ -26145,6 +28577,129 @@
         "title": "IdeBPeIn",
         "description": "O que o cliente informa do `ide`; série, número, cBP, cDV, tpAmb, tpEmis e dhEmi são do emissor (ONB-023)."
       },
+      "IdeTAIn": {
+        "properties": {
+          "mod": {
+            "type": "string",
+            "const": "63",
+            "title": "Mod",
+            "default": "63"
+          },
+          "tpBPe": {
+            "type": "string",
+            "enum": [
+              "0",
+              "3"
+            ],
+            "title": "Tpbpe",
+            "default": "0"
+          },
+          "tpCompra": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1",
+              "2"
+            ],
+            "title": "Tpcompra",
+            "default": "0"
+          },
+          "indPres": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5",
+              "9"
+            ],
+            "title": "Indpres"
+          },
+          "UFIni": {
+            "type": "string",
+            "pattern": "^(AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO)$",
+            "title": "Ufini"
+          },
+          "cMunIni": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmunini"
+          },
+          "UFFim": {
+            "type": "string",
+            "pattern": "^(AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO|EX)$",
+            "title": "Uffim"
+          },
+          "cMunFim": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmunfim"
+          },
+          "nroBPIATA": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nrobpiata"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "indPres",
+          "UFIni",
+          "cMunIni",
+          "UFFim",
+          "cMunFim"
+        ],
+        "title": "IdeTAIn",
+        "description": "O que o cliente informa do `ide`; série, número, cBP, cDV, tpAmb, tpEmis, dhEmi e `modal` (2) são do emissor."
+      },
+      "IdeTMIn": {
+        "properties": {
+          "mod": {
+            "type": "string",
+            "const": "63",
+            "title": "Mod",
+            "default": "63"
+          },
+          "modal": {
+            "type": "string",
+            "enum": [
+              "1",
+              "3",
+              "4"
+            ],
+            "title": "Modal"
+          },
+          "dCompet": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "Dcompet"
+          },
+          "CFOP": {
+            "type": "string",
+            "pattern": "^[123567][0-9]([0-9][1-9]|[1-9][0-9])$",
+            "title": "Cfop"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "modal",
+          "dCompet",
+          "CFOP"
+        ],
+        "title": "IdeTMIn",
+        "description": "O que o cliente informa do `ide`; série, número, cBP, cDV, tpAmb, tpEmis, dhEmi e `tpBPe` (4) são do emissor."
+      },
       "IdentidadeOut": {
         "properties": {
           "sujeito": {
@@ -26361,6 +28916,143 @@
         "type": "object",
         "title": "ImpBPeIn",
         "description": "Exatamente um grupo de ICMS (escolha do `TImp`); IBSCBS e vTotDFe da reforma."
+      },
+      "ImpTAIn": {
+        "properties": {
+          "IBSCBS": {
+            "$ref": "#/components/schemas/app__bpe__pedido__IbsCbsIn"
+          },
+          "vINSSRet_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vinssret Cents"
+          },
+          "vTotTrib_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vtottrib Cents"
+          },
+          "infAdFisco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infadfisco"
+          },
+          "vTotDFe_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vtotdfe Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "IBSCBS"
+        ],
+        "title": "ImpTAIn",
+        "description": "`imp` do TA: IBS/CBS obrigatório, sem ICMS."
+      },
+      "ImpTMIn": {
+        "properties": {
+          "ICMS00": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__bpe__pedido__Icms00In"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ICMS20": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__bpe__pedido__Icms20In"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ICMS45": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__bpe__pedido__Icms45In"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ICMS90": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__bpe__pedido__Icms90In"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ICMSSN": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IcmsSnIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "infAdFisco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infadfisco"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ImpTMIn",
+        "description": "`det/imp`: exatamente um grupo de ICMS (`TImp`) e `infAdFisco`; sem IBS/CBS (indisponível)."
       },
       "ImpostoDevolIn": {
         "properties": {
@@ -29931,6 +32623,8 @@
           "nf3e",
           "nfag",
           "bpe",
+          "bpe-tm",
+          "bpe-ta",
           "gtve"
         ],
         "title": "ModeloV2"
@@ -30974,6 +33668,37 @@
         ],
         "title": "PassagemIn"
       },
+      "PassagemTAIn": {
+        "properties": {
+          "dhEmb": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Dhemb"
+          },
+          "dhValidade": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Dhvalidade"
+          },
+          "infPassageiro": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PassageiroIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "dhEmb",
+          "dhValidade"
+        ],
+        "title": "PassagemTAIn"
+      },
       "PassoOut": {
         "properties": {
           "titulo": {
@@ -30997,94 +33722,6 @@
           "titulo"
         ],
         "title": "PassoOut"
-      },
-      "PedidoBPeV2In": {
-        "properties": {
-          "referencia": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9]{32}$",
-            "title": "Referencia",
-            "description": "32 caracteres [A-Za-z0-9] gerados pelo cliente"
-          },
-          "substitui_referencia": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9]{32}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Substitui Referencia",
-            "description": "tentativa anterior que terminou sem bilhete (rejeitado ou erro de envio)"
-          },
-          "ambiente": {
-            "type": "string",
-            "enum": [
-              "simulacao",
-              "homologacao",
-              "producao"
-            ],
-            "title": "Ambiente"
-          },
-          "calculo": {
-            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
-          },
-          "dhEmi": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dhemi",
-            "description": "ISO 8601 com fuso"
-          },
-          "serie": {
-            "type": "integer",
-            "maximum": 999.0,
-            "minimum": 0.0,
-            "title": "Serie",
-            "default": 1
-          },
-          "emitente": {
-            "$ref": "#/components/schemas/EmitenteBPeIn"
-          },
-          "documento": {
-            "$ref": "#/components/schemas/DocumentoBPeIn"
-          },
-          "cenario_simulacao": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "autorizar",
-                  "rejeitar",
-                  "sem_resposta"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cenario Simulacao"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "referencia",
-          "ambiente",
-          "calculo",
-          "emitente",
-          "documento"
-        ],
-        "title": "PedidoBPeV2In",
-        "description": "Pedido de emissão do BP-e no contrato v2 (envelope do DZ23: tags do leiaute + sufixo de unidade)."
       },
       "PedidoNfceIn": {
         "properties": {
@@ -35902,6 +38539,69 @@
         ],
         "title": "TomadorIn"
       },
+      "TotalTMIn": {
+        "properties": {
+          "qPass": {
+            "type": "string",
+            "pattern": "^[0-9]{1,6}$",
+            "title": "Qpass"
+          },
+          "vBP_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbp Cents"
+          },
+          "vBPLiq_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbpliq Cents"
+          },
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "vICMS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vicms Cents"
+          },
+          "vTotDFe_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vtotdfe Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "qPass",
+          "vBP_cents",
+          "vBC_cents",
+          "vICMS_cents"
+        ],
+        "title": "TotalTMIn",
+        "description": "`total`: o cliente informa e o motor confere contra a soma dos trechos (H33 a H36 e NT 2026.004 §2)."
+      },
       "TotalV2In": {
         "properties": {
           "vBC_cents": {
@@ -36630,6 +39330,104 @@
         ],
         "title": "TravessiaIn"
       },
+      "TrechoTMIn": {
+        "properties": {
+          "nViagem": {
+            "type": "string",
+            "pattern": "^([1-9][0-9]?|[1-8][0-9]{2}|9[0-8][0-9]|990)$",
+            "title": "Nviagem"
+          },
+          "cMunIni": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmunini"
+          },
+          "cMunFim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cmunfim"
+          },
+          "nContInicio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ncontinicio"
+          },
+          "nContFim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ncontfim"
+          },
+          "qPass": {
+            "type": "string",
+            "pattern": "^[0-9]{1,20}$",
+            "title": "Qpass"
+          },
+          "vBP_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbp Cents"
+          },
+          "vBPLiq_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbpliq Cents"
+          },
+          "imp": {
+            "$ref": "#/components/schemas/ImpTMIn"
+          },
+          "Comp": {
+            "items": {
+              "$ref": "#/components/schemas/ComponenteTMIn"
+            },
+            "type": "array",
+            "maxItems": 99,
+            "minItems": 1,
+            "title": "Comp"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nViagem",
+          "cMunIni",
+          "qPass",
+          "vBP_cents",
+          "imp",
+          "Comp"
+        ],
+        "title": "TrechoTMIn",
+        "description": "`det`: um trecho da viagem do equipamento contador."
+      },
       "TribCompraGovIn": {
         "properties": {
           "pAliqIBSUF_ppm": {
@@ -37215,6 +40013,112 @@
         ],
         "title": "ValorBPeIn"
       },
+      "ValorTAIn": {
+        "properties": {
+          "vBP_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbp Cents"
+          },
+          "vBPLiq_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbpliq Cents"
+          },
+          "vDesconto_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vdesconto Cents"
+          },
+          "vPgto_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vpgto Cents"
+          },
+          "vTroco_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vtroco Cents"
+          },
+          "tpDesconto": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "03",
+                  "09",
+                  "10",
+                  "11",
+                  "12",
+                  "13",
+                  "99"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpdesconto"
+          },
+          "xDesconto": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xdesconto"
+          },
+          "cDesconto": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cdesconto"
+          },
+          "Comp": {
+            "items": {
+              "$ref": "#/components/schemas/ComponenteTAIn"
+            },
+            "type": "array",
+            "maxItems": 99,
+            "minItems": 1,
+            "title": "Comp"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vBP_cents",
+          "vDesconto_cents",
+          "vPgto_cents",
+          "vTroco_cents",
+          "Comp"
+        ],
+        "title": "ValorTAIn"
+      },
       "ValoresIbsCbsIn": {
         "properties": {
           "competApur": {
@@ -37734,6 +40638,169 @@
         ],
         "title": "ViagemIn"
       },
+      "ViagemTAIn": {
+        "properties": {
+          "nroVoo": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Nrovoo"
+          },
+          "SiglaCiaOperVoo": {
+            "type": "string",
+            "maxLength": 3,
+            "minLength": 1,
+            "title": "Siglaciaopervoo"
+          },
+          "tpViagem": {
+            "type": "string",
+            "enum": [
+              "00",
+              "01",
+              "02",
+              "03"
+            ],
+            "title": "Tpviagem"
+          },
+          "cAeroOrig": {
+            "type": "string",
+            "maxLength": 4,
+            "minLength": 3,
+            "title": "Caeroorig"
+          },
+          "cAeroDest": {
+            "type": "string",
+            "maxLength": 4,
+            "minLength": 3,
+            "title": "Caerodest"
+          },
+          "tpServ": {
+            "type": "string",
+            "enum": [
+              "12",
+              "13"
+            ],
+            "title": "Tpserv"
+          },
+          "tpAcomodacao": {
+            "type": "string",
+            "enum": [
+              "6",
+              "7"
+            ],
+            "title": "Tpacomodacao"
+          },
+          "tpTrecho": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "title": "Tptrecho"
+          },
+          "dhViagem": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Dhviagem"
+          },
+          "dhConexao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhconexao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nroVoo",
+          "SiglaCiaOperVoo",
+          "tpViagem",
+          "cAeroOrig",
+          "cAeroDest",
+          "tpServ",
+          "tpAcomodacao",
+          "tpTrecho",
+          "dhViagem"
+        ],
+        "title": "ViagemTAIn"
+      },
+      "ViagemTMIn": {
+        "properties": {
+          "idEqpCont": {
+            "type": "string",
+            "pattern": "^([1-9][0-9]?|[1-8][0-9]{2}|9[0-8][0-9]|990)$",
+            "title": "Ideqpcont"
+          },
+          "UFIniViagem": {
+            "type": "string",
+            "pattern": "^(AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO)$",
+            "title": "Ufiniviagem"
+          },
+          "UFFimViagem": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uffimviagem"
+          },
+          "placa": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$|^[A-Z]{3}[0-9]{4}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Placa"
+          },
+          "prefixo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prefixo"
+          },
+          "det": {
+            "items": {
+              "$ref": "#/components/schemas/TrechoTMIn"
+            },
+            "type": "array",
+            "maxItems": 990,
+            "minItems": 1,
+            "title": "Det"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "idEqpCont",
+          "UFIniViagem",
+          "det"
+        ],
+        "title": "ViagemTMIn",
+        "description": "`detBPeTM`: um equipamento contador (`idEqpCont`) e seus trechos."
+      },
       "VinculoCredencialOut": {
         "properties": {
           "id": {
@@ -38115,6 +41182,196 @@
           "tem_segredo"
         ],
         "title": "WebhookConfigOut"
+      },
+      "app__api__v1__bpe_variantes__montar_router___locals___EmitirIn__1": {
+        "properties": {
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, agora"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteBPeIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoTMIn"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente",
+            "description": "produção: modelo bpe-tm habilitado no tenant e escopo `producao`",
+            "default": "homologacao"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaBPeIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "contingência off-line (tpEmis 2): o documento é gerado com dhCont e xJust e NÃO é transmitido; a transmissão é a posterior, por POST /v1/contingencia/{chave}/transmitir"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "emitente",
+          "documento"
+        ],
+        "title": "EmitirIn"
+      },
+      "app__api__v1__bpe_variantes__montar_router___locals___EmitirIn__2": {
+        "properties": {
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, agora"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteTAIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoTAIn"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente",
+            "description": "produção: modelo bpe-ta habilitado no tenant e escopo `producao`",
+            "default": "homologacao"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaBPeIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "contingência off-line (tpEmis 2): o documento é gerado com dhCont e xJust e NÃO é transmitido; a transmissão é a posterior, por POST /v1/contingencia/{chave}/transmitir"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "emitente",
+          "documento"
+        ],
+        "title": "EmitirIn"
+      },
+      "app__api__v1__bpe_variantes__montar_router___locals___PedidoIn__1": {
+        "properties": {
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, agora"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteBPeIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoTMIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "emitente",
+          "documento"
+        ],
+        "title": "PedidoIn"
+      },
+      "app__api__v1__bpe_variantes__montar_router___locals___PedidoIn__2": {
+        "properties": {
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, agora"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteTAIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoTAIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "emitente",
+          "documento"
+        ],
+        "title": "PedidoIn"
       },
       "app__api__v1__emissoes__CancelamentoIn": {
         "properties": {
@@ -38695,6 +41952,267 @@
           "fonte_faltante"
         ],
         "title": "SimulacaoOut"
+      },
+      "app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__1": {
+        "properties": {
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia",
+            "description": "32 caracteres [A-Za-z0-9] gerados pelo cliente"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia",
+            "description": "tentativa anterior que terminou sem bilhete (rejeitado ou erro de envio)"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteBPeIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoBPeIn"
+          },
+          "cenario_simulacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "autorizar",
+                  "rejeitar",
+                  "sem_resposta"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cenario Simulacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "referencia",
+          "ambiente",
+          "calculo",
+          "emitente",
+          "documento"
+        ],
+        "title": "PedidoBPeV2In"
+      },
+      "app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__2": {
+        "properties": {
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia",
+            "description": "32 caracteres [A-Za-z0-9] gerados pelo cliente"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia",
+            "description": "tentativa anterior que terminou sem bilhete (rejeitado ou erro de envio)"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteBPeIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoTMIn"
+          },
+          "cenario_simulacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "autorizar",
+                  "rejeitar",
+                  "sem_resposta"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cenario Simulacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "referencia",
+          "ambiente",
+          "calculo",
+          "emitente",
+          "documento"
+        ],
+        "title": "PedidoBPeTMV2In"
+      },
+      "app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__3": {
+        "properties": {
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia",
+            "description": "32 caracteres [A-Za-z0-9] gerados pelo cliente"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia",
+            "description": "tentativa anterior que terminou sem bilhete (rejeitado ou erro de envio)"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteTAIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoTAIn"
+          },
+          "cenario_simulacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "autorizar",
+                  "rejeitar",
+                  "sem_resposta"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cenario Simulacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "referencia",
+          "ambiente",
+          "calculo",
+          "emitente",
+          "documento"
+        ],
+        "title": "PedidoBPeTAV2In"
       },
       "app__api__v2__operacoes__ContingenciaOut": {
         "properties": {
