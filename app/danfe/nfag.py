@@ -64,7 +64,7 @@ class DadosDanfag:
     emitente: list[tuple[str, str]] = field(default_factory=list)
     destinatario: list[tuple[str, str]] = field(default_factory=list)
     itens: list[tuple[str, str]] = field(default_factory=list)
-    tributos: list[tuple[str, str]] = field(default_factory=list)
+    tributos_e_taxas: list[tuple[str, str]] = field(default_factory=list)
     leituras: list[tuple[str, str]] = field(default_factory=list)
     historico: list[tuple[str, str]] = field(default_factory=list)
     qualidade: list[tuple[str, str]] = field(default_factory=list)
@@ -158,7 +158,7 @@ def extrair_danfag(xml: bytes) -> DadosDanfag:
         dados.itens.append(linha)
         soma += valor
     dados.itens.append(("TOTAL", moeda(soma)))
-    dados.tributos = [
+    dados.tributos_e_taxas = [
         (rotulo, moeda(_valor(total, tag)))
         for rotulo, tag in (
             ("PIS", "vPIS"),
@@ -306,7 +306,7 @@ def _quadros(f: Folhas, dados: DadosDanfag) -> None:
         "ITENS DA FATURA (UNID. / QUANT. / PREÇO UNIT. R$ / VALOR R$ / IBS ESTADUAL / IBS MUNICIPAL / CBS)",
         dados.itens,
     )
-    f.bloco("TRIBUTOS E TAXAS", dados.tributos)
+    f.bloco("TRIBUTOS E TAXAS", dados.tributos_e_taxas)
     if dados.leituras:
         f.bloco("INFORMAÇÕES DAS LEITURAS", dados.leituras)
     if dados.historico:

@@ -63,7 +63,7 @@ def test_secoes_do_anexo_ii_a_partir_do_xml() -> None:
         "0,10% 0,25 / 0,00% 0,00 / 0,90% 2,25",
     )
     assert dados.itens[-1] == ("TOTAL", "250,00")
-    assert dict(dados.tributos) == {
+    assert dict(dados.tributos_e_taxas) == {
         "ICMS": "42,50",
         "PIS": "1,62",
         "COFINS": "7,50",

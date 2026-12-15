@@ -59,7 +59,12 @@ def test_secoes_do_anexo_ii_a_partir_do_xml() -> None:
         "m³ / 10.00 / 5,00 / 50,00 / 0,10% 0,05 / 0,00% 0,00 / 0,90% 0,45",
     )
     assert dados.itens[-1] == ("TOTAL", "50,00")
-    assert dict(dados.tributos) == {"PIS": "0,32", "COFINS": "1,50", "TFS": "0,00", "TFU": "0,00"}
+    assert dict(dados.tributos_e_taxas) == {
+        "PIS": "0,32",
+        "COFINS": "1,50",
+        "TFS": "0,00",
+        "TFU": "0,00",
+    }
     assert (
         dados.leituras[0][0] == "MEDIDOR HID-0001"
         and "consumo medido 10.00 m³" in dados.leituras[0][1]

@@ -68,7 +68,7 @@ class DadosDanfgas:
     destinatario: list[tuple[str, str]] = field(default_factory=list)
     identificacao: list[tuple[str, str]] = field(default_factory=list)
     itens: list[tuple[str, str]] = field(default_factory=list)
-    tributos: list[tuple[str, str]] = field(default_factory=list)
+    tributos_e_taxas: list[tuple[str, str]] = field(default_factory=list)
     leituras: list[tuple[str, str]] = field(default_factory=list)
     historico: list[tuple[str, str]] = field(default_factory=list)
     pagamento: list[tuple[str, str]] = field(default_factory=list)
@@ -212,7 +212,7 @@ def extrair_danfgas(xml: bytes) -> DadosDanfgas:
         dados.itens.append(linha)
         soma += valor
     dados.itens.append(("TOTAL", moeda(soma)))
-    dados.tributos = [
+    dados.tributos_e_taxas = [
         (rotulo, moeda(_valor(total, caminho)))
         for rotulo, caminho in (
             ("ICMS", "ICMSTot/vICMS"),
@@ -354,7 +354,7 @@ def _quadros(f: Folhas, dados: DadosDanfgas) -> None:
         "ITENS DA FATURA (CFOP / UNID. / CONSUMO / TARIFA / VALOR R$ / ICMS / IBS ESTADUAL / IBS MUNICIPAL / CBS)",
         dados.itens,
     )
-    f.bloco("TRIBUTOS E TAXAS", dados.tributos)
+    f.bloco("TRIBUTOS E TAXAS", dados.tributos_e_taxas)
     if dados.leituras:
         f.bloco("INFORMAÇÕES DAS LEITURAS", dados.leituras)
     if dados.historico:
