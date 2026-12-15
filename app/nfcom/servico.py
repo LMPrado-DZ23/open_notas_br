@@ -352,6 +352,32 @@ def _confere(resultado: evento.ResultadoEvento, *, chave: str, ambiente: str) ->
     )
 
 
+async def _assinar_cancelamento(
+    db: AsyncSession,
+    tenant: Tenant,
+    documento: FiscalDocument,
+    *,
+    justificativa: str,
+    tp_amb_evento: str,
+) -> bytes:
+    cnpj = _cnpj_emitente(documento)
+    certificado = await certificado_do_emitente(db, tenant, cnpj)
+    try:
+        return evento.assinar(
+            evento.montar_cancelamento(
+                chave=documento.chave or "",
+                cnpj=cnpj,
+                protocolo=documento.protocolo or "",
+                justificativa=justificativa,
+                tp_amb=tp_amb_evento,
+                momento=datetime.now(UTC),
+            ),
+            certificado,
+        )
+    except ErroNFCom as exc:
+        raise recusa_de_leiaute(exc) from exc
+
+
 async def cancelar(
     db: AsyncSession,
     *,
@@ -388,23 +414,14 @@ async def cancelar(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe="cancelamento pede NFCom autorizada e não cancelada",
         )
-    cnpj = _cnpj_emitente(documento)
-    certificado = await certificado_do_emitente(db, tenant, cnpj)
     ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
-    try:
-        assinado = evento.assinar(
-            evento.montar_cancelamento(
-                chave=chave,
-                cnpj=cnpj,
-                protocolo=documento.protocolo,
-                justificativa=justificativa,
-                tp_amb=ambiente,
-                momento=datetime.now(UTC),
-            ),
-            certificado,
+    if registro is not None and registro.cstat is None and registro.xml_evento:
+        # Tentativa sem desfecho: reenvia o mesmo evento assinado (mesmo `dhEvento`), não um novo.
+        assinado = registro.xml_evento.encode("utf-8")
+    else:
+        assinado = await _assinar_cancelamento(
+            db, tenant, documento, justificativa=justificativa, tp_amb_evento=ambiente
         )
-    except ErroNFCom as exc:
-        raise recusa_de_leiaute(exc) from exc
     if registro is None:
         registro = NfeEvento(
             tenant_id=tenant.id,
