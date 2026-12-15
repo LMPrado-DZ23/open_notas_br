@@ -12,6 +12,14 @@ Cobre os blocos que a representação impressa precisa para conferência:
    valor total, base de cálculo, valor e alíquota do ICMS
 7. Cálculo do ISSQN (quando a NF-e tem `ISSQNtot`)
 8. Dados adicionais (`infAdFisco` e `infCpl`)
+9. "Total do IBS/CBS/IS" logo depois do cálculo do imposto, quando a NF-e tem `IBSCBSTot` ou `ISTot` (NT 2026.010
+   v1.10, item 4.1: CBS, IBS UF, IBS Município, IS, IBS/CBS monofásicos e por retenção)
+
+"VALOR TOTAL DA NOTA" é o `vNFTot` quando informado e o `vNF` quando não (NT 2026.010 v1.10, item 4.11: enquanto o
+`vNFTot` for facultativo, o total exibido coincide com ele quando informado). O resto da NT 2026.010 (campos do
+emitente, colunas de IBS/CBS/IS por item com as regras de monofásico e Ad Rem dos itens 4.4 e 4.5, quadros
+facultativos, QR Code no modelo 55, e os valores comerciais transitórios dos itens 4.8 a 4.10, que não estão no XML)
+**não** está implementado: pendência nomeada em `docs/REFERENCIAS.md`.
 
 Paginação (Anexo II itens 3.5 e 3.10.2): o que não cabe numa folha continua na seguinte, com o
 cabeçalho repetido, "FOLHA n/N" e o cabeçalho do quadro de produtos; nenhum item é cortado.
@@ -114,6 +122,9 @@ class DadosDanfeA4:
     valor_outras: str = ""
     valor_ipi: str = ""
     valor_total: str = ""
+
+    #: NT 2026.010 v1.10, item 4.1 ("Total do IBS/CBS/IS"): rótulo impresso → valor.
+    totais_rtc: list[tuple[str, str]] = field(default_factory=list)
 
     transportador_nome: str = ""
     transportador_documento: str = ""
@@ -218,6 +229,28 @@ def _preencher_icms(item: ItemNfe, det) -> None:
     item.base_icms = _moeda(_procurar(grupo, "vBC"))
     item.valor_icms = _moeda(_procurar(grupo, "vICMS"))
     item.aliquota_icms = _moeda(_procurar(grupo, "pICMS"))
+
+
+#: NT 2026.010 v1.10, item 4.1: campo impresso e tag do total, na ordem da tabela da NT.
+TOTAIS_RTC = (
+    ("VALOR DA CBS", "IBSCBSTot/gCBS/vCBS"),
+    ("VALOR DO IBS UF", "IBSCBSTot/gIBS/gIBSUF/vIBSUF"),
+    ("VALOR DO IBS MUNICÍPIO", "IBSCBSTot/gIBS/gIBSMun/vIBSMun"),
+    ("VALOR DO IMPOSTO SELETIVO", "ISTot/vIS"),
+    ("VALOR DO IBS MONOFÁSICO", "IBSCBSTot/gMono/vIBSMono"),
+    ("VALOR DA CBS MONOFÁSICA", "IBSCBSTot/gMono/vCBSMono"),
+    ("VALOR DO IBS MONOFÁSICO POR RETENÇÃO", "IBSCBSTot/gMono/vIBSMonoReten"),
+    ("VALOR DA CBS MONOFÁSICA POR RETENÇÃO", "IBSCBSTot/gMono/vCBSMonoReten"),
+)
+
+
+def _totais_rtc(raiz) -> list[tuple[str, str]]:
+    """Bloco "Total do IBS/CBS/IS" (NT 2026.010 v1.10, 4.1): só os totais que existem no XML."""
+    return [
+        (rotulo, _moeda(valor))
+        for rotulo, tag in TOTAIS_RTC
+        if (valor := _procurar(raiz, f"NFe/infNFe/total/{tag}"))
+    ]
 
 
 def _fatura(raiz) -> str:
@@ -377,7 +410,10 @@ def extrair_danfe_a4(xml: bytes | str) -> DadosDanfeA4:
         valor_desconto=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vDesc")),
         valor_outras=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vOutro")),
         valor_ipi=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vIPI")),
-        valor_total=_moeda(_procurar(raiz, "NFe/infNFe/total/ICMSTot/vNF")),
+        valor_total=_moeda(
+            _procurar(raiz, "NFe/infNFe/total/vNFTot", "NFe/infNFe/total/ICMSTot/vNF")
+        ),
+        totais_rtc=_totais_rtc(raiz),
         transportador_nome=_procurar(raiz, "NFe/infNFe/transp/transporta/xNome"),
         transportador_documento=_documento(
             _procurar(raiz, "NFe/infNFe/transp/transporta/CNPJ")
@@ -702,6 +738,8 @@ def _quadros(f: Folhas, dados: DadosDanfeA4) -> None:
             ("VALOR TOTAL DA NOTA", dados.valor_total),
         ],
     )
+    if dados.totais_rtc:
+        f.bloco("TOTAL DO IBS/CBS/IS", dados.totais_rtc)
     f.bloco(
         "TRANSPORTADOR / VOLUMES TRANSPORTADOS",
         [

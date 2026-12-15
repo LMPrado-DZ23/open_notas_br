@@ -106,20 +106,23 @@ async def test_evento_rtc_vai_ao_endpoint_do_ambiente_com_o_tp_amb_dele(
 ) -> None:
     from app.api.v1 import nfe_eventos_rtc
 
-    from tests.test_nfe_eventos_rtc_rota import retorno_evento
+    from tests.eventos_rtc_comum import URL_SVRS, endpoints_svrs, retorno_evento
 
+    # NT 2026.011, 2.1: o evento da reforma vai à SVRS (linha com autorizador SVRS), não à UF da chave (GO).
     await _endpoints(sessao_db, ServicoSefaz.NFE_RECEPCAO_EVENTO)
+    await endpoints_svrs(sessao_db)
     enviados = _capturar(app_teste, nfe_eventos_rtc.obter_transporte, retorno_evento())
     try:
         await cliente.post(
             f"/v1/nfe/{CHAVE}/eventos-rtc",
-            json={"tipo": "112110", "ind_quitacao": "1", "ambiente": ambiente},
+            # 112150: o 112110 só existe em produção a partir de 2028 (NT 2026.011, P01-01, 1354).
+            json={"tipo": "112150", "data_previsao_entrega": "2027-02-01", "ambiente": ambiente},
             headers=tenant_pronto["cabecalho"],
         )
     finally:
         app_teste.dependency_overrides.pop(nfe_eventos_rtc.obter_transporte, None)
     (url, corpo), *_ = enviados
-    assert url == URL[ambiente]
+    assert url == URL_SVRS[ambiente]
     assert _tp_amb_enviado(corpo, "infEvento") == ambiente
 
 
