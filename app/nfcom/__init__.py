@@ -7,9 +7,8 @@ RTC SN 1.01 (`src/notasbr/schemas/nfcom-1.00/`).
 Escopo desta entrega, e por quê:
 
 - emissão **normal** (`tpEmis` 1) e em **contingência off-line** (`tpEmis` 2, MOC §11, só na rota v1), NFCom
-  **normal** (`finNFCom` 0) com **faturamento normal** (`tpFat` 0). A NFCom de substituição e de ajuste
-  (`finNFCom` 3/4) e o cofaturamento e o faturamento centralizado (`tpFat` 1/2) são recusados com
-  `409 CAPACIDADE_INDISPONIVEL`;
+  **normal**, de **substituição** e de **ajuste** (`finNFCom` 0, 3 e 4) com **faturamento normal** (`tpFat` 0). O
+  cofaturamento e o faturamento centralizado (`tpFat` 1/2) são recusados com `409 CAPACIDADE_INDISPONIVEL`;
 - só o serviço de **um** autorizador por UF publicado na página oficial (MG, MS, MT e RS): para as demais UFs não há
   fonte oficial de qual autorizador as atende (`sources/manifest.yaml`, `nao_encontrado`).
 """
@@ -21,6 +20,15 @@ from app.dfe_servicos import ErroLeiaute
 NS = "http://www.portalfiscal.inf.br/nfcom"
 VERSAO = "1.00"
 MODELO = "62"
+#: `motSub` do `gSub` (`TMotSub` do XSD; o 06 vem da NT 2026.002 v1.01a, item 3).
+MOTIVOS_DE_SUBSTITUICAO = {
+    "01": "Erro de Preço",
+    "02": "Erro Cadastral",
+    "03": "Decisão Judicial",
+    "04": "Erro de Tributação",
+    "05": "Descontinuidade do Serviço",
+    "06": "Regime Especial",
+}
 #: Fonte citada quando o XSD recusa o documento montado.
 REGRA_XSD = "XSD oficial nfcom_v1.00.xsd (PL_NFCOM_1.00 NT 2026.005 RTC SN 1.01)"
 #: Leiaute que o gerador usa (resposta do `/v2`, ONB-090).
@@ -28,7 +36,9 @@ LEIAUTE = {"versao": VERSAO, "pacote": "PL_NFCOM_1.00 NT2026.005 RTC SN 1.01"}
 #: O que o motor monta e o que recusa (`/v2/capacidades`, ONB-210).
 CAPACIDADES = {
     "grupos": [
-        "ide (tpEmis 1, e 2 com dhCont/xJust na rota v1; finNFCom 0, tpFat 0; indPrePago, indCessaoMeiosRede)",
+        "ide (tpEmis 1, e 2 com dhCont/xJust na rota v1; finNFCom 0, 3 ou 4, tpFat 0; indPrePago, "
+        "indCessaoMeiosRede)",
+        "gSub (chNFCom ou gNF, motSub 01 a 06) e det/chNFComAnt + nItemAnt (NFCom de substituição e de ajuste)",
         "emit, dest (CNPJ, CPF ou idOutros), assinante com contrato e terminal principal",
         "det/prod com cClass e sinal de dedução (cClass 5xxxxxx)",
         "ICMS00, ICMS20, ICMS40, ICMS51, ICMS90, ICMSSN ou indSemCST",
@@ -40,14 +50,6 @@ CAPACIDADES = {
         {
             "capacidade": "tpEmis=2 no /v2",
             "motivo": "contingência off-line (MOC §11) só por POST /v1/nfcom/emitir e /v1/contingencia",
-        },
-        {
-            "capacidade": "evento 110300/110301",
-            "motivo": "vinculação de pagamento (NT NFCom 2026.001): em lote próprio da NFCom, ainda não aqui",
-        },
-        {
-            "capacidade": "finNFCom=3/4",
-            "motivo": "NFCom de substituição (gSub) e de ajuste ainda não",
         },
         {"capacidade": "tpFat=1/2", "motivo": "faturamento centralizado e cofaturamento ainda não"},
         {"capacidade": "ICMSUFDest", "motivo": "partilha do ICMS com a UF do assinante ainda não"},
@@ -64,8 +66,11 @@ CAPACIDADES = {
             "motivo": "só MG, MS, MT e RS têm fonte oficial",
         },
         {
-            "capacidade": "CNPJ alfanumérico do emitente",
-            "motivo": "o emitente é recusado (422) até a chave de acesso montar o CNPJ alfanumérico",
+            "capacidade": "CNPJ alfanumérico do emitente e do destinatário",
+            "motivo": (
+                "recusado (422): NT 2025.001-RTC v1.14a §15 veda letras no CNPJ e na chave até nova NT, "
+                "embora o XSD já as aceite"
+            ),
         },
     ],
 }

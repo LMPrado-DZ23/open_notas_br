@@ -10,7 +10,7 @@ Prova, por célula da matriz da NFCom:
 - **transmissão e autorização**: envelope SOAP 1.2 com a NFCom em GZip + Base64 (§3.4.1) para a URL do catálogo;
   só `100`/`150` com `nProt` de 16 dígitos autoriza e grava o `nfcomProc` válido no XSD; rejeição, sem protocolo,
   timeout (sem confirmação: `cstat` nulo e `sem_confirmacao`), SOAP Fault e circuito aberto;
-- **consulta**: completa a prova de NFCom sem confirmação e marca o cancelamento (101);
+- **consulta**: completa a prova de NFCom sem confirmação; o 101 sem o evento do cancelamento deixa a situação incerta;
 - **cancelamento**: 135 com `procEventoNFCom`, 631, rejeição, retorno de outro evento, timeout e repetição;
 - **numeração**: cinco requisições simultâneas, cada uma com app e sessão próprios, recebem 1 a 5;
 - **armazenamento**: XML relido depois de descartar o pool, igual byte a byte à resposta, e isolado por tenant;
@@ -404,7 +404,7 @@ class TestProducaoDesligadaPorPadrao:
 
 
 class TestConsulta:
-    async def test_consulta_completa_a_prova_e_marca_cancelamento(
+    async def test_consulta_completa_a_prova_e_o_101_sem_o_evento_deixa_incerta(
         self, cliente, tenant, transporte_falso, sessao_db
     ) -> None:
         async def cai(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
@@ -428,10 +428,12 @@ class TestConsulta:
 
         _autorizador(transporte_falso, consulta=lambda corpo: c.ret_cons_sit(chave, cstat="101"))
         cancelada = await cliente.post(f"/v1/nfcom/{chave}/consultar", headers=tenant["cabecalho"])
-        assert cancelada.json()["cancelado"] is True
+        # 101 sozinho não prova o cancelamento (tests/test_nfcom_cancelamento_prova.py): fica incerta.
+        assert cancelada.json()["cancelado"] is False
+        assert cancelada.json()["situacao_incerta"] is True
 
         situacao = await cliente.get(f"/v1/nfcom/{chave}", headers=tenant["cabecalho"])
-        assert situacao.json()["cancelado"] is True
+        assert situacao.json()["cancelado"] is False and situacao.json()["situacao_incerta"] is True
 
     async def test_consulta_de_outra_chave_nao_troca_a_prova(
         self, cliente, tenant, transporte_falso, sessao_db
@@ -531,15 +533,17 @@ class TestCancelamento:
         repetido = await self._cancelar(cliente, tenant, chave)
         assert repetido.json()["duplicado"] is True and len(enviados) == 1
 
-    async def test_631_e_aceite_sem_prova(self, cliente, tenant, transporte_falso) -> None:
+    async def test_631_sem_prova_nao_e_aceite(self, cliente, tenant, transporte_falso) -> None:
         chave = await self._autorizada(cliente, tenant, transporte_falso)
         _autorizador(
-            transporte_falso, evento=lambda corpo: c.ret_evento(chave, cstat="631", protocolo=None)
+            transporte_falso,
+            evento=lambda corpo: c.ret_evento(chave, cstat="631", protocolo=None),
+            consulta=lambda corpo: c.ret_cons_sit(chave),
         )
 
         resposta = await self._cancelar(cliente, tenant, chave)
 
-        assert resposta.json()["aceito"] is True and resposta.json()["comprovado"] is False
+        assert resposta.json()["aceito"] is False and resposta.json()["comprovado"] is False
 
     async def test_rejeicao_nao_cancela_e_permite_nova_tentativa(
         self, cliente, tenant, transporte_falso
@@ -724,7 +728,9 @@ async def test_consulta_completa_a_prova_do_cancelamento_aceito_por_631(
     _autorizador(transporte_falso, recepcao=lambda corpo: c.ret_nfcom(c.chave_do_envio(corpo)))
     chave = (await _emitir(cliente, tenant)).json()["chave"]
     _autorizador(
-        transporte_falso, evento=lambda corpo: c.ret_evento(chave, cstat="631", protocolo=None)
+        transporte_falso,
+        evento=lambda corpo: c.ret_evento(chave, cstat="631", protocolo=None),
+        consulta=lambda corpo: c.ret_cons_sit(chave),
     )
     await cliente.post(
         f"/v1/nfcom/{chave}/cancelar",

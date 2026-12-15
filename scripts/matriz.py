@@ -111,6 +111,13 @@ CAPACIDADES: tuple[str, ...] = (
     "numeração",
 )
 
+#: Eventos próprios de um documento, fora da grade comum a todos (uma linha só onde a fonte os define).
+CAPACIDADES_EVENTOS: tuple[str, ...] = (
+    "vinculação de pagamento",
+    "substituição e ajuste",
+    "evento de tributação do Simples Nacional",
+)
+
 CAPACIDADES_UNIVERSAIS: tuple[str, ...] = (
     "emissão municipal por padrão",
     "consulta municipal por padrão",
@@ -1596,8 +1603,8 @@ _FONTE_SERVICOS_NFCOM = (
     "situação, status do serviço e registro de eventos"
 )
 _FONTE_EVENTOS_NFCOM = (
-    "MOC NFCom 1.00a, Visão Geral, §3.6.1: o único evento do emitente é o cancelamento (110111); os demais são "
-    "do fisco"
+    "MOC NFCom 1.00a, Visão Geral, §3.6.1: do emitente só o cancelamento (110111; a NT 2026.001 v1.01 acrescenta "
+    "110300/110301, linha própria); os demais são do fisco"
 )
 
 
@@ -1624,7 +1631,7 @@ _CELULAS_NFCOM = (
             "sufixo de unidade, ONB-011/012), chave do MOC §2.1.3 (cNF de 7, nSiteAutoriz 0), xMun do IBGE, totais "
             "somados com o sinal do cClass (§7.7) e conferidos (TOTAL_DIVERGENTE), base x alíquota NBR 5891 "
             "(TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar "
-            "(tests/test_nfcom_pedido.py, tests/test_nfcom_gerador.py). Fora: finNFCom 3/4, tpFat 1/2, "
+            "(tests/test_nfcom_pedido.py, tests/test_nfcom_gerador.py). Fora: tpFat 1/2, "
             "ICMSUFDest, retTrib e gDif/gDevTrib/gRed (409 CAPACIDADE_INDISPONIVEL)"
             + _NOTA_UFS_NFCOM
         ),
@@ -1686,10 +1693,20 @@ _CELULAS_NFCOM = (
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
             "POST /v1/nfcom/{chave}/consultar e /v2 reconsultar: consSitNFCom no XSD, retConsSitNFCom completa a "
-            "prova de NFCom sem confirmação e marca o cancelamento (101, `cancelado` no /v2, nunca `autorizado`); "
+            "prova de NFCom sem confirmação; o 101 sozinho NÃO marca o cancelamento: só o procEventoNFCom do 110111 "
+            "(sequência 1, vinculado 135, com chave, tipo, sequência e ambiente desta nota no pedido e no retorno) o "
+            "prova (cria o registro se o cancelamento foi feito por outro meio); sem ele a nota fica `situacao_incerta` "
+            "(v1) / `estado: situacao_incerta` (v2), não vale como autorizada e o cancelamento novo é recusado até a "
+            "reconsulta trazer o evento (tests/test_nfcom_cancelamento_prova.py); "
             "217 depois da emissão vira erro_envio no /v2, salvo autorização gravada durante a consulta; eventos do "
             "fisco lidos do procEventoNFCom (tests/test_nfcom_soap.py, tests/test_nfcom_corrida.py); rejeição com "
-            "a orientação do catálogo do Anexo I da NFCom; retorno sintético"
+            "a orientação do catálogo do Anexo I da NFCom; retorno incompleto (protNFCom sem infProt) não autoriza "
+            "nem derruba; consulta v1 exige escopo de transmissão e grava trilha; status do serviço em GET "
+            "/v1/nfcom/status (NFComStatusServico, §4.4; tests/test_nfcom_contraprova.py); eventos de marcação do "
+            "Fisco (240140, 240150/240151, 240160 a 240162, 240170; §3.6.2, ONB-191) gravados só com prova desta "
+            "chave e ambiente e vinculados (135; o 136 não vincula, §5.1.7), lidos também na reconsulta da autorizada pelo /v2 (GET .../eventos-fisco): 240140 marca "
+            "a NFCom substituída e ajuste/cofaturamento ativos recusam o cancelamento aqui (L06, L08, L09; "
+            "tests/test_nfcom_eventos_fisco.py); retorno sintético"
         ),
     ),
     _nfcom(
@@ -1697,9 +1714,35 @@ _CELULAS_NFCOM = (
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
             "evento 110111 sequência 1 (§6.1, L02) no eventoNFCom/evCancNFCom; 135 grava procEventoNFCom válido e cancela, "
-            "134/136 registram sem cancelar (§5.1.7), 631 é aceite cuja prova a consulta completa, rejeição permite nova "
+            "134/136 registram sem cancelar (§5.1.7), 631 não é aceite: a consulta traz o procEventoNFCom vinculado "
+            "desta chave e ambiente ou o estado fica incerto (a repetição consulta, não reenvia), rejeição permite nova "
             "tentativa, pedido concorrente (ou a consulta) não troca a prova, retorno de outra chave/tipo/sequência/ambiente "
-            "não é gravado; intenção gravada antes do envio; /v2 ONB-040/041/052 (tests/test_nfcom_v2.py)"
+            "ou sem chave, tipo ou sequência não é prova (fica pendente e a consulta fecha); NFCom de substituição "
+            "(finNFCom 3) não se cancela (L07, 524); intenção gravada antes do envio e reenviada igual; outra justificativa é 409; /v2 "
+            "ONB-040/041/052 (tests/test_nfcom_v2.py, tests/test_nfcom_cancelamento_repeticao.py)"
+        ),
+    ),
+    _nfcom(
+        "substituição e ajuste",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_nfcom_substituicao_ajuste.py",
+        nota=(
+            "finNFCom 3 (gSub com chNFCom ou gNF, motSub 01 a 06 pela NT 2026.002) e 4 (chNFComAnt/nItemAnt em cada "
+            "item), /v1 e /v2, idempotência e DANFE-COM com a referência. Conferidas aqui: G43 a G47, G53, G58, G59, "
+            "G64, G80 e L07; G65 vale pelo XSD (tpFat 0 é o faturamento normal; o texto da regra diz 1) e só o "
+            "tpFat 0 é emitido. Ficam com o autorizador, que conhece a nota anterior: G48 a G52, G54, G55, G60 a "
+            "G63, G66, G56 e G57 (esta facultativa da UF). Pendência de interpretação: G78 (ajuste normal exige "
+            "gFat) contradiz G80 (ajuste não leva gFat); vale a G80 (ADR 0018)"
+        ),
+    ),
+    _nfcom(
+        "evento de tributação do Simples Nacional",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFCOM_FONTES,
+        fonte=(
+            "NT NFCom 2026.005 v1.01 §8 e §9: o evento 412140 (Tributação do Simples Nacional) e o 412141 "
+            "(Cancelamento da Tributação) têm 'Autor do Evento: Administração Tributária'; o emitente não os registra"
         ),
     ),
     _nfcom(
@@ -1770,6 +1813,25 @@ _CELULAS_NFCOM = (
             "migration 0049); cinco requisições simultâneas, cada uma com app e sessão próprios, recebem 1 a 5; "
             "erro de leiaute devolve o número; /v2 reaproveita o número da rejeitada (ONB-022)"
         ),
+    ),
+    _c(
+        "NFCom (62)",
+        "vinculação de pagamento",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        "tests/test_nfcom_vinculacao.py",
+        "eventos do emitente (o emissor do DFe, com o certificado do CNPJ-base) 110300 Vinculação do Pagamento e "
+        "110301 Cancelamento da vinculação (NT NFCom 2026.001 v1.01 §3 e §4), pelo /v2/nfcom/documentos/{ref}/"
+        "eventos: evVincPgto/evCancVincPgto no XSD oficial (os do pacote corrigido da NT são os bytes do "
+        "versionado), sequência 1 a 999 por tipo (L02/Q02), CNPJ do recebedor conferido (L11, 1001), prova só do "
+        "retorno deste evento, idempotência, queda reenvia o mesmo evento, 631 só vira registro com o evento "
+        "assinado aqui listado pela consulta, cancelamento pelo protocolo da vinculação (Q05). Vale a partir de "
+        "06/04/2026 em homologação e 04/05/2026 em produção (cronograma da NT, p. 3), conferido pela data do "
+        "dhEvento; o split payment que dá uso aos campos está previsto para 2027 (NT p. 3). Códigos de "
+        "tpMeioPgto: conferidos pela autoridade (L12, 1003), a tabela é do IT DFe ainda não publicado. O grupo "
+        "pgtoVinc da própria NFCom (NT §2) não é montado",
+        escopo=Escopo(operacao="110300 e 110301", vigencia="hom. 2026-04-06; prod. 2026-05-04"),
     ),
 )
 
@@ -3203,7 +3265,12 @@ def validar() -> list[str]:
     erros: list[str] = []
     vistas: set[tuple[str, str, Escopo]] = set()
     categorias = (*DOCUMENTOS, *DOMINIOS_UNIVERSAIS)
-    capacidades_validas = (*CAPACIDADES, *CAPACIDADES_UNIVERSAIS, *CAPACIDADES_OPERACAO)
+    capacidades_validas = (
+        *CAPACIDADES,
+        *CAPACIDADES_EVENTOS,
+        *CAPACIDADES_UNIVERSAIS,
+        *CAPACIDADES_OPERACAO,
+    )
 
     for celula in CELULAS:
         chave = (celula.documento, celula.capacidade, celula.escopo)

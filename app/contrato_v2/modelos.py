@@ -111,14 +111,19 @@ MODELOS: dict[ModeloV2, Modelo] = {
         ),
     ),
     ModeloV2.DCE: Modelo(ModeloV2.DCE, "99", False, False),
-    # MOC NFCom 1.00a §3.6.1: o único evento do emitente é o cancelamento; o prazo (§6.1.1, L11: autorizada até
-    # 120 horas do mês seguinte) é conferido pelo autorizador (rejeição 220).
+    # MOC NFCom 1.00a §3.6.1: do emitente, o cancelamento (prazo do §6.1.1, L11, conferido pelo autorizador,
+    # rejeição 220); a NT 2026.001 v1.01 §3 e §4 acrescenta a vinculação do pagamento e o cancelamento dela
+    # (vigência por data em app.nfcom.evento).
     ModeloV2.NFCOM: Modelo(
         ModeloV2.NFCOM,
         "62",
         True,
         True,
-        (EventoModelo("cancelamento", "110111", True),),
+        (
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
+        ),
     ),
     # MOC NFGas 1.00g §3.6.1: o evento do emitente é o cancelamento (110111); a NT 2026.001 v1.01 §3 e §4 cria a
     # vinculação de pagamento (110300) e o cancelamento dela (110301), também do emitente.

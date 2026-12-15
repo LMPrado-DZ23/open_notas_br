@@ -308,6 +308,7 @@ CASOS.update(
         "GET /v2/nfcom/documentos/{referencia}/pdf": Caso("referencia_nfcom"),
         "POST /v2/nfcom/documentos/{referencia}/eventos": Caso("referencia_nfcom", json=_EVENTO_V2),
         "GET /v2/nfcom/documentos/{referencia}/eventos": Caso("referencia_nfcom"),
+        "GET /v2/nfcom/documentos/{referencia}/eventos-fisco": Caso("referencia_nfcom"),
         "GET /v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
             "referencia_nfcom", fixos={"tipo": "cancelamento", "sequencia": "1"}
         ),

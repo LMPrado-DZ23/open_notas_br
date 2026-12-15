@@ -658,6 +658,17 @@ Consulta a autoridade agora e grava o veredito (nunca reenvia)
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `GET /v2/nfcom/documentos/{referencia}/eventos-fisco`
+
+Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFCom §3.6.2)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `GET /v2/nfcom/documentos/{referencia}/xml`
 
 XML autorizado com o protocolo (nfcomProc)
@@ -687,7 +698,7 @@ DANFE-COM gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
 
 ### `POST /v2/nfcom/documentos/{referencia}/eventos`
 
-Cancela a NFCom (110111) com prova; idempotente por `idempotencia` (ONB-040/041)
+Eventos do emitente da NFCom com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -2067,6 +2078,21 @@ Corpo: `application/json`: NFComEmitirIn
 - `409`: Produção não habilitada, capacidade fora desta entrega
 - `502`: O autorizador recusou o envelope (SOAP Fault)
 - `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `422`: Validation Error
+
+### `GET /v1/nfcom/status`
+
+Status do serviço de autorização da NFCom na UF (NFComStatusServico; não emite)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | sim | string | UF do emitente |
+| `ambiente` | query | sim | AmbienteFiscal | ambiente do autorizador consultado |
+
+- `200`: Successful Response
+- `501`: UF sem endpoint de status publicado
+- `502`: O autorizador recusou o envelope (SOAP Fault)
+- `504`: Autorizador sem resposta
 - `422`: Validation Error
 
 ### `GET /v1/nfcom/{chave}`

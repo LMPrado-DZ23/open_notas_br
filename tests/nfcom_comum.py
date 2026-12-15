@@ -103,6 +103,9 @@ PROTOCOLO_EVENTO = "3432600000000456"
 DH_RECEBIMENTO = "2026-12-13T10:00:05-03:00"
 URL_RECEPCAO = "https://nfcom-homologacao.svrs.rs.gov.br/WS/NFComRecepcao/NFComRecepcao.asmx"
 URL_CONSULTA = "https://nfcom-homologacao.svrs.rs.gov.br/WS/NFComConsulta/NFComConsulta.asmx"
+URL_STATUS = (
+    "https://nfcom-homologacao.svrs.rs.gov.br/WS/NFComStatusServico/NFComStatusServico.asmx"
+)
 URL_EVENTO = (
     "https://nfcom-homologacao.svrs.rs.gov.br/WS/NFComRecepcaoEvento/NFComRecepcaoEvento.asmx"
 )
@@ -175,6 +178,16 @@ def ret_cons_sit(
     )
 
 
+def ret_cons_stat_serv(*, cstat: str = "107", tp_amb: str = "2", extras: str = "") -> bytes:
+    """`retConsStatServNFCom` (MOC §4.4.2)."""
+    return envelope(
+        f'<retConsStatServNFCom xmlns="{NS}" versao="1.00"><tpAmb>{tp_amb}</tpAmb><verAplic>SVRS</verAplic>'
+        f"<cStat>{cstat}</cStat><xMotivo>Status {cstat}</xMotivo><cUF>43</cUF>"
+        f"<dhRecbto>{DH_RECEBIMENTO}</dhRecbto>{extras}</retConsStatServNFCom>",
+        "NFComStatusServico",
+    )
+
+
 def ret_evento(
     chave: str,
     *,
@@ -197,13 +210,14 @@ def ret_evento(
 
 
 async def cadastrar_endpoints(sessao_db, *, ambiente: str = "2") -> None:
-    """Os três endpoints da NFCom do RS (modelo 62) no ambiente dado, como o importador do catálogo grava."""
+    """Os quatro endpoints da NFCom do RS (modelo 62) no ambiente dado, como o importador do catálogo grava."""
     from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 
     for servico, url in (
         (ServicoSefaz.NFCOM_RECEPCAO, URL_RECEPCAO),
         (ServicoSefaz.NFCOM_CONSULTA, URL_CONSULTA),
         (ServicoSefaz.NFCOM_RECEPCAO_EVENTO, URL_EVENTO),
+        (ServicoSefaz.NFCOM_STATUS, URL_STATUS),
     ):
         sessao_db.add(
             WebserviceSefaz(

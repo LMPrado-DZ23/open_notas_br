@@ -2271,7 +2271,7 @@
           }
         },
         {
-          "name": "Cancela a NFCom (110111) com prova; idempotente por `idempotencia` (ONB-040/041)",
+          "name": "Eventos do emitente da NFCom com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)",
           "request": {
             "method": "POST",
             "header": [
@@ -2336,6 +2336,37 @@
                 "documentos",
                 "{referencia}",
                 "eventos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFCom §3.6.2)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfcom/documentos/{referencia}/eventos-fisco",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfcom",
+                "documentos",
+                "{referencia}",
+                "eventos-fisco"
               ]
             },
             "description": ""
@@ -5807,6 +5838,35 @@
                 }
               }
             }
+          }
+        },
+        {
+          "name": "Status do serviço de autorização da NFCom na UF (NFComStatusServico; não emite)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfcom/status",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfcom",
+                "status"
+              ]
+            },
+            "description": ""
           }
         },
         {

@@ -1105,6 +1105,27 @@
     ],
     "resposta": "#/components/schemas/SituacaoOut"
   },
+  "GET /v1/nfcom/status": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        true
+      ],
+      [
+        "uf",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/StatusNFComOut"
+  },
   "GET /v1/nfcom/{chave}": {
     "corpo_obrigatorio": [],
     "parametros": [

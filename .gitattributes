@@ -45,6 +45,7 @@ sources/oficiais/adn-distribuicao-2026-12-13/* -text
 # sources/manifest.yaml é dos bytes baixados (a página tem CRLF). Gerados por scripts/extrair_servicos_svrs.py
 # (documento nfcom): o --check compara bytes.
 sources/oficiais/nfcom-2026-12-13/* -text
+sources/oficiais/nfcom-nts-2026-12-15/* -text
 data/nfcom_servicos_svrs.json -text
 data/endpoints_nfcom_oficial.json -text
 # Fontes do motor tributário, lote 3 (E11): sha256 em sources/manifest.yaml dos bytes baixados; o JSON extraído é conferido por bytes.

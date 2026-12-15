@@ -4056,6 +4056,58 @@ fontes:
     versao_declarada: "v1.14a (12/03/2026)"
     status_coleta: coletado
     conteudo: "Grupo IBSCBS do item e IBSCBSTot do total da NFCom (CST, cClassTrib, gIBSUF, gIBSMun, gCBS)."
+  # --- NFCom: NTs que faltavam, trazidas pelo coordenador em 2026-12-15 (ORIGEM.md da pasta com as URLs). O pacote
+  # PL_NFCOM_1.00_NT2026.005-RTC-SN-1.01.zip da mesma entrega tem os bytes de F-NFCOM-PL-NT2026005-SN-101 e não
+  # foi duplicado.
+  - id: F-NFCOM-NT2026001-VINCPGTO-101
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Nota Técnica NFCom 2026.001 v1.01 - Vinculação com a transação de pagamento do DFe"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFCOM/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM&tipoArquivo=3&nomeArquivo=NFCom_Nota_Tecnica_2026_001_RTC_VinculacaoPgto_v1.01.pdf"
+    arquivo: sources/oficiais/nfcom-nts-2026-12-15/NFCom_Nota_Tecnica_2026_001_RTC_VinculacaoPgto_v1.01.pdf
+    bytes: 1137956
+    sha256: a961eaa89b137037e9c09f6de7ac0a780362996f0061b20d26d9c8e36a48223f
+    data_acesso: "2026-12-15"
+    versao_declarada: "v1.01 (27/02/2026)"
+    status_coleta: coletado
+    conteudo: >
+      Grupo pgtoVinc da NFCom (§2), evento 110300 Vinculação do Pagamento (§3, evVincPgto, regras L01-L12) e
+      110301 Cancelamento da Vinculação (§4, evCancVincPgto, regras Q01-Q05), autor o emissor do DFe;
+      cronograma (p. 3): homologação 06/04/2026, produção 04/05/2026; split payment previsto para 2027.
+  - id: F-NFCOM-PL-NT2026001-VINCPGTO-101-CORR
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Schemas NFCom - Pacote de Liberação NT 2026.001 RTC VincPgto v1.01 (corrigido)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFCOM/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM&tipoArquivo=2&nomeArquivo=PL_NFCOM_1.00_NT2026.001%20RTC_VincPgto_1.01_corr.zip"
+    arquivo: sources/oficiais/nfcom-nts-2026-12-15/PL_NFCOM_1.00_NT2026.001-RTC_VincPgto_1.01_corr.zip
+    bytes: 38192
+    sha256: 0f94bf8addb87da8d086c900c3a963d8706e729a441d113218e718badd34a0f2
+    data_acesso: "2026-12-15"
+    versao_declarada: "PL_NFCOM_1.00_NT2026.001 RTC_VincPgto 1.01 (corrigido)"
+    tipo: "Zip archive data (20 XSD)"
+    status_coleta: coletado
+    conteudo: >
+      evVincPgto_v1.00.xsd, evCancVincPgto_v1.00.xsd e eventoNFComTiposBasico_v1.00.xsd com os mesmos bytes dos
+      versionados em src/notasbr/schemas/nfcom-1.00 (pacote NT 2026.005 SN 1.01, posterior), conferido por
+      tests/test_nfcom_fontes.py.
+    limitacao: "Lido com zipfile, sem extrair nem executar nada do pacote."
+  - id: F-NFCOM-NT2026002-RTC-101A
+    requisito: [REQ-1]
+    orgao: SVRS
+    titulo: "Nota Técnica NFCom 2026.002 v1.01a - Reforma Tributária do Consumo"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFCOM/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCOM/DownloadArquivoEstatico/?sistema=NFCOM&tipoArquivo=3&nomeArquivo=NFCom_Nota_Tecnica_2026_002%20v1.01a.pdf"
+    arquivo: sources/oficiais/nfcom-nts-2026-12-15/NFCom_Nota_Tecnica_2026_002-v1.01a.pdf
+    bytes: 965294
+    sha256: f5a8b0a622b7f4c533a2ad6fba67614aa84b0ce05cc7f5ffc3949ef16f1575c3
+    data_acesso: "2026-12-15"
+    versao_declarada: "v1.01a (11/08/2026)"
+    status_coleta: coletado
+    conteudo: >
+      Exigência de IBS/CBS, novo motivo de substituição, CNPJ de terceiro no item, inscrição Suframa do emitente,
+      validações do grupo de devolução e das alíquotas da CBS, antecipação de pagamento.
   - id: F-SVRS-NFCOM-SERVICOS
     requisito: [REQ-2]
     orgao: SVRS

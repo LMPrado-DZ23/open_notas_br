@@ -149,6 +149,23 @@ def _endereco(pai: etree._Element, tag: str, endereco: EnderecoIn) -> None:
     _opcional(grupo, "email", endereco.email)
 
 
+def _substituicao(inf: etree._Element, documento: DocumentoNFComIn) -> None:
+    """`gSub` (depois de `assinante`, antes de `det`): a NFCom ou a NF em papel substituída e o motivo."""
+    grupo_in = documento.gSub
+    if grupo_in is None:
+        return
+    grupo = _sub(inf, "gSub")
+    if grupo_in.chNFCom is not None:
+        _sub(grupo, "chNFCom", grupo_in.chNFCom)
+    else:
+        papel = grupo_in.gNF
+        assert papel is not None  # exatamente um dos dois (`SubstituicaoIn`)
+        g_nf = _sub(grupo, "gNF")
+        for tag in ("CNPJ", "mod", "serie", "nNF", "CompetEmis", "hash115"):
+            _opcional(g_nf, tag, getattr(papel, tag))
+    _sub(grupo, "motSub", grupo_in.motSub)
+
+
 def _tributo(imposto_xml: etree._Element, tag: str, grupo_in: BaseModel | None) -> None:
     """Grupo plano de tributo: a ordem dos campos do modelo é a do XSD; o sufixo vira a unidade do leiaute."""
     if grupo_in is None:
@@ -315,9 +332,15 @@ def gerar(
     for tag, valor in documento.assinante.model_dump(exclude_none=True).items():
         _sub(assinante, tag, valor)
 
+    _substituicao(inf, documento)
+
     for n, det_in in enumerate(documento.det, start=1):
         det = _sub(inf, "det")
         det.set("nItem", str(n))
+        if det_in.chNFComAnt is not None:
+            det.set("chNFComAnt", det_in.chNFComAnt)
+        if det_in.nItemAnt is not None:
+            det.set("nItemAnt", det_in.nItemAnt)
         prod_in = det_in.prod
         prod = _sub(det, "prod")
         _sub(prod, "cProd", prod_in.cProd)

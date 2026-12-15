@@ -871,6 +871,13 @@ NFCOM_CONSULTA = _nfcom(
 NFCOM_RECEPCAO_EVENTO = _nfcom(
     "nfcom.recepcao_evento", "NFComRecepcaoEvento", "nfcomRecepcaoEvento", "retEventoNFCom", "§5"
 )
+NFCOM_STATUS = _nfcom(
+    "nfcom.status_servico",
+    "NFComStatusServico",
+    "nfcomStatusServicoNF",
+    "retConsStatServNFCom",
+    "§4.4",
+)
 
 # ------------------------------------------------------------------------------------------ NFAg e NFGás
 #: MOC NFAg 1.00l e MOC NFGas 1.00g, Visão Geral (`sources/oficiais/insumos-2026-12-03/{nfag,nfgas}/manuais/`):
@@ -1080,6 +1087,7 @@ SERVICOS: tuple[ServicoSoap, ...] = (
     NFGAS_CONSULTA,
     NFGAS_STATUS,
     NFGAS_RECEPCAO_EVENTO,
+    NFCOM_STATUS,
 )
 
 __all__ = [
@@ -1098,6 +1106,7 @@ __all__ = [
     "NFCOM_CONSULTA",
     "NFCOM_RECEPCAO",
     "NFCOM_RECEPCAO_EVENTO",
+    "NFCOM_STATUS",
     "NFE_AUTORIZACAO",
     "NFE_CONSULTA_PROTOCOLO",
     "NFE_DISTRIBUICAO_DFE",
