@@ -19,8 +19,10 @@ posterior, com a mesma chave, por `/v1/contingencia/{chave}/transmitir`.
 
 **Eventos** (`registrar_evento`): os tipos são dado (`app.bpe.evento.TIPOS`). Uma trava por (tenant, chave do
 BP-e) serializa os pedidos de **todos** os eventos do bilhete, e o estado é conferido no documento relido depois dela;
-a intenção (evento assinado, `cstat` nulo) é gravada antes do envio e a trava é retomada para a janela da rede. Pedido repetido de evento de sequência única já registrado devolve o gravado; evento sem desfecho é
-reenviado igual, e pedido diferente com um sem desfecho é recusado (409) em vez de abrir outra sequência.
+a intenção (evento assinado, `cstat` nulo) é gravada antes do envio e a trava é retomada para a janela da rede.
+Pedido igual (mesmos campos do `detEvento`) de evento de sequência única já registrado devolve o gravado, e um de
+outro conteúdo é recusado (409); evento sem desfecho é reenviado com os mesmos bytes gravados, e pedido diferente com
+um sem desfecho é recusado (409) em vez de abrir outra sequência ou trocar o XML que pode estar no autorizador.
 
 Produção fica **desligada por padrão**, por tenant: exige o modelo `bpe` habilitado pelo operador
 (`tenants.producao_modelos`) **e** o escopo `producao` na chave de API (mesma regra do `/v2`, ONB-070/074).
@@ -474,20 +476,30 @@ async def registrar_evento(
     await travar(db, tenant.id, trava)
     # O estado é o de agora, relido com trava: o objeto da rota foi lido antes dela.
     documento = await _reler(db, documento)
-    linhas = await _linhas(db, documento, definicao.codigo)
-    registrados = [linha for linha in linhas if _registrado(linha)]
-    if definicao.sequencia_maxima == 1 and registrados:
-        return RegistroEvento(
-            registrados[0], aceito=True, duplicado=True, cancelou=documento.cancelado_em is not None
-        )
-    _exigir_vivo(documento, definicao)
     try:
         pedidos = definicao.campos(dados)
     except ErroBPe as exc:
         raise recusa_de_leiaute(exc) from exc
+    linhas = await _linhas(db, documento, definicao.codigo)
+    registrados = [linha for linha in linhas if _registrado(linha)]
+    if definicao.sequencia_maxima == 1 and registrados:
+        # Evento único já registrado: só o MESMO pedido é a repetição dele.
+        if _detalhe(registrados[0].xml_evento) != pedidos:
+            raise ErroDeCliente(
+                CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+                detalhe=(
+                    f"{definicao.tipo} já registrado neste BP-e com outro conteúdo; o evento é único "
+                    f"({definicao.fonte})"
+                ),
+            )
+        return RegistroEvento(
+            registrados[0], aceito=True, duplicado=True, cancelou=documento.cancelado_em is not None
+        )
+    _exigir_vivo(documento, definicao)
+    ambiente = _ambiente(documento)
     pendente = next((linha for linha in linhas if linha.cstat is None), None)
     if pendente is not None:
-        if definicao.sequencia_maxima > 1 and _detalhe(pendente.xml_evento) != pedidos:
+        if _detalhe(pendente.xml_evento) != pedidos:
             raise ErroDeCliente(
                 CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
                 detalhe=(
@@ -495,7 +507,9 @@ async def registrar_evento(
                     "antes de pedir outro"
                 ),
             )
+        # Reenviado igual: os bytes da tentativa que pode ter chegado ao autorizador (um 631 fala dela).
         registro, sequencia = pendente, pendente.sequencia
+        assinado = (pendente.xml_evento or "").encode("utf-8")
     else:
         sequencia = max((linha.sequencia for linha in registrados), default=0) + 1
         if sequencia > definicao.sequencia_maxima:
@@ -511,26 +525,25 @@ async def registrar_evento(
             tipo_evento=definicao.codigo,
             sequencia=sequencia,
         )
-    cnpj = _cnpj_emitente(documento)
-    certificado = await certificado_do_emitente(db, tenant, cnpj)
-    ambiente = _ambiente(documento)
-    assinado = evento.assinar(
-        evento.montar(
-            definicao,
-            chave=chave,
-            cnpj=cnpj,
-            protocolo=documento.protocolo,
-            dados=dados,
-            tp_amb=ambiente,
-            momento=datetime.now(UTC),
-            sequencia=sequencia,
-        ),
-        certificado,
-    )
-    registro.cstat = None
-    registro.motivo = None
-    registro.xml_evento = assinado.decode("utf-8")
-    db.add(registro)
+        cnpj = _cnpj_emitente(documento)
+        certificado = await certificado_do_emitente(db, tenant, cnpj)
+        assinado = evento.assinar(
+            evento.montar(
+                definicao,
+                chave=chave,
+                cnpj=cnpj,
+                protocolo=documento.protocolo,
+                dados=dados,
+                tp_amb=ambiente,
+                momento=datetime.now(UTC),
+                sequencia=sequencia,
+            ),
+            certificado,
+        )
+        registro.cstat = None
+        registro.motivo = None
+        registro.xml_evento = assinado.decode("utf-8")
+        db.add(registro)
     await db.commit()
 
     # O commit soltou a trava: retomada para toda a janela da rede. Outro pedido que gravou a própria intenção

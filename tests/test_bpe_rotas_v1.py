@@ -1096,6 +1096,65 @@ class TestEventoSerializadoPorBilhete:
         assert enviados == []
 
 
+class TestEventoUnicoComparaOPedido:
+    """Contraprova: evento de sequência única não é dado como duplicado de outro conteúdo, e a tentativa pendente
+    não tem o XML trocado."""
+
+    async def test_registrado_com_outro_conteudo_e_recusado(
+        self, cliente, tenant, transporte_falso
+    ) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        enviados: list[dict] = []
+        _autorizador(transporte_falso, evento=lambda corpo: c.ret_evento(chave), enviados=enviados)
+        assert (await _evento(cliente, tenant, chave)).json()["aceito"] is True
+
+        outro = await _evento(cliente, tenant, chave, justificativa="outra justificativa qualquer")
+        igual = await _evento(cliente, tenant, chave)
+
+        assert outro.status_code == 409, outro.text
+        assert outro.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+        assert "outro conteúdo" in outro.json()["detail"]
+        assert igual.status_code == 200 and igual.json()["duplicado"] is True
+        assert len(enviados) == 1
+
+    async def test_pendente_com_outro_conteudo_e_recusado_e_o_mesmo_reenvia_o_xml_gravado(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+
+        async def cai(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            raise TimeoutError("sem resposta")
+
+        transporte_falso["impl"] = cai
+        primeira = await _evento(
+            cliente, tenant, chave, "nao_embarque", justificativa=JUSTIFICATIVA
+        )
+        assert primeira.status_code == 504
+        gravado = (await sessao_db.scalars(select(NfeEvento.xml_evento))).one()
+
+        enviados: list[dict] = []
+        _autorizador(
+            transporte_falso,
+            evento=lambda corpo: c.ret_evento(chave, tpEvento="110115"),
+            enviados=enviados,
+        )
+        outra = await _evento(
+            cliente, tenant, chave, "nao_embarque", justificativa="outra justificativa qualquer"
+        )
+        assert outra.status_code == 409, outra.text
+        assert outra.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        assert enviados == []
+        sessao_db.expire_all()
+        assert (await sessao_db.scalars(select(NfeEvento.xml_evento))).one() == gravado
+
+        mesma = await _evento(cliente, tenant, chave, "nao_embarque", justificativa=JUSTIFICATIVA)
+        assert mesma.status_code == 200 and mesma.json()["aceito"] is True
+        # Reenviado igual: os bytes da tentativa que pode ter chegado ao autorizador, sem nova assinatura.
+        assert etree.tostring(
+            c.pedido_do_envio(enviados[0]["corpo"]), method="c14n", exclusive=True
+        ) == etree.tostring(etree.fromstring(gravado.encode()), method="c14n", exclusive=True)
+
+
 async def test_numeracao_concorrente_em_contextos_independentes_sem_repetir_nem_pular(
     tenant, sessao_db
 ) -> None:
