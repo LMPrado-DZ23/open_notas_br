@@ -28,13 +28,13 @@ import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
 
-from app.contrato_v2 import regras
+from app.contrato_v2 import regras, regras_rtc
 from app.contrato_v2.grupos import (
     MILHAO,
     Centavos,
@@ -59,11 +59,12 @@ from app.contrato_v2.grupos import (
     TranspIn,
 )
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.fiscal import FUSO_BRASILIA
 from app.nfe import leiaute
 from app.nfe.base import ConteudoPronto, Destinatario
 from app.nfe.gerador import dados_destinatario
 from app.nfe.pedido import EmitenteIn, ItemIn, PedidoNfceProntoIn, PedidoNfeIn, PedidoNfeProntoIn
-from app.nfe.totais import calcular
+from app.nfe.totais import calcular, valor_item
 
 REFERENCIA = r"^[A-Za-z0-9]{32}$"
 FORMATO_DEC = re.compile(r"\d{1,15}(\.\d{1,10})?")
@@ -83,7 +84,10 @@ INDISPONIVEIS_DOCUMENTO = {
         "(PUT /v1/me/responsavel-tecnico)"
     ),
     "gCompraGov": "compra governamental (NT 2025.002) ainda não montada",
-    "gPagAntecipado": "pagamento antecipado (NT 2025.002) ainda não montado",
+    "gPagAntecipado": (
+        "grupo de antecipação de pagamento do cabeçalho: não deve mais ser preenchido (NT 2025.002-RTC v1.61, BC01-10, "
+        "1290); o grupo do item (det/gPagAntecipado, VD01) ainda não é montado"
+    ),
 }
 INDISPONIVEIS_ITEM = {
     "comb": "combustível (grupo LA) ainda não montado",
@@ -93,8 +97,7 @@ INDISPONIVEIS_ITEM = {
     "rastro": "rastreabilidade (grupo I80) ainda não montada",
     "detExport": "exportação do item (grupo I03) ainda não montada",
     "gCred": "crédito presumido do ICMS (gCred) ainda não montado",
-    "DFeReferenciado": "documento referenciado no item (NT 2025.002) ainda não montado",
-    "vItem": "valor total do item com IBS/CBS (vItem, NT 2025.002, implementação futura) ainda não montado",
+    "DFeReferenciado": "documento referenciado no item (NT 2025.002-RTC v1.61, VC01 a VC04) ainda não montado",
     "vProdLiq_cents": "valor líquido do produto (NT 2026.008) ainda não montado",
 }
 #: Finalidades do XSD que o motor ainda não monta: nota de débito e de crédito exigem `tpNFDebito` e
@@ -113,8 +116,10 @@ CAPACIDADES = {
         "ISSQN e ISSQNtot",
         "PIS e COFINS (Aliq, Qtde, NT, Outr) e PISST/COFINSST",
         "IS e ISTot",
-        "IBSCBS (gIBSCBS, gIBSCBSMono, gTransfCred, gAjusteCompet, gTribSN, gEstornoCred, gCredPresOper, "
-        "gCredPresIBSZFM) e IBSCBSTot",
+        "IBSCBS (gIBSCBS com gRedBC e indTransicao408, gIBSCBSMono, gTransfCred com competApur, gAjusteCompet, "
+        "gTribSN, gEstornoCred com dPerda, gCredPresOper com xDecPag, gCredPresIBSZFM) e IBSCBSTot",
+        "vItem por item e vNFTot (NT 2025.002-RTC v1.61: obrigatórios com IBS/CBS a partir de 26/04/2027)",
+        "nDPI e indBemMovelUsado 1 a 3 no produto (NT 2025.002-RTC v1.61)",
         "impostoDevol",
         "vFrete, vSeg, vDesc, vOutro por item",
         "transp (transporta, retTransp, veicTransp, reboque, vagao, balsa, vol)",
@@ -136,7 +141,6 @@ CAPACIDADES = {
             "capacidade": "ICMSPrevistoPagtoAntecip",
             "motivo": "grupo sem CST/CSOSN; o pedido não tem como escolhê-lo",
         },
-        {"capacidade": "vNFTot", "motivo": "NT 2025.002: implementação futura (depende de vItem)"},
     ],
 }
 
@@ -177,6 +181,16 @@ class ItemV2In(Estrito):
     xProd: str = Field(min_length=1, max_length=120)
     NCM: str = Field(pattern=r"^\d{8}$")
     CEST: str | None = Field(default=None, pattern=r"^\d{7}$")
+    nDPI: str | None = Field(
+        default=None,
+        pattern=r"^20\d{13}$",
+        description="número do DPI na internação (NT 2025.002-RTC v1.61, I07); só NF-e, com grupo II",
+    )
+    indBemMovelUsado: str | None = Field(
+        default=None,
+        pattern=r"^[123]$",
+        description="1 bem móvel usado (art. 171), 2 venda e 3 revenda de bem de capital usado (arts. 406/407)",
+    )
     indEscala: str | None = Field(default=None, pattern=r"^[SN]$")
     CNPJFab: str | None = Field(default=None, pattern=r"^[0-9A-Z]{12}\d{2}$")
     cBenef: str | None = Field(default=None, min_length=8, max_length=10)
@@ -217,7 +231,13 @@ class ItemV2In(Estrito):
     detExport: Any | None = Field(default=None, description="não montado: 409")
     gCred: Any | None = Field(default=None, description="não montado: 409")
     DFeReferenciado: Any | None = Field(default=None, description="não montado: 409")
-    vItem: Any | None = Field(default=None, description="não montado: 409")
+    vItem_cents: Centavos | None = Field(
+        default=None,
+        description=(
+            "valor total do item (NT 2025.002-RTC v1.61, VB01): conferido pela fórmula da VB01-10; obrigatório no item "
+            "com gIBSCBS a partir de 26/04/2027 (VB01-05)"
+        ),
+    )
     vProdLiq_cents: Any | None = Field(default=None, description="não montado: 409")
 
 
@@ -278,6 +298,13 @@ class TotalV2In(Estrito):
     ISTot: IsTotIn | None = None
     IBSCBSTot: dict[str, Any] | None = Field(
         default=None, description="árvore do IBSCBSTot com as tags do leiaute + sufixo de unidade"
+    )
+    vNFTot_cents: Centavos | None = Field(
+        default=None,
+        description=(
+            "total da NF-e com IBS/CBS/IS = soma dos vItem (NT 2025.002-RTC v1.61, W60-10); obrigatório com IBSCBSTot "
+            "a partir de 26/04/2027 (W60-05)"
+        ),
     )
 
 
@@ -509,7 +536,8 @@ def _prod(item: ItemV2In, unitario: Decimal, erros: _Coletor, n: int) -> dict[st
         "vUnTrib": unitario_xml,
         "indTot": item.indTot,
     }
-    for campo in ("CEST", "indEscala", "CNPJFab", "cBenef", "EXTIPI", "xPed", "nItemPed"):
+    campos = ("CEST", "indEscala", "CNPJFab", "cBenef", "EXTIPI", "nDPI", "xPed", "nItemPed")
+    for campo in (*campos, "indBemMovelUsado"):
         valor = getattr(item, campo)
         if valor is not None:
             prod[campo] = valor
@@ -606,7 +634,7 @@ def _divergencias(divergencias: list[leiaute.Divergencia], erros: _Coletor, **on
             CodigoErro.REGRA_LEIAUTE,
             **onde,
             tag=divergencia.caminho,
-            regra=f"{divergencia.detalhe} (XSD leiaute 4.00, PL 010h)",
+            regra=f"{divergencia.detalhe} (XSD leiaute 4.00, PL 010i)",
             esperado="presente" if divergencia.problema == "ausente" else "conforme o XSD",
             recebido=None if divergencia.problema == "ausente" else divergencia.problema,
         )
@@ -622,6 +650,8 @@ def _det(item: ItemV2In, n: int, unitario: Decimal, erros: _Coletor) -> dict[str
         det["impostoDevol"] = devol
     if item.infAdProd is not None:
         det["infAdProd"] = item.infAdProd
+    if item.vItem_cents is not None:
+        det["vItem"] = Decimal(item.vItem_cents).scaleb(-2)
     _divergencias(
         leiaute.conferir(leiaute.elemento("det"), {"@nItem": str(n), **det}), erros, item=n
     )
@@ -722,6 +752,34 @@ def _conferir_totais(
         erros.add(CodigoErro.TOTAL_DIVERGENTE, **detalhe)
 
 
+def _conferir_v_item(det: Mapping[str, object], n: int, erros: _Coletor) -> None:
+    """VB01-10 (NT 2025.002-RTC v1.61): `vItem` informado é a soma dos valores que compõem o item."""
+    recebido = det.get("vItem")
+    if not isinstance(recebido, Decimal):
+        return
+    esperado = valor_item(det)
+    if recebido != esperado:
+        erros.add(
+            CodigoErro.TOTAL_DIVERGENTE,
+            item=n,
+            tag="vItem",
+            regra="NT 2025.002-RTC v1.61, VB01-10 (1105): vItem difere da soma dos valores do item",
+            esperado=_unidade(esperado, quantidade=False),
+            recebido=_unidade(recebido, quantidade=False),
+            diferenca_cents=int((recebido - esperado) * 100),
+        )
+
+
+def _data_emissao(pedido: PedidoV2In) -> date:
+    """Data da emissão para as regras com vigência, **em Brasília**: a do `dhEmi` convertido, ou hoje.
+
+    As datas do cronograma da NT são datas de Brasília: `2027-04-26T02:00:00+00:00` é 25/04 às 23h em Brasília.
+    """
+    if pedido.dhEmi is not None:
+        return pedido.dhEmi.astimezone(FUSO_BRASILIA).date()
+    return datetime.now(FUSO_BRASILIA).date()
+
+
 def _indisponiveis(pedido: PedidoV2In, erros: _Coletor) -> None:
     for campo, motivo in INDISPONIVEIS_DOCUMENTO.items():
         if getattr(pedido, campo) is not None:
@@ -755,7 +813,7 @@ def _conferir_ide(ide: Mapping[str, str], erros: _Coletor) -> None:
             erros.add(
                 CodigoErro.REGRA_LEIAUTE,
                 tag=tag,
-                regra=f"valor fora da enumeração de {tag} (XSD leiaute 4.00, PL 010h)",
+                regra=f"valor fora da enumeração de {tag} (XSD leiaute 4.00, PL 010i)",
                 esperado=sorted(simples.enumeracao or ()),
                 recebido=valor,
             )
@@ -816,7 +874,7 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         )
 
     informado = _modelo(pedido.total, "total", erros) or {}
-    grupos_total = ("ISSQNtot", "ISTot", "IBSCBSTot")
+    grupos_total = ("ISSQNtot", "ISTot", "IBSCBSTot", "vNFTot")
     arvore_informada = {
         "ICMSTot": {k: v for k, v in informado.items() if k not in grupos_total},
         **{k: v for k, v in informado.items() if k in grupos_total},
@@ -843,10 +901,15 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
     if not totais.vnf_conferivel:
         # W16-10, exceção 2: importação não é conferida pela fórmula; vale o vNF informado.
         icms_tot["vNF"] = informado["vNF"]
-    v_nf = icms_tot["vNF"]
-    assert isinstance(v_nf, Decimal)
+    total_a_pagar = icms_tot["vNF"]
+    if "vNFTot" in totais.grupo:
+        # Pela fórmula, não pelo `vItem` informado: se ele divergir, o erro é o da VB01-10, e não mais um no pagamento.
+        total_a_pagar = sum((valor_item(d) for d in det if "vItem" in d), Decimal(0))
+    assert isinstance(total_a_pagar, Decimal)
     calculado = {k: v for k, v in totais.grupo.items() if k != "ICMSTot"}
     _conferir_totais({**calculado, **icms_tot}, informado, erros)
+    for n, item_det in enumerate(det, start=1):
+        _conferir_v_item(item_det, n, erros)
     _divergencias(leiaute.conferir(leiaute.elemento("total"), totais.grupo, onde="total"), erros)
     ide_efetivo = {**ide, "idDest": _id_dest_efetivo(pedido)}
     regras.conferir(
@@ -862,7 +925,19 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
             transp=transp,
             pag=pag,
             inf_intermed=intermed is not None,
-            v_nf=v_nf,
+            total_a_pagar=total_a_pagar,
+        ),
+        erros.add,
+    )
+    regras_rtc.conferir(
+        regras_rtc.ContextoRtc(
+            modelo=modelo_codigo,
+            crt=pedido.emitente.crt,
+            fin_nfe=pedido.finNFe,
+            det=det,
+            data_emissao=_data_emissao(pedido),
+            ambiente=pedido.ambiente,
+            vnftot_informado=pedido.total.vNFTot_cents is not None,
         ),
         erros.add,
     )
