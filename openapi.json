@@ -13464,16 +13464,22 @@
             "in": "query",
             "required": false,
             "schema": {
-              "enum": [
-                "homologacao",
-                "producao"
+              "anyOf": [
+                {
+                  "enum": [
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
               ],
-              "type": "string",
-              "description": "a SVC da NF-e pode mudar de um ambiente para o outro (PI)",
-              "default": "producao",
+              "description": "a SVC da NF-e pode mudar de um ambiente para o outro (PI); sem ele, a de produção",
               "title": "Ambiente"
             },
-            "description": "a SVC da NF-e pode mudar de um ambiente para o outro (PI)"
+            "description": "a SVC da NF-e pode mudar de um ambiente para o outro (PI); sem ele, a de produção"
           },
           {
             "name": "X-API-Key",

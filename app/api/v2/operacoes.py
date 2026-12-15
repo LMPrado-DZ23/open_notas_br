@@ -609,8 +609,9 @@ class ContingenciaOut(BaseModel):
 async def contingencia_do_modelo(
     modelo: ModeloV2,
     uf: str = Query(min_length=2, max_length=2),
-    ambiente: Literal["homologacao", "producao"] = Query(
-        default="producao", description="a SVC da NF-e pode mudar de um ambiente para o outro (PI)"
+    ambiente: Literal["homologacao", "producao"] | None = Query(
+        default=None,
+        description="a SVC da NF-e pode mudar de um ambiente para o outro (PI); sem ele, a de produção",
     ),
     tenant: Tenant = Depends(tenant_atual),
 ) -> ContingenciaOut:
@@ -620,7 +621,8 @@ async def contingencia_do_modelo(
     codigo = str(cfg.codigo)
     try:
         # A NFC-e (65) não tem SVC: fica sem autorizador, como a UF fora do mapa.
-        autorizador: str | None = regras.svc_da_uf(codigo, uf, tp_amb_do_contrato_v2(ambiente))[0]
+        tp_amb = tp_amb_do_contrato_v2(ambiente) if ambiente else None
+        autorizador: str | None = regras.svc_da_uf(codigo, uf, tp_amb)[0]
     except regras.ContingenciaInvalida:
         autorizador = None
     modalidades = []
