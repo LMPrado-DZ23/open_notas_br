@@ -280,6 +280,11 @@ async def transmitir(
     if proc is not None:
         atual.xml_autorizado = proc
         atual.protocolo = resultado.protocolo
+    elif not resultado.cstat:
+        # Retorno sem `cStat` não é desfecho: "rejeitado" seria final e liberaria o número de um bilhete que pode
+        # ter sido autorizado. Fica sem prova, e a consulta pela chave resolve.
+        atual.codigo_status = SEM_CONFIRMACAO
+        atual.mensagem_status = "retorno do autorizador sem cStat"
     elif resultado.cstat in CSTAT_AUTORIZADA:
         # Autorização sem protocolo de 15 dígitos, de outra chave ou ambiente, ou com `protBPe` fora do leiaute,
         # não é autorização (A5): o desfecho fica sem prova, e a consulta pela chave resolve.

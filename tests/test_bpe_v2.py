@@ -264,6 +264,24 @@ class TestSemRespostaEReconsulta:
         assert reconsultada.json()["estado"] == "autorizado"
         assert reconsultada.json()["autoridade"] == "sefaz"
 
+    async def test_retorno_sem_cstat_fica_incerto_e_nao_rejeitado(
+        self, cliente, tenant, transporte_falso
+    ) -> None:
+        """Contraprova: resposta sem `cStat` não é desfecho; "rejeitado" é final e liberaria o número."""
+        _autorizador(
+            transporte_falso,
+            lambda corpo: c.envelope(
+                f'<retBPe xmlns="{c.NS}" versao="1.00"><tpAmb>2</tpAmb><cUF>43</cUF>'
+                "<verAplic>SVRS</verAplic></retBPe>"
+            ),
+        )
+
+        resposta = await _emitir(cliente, tenant, pedido(ambiente="homologacao"))
+
+        assert resposta.status_code == 201, resposta.text
+        assert resposta.json()["estado"] == "situacao_incerta"
+        assert resposta.json()["rejeicao"] is None
+
     async def test_reconsulta_102_nao_da_o_bilhete_substituido_por_autorizado(
         self, cliente, tenant, transporte_falso
     ) -> None:
