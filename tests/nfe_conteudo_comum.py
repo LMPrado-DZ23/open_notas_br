@@ -548,6 +548,135 @@ def nfce_pagamentos() -> dict:
     return corpo
 
 
+def _reparador() -> dict:
+    """O reparador da remessa para conserto: contribuinte de GO (IE sintética), CNPJ didático público."""
+    return {
+        **copy.deepcopy(DESTINATARIO),
+        "documento": CNPJ_FORNECEDOR,
+        "nome": "Fornecedor Teste",
+        "indIEDest": "1",
+        "IE": "1098765432",
+    }
+
+
+def _item_conserto(cfop: str) -> dict:
+    """O bem que vai e volta: ICMS suspenso (CST 50) e PIS/COFINS sem incidência (CST 08), informados pelo ERP.
+
+    O motor não decide a suspensão: ela é da legislação da UF (não versionada aqui) e chega pronta no pedido,
+    como todo tributo do v2. O que o golden prova é o leiaute: CFOP, grupo ICMS40 com CST 50 e PISNT/COFINSNT.
+    """
+    return _item(
+        "G1",
+        cfop,
+        "1.0000",
+        80000,
+        80000,
+        ICMS={"orig": "0", "CST": "50"},
+        PIS={"CST": "08"},
+        COFINS={"CST": "08"},
+    )
+
+
+_TOTAL_CONSERTO = {
+    "vBC_cents": 0,
+    "vICMS_cents": 0,
+    "vProd_cents": 80000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 80000,
+}
+
+
+def remessa() -> dict:
+    """Remessa para conserto (CFOP 5.915 do Convênio s/n de 1970) do emitente ao reparador, sem pagamento."""
+    return _base(
+        [_item_conserto("5915")],
+        copy.deepcopy(_TOTAL_CONSERTO),
+        natOp="REMESSA PARA CONSERTO",
+        destinatario=_reparador(),
+        indFinal="0",
+        pag={"detPag": [{"tPag": "90", "vPag_cents": 0}]},
+    )
+
+
+def chave_da_remessa() -> str:
+    """Chave do golden `remessa.xml`, tirada do XML que o teste gera, para o retorno referenciar a nota de verdade."""
+    xml = gerar(remessa(), "55", numero=NUMEROS["remessa"])
+    return xml.split(b'Id="NFe', 1)[1][:44].decode()
+
+
+def retorno_remessa() -> dict:
+    """Retorno do bem recebido para conserto (CFOP 5.916): o reparador emite e referencia a remessa (NFref)."""
+    emitente = {
+        **copy.deepcopy(EMITENTE),
+        "cnpj": CNPJ_FORNECEDOR,
+        "nome": "Fornecedor Teste",
+        "ie": "1098765432",
+    }
+    dono = {
+        **copy.deepcopy(DESTINATARIO),
+        "documento": EMITENTE["cnpj"],
+        "nome": EMITENTE["nome"],
+        "indIEDest": "1",
+        "IE": EMITENTE["ie"],
+    }
+    return _base(
+        [_item_conserto("5916")],
+        copy.deepcopy(_TOTAL_CONSERTO),
+        natOp="RETORNO DE CONSERTO",
+        emitente=emitente,
+        destinatario=dono,
+        indFinal="0",
+        NFref=[{"refNFe": chave_da_remessa()}],
+        pag={"detPag": [{"tPag": "90", "vPag_cents": 0}]},
+    )
+
+
+def ajuste() -> dict:
+    """NF-e de ajuste (finNFe 3) de ICMS: CFOP 5.949, CST 90 com o imposto do ajuste, sem pagamento.
+
+    O MOC 7.0, Anexo I, YA01, manda `tPag` 90 na nota de ajuste; o valor do ajuste e o CST vêm do ERP. vNF é zero
+    porque não há produto (o ICMS do CST 90 não soma no vNF, W16).
+    """
+    item = _item(
+        "H1",
+        "5949",
+        "1.0000",
+        0,
+        0,
+        ICMS={
+            "orig": "0",
+            "CST": "90",
+            "modBC": "3",
+            "vBC_cents": 10000,
+            "pICMS_ppm": 170000,
+            "vICMS_cents": 1700,
+        },  # 100,00 x 17 % = 17,00
+        PIS={"CST": "08"},
+        COFINS={"CST": "08"},
+    )
+    total = {
+        "vBC_cents": 10000,
+        "vICMS_cents": 1700,
+        "vProd_cents": 0,
+        "vDesc_cents": 0,
+        "vPIS_cents": 0,
+        "vCOFINS_cents": 0,
+        "vNF_cents": 0,
+    }
+    return _base(
+        [item],
+        total,
+        natOp="AJUSTE DE ICMS",
+        finNFe="3",
+        destinatario=_reparador(),
+        indFinal="0",
+        NFref=[{"refNFe": chave(EMITENTE["cnpj"], 98)}],
+        pag={"detPag": [{"tPag": "90", "vPag_cents": 0}]},
+    )
+
+
 CENARIOS = {
     "venda_interna": (venda_interna, "55"),
     "interestadual_difal": (interestadual_difal, "55"),
@@ -558,6 +687,22 @@ CENARIOS = {
     "importacao": (importacao, "55"),
     "ibs_cbs": (com_ibs_cbs, "55"),
     "nfce_pagamentos": (nfce_pagamentos, "65"),
+    "remessa": (remessa, "55"),
+    "retorno_remessa": (retorno_remessa, "55"),
+    "ajuste": (ajuste, "55"),
+}
+#: Número da nota de cada golden. Os nove primeiros seguem a ordem alfabética em que nasceram (o golden guarda nNF e
+#: chave); os novos entram no fim, sem renumerar os antigos.
+NUMEROS = {
+    **{
+        nome: indice
+        for indice, nome in enumerate(
+            sorted(set(CENARIOS) - {"remessa", "retorno_remessa", "ajuste"}), start=1
+        )
+    },
+    "remessa": 10,
+    "retorno_remessa": 11,
+    "ajuste": 12,
 }
 
 

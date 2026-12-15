@@ -5,7 +5,7 @@ Para cada cenário de `tests/nfe_conteudo_comum.py`:
 1. o XML **antes da assinatura** é comparado byte a byte com `tests/fixtures/golden/nfe-conteudo/<cenário>.xml`
    (a assinatura usa um certificado sintético gerado a cada execução, então o golden guarda o que é
    determinístico: o documento que é assinado);
-2. o XML é assinado com o certificado sintético, validado no XSD oficial (PL 010h) e a assinatura é
+2. o XML é assinado com o certificado sintético, validado no XSD oficial (PL 010i) e a assinatura é
    verificada (RSA-SHA1, como o leiaute fixa);
 3. os totais do XML são conferidos por **conta explícita** escrita no teste, não pelo motor.
 
@@ -14,18 +14,22 @@ Regerar depois de uma mudança intencional: `ATUALIZAR_GOLDEN=1 pytest tests/tes
 
 from __future__ import annotations
 
+import html
 import os
+import re
 from decimal import Decimal as D
 from pathlib import Path
 
 import pytest
 from app.certificates.cofre import CertificadoA1
+from app.danfe import gerar as gerar_representacao
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.validacao import validar_xsd
 from lxml import etree
 from signxml import DigestAlgorithm, SignatureConfiguration, SignatureMethod, XMLVerifier
 
 from tests import nfe_conteudo_comum as c
+from tests.golden_pdf import conferir_golden
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 NS = "{http://www.portalfiscal.inf.br/nfe}"
@@ -75,6 +79,16 @@ TOTAIS: dict[str, dict[str, D]] = {
     },
     "ibs_cbs": {"vICMS": D("17.00"), "vNF": D("100.00")},
     "nfce_pagamentos": {"vICMS": D("17.00"), "vNF": D("100.00")},
+    # Remessa e retorno de conserto: ICMS suspenso (CST 50), nada de base nem imposto; vNF é o valor do bem.
+    "remessa": {"vBC": D("0.00"), "vICMS": D("0.00"), "vProd": D("800.00"), "vNF": D("800.00")},
+    "retorno_remessa": {
+        "vBC": D("0.00"),
+        "vICMS": D("0.00"),
+        "vProd": D("800.00"),
+        "vNF": D("800.00"),
+    },
+    # Ajuste: 100,00 x 17 % = 17,00 de ICMS; sem produto, vNF zero.
+    "ajuste": {"vBC": D("100.00"), "vICMS": D("17.00"), "vProd": D("0.00"), "vNF": D("0.00")},
 }
 
 
@@ -86,7 +100,7 @@ def certificado() -> CertificadoA1:
 @pytest.mark.parametrize("nome", sorted(c.CENARIOS))
 def test_golden_assinado_valido_no_xsd_com_totais_conferidos(nome, certificado):
     construir, modelo = c.CENARIOS[nome]
-    xml = c.gerar(construir(), modelo, numero=sorted(c.CENARIOS).index(nome) + 1)
+    xml = c.gerar(construir(), modelo, numero=c.NUMEROS[nome])
     arquivo = PASTA / f"{nome}.xml"
     if os.environ.get("ATUALIZAR_GOLDEN") == "1":
         PASTA.mkdir(parents=True, exist_ok=True)
@@ -205,3 +219,67 @@ def test_golden_da_importacao_tem_di_e_estrangeiro():
     assert raiz.findtext(f".//{NS}dest/{NS}idEstrangeiro") == "EXP12345"
     assert raiz.findtext(f".//{NS}DI/{NS}adi/{NS}cFabricante") == "FAB01"
     assert raiz.findtext(f".//{NS}ide/{NS}idDest") == "3"
+
+
+#: CFOP do Convênio s/n de 1970 (texto vigente versionado), com o título que o código tem lá.
+CONVENIO_CFOP = "sources/oficiais/insumos-2026-12-03/legislacao/cfop-convenio-sn-1970-vigente.htm"
+CFOP_DO_GOLDEN = {
+    "remessa": ("5915", "5.915 - Remessa de mercadoria ou bem para conserto ou reparo"),
+    "retorno_remessa": (
+        "5916",
+        "5.916 - Retorno de mercadoria ou bem recebido para conserto ou reparo",
+    ),
+    "ajuste": (
+        "5949",
+        "5.949 - Outra saída de mercadoria ou prestação de serviço não especificado",
+    ),
+    "devolucao": ("5202", "5.202 - Devolução de compra para comercialização"),
+    "complementar": ("5102", "5.102 - Venda de mercadoria adquirida ou recebida de terceiros"),
+}
+
+
+def _texto_convenio() -> str:
+    bruto = (Path(__file__).parent.parent / CONVENIO_CFOP).read_text(encoding="utf-8")
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", bruto)).split())
+
+
+@pytest.mark.parametrize("nome", sorted(CFOP_DO_GOLDEN))
+def test_cfop_do_golden_esta_no_convenio(nome):
+    cfop, titulo = CFOP_DO_GOLDEN[nome]
+    assert titulo in _texto_convenio()
+    raiz = etree.fromstring((PASTA / f"{nome}.xml").read_bytes())
+    assert {e.text for e in raiz.iter(f"{NS}CFOP")} == {cfop}
+
+
+def test_retorno_referencia_a_remessa_e_inverte_as_partes():
+    remessa = etree.fromstring((PASTA / "remessa.xml").read_bytes())
+    retorno = etree.fromstring((PASTA / "retorno_remessa.xml").read_bytes())
+    chave_remessa = (remessa.find(f"{NS}infNFe").get("Id") or "").removeprefix("NFe")
+    assert retorno.findtext(f".//{NS}NFref/{NS}refNFe") == chave_remessa
+    assert retorno.findtext(f".//{NS}emit/{NS}CNPJ") == remessa.findtext(f".//{NS}dest/{NS}CNPJ")
+    assert retorno.findtext(f".//{NS}dest/{NS}CNPJ") == remessa.findtext(f".//{NS}emit/{NS}CNPJ")
+    for raiz in (remessa, retorno):
+        assert (
+            raiz.findtext(f".//{NS}ICMS40/{NS}CST") == "50"
+        )  # MOC 7.0, Anexo I, N06: 50 = suspensão
+        assert raiz.findtext(f".//{NS}PISNT/{NS}CST") == "08"
+        assert raiz.findtext(f".//{NS}tPag") == "90"
+
+
+def test_ajuste_tem_finalidade_3_e_sem_pagamento():
+    raiz = etree.fromstring((PASTA / "ajuste.xml").read_bytes())
+    assert raiz.findtext(f".//{NS}finNFe") == "3"
+    assert raiz.findtext(f".//{NS}tPag") == "90"  # MOC 7.0, Anexo I, YA01: ajuste ou devolução = 90
+
+
+@pytest.mark.parametrize("nome", ["remessa", "retorno_remessa", "ajuste"])
+def test_danfe_do_golden(nome):
+    """DANFE A4 do XML do golden: o texto vai para `tests/fixtures/golden/danfe_<nome>.txt`.
+
+    O XML vai num `nfeProc` sem `protNFe` (nenhuma nota aqui foi autorizada): o DANFE diz que não há protocolo.
+    """
+    nfe = (PASTA / f"{nome}.xml").read_bytes().split(b"?>", 1)[1]
+    xml = (
+        b'<nfeProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe">' + nfe + b"</nfeProc>"
+    )
+    conferir_golden(f"danfe_{nome}", gerar_representacao("nfe", xml, formato="danfe"))
