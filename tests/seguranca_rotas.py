@@ -30,6 +30,7 @@ from app.db.models.enums import (
     StatusWebhook,
     TipoDocumento,
 )
+from app.db.models.integra_contador import OperacaoIntegraContador
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.municipio import MunicipioNFSe, ProvedorNFSe
 from app.db.models.nfce_cancelamento import NfceCancelamento
@@ -245,6 +246,21 @@ CASOS.update(
         # que o CSRT PR/01 de A continua lá.
         "DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}": Caso(
             "csrt", espera_404=False, fixos={"uf": "PR"}
+        ),
+        # Integra Contador (ADR 0018): a operação (declaração ou guia) é do tenant; a de A é igual a inexistente.
+        "GET /v1/integra-contador/operacoes/{operacao_id}": Caso("operacao_integra"),
+        "POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar": Caso("operacao_integra"),
+        # Número de declaração e de DAS são da Receita, não do banco: B só consulta com a credencial dele (aqui
+        # sem credencial, recusa igual para o número de A e para o inexistente).
+        "GET /v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}": Caso(
+            "declaracao_pgdasd",
+            espera_404=False,
+            params={"ambiente": "simulacao", "contribuinte": CNPJ},
+        ),
+        "GET /v1/integra-contador/pgdasd/das/{numero_das}/extrato": Caso(
+            "das_pgdasd",
+            espera_404=False,
+            params={"ambiente": "simulacao", "contribuinte": CNPJ},
         ),
     }
 )
@@ -507,7 +523,21 @@ async def cenario(cliente, app_teste, sessao_db):
         corpo={},
     )
     csrt_a = CsrtTenant(tenant_id=tenant_a, uf="PR", id_csrt="01", csrt_selado=b"\x00")
-    sessao_db.add_all([documento_v2, nfe_evento, entrega_a, recebido_a, venda_a, csrt_a])
+    operacao_a = OperacaoIntegraContador(
+        tenant_id=tenant_a,
+        chave_idempotencia="bola-integra-0001",
+        hash_pedido="0" * 64,
+        ambiente="simulacao",
+        id_servico="TRANSDECLARACAO11",
+        contribuinte=CNPJ,
+        periodo_apuracao="202610",
+        situacao="indeterminada",
+        pedido={},
+        antes={},
+    )
+    sessao_db.add_all(
+        [documento_v2, nfe_evento, entrega_a, recebido_a, venda_a, csrt_a, operacao_a]
+    )
     await sessao_db.flush()
     sessao_db.add(
         EventoV2(
@@ -548,6 +578,9 @@ async def cenario(cliente, app_teste, sessao_db):
             "recebido": (chave_recebida, _chave("55", 96)),
             "venda": (referencia_venda, uuid.uuid4().hex),
             "csrt": ("01", "99"),
+            "operacao_integra": (str(operacao_a.id), str(uuid.uuid4())),
+            "declaracao_pgdasd": ("11222333202610001", "99999999202610001"),
+            "das_pgdasd": ("07000000000000001", "07999999999999999"),
         },
     }
     registro_padrao.resetar()

@@ -1,0 +1,737 @@
+"""Integra Contador (Serpro) — credencial do contrato e PGDAS-D (`/v1/me/integra-contador`, `/v1/integra-contador`).
+
+Só o dono do tenant: `/v1/me` e `/v1/integra-contador` estão em `app.api.deps.ROTAS_SO_DO_DONO` (a credencial de
+vínculo recebe 403). A chave do dono passa pelo escopo de sempre: `GET` exige `leitura`, `POST` exige `emissao`, e
+`ambiente=producao` exige ainda o modelo `integra-contador` habilitado pelo operador e o escopo `producao`
+(`exigir_producao_habilitada`). Desenho em `docs/adr/0018-conector-integra-contador.md`.
+
+- `ambiente=simulacao`: o simulador em processo (`app.integra_contador.simulador`), com prova marcada como
+  sintética; bloqueado fora de teste como toda simulação fiscal (`SIMULACAO_FISCAL_HABILITADA`).
+- `ambiente=producao`: o gateway real, com a credencial do cofre e o e-CNPJ do contratante em mTLS. Sem credencial
+  configurada a recusa é `INTEGRA_CONTADOR_CREDENCIAL_AUSENTE`, antes de qualquer conexão.
+- **declarar** é ato oficial perante a Receita: exige `confirmacao` com o CNPJ e o período do próprio pedido,
+  `Idempotency-Key`, e em produção a chave `INTEGRA_CONTADOR_TRANSMISSAO_HABILITADA` (desligada por padrão). O
+  motor sempre manda `indicadorComparacao=true`: a Receita só transmite se o valor devido for igual ao conferido.
+- resposta perdida (`INTEGRA_CONTADOR_RESULTADO_INDETERMINADO`) só se resolve em
+  `POST /v1/integra-contador/operacoes/{id}/reconciliar`, que consulta e nunca reenvia.
+
+Consultas e a guia são cobradas pelo Serpro por requisição (D37); o `/calculo` também (é o caminho `/Declarar`).
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated, Any, Literal, cast
+
+from fastapi import APIRouter, Depends, Header, Path, Query, Response, status
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints, model_validator
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import tenant_atual
+from app.api.v1.tributario import erro_do_simples
+from app.contrato_v2.pedido import hash_canonico
+from app.core import auditoria
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.config import Settings, get_settings
+from app.core.idempotencia import travar
+from app.db.models.integra_contador import CredencialIntegraContador, OperacaoIntegraContador
+from app.db.models.tenant import Tenant
+from app.db.session import get_session
+from app.integra_contador import catalogo, pgdasd
+from app.integra_contador import servico as integra
+from app.integra_contador.cliente import ClienteIntegraContador, Resposta
+from app.tributario.simples import ErroSimples
+from notasbr.cadastros import cnpj_valido, normalizar_cnpj
+
+router = APIRouter(tags=["integra-contador"])
+
+ROTA_CREDENCIAL = "/me/integra-contador/credencial"
+PREFIXO = "/integra-contador"
+
+Ambiente = Literal["simulacao", "producao"]
+Periodo = Annotated[str, StringConstraints(pattern=r"^20[0-9]{2}(0[1-9]|1[0-2])$")]
+Cnpj = Annotated[str, StringConstraints(pattern=r"^[0-9A-Z]{12}[0-9]{2}$")]
+NumeroDe17 = Annotated[str, StringConstraints(pattern=r"^[0-9]{17}$")]
+
+
+def obter_fabrica_transporte() -> integra.FabricaTransporte:
+    """O transporte do gateway real. Teste sobrescreve esta dependência; nada aqui abre rede sem credencial."""
+    return integra.transporte_real
+
+
+# -- esquemas ---------------------------------------------------------------------------------------------------
+
+
+class IntegraCredencialIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    contratante_cnpj: str = Field(
+        description="CNPJ do contratante (o do e-CNPJ usado na contratação)"
+    )
+    #: `SecretStr`: o valor não aparece em `repr`, log nem erro de validação.
+    consumer_key: SecretStr = Field(min_length=1, max_length=200, description="nunca é devolvida")
+    consumer_secret: SecretStr = Field(
+        min_length=1, max_length=200, description="nunca é devolvido"
+    )
+
+
+class IntegraCredencialOut(BaseModel):
+    configurada: bool
+    contratante_cnpj: str | None = None
+    atualizada_em: datetime | None = None
+
+
+class IntegraMensagemOut(BaseModel):
+    codigo: str
+    texto: str
+
+
+class IntegraConsultaOut(BaseModel):
+    ambiente: Ambiente
+    id_servico: str
+    mensagens: list[IntegraMensagemOut]
+    dados: Any = Field(description="objeto `dados` oficial, decodificado da string JSON")
+    resposta_sha256: str = Field(description="sha256 do corpo como chegou")
+
+
+class ConferenciaPrevia(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rbt12: Annotated[
+        Decimal, Field(gt=0, description="receita bruta dos 12 meses anteriores ao PA")
+    ]
+    anexos: dict[int, pgdasd.Anexo] = Field(
+        description="anexo de cada `idAtividade` declarada: fato do contribuinte, o motor não o deduz"
+    )
+
+
+class Conferencia(BaseModel):
+    """Os valores devidos que a Receita tem de calcular igual para transmitir (regra f, `indicadorComparacao`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    previa: ConferenciaPrevia | None = Field(
+        default=None, description="calcular pela prévia do Simples (partilha por anexo)"
+    )
+    valores: list[pgdasd.ValorDevido] | None = Field(
+        default=None, description="valores informados por quem declara, por código de tributo"
+    )
+
+    @model_validator(mode="after")
+    def _uma_origem(self) -> Conferencia:
+        if (self.previa is None) == (self.valores is None):
+            raise ValueError("informe exatamente um de `previa` ou `valores`")
+        return self
+
+
+class Confirmacao(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    contribuinte: str
+    periodo_apuracao: str
+
+
+class DeclaracaoIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ambiente: Ambiente
+    contribuinte: Cnpj = Field(description="CNPJ do contribuinte (`cnpjCompleto`)")
+    periodo_apuracao: Periodo = Field(description="AAAAMM")
+    tipo: Literal["original", "retificadora"]
+    declaracao: pgdasd.Declaracao = Field(
+        description="objeto `declaracao` oficial, sem `tipoDeclaracao`"
+    )
+    conferencia: Conferencia
+    confirmacao: Confirmacao | None = Field(
+        default=None,
+        description="obrigatória para transmitir: repete o CNPJ e o período do pedido (ato oficial)",
+    )
+
+
+class DasIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ambiente: Ambiente
+    contribuinte: Cnpj
+    tipo: Literal["mensal", "cobranca", "processo", "avulso"] = Field(
+        description="GERARDAS12, GERARDASCOBRANCA17, GERARDASPROCESSO18 ou GERARDASAVULSO19"
+    )
+    periodo_apuracao: Periodo | None = None
+    data_consolidacao: Annotated[str, StringConstraints(pattern=r"^[0-9]{8}$")] | None = Field(
+        default=None, description="AAAAMMDD (mensal e avulso)"
+    )
+    numero_processo: Annotated[int, Field(ge=0, le=99999999999999999)] | None = None
+    tributos: list[pgdasd.TributoAvulso] | None = Field(default=None, description="só avulso")
+    prorrogacao_especial: Annotated[int, Field(ge=1, le=4)] | None = Field(
+        default=None, description="só avulso (`dados_de_dominio`, Tipos de Prorrogação Especial)"
+    )
+
+    @model_validator(mode="after")
+    def _campos_do_tipo(self) -> DasIn:
+        exigidos = {
+            "mensal": {"periodo_apuracao"},
+            "cobranca": {"periodo_apuracao"},
+            "processo": {"numero_processo"},
+            "avulso": {"periodo_apuracao", "tributos"},
+        }[self.tipo]
+        permitidos = (
+            exigidos
+            | {
+                "mensal": {"data_consolidacao"},
+                "cobranca": set(),
+                "processo": set(),
+                "avulso": {"data_consolidacao", "prorrogacao_especial"},
+            }[self.tipo]
+        )
+        preenchidos = {
+            nome
+            for nome in (
+                "periodo_apuracao",
+                "data_consolidacao",
+                "numero_processo",
+                "tributos",
+                "prorrogacao_especial",
+            )
+            if getattr(self, nome) is not None
+        }
+        if exigidos - preenchidos or preenchidos - permitidos:
+            raise ValueError(
+                f"DAS {self.tipo}: exige {sorted(exigidos)} e aceita também {sorted(permitidos - exigidos)}"
+            )
+        return self
+
+
+class IntegraProvaOut(BaseModel):
+    sha256: str
+    corpo: str = Field(description="resposta da Receita como chegou")
+
+
+class IntegraOperacaoOut(BaseModel):
+    operacao_id: uuid.UUID
+    situacao: str = Field(description="enviando, concluida, recusada, nao_enviada ou indeterminada")
+    ambiente: str = Field(description="simulacao ou producao")
+    id_servico: str
+    contribuinte: str
+    periodo_apuracao: str | None
+    numero_declaracao: str | None
+    numero_das: str | None
+    http_status: int | None
+    codigo_erro: str | None
+    mensagens: list[IntegraMensagemOut]
+    dados: Any = Field(description="`dados` oficial da resposta que concluiu a operação")
+    confirmado_em: datetime | None
+    concluido_em: datetime | None
+    prova: IntegraProvaOut | None
+
+
+class IntegraCalculoOut(BaseModel):
+    ambiente: Ambiente
+    valores_conferidos: list[pgdasd.ValorDevido] = Field(
+        description="o que o motor mandou comparar"
+    )
+    mensagens: list[IntegraMensagemOut]
+    dados: Any = Field(description="saída da Receita sem transmissão (`valoresDevidos`)")
+
+
+# -- saída ------------------------------------------------------------------------------------------------------
+
+
+def _mensagens(resposta: Resposta) -> list[IntegraMensagemOut]:
+    return [IntegraMensagemOut(codigo=m.codigo, texto=m.texto) for m in resposta.mensagens]
+
+
+def _consulta(
+    ambiente: Ambiente, servico: catalogo.Servico, resposta: Resposta
+) -> IntegraConsultaOut:
+    return IntegraConsultaOut(
+        ambiente=ambiente,
+        id_servico=servico.id_servico,
+        mensagens=_mensagens(resposta),
+        dados=resposta.dados,
+        resposta_sha256=resposta.corpo_sha256,
+    )
+
+
+def _dados_da_prova(corpo: str | None) -> Any:
+    if corpo is None:
+        return None
+    dados = json.loads(corpo).get("dados")
+    return json.loads(dados) if isinstance(dados, str) else dados
+
+
+def _operacao(operacao: OperacaoIntegraContador) -> IntegraOperacaoOut:
+    return IntegraOperacaoOut(
+        operacao_id=operacao.id,
+        situacao=operacao.situacao,
+        ambiente=operacao.ambiente,
+        id_servico=operacao.id_servico,
+        contribuinte=operacao.contribuinte,
+        periodo_apuracao=operacao.periodo_apuracao,
+        numero_declaracao=operacao.numero_declaracao,
+        numero_das=operacao.numero_das,
+        http_status=operacao.http_status,
+        codigo_erro=operacao.codigo_erro,
+        mensagens=[IntegraMensagemOut(**m) for m in operacao.mensagens or []],
+        dados=_dados_da_prova(operacao.resposta),
+        confirmado_em=operacao.confirmado_em,
+        concluido_em=operacao.concluido_em,
+        prova=(
+            IntegraProvaOut(sha256=operacao.resposta_sha256 or "", corpo=operacao.resposta)
+            if operacao.resposta is not None
+            else None
+        ),
+    )
+
+
+def _desfecho(operacao: OperacaoIntegraContador) -> IntegraOperacaoOut:
+    """Operação já registrada para a chave: concluída volta; recusa e indeterminado voltam como o erro de antes."""
+    if operacao.situacao == "concluida":
+        return _operacao(operacao)
+    if operacao.situacao == "recusada":
+        raise ErroDeCliente(
+            CodigoErro(str(operacao.codigo_erro)),
+            operacao_id=str(operacao.id),
+            mensagens=operacao.mensagens or [],
+        )
+    raise ErroDeCliente(
+        CodigoErro.INTEGRA_CONTADOR_RESULTADO_INDETERMINADO, operacao_id=str(operacao.id)
+    )
+
+
+# -- credencial -------------------------------------------------------------------------------------------------
+
+
+async def _credencial(db: AsyncSession, tenant: Tenant) -> CredencialIntegraContador | None:
+    return await db.scalar(
+        select(CredencialIntegraContador).where(CredencialIntegraContador.tenant_id == tenant.id)
+    )
+
+
+def _credencial_out(registro: CredencialIntegraContador | None) -> IntegraCredencialOut:
+    if registro is None:
+        return IntegraCredencialOut(configurada=False)
+    return IntegraCredencialOut(
+        configurada=True,
+        contratante_cnpj=registro.contratante_cnpj,
+        atualizada_em=registro.updated_at,
+    )
+
+
+@router.put(
+    ROTA_CREDENCIAL,
+    response_model=IntegraCredencialOut,
+    summary="Grava (ou troca) a credencial do contrato do Integra Contador; consumer key e secret nunca voltam",
+    responses={
+        422: {"description": "CNPJ do contratante inválido (o segredo recebido não é ecoado)"}
+    },
+)
+async def gravar_credencial(
+    dados: IntegraCredencialIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+) -> IntegraCredencialOut:
+    cnpj = normalizar_cnpj(dados.contratante_cnpj)
+    if not cnpj_valido(cnpj):
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="CNPJ do contratante com dígito verificador inválido",
+            detalhes=[{"campo": "contratante_cnpj", "esperado": "CNPJ válido"}],
+        )
+    await travar(db, tenant.id, "integra-contador:credencial")
+    registro = await _credencial(db, tenant)
+    if registro is None:
+        registro = CredencialIntegraContador(tenant_id=tenant.id)
+        db.add(registro)
+    registro.contratante_cnpj = cnpj
+    registro.credencial_selada = integra.selar_credencial(
+        settings,
+        tenant.id,
+        cnpj,
+        dados.consumer_key.get_secret_value(),
+        dados.consumer_secret.get_secret_value(),
+    )
+    await auditoria.registrar(
+        db,
+        acao="integra_contador.credencial.gravar",
+        recurso_tipo="integra_contador_credencial",
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        recurso_id=cnpj,
+        resultado="gravada",
+    )
+    await db.commit()
+    await db.refresh(registro)
+    return _credencial_out(registro)
+
+
+@router.get(
+    ROTA_CREDENCIAL,
+    response_model=IntegraCredencialOut,
+    summary="Diz se a credencial do Integra Contador está configurada e de qual contratante (sem segredo)",
+)
+async def ler_credencial(
+    tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
+) -> IntegraCredencialOut:
+    return _credencial_out(await _credencial(db, tenant))
+
+
+@router.delete(
+    ROTA_CREDENCIAL,
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Apaga a credencial do Integra Contador; idempotente",
+)
+async def apagar_credencial(
+    tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
+) -> Response:
+    registro = await _credencial(db, tenant)
+    if registro is not None:
+        await db.delete(registro)
+        await auditoria.registrar(
+            db,
+            acao="integra_contador.credencial.apagar",
+            recurso_tipo="integra_contador_credencial",
+            ator=tenant.api_key_prefix,
+            tenant_id=tenant.id,
+            recurso_id=registro.contratante_cnpj,
+            resultado="apagada",
+        )
+        await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# -- consultas do PGDAS-D ---------------------------------------------------------------------------------------
+
+
+class _Contexto:
+    """Tenant, sessão, configuração e fábrica do transporte de uma rota do Integra Contador."""
+
+    def __init__(
+        self,
+        tenant: Tenant = Depends(tenant_atual),
+        db: AsyncSession = Depends(get_session),
+        settings: Settings = Depends(get_settings),
+        fabrica: integra.FabricaTransporte = Depends(obter_fabrica_transporte),
+    ) -> None:
+        self.tenant = tenant
+        self.db = db
+        self.settings = settings
+        self.fabrica = fabrica
+
+    async def cliente(self, ambiente: str) -> ClienteIntegraContador:
+        return await integra.cliente_para(
+            self.db, self.tenant, cast(Ambiente, ambiente), self.settings, self.fabrica
+        )
+
+    async def ler(
+        self,
+        ambiente: Ambiente,
+        servico: catalogo.Servico,
+        contribuinte: str,
+        dados: dict[str, Any],
+    ) -> IntegraConsultaOut:
+        cliente = await self.cliente(ambiente)
+        return _consulta(
+            ambiente, servico, await integra.ler(cliente, servico, contribuinte, dados)
+        )
+
+
+_AMBIENTE = Query(description="simulacao (simulador em processo) ou producao (gateway do Serpro)")
+_CONTRIBUINTE = Query(pattern=r"^[0-9A-Z]{12}[0-9]{2}$", description="CNPJ do contribuinte")
+
+
+@router.get(
+    f"{PREFIXO}/pgdasd/declaracoes",
+    response_model=IntegraConsultaOut,
+    summary="Índice das declarações e DAS do PGDAS-D por ano-calendário ou período (CONSDECLARACAO13)",
+)
+async def consultar_declaracoes(
+    ambiente: Ambiente = _AMBIENTE,
+    contribuinte: str = _CONTRIBUINTE,
+    ano_calendario: Annotated[str | None, Query(pattern=r"^20[0-9]{2}$")] = None,
+    periodo_apuracao: Annotated[str | None, Query(pattern=r"^20[0-9]{2}(0[1-9]|1[0-2])$")] = None,
+    contexto: _Contexto = Depends(),
+) -> IntegraConsultaOut:
+    if (ano_calendario is None) == (periodo_apuracao is None):
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="informe exatamente um de `ano_calendario` ou `periodo_apuracao` (MSG_ISN_006 e 007)",
+        )
+    dados = (
+        {"anoCalendario": ano_calendario}
+        if ano_calendario is not None
+        else {"periodoApuracao": periodo_apuracao}
+    )
+    return await contexto.ler(ambiente, catalogo.CONSULTAR_DECLARACOES, contribuinte, dados)
+
+
+@router.get(
+    f"{PREFIXO}/pgdasd/declaracoes/ultima",
+    response_model=IntegraConsultaOut,
+    summary="Última declaração e recibo do período, em PDF base64 (CONSULTIMADECREC14)",
+)
+async def consultar_ultima_declaracao(
+    periodo_apuracao: Annotated[str, Query(pattern=r"^20[0-9]{2}(0[1-9]|1[0-2])$")],
+    ambiente: Ambiente = _AMBIENTE,
+    contribuinte: str = _CONTRIBUINTE,
+    contexto: _Contexto = Depends(),
+) -> IntegraConsultaOut:
+    return await contexto.ler(
+        ambiente,
+        catalogo.CONSULTAR_ULTIMA_DECLARACAO,
+        contribuinte,
+        {"periodoApuracao": periodo_apuracao},
+    )
+
+
+@router.get(
+    f"{PREFIXO}/pgdasd/declaracoes/{{numero_declaracao}}",
+    response_model=IntegraConsultaOut,
+    summary="Declaração e recibo pelo número, em PDF base64 (CONSDECREC15)",
+)
+async def consultar_declaracao(
+    numero_declaracao: NumeroDe17 = Path(),
+    ambiente: Ambiente = _AMBIENTE,
+    contribuinte: str = _CONTRIBUINTE,
+    contexto: _Contexto = Depends(),
+) -> IntegraConsultaOut:
+    return await contexto.ler(
+        ambiente,
+        catalogo.CONSULTAR_DECLARACAO,
+        contribuinte,
+        {"numeroDeclaracao": numero_declaracao},
+    )
+
+
+@router.get(
+    f"{PREFIXO}/pgdasd/das/{{numero_das}}/extrato",
+    response_model=IntegraConsultaOut,
+    summary="Extrato do DAS, em PDF base64 (CONSEXTRATO16)",
+)
+async def consultar_extrato_das(
+    numero_das: NumeroDe17 = Path(),
+    ambiente: Ambiente = _AMBIENTE,
+    contribuinte: str = _CONTRIBUINTE,
+    contexto: _Contexto = Depends(),
+) -> IntegraConsultaOut:
+    return await contexto.ler(
+        ambiente, catalogo.CONSULTAR_EXTRATO_DAS, contribuinte, {"numeroDas": numero_das}
+    )
+
+
+# -- declaração -------------------------------------------------------------------------------------------------
+
+
+def _valores(pedido: DeclaracaoIn) -> list[pgdasd.ValorDevido]:
+    conferencia = pedido.conferencia
+    if conferencia.previa is None:
+        return list(conferencia.valores or [])
+    try:
+        return pgdasd.valores_pela_previa(
+            pa=int(pedido.periodo_apuracao),
+            declaracao=pedido.declaracao,
+            rbt12=conferencia.previa.rbt12,
+            anexos=conferencia.previa.anexos,
+        )
+    except ErroSimples as exc:
+        raise erro_do_simples(exc) from exc
+    except pgdasd.ConferenciaNaoSuportada as exc:
+        raise ErroDeCliente(
+            CodigoErro.INTEGRA_CONTADOR_CONFERENCIA_NAO_SUPORTADA,
+            detalhe=str(exc),
+            motivo=exc.motivo,
+        ) from exc
+
+
+def _dados_da_entrega(
+    pedido: DeclaracaoIn, valores: list[pgdasd.ValorDevido], *, transmitir: bool
+) -> dict[str, Any]:
+    return pgdasd.dados_da_entrega(
+        contribuinte=pedido.contribuinte,
+        pa=int(pedido.periodo_apuracao),
+        tipo=pedido.tipo,
+        declaracao=pedido.declaracao,
+        valores=valores,
+        transmitir=transmitir,
+    )
+
+
+@router.post(
+    f"{PREFIXO}/pgdasd/declaracoes/calculo",
+    response_model=IntegraCalculoOut,
+    summary="Valores devidos pela Receita sem transmitir (TRANSDECLARACAO11 com indicadorTransmissao=false)",
+    responses={422: {"description": "Conferência que o motor não cobre, ou recusa da Receita"}},
+)
+async def calcular_declaracao(
+    pedido: DeclaracaoIn, contexto: _Contexto = Depends()
+) -> IntegraCalculoOut:
+    valores = _valores(pedido)
+    cliente = await contexto.cliente(pedido.ambiente)
+    try:
+        resposta = await integra.ler(
+            cliente,
+            catalogo.TRANSMITIR_DECLARACAO,
+            pedido.contribuinte,
+            _dados_da_entrega(pedido, valores, transmitir=False),
+        )
+    except ErroDeCliente as erro:
+        if erro.codigo is not CodigoErro.INTEGRA_CONTADOR_RESULTADO_INDETERMINADO:
+            raise
+        # Sem transmissão não há efeito na Receita: a resposta perdida é só falha de rede.
+        raise ErroDeCliente(
+            CodigoErro.INTEGRA_CONTADOR_INACESSIVEL, detalhe=erro.detalhe, **erro.extras
+        ) from erro
+    return IntegraCalculoOut(
+        ambiente=pedido.ambiente,
+        valores_conferidos=valores,
+        mensagens=_mensagens(resposta),
+        dados=resposta.dados,
+    )
+
+
+@router.post(
+    f"{PREFIXO}/pgdasd/declaracoes",
+    response_model=IntegraOperacaoOut,
+    summary="Transmite a declaração do PGDAS-D (original ou retificadora) com confirmação e idempotência",
+    responses={
+        403: {"description": "Transmissão em produção desligada ou sem habilitação"},
+        409: {
+            "description": "Chave com outro corpo, operação em aberto no período ou tipo divergente"
+        },
+        422: {"description": "Sem confirmação, conferência não suportada ou recusa da Receita"},
+        504: {"description": "Resultado indeterminado: reconciliar, nunca reenviar"},
+    },
+)
+async def declarar(
+    pedido: DeclaracaoIn,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=120),
+    contexto: _Contexto = Depends(),
+) -> IntegraOperacaoOut:
+    confirmacao = pedido.confirmacao
+    if (
+        confirmacao is None
+        or normalizar_cnpj(confirmacao.contribuinte) != pedido.contribuinte
+        or confirmacao.periodo_apuracao != pedido.periodo_apuracao
+    ):
+        raise ErroDeCliente(CodigoErro.INTEGRA_CONTADOR_CONFIRMACAO_AUSENTE)
+    if (
+        pedido.ambiente == "producao"
+        and not contexto.settings.integra_contador_transmissao_habilitada
+    ):
+        raise ErroDeCliente(CodigoErro.INTEGRA_CONTADOR_TRANSMISSAO_DESLIGADA)
+    valores = _valores(pedido)
+    cliente = await contexto.cliente(pedido.ambiente)
+    operacao = await integra.escrever(
+        contexto.db,
+        contexto.tenant,
+        cliente,
+        integra.PedidoDeEscrita(
+            ambiente=pedido.ambiente,
+            chave=idempotency_key,
+            hash_pedido=hash_canonico(pedido.model_dump(mode="json")),
+            servico=catalogo.TRANSMITIR_DECLARACAO,
+            contribuinte=pedido.contribuinte,
+            periodo=pedido.periodo_apuracao,
+            dados=_dados_da_entrega(pedido, valores, transmitir=True),
+            tipo_declaracao=pedido.tipo,
+            confirmado=True,
+        ),
+    )
+    return _desfecho(operacao)
+
+
+# -- DAS --------------------------------------------------------------------------------------------------------
+
+_SERVICO_DO_DAS = {
+    "mensal": catalogo.GERAR_DAS,
+    "cobranca": catalogo.GERAR_DAS_COBRANCA,
+    "processo": catalogo.GERAR_DAS_PROCESSO,
+    "avulso": catalogo.GERAR_DAS_AVULSO,
+}
+
+
+def _dados_do_das(pedido: DasIn) -> dict[str, Any]:
+    """`dados` de cada serviço com o tipo da tabela de entrada da página (String ou Number)."""
+    if pedido.tipo == "processo":
+        return {"numeroProcesso": pedido.numero_processo}
+    if pedido.tipo == "cobranca":
+        return {"periodoApuracao": int(str(pedido.periodo_apuracao))}
+    dados: dict[str, Any] = {"periodoApuracao": pedido.periodo_apuracao}
+    if pedido.tipo == "avulso":
+        dados["listaTributos"] = [t.model_dump(exclude_none=True) for t in pedido.tributos or []]
+        if pedido.prorrogacao_especial is not None:
+            dados["prorrogacaoEspecial"] = pedido.prorrogacao_especial
+        if pedido.data_consolidacao is not None:
+            dados["dataConsolidacao"] = int(pedido.data_consolidacao)
+    elif pedido.data_consolidacao is not None:
+        dados["dataConsolidacao"] = pedido.data_consolidacao
+    return dados
+
+
+@router.post(
+    f"{PREFIXO}/pgdasd/das",
+    response_model=IntegraOperacaoOut,
+    summary="Gera o DAS (mensal, cobrança, processo ou avulso) com idempotência e prova",
+    responses={
+        409: {"description": "Chave com outro corpo ou operação em aberto no período"},
+        422: {"description": "Recusa da Receita"},
+        504: {"description": "Resultado indeterminado: reconciliar, nunca gerar outro às cegas"},
+    },
+)
+async def gerar_das(
+    pedido: DasIn,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=120),
+    contexto: _Contexto = Depends(),
+) -> IntegraOperacaoOut:
+    cliente = await contexto.cliente(pedido.ambiente)
+    operacao = await integra.escrever(
+        contexto.db,
+        contexto.tenant,
+        cliente,
+        integra.PedidoDeEscrita(
+            ambiente=pedido.ambiente,
+            chave=idempotency_key,
+            hash_pedido=hash_canonico(pedido.model_dump(mode="json")),
+            servico=_SERVICO_DO_DAS[pedido.tipo],
+            contribuinte=pedido.contribuinte,
+            periodo=pedido.periodo_apuracao,
+            dados=_dados_do_das(pedido),
+        ),
+    )
+    return _desfecho(operacao)
+
+
+# -- operações --------------------------------------------------------------------------------------------------
+
+
+@router.get(
+    f"{PREFIXO}/operacoes/{{operacao_id}}",
+    response_model=IntegraOperacaoOut,
+    summary="Situação e prova de uma declaração ou guia",
+)
+async def ler_operacao(
+    operacao_id: uuid.UUID,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> IntegraOperacaoOut:
+    return _operacao(await integra.operacao_do_tenant(db, tenant, operacao_id))
+
+
+@router.post(
+    f"{PREFIXO}/operacoes/{{operacao_id}}/reconciliar",
+    response_model=IntegraOperacaoOut,
+    summary="Decide a operação sem desfecho consultando a Receita; nunca reenvia",
+)
+async def reconciliar_operacao(
+    operacao_id: uuid.UUID, contexto: _Contexto = Depends()
+) -> IntegraOperacaoOut:
+    operacao = await integra.operacao_do_tenant(contexto.db, contexto.tenant, operacao_id)
+    cliente = await contexto.cliente(operacao.ambiente)
+    return _operacao(await integra.reconciliar(contexto.db, contexto.tenant, cliente, operacao))
+
+
+__all__ = ["obter_fabrica_transporte", "router"]

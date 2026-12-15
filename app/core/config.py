@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     environment: Ambiente = "development"
     #: Retornos fiscais sintéticos ficam bloqueados fora de teste por padrão.
     simulacao_fiscal_habilitada: bool = False
+    #: Integra Contador (ADR 0018): transmissão de declaração em produção, desligada por padrão. Só se liga com a
+    #: autorização escrita do dono para o CNPJ (D38); leitura e guia não dependem desta chave.
+    integra_contador_transmissao_habilitada: bool = False
     log_level: str = "INFO"
     log_json: bool = True
     # `0.0.0.0` é intencional: a API roda em container e a exposição é decidida pelo Compose/rede.

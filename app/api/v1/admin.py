@@ -138,11 +138,14 @@ class ProducaoIn(BaseModel):
     """Modelos com produção habilitada (ONB-070). Lista vazia desliga a produção.
 
     `nfe`/`nfce` valem para o contrato v2; `nfse-nacional`/`nfse-municipal` para toda transmissão de NFS-e em
-    produção (`/v1/emissoes`, integrações, lotes, cancelamento e eventos). Sem o modelo aqui, a produção dele
-    é recusada com `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de qualquer envio.
+    produção (`/v1/emissoes`, integrações, lotes, cancelamento e eventos). `integra-contador` vale para toda
+    chamada ao Integra Contador real (`ambiente=producao` em `/v1/integra-contador`; ADR 0018). Sem o modelo aqui,
+    a produção dele é recusada com `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de qualquer envio.
     """
 
-    modelos: list[Literal["nfe", "nfce", "nfse-nacional", "nfse-municipal"]] = Field(max_length=4)
+    modelos: list[Literal["nfe", "nfce", "nfse-nacional", "nfse-municipal", "integra-contador"]] = (
+        Field(max_length=5)
+    )
 
 
 @router.put(

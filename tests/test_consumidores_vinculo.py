@@ -724,6 +724,20 @@ _ADMINISTRACAO = [
     "DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}",
     "PUT /v1/me/regras-documento",
     "GET /v1/me/regras-documento",
+    # Integra Contador (ADR 0018): credencial do contrato com o Serpro e atos perante a Receita em nome do
+    # contratante — do dono do tenant, nunca de um vinculado.
+    "PUT /v1/me/integra-contador/credencial",
+    "GET /v1/me/integra-contador/credencial",
+    "DELETE /v1/me/integra-contador/credencial",
+    "GET /v1/integra-contador/pgdasd/declaracoes",
+    "GET /v1/integra-contador/pgdasd/declaracoes/ultima",
+    "GET /v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}",
+    "GET /v1/integra-contador/pgdasd/das/{numero_das}/extrato",
+    "POST /v1/integra-contador/pgdasd/declaracoes/calculo",
+    "POST /v1/integra-contador/pgdasd/declaracoes",
+    "POST /v1/integra-contador/pgdasd/das",
+    "GET /v1/integra-contador/operacoes/{operacao_id}",
+    "POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar",
 ]
 
 CLASSIFICACAO_DO_VINCULADO: dict[str, str] = {

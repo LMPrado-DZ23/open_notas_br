@@ -21,6 +21,7 @@ from app.api.v1 import (
     fretes,
     health,
     identidade,
+    integra_contador,
     integracoes,
     lotes,
     municipios,
@@ -76,6 +77,7 @@ router.include_router(cnpj.router)
 router.include_router(tax.router)
 router.include_router(aliquotas_ibscbs.router)
 router.include_router(responsavel_tecnico.router)
+router.include_router(integra_contador.router)
 router.include_router(regras_documento.router)
 router.include_router(tabelas.router)
 router.include_router(nfe.router)
