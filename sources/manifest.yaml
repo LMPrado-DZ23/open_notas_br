@@ -507,7 +507,8 @@ fontes:
     limitacao: >
       Derivado da LC 123 (F-LC123-2006, sha256 5f5869f4...). Celula com traco e null, nao zero (ICMS na
       6a faixa do Anexo I e II; ISS na 6a faixa dos Anexos III, IV e V). A tabela de redistribuicao do ISS
-      acima de 5% (continuacao da nota (*) dos Anexos III e IV) NAO foi extraida: o motor recusa esse caso.
+      acima de 5% (continuacao da nota (*) dos Anexos III e IV) nao esta neste JSON: app/tributario/simples_previa.py
+      le do HTML da LC 123 (F-LC123-2006), conferindo o hash; tests/test_simples_teto_sexta_faixa.py confere a leitura.
 
   - id: F-SIMPLES-VIGENCIA-JSON
     requisito: [REQ-11]

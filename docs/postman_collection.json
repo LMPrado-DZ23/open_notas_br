@@ -7122,7 +7122,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"anexo\": \"\",\n  \"competencia\": \"2026-11\",\n  \"rbt12\": 0,\n  \"receita_mes\": 0,\n  \"fator_r\": 0,\n  \"sublimite_estadual\": 0,\n  \"substituicao_tributaria\": false,\n  \"monofasico\": false\n}",
+              "raw": "{\n  \"anexo\": \"\",\n  \"competencia\": \"2026-11\",\n  \"rbt12\": 0,\n  \"receita_mes\": 0,\n  \"fator_r\": 0,\n  \"sublimite_estadual\": 0,\n  \"sublimite_excedido\": false,\n  \"substituicao_tributaria\": false,\n  \"monofasico\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"

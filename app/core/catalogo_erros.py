@@ -65,8 +65,8 @@ class CodigoErro(StrEnum):
     CANCELAMENTO_NFCE_CONFLITO = "CANCELAMENTO_NFCE_CONFLITO"
     #: Autorizador não respondeu (timeout, conexão recusada, 5xx). Transitório: retentar com a MESMA chave.
     AUTORIZADOR_INACESSIVEL = "AUTORIZADOR_INACESSIVEL"
-    #: Prévia do Simples com combinação sem regra extraída (teto, fator R, sublimite, ISS > 5%, ST, monofásico,
-    #: faixa sem percentual). O campo `motivo` diz qual; `fonte_faltante`, o que falta.
+    #: Prévia do Simples com combinação sem regra implementada (teto, fator R, sublimite, sublimite excedido, ST,
+    #: monofásico, 6ª faixa e ISS > teto de 2027 em diante). O campo `motivo` diz qual; `fonte_faltante`, o que falta.
     SIMPLES_NAO_SUPORTADO = "SIMPLES_NAO_SUPORTADO"
     #: Prévia do Simples para competência sem tabela carregada (antes de 2018-01 ou a partir da LC 214/2025).
     SIMPLES_SEM_TABELA_VIGENTE = "SIMPLES_SEM_TABELA_VIGENTE"
