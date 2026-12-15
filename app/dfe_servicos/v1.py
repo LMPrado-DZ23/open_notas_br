@@ -377,7 +377,12 @@ async def xml(motor: Motor, chave: str, *, tenant: Tenant, db: AsyncSession) -> 
 
 async def representacao(motor: Motor, chave: str, *, tenant: Tenant, db: AsyncSession) -> Response:
     gravado = await documento(motor.perfil, db, tenant, chave)
-    conteudo = gravado.xml_autorizado or gravado.xml_assinado or ""
+    conteudo = gravado.xml_autorizado or gravado.xml_assinado
+    if not conteudo:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO,
+            detalhe=f"a {motor.perfil.rotulo} {chave} não tem XML gravado para representar",
+        )
     pdf = gerar_representacao(
         motor.perfil.slug, conteudo.encode("utf-8"), formato=motor.perfil.formato_pdf
     )
