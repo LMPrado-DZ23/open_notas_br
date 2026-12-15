@@ -173,9 +173,12 @@ async def reconciliar(
 
     Se outra transação autorizou o documento durante a consulta, nada é gravado e o resultado descreve a
     autorização que está no banco (`autorizada=True`, com o protocolo, o XML e o `cStat` dela), seja qual for a
-    resposta da consulta. Se ela também já o cancelou, é `cancelada=True` e `autorizada=False`, com a mesma prova e
-    `cStat` vazio: o banco não guarda o código de situação da nota cancelada. Se o documento foi removido, ou a chave passou a outro documento, é
-    `DocumentoNaoEncontrado`.
+    resposta da consulta.
+
+    Se essa transação também já o cancelou, é `cancelada=True` e `autorizada=False`, com a mesma prova e `cStat`
+    vazio: o banco não guarda o código de situação da nota cancelada.
+
+    Se o documento foi removido, ou a chave passou a outro documento, é `DocumentoNaoEncontrado`.
 
     `ambiente` é o `tpAmb` da consulta, sem padrão: tem de ser o do documento gravado (`ambiente_do_documento`),
     e a divergência é recusada antes de qualquer envio.
