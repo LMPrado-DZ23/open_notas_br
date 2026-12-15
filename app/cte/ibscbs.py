@@ -304,6 +304,17 @@ def validar_regime(ibscbs: IbsCbs | None, *, crt: str, regime: str | None) -> No
     if ibscbs is None:
         return
     valores, simples = ibscbs.valores, ibscbs.simples
+    if simples is not None:
+        # O XML só leva gIBSSN/gCBSSN com alíquota **e** valor: um par pela metade sairia omitido e a
+        # conferência dos grupos obrigatórios o daria por presente.
+        for tributo, aliquota_sn, valor_sn in (
+            ("IBS", simples.aliquota_ibs, simples.valor_ibs),
+            ("CBS", simples.aliquota_cbs, simples.valor_cbs),
+        ):
+            if (aliquota_sn is None) != (valor_sn is None):
+                raise ValueError(
+                    f"{NT_SN}: g{tributo}SN exige alíquota e valor juntos (p{tributo}SN e v{tributo}SN)"
+                )
     tem_ibs_sn = simples is not None and simples.aliquota_ibs is not None
     tem_cbs_sn = simples is not None and simples.aliquota_cbs is not None
     if crt == "4" and (valores is not None or simples is not None):

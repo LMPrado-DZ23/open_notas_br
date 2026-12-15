@@ -474,6 +474,30 @@ class TestContratoAnterior:
         assert "cfop" in resposta.text
 
 
+class TestCamposDeTipoMalformados:
+    """`tipo_cte` e `modal` como lista ou objeto no JSON: 422, nunca TypeError (500) no `in` do dicionário."""
+
+    @pytest.mark.parametrize("campo", ["tipo_cte", "modal"])
+    @pytest.mark.parametrize(
+        "valor", [["5"], {"a": 1}, 5, None], ids=["lista", "objeto", "numero", "nulo"]
+    )
+    def test_pydantic_recusa_com_validation_error(self, campo: str, valor: Any) -> None:
+        with pytest.raises(ValidationError):
+            CTeIn(**pedido(**{campo: valor}))
+
+    @pytest.mark.parametrize("campo", ["tipo_cte", "modal"])
+    @pytest.mark.parametrize("valor", [["5"], {"a": 1}], ids=["lista", "objeto"])
+    async def test_rotas_respondem_422(self, cliente, campo: str, valor: Any) -> None:
+        from tests.nfe_comum import tenant_com_escopo
+
+        tenant = await tenant_com_escopo(cliente)
+        for rota in ("/v1/transportes/cte", "/v1/transportes/cte/emitir"):
+            resposta = await cliente.post(
+                rota, json=pedido(**{campo: valor}), headers=tenant["cabecalho"]
+            )
+            assert resposta.status_code == 422, (rota, resposta.text)
+
+
 # ---------------------------------------------------------------------------
 # Regras locais do Anexo I (item 2.1)
 # ---------------------------------------------------------------------------
@@ -758,12 +782,81 @@ class TestValores:
             )
         )
 
-    def test_doacao_com_o_proprio_tomador(self) -> None:
+    def _doacao(self, **extra: Any) -> dict[str, Any]:
         tributos = replace(CTeIn(**pedido(ibscbs=ibscbs_2026())).ibscbs.para_dominio(), doacao=True)
-        destino = replace(dados().destinatario, cnpj=CNPJ[:8] + "000262")
-        _rejeita(
-            "rejeição 1055", ibscbs=tributos, valor_total_dfe=Decimal("100"), destinatario=destino
+        return {"ibscbs": tributos, "valor_total_dfe": Decimal("100"), **extra}
+
+    def test_doacao_com_o_proprio_tomador(self) -> None:
+        """Rejeição 1055 (NT 2026.004): CNPJ/CPF do emitente igual ao do tomador, o documento inteiro."""
+        destino = replace(dados().destinatario, cnpj=CNPJ)
+        _rejeita("rejeição 1055", **self._doacao(destinatario=destino))
+
+    def test_doacao_a_outro_estabelecimento_da_mesma_raiz_nao_e_1055(self) -> None:
+        """A regra diz CNPJ/CPF igual, não raiz igual: a filial é outro CNPJ e a doação a ela passa."""
+        destino = replace(dados().destinatario, cnpj=_cnpj_com_dv(CNPJ[:8] + "0002"))
+        gerar(dados(**self._doacao(destinatario=destino)))
+
+    def test_doacao_a_cpf_que_comeca_como_a_raiz_do_emitente_nao_e_1055(self) -> None:
+        cpf = _cpf_com_dv(CNPJ[:8] + "0")
+        destino = replace(dados().destinatario, cnpj=None, cpf=cpf, ie=None)
+        gerar(dados(**self._doacao(destinatario=destino, ind_ie_tomador="9")))
+
+
+def _digito(base: str, pesos: list[int]) -> str:
+    resto = sum(int(d) * p for d, p in zip(base, pesos, strict=True)) % 11
+    return "0" if resto < 2 else str(11 - resto)
+
+
+def _cnpj_com_dv(base12: str) -> str:
+    primeiro = _digito(base12, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+    segundo = _digito(base12 + primeiro, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+    return base12 + primeiro + segundo
+
+
+def _cpf_com_dv(base9: str) -> str:
+    primeiro = _digito(base9, list(range(10, 1, -1)))
+    segundo = _digito(base9 + primeiro, list(range(11, 1, -1)))
+    return base9 + primeiro + segundo
+
+
+class TestRntrcAntesDeGastarNumero:
+    """Modal rodoviário sem RNTRC é 422 do pedido, antes de transmitir e sem consumir número."""
+
+    async def test_gerar_recusa_e_devolve_o_numero(self, cliente, tenant_pronto) -> None:
+        cab = tenant_pronto["cabecalho"]
+        sem = await cliente.post(
+            "/v1/transportes/cte", json=pedido(rntrc=None, numero=None, chave=None), headers=cab
         )
+        assert sem.status_code == 422, sem.text
+        assert "RNTRC" in sem.text
+        # O número reservado voltou com o rollback: o primeiro pedido válido sai com o número 1.
+        com = await cliente.post(
+            "/v1/transportes/cte", json=pedido(numero=1, chave=None), headers=cab
+        )
+        assert com.status_code == 200, com.text
+
+    async def test_emitir_recusa_sem_transmitir(
+        self, cliente, tenant_pronto, transporte_falso, sessao_db
+    ) -> None:
+        from app.db.models.invoice import FiscalDocument
+        from sqlalchemy import select
+
+        enviados: list[bytes] = []
+
+        async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            enviados.append(corpo)
+            return b""
+
+        transporte_falso["impl"] = impl
+        resposta = await cliente.post(
+            "/v1/transportes/cte/emitir",
+            json=pedido(rntrc=None),
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 422, resposta.text
+        assert "RNTRC" in resposta.text
+        assert enviados == []
+        assert (await sessao_db.execute(select(FiscalDocument))).scalars().all() == []
 
 
 class TestAutorizados:
@@ -775,6 +868,9 @@ class TestAutorizados:
             (("11144477736",), "rejeição 700"),
             ((CNPJ_TERCEIRO, CNPJ_TERCEIRO), "rejeição 715"),
             ((CNPJ_DESTINATARIO,), "rejeição 828"),
+            (("1234567890",), "CNPJ \\(14 dígitos\\) ou CPF \\(11 dígitos\\)"),
+            (("123456789012345",), "CNPJ \\(14 dígitos\\) ou CPF \\(11 dígitos\\)"),
+            (("",), "CNPJ \\(14 dígitos\\) ou CPF \\(11 dígitos\\)"),
         ],
     )
     def test_regras(self, autorizados: tuple[str, ...], padrao: str) -> None:
@@ -980,6 +1076,46 @@ class TestBordaDoIbsCbs:
     def test_pares_do_simples(self) -> None:
         with pytest.raises(ValidationError, match="aliquota_ibs e valor_ibs"):
             CTeIn(**pedido(ibscbs=ibscbs_2026(simples_nacional={"aliquota_ibs": "1"})))
+
+    @pytest.mark.parametrize("campo", ["aliquota_ibs", "valor_ibs", "aliquota_cbs", "valor_cbs"])
+    async def test_rota_recusa_o_par_incompleto_do_simples_antes_de_gastar_numero(
+        self, cliente, tenant_pronto, campo: str
+    ) -> None:
+        cab = tenant_pronto["cabecalho"]
+        completo = {"aliquota_ibs": "1", "valor_ibs": "1", "aliquota_cbs": "1", "valor_cbs": "1"}
+        incompleto = {k: v for k, v in completo.items() if k != campo}
+        resposta = await cliente.post(
+            "/v1/transportes/cte",
+            json=pedido(numero=None, chave=None, ibscbs=ibscbs_2026(simples_nacional=incompleto)),
+            headers=cab,
+        )
+        assert resposta.status_code == 422, resposta.text
+        assert campo.replace("aliquota", "valor") in resposta.text or "vão juntas" in resposta.text
+
+    @pytest.mark.parametrize(
+        "simples",
+        [
+            reforma.SimplesNacional(
+                aliquota_ibs=Decimal("1"), aliquota_cbs=Decimal("1"), valor_cbs=Decimal("1")
+            ),
+            reforma.SimplesNacional(
+                aliquota_ibs=Decimal("1"), valor_ibs=Decimal("1"), valor_cbs=Decimal("1")
+            ),
+            reforma.SimplesNacional(
+                valor_ibs=Decimal("1"), aliquota_cbs=Decimal("1"), valor_cbs=Decimal("1")
+            ),
+            reforma.SimplesNacional(
+                aliquota_ibs=Decimal("1"), valor_ibs=Decimal("1"), aliquota_cbs=Decimal("1")
+            ),
+        ],
+        ids=["ibs-sem-valor", "cbs-sem-aliquota", "ibs-sem-aliquota", "cbs-sem-valor"],
+    )
+    def test_dominio_recusa_o_par_incompleto_do_simples(self, simples) -> None:
+        """No domínio o grupo só existe com alíquota **e** valor: o XML omite o par incompleto, e a
+        conferência local o dava por presente (passava sem gIBSSN/gCBSSN)."""
+        ibscbs = reforma.IbsCbs("000", "000001", simples=simples)
+        with pytest.raises(ValueError, match="alíquota e valor"):
+            reforma.validar_regime(ibscbs, crt="1", regime=None)
 
     def test_email_no_padrao_novo_do_xsd(self) -> None:
         with pytest.raises(ValidationError, match="pattern"):

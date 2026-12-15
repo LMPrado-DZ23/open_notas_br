@@ -618,7 +618,7 @@ def _validar_valores(dados: DadosCTe, tomador: Pessoa) -> None:
     reforma.validar_regime(tributos, crt=dados.emitente.crt, regime=dados.emitente.regime_ibscbs)
     if tributos is not None:
         reforma.validar(tributos, emissao=emissao.date(), homologacao=dados.ambiente == "2")
-        if tributos.doacao and dados.emitente.cnpj[:8] == tomador.documento[:8]:
+        if tributos.doacao and dados.emitente.cnpj == tomador.documento:
             raise ValueError(
                 "NT CT-e 2026.004 §3, rejeição 1055: doação com CNPJ/CPF do emitente igual ao do tomador"
             )
@@ -658,6 +658,10 @@ def _validar_autorizados(dados: DadosCTe) -> None:
     }
     vistos: set[str] = set()
     for documento in dados.autorizados_xml:
+        if len(documento) not in (14, 11):
+            raise ValueError(
+                f"autorizado ao XML é CNPJ (14 dígitos) ou CPF (11 dígitos): {documento!r} tem {len(documento)}"
+            )
         if len(documento) == 14 and not cnpj_valido(documento):
             raise ValueError(f"rejeição 699: CNPJ autorizado ao XML inválido ({documento})")
         if len(documento) == 11 and not cpf_valido(documento):

@@ -586,10 +586,13 @@ class CTeIn(BaseModel):
         """Pedido no formato anterior (reduzido) recebe um erro só, com tudo o que falta informar."""
         if not isinstance(dados, dict):
             return dados
-        if dados.get("tipo_cte") in TIPOS_SIMPLIFICADO:
-            raise ValueError(TIPOS_SIMPLIFICADO[dados["tipo_cte"]])
-        if dados.get("modal") in MODAIS_NAO_GERADOS:
-            raise ValueError(MODAIS_NAO_GERADOS[dados["modal"]])
+        # Só texto serve de chave: lista ou objeto no JSON não é hasheável e o `in` do dicionário daria
+        # TypeError (500). Valor de outro tipo segue para o Pydantic, que o recusa com 422.
+        tipo, modal = dados.get("tipo_cte"), dados.get("modal")
+        if isinstance(tipo, str) and tipo in TIPOS_SIMPLIFICADO:
+            raise ValueError(TIPOS_SIMPLIFICADO[tipo])
+        if isinstance(modal, str) and modal in MODAIS_NAO_GERADOS:
+            raise ValueError(MODAIS_NAO_GERADOS[modal])
         antigos = [
             f"{campo} (use {novo})" for campo, novo in CAMPOS_ANTIGOS.items() if campo in dados
         ]
