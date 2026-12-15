@@ -1679,8 +1679,11 @@ falso e `procEventoNFe` (`montar_proc_evento`), recusados antes de 11/01/2027 (h
 Pendentes: 412150 e 412154 (autor Fisco); 112124, 112160, 211114, 211118, 211144, 211154, 211158, 211170, 211180 e
 211190 (produção em 05/04/2027, **sem schema** no PL 010i v1.02); 2111xx/2121xx anteriores (sem modelo de dados). A
 rota `POST /v1/nfe/{chave}/eventos-rtc` aceita 112110 a 112150, 211122 e 211134 (`tipo_autor`, `uf_autor`,
-`ind_aceitacao` e `creditos_cbs` validados na entrada); o 211122 usa a linha `AN` da tabela de serviços e, sem ela,
-recusa com `TRANSMISSAO_NAO_DISPONIVEL`.
+`ind_aceitacao` e `creditos_cbs` validados na entrada). Destino pela seção 2.1 da NT 2026.011: o 211122 vai à
+linha `AN` da tabela de serviços; os demais (112110 a 112150 e 211134, todos na lista da 2.1) à linha com
+`autorizador = 'SVRS'`, nunca à UF da chave. Sem a linha (ou com URLs diferentes para a SVRS), recusa com
+`TRANSMISSAO_NAO_DISPONIVEL`. O `cOrgao` continua sendo a UF da chave (P08 da parte genérica, seção 2.32:
+"Informar o código da UF para este evento"). `uf_autor` só com `tpAutor` 2.
 
 **DANFE (NT 2026.010 v1.10).** Não havia implementação da v1.00 no DANFE A4. Entrou o bloco "Total do IBS/CBS/IS"
 (item 4.1) e o "VALOR TOTAL DA NOTA" pelo `vNFTot` quando informado (4.11, novo na v1.10). Pendentes: campos do

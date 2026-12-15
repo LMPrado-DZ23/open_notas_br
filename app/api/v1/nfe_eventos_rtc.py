@@ -40,8 +40,12 @@ router = APIRouter(prefix="/nfe", tags=["nfe"])
 
 MODELO_NFE = "55"
 TipoEventoRTC = Literal["112110", "112120", "112130", "112140", "112150", "211122", "211134"]
-#: Autorizado no Ambiente Nacional (NT 2026.011, 2.1 e P23-10): a URL vem da linha `AN` da tabela de serviços.
+#: NT 2026.011 v1.00, seção 2.1 (p. 6): "Os eventos desta NT serão autorizados na SVRS (SEFAZ Virtual do Rio Grande do
+#: Sul), com exceção do evento 211122 [...], que será autorizado no Ambiente Nacional da NF-e". Todos os tipos desta
+#: rota estão na lista da seção 2.1: 112110 a 112150 e 211134 vão à SVRS; o 211122 vai ao AN (linha `AN`). O endpoint
+#: da SVRS é a linha de `NFeRecepcaoEvento` (modelo 55) com `autorizador = 'SVRS'`, nunca a UF da chave.
 UF_AMBIENTE_NACIONAL = "AN"
+AUTORIZADOR_SVRS = "SVRS"
 
 
 class CreditoCbsIn(BaseModel):
@@ -159,6 +163,32 @@ async def _url_evento(db: AsyncSession, *, uf: str, ambiente: str) -> str:
     return url
 
 
+async def _url_svrs(db: AsyncSession, *, ambiente: str) -> str:
+    """Endpoint de eventos da SVRS (NT 2026.011, 2.1): única URL das linhas com `autorizador = 'SVRS'`.
+
+    Sem linha, ou com URLs diferentes entre as linhas (tabela incoerente), recusa: não escolhe host (A4).
+    """
+    urls = set(
+        await db.scalars(
+            select(WebserviceSefaz.url).where(
+                WebserviceSefaz.modelo == MODELO_NFE,
+                WebserviceSefaz.ambiente == ambiente,
+                WebserviceSefaz.servico == ServicoSefaz.NFE_RECEPCAO_EVENTO,
+                WebserviceSefaz.autorizador == AUTORIZADOR_SVRS,
+            )
+        )
+    )
+    if len(urls) != 1:
+        raise ErroDeCliente(
+            CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
+            detalhe=(
+                f"sem endpoint único de eventos da SVRS no ambiente {ambiente} ({len(urls)} cadastrado(s)): os "
+                "eventos da reforma são autorizados na SVRS (NT 2026.011, 2.1) e o host não é inventado"
+            ),
+        )
+    return urls.pop()
+
+
 def _chave_valida(chave: str) -> str:
     if len(chave) != 44 or not chave.isdigit():
         raise ErroDeCliente(
@@ -205,8 +235,11 @@ async def registrar_evento_rtc(
         )
 
     uf = sigla_de(chave[:2])
-    uf_servico = UF_AMBIENTE_NACIONAL if pedido.tipo in AMBIENTE_NACIONAL else uf
-    url = await _url_evento(db, uf=uf_servico, ambiente=pedido.ambiente)
+    url = (
+        await _url_evento(db, uf=UF_AMBIENTE_NACIONAL, ambiente=pedido.ambiente)
+        if pedido.tipo in AMBIENTE_NACIONAL
+        else await _url_svrs(db, ambiente=pedido.ambiente)
+    )
     creditos = (
         {credito.numero_item: credito.valor for credito in pedido.creditos_cbs}
         if pedido.creditos_cbs is not None

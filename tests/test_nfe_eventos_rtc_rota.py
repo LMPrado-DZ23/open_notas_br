@@ -19,29 +19,15 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from lxml import etree
 from sqlalchemy import delete, select
 
-NS = "http://www.portalfiscal.inf.br/nfe"
-CHAVE = "52261211222333000181550010000000011000000019"
+from tests.eventos_rtc_comum import CHAVE, NS, endpoints_svrs, retorno_evento
+
+__all__ = ["CHAVE", "NS", "retorno_evento"]
 
 
-def retorno_evento(*, cstat: str = "135", tipo: str = "112110") -> bytes:
-    """Envelope SOAP: o `ClienteSefaz` desenvelopa; corpo cru vira erro de transporte."""
-    interno = (
-        f'<retEnvEvento xmlns="{NS}" versao="1.00"><idLote>1</idLote><tpAmb>2</tpAmb>'
-        "<verAplic>AN</verAplic><cOrgao>52</cOrgao><cStat>128</cStat>"
-        "<xMotivo>Lote de Evento Processado</xMotivo>"
-        f'<retEvento versao="1.00"><infEvento><tpAmb>2</tpAmb><verAplic>AN</verAplic>'
-        "<cOrgao>52</cOrgao>"
-        f"<cStat>{cstat}</cStat><xMotivo>Evento registrado</xMotivo>"
-        f"<chNFe>{CHAVE}</chNFe><tpEvento>{tipo}</tpEvento>"
-        "<nSeqEvento>1</nSeqEvento><nProt>152260000000009</nProt>"
-        "</infEvento></retEvento></retEnvEvento>"
-    )
-    return (
-        b'<?xml version="1.0" encoding="utf-8"?>'
-        b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
-        + interno.encode()
-        + b"</soap:Body></soap:Envelope>"
-    )
+@pytest.fixture(autouse=True)
+async def _svrs_cadastrada(sessao_db):
+    """NT 2026.011, 2.1: o destino dos eventos é a SVRS, não a UF da chave."""
+    await endpoints_svrs(sessao_db, ("2",))
 
 
 @pytest.fixture
@@ -188,11 +174,11 @@ class TestValidacao:
     async def test_sem_endpoint_cadastrado_recusa(
         self, cliente, sessao_db, tenant_pronto, transporte_rtc
     ) -> None:
-        """Sem linha em `webservices_sefaz`, recusa — não inventa host (A4)."""
+        """Sem a linha da SVRS em `webservices_sefaz`, recusa — não inventa host (A4) nem usa a UF da chave."""
         await sessao_db.execute(
             delete(WebserviceSefaz).where(
                 WebserviceSefaz.servico == ServicoSefaz.NFE_RECEPCAO_EVENTO,
-                WebserviceSefaz.uf == "GO",
+                WebserviceSefaz.autorizador == "SVRS",
                 WebserviceSefaz.ambiente == "2",
             )
         )
@@ -205,6 +191,31 @@ class TestValidacao:
         # 501 é o status do catálogo para "capacidade não disponível" — é limitação nossa, não erro do cliente.
         assert resposta.status_code == 501
         assert resposta.json()["codigo"] == "TRANSMISSAO_NAO_DISPONIVEL"
+        assert "SVRS" in resposta.json()["detail"]
+        assert transporte_rtc["enviados"] == []  # a linha da UF da chave (GO) existe e não é usada
+
+    async def test_svrs_com_urls_diferentes_e_tabela_incoerente(
+        self, cliente, sessao_db, tenant_pronto, transporte_rtc
+    ) -> None:
+        sessao_db.add(
+            WebserviceSefaz(
+                uf="AC",
+                ambiente="2",
+                servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+                url="https://outra.svrs.invalida/ws",
+                versao_soap="1.2",
+                fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+                autorizador="SVRS",
+            )
+        )
+        await sessao_db.commit()
+        resposta = await cliente.post(
+            f"/v1/nfe/{CHAVE}/eventos-rtc",
+            json={"tipo": "112110"},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 501 and "2 cadastrado(s)" in resposta.json()["detail"]
+        assert transporte_rtc["enviados"] == []
 
     async def test_sem_certificado_ativo_e_422(self, cliente, sessao_db, tenant_pronto) -> None:
         from app.db.models.tenant import TenantCertificate

@@ -9,6 +9,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from app.certificates.cofre import CertificadoA1
@@ -28,8 +29,8 @@ from app.nfe.eventos_rtc import (
 )
 from lxml import etree
 
+from tests.eventos_rtc_comum import CHAVE, CNPJ
 from tests.test_fase2_certificado import SENHA, gerar_pfx
-from tests.test_nfe_eventos_rtc import CHAVE, CNPJ
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 DH = "2027-01-18T10:00:00-03:00"
@@ -50,12 +51,12 @@ def _relogio(monkeypatch, quando: str) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _servidor_em_2028(monkeypatch):
+def _congela_relogio_do_servidor_em_18_01_2028(monkeypatch):
     _relogio(monkeypatch, "2028-01-18T12:00:00-03:00")
 
 
 def _evento(tipo: str, **extra):
-    base: dict[str, object] = {
+    base: dict[str, Any] = {
         "tipo": tipo,
         "chave": CHAVE,
         "cnpj": CNPJ,
@@ -68,7 +69,7 @@ def _evento(tipo: str, **extra):
     if tipo == "211134":
         base |= {"ind_aceitacao": "1", "uf_autor": "SP"}
     base.update(extra)
-    return montar_evento(**base)  # type: ignore[arg-type]
+    return montar_evento(**base)
 
 
 def _det(evento) -> etree._Element:

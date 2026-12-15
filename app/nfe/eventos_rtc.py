@@ -268,6 +268,11 @@ def montar_evento(
         raise ErroEventoRTC(
             "com tpAutor 2 (destinatário), informe uf_autor: cOrgaoAutor é a UF do autor"
         )
+    if autor == "1" and uf_autor is not None:
+        # O emitente é da UF da chave (`uf`); aceitar outra UF faria o cOrgaoAutor divergir do autor do evento.
+        raise ErroEventoRTC(
+            "uf_autor só com tpAutor 2: com o emitente como autor, cOrgaoAutor é a UF da chave"
+        )
     try:
         orgao_autor = codigo_de(uf_autor if uf_autor is not None else uf)
     except ValueError as exc:
@@ -457,9 +462,12 @@ def montar_proc_evento(env_assinado: bytes, retorno: bytes) -> bytes:
     for campo in ("chNFe", "nSeqEvento", "tpEvento"):
         enviado = evento.findtext(f"{{{NS}}}infEvento/{{{NS}}}{campo}")
         recebido = ret.findtext(f"{{{NS}}}infEvento/{{{NS}}}{campo}")
-        if enviado is None or enviado != recebido:
+        if enviado is None or recebido is None:
+            lado = "evento enviado" if enviado is None else "retEvento"
+            raise ErroEventoRTC(f"{lado} sem {campo}: não há como parear o retorno com o evento")
+        if enviado != recebido:
             raise ErroEventoRTC(
-                f"retEvento não é deste evento: {campo} {recebido!r} != {enviado!r}"
+                f"retEvento não é deste evento: {campo} {recebido} difere de {enviado}"
             )
     cstat = ret.findtext(f"{{{NS}}}infEvento/{{{NS}}}cStat")
     if cstat not in CSTAT_SUCESSO | CSTAT_JA_REGISTRADO:

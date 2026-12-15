@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import inspect
 from datetime import datetime
+from typing import Any
 
 import pytest
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -16,17 +17,22 @@ from app.nfe import eventos_rtc, eventos_rtc_servico
 from app.nfe.eventos_rtc import ErroEventoRTC, montar_evento, montar_proc_evento
 from sqlalchemy import delete
 
-from tests.test_nfe_eventos_rtc_rota import CHAVE, retorno_evento
+from tests.eventos_rtc_comum import CHAVE, URL_SVRS, endpoints_svrs, retorno_evento
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 URL_AN = "https://homologacao.an.invalido/nfe/evento"
 
 
 @pytest.fixture(autouse=True)
-def _servidor_com_os_eventos_disponiveis(monkeypatch):
+def _congela_relogio_do_servidor_em_18_01_2027(monkeypatch):
     monkeypatch.setattr(
         eventos_rtc, "_agora", lambda: datetime.fromisoformat("2027-01-18T12:00:00-03:00")
     )
+
+
+@pytest.fixture(autouse=True)
+async def _svrs_cadastrada(sessao_db):
+    await endpoints_svrs(sessao_db, ("2",))
 
 
 @pytest.fixture
@@ -100,19 +106,39 @@ async def test_211122_pela_rota_vai_ao_ambiente_nacional(
     assert b'<gCreditoCBS nItem="2"><vCredCBS>0.70</vCredCBS>' in enviado
 
 
-async def test_211134_pela_rota_vai_a_uf_da_nota(cliente, tenant_pronto, capturado):
+async def test_211134_pela_rota_vai_a_svrs(cliente, tenant_pronto, capturado):
+    """NT 2026.011, 2.1: autorizado na SVRS; cOrgao segue a UF da chave (P08: "código da UF para este evento").
+
+    A linha da UF da chave (GO, `tenant_pronto`) existe e não é usada.
+    """
     resposta = await _post(
         cliente, tenant_pronto, {"tipo": "211134", "uf_autor": "GO", "ind_aceitacao": "0"}
     )
     assert resposta.status_code == 200, resposta.text
-    assert capturado["urls"] == ["https://homologacao.sefaz.invalida/nfe/ws"]
+    assert capturado["urls"] == [URL_SVRS["2"]]
     assert b"<indAceitacao>0</indAceitacao>" in capturado["corpos"][0]
+    assert b"<cOrgao>52</cOrgao>" in capturado["corpos"][0]
+
+
+async def test_eventos_da_nt_2026_011_nunca_vao_a_uf_da_chave(cliente, tenant_pronto, capturado):
+    resposta = await _post(
+        cliente, tenant_pronto, {"tipo": "112150", "data_previsao_entrega": "2027-02-01"}
+    )
+    assert resposta.status_code == 200, resposta.text
+    assert capturado["urls"] == [URL_SVRS["2"]]
 
 
 async def test_211122_sem_endpoint_do_an_nao_inventa_host(
     cliente, tenant_pronto, capturado, sessao_db
 ):
-    await sessao_db.execute(delete(WebserviceSefaz).where(WebserviceSefaz.uf == "AN"))
+    await sessao_db.execute(
+        delete(WebserviceSefaz).where(
+            WebserviceSefaz.uf == "AN",
+            WebserviceSefaz.modelo == "55",
+            WebserviceSefaz.ambiente == "2",
+            WebserviceSefaz.servico == ServicoSefaz.NFE_RECEPCAO_EVENTO,
+        )
+    )
     await sessao_db.commit()
     resposta = await _post(
         cliente,
@@ -120,6 +146,8 @@ async def test_211122_sem_endpoint_do_an_nao_inventa_host(
         {"tipo": "211122", "tipo_autor": "1", "creditos_cbs": [{"numero_item": "1", "valor": "1"}]},
     )
     assert resposta.status_code == 501 and capturado["urls"] == []
+    assert resposta.json()["codigo"] == "TRANSMISSAO_NAO_DISPONIVEL"
+    assert "AN no ambiente 2" in resposta.json()["detail"]
 
 
 @pytest.mark.parametrize(
@@ -177,11 +205,18 @@ async def test_erro_do_montador_vira_pedido_invalido(
 # ------------------------------------------------------------------ montador: vazio, Unicode e presença
 
 
-def _evento(**extra):
-    base = {"tipo": "211134", "chave": CHAVE, "cnpj": "11222333000181", "uf": "GO", "ambiente": "2"}
-    base |= {"ind_aceitacao": "1", "uf_autor": "GO"}
+def _evento(**extra: Any):
+    base: dict[str, Any] = {
+        "tipo": "211134",
+        "chave": CHAVE,
+        "cnpj": "11222333000181",
+        "uf": "GO",
+        "ambiente": "2",
+    }
+    if extra.get("tipo", "211134") == "211134":  # autor destinatário: a UF dele é obrigatória
+        base |= {"ind_aceitacao": "1", "uf_autor": "GO"}
     base.update(extra)
-    return montar_evento(**base)  # type: ignore[arg-type]
+    return montar_evento(**base)
 
 
 @pytest.mark.parametrize(
@@ -203,8 +238,12 @@ def test_numero_do_item_so_digitos_ascii_sem_erro_500(n_item):
 def test_proc_evento_exige_os_campos_de_pareamento_presentes():
     vazio = f'<envEvento xmlns="{NS}"><evento><infEvento/></evento></envEvento>'.encode()
     ret = f'<retEnvEvento xmlns="{NS}"><retEvento><infEvento><cStat>135</cStat></infEvento></retEvento></retEnvEvento>'
-    with pytest.raises(ErroEventoRTC, match="chNFe None"):
+    with pytest.raises(ErroEventoRTC, match="evento enviado sem chNFe") as erro:
         montar_proc_evento(vazio, ret.encode())
+    assert "None" not in str(erro.value)  # sem repr do Python no detail do 422
+    so_ret = f'<envEvento xmlns="{NS}"><evento><infEvento><chNFe>{CHAVE}</chNFe></infEvento></evento></envEvento>'
+    with pytest.raises(ErroEventoRTC, match="retEvento sem chNFe"):
+        montar_proc_evento(so_ret.encode(), ret.encode())
 
 
 def test_parametros_do_registrar_sao_so_por_nome():
@@ -217,3 +256,28 @@ def test_vcredcbs_negativo_ja_era_recusado():
     """Achado que não procede: `_dec` recusa negativo (também em test_211122_valor_do_credito_tipo_e_escala)."""
     with pytest.raises(ErroEventoRTC, match="negativo"):
         _evento(tipo="211122", tipo_autor="1", creditos_cbs={"1": "-0.01"})
+
+
+def test_uf_autor_com_o_emitente_como_autor_e_recusa():
+    """Contraprova DeepSeek: com tpAutor 1 o cOrgaoAutor é a UF da chave; outra UF divergiria do autor."""
+    with pytest.raises(ErroEventoRTC, match="uf_autor só com tpAutor 2"):
+        _evento(tipo="211122", tipo_autor="1", uf_autor="SP", creditos_cbs={"1": "1"})
+    det = _evento(tipo="211122", tipo_autor="1", uf_autor=None, creditos_cbs={"1": "1"})
+    assert det.findtext(f"{{{NS}}}infEvento/{{{NS}}}detEvento/{{{NS}}}cOrgaoAutor") == "52"
+
+
+async def test_uf_autor_com_o_emitente_pela_rota_e_422(
+    cliente, tenant_pronto, capturado, endpoint_an
+):
+    resposta = await _post(
+        cliente,
+        tenant_pronto,
+        {
+            "tipo": "211122",
+            "tipo_autor": "1",
+            "uf_autor": "SP",
+            "creditos_cbs": [{"numero_item": "1", "valor": "1"}],
+        },
+    )
+    assert resposta.status_code == 422 and resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+    assert capturado["urls"] == []
