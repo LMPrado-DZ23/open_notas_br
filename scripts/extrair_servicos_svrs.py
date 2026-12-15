@@ -237,7 +237,77 @@ NFCOM = Portal(
     siglas_sem_parenteses={"SEFAZ Minas Gerais": "MG", "SEFAZ Mato Grosso": "MT"},
 )
 
-PORTAIS = {"cte": CTE, "mdfe": MDFE, "nfcom": NFCOM}
+#: NFAg e NFGás: páginas de 2026-12-15, indicadas pelo MOC (Visão Geral §9.2.1 e §12) de cada documento. Cada página
+#: publica um autorizador só, a SVRS, e o MOC diz que a autorização de uso é "pelo ambiente nacional" do documento
+#: (§2.1.1) e que a forma de emissão e o site "podem indicar ambientes alternativos de autorização do Ambiente
+#: Nacional" (§2.1.4): as 27 UFs vão à SVRS (ADR 0035), gravadas separadas da página, com a fonte.
+FONTE_UFS_NFAG = (
+    "MOC NFAg 1.00l, Visão Geral, §2.1.1 (autorização de uso 'pelo ambiente nacional da NFAg') e §2.1.4 "
+    "('ambientes alternativos de autorização do Ambiente Nacional'), com a página de serviços publicando um único "
+    "autorizador (SVRS); ADR 0035"
+)
+FONTE_UFS_NFGAS = (
+    "MOC NFGas 1.00g, Visão Geral, §2.1.1 (autorização de uso 'pelo ambiente nacional da NFGas') e §2.1.4 "
+    "('autorização do Ambiente Nacional'), com a página de serviços publicando um único autorizador (SVRS); "
+    "ADR 0035"
+)
+
+NFAG = Portal(
+    documento="NFAg",
+    arquivo_origem="sources/oficiais/nfag-nfgas-servicos-2026-12-15/Nfag-Servicos.html",
+    sha256="0e685fb90e111fb52f4773ec63b5eab589264f26344e14a5a436079bbbe90230",
+    url_pagina="https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    data_acesso="2026-12-15",
+    versoes={
+        "NFAgRecepcao": "1.00",
+        "NFAgConsulta": "1.00",
+        "NFAgRecepcaoEvento": "1.00",
+        "NFAgStatusServico": "1.00",
+    },
+    catalogo={
+        "NFAgRecepcao": ("NFAgRecepcao", ("75",)),
+        "NFAgConsulta": ("NFAgConsulta", ("75",)),
+        "NFAgRecepcaoEvento": ("NFAgRecepcaoEvento", ("75",)),
+        "NFAgStatusServico": ("NFAgStatusServico", ("75",)),
+    },
+    destino_servicos=RAIZ / "data" / "nfag_servicos_svrs.json",
+    destino_endpoints=RAIZ / "data" / "endpoints_nfag_oficial.json",
+    ufs_fora_da_pagina={"SVRS": tuple(sorted(UFS))},
+    fonte_ufs_fora_da_pagina=FONTE_UFS_NFAG,
+    rotulo_qr="QRCode",
+    versao_qr="1.00",
+)
+
+#: A página da NFGás escreve "NFGasSatusServico" no rótulo da linha; a URL (que vale) termina em
+#: `NFGasStatusServico`, e a divergência fica em `anomalias`.
+NFGAS = Portal(
+    documento="NFGás",
+    arquivo_origem="sources/oficiais/nfag-nfgas-servicos-2026-12-15/Nfgas-Servicos.html",
+    sha256="361953a58a0bad112b4962ed503bd4f96feeda996ab797cba455e71c213d0d92",
+    url_pagina="https://dfe-portal.svrs.rs.gov.br/Nfgas/Servicos",
+    data_acesso="2026-12-15",
+    versoes={
+        "NFGasRecepcao": "1.00",
+        "NFGasConsulta": "1.00",
+        "NFGasRecepcaoEvento": "1.00",
+        "NFGasStatusServico": "1.00",
+        "NFGasSatusServico": "1.00",
+    },
+    catalogo={
+        "NFGasRecepcao": ("NFGasRecepcao", ("76",)),
+        "NFGasConsulta": ("NFGasConsulta", ("76",)),
+        "NFGasRecepcaoEvento": ("NFGasRecepcaoEvento", ("76",)),
+        "NFGasStatusServico": ("NFGasStatusServico", ("76",)),
+    },
+    destino_servicos=RAIZ / "data" / "nfgas_servicos_svrs.json",
+    destino_endpoints=RAIZ / "data" / "endpoints_nfgas_oficial.json",
+    ufs_fora_da_pagina={"SVRS": tuple(sorted(UFS))},
+    fonte_ufs_fora_da_pagina=FONTE_UFS_NFGAS,
+    rotulo_qr="QRCode",
+    versao_qr="1.00",
+)
+
+PORTAIS = {"cte": CTE, "mdfe": MDFE, "nfcom": NFCOM, "nfag": NFAG, "nfgas": NFGAS}
 
 
 def _texto(celula: Any) -> str:

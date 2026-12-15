@@ -59,6 +59,12 @@ FONTES: tuple[dict[str, Any], ...] = (
         "arquivo": "sources/oficiais/nfcom-2026-12-13/MOC_NFCOM_Anexo-I_Leiaute-e-Regras-de-Validacao_v1.00a.pdf",
     },
     {
+        "id": "nfag",
+        "modelos": ["75"],
+        "titulo": "MOC NFAg 1.00l, Anexo I, leiaute e regras de validação",
+        "arquivo": f"{_BASE}/nfag/manuais/Anexo-I-Leiaute-RV-NFAg-v.1.00l.pdf",
+    },
+    {
         "id": "nfse",
         "modelos": ["nfse-nacional"],
         "titulo": "NFS-e Padrão Nacional, Anexo I (DPS), planilhas RN_RECEP_DPS e RN DPS_NFS-e 1.01",
@@ -81,7 +87,8 @@ _LINHA_REGRA = re.compile(
 )
 _REGRA_NOVA = re.compile(r"^\s*[A-Z]{1,3}[0-9]{1,4}[a-z]?\s{2,}\S")
 _CABECALHO = re.compile(
-    r"^\s*(Projeto|Manifesto Eletr|Conhecimento de Transporte Eletr|Nota Fiscal Eletr|MOC |P[aá]gina [0-9])"
+    r"^\s*(Projeto|Manifesto Eletr|Conhecimento de Transporte Eletr|Nota Fiscal Eletr|Nota Fiscal de [ÁA]gua|MOC "
+    r"|P[aá]gina [0-9])"
 )
 _RESIDUO = re.compile(r"\s+(?:Descri[çc][ãa]o Erro|AAAA-MM-DD\S*).*$")
 

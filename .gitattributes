@@ -49,3 +49,12 @@ data/nfcom_servicos_svrs.json -text
 data/endpoints_nfcom_oficial.json -text
 # Fontes do motor tributário, lote 3 (E11): sha256 em sources/manifest.yaml dos bytes baixados; o JSON extraído é conferido por bytes.
 sources/oficiais/motor-tributario-3-2026-12-14/* -text
+# Fontes oficiais da NFAg e da NFGás (pacotes de liberação, NT 2026.001/2026.002 e as páginas de serviços do Portal
+# SVRS): o sha256 em sources/manifest.yaml é dos bytes baixados. Gerados por scripts/extrair_servicos_svrs.py
+# (documentos nfag e nfgas): o --check compara bytes.
+sources/oficiais/nfag-nfgas-servicos-2026-12-15/* -text
+sources/oficiais/nfag-nfgas-nts-2026-12-15/* -text
+data/nfag_servicos_svrs.json -text
+data/endpoints_nfag_oficial.json -text
+data/nfgas_servicos_svrs.json -text
+data/endpoints_nfgas_oficial.json -text
