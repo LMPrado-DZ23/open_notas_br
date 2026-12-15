@@ -90,7 +90,11 @@ class TestRetomada:
             2,
         )
         assert exportacao.processador is None and exportacao.travada_ate is None
-        assert exportacao.cursor["ultimo"] is not None and "OSError" in exportacao.erro
+        assert exportacao.cursor["ultimo"] is not None
+        # O cliente lê `erro`: só o aviso, nunca o texto da exceção (que pode trazer dado do SQL ou do ambiente).
+        detalhe = await cliente.get(f"/v1/exportacoes/{pedido['id']}", headers=cenario["a"]["cab"])
+        assert detalhe.json()["erro"] == processamento.ERRO_INESPERADO
+        assert "conexão perdida" not in detalhe.text and "OSError" not in detalhe.text
 
         assert [d for _, d in await processar()] == ["concluida"]
         exportacao = await _exportacao(sessao_db)
@@ -223,7 +227,10 @@ class TestRetomada:
             await processar()
         exportacao = await _exportacao(sessao_db)
         assert exportacao.processador is None and exportacao.travada_ate is None
-        assert exportacao.estado == "processando" and "CancelledError" in exportacao.erro
+        assert (exportacao.estado, exportacao.erro) == (
+            "processando",
+            processamento.ERRO_INESPERADO,
+        )
         monkeypatch.undo()
         assert [d for _, d in await processar()] == ["concluida"]
 

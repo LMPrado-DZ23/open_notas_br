@@ -988,15 +988,17 @@ async def processar(sessao: AsyncSession, pedido: Pedido, settings: Settings) ->
     return "concluida"
 
 
-async def liberar_apos_erro(
-    fabrica: async_sessionmaker[AsyncSession], pedido: Pedido, erro: BaseException
-) -> None:
+#: O que o cliente vê depois de um erro inesperado. O texto da exceção fica só no log.
+ERRO_INESPERADO = "erro interno durante o processamento; a exportação será retomada sozinha"
+
+
+async def liberar_apos_erro(fabrica: async_sessionmaker[AsyncSession], pedido: Pedido) -> None:
     """Solta a trava depois de erro inesperado: o próximo cron retoma (até esgotar as tentativas)."""
     async with fabrica() as sessao:
         await sessao.execute(
             update(Exportacao)
             .where(Exportacao.id == pedido.id, Exportacao.processador == pedido.processador)
-            .values(processador=None, travada_ate=None, erro=f"{type(erro).__name__}: {erro}"[:500])
+            .values(processador=None, travada_ate=None, erro=ERRO_INESPERADO)
         )
         await sessao.commit()
 
@@ -1013,15 +1015,15 @@ async def processar_fila(
                 break
             try:
                 desfecho = await processar(sessao, pedido, settings)
-            except asyncio.CancelledError as exc:
+            except asyncio.CancelledError:
                 # Desligamento do worker (ou teto do job): `CancelledError` não é `Exception`. Solta a trava para o
                 # próximo worker retomar já, em vez de esperar ela vencer, e propaga o cancelamento.
                 await sessao.rollback()
-                await asyncio.shield(liberar_apos_erro(fabrica, pedido, exc))
+                await asyncio.shield(liberar_apos_erro(fabrica, pedido))
                 raise
-            except Exception as exc:
+            except Exception:
                 await sessao.rollback()
-                await liberar_apos_erro(fabrica, pedido, exc)
+                await liberar_apos_erro(fabrica, pedido)
                 logger.exception("exportacao_erro", extra={"exportacao_id": str(pedido.id)})
                 desfecho = "erro"
         resultados.append((pedido.id, desfecho))
