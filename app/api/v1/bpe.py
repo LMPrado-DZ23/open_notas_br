@@ -472,8 +472,7 @@ async def dabpe(
     chave: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
 ) -> Response:
     documento = await buscar_documento(db, tenant, chave)
-    xml = documento.xml_autorizado or documento.xml_assinado or ""
-    pdf = gerar_representacao("bpe", xml.encode("utf-8"), formato="dabpe")
+    pdf = gerar_representacao("bpe", servico.xml_da_representacao(documento), formato="dabpe")
     return Response(content=pdf, media_type="application/pdf")
 
 

@@ -43,7 +43,7 @@ from app.bpe import MODELO, NS, ErroBPe, consulta, evento, gerador, numeracao, t
 from app.bpe.autorizacao import CSTAT_AUTORIZADA, ResultadoBPe, interpretar_retorno
 from app.bpe.pedido import ContingenciaBPeIn, DocumentoBPeIn, EmitenteBPeIn, Totais
 from app.bpe.qrcode import SemFonteOficial
-from app.bpe.variante import COMUM, Variante, da_raiz
+from app.bpe.variante import COMUM, TA, Variante, da_raiz
 from app.certificates import service as certificados
 from app.contingencia import servico as contingencia_servico
 from app.core import auditoria
@@ -240,6 +240,18 @@ def proc_autorizado(documento: FiscalDocument, resultado: ResultadoBPe) -> str |
         )
     except ErroBPe:
         return None
+
+
+def xml_da_representacao(documento: FiscalDocument) -> bytes:
+    """XML que o documento auxiliar lê: o processado; no BP-e TA, que não tem processado publicado, o assinado com o
+    `protBPe` ao lado (um contêiner só de leitura, que nunca é gravado nem devolvido)."""
+    assinado = documento.xml_assinado or ""
+    if da_raiz(assinado) is TA and documento.xml_autorizado:
+        entrada = etree.Element("entradaDabpe")
+        entrada.append(etree.fromstring(assinado.encode("utf-8"), xsd.PARSER))
+        entrada.append(etree.fromstring(documento.xml_autorizado.encode("utf-8"), xsd.PARSER))
+        return etree.tostring(entrada)
+    return (documento.xml_autorizado or assinado).encode("utf-8")
 
 
 async def _reler(db: AsyncSession, documento: FiscalDocument) -> FiscalDocument:

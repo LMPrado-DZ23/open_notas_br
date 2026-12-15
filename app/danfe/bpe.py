@@ -59,6 +59,8 @@ from app.danfse.localidades import municipio
 from notasbr.xml_util import filhos, local, parse_seguro, primeiro, texto_em
 
 TITULO = "Documento Auxiliar do Bilhete de Passagem Eletrônico"
+#: Raízes com DABPE: o BP-e normal e o BP-e TA (o TM não tem documento auxiliar).
+RAIZES = ("BPe", "BPeTA")
 #: MOC BP-e 1.00b Anexo I, campo 103 (`tpServ`): tipo do serviço da viagem (Divisão III, "Tipo (ou Classe)"); 10 e 11
 #: pela NT BP-e 2021.001 §3 ("10-Cama, 11-Micro-ônibus"). Código fora da tabela sai como o código.
 SERVICOS = {
@@ -82,6 +84,16 @@ COMPONENTES = {
     "04": "SEGURO",
     "05": "TAXA DE MANUTENÇÃO RODOVIA (TMR)",
     "06": "SERVIÇOS DE VENDA INTEGRADA (SVI)",
+    "99": "OUTROS",
+}
+#: BP-e TA: `tpServ` 12 e 13 e `tpComp` do layout da NT BP-e TA 2025.002 v2.00 (campos 101 e 115).
+SERVICOS_TA = {"12": "COMERCIAL", "13": "EXECUTIVO"}
+COMPONENTES_TA = {
+    "01": "TARIFA",
+    "03": "TAXA EMBARQUE",
+    "06": "BAGAGEM",
+    "07": "RESERVA DE ASSENTOS",
+    "08": "TRANSPORTE DE ANIMAIS",
     "99": "OUTROS",
 }
 #: Anexo I, campo 161 (`tPag`); o 06 (PIX) é da documentação do `tPag` no XSD vigente.
@@ -203,10 +215,22 @@ def _passageiro(passagem) -> str:
 def extrair_dabpe(xml: bytes) -> DadosDabpe:
     """Campos do DABPE a partir do `bpeProc` ou do `BPe` assinado."""
     raiz = parse_seguro(xml)
-    bpe = raiz if local(raiz.tag) == "BPe" else primeiro(raiz, "BPe")
-    inf = primeiro(bpe, "infBPe")
-    if inf is None:
+    if local(raiz.tag) == "BPeTM" or primeiro(raiz, "BPeTM") is not None:
+        raise ErroRepresentacao(
+            "o BP-e TM não tem documento auxiliar: o leiaute da NT BP-e 2020.002 v1.01 não tem o QR Code que a "
+            "Divisão X do Anexo II exige"
+        )
+    bpe = (
+        raiz
+        if local(raiz.tag) in RAIZES
+        else next((no for no in raiz if local(no.tag) in RAIZES), None)
+    )
+    inf = primeiro(bpe, "infBPe") if bpe is not None else None
+    if bpe is None or inf is None:
         raise ErroRepresentacao("o XML não é um BP-e (sem BPe/infBPe)")
+    aereo = local(bpe.tag) == "BPeTA"
+    componentes = COMPONENTES_TA if aereo else COMPONENTES
+    servicos = SERVICOS_TA if aereo else SERVICOS
     protocolo = next((no for no in raiz.iter() if local(no.tag) == "infProt"), None)
     ide, emit = primeiro(inf, "ide"), primeiro(inf, "emit")
     agencia, passagem, valores = (
@@ -235,7 +259,7 @@ def extrair_dabpe(xml: bytes) -> DadosDabpe:
         if agencia is not None
         else "",
         componentes=[
-            (COMPONENTES.get(_valor(c, "tpComp"), _valor(c, "tpComp")), moeda(_valor(c, "vComp")))
+            (componentes.get(_valor(c, "tpComp"), _valor(c, "tpComp")), moeda(_valor(c, "vComp")))
             for c in filhos(valores, "Comp")
         ],
         valor_total=moeda(_valor(valores, "vBP")),
@@ -282,7 +306,7 @@ def extrair_dabpe(xml: bytes) -> DadosDabpe:
                 plataforma=_valor(viagem, "plataforma"),
                 prefixo=_valor(viagem, "prefixo"),
                 linha=_valor(viagem, "xPercurso"),
-                tipo=SERVICOS.get(_valor(viagem, "tpServ"), _valor(viagem, "tpServ")),
+                tipo=servicos.get(_valor(viagem, "tpServ"), _valor(viagem, "tpServ")),
                 conexao=n > 0,
             )
         )

@@ -506,3 +506,38 @@ async def test_contingencia_gera_sem_transmitir_e_registra_o_prazo(
         "autorizado"
     ]
     assert NfeEvento is not None
+
+
+async def test_ta_dabpe_imprime_o_protocolo_e_o_tm_nao_tem_rota_de_dabpe(
+    cliente, tenant, transporte_falso
+) -> None:
+    from io import BytesIO
+
+    from pypdf import PdfReader
+
+    chave_ta = await _autorizado(cliente, tenant, transporte_falso, "ta")
+    resposta = await cliente.get(f"/v1/bpe-ta/{chave_ta}/dabpe", headers=tenant["cabecalho"])
+    assert resposta.status_code == 200 and resposta.content.startswith(b"%PDF")
+    texto = "\n".join(p.extract_text() for p in PdfReader(BytesIO(resposta.content)).pages)
+    assert c.PROTOCOLO in texto
+    chave_tm = await _autorizado(cliente, tenant, transporte_falso, "tm")
+    sem = await cliente.get(f"/v1/bpe-tm/{chave_tm}/dabpe", headers=tenant["cabecalho"])
+    assert sem.status_code in (404, 405)
+
+
+@VARIANTES
+async def test_representacao_da_contingencia_por_variante(
+    cliente, tenant, transporte_falso, var
+) -> None:
+    resposta = await _emitir(
+        cliente,
+        tenant,
+        var,
+        contingencia={"dhCont": c.MOMENTO.isoformat(), "xJust": "falha de comunicacao com a sefaz"},
+    )
+    chave = resposta.json()["chave"]
+    pdf = await cliente.get(f"/v1/contingencia/{chave}/representacao", headers=tenant["cabecalho"])
+    if var == "tm":
+        assert pdf.status_code == 409 and pdf.json()["codigo"] == "REPRESENTACAO_BLOQUEADA"
+    else:
+        assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")

@@ -286,8 +286,9 @@ def montar_router(
             db: AsyncSession = Depends(get_session),
         ) -> Response:
             documento = await buscar_documento(db, tenant, chave, variante)
-            xml_dabpe = documento.xml_assinado or ""
-            pdf = gerar_representacao("bpe", xml_dabpe.encode("utf-8"), formato="dabpe")
+            pdf = gerar_representacao(
+                "bpe", servico.xml_da_representacao(documento), formato="dabpe"
+            )
             return Response(content=pdf, media_type="application/pdf")
 
     @router.post(
