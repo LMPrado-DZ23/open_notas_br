@@ -134,6 +134,20 @@ class Settings(BaseSettings):
     #: Vazio = resolve o pacote instalado (`notasbr/schemas`). Só preencha para apontar outro conjunto.
     nfe_schemas_dir: str = ""
 
+    #: Exportação de XML em lote (ADR 0025). Pedidos ativos (pendentes ou em processamento) por tenant: o limite é
+    #: do tenant inteiro, somando dono e acessos delegados — um contador não ocupa o worker do outro sem teto.
+    exportacao_max_ativas_por_tenant: int = 2
+    #: Documentos candidatos por exportação. Acima disso o pedido falha na coleta e pede um período menor.
+    exportacao_max_documentos: int = 50_000
+    #: Horas em que o ZIP pronto fica disponível; depois a cópia é apagada (o XML fiscal nunca é).
+    exportacao_validade_horas: int = 168
+    #: Tamanho de cada parte do ZIP guardado e do bloco lido no download.
+    exportacao_parte_bytes: int = 1024 * 1024
+    #: Prazo da trava de processamento; vencida sem renovação (worker caiu), outro worker retoma.
+    exportacao_trava_segundos: int = 120
+    #: Tentativas de processamento antes de o pedido virar `falhou`.
+    exportacao_max_tentativas: int = 5
+
     rate_limit_habilitado: bool = False
     rate_limit_por_minuto: int = 60
     #: Fail-closed: com o storage do limitador fora, nega (503) em vez de deixar passar.

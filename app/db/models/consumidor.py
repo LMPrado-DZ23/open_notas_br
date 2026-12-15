@@ -27,6 +27,7 @@ from __future__ import annotations
 import enum
 import uuid
 from datetime import date, datetime
+from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -201,8 +202,23 @@ class VinculoConsumidor(Base, MixinId, MixinTimestamps):
     chave_prefixo: Mapped[str | None] = mapped_column(String(16))
     chave_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
     chave_emitida_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Prazo do vínculo (ADR 0025): vencido, a credencial deixa de autenticar como se tivesse sido revogada.
+    expira_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Acesso delegado (o "módulo do contador", ADR 0025): `{"documentos", "direcoes", "inicio", "fim"}`. Com ela,
+    #: o vínculo só lê e exporta (escopos `leitura`/`exportacao`) e só alcança as rotas de exportação.
+    delegacao: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
     __table_args__ = (
+        # O acesso delegado nunca emite, cancela nem transmite: o banco recusa escopo de escrita nele, e recusa
+        # `exportacao` fora dele (exportar sem a restrição de documentos da delegação).
+        CheckConstraint(
+            "delegacao IS NULL OR NOT (escopos ?| array['emissao', 'eventos', 'recebidos'])",
+            name="delegacao_somente_leitura",
+        ),
+        CheckConstraint(
+            "delegacao IS NOT NULL OR NOT (escopos ? 'exportacao')",
+            name="exportacao_so_delegada",
+        ),
         # Um vínculo ativo por par: autorizar de novo sem revogar é conflito, não duplicata silenciosa.
         Index(
             "uq_vinculos_consumidor_ativo",
