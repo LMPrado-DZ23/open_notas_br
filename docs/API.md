@@ -1105,6 +1105,25 @@ Corpo: `application/json`: EventoIn
 - `409`: Emissão sem documento autorizado
 - `422`: Tipo reservado, de ofício ou campo inválido
 
+### `POST /v1/emissoes/{invoice_id}/substituicao`
+
+Substitui a NFS-e por outra (DPS com `subst` no nacional, SubstituirNfse no municipal), idempotente por Idempotency-Key
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `invoice_id` | path | sim | string |  |
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: SubstituicaoIn
+
+- `201`: Successful Response
+- `200`: A Idempotency-Key já havia criado a substituta
+- `403`: AMBIENTE_PRODUCAO_NAO_HABILITADO ou ESCOPO_INSUFICIENTE; recusado antes de qualquer envio
+- `404`: Emissão inexistente ou de outro tenant
+- `409`: NFS-e não substituível (cancelada, já substituída, com substituta sem desfecho, fora do prazo, com confirmação registrada), chave reutilizada com outro corpo ou sem procuração
+- `422`: Configuração, certificado, DPS ou RPS inválido, `codigo_cancelamento` fora do domínio do caminho (nacional ou municipal) ou campo que a regra do Anexo I não deixa mudar (E0059 a E0064)
+- `502`: A SEFIN ou o município recusou ou não confirmou a substituição
+
 ## erros
 
 ### `GET /v1/erros`
@@ -1845,24 +1864,6 @@ Consulta o município (ConsultarLoteRps) e conclui as notas do lote já processa
 - `200`: Successful Response
 - `404`: Lote inexistente ou de outro tenant
 - `422`: Validation Error
-
-### `POST /v1/emissoes/{invoice_id}/substituicao`
-
-Substitui a NFS-e municipal por outra (SubstituirNfse), idempotente por Idempotency-Key
-
-| Parâmetro | Em | Obrigatório | Tipo | Descrição |
-|---|---|---|---|---|
-| `invoice_id` | path | sim | string |  |
-| `Idempotency-Key` | header | sim | string |  |
-
-Corpo: `application/json`: SubstituicaoIn
-
-- `201`: Successful Response
-- `200`: A Idempotency-Key já havia criado a substituta
-- `404`: Emissão inexistente ou de outro tenant
-- `409`: NFS-e não substituível, chave reutilizada com outro corpo ou sem procuração
-- `422`: Configuração, certificado ou RPS inválido
-- `502`: O município recusou ou não confirmou a substituição
 
 ### `GET /v1/nfse/municipal/prestadas`
 

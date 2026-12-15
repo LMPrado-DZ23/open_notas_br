@@ -97,6 +97,15 @@ if (nota.autorizada) {
 | `consultarReciboNfe(recibo, uf)` | `POST /v1/nfe/recibos/{recibo}` | desfecho do lote assíncrono (`105`) |
 | `danfeNfe(chave)` | `GET /v1/nfe/{chave}/danfe` | PDF do DANFE; só documento autorizado |
 
+## NFS-e: substituição e reconciliação
+
+| Método | Rota | Para quê |
+|---|---|---|
+| `substituirEmissao(id, corpo, chave)` | `POST /v1/emissoes/{id}/substituicao` | NFS-e nacional: DPS com `subst`; a SEFIN cancela a antiga (105102) ao gerar a substituta. `codigo_cancelamento` "01" a "05" ou "99" (com `motivo`). NFS-e municipal ABRASF 2.04: `SubstituirNfse`, "1" a "5" |
+| `reconciliarEmissao(id)` | `POST /v1/emissoes/{id}/reconciliar` | emissão ou substituta em `processing` depois de queda de rede: consulta a DPS, não reenvia |
+
+`obterEmissao(id)` devolve `substituicao` com as duas pontas (`substitui_*`, `substituida_por_*` e `situacao`).
+
 ## NFS-e municipal em lote (ABRASF 2.04)
 
 Para município de rota municipal, o lote de RPS é **assíncrono e tudo-ou-nada**: um erro rejeita o lote inteiro
@@ -108,8 +117,8 @@ e o município só devolve um protocolo. As notas saem depois, por consulta.
 | `obterLoteRps(id)` | `GET /v1/nfse/lotes-rps/{id}` | situação gravada, sem falar com o município |
 | `consultarLoteRps(id)` | `POST /v1/nfse/lotes-rps/{id}/consultar` | `ConsultarLoteRps`: uma consulta por chamada; repita enquanto `status` for `enviado` |
 
-Também para município de rota municipal: `substituirEmissao(id, corpo, chave)` (`POST /v1/emissoes/{id}/substituicao`,
-`SubstituirNfse`) e `consultarNfseMunicipal("prestadas" | "tomadas" | "faixa", filtros)` (`GET /v1/nfse/municipal/...`,
+Também para município de rota municipal: `substituirEmissao(id, corpo, chave)` (a mesma rota da nacional; para a nota
+municipal vira `SubstituirNfse`, com `codigo_cancelamento` "1" a "5") e `consultarNfseMunicipal("prestadas" | "tomadas" | "faixa", filtros)` (`GET /v1/nfse/municipal/...`,
 só leitura, sempre como o próprio tenant). `enviarLoteRps` aceita `sincrono: true` (`RecepcionarLoteRpsSincrono`).
 
 Lote `ambiguo` (a recepção não teve resposta legível) nunca é reenviado: `consultarLoteRps` pergunta ao município

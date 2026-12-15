@@ -63,7 +63,7 @@ tudo o que não depende do certificado é implementado e testado até `TESTED_IN
 
 | # | Item | O que destrava | Observação |
 |---|---|---|---|
-| D6 | **Autorização escrita para `tpAmb=1`**, por emitente e por operação | primeira emissão real em produção | A6: sem isso, a flag fica desligada e a célula não passa de `TESTED_INTEGRATION` |
+| D6 | **Autorização escrita para `tpAmb=1`**, por emitente e por operação | primeira emissão real em produção | A6: sem isso, a flag fica desligada e a célula não passa de `TESTED_INTEGRATION`. NFS-e nacional: o que ter, decidir e desfazer está em [`NFSE-PRODUCAO-CHECKLIST.md`](NFSE-PRODUCAO-CHECKLIST.md) |
 | D7 | **Autorização para publicar no PyPI** | release do pacote `notasbr` | o job pausa no environment `pypi` esperando aprovação |
 | D8 | **Proteção de branch no `main`** | impede merge sem check | issue #52; se o nome do check divergir, trava todos os merges |
 | D9 | **Pentest externo** (opcional, recomendado) | evidência independente | F16 recomenda; não bloqueia o restante |

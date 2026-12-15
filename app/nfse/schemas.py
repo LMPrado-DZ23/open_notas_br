@@ -7,16 +7,225 @@ pagamento reentregue gere duas notas. Todo o resto do contrato é dado de negóc
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.db.models.enums import AmbienteFiscal, OrigemFatura, StatusFatura
 from app.db.models.nfse_lote_municipal import StatusLoteMunicipal
 
+# ---------------------------------------------------------------------------------------------------------------
+# Grupos da NT 009 (DPS nacional). Domínios e tamanhos copiados de `tiposSimples_v1.02.xsd`/`tiposComplexos_v1.02.xsd`
+# (iguais no 1.01 da NT 009); as fórmulas e as regras entre campos são conferidas por `app/nfse/dps.py` na montagem.
+# ---------------------------------------------------------------------------------------------------------------
+Valor = Annotated[Decimal, Field(ge=0, max_digits=17, decimal_places=2)]
+Texto150 = Annotated[str, Field(min_length=1, max_length=150)]
+Texto255 = Annotated[str, Field(min_length=1, max_length=255)]
+Municipio = Annotated[str, Field(pattern=r"^[0-9]{7}$")]
+Cep = Annotated[str, Field(pattern=r"^[0-9]{5}-?[0-9]{3}$")]
 
-class EmissaoIn(BaseModel):
+
+class _Grupo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class DfeNacionalIn(_Grupo):
+    """`dFeNacional`: documento do repositório nacional (1 NFS-e, 2 NF-e, 3 CT-e, 9 outro)."""
+
+    tipo_chave: Literal["1", "2", "3", "9"]
+    chave: str = Field(..., min_length=1, max_length=50)
+    x_tipo_chave: Texto255 | None = None
+
+
+class DocFiscalOutroIn(_Grupo):
+    """`docFiscalOutro`: documento fiscal fora do repositório nacional."""
+
+    c_mun: Municipio
+    numero: Texto255
+    descricao: Texto255
+
+
+class DocOutroIn(_Grupo):
+    """`docOutro`: documento não fiscal."""
+
+    numero: Texto255
+    descricao: Texto255
+
+
+class FornecedorIn(_Grupo):
+    """`fornec`: quem forneceu o documento que ajusta a base."""
+
+    documento: str = Field(..., pattern=r"^[0-9./-]{11,18}$", description="CNPJ ou CPF")
+    nome: str = Field(..., min_length=1, max_length=300)
+
+
+class DocumentoAjusteBCIn(_Grupo):
+    """`docAjusteBC` (NT 009 v1.02 item 2.3): exatamente um entre `dfe_nacional`, `doc_fiscal_outro` e `doc_outro`."""
+
+    tp_ajuste: Literal[
+        "2", "5", "6", "7", "8", "9", "99", "101", "102", "103", "104", "105", "199"
+    ] = Field(..., description="`tpAjusteBC`; 1, 3 e 4 foram descontinuados (item 2.3)")
+    x_tp_ajuste: Texto150 | None = None
+    v_tot_doc: Valor
+    v_ajuste_aplic: Valor = Field(..., description="Menor ou igual a `v_tot_doc`")
+    dt_emi_doc: date | None = None
+    dt_comp_doc: date | None = None
+    dfe_nacional: DfeNacionalIn | None = None
+    doc_fiscal_outro: DocFiscalOutroIn | None = None
+    doc_outro: DocOutroIn | None = None
+    fornecedor: FornecedorIn | None = None
+
+
+class AjusteBCIn(_Grupo):
+    """`valores/vAjusteBC` (itens 2.3 e 2.13): percentual **ou** valor do ajuste do ISSQN, e os documentos."""
+
+    p_ajuste_issqn: Decimal | None = Field(default=None, ge=0, le=100, decimal_places=2)
+    v_ajuste_issqn: Valor | None = None
+    documentos: list[DocumentoAjusteBCIn] = Field(default_factory=list, max_length=1000)
+    v_ajuste_ibscbs_comext: Decimal | None = Field(
+        default=None,
+        max_digits=17,
+        decimal_places=2,
+        description="Ajuste da base do IBS/CBS no comércio exterior; aceita negativo (item 2.13)",
+    )
+
+
+class EnderecoExteriorSimplesIn(_Grupo):
+    codigo_postal: str = Field(..., min_length=1, max_length=11)
+    cidade: str = Field(..., min_length=1, max_length=60)
+    estado_provincia: str = Field(..., min_length=1, max_length=60)
+
+
+class EnderecoEventoIn(_Grupo):
+    """`atvEvento/end`: CEP **ou** endereço no exterior."""
+
+    logradouro: Texto255
+    numero: str = Field(..., min_length=1, max_length=60)
+    bairro: str = Field(..., min_length=1, max_length=60)
+    cep: Cep | None = None
+    exterior: EnderecoExteriorSimplesIn | None = None
+    complemento: str | None = Field(default=None, min_length=1, max_length=156)
+
+
+class AtividadeEventoIn(_Grupo):
+    """`serv/atvEvento`: `id_atv_evt` **ou** `endereco`; `c_mun` só nos subitens 12.13 e 17.10 (item 2.14)."""
+
+    nome: Texto255
+    dt_ini: date
+    dt_fim: date
+    c_mun: Municipio | None = None
+    id_atv_evt: str | None = Field(default=None, min_length=1, max_length=30)
+    endereco: EnderecoEventoIn | None = None
+
+
+class LocacaoImovelIn(_Grupo):
+    """`imovel/gLocacao` (item 2.6)."""
+
+    p_copropriedade: Decimal = Field(..., gt=0, le=100, decimal_places=2)
+    v_tot_oper: Valor
+    v_desc_incond_tot: Valor | None = None
+    v_desc_cond_tot: Valor | None = None
+    d_venc_orig: date | None = None
+
+
+class EnderecoImovelIn(_Grupo):
+    cep: Cep
+    logradouro: Texto255
+    numero: str = Field(..., min_length=1, max_length=60)
+    complemento: str | None = Field(default=None, min_length=1, max_length=156)
+    bairro: str | None = Field(default=None, min_length=1, max_length=60)
+
+
+class AjusteLocacaoImovelIn(_Grupo):
+    """`gAjusteBCLocImoveis`: até 1000 por unidade no 1.01 e 10 no 1.02 (conferido na montagem)."""
+
+    tp_ajuste: Literal["01", "02", "03", "04", "99"]
+    valor: Valor
+    descricao: Texto150 | None = None
+
+
+class UnidadeImobiliariaIn(_Grupo):
+    """`gUnidImob`: `c_cib` **ou** `endereco`."""
+
+    c_cib: str | None = Field(default=None, min_length=8, max_length=8)
+    endereco: EnderecoImovelIn | None = None
+    insc_imob_fisc: str | None = Field(default=None, min_length=1, max_length=30)
+    ajustes: list[AjusteLocacaoImovelIn] = Field(default_factory=list, max_length=1000)
+
+
+class ImovelIn(_Grupo):
+    """`IBSCBS/imovel` (item 2.6, fato gerador 99.03)."""
+
+    c_mun: Municipio
+    locacao: LocacaoImovelIn | None = None
+    unidades: list[UnidadeImobiliariaIn] = Field(default_factory=list, max_length=99)
+
+
+class BemMovelIn(_Grupo):
+    """Uma ocorrência de `IBSCBS/bensMoveis` (item 2.7, fato gerador 99.04)."""
+
+    ncm: str = Field(..., pattern=r"^[0-9]{8}$")
+    descricao: Texto150
+    quantidade: int = Field(..., ge=1, le=999)
+
+
+class DetalheCobrancaIn(_Grupo):
+    tp_detalhe: str = Field(
+        ..., pattern=r"^(0(0[1-9]|[12][0-9]|3[0-6])|999)$", description="001 a 036 ou 999"
+    )
+    valor: Valor
+    descricao: Texto150 | None = None
+
+
+class CobrancaCondominioIn(_Grupo):
+    tp_cobranca: Literal["01", "02", "03", "04", "05", "99"]
+    valor: Valor
+    descricao: Texto150 | None = None
+    detalhes: list[DetalheCobrancaIn] = Field(default_factory=list, max_length=20)
+
+
+class DescontoCondominioIn(_Grupo):
+    tp_desconto: Literal["1", "2"] = Field(..., description="1 incondicionado, 2 condicionado")
+    descricao: Texto150
+    valor: Valor
+
+
+class CondominiosIn(_Grupo):
+    """`IBSCBS/condominios` (item 2.15, subitem 99.05): `valor` da emissão = soma das cobranças; exige `imovel`."""
+
+    d_venc_orig: date
+    cobrancas: list[CobrancaCondominioIn] = Field(..., min_length=1, max_length=20)
+    descontos: list[DescontoCondominioIn] = Field(default_factory=list, max_length=10)
+
+
+class GruposNt009In(BaseModel):
+    """Grupos da NT 009 que a DPS nacional leva além do serviço básico.
+
+    `imovel`, `bens_moveis` e `condominios` ficam dentro do grupo IBS/CBS: exigem a classificação (`c_nbs`,
+    `c_ind_op`, `c_class_trib`) na configuração fiscal. A NFS-e municipal ABRASF 2.04 não tem nenhum deles.
+    """
+
+    ajuste_bc: AjusteBCIn | None = Field(
+        default=None, description="`valores/vAjusteBC` (itens 2.3 e 2.13)"
+    )
+    atividade_evento: AtividadeEventoIn | None = Field(
+        default=None, description="`serv/atvEvento` (item 2.14)"
+    )
+    imovel: ImovelIn | None = Field(default=None, description="`IBSCBS/imovel` (item 2.6)")
+    bens_moveis: list[BemMovelIn] | None = Field(
+        default=None, max_length=1000, description="`IBSCBS/bensMoveis` (item 2.7)"
+    )
+    condominios: CondominiosIn | None = Field(
+        default=None, description="`IBSCBS/condominios` (itens 2.15 e 2.19)"
+    )
+
+    def tem_grupos(self) -> bool:
+        return any(getattr(self, nome) for nome in GruposNt009In.model_fields)
+
+
+class EmissaoIn(GruposNt009In):
     """Pedido de emissão de NFS-e.
 
     Campo desconhecido é **recusado**, não ignorado: sem `extra="forbid"` um
@@ -100,10 +309,75 @@ class EmissaoOut(BaseModel):
     )
 
 
+class SubstituicaoIn(BaseModel):
+    """Substituição de NFS-e: o serviço da nota nova (a substituta) e o motivo da troca.
+
+    Contrato único de `POST /v1/emissoes/{id}/substituicao`, para a NFS-e nacional e a municipal ABRASF 2.04: os
+    campos de negócio são os de `EmissaoIn`; o ambiente, o município e o prestador são os da nota substituída.
+    O domínio de `codigo_cancelamento` depende do leiaute da nota substituída e é conferido por ele.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    valor: Decimal = Field(..., gt=0, max_digits=15, decimal_places=2)
+    descricao: str = Field(..., min_length=1, max_length=2000)
+    competencia: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{4}-[0-9]{2}$",
+        description=(
+            "AAAA-MM. NFS-e nacional: a substituta mantém a competência da substituída (regras E0059 a E0064 do "
+            "Anexo I); vazio usa a dela, e outro mês é recusado."
+        ),
+    )
+    tomador_documento: str | None = Field(default=None, max_length=20)
+    tomador_nome: str | None = Field(default=None, max_length=200)
+    tomador_email: EmailStr | None = None
+    referencia_externa: str | None = Field(default=None, max_length=255)
+    codigo_cancelamento: str = Field(
+        ...,
+        pattern=r"^(0[1-5]|99|[1-5])$",
+        description=(
+            "NFS-e nacional: `cMotivo` da substituição (`TSCodJustSubst`): 01 desenquadramento do Simples "
+            "Nacional, 02 enquadramento no Simples Nacional, 03 inclusão retroativa de imunidade/isenção, 04 "
+            "exclusão retroativa de imunidade/isenção, 05 rejeição pelo tomador ou intermediário responsável pelo "
+            "recolhimento, 99 outros. NFS-e municipal ABRASF 2.04: `tsCodigoCancelamentoNfse` de 1 a 5."
+        ),
+        examples=["99"],
+    )
+    motivo: str | None = Field(
+        default=None,
+        min_length=15,
+        max_length=255,
+        description="NFS-e nacional: `xMotivo` (15 a 255 caracteres), obrigatório com `codigo_cancelamento` 99.",
+    )
+
+
+class VinculoSubstituicaoOut(BaseModel):
+    """As duas pontas de uma substituição, vistas de qualquer uma delas."""
+
+    substitui_invoice_id: uuid.UUID | None = Field(
+        default=None, description="Fatura da NFS-e que esta substituiu."
+    )
+    substitui_chave: str | None = None
+    substituida_por_invoice_id: uuid.UUID | None = Field(
+        default=None, description="Fatura da NFS-e que substituiu esta."
+    )
+    substituida_por_chave: str | None = None
+    situacao: str | None = Field(
+        default=None,
+        description=(
+            "`substituida`: o autorizador cancelou esta nota pela substituta; `a_confirmar`: a substituta existe, "
+            "mas o cancelamento desta ainda não foi confirmado; `aguardando_autorizador`: a substituta ainda "
+            "não tem desfecho."
+        ),
+    )
+
+
 class EmissaoDetalheOut(EmissaoOut):
     """Emissão com o XML autorizado, para conferência e download."""
 
     xml_autorizado: str | None = None
+    substituicao: VinculoSubstituicaoOut | None = None
 
 
 #: Itens por lote de RPS. Limite do produto, não do padrão (o XSD 2.04 aceita `QuantidadeRps` de até 4
@@ -125,19 +399,6 @@ class ItemRpsIn(BaseModel):
     tomador_nome: str | None = Field(default=None, max_length=200)
     tomador_email: EmailStr | None = None
     referencia_externa: str | None = Field(default=None, max_length=255)
-
-
-class SubstituicaoIn(ItemRpsIn):
-    """`SubstituirNfse`: o serviço da NFS-e nova e o motivo do cancelamento da substituída."""
-
-    codigo_cancelamento: str = Field(
-        ...,
-        pattern=r"^[1-5]$",
-        description=(
-            "`tsCodigoCancelamentoNfse` da substituída: 1 erro na emissão, 2 serviço não prestado, "
-            "3 erro de assinatura, 4 duplicidade, 5 erro de processamento"
-        ),
-    )
 
 
 class LoteRpsIn(BaseModel):

@@ -1,7 +1,8 @@
 """NFS-e municipal ABRASF 2.04: substituição e consultas de leitura.
 
-- `POST /v1/emissoes/{invoice_id}/substituicao`: `SubstituirNfse` (cancela a NFS-e e gera a substituta,
-  `app/nfse/substituicao_municipal.py`);
+- `substituir_municipal`: o caminho municipal de `POST /v1/emissoes/{invoice_id}/substituicao` (rota única em
+  `app/api/v1/emissoes_substituicao.py`): `SubstituirNfse`, que cancela a NFS-e e gera a substituta
+  (`app/nfse/substituicao_municipal.py`);
 - `GET /v1/nfse/municipal/prestadas|tomadas|faixa`: `ConsultarNfseServicoPrestado`,
   `ConsultarNfseServicoTomado` e `ConsultarNfsePorFaixa` (`app/nfse/consulta_municipal.py`). Só leem, e quem
   consulta é sempre o próprio tenant.
@@ -9,28 +10,23 @@
 
 from __future__ import annotations
 
-import uuid
 from collections.abc import Awaitable, Callable
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
-from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.emissoes import (
-    _buscar_por_idempotencia,
     _documento_da_fatura,
     _emissao_out,
     obter_transporte_municipal,
 )
 from app.certificates.service import CertificadoAmbiguo
 from app.core.config import Settings, get_settings
-from app.core.idempotencia import travar
 from app.db.models.enums import AmbienteFiscal
-from app.db.models.invoice import Invoice
+from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfse import consulta_municipal, substituicao_municipal
@@ -51,7 +47,6 @@ from app.nfse.servico import (
     ErroDeEmissao,
     RepresentacaoNaoAutorizada,
 )
-from app.nfse.substituicao_municipal import payload_da_substituicao
 
 HTTP_404 = 404
 HTTP_409 = 409
@@ -73,64 +68,30 @@ MunicipioIbge = Annotated[
 Pagina = Annotated[int, Query(ge=1, le=999999)]
 
 
-@router.post(
-    "/emissoes/{invoice_id}/substituicao",
-    response_model=EmissaoOut,
-    status_code=status.HTTP_201_CREATED,
-    summary="Substitui a NFS-e municipal por outra (SubstituirNfse), idempotente por Idempotency-Key",
-    responses={
-        200: {"description": "A Idempotency-Key já havia criado a substituta"},
-        404: {"description": "Emissão inexistente ou de outro tenant"},
-        409: {
-            "description": "NFS-e não substituível, chave reutilizada com outro corpo ou sem procuração"
-        },
-        422: {"description": "Configuração, certificado ou RPS inválido"},
-        502: {"description": "O município recusou ou não confirmou a substituição"},
-    },
-)
-async def substituir_nfse(
-    invoice_id: uuid.UUID,
+async def substituir_municipal(
+    db: AsyncSession,
+    tenant: Tenant,
+    original: Invoice,
+    documento: FiscalDocument,
     dados: SubstituicaoIn,
-    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=8, max_length=128),
-    tenant: Tenant = Depends(tenant_atual),
-    db: AsyncSession = Depends(get_session),
-    settings: Settings = Depends(get_settings),
-    transporte: TransporteSoapAbrasf = Depends(obter_transporte_municipal),
+    *,
+    chave: str,
+    settings: Settings,
+    transporte: TransporteSoapAbrasf,
 ) -> EmissaoOut:
-    """A substituta é uma fatura nova; a substituída só vira `cancelled` quando o município confirma."""
-    await travar(db, tenant.id, idempotency_key)
-    existente = await _buscar_por_idempotencia(db, tenant.id, idempotency_key)
-    if existente is not None:
-        if existente.payload != payload_da_substituicao(invoice_id, dados):
-            raise HTTPException(
-                status_code=HTTP_409,
-                detail=(
-                    "esta `Idempotency-Key` já foi usada em outra substituição (outra fatura ou outro "
-                    "corpo). Reenvio idêntico devolve a original; para um pedido novo, use outra chave."
-                ),
-            )
-        corpo = _emissao_out(existente, await _documento_da_fatura(db, existente), ja_existia=True)
-        return JSONResponse(  # type: ignore[return-value]
-            status_code=200, content=corpo.model_dump(mode="json")
-        )
+    """O caminho municipal de `POST /v1/emissoes/{id}/substituicao` (`app/api/v1/emissoes_substituicao.py`).
 
-    # Trava a fatura antes de olhar o estado: duas substituições simultâneas da mesma NFS-e passam por aqui
-    # em fila, e a segunda vê o resultado da primeira em vez de mandar um segundo `SubstituirNfse`.
-    original = await db.scalar(
-        select(Invoice)
-        .where(Invoice.tenant_id == tenant.id, Invoice.id == invoice_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    if original is None:
-        raise HTTPException(status_code=HTTP_404, detail="emissão não encontrada")
+    A rota já cuidou da idempotência e travou a `original`. A substituta é uma fatura nova; a substituída só vira
+    `cancelled` quando o município confirma.
+    """
     try:
         nova = await substituicao_municipal.substituir(
             db,
             tenant,
             original,
+            documento,
             dados,
-            chave=idempotency_key,
+            chave=chave,
             settings=settings,
             transporte=transporte,
         )

@@ -598,6 +598,30 @@ export interface Emissao {
   ambiente?: "homologacao" | "producao";
   municipio_ibge?: string;
   idempotency_key?: string;
+  /** Grupos da NT 009 (DPS nacional); formato em `GruposNt009In` do OpenAPI. Recusados na rota municipal. */
+  ajuste_bc?: Record<string, unknown>;
+  atividade_evento?: Record<string, unknown>;
+  imovel?: Record<string, unknown>;
+  bens_moveis?: { ncm: string; descricao: string; quantidade: number }[];
+  condominios?: Record<string, unknown>;
+}
+
+/**
+ * Substituição de NFS-e (`POST /v1/emissoes/{invoice_id}/substituicao`): o serviço da substituta e o motivo.
+ *
+ * NFS-e nacional: `codigo_cancelamento` é o `cMotivo` da substituição ("01" a "05" ou "99") e `motivo` (15 a 255
+ * caracteres) é obrigatório com "99"; a competência é a da substituída. NFS-e municipal ABRASF 2.04: "1" a "5".
+ */
+export interface SubstituicaoNfse {
+  valor: number;
+  descricao: string;
+  competencia?: string;
+  tomador_documento?: string;
+  tomador_nome?: string;
+  tomador_email?: string;
+  referencia_externa?: string;
+  codigo_cancelamento: "01" | "02" | "03" | "04" | "05" | "99" | "1" | "2" | "3" | "4" | "5";
+  motivo?: string;
 }
 
 /** Um serviço do lote de RPS (`POST /v1/nfse/lotes-rps`): os campos de negócio de `Emissao`. */
@@ -638,11 +662,6 @@ export interface LoteRpsSituacao {
     erro: string | null;
   }[];
   ja_existia: boolean;
-}
-
-/** Serviço da NFS-e substituta e motivo (`tsCodigoCancelamentoNfse`, "1" a "5") da substituída. */
-export interface SubstituicaoNfse extends ItemLoteRps {
-  codigo_cancelamento: "1" | "2" | "3" | "4" | "5";
 }
 
 export interface ConsultaNfseMunicipal {
@@ -1044,11 +1063,20 @@ export class ClienteNotas {
     });
   }
 
+  /** `POST /v1/emissoes/{invoice_id}/reconciliar` — consulta a DPS da emissão em `processing` e a conclui se a nota existe. */
+  reconciliarEmissao(invoiceId: string): Promise<unknown> {
+    return this.pedir(`/v1/emissoes/${encodeURIComponent(invoiceId)}/reconciliar`, { method: "POST" });
+  }
+
   /**
-   * `POST /v1/emissoes/{invoice_id}/substituicao` — `SubstituirNfse` (NFS-e municipal ABRASF 2.04).
+   * `POST /v1/emissoes/{invoice_id}/substituicao` — emite a substituta e, confirmada a troca, cancela a antiga.
    *
-   * A substituta é uma emissão nova, idempotente por `Idempotency-Key`; a antiga só é cancelada quando o
-   * município confirma. Resposta 502 com `ambigua` não se repete com outra chave: reconcilie a substituta.
+   * NFS-e nacional: a DPS sai com o grupo `subst` e o Sistema Nacional registra sozinho o cancelamento por
+   * substituição (105102) na antiga. A substituta é uma emissão nova, idempotente por `Idempotency-Key`; resposta
+   * 502 ambígua não se repete com outra chave: reconcilie a substituta em `reconciliarEmissao`.
+   *
+   * NFS-e municipal ABRASF 2.04: `SubstituirNfse` no município (`codigo_cancelamento` "1" a "5"); a antiga só é
+   * cancelada quando o município confirma.
    */
   substituirEmissao(
     invoiceId: string,

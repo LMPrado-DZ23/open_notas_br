@@ -141,6 +141,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/emissoes/eventos/tipos`: Catálogo dos 16 tipos de evento da NFS-e (do XSD oficial)
 - `GET /v1/emissoes/eventos/disponiveis`: Tipos de evento que o contribuinte pode registrar
 - `POST /v1/emissoes/{invoice_id}/eventos`: Registra um evento do catálogo na NFS-e
+- `POST /v1/emissoes/{invoice_id}/substituicao`: Substitui a NFS-e por outra (DPS com `subst` no nacional, SubstituirNfse no municipal), idempotente por Idempotency-Key
 
 ## erros
 
@@ -243,7 +244,6 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v1/nfse/lotes-rps`: Envia um lote de RPS ao município (RecepcionarLoteRps, assíncrono)
 - `GET /v1/nfse/lotes-rps/{lote_id}`: Situação do lote de RPS e de cada item, sem consultar o município
 - `POST /v1/nfse/lotes-rps/{lote_id}/consultar`: Consulta o município (ConsultarLoteRps) e conclui as notas do lote já processado
-- `POST /v1/emissoes/{invoice_id}/substituicao`: Substitui a NFS-e municipal por outra (SubstituirNfse), idempotente por Idempotency-Key
 - `GET /v1/nfse/municipal/prestadas`: NFS-e prestadas pelo tenant no município (ConsultarNfseServicoPrestado)
 - `GET /v1/nfse/municipal/tomadas`: NFS-e em que o tenant é tomador ou intermediário (ConsultarNfseServicoTomado)
 - `GET /v1/nfse/municipal/faixa`: NFS-e do tenant entre dois números (ConsultarNfsePorFaixa)

@@ -19,9 +19,7 @@ cancelamento (`emissao_municipal.cancelar`) somado ao da emissão:
 from __future__ import annotations
 
 import logging
-import uuid
 from datetime import datetime
-from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -63,6 +61,7 @@ from app.nfse.servico import (
     _registrar_falha,
     _reservar_numero_dps_no_banco,
 )
+from app.nfse.substituicao import payload_da_substituicao
 from notasbr.cadastros import normalizar_cnpj
 
 logger = logging.getLogger(__name__)
@@ -72,13 +71,12 @@ class SubstituicaoInvalida(ErroDeEmissao):
     """A fatura não está em estado de ser substituída (não é NFS-e municipal autorizada)."""
 
 
-def payload_da_substituicao(original_id: uuid.UUID, dados: SubstituicaoIn) -> dict[str, Any]:
-    """O que identifica o pedido para a idempotência: o corpo **e a fatura substituída**.
+class CodigoCancelamentoInvalido(ErroDeEmissao):
+    """`codigo_cancelamento` fora do `tsCodigoCancelamentoNfse` do XSD 2.04."""
 
-    A mesma `Idempotency-Key` com o mesmo corpo em outra fatura é outro pedido (409), nunca a substituta da
-    primeira devolvida como sucesso.
-    """
-    return {**dados.model_dump(mode="json"), "substitui_invoice_id": str(original_id)}
+
+#: O que a substituição precisa do documento municipal gravado: onde a nota está e qual é.
+REFERENCIA_GRAVADA = frozenset({"codigo_ibge", "rps", "prestador", "numero_nfse"})
 
 
 async def _reler(sessao: AsyncSession, fatura: Invoice) -> Invoice:
@@ -114,6 +112,7 @@ async def substituir(
     sessao: AsyncSession,
     tenant: Tenant,
     original: Invoice,
+    documento: FiscalDocument,
     dados: SubstituicaoIn,
     *,
     chave: str,
@@ -122,19 +121,13 @@ async def substituir(
 ) -> Invoice:
     """`SubstituirNfse`: gera a fatura substituta e, confirmada a troca, cancela a `original`.
 
+    `documento` é a NFS-e municipal da `original` (`emissao_municipal.eh_municipal`): quem escolhe este caminho é a
+    rota única de substituição (`app/api/v1/emissoes_substituicao.py`), pelo documento.
+
     Levanta `SubstituicaoInvalida`/`ErroDeEmissao` e `RepresentacaoNaoAutorizada` para o que impede o envio
     (o chamador desfaz a transação) e `ErroSefin` para a recusa ou o desfecho ambíguo do município (o
     chamador grava a transação: a substituta fica `REJEITADA` ou `PROCESSANDO`, com o evento).
     """
-    documento = await sessao.scalar(
-        select(FiscalDocument).where(
-            FiscalDocument.tenant_id == tenant.id,
-            FiscalDocument.invoice_id == original.id,
-            FiscalDocument.chave.is_not(None),
-        )
-    )
-    if documento is None or not emissao_municipal.eh_municipal(documento):
-        raise SubstituicaoInvalida("a fatura não tem NFS-e municipal ABRASF 2.04 para substituir")
     if original.status is not StatusFatura.AUTORIZADA:
         raise SubstituicaoInvalida(
             f"fatura {original.status.value}: só NFS-e autorizada e não cancelada pode ser substituída"
@@ -144,8 +137,23 @@ async def substituir(
             "já há uma substituição desta NFS-e aguardando o município: reconcilie a substituta em "
             "POST /v1/emissoes/{id}/reconciliar antes de pedir outra"
         )
-    antiga = _Referencia.de_dict(documento.resposta_bruta or {})
-    numero_antigo = str((documento.resposta_bruta or {})["numero_nfse"])
+    bruta = documento.resposta_bruta or {}
+    if not bruta.keys() >= REFERENCIA_GRAVADA:
+        faltam = ", ".join(sorted(REFERENCIA_GRAVADA - bruta.keys()))
+        raise SubstituicaoInvalida(
+            f"NFS-e municipal ABRASF 2.04 sem a referência gravada ({faltam}): o SubstituirNfse precisa do RPS, "
+            "do prestador e do número da nota substituída"
+        )
+    # Contrato único com a NFS-e nacional: a rota aceita a união dos domínios, e cada caminho confere o seu.
+    # "01" ou "99" (cMotivo nacional) não viram 1: o código é recusado, não convertido.
+    if dados.codigo_cancelamento not in emissao_municipal.MOTIVOS_CANCELAMENTO_MUNICIPAL:
+        aceitos = ", ".join(sorted(emissao_municipal.MOTIVOS_CANCELAMENTO_MUNICIPAL))
+        raise CodigoCancelamentoInvalido(
+            "NFS-e municipal ABRASF 2.04: `codigo_cancelamento` é o tsCodigoCancelamentoNfse "
+            f"({aceitos}); recebeu {dados.codigo_cancelamento!r}"
+        )
+    antiga = _Referencia.de_dict(bruta)
+    numero_antigo = str(bruta["numero_nfse"])
     config = await _config_do_tenant(sessao, tenant.id, documento.ambiente, antiga.codigo_ibge)
     # Substituir cancela uma nota e gera outra: a mesma trava de produção da emissão e do cancelamento.
     exigir_producao_habilitada(tenant, modelo=MODELO_NFSE_MUNICIPAL, ambiente=documento.ambiente)

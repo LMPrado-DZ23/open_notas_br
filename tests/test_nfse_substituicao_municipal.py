@@ -495,6 +495,44 @@ class TestCrash:
 
 
 class TestRecusaAntesDeEnviar:
+    @pytest.mark.parametrize("codigo", ["01", "05", "99"])
+    async def test_codigo_do_leiaute_nacional_e_recusado_e_nao_convertido(
+        self, cliente, sessao_db, prestador, transporte, codigo
+    ) -> None:
+        """A rota é única e aceita a união dos domínios; a nota municipal só aceita o tsCodigoCancelamentoNfse."""
+        original = await _original(cliente, prestador)
+
+        resposta_http = await _substituir(
+            cliente,
+            prestador,
+            original,
+            codigo_cancelamento=codigo,
+            motivo="Motivo do leiaute nacional, que aqui nao vale",
+        )
+
+        assert resposta_http.status_code == 422, resposta_http.text
+        assert "tsCodigoCancelamentoNfse" in resposta_http.text
+        assert transporte.operacoes() == ["GerarNfse"]
+        assert (await _contador(sessao_db, prestador)) == 2
+        assert (await _fatura(sessao_db, original)).status is StatusFatura.AUTORIZADA
+
+    async def test_documento_municipal_sem_a_referencia_gravada(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        original = await _original(cliente, prestador)
+        await sessao_db.execute(
+            update(FiscalDocument)
+            .where(FiscalDocument.invoice_id == uuid.UUID(original))
+            .values(resposta_bruta={"rota": "abrasf_2_04"})
+        )
+        await sessao_db.commit()
+
+        resposta_http = await _substituir(cliente, prestador, original)
+
+        assert resposta_http.status_code == 409, resposta_http.text
+        assert "numero_nfse" in resposta_http.text
+        assert transporte.operacoes() == ["GerarNfse"]
+
     async def test_emissao_inexistente_ou_de_outro_tenant(
         self, cliente, prestador, transporte
     ) -> None:
@@ -529,7 +567,8 @@ class TestRecusaAntesDeEnviar:
         cancelada = await _substituir(cliente, prestador, autorizada, chave="subst-cancel-aa")
 
         assert sem_documento.status_code == 409
-        assert "não tem NFS-e municipal" in sem_documento.json()["detail"]
+        # Sem documento não há caminho municipal: a rota única responde pelo nacional, sem falar com ninguém.
+        assert "não tem NFS-e" in sem_documento.json()["detail"]
         assert cancelada.status_code == 409
         assert "só NFS-e autorizada" in cancelada.json()["detail"]
         assert "SubstituirNfse" not in transporte.operacoes()

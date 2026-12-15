@@ -326,6 +326,7 @@ _EVIDENCIA_INTEGRACAO_NFSE = "tests/test_integracao_nfse_nacional.py"
 _EVIDENCIA_INTEGRACAO_NFE = "tests/test_integracao_nfe_nfce.py"
 _EVIDENCIA_INTEGRACAO_TRANSPORTES = "tests/test_integracao_transportes.py"
 _EVIDENCIA_CONTINGENCIA_CTE = "tests/test_contingencia_cte.py"
+_EVIDENCIA_SUBSTITUICAO_NFSE = "tests/test_nfse_substituicao_nacional.py"
 
 _CELULAS_NFSE_NACIONAL = (
     _c(
@@ -339,7 +340,8 @@ _CELULAS_NFSE_NACIONAL = (
             "configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute "
             "1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no "
             "DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da "
-            "NT 009 (vAjusteBC, atvEvento/cMun, imovel, bensMoveis, condominios) só na biblioteca"
+            "NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos "
+            "antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py)"
         ),
     ),
     _c(
@@ -413,6 +415,25 @@ _CELULAS_NFSE_NACIONAL = (
             "ciclo real (1.01): emitir → consultar → cancelar. 1.02: pedido na versão da nota, chave com série "
             "e código alfanumérico, validado no pedRegEvento_v1.02.xsd (local)"
         ),
+    ),
+    _c(
+        "NFS-e nacional",
+        "cancelamento",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.AUTORIZACAO_DO_DONO,
+        evidencia=_EVIDENCIA_SUBSTITUICAO_NFSE,
+        nota=(
+            "POST /v1/emissoes/{id}/substituicao: DPS com subst (chSubstda, cMotivo, xMotivo) e a competência da "
+            "substituída, validada no DPS_v1.01.xsd; o 105102 é do Sistema Nacional (Anexo II v1.02, autor "
+            "MEmis) e o motor nunca o envia. Regras locais do Anexo I v1.02 (E0042, E0046, E0050 com teto de 2 "
+            "anos, E0059 a E0064, E0070/E0072, E0078); substituta gravada antes da rede, antiga cancelada só "
+            "com a substituta autorizada trazendo a chave dela, nenhuma trava durante a rede, uma substituta por "
+            "vez; prova do 105102 guardada; webhooks nfse.autorizada (com substitui) e nfse.substituida; DANFSe "
+            "da substituta com a chave substituída; as duas pontas em GET /v1/emissoes/{id}. Só com o dublê da "
+            "SEFIN: nenhuma substituição real em Produção Restrita"
+        ),
+        escopo=Escopo(operacao="substituição"),
     ),
     _c(
         "NFS-e nacional",
@@ -498,7 +519,8 @@ _CELULAS_NFSE_NACIONAL_102 = (
         nota=(
             "emissão em produção a partir de 08/12/2026 sai 1.02 (NFSE_VERSAO_LEIAUTE_PRODUCAO, 1.01 só como "
             "escolha explícita); evento autorizada registra versão, série na chave e emitRepres. Grupos da "
-            "NT 009 montados e validados no XSD só na biblioteca; /v1/emissoes ainda não os recebe"
+            "NT 009 montados e validados no XSD e recebidos em /v1/emissoes (ajuste_bc, atividade_evento, imovel, "
+            "bens_moveis, condominios)"
         ),
         escopo=_ESCOPO_NFSE_102,
     ),
@@ -542,6 +564,20 @@ _CELULAS_NFSE_NACIONAL_102 = (
         evidencia=_EVIDENCIA_LEIAUTE_102_SERVICO,
         nota="pedido na versão da nota (chave com série e código alfanumérico), validado no pedRegEvento_v1.02.xsd",
         escopo=_ESCOPO_NFSE_102,
+    ),
+    _c(
+        "NFS-e nacional",
+        "cancelamento",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.AUTORIZACAO_DO_DONO,
+        evidencia="tests/test_nfse_substituicao_102.py",
+        nota=(
+            "substituta em produção sai 1.02 e valida no DPS_v1.02.xsd, para nota 1.02 e para nota 1.01 (a chave "
+            "do 1.01 cabe no TSChaveNFSe do 1.02); nota 1.02 com DPS 1.01 é recusada antes do envio; trava de "
+            "produção antes de tudo. Só com o dublê da SEFIN"
+        ),
+        escopo=Escopo(versao="1.02", operacao="substituição"),
     ),
     _c(
         "NFS-e nacional",
