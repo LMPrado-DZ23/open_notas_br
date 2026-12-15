@@ -204,6 +204,23 @@ async def tenant_pronto(cliente, sessao_db, transporte_falso):
 
 
 @pytest.fixture
+async def endpoint_an_manifestacao(sessao_db):
+    """Linha do Ambiente Nacional de homologação: a manifestação (`cOrgao` 90) vai a ela, não à UF da chave."""
+    sessao_db.add(
+        WebserviceSefaz(
+            uf="AN",
+            ambiente="2",
+            servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+            url="https://homologacao.an.invalida/nfe/evento",
+            versao_soap="1.2",
+            versao_layout="1.00",
+            fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+        )
+    )
+    await sessao_db.commit()
+
+
+@pytest.fixture
 async def tenant_id(sessao_db):
     """Tenant persistido, só o id. Para testes de serviço que não passam por HTTP."""
     from app.db.models.tenant import Tenant
