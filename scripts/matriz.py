@@ -807,16 +807,41 @@ def _celulas_emitente_cpf(documento: str, nt: str) -> tuple[Celula, ...]:
                 documento,
                 "contingência",
                 Implementacao.IMPLEMENTATION_PENDING,
-                dependencia=Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+                dependencia=Dependencia.OUTRA_DEPENDENCIA,
                 evidencia=_EVIDENCIA_PRODUTOR,
                 nota=(
-                    f"tpEmis 6/7 com emitente CPF recusado com 422 EMITENTE_CPF_NAO_SUPORTADO: {_NT_2018_001}, 2.4.4, "
-                    "condiciona a SVC do emitente pessoa física às mudanças no CCC, e nenhuma fonte do repositório "
-                    "diz que valem. Pesquisa de 2026-12-15: a NT 2023.002 da NFC-e e o MOC 7.0 não tratam da SVC "
-                    "para CPF; decisão fiscal pendente com o dono"
+                    "dependência externa: CCC (Cadastro Centralizado de Contribuintes) com o credenciamento do emitente "
+                    f"pessoa física, de que {_NT_2018_001}, 2.4.4, faz depender a SVC; até lá tpEmis 6/7 com emitente "
+                    "CPF é recusado com 422 EMITENTE_CPF_NAO_SUPORTADO"
                 ),
                 escopo=Escopo(
                     identidade="emitente CPF (produtor rural)", operacao="SVC (tpEmis 6 e 7)"
+                ),
+            ),
+        ]
+    if documento.startswith("NF-e"):
+        celulas += [
+            _c(
+                documento,
+                "distribuição DF-e",
+                Implementacao.IMPLEMENTATION_PENDING,
+                nota=(
+                    "distDFeInt aceita CPF do interessado (distDFeInt_v1.01.xsd), mas a distribuição grava só CNPJ "
+                    "(distribuicao_dfe.cnpj); lote próprio aberto pelo coordenador"
+                ),
+                escopo=_ESCOPO_PRODUTOR,
+            ),
+            _c(
+                documento,
+                "geração",
+                Implementacao.IMPLEMENTATION_PENDING,
+                nota=(
+                    "eventos da reforma (NT 2026.011, /v1/nfe/{chave}/eventos-rtc) com autor CPF: o motor lê só "
+                    "emit/CNPJ; lote próprio aberto pelo coordenador"
+                ),
+                escopo=Escopo(
+                    identidade="emitente CPF (produtor rural)",
+                    operacao="eventos da reforma (autor CPF)",
                 ),
             ),
         ]

@@ -84,10 +84,35 @@
           },
           "implementacao": "IMPLEMENTATION_PENDING",
           "validacao": "NONE",
-          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
+          "dependencia": "OUTRA_DEPENDENCIA",
           "evidencia": "tests/test_produtor_rural_rotas.py",
           "fonte": "",
-          "nota": "tpEmis 6/7 com emitente CPF recusado com 422 EMITENTE_CPF_NAO_SUPORTADO: NT 2018.001 v1.10, 2.4.4, condiciona a SVC do emitente pessoa física às mudanças no CCC, e nenhuma fonte do repositório diz que valem. Pesquisa de 2026-12-15: a NT 2023.002 da NFC-e e o MOC 7.0 não tratam da SVC para CPF; decisão fiscal pendente com o dono"
+          "nota": "dependência externa: CCC (Cadastro Centralizado de Contribuintes) com o credenciamento do emitente pessoa física, de que NT 2018.001 v1.10, 2.4.4, faz depender a SVC; até lá tpEmis 6/7 com emitente CPF é recusado com 422 EMITENTE_CPF_NAO_SUPORTADO"
+        },
+        {
+          "capacidade": "distribuição DF-e",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)"
+          },
+          "implementacao": "IMPLEMENTATION_PENDING",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "",
+          "fonte": "",
+          "nota": "distDFeInt aceita CPF do interessado (distDFeInt_v1.01.xsd), mas a distribuição grava só CNPJ (distribuicao_dfe.cnpj); lote próprio aberto pelo coordenador"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)",
+            "operacao": "eventos da reforma (autor CPF)"
+          },
+          "implementacao": "IMPLEMENTATION_PENDING",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "",
+          "fonte": "",
+          "nota": "eventos da reforma (NT 2026.011, /v1/nfe/{chave}/eventos-rtc) com autor CPF: o motor lê só emit/CNPJ; lote próprio aberto pelo coordenador"
         },
         {
           "capacidade": "validação XSD",
