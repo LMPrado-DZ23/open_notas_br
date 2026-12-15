@@ -589,6 +589,26 @@ class TestConsultaEStatus:
         assert evento_recusado.status_code == 409 and enviados == []
         assert "substituído" in evento_recusado.json()["detail"]
 
+    async def test_consulta_que_grava_registra_auditoria(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        """Contraprova: a consulta grava protocolo e cancelamento; como a reconciliação da NF-e, deixa auditoria."""
+        from app.db.models.auditoria import AuditoriaEvento
+
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        _autorizador(transporte_falso, consulta=lambda corpo: c.ret_cons_sit(chave, cstat="101"))
+
+        resposta = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+
+        assert resposta.status_code == 200 and resposta.json()["cancelado"] is True
+        sessao_db.expire_all()
+        registros = (
+            await sessao_db.scalars(
+                select(AuditoriaEvento).where(AuditoriaEvento.acao == "bpe.consulta")
+            )
+        ).all()
+        assert [(r.recurso_id, r.resultado) for r in registros] == [(chave, "101")]
+
     async def test_bilhete_autorizado_que_a_consulta_da_como_substituido(
         self, cliente, tenant, transporte_falso
     ) -> None:

@@ -374,8 +374,9 @@ async def consultar_bpe(
         ambiente=tp_amb(AmbienteFiscal(documento.ambiente)),
         servico=ServicoSefaz.BPE_CONSULTA,
     )
+    # Sem `CircuitoAberto` aqui: a consulta não passa pelo circuito (`servico.consultar` chama o autorizador direto).
     try:
-        await servico.consultar(db, documento, transporte=transporte, url=url)
+        situacao = await servico.consultar(db, documento, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o autorizador respondeu e recusou a consulta; nada é gravado.
         raise ErroDeCliente(
@@ -387,6 +388,16 @@ async def consultar_bpe(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"consulta sem resposta: {exc}"
         ) from exc
+    await auditoria.registrar(
+        db,
+        acao="bpe.consulta",
+        recurso_tipo=servico.SLUG,
+        recurso_id=chave,
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        resultado=situacao.cstat or None,
+        detalhe={"chave": chave, "cstat": situacao.cstat},
+    )
     await db.commit()
     return _saida(documento)
 
