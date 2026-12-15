@@ -23,6 +23,7 @@ from app.nfse.adapter import (
     _decodificar_xml,
     _get,
 )
+from app.nfse.constants import VersaoLeiaute
 from app.nfse.errors import ErroSefin, TipoErroFiscal
 
 
@@ -33,6 +34,8 @@ def _resultado(status: int = 200, json: object = None, texto: str = "") -> Simpl
 def _cliente(*, chamar=None) -> SefinNacionalClient:
     """Instância sem `__init__`: o alvo é a lógica, não a montagem do cliente mTLS."""
     cliente = object.__new__(SefinNacionalClient)
+    cliente.versao_leiaute = VersaoLeiaute.V1_01
+    cliente.prefixo_adn_contribuintes = "/contribuintes"
     cliente.ambiente = AmbienteFiscal.HOMOLOGACAO
     cliente.base_url = "https://sefin.producaorestrita.nfse.gov.br/SefinNacional"
     cliente.adn_base_url = "https://adn.producaorestrita.nfse.gov.br"

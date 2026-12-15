@@ -71,6 +71,9 @@ def _documento(ambiente: str = "homologacao") -> SimpleNamespace:
         cancelado_em=None,
         # Nota do Emissor Nacional: sem a marca da rota municipal ABRASF.
         resposta_bruta=None,
+        # Sem XML gravado a versão do leiaute é a 1.01 (ADR 0017).
+        xml_autorizado=None,
+        xml_assinado=None,
     )
 
 

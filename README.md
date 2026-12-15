@@ -503,7 +503,7 @@ consulta, DANFSe e cancelamento aceito.
 | Emissão na SEFIN | ✅ **real, autorizada** em Produção Restrita (§15); mTLS e `GET /dps/{id}` confirmados (§11) |
 | `cStat` do documento | ✅ persistido (`codigo_status = 100`) desde §78 — antes só existia dentro do XML. `protocolo` fica nulo **de propósito**: a NFS-e Nacional não emite número de protocolo |
 | Cancelamento e eventos | ✅ evento aceito pela SEFIN na nota de 25/11 (§15) |
-| DANFSe | ✅ PDF gerado (4.014 bytes) na nota autorizada; leiaute conferido contra NT 008 v1.02 |
+| DANFSe | ✅ PDF gerado (4.014 bytes) na nota autorizada; leiaute conferido contra NT 008 v1.02; cabeçalho v2.1 da NT 008 v1.03 |
 | Produção fiscal | ❌ **nunca**. Produção Restrita é ambiente de teste; não é prova de produção |
 
 > **Produção Restrita ≠ produção.** Uma nota autorizada em homologação prova o contrato e a assinatura,
@@ -566,7 +566,7 @@ DPS montada → assinada → enviada → XML autorizado persistido**.
 | Cofre A1: abrir PFX, validade, CNPJ, fingerprint | implementado e testado |
 | Selagem do PFX com AES-256-GCM + `aad` por tenant | implementado e testado |
 | `POST /v1/me/certificados` (upload, listar, ativar, remover, saúde) | implementado |
-| DPS 1.01 montada (leiaute anterior e NT 009) | implementado |
+| DPS 1.01 (leiaute anterior e NT 009) e 1.02 (endpoints v2 de produção, ADR 0017) | implementado; 1.02 sem homologação (só existe em produção) |
 | Assinatura XMLDSig (RSA-SHA256, C14N exclusiva, sem prefixo) | implementado e testado |
 | `POST /v1/emissoes` idempotente | implementado |
 | Timeout de emissão tratado como **ambíguo** (consulta antes de reenviar) | implementado |
@@ -635,8 +635,10 @@ por **homologação** (`ambiente: "homologacao"`).
   Restrita houve **uma** autorização real em 25/11/2026 (`docs/REFERENCIAS.md` §15); fora dela, o
   contrato está implementado e não homologado.
 - **Versão do leiaute:** a produção usa o leiaute anterior até 30/11/2026 e passa
-  à NT 009 em 01/12/2026; a homologação já está na NT 009. O adapter escolhe por
-  data e ambiente.
+  à NT 009 em 01/12/2026; desde 08/12/2026 emite o leiaute **1.02** nos endpoints v2
+  (`NFSE_VERSAO_LEIAUTE_PRODUCAO=1.01` volta aos antigos enquanto o portal os mantiver).
+  A Produção Restrita só publica o 1.01. Eventos seguem a versão da nota (ADR 0017).
+  A Release 4 (Simples Nacional, 24/12/2026) depende do XSD que ainda não foi publicado.
 - **Lista de municípios com `aderenteEmissorNacional = 1`** não verificada.
 - **Cota e contrato da API Serpro** não exercitados.
 - **MDF-e** tem rota de geração/assinatura (`POST /v1/transportes/mdfe`) e de emissão (`/mdfe/emitir`); **etiquetas de volume** prontas; **NFP-e** fora do escopo.
