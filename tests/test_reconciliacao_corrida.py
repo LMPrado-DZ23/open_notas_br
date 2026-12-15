@@ -14,9 +14,13 @@ import pytest
 from app.contingencia import servico as contingencia
 from app.contrato_v2.prova import PARSER_SEGURO
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.metrics import registro as metricas
 from app.core.resiliencia import registro_padrao
+from app.db.models.auditoria import AuditoriaEvento
+from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2
-from app.db.models.invoice import FiscalDocument
+from app.db.models.enums import StatusFatura
+from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.ops import WebhookDelivery
 from app.db.session import obter_engine, obter_sessionmaker
 from app.nfe import reconciliacao
@@ -39,6 +43,9 @@ from tests.contrato_v2_comum import (
 from tests.disputa import GravacaoConcorrente, gravar, remover, situacao_gravada
 from tests.nfe_comum import retorno_nfe
 from tests.test_contingencia_nfce import _emitir_offline, endpoints_nfce
+from tests.test_contingencia_nfce import _pedido as _pedido_nfce
+from tests.test_contingencia_nfe import _pedido as _pedido_nfe
+from tests.test_contingencia_nfe import _status, endpoints
 from tests.test_contrato_v2_reconsulta import (
     _consulta_cadastrada,
     _emitido,
@@ -49,7 +56,7 @@ from tests.test_nfe_consulta import CHAVE as CHAVE_CONSULTA
 from tests.test_nfe_consulta import _documento, resposta_situacao
 from tests.test_nfe_emissao_servico import _autorizada, _emitir, _retorno, certificado
 
-__all__ = ["certificado", "endpoints_nfce"]
+__all__ = ["certificado", "endpoints", "endpoints_nfce"]
 
 CHAVE_RECIBO = "52261211222333000181550010000000011000000011"
 PROTOCOLO = "135260000000077"
@@ -144,7 +151,11 @@ async def test_consulta_espera_a_gravacao_em_andamento_e_nao_a_sobrescreve(
         )
 
     assert await situacao_gravada(documento.id) == (gravado["codigo_status"], PROTOCOLO, PROVA)
-    assert resultado.autorizada is True and resultado.protocolo == PROTOCOLO
+    # A prova acompanha os dois casos; cancelada não é autorizada, e o código do cancelamento não é inventado.
+    cancelada = gravado is CANCELADA
+    assert (resultado.autorizada, resultado.cancelada) == (not cancelada, cancelada)
+    assert resultado.cstat == ("" if cancelada else "150")
+    assert (resultado.protocolo, resultado.xml_autorizado) == (PROTOCOLO, PROVA.encode())
 
 
 async def test_documento_removido_durante_a_consulta_e_nao_encontrado(sessao_db, tenant_id) -> None:
@@ -224,6 +235,31 @@ async def test_rotas_devolvem_a_autorizacao_que_venceu_e_404_para_o_removido(
     assert venceu.status_code == 200, venceu.text
     assert venceu.json()["documento_autorizado"] is True
     assert venceu.json()["protocolo"] == PROTOCOLO and venceu.json()["cstat"] == "150"
+
+    await gravar(documento.id, codigo_status="SEM_CONF", protocolo=None, xml_autorizado=None)
+    contadas = dict(metricas.emissoes())
+
+    async def cancela_no_meio(*, url, corpo, timeout_s):
+        await gravar(documento.id, **CANCELADA, mensagem_status="Evento registrado")
+        return situacao(chave, cstat="217")
+
+    transporte_falso["impl"] = cancela_no_meio
+    cancelada = await cliente.post(rota, headers=tenant_pronto["cabecalho"])
+    assert cancelada.status_code == 200, cancelada.text
+    assert cancelada.json() == {
+        "chave": chave,
+        "cstat": "",
+        "motivo": "Evento registrado",
+        "autorizada": False,
+        "protocolo": PROTOCOLO,
+        "xml_autorizado": PROVA,
+        "documento_autorizado": False,
+    }
+    assert metricas.emissoes() == contadas, "cancelada não conta como rejeição nem autorização"
+    auditadas = await sessao_db.scalars(
+        select(AuditoriaEvento.resultado).where(AuditoriaEvento.acao == f"{modelo}.reconciliar")
+    )
+    assert sorted(auditadas) == ["autorizada", "cancelada"]
 
     await gravar(documento.id, codigo_status="SEM_CONF", protocolo=None, xml_autorizado=None)
 
@@ -383,8 +419,9 @@ async def test_resposta_atrasada_da_emissao_nao_degrada_o_documento(
         PROTOCOLO,
         PROVA,
     )
-    assert resultado.autorizada is True
-    assert (resultado.cstat, resultado.protocolo) == ("150", PROTOCOLO)
+    cancelada = gravado is CANCELADA
+    assert (resultado.autorizada, resultado.cancelada) == (not cancelada, cancelada)
+    assert (resultado.cstat, resultado.protocolo) == ("" if cancelada else "150", PROTOCOLO)
     assert resultado.xml_autorizado == PROVA.encode()
     # Recibo e motivo também são os gravados, nunca os do envio atrasado.
     assert (resultado.recibo, resultado.motivo) == (recibo, "Motivo gravado")
@@ -834,3 +871,143 @@ async def test_v2_cancelamento_reconsultado_trava_documento_antes_do_registro(
 
     assert resposta.json()["estado"] == "registrado", resposta.text
     assert ordem[0] == "fiscal_documents" and "documentos_v2" in ordem
+
+
+# ------------------------------------------------------------------ protocolo gravado sem o XML da prova
+
+
+@pytest.mark.parametrize("tipo", ["cte", "cteos", "mdfe"])
+@pytest.mark.parametrize(
+    ("autorizada", "protocolo", "recusa"),
+    [
+        (False, None, "não pode ser degradado"),
+        (True, "135260000000088", "protocolo divergente"),
+        (True, PROTOCOLO, None),
+    ],
+    ids=["nao_autorizada", "protocolo_divergente", "completa_o_xml"],
+)
+async def test_transporte_com_protocolo_sem_xml_so_aceita_a_propria_prova(
+    sessao_db, tenant_id, tipo: str, autorizada: bool, protocolo: str | None, recusa: str | None
+) -> None:
+    documento = FiscalDocument(
+        tenant_id=tenant_id,
+        tipo_documento=tipo,
+        chave="5" * 44,
+        xml_assinado="<signed />",
+        codigo_status="100",
+        protocolo=PROTOCOLO,
+    )
+    sessao_db.add(documento)
+    await sessao_db.commit()
+    documento_id = documento.id
+    aplicar = transportes.aplicar_retorno(
+        sessao_db,
+        tenant_id=tenant_id,
+        tipo_documento=tipo,
+        chave="5" * 44,
+        retorno=SimpleNamespace(
+            chave="5" * 44,
+            cstat="100" if autorizada else "217",
+            autorizada=autorizada,
+            protocolo=protocolo,
+            protocolo_xml=b"<prot />",
+        ),
+        montar_proc=lambda assinado, prova: assinado + prova,
+        validar_proc=lambda _: None,
+    )
+
+    if recusa is None:
+        assert (await aplicar).autorizada is True
+        esperado = ("AUTORIZADA", PROTOCOLO, "<signed /><prot />")
+    else:
+        with pytest.raises(transportes.RetornoInconsistente, match=recusa):
+            await aplicar
+        await sessao_db.rollback()
+        esperado = ("100", PROTOCOLO, None)
+    assert await situacao_gravada(documento_id) == esperado
+
+
+# ------------------------------------------------------------------ cancelada durante a emissão
+
+
+@pytest.mark.parametrize("via", ["nfe", "svc", "nfce"])
+async def test_emissao_de_nota_cancelada_no_meio_nao_sai_como_autorizada_nem_rejeitada(
+    cliente, tenant_pronto, endpoints, endpoints_nfce, transporte_falso, sessao_db, via: str
+) -> None:
+    corpo = {"nfe": _pedido_nfe(), "svc": _pedido_nfe("7"), "nfce": _pedido_nfce()}[via]
+    contadas = dict(metricas.emissoes())
+
+    async def sefaz(*, url, corpo, timeout_s):
+        if b"consStatServ" in corpo:
+            return _status()
+        await gravar(await _unico_documento(), **CANCELADA, mensagem_status="Evento registrado")
+        return retorno_nfe("<cStat>204</cStat><xMotivo>Duplicidade</xMotivo>")
+
+    transporte_falso["impl"] = sefaz
+    resposta = await cliente.post(
+        f"/v1/{'nfce' if via == 'nfce' else 'nfe'}/emitir",
+        json=corpo,
+        headers={**tenant_pronto["cabecalho"], "Idempotency-Key": f"cancelada-{via}"},
+    )
+
+    assert resposta.status_code == 201, resposta.text
+    dados = resposta.json()
+    assert (dados["autorizada"], dados["cstat"]) == (False, "")
+    assert (dados["protocolo"], dados["motivo"]) == (PROTOCOLO, "Evento registrado")
+    # O contrato da emissão só entrega o procNFe de nota autorizada.
+    assert dados["xml_autorizado"] is None
+    assert metricas.emissoes() == contadas
+    assert await situacao_gravada(await _unico_documento()) == ("CANCELADA", PROTOCOLO, PROVA)
+    assert await sessao_db.scalar(select(Invoice.status)) is StatusFatura.CANCELADA
+    assert (
+        await sessao_db.scalar(
+            select(AuditoriaEvento.resultado).where(AuditoriaEvento.acao.like("%.emitir"))
+        )
+        == "cancelada"
+    )
+    if via == "svc":
+        # A contingência terminou: a SVC autorizou, e a nota cancelada não é rejeitada.
+        linha = (await sessao_db.scalars(select(DocumentoContingencia))).one()
+        assert (linha.status, linha.ultimo_cstat) == ("autorizada", None)
+
+
+@pytest.mark.parametrize("completa", [True, False], ids=["prova_completa", "prova_incompleta"])
+@pytest.mark.parametrize("via", ["emissao", "reconsulta", "completar_prova"])
+async def test_v2_nota_cancelada_no_meio_fica_cancelada_e_nao_rejeitada(
+    cliente, tenant_pronto, transporte_falso, sessao_db, via: str, completa: bool
+) -> None:
+    """Cancelada por fora do v2 (rota v1) com o registro ainda aberto: rejeitada liberaria a referência."""
+    await _consulta_cadastrada(sessao_db)
+    cab = tenant_pronto["cabecalho"]
+
+    async def cancelar() -> None:
+        prova = await _prova_completa(PROTOCOLO) if completa else PROVA
+        await gravar(
+            await _unico_documento(),
+            codigo_status="CANCELADA",
+            protocolo=PROTOCOLO,
+            xml_autorizado=prova,
+        )
+
+    async def sefaz(*, url, corpo, timeout_s):
+        await cancelar()
+        if b"consSitNFe" in corpo:
+            return situacao(etree.fromstring(corpo).findtext(f".//{{{NS}}}chNFe"), cstat="217")
+        return retorno_nfe("<cStat>225</cStat><xMotivo>Falha no Schema XML</xMotivo>")
+
+    if via == "emissao":
+        corpo = pedido(ambiente="homologacao")
+        transporte_falso["impl"] = sefaz
+        resposta = await cliente.post(
+            "/v2/nfe/documentos", json=corpo, headers=cabecalho(cab, corpo)
+        )
+    else:
+        rota = await _v2_incerto(cliente, tenant_pronto, transporte_falso)
+        if via == "completar_prova":
+            await gravar(await _unico_documento(), protocolo=PROTOCOLO, xml_autorizado=PROVA)
+        transporte_falso["impl"] = sefaz
+        resposta = await cliente.post(f"{rota}/reconsultar", headers=cab)
+
+    assert resposta.status_code in (200, 201), resposta.text
+    assert resposta.json()["estado"] == ("cancelado" if completa else "situacao_incerta")
+    assert resposta.json()["rejeicao"] is None
