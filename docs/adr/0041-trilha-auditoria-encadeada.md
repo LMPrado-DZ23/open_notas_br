@@ -53,9 +53,9 @@ física; `motivo`, texto livre).
 7. **Linhas antigas: marco, sem reescrever o passado.** A 0064 não toca nas linhas existentes: ficam sem hash, e o
    marco (`auditoria_marcos`) guarda quantas eram. A partir da 0064, linha sem elo não entra. A verificação compara a
    contagem com o marco: linha antiga apagada, ou linha "antiga" inserida depois, aparece.
-   Legado é só a linha sem nenhum campo do elo **e** gravada até o instante do marco; linha sem `seq` com hash, com
-   `cadeia_id` ou posterior ao marco é contada como `fora_da_cadeia` e reprova a verificação (sem isso, tirar um
-   evento da sequência o escondia da paginação por `seq`).
+   Legado é só a linha sem nenhum campo do elo **e** gravada até o instante do marco. Linha que não é legado e não
+   tem `cadeia_id` e `seq` — nenhuma cadeia a confere — conta como `fora_da_cadeia` e reprova a verificação; com os
+   dois e sem hash, quebra a própria cadeia; cadeia sem cabeça dá `cauda_divergente`.
 8. **Verificação** (`auditoria_cadeia.verificar`, usada pela rota `GET /v1/admin/auditoria/integridade` — chave de
    admin — e por `python -m scripts.verificar_auditoria`, que sai 1 quando há quebra): percorre cada cadeia por
    `seq`, em lotes, e aponta o **primeiro** elo quebrado com o motivo: `elo_ausente` (apagado no meio),

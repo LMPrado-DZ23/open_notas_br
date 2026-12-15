@@ -165,7 +165,10 @@ class CertificadoA1:
         fingerprint = certificado.fingerprint(hashes.SHA256()).hex()
         titular = titular_do_certificado(certificado)
         cpf = titular.documento if titular is not None and titular.tipo == "CPF" else None
-        cnpj = None if cpf else _extrair_cnpj(certificado)
+        # Titular conferido manda (CNPJ alfanumérico incluso); a leitura antiga fica só para o que não é ICP-Brasil.
+        cnpj = (
+            _extrair_cnpj(certificado) if titular is None else (None if cpf else titular.documento)
+        )
 
         return cls(
             cnpj=cnpj,
