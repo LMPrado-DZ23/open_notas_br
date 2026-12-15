@@ -334,10 +334,11 @@ async def sincronizar(
     nsu: str | None = None,
 ) -> ResumoSincronizacao:
     """Um pedido (`distNSU` a partir do controle, ou `consNSU` de `nsu`) e a gravação do que voltou."""
+    # Sem o tipo na chave: 11 ou 14 posições já separam CPF de CNPJ, e worker da versão anterior trava na mesma.
     await travar(
         sessao,
         escopo.tenant_id,
-        f"dfe:{escopo.modelo}:{escopo.tipo}:{escopo.cnpj}:{escopo.ambiente}",
+        f"dfe:{escopo.modelo}:{escopo.cnpj}:{escopo.ambiente}",
     )
     estado = await _controle_ou_novo(sessao, escopo)
     espera = estado.proxima_consulta_em
