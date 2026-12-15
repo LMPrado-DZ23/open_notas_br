@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
+from app.contingencia import svc
 from app.core import auditoria, servicos_soap
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -97,6 +98,26 @@ async def _url_consulta(
             detalhe=f"sem endpoint de consulta do modelo {modelo} para {uf.upper()} no ambiente {ambiente}",
         )
     return url
+
+
+async def _destino_da_chave(
+    db: AsyncSession, *, chave: str, uf: str, ambiente: AmbienteFiscal
+) -> tuple[str, str]:
+    """(URL, circuito) da consulta da NF-e: a SVC que a autorizou (`tpEmis` 6/7 da chave) ou a SEFAZ da UF.
+
+    MOC 7.0 Anexo III §2.1.3.4 f): a SVC atende a consulta das NF-e que ela mesma autorizou, e o ambiente normal
+    (o que está fora do ar quando se usa a SVC) não as conhece. O circuito acompanha o destino.
+    """
+    destino = await svc.destino_da_chave(
+        db,
+        chave=chave,
+        uf=uf,
+        ambiente=tp_amb(ambiente),
+        servico=ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+    )
+    if destino is not None:
+        return destino.url, destino.svc
+    return await _url_consulta(db, uf=uf, ambiente=ambiente), uf
 
 
 def _exigir_escopo_de_producao(tenant: Tenant) -> None:
@@ -223,11 +244,11 @@ async def situacao_nfe(
         ),
         pedido=ambiente,
     )
-    url = await _url_consulta(db, uf=uf, ambiente=efetivo)
+    url, circuito = await _destino_da_chave(db, chave=chave, uf=uf, ambiente=efetivo)
     pedido = montar_consSitNFe(chave=chave, ambiente=tp_amb(efetivo))
     validar_pedido(pedido)
     bruto = await _protegido(
-        uf_circuito=uf,
+        uf_circuito=circuito,
         transporte=transporte,
         chamada=lambda: ClienteSefaz(transporte).chamar(
             url=url,
@@ -265,7 +286,7 @@ async def reconciliar_nfe(
         ambiente = await reconciliacao.ambiente_do_documento(
             db, tenant_id=tenant.id, chave=chave, modelo_esperado=MODELO_NFE
         )
-        url = await _url_consulta(db, uf=uf, ambiente=ambiente)
+        url, circuito = await _destino_da_chave(db, chave=chave, uf=uf, ambiente=ambiente)
         # Uma única chamada: quem consulta e grava é o serviço. Consultar aqui antes gastaria duas
         # requisições no autorizador para a mesma pergunta.
         resultado = await reconciliacao.reconciliar(
@@ -287,7 +308,7 @@ async def reconciliar_nfe(
 
     if not resultado.cancelada:
         metricas.registrar_emissao(
-            autorizador=uf.upper(),
+            autorizador=circuito.upper(),
             resultado="autorizada" if resultado.autorizada else "rejeitada",
         )
     await auditoria.registrar(

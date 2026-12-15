@@ -30,6 +30,7 @@ from app.contingencia import nfe as contingencia_nfe
 from app.contingencia import regras
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
+from app.contingencia.svc import url_na_svc
 from app.core import auditoria, servicos_soap
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -524,10 +525,10 @@ async def _exigir_svc_em_operacao(
     serviços de recepção e autorização de NF-e da SVC quando obtiver o Status 107")."""
     from app.nfe.lote import montar_consStatServ
 
-    url = await contingencia.url_do_servico(
+    url = await url_na_svc(
         db,
+        svc=svc,
         uf=uf,
-        modelo=MODELO_NFE,
         ambiente=tp_amb(ambiente),
         servico=ServicoSefaz.NFE_STATUS_SVC,
         rotulo=f"status da {svc}",
@@ -593,10 +594,10 @@ async def _emitir_na_svc(
         svc = regras.conferir_svc(MODELO_NFE, uf, pedido.tipo_emissao)
     except regras.ContingenciaInvalida as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    url = await contingencia.url_do_servico(
+    url = await url_na_svc(
         db,
+        svc=svc,
         uf=uf,
-        modelo=MODELO_NFE,
         ambiente=tp_amb(ambiente),
         servico=ServicoSefaz.NFE_AUTORIZACAO_SVC,
         rotulo=f"autorização na {svc}",

@@ -977,7 +977,7 @@
       "ambiente": "1",
       "modelo": "55",
       "servico": "NFeAutorizacao",
-      "servico_catalogo": "NFeAutorizacao",
+      "servico_catalogo": "NFeAutorizacaoSVC",
       "versao": "4.00",
       "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx"
     },
@@ -986,7 +986,7 @@
       "ambiente": "1",
       "modelo": "55",
       "servico": "NFeRetAutorizacao",
-      "servico_catalogo": "NFeRetAutorizacao",
+      "servico_catalogo": null,
       "versao": "4.00",
       "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRetAutorizacao4/NFeRetAutorizacao4.asmx"
     },
@@ -995,7 +995,7 @@
       "ambiente": "1",
       "modelo": "55",
       "servico": "NfeConsultaProtocolo",
-      "servico_catalogo": "NFeConsultaProtocolo",
+      "servico_catalogo": "NFeConsultaProtocoloSVC",
       "versao": "4.00",
       "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx"
     },
@@ -1004,7 +1004,7 @@
       "ambiente": "1",
       "modelo": "55",
       "servico": "NfeInutilizacao",
-      "servico_catalogo": "NFeInutilizacao",
+      "servico_catalogo": null,
       "versao": "4.00",
       "url": "https://www.sefazvirtual.fazenda.gov.br/NFeInutilizacao4/NFeInutilizacao4.asmx"
     },
@@ -1013,7 +1013,7 @@
       "ambiente": "1",
       "modelo": "55",
       "servico": "NfeStatusServico",
-      "servico_catalogo": "NFeStatusServico",
+      "servico_catalogo": "NFeStatusServicoSVC",
       "versao": "4.00",
       "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx"
     },
@@ -1022,7 +1022,7 @@
       "ambiente": "1",
       "modelo": "55",
       "servico": "RecepcaoEvento",
-      "servico_catalogo": "NFeRecepcaoEvento",
+      "servico_catalogo": "NFeRecepcaoEventoSVC",
       "versao": "4.00",
       "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx"
     },
@@ -1031,7 +1031,7 @@
       "ambiente": "1",
       "modelo": "55",
       "servico": "NFeAutorizacao",
-      "servico_catalogo": "NFeAutorizacao",
+      "servico_catalogo": "NFeAutorizacaoSVC",
       "versao": "4.00",
       "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx"
     },
@@ -1040,7 +1040,7 @@
       "ambiente": "1",
       "modelo": "55",
       "servico": "NFeRetAutorizacao",
-      "servico_catalogo": "NFeRetAutorizacao",
+      "servico_catalogo": null,
       "versao": "4.00",
       "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx"
     },
@@ -1049,7 +1049,7 @@
       "ambiente": "1",
       "modelo": "55",
       "servico": "NfeConsultaProtocolo",
-      "servico_catalogo": "NFeConsultaProtocolo",
+      "servico_catalogo": "NFeConsultaProtocoloSVC",
       "versao": "4.00",
       "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx"
     },
@@ -1058,7 +1058,7 @@
       "ambiente": "1",
       "modelo": "55",
       "servico": "NfeStatusServico",
-      "servico_catalogo": "NFeStatusServico",
+      "servico_catalogo": "NFeStatusServicoSVC",
       "versao": "4.00",
       "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx"
     },
@@ -1067,7 +1067,7 @@
       "ambiente": "1",
       "modelo": "55",
       "servico": "RecepcaoEvento",
-      "servico_catalogo": "NFeRecepcaoEvento",
+      "servico_catalogo": "NFeRecepcaoEventoSVC",
       "versao": "4.00",
       "url": "https://nfe.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx"
     },
@@ -1841,7 +1841,7 @@
       "ambiente": "2",
       "modelo": "55",
       "servico": "NFeAutorizacao",
-      "servico_catalogo": "NFeAutorizacao",
+      "servico_catalogo": "NFeAutorizacaoSVC",
       "versao": "4.00",
       "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx"
     },
@@ -1850,7 +1850,7 @@
       "ambiente": "2",
       "modelo": "55",
       "servico": "NFeRetAutorizacao",
-      "servico_catalogo": "NFeRetAutorizacao",
+      "servico_catalogo": null,
       "versao": "4.00",
       "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRetAutorizacao4/NFeRetAutorizacao4.asmx"
     },
@@ -1859,7 +1859,7 @@
       "ambiente": "2",
       "modelo": "55",
       "servico": "NfeConsultaProtocolo",
-      "servico_catalogo": "NFeConsultaProtocolo",
+      "servico_catalogo": "NFeConsultaProtocoloSVC",
       "versao": "4.00",
       "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx"
     },
@@ -1868,7 +1868,7 @@
       "ambiente": "2",
       "modelo": "55",
       "servico": "NfeInutilizacao",
-      "servico_catalogo": "NFeInutilizacao",
+      "servico_catalogo": null,
       "versao": "4.00",
       "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeInutilizacao4/NFeInutilizacao4.asmx"
     },
@@ -1877,7 +1877,7 @@
       "ambiente": "2",
       "modelo": "55",
       "servico": "NfeStatusServico",
-      "servico_catalogo": "NFeStatusServico",
+      "servico_catalogo": "NFeStatusServicoSVC",
       "versao": "4.00",
       "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx"
     },
@@ -1886,7 +1886,7 @@
       "ambiente": "2",
       "modelo": "55",
       "servico": "RecepcaoEvento",
-      "servico_catalogo": "NFeRecepcaoEvento",
+      "servico_catalogo": "NFeRecepcaoEventoSVC",
       "versao": "4.00",
       "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx"
     },
@@ -1895,7 +1895,7 @@
       "ambiente": "2",
       "modelo": "55",
       "servico": "NFeAutorizacao",
-      "servico_catalogo": "NFeAutorizacao",
+      "servico_catalogo": "NFeAutorizacaoSVC",
       "versao": "4.00",
       "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx"
     },
@@ -1904,7 +1904,7 @@
       "ambiente": "2",
       "modelo": "55",
       "servico": "NFeRetAutorizacao",
-      "servico_catalogo": "NFeRetAutorizacao",
+      "servico_catalogo": null,
       "versao": "4.00",
       "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx"
     },
@@ -1913,7 +1913,7 @@
       "ambiente": "2",
       "modelo": "55",
       "servico": "NfeConsultaProtocolo",
-      "servico_catalogo": "NFeConsultaProtocolo",
+      "servico_catalogo": "NFeConsultaProtocoloSVC",
       "versao": "4.00",
       "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx"
     },
@@ -1922,7 +1922,7 @@
       "ambiente": "2",
       "modelo": "55",
       "servico": "NfeStatusServico",
-      "servico_catalogo": "NFeStatusServico",
+      "servico_catalogo": "NFeStatusServicoSVC",
       "versao": "4.00",
       "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx"
     },
@@ -1931,7 +1931,7 @@
       "ambiente": "2",
       "modelo": "55",
       "servico": "RecepcaoEvento",
-      "servico_catalogo": "NFeRecepcaoEvento",
+      "servico_catalogo": "NFeRecepcaoEventoSVC",
       "versao": "4.00",
       "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx"
     },

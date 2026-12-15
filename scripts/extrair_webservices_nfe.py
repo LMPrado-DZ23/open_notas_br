@@ -147,6 +147,15 @@ CATALOGO = {
     "NFeAutorizacao": "NFeAutorizacao",
     "NFeRetAutorizacao": "NFeRetAutorizacao",
 }
+#: Serviço da página -> `ServicoSefaz` na SVC (MOC 7.0 Anexo III §2.1.3.4): autorização (a), consulta da situação (f),
+#: cancelamento (c) e status (g). Retorno de recibo (b) não entra: a emissão é síncrona. CC-e (d) e inutilização (e)
+#: a SVC não atende, e a página da SVC-RS nem traz a inutilização.
+CATALOGO_SVC = {
+    "NFeAutorizacao": "NFeAutorizacaoSVC",
+    "NfeConsultaProtocolo": "NFeConsultaProtocoloSVC",
+    "RecepcaoEvento": "NFeRecepcaoEventoSVC",
+    "NfeStatusServico": "NFeStatusServicoSVC",
+}
 SO_NO_AN = "NFeDistribuicaoDFe"
 #: Rótulo da página da NF-e -> ele mesmo (a página da NF-e é a referência de versão e de caminho).
 CANONICO_NFE = {rotulo: rotulo for rotulo in VERSOES}
@@ -419,6 +428,10 @@ def _exigir_servicos_das_uf(
     for sigla in (*CONTINGENCIAS, AN):
         if sigla not in portal["tabelas"]:
             raise ErroExtracao(f"ambiente {ambiente}: autorizador {sigla} sem tabela na página")
+    for sigla in CONTINGENCIAS:
+        faltam = sorted(set(CATALOGO_SVC) - set(portal["tabelas"][sigla]["servicos"]))
+        if faltam:
+            raise ErroExtracao(f"ambiente {ambiente}: {sigla} sem {faltam}")
     if "RecepcaoEvento" not in portal["tabelas"][AN]["servicos"]:
         raise ErroExtracao(f"ambiente {ambiente}: AN sem RecepcaoEvento")
 
@@ -510,7 +523,9 @@ def extrair_de_bytes(
                         "ambiente": ambiente,
                         "modelo": MODELO,
                         "servico": rotulo,
-                        "servico_catalogo": CATALOGO.get(rotulo),
+                        "servico_catalogo": (
+                            CATALOGO_SVC if sigla in CONTINGENCIAS else CATALOGO
+                        ).get(rotulo),
                         "versao": linha["versao"],
                         "url": linha["url"],
                     }
@@ -572,7 +587,7 @@ def extrair_de_bytes(
 
 
 def linhas_catalogo(dado: dict[str, Any]) -> list[dict[str, str]]:
-    """Linhas de `webservices_sefaz`: NF-e (55) nas 27 UF e NFC-e (65) só nas UF com tabela própria na página."""
+    """Linhas de `webservices_sefaz`: NF-e (55) nas 27 UF, NFC-e (65) só nas UF com tabela própria na página e a SVC da NF-e."""
     por_autorizador: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
     for servico in dado["servicos"]:
         if servico["servico_catalogo"] is not None:
@@ -598,6 +613,25 @@ def linhas_catalogo(dado: dict[str, Any]) -> list[dict[str, str]]:
         for uf, sigla in relacao.items()
         for ambiente in AMBIENTES
         for servico in por_autorizador[(modelo, sigla, ambiente)]
+    ]
+    # SVC: uma linha por UF atendida, no ambiente da lista (a de homologação difere da de produção no PI), com
+    # o endereço da SVC e `autorizador` = SVC-AN/SVC-RS. É a convenção de `ServicoSefaz.NFE_AUTORIZACAO_SVC`.
+    linhas += [
+        {
+            "uf": uf,
+            "modelo": MODELO,
+            "ambiente": ambiente,
+            "servico": servico["servico_catalogo"],
+            "url": servico["url"],
+            "versao_soap": "1.2",
+            "versao_layout": servico["versao"],
+            "fonte_url": PORTAL_DO_AMBIENTE[ambiente].url_pagina,
+            "autorizador": svc,
+        }
+        for ambiente in AMBIENTES
+        for svc in CONTINGENCIAS
+        for uf in dado["contingencia"][ambiente][svc]
+        for servico in por_autorizador[(MODELO, svc, ambiente)]
     ]
     return sorted(linhas, key=lambda e: (e["uf"], e["modelo"], e["ambiente"], e["servico"]))
 

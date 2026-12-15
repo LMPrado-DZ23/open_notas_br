@@ -14,12 +14,34 @@
     "uf": "AC",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "AC",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "AC",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "AC",
@@ -47,6 +69,17 @@
     "uf": "AC",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "AC",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -68,6 +101,17 @@
   {
     "uf": "AC",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "AC",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -80,12 +124,34 @@
     "uf": "AC",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "AC",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "AC",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "AC",
@@ -113,6 +179,17 @@
     "uf": "AC",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "AC",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -130,6 +207,17 @@
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "AC",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "AL",
@@ -146,12 +234,34 @@
     "uf": "AL",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "AL",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "AL",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "AL",
@@ -179,6 +289,17 @@
     "uf": "AL",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "AL",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -200,6 +321,17 @@
   {
     "uf": "AL",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "AL",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -212,12 +344,34 @@
     "uf": "AL",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "AL",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "AL",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "AL",
@@ -245,6 +399,17 @@
     "uf": "AL",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "AL",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -264,6 +429,17 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "AL",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
     "uf": "AM",
     "modelo": "55",
     "ambiente": "1",
@@ -278,12 +454,34 @@
     "uf": "AM",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "AM",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.sefaz.am.gov.br/services2/services/NfeConsulta4",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "AM"
+  },
+  {
+    "uf": "AM",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "AM",
@@ -311,6 +509,17 @@
     "uf": "AM",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "AM",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.sefaz.am.gov.br/services2/services/NfeRetAutorizacao4",
     "versao_soap": "1.2",
@@ -332,6 +541,17 @@
   {
     "uf": "AM",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "AM",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://homnfe.sefaz.am.gov.br/services2/services/NfeAutorizacao4",
@@ -344,12 +564,34 @@
     "uf": "AM",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "AM",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://homnfe.sefaz.am.gov.br/services2/services/NfeConsulta4",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "AM"
+  },
+  {
+    "uf": "AM",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "AM",
@@ -377,6 +619,17 @@
     "uf": "AM",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "AM",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://homnfe.sefaz.am.gov.br/services2/services/NfeRetAutorizacao4",
     "versao_soap": "1.2",
@@ -394,6 +647,17 @@
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "AM"
+  },
+  {
+    "uf": "AM",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "AM",
@@ -542,12 +806,34 @@
     "uf": "AP",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "AP",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "AP",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "AP",
@@ -575,6 +861,17 @@
     "uf": "AP",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "AP",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -596,6 +893,17 @@
   {
     "uf": "AP",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "AP",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -608,12 +916,34 @@
     "uf": "AP",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "AP",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "AP",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "AP",
@@ -641,6 +971,17 @@
     "uf": "AP",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "AP",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -660,6 +1001,17 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "AP",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
     "uf": "BA",
     "modelo": "55",
     "ambiente": "1",
@@ -674,12 +1026,34 @@
     "uf": "BA",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "BA",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.sefaz.ba.gov.br/webservices/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "BA"
+  },
+  {
+    "uf": "BA",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "BA",
@@ -707,6 +1081,17 @@
     "uf": "BA",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "BA",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.sefaz.ba.gov.br/webservices/NFeRetAutorizacao4/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -728,6 +1113,17 @@
   {
     "uf": "BA",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "BA",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://hnfe.sefaz.ba.gov.br/webservices/NFeAutorizacao4/NFeAutorizacao4.asmx",
@@ -740,12 +1136,34 @@
     "uf": "BA",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "BA",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://hnfe.sefaz.ba.gov.br/webservices/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "BA"
+  },
+  {
+    "uf": "BA",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "BA",
@@ -773,6 +1191,17 @@
     "uf": "BA",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "BA",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://hnfe.sefaz.ba.gov.br/webservices/NFeRetAutorizacao4/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -792,6 +1221,17 @@
     "autorizador": "BA"
   },
   {
+    "uf": "BA",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
     "uf": "CE",
     "modelo": "55",
     "ambiente": "1",
@@ -806,12 +1246,34 @@
     "uf": "CE",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "CE",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "CE",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "CE",
@@ -839,6 +1301,17 @@
     "uf": "CE",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "CE",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -860,6 +1333,17 @@
   {
     "uf": "CE",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "CE",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -872,12 +1356,34 @@
     "uf": "CE",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "CE",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "CE",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "CE",
@@ -905,6 +1411,17 @@
     "uf": "CE",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "CE",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -924,6 +1441,17 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "CE",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
     "uf": "DF",
     "modelo": "55",
     "ambiente": "1",
@@ -938,12 +1466,34 @@
     "uf": "DF",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "DF",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "DF",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "DF",
@@ -971,6 +1521,17 @@
     "uf": "DF",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "DF",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -992,6 +1553,17 @@
   {
     "uf": "DF",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "DF",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -1004,12 +1576,34 @@
     "uf": "DF",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "DF",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "DF",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "DF",
@@ -1037,6 +1631,17 @@
     "uf": "DF",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "DF",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -1056,6 +1661,17 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "DF",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
     "uf": "ES",
     "modelo": "55",
     "ambiente": "1",
@@ -1070,12 +1686,34 @@
     "uf": "ES",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "ES",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "ES",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "ES",
@@ -1103,6 +1741,17 @@
     "uf": "ES",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "ES",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -1124,6 +1773,17 @@
   {
     "uf": "ES",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "ES",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -1136,12 +1796,34 @@
     "uf": "ES",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "ES",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "ES",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "ES",
@@ -1169,6 +1851,17 @@
     "uf": "ES",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "ES",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -1186,6 +1879,17 @@
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "ES",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "GO",
@@ -1202,12 +1906,34 @@
     "uf": "GO",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "GO",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.sefaz.go.gov.br/nfe/services/NFeConsultaProtocolo4",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "GO"
+  },
+  {
+    "uf": "GO",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "GO",
@@ -1235,6 +1961,17 @@
     "uf": "GO",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "GO",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.sefaz.go.gov.br/nfe/services/NFeRetAutorizacao4",
     "versao_soap": "1.2",
@@ -1256,6 +1993,17 @@
   {
     "uf": "GO",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "GO",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://homolog.sefaz.go.gov.br/nfe/services/NFeAutorizacao4",
@@ -1268,12 +2016,34 @@
     "uf": "GO",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "GO",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://homolog.sefaz.go.gov.br/nfe/services/NFeConsultaProtocolo4",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "GO"
+  },
+  {
+    "uf": "GO",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "GO",
@@ -1301,6 +2071,17 @@
     "uf": "GO",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "GO",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://homolog.sefaz.go.gov.br/nfe/services/NFeRetAutorizacao4",
     "versao_soap": "1.2",
@@ -1318,6 +2099,17 @@
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "GO"
+  },
+  {
+    "uf": "GO",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "GO",
@@ -1466,12 +2258,34 @@
     "uf": "MA",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "MA",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVAN"
+  },
+  {
+    "uf": "MA",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "MA",
@@ -1499,6 +2313,17 @@
     "uf": "MA",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "MA",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRetAutorizacao4/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -1520,6 +2345,17 @@
   {
     "uf": "MA",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "MA",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
@@ -1532,12 +2368,34 @@
     "uf": "MA",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "MA",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVAN"
+  },
+  {
+    "uf": "MA",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "MA",
@@ -1565,6 +2423,17 @@
     "uf": "MA",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "MA",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRetAutorizacao4/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -1584,6 +2453,17 @@
     "autorizador": "SVAN"
   },
   {
+    "uf": "MA",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
     "uf": "MG",
     "modelo": "55",
     "ambiente": "1",
@@ -1598,12 +2478,34 @@
     "uf": "MG",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "MG",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.fazenda.mg.gov.br/nfe2/services/NFeConsultaProtocolo4",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "MG"
+  },
+  {
+    "uf": "MG",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "MG",
@@ -1631,6 +2533,17 @@
     "uf": "MG",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "MG",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.fazenda.mg.gov.br/nfe2/services/NFeRetAutorizacao4",
     "versao_soap": "1.2",
@@ -1652,6 +2565,17 @@
   {
     "uf": "MG",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "MG",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://hnfe.fazenda.mg.gov.br/nfe2/services/NFeAutorizacao4",
@@ -1664,12 +2588,34 @@
     "uf": "MG",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "MG",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://hnfe.fazenda.mg.gov.br/nfe2/services/NFeConsultaProtocolo4",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "MG"
+  },
+  {
+    "uf": "MG",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "MG",
@@ -1697,6 +2643,17 @@
     "uf": "MG",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "MG",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://hnfe.fazenda.mg.gov.br/nfe2/services/NFeRetAutorizacao4",
     "versao_soap": "1.2",
@@ -1716,6 +2673,17 @@
     "autorizador": "MG"
   },
   {
+    "uf": "MG",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
     "uf": "MS",
     "modelo": "55",
     "ambiente": "1",
@@ -1730,12 +2698,34 @@
     "uf": "MS",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.sefaz.ms.gov.br/ws/NFeConsultaProtocolo4",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "MS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "MS",
@@ -1763,6 +2753,17 @@
     "uf": "MS",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.sefaz.ms.gov.br/ws/NFeRetAutorizacao4",
     "versao_soap": "1.2",
@@ -1784,6 +2785,17 @@
   {
     "uf": "MS",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://hom.nfe.sefaz.ms.gov.br/ws/NFeAutorizacao4",
@@ -1796,12 +2808,34 @@
     "uf": "MS",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://hom.nfe.sefaz.ms.gov.br/ws/NFeConsultaProtocolo4",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "MS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "MS",
@@ -1829,6 +2863,17 @@
     "uf": "MS",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://hom.nfe.sefaz.ms.gov.br/ws/NFeRetAutorizacao4",
     "versao_soap": "1.2",
@@ -1846,6 +2891,17 @@
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "MS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "MS",
@@ -1994,12 +3050,34 @@
     "uf": "MT",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "MT",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.sefaz.mt.gov.br/nfews/v2/services/NfeConsulta4",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "MT"
+  },
+  {
+    "uf": "MT",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "MT",
@@ -2027,6 +3105,17 @@
     "uf": "MT",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "MT",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.sefaz.mt.gov.br/nfews/v2/services/NfeRetAutorizacao4",
     "versao_soap": "1.2",
@@ -2048,6 +3137,17 @@
   {
     "uf": "MT",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "MT",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://homologacao.sefaz.mt.gov.br/nfews/v2/services/NfeAutorizacao4",
@@ -2060,12 +3160,34 @@
     "uf": "MT",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "MT",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://homologacao.sefaz.mt.gov.br/nfews/v2/services/NfeConsulta4",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "MT"
+  },
+  {
+    "uf": "MT",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "MT",
@@ -2093,6 +3215,17 @@
     "uf": "MT",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "MT",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://homologacao.sefaz.mt.gov.br/nfews/v2/services/NfeRetAutorizacao4",
     "versao_soap": "1.2",
@@ -2110,6 +3243,17 @@
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "MT"
+  },
+  {
+    "uf": "MT",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "MT",
@@ -2258,12 +3402,34 @@
     "uf": "PA",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "PA",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "PA",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "PA",
@@ -2291,6 +3457,17 @@
     "uf": "PA",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "PA",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -2312,6 +3489,17 @@
   {
     "uf": "PA",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "PA",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -2324,12 +3512,34 @@
     "uf": "PA",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "PA",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "PA",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "PA",
@@ -2357,6 +3567,17 @@
     "uf": "PA",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "PA",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -2374,6 +3595,17 @@
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "PA",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "PB",
@@ -2390,12 +3622,34 @@
     "uf": "PB",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "PB",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "PB",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "PB",
@@ -2423,6 +3677,17 @@
     "uf": "PB",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "PB",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -2444,6 +3709,17 @@
   {
     "uf": "PB",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "PB",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -2456,12 +3732,34 @@
     "uf": "PB",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "PB",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "PB",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "PB",
@@ -2489,6 +3787,17 @@
     "uf": "PB",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "PB",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -2508,6 +3817,17 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "PB",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
     "uf": "PE",
     "modelo": "55",
     "ambiente": "1",
@@ -2522,12 +3842,34 @@
     "uf": "PE",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "PE",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.sefaz.pe.gov.br/nfe-service/services/NFeConsultaProtocolo4",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "PE"
+  },
+  {
+    "uf": "PE",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "PE",
@@ -2555,6 +3897,17 @@
     "uf": "PE",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "PE",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.sefaz.pe.gov.br/nfe-service/services/NFeRetAutorizacao4",
     "versao_soap": "1.2",
@@ -2576,6 +3929,17 @@
   {
     "uf": "PE",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "PE",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfehomolog.sefaz.pe.gov.br/nfe-service/services/NFeAutorizacao4",
@@ -2588,12 +3952,34 @@
     "uf": "PE",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "PE",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfehomolog.sefaz.pe.gov.br/nfe-service/services/NFeConsultaProtocolo4",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "PE"
+  },
+  {
+    "uf": "PE",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "PE",
@@ -2621,6 +4007,17 @@
     "uf": "PE",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "PE",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfehomolog.sefaz.pe.gov.br/nfe-service/services/NFeRetAutorizacao4",
     "versao_soap": "1.2",
@@ -2640,6 +4037,17 @@
     "autorizador": "PE"
   },
   {
+    "uf": "PE",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
     "uf": "PI",
     "modelo": "55",
     "ambiente": "1",
@@ -2654,12 +4062,34 @@
     "uf": "PI",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "PI",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "PI",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "PI",
@@ -2687,6 +4117,17 @@
     "uf": "PI",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "PI",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -2708,6 +4149,17 @@
   {
     "uf": "PI",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "PI",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -2720,12 +4172,34 @@
     "uf": "PI",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "PI",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "PI",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "PI",
@@ -2753,6 +4227,17 @@
     "uf": "PI",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "PI",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -2772,6 +4257,17 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "PI",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
     "uf": "PR",
     "modelo": "55",
     "ambiente": "1",
@@ -2786,12 +4282,34 @@
     "uf": "PR",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "PR",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.sefa.pr.gov.br/nfe/NFeConsultaProtocolo4",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "PR"
+  },
+  {
+    "uf": "PR",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "PR",
@@ -2819,6 +4337,17 @@
     "uf": "PR",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "PR",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.sefa.pr.gov.br/nfe/NFeRetAutorizacao4",
     "versao_soap": "1.2",
@@ -2840,6 +4369,17 @@
   {
     "uf": "PR",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "PR",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://homologacao.nfe.sefa.pr.gov.br/nfe/NFeAutorizacao4",
@@ -2852,12 +4392,34 @@
     "uf": "PR",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "PR",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://homologacao.nfe.sefa.pr.gov.br/nfe/NFeConsultaProtocolo4",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "PR"
+  },
+  {
+    "uf": "PR",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "PR",
@@ -2885,6 +4447,17 @@
     "uf": "PR",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
+  },
+  {
+    "uf": "PR",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://homologacao.nfe.sefa.pr.gov.br/nfe/NFeRetAutorizacao4",
     "versao_soap": "1.2",
@@ -2902,6 +4475,17 @@
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "PR"
+  },
+  {
+    "uf": "PR",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-RS"
   },
   {
     "uf": "PR",
@@ -3050,12 +4634,34 @@
     "uf": "RJ",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "RJ",
@@ -3083,6 +4689,17 @@
     "uf": "RJ",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -3104,6 +4721,17 @@
   {
     "uf": "RJ",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -3116,12 +4744,34 @@
     "uf": "RJ",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "RJ",
@@ -3149,6 +4799,17 @@
     "uf": "RJ",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -3166,6 +4827,17 @@
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "RN",
@@ -3182,12 +4854,34 @@
     "uf": "RN",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RN",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "RN",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "RN",
@@ -3215,6 +4909,17 @@
     "uf": "RN",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RN",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -3236,6 +4941,17 @@
   {
     "uf": "RN",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RN",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -3248,12 +4964,34 @@
     "uf": "RN",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RN",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "RN",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "RN",
@@ -3281,6 +5019,17 @@
     "uf": "RN",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RN",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -3298,6 +5047,17 @@
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "RN",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "RO",
@@ -3314,12 +5074,34 @@
     "uf": "RO",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RO",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "RO",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "RO",
@@ -3347,6 +5129,17 @@
     "uf": "RO",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RO",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -3368,6 +5161,17 @@
   {
     "uf": "RO",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RO",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -3380,12 +5184,34 @@
     "uf": "RO",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RO",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "RO",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "RO",
@@ -3413,6 +5239,17 @@
     "uf": "RO",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RO",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -3430,6 +5267,17 @@
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "RO",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "RR",
@@ -3446,12 +5294,34 @@
     "uf": "RR",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RR",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "RR",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "RR",
@@ -3479,6 +5349,17 @@
     "uf": "RR",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RR",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -3500,6 +5381,17 @@
   {
     "uf": "RR",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RR",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -3512,12 +5404,34 @@
     "uf": "RR",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RR",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "RR",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "RR",
@@ -3545,6 +5459,17 @@
     "uf": "RR",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RR",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -3562,6 +5487,17 @@
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "RR",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "RS",
@@ -3578,12 +5514,34 @@
     "uf": "RS",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RS",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.sefazrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "RS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "RS",
@@ -3611,6 +5569,17 @@
     "uf": "RS",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RS",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.sefazrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -3632,6 +5601,17 @@
   {
     "uf": "RS",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RS",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfe-homologacao.sefazrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -3644,12 +5624,34 @@
     "uf": "RS",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RS",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe-homologacao.sefazrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "RS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "RS",
@@ -3677,6 +5679,17 @@
     "uf": "RS",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "RS",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe-homologacao.sefazrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -3694,6 +5707,17 @@
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "RS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "RS",
@@ -3842,12 +5866,34 @@
     "uf": "SC",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "SC",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "SC",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "SC",
@@ -3875,6 +5921,17 @@
     "uf": "SC",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "SC",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -3896,6 +5953,17 @@
   {
     "uf": "SC",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "SC",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -3908,12 +5976,34 @@
     "uf": "SC",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "SC",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "SC",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "SC",
@@ -3941,6 +6031,17 @@
     "uf": "SC",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "SC",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -3958,6 +6059,17 @@
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "SC",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "SE",
@@ -3974,12 +6086,34 @@
     "uf": "SE",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "SE",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "SE",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "SE",
@@ -4007,6 +6141,17 @@
     "uf": "SE",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "SE",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -4028,6 +6173,17 @@
   {
     "uf": "SE",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "SE",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -4040,12 +6196,34 @@
     "uf": "SE",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "SE",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "SE",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "SE",
@@ -4073,6 +6251,17 @@
     "uf": "SE",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "SE",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -4092,6 +6281,17 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "SE",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
     "uf": "SP",
     "modelo": "55",
     "ambiente": "1",
@@ -4106,12 +6306,34 @@
     "uf": "SP",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "SP",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.fazenda.sp.gov.br/ws/nfeconsultaprotocolo4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SP"
+  },
+  {
+    "uf": "SP",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "SP",
@@ -4139,6 +6361,17 @@
     "uf": "SP",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "SP",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.fazenda.sp.gov.br/ws/nferetautorizacao4.asmx",
     "versao_soap": "1.2",
@@ -4160,6 +6393,17 @@
   {
     "uf": "SP",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "SP",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://homologacao.nfe.fazenda.sp.gov.br/ws/nfeautorizacao4.asmx",
@@ -4172,12 +6416,34 @@
     "uf": "SP",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "SP",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://homologacao.nfe.fazenda.sp.gov.br/ws/nfeconsultaprotocolo4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SP"
+  },
+  {
+    "uf": "SP",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "SP",
@@ -4205,6 +6471,17 @@
     "uf": "SP",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "SP",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://homologacao.nfe.fazenda.sp.gov.br/ws/nferetautorizacao4.asmx",
     "versao_soap": "1.2",
@@ -4222,6 +6499,17 @@
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SP"
+  },
+  {
+    "uf": "SP",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "SP",
@@ -4370,12 +6658,34 @@
     "uf": "TO",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "TO",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "TO",
+    "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "TO",
@@ -4403,6 +6713,17 @@
     "uf": "TO",
     "modelo": "55",
     "ambiente": "1",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "TO",
+    "modelo": "55",
+    "ambiente": "1",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -4424,6 +6745,17 @@
   {
     "uf": "TO",
     "modelo": "55",
+    "ambiente": "1",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "TO",
+    "modelo": "55",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -4436,12 +6768,34 @@
     "uf": "TO",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeAutorizacaoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "TO",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeConsultaProtocolo",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "TO",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeConsultaProtocoloSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   },
   {
     "uf": "TO",
@@ -4469,6 +6823,17 @@
     "uf": "TO",
     "modelo": "55",
     "ambiente": "2",
+    "servico": "NFeRecepcaoEventoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
+  },
+  {
+    "uf": "TO",
+    "modelo": "55",
+    "ambiente": "2",
     "servico": "NFeRetAutorizacao",
     "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
     "versao_soap": "1.2",
@@ -4486,5 +6851,16 @@
     "versao_layout": "4.00",
     "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
     "autorizador": "SVRS"
+  },
+  {
+    "uf": "TO",
+    "modelo": "55",
+    "ambiente": "2",
+    "servico": "NFeStatusServicoSVC",
+    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
+    "versao_soap": "1.2",
+    "versao_layout": "4.00",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "autorizador": "SVC-AN"
   }
 ]

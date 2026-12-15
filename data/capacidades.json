@@ -83,7 +83,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_nfe_consulta.py",
           "fonte": "",
-          "nota": "GET /v1/nfe/{chave}/situacao e POST .../reconciliar com consSitNFe validado no XSD oficial (PL 010d, REFERENCIAS §17); 217 marca NAO_CONSTA e não autoriza; status do serviço é outra coisa"
+          "nota": "GET /v1/nfe/{chave}/situacao e POST .../reconciliar (chave com tpEmis 6/7 vai à SVC que a autorizou, Anexo III §2.1.3.4 f: tests/test_nfe_svc_rotas.py) com consSitNFe validado no XSD oficial (PL 010d, REFERENCIAS §17); 217 marca NAO_CONSTA e não autoriza; status do serviço é outra coisa"
         },
         {
           "capacidade": "cancelamento",
@@ -93,7 +93,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_nfe_eventos_transmissao.py",
           "fonte": "",
-          "nota": "evento 110111 com campos da MOC 7.0 §4.9.1, envelope validado no XSD oficial; endereço do NFeRecepcaoEvento por UF do emitente e ambiente do documento (27 UF x 2) da página oficial Relação de Serviços Web, nas rotas reais (tests/test_nfe_eventos_endpoints_rotas.py); HOMOLOGATED depende de credenciamento (D2)"
+          "nota": "evento 110111 com campos da MOC 7.0 §4.9.1, envelope validado no XSD oficial; endereço do NFeRecepcaoEvento por UF do emitente e ambiente do documento (27 UF x 2) da página oficial Relação de Serviços Web, nas rotas reais (tests/test_nfe_eventos_endpoints_rotas.py); NF-e autorizada na SVC (tpEmis 6/7) é cancelada na SVC-AN/SVC-RS que a autorizou, com o circuito dela (Anexo III §2.1.3.4 c; tests/test_nfe_svc_rotas.py); HOMOLOGATED depende de credenciamento (D2)"
         },
         {
           "capacidade": "carta de correção",
@@ -103,7 +103,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_nfe_eventos_transmissao.py",
           "fonte": "",
-          "nota": "evento 110110 com xCorrecao e xCondUso literal (§4.10.1); sequência por tipo; mesmo endereço oficial por UF e ambiente do cancelamento; HOMOLOGATED depende de credenciamento (D2)"
+          "nota": "evento 110110 com xCorrecao e xCondUso literal (§4.10.1); sequência por tipo; mesmo endereço oficial por UF e ambiente do cancelamento, também para a NF-e da SVC (a SVC não atende CC-e, §2.1.3.4 d); HOMOLOGATED depende de credenciamento (D2)"
         },
         {
           "capacidade": "inutilização",
