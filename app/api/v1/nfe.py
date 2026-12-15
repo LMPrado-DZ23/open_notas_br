@@ -50,6 +50,7 @@ async def gerar_nfe_assinada(
         ie=pedido.emitente.ie,
         serie=pedido.serie,
         tipo_emissao=pedido.tipo_emissao,
+        modelo=55,
     )
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:

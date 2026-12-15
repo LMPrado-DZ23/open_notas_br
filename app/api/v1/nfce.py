@@ -284,6 +284,7 @@ async def emitir_nfce(
         ie=pedido.emitente.ie,
         serie=pedido.serie,
         tipo_emissao=pedido.tipo_emissao,
+        modelo=65,
     )
     await travar(db, tenant.id, idempotency_key)
     fatura_existente = await db.scalar(
@@ -579,6 +580,7 @@ async def gerar_nfce_assinada(
         ie=pedido.emitente.ie,
         serie=pedido.serie,
         tipo_emissao=pedido.tipo_emissao,
+        modelo=65,
     )
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:

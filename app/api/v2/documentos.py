@@ -470,7 +470,8 @@ async def emitir_documento(
         uf=pedido.emitente.uf,
         ie=pedido.emitente.ie,
         serie=pedido.serie,
-        tipo_emissao="1",  # o contrato v2 só emite em tpEmis 1,
+        tipo_emissao="1",  # o contrato v2 só emite em tpEmis 1
+        modelo=int(cfg.codigo or 0),
     )
 
     dados = pedido.model_dump(mode="json")

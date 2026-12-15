@@ -656,7 +656,7 @@ class TestTravaDaNumeracao:
         tenant = uuid.UUID(produtor["tenant"]["id"])
         async with obter_sessionmaker()() as emissao:
             await exigir_emitente_pf(
-                emissao, tenant, cpf=CPF, uf="GO", ie=IE, serie=SERIE, tipo_emissao="1"
+                emissao, tenant, cpf=CPF, uf="GO", ie=IE, serie=SERIE, tipo_emissao="1", modelo=55
             )
             await numeracao.reservar(emissao, tenant, serie=SERIE, modelo=55)
             troca = asyncio.create_task(_cadastrar(cliente, produtor["cabecalho"], cpf=OUTRO_CPF))
@@ -682,7 +682,14 @@ class TestTravaDaNumeracao:
             async def emitir():
                 async with obter_sessionmaker()() as emissao:
                     await exigir_emitente_pf(
-                        emissao, tenant, cpf=CPF, uf="GO", ie=IE, serie=SERIE, tipo_emissao="1"
+                        emissao,
+                        tenant,
+                        cpf=CPF,
+                        uf="GO",
+                        ie=IE,
+                        serie=SERIE,
+                        tipo_emissao="1",
+                        modelo=55,
                     )
 
             tarefa = asyncio.create_task(emitir())
@@ -703,17 +710,42 @@ class TestTravaDaNumeracao:
 # ------------------------------------------------------------------ tpEmis por lista do que é aceito
 
 
-@pytest.mark.parametrize("tipo", ["2", "3", "5", "8"])
-async def test_tpemis_fora_da_lista_e_recusado_mesmo_fora_do_esquema(tipo, sessao_db, tenant_id):
+@pytest.mark.parametrize(
+    ("tipo", "modelo"),
+    [("2", 55), ("3", 55), ("5", 55), ("8", 55), ("9", 55), ("4", 65), ("1", 57)],
+)
+async def test_tpemis_fora_da_lista_e_recusado_mesmo_fora_do_esquema(
+    tipo, modelo, sessao_db, tenant_id
+):
     from app.core.catalogo_erros import ErroDeCliente
     from app.nfe.identidade import exigir_emitente_pf
 
     with pytest.raises(ErroDeCliente) as erro:
         await exigir_emitente_pf(
-            sessao_db, tenant_id, cpf=CPF, uf="GO", ie=IE, serie=SERIE, tipo_emissao=tipo
+            sessao_db,
+            tenant_id,
+            cpf=CPF,
+            uf="GO",
+            ie=IE,
+            serie=SERIE,
+            tipo_emissao=tipo,
+            modelo=modelo,
         )
     assert erro.value.codigo.value == "EMITENTE_CPF_NAO_SUPORTADO"
-    assert "2, 3 e 5" in str(erro.value.extras["fonte"])
+    if tipo != "4":
+        assert "2, 3 e 5" in str(erro.value.extras["fonte"])
+
+
+async def test_off_line_9_vale_so_na_nfce(sessao_db, tenant_id):
+    """Na NFC-e o 9 passa da regra de tpEmis e para no cadastro (tenant sem a série)."""
+    from app.core.catalogo_erros import ErroDeCliente
+    from app.nfe.identidade import exigir_emitente_pf
+
+    with pytest.raises(ErroDeCliente) as erro:
+        await exigir_emitente_pf(
+            sessao_db, tenant_id, cpf=CPF, uf="GO", ie=IE, serie=SERIE, tipo_emissao="9", modelo=65
+        )
+    assert erro.value.codigo.value == "EMITENTE_CPF_NAO_CADASTRADO"
 
 
 # ------------------------------------------------------------------ CPF nunca volta no 422
@@ -774,3 +806,88 @@ async def test_422_nao_devolve_nem_loga_o_cpf(cliente, produtor, caplog, indice)
             assert resposta.status_code in (201, 422), (rota, resposta.text)
             _sem_cpf(resposta.text, CPF_GEMEO)
     _sem_cpf(caplog.text, CPF, CPF_GEMEO)
+
+
+class TestCadastroSobSerieNumerada:
+    async def test_criar_vinculo_em_serie_ja_numerada_e_recusado(
+        self, cliente, tenant_pronto, sessao_db
+    ):
+        """Dado antigo: a série tem número reservado e nenhum cadastro. Criar o vínculo daria a sequência a um CPF."""
+        await _reservar_sem_documento(sessao_db, tenant_pronto["tenant"]["id"], 65)
+        criado = await _cadastrar(cliente, tenant_pronto["cabecalho"])
+        assert criado.status_code == 409, criado.text
+        assert criado.json()["codigo"] == "SERIE_DO_PRODUTOR_EM_USO"
+        assert "cadastro recusada" in criado.json()["detail"]
+        assert await _vinculo(sessao_db, tenant_pronto["tenant"]["id"]) is None
+
+    async def test_delete_e_put_simultaneos_na_mesma_serie(self, cliente, tenant_pronto, sessao_db):
+        """O DELETE lê o registro depois das travas: com um PUT (troca) e dois DELETE ao mesmo tempo, o estado final
+        é um dos dois serializados, sem 500 e sem vínculo pela metade."""
+        cab = tenant_pronto["cabecalho"]
+        await _cadastrar(cliente, cab)
+        respostas = await asyncio.gather(
+            cliente.delete(f"{ROTA_CADASTRO}/{SERIE}", headers=cab),
+            _cadastrar(cliente, cab, cpf=OUTRO_CPF),
+            cliente.delete(f"{ROTA_CADASTRO}/{SERIE}", headers=cab),
+        )
+        assert {r.status_code for r in respostas} <= {200, 204}, [r.text for r in respostas]
+        final = await _vinculo(sessao_db, tenant_pronto["tenant"]["id"])
+        assert final in (None, (OUTRO_CPF, "GO", IE))
+
+    async def test_delete_espera_a_reserva_em_andamento_e_recusa(
+        self, cliente, produtor, sessao_db
+    ):
+        """Determinístico: a emissão (outra conexão) reservou e ainda não fez commit; o DELETE espera e recebe 409."""
+        from app.db.session import obter_sessionmaker
+        from app.nfe.identidade import exigir_emitente_pf
+
+        tenant = uuid.UUID(produtor["tenant"]["id"])
+        async with obter_sessionmaker()() as emissao:
+            await exigir_emitente_pf(
+                emissao, tenant, cpf=CPF, uf="GO", ie=IE, serie=SERIE, tipo_emissao="1", modelo=55
+            )
+            await numeracao.reservar(emissao, tenant, serie=SERIE, modelo=55)
+            apagar = asyncio.create_task(
+                cliente.delete(f"{ROTA_CADASTRO}/{SERIE}", headers=produtor["cabecalho"])
+            )
+            await asyncio.wait({apagar}, timeout=1.0)
+            assert not apagar.done(), "o DELETE não esperou a trava da numeração"
+            await emissao.commit()
+        resposta = await apagar
+        assert resposta.status_code == 409, resposta.text
+        assert await _vinculo(sessao_db, produtor["tenant"]["id"]) == (CPF, "GO", IE)
+
+
+async def test_delete_le_o_registro_so_depois_da_trava(cliente, tenant_pronto, sessao_db):
+    """Outra transação (um DELETE em andamento) segura as travas da série e já apagou a linha, sem commit. O DELETE
+    concorrente espera e, depois, lê a série vazia: 204, sem apagar de novo uma linha que não existe mais."""
+    from app.core.idempotencia import travar
+    from app.db.session import obter_sessionmaker
+    from app.nfe.identidade import travar_serie_do_produtor
+    from sqlalchemy import delete
+
+    cab = tenant_pronto["cabecalho"]
+    await _cadastrar(cliente, cab)
+    tenant = uuid.UUID(tenant_pronto["tenant"]["id"])
+    async with obter_sessionmaker()() as outra:
+        await travar(outra, tenant, f"produtor_rural:{SERIE}")
+        await travar_serie_do_produtor(outra, tenant, SERIE)
+        await outra.execute(
+            delete(ProdutorRural).where(
+                ProdutorRural.tenant_id == tenant, ProdutorRural.serie == SERIE
+            )
+        )
+        apagar = asyncio.create_task(cliente.delete(f"{ROTA_CADASTRO}/{SERIE}", headers=cab))
+        await asyncio.wait({apagar}, timeout=1.0)
+        assert not apagar.done(), "o DELETE leu antes da trava"
+        await outra.commit()
+    resposta = await apagar
+    assert resposta.status_code == 204, resposta.text
+    # Leu a série já vazia: não "apagou" de novo nem registrou exclusão na trilha.
+    sessao_db.expire_all()
+    apagados = await sessao_db.scalar(
+        select(func.count())
+        .select_from(AuditoriaEvento)
+        .where(AuditoriaEvento.acao == "produtor_rural.apagar")
+    )
+    assert apagados == 0

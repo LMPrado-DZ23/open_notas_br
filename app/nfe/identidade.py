@@ -28,6 +28,7 @@ from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.numeracao import NumeracaoNFe
 from app.db.models.produtor_rural import ProdutorRural
+from notasbr.cadastros import cpf_valido
 
 NS: Final = "http://www.portalfiscal.inf.br/nfe"
 #: Faixa de série que identifica o emitente CPF na chave (NT 2018.001 v1.10, G04e, J02e e BA02-30).
@@ -43,6 +44,26 @@ class Identidade:
     def __repr__(self) -> str:
         """Sem o documento: o objeto pode cair num log de exceção."""
         return f"Identidade(tipo={self.tipo!r})"
+
+
+def tag_do_documento(documento: str, erro: type[Exception], papel: str) -> str:
+    """`CNPJ` (14 dígitos) ou `CPF` (11, DV conferido) para a tag do autor ou interessado; recusa o resto com `erro`.
+
+    Os leiautes de evento (`leiauteEvento_v1.00.xsd`, P10/P11), de manifestação (`leiauteConfRecebto_v1.00.xsd`) e de
+    distribuição (`distDFeInt_v1.01.xsd`, A05/A06) são escolha entre CNPJ e CPF. A mensagem do CPF não leva o valor.
+    """
+    if len(documento) == 11:
+        if not (documento.isdigit() and cpf_valido(documento)):
+            raise erro(f"CPF do {papel} inválido (dígito verificador ou formato)")
+        return "CPF"
+    if len(documento) != 14 or not documento.isdigit():
+        raise erro(f"CNPJ do {papel} precisa ter 14 dígitos: {documento!r}")
+    return "CNPJ"
+
+
+def mascarar(documento: str) -> str:
+    """CPF só com os 6 dígitos do meio (`***.444.777-**`); CNPJ como veio. Para resposta, webhook e log."""
+    return f"***.{documento[3:6]}.{documento[6:9]}-**" if len(documento) == 11 else documento
 
 
 def da_chave(chave: str) -> Identidade:
@@ -111,8 +132,9 @@ FONTE_SVC_CPF: Final = (
 )
 
 
-#: tpEmis aceitos para o emitente CPF: 1 (normal) e 9 (off-line da NFC-e; o esquema do pedido da NF-e não tem o 9).
-TPEMIS_DO_CPF: Final = frozenset({"1", "9"})
+#: tpEmis aceitos para o emitente CPF, por modelo: 1 (normal) nos dois; 9 (off-line) só na NFC-e (MOC 7.0, Anexo IV,
+#: §2: a off-line é da NFC-e). O esquema do pedido da NF-e já não tem o 9; a regra de domínio diz o mesmo.
+TPEMIS_DO_CPF: Final = {55: frozenset({"1"}), 65: frozenset({"1", "9"})}
 FONTE_TPEMIS_CPF: Final = (
     "NT 2018.001 v1.10 e NT 2023.002 v1.00 da NFC-e: só a emissão normal (e a off-line da NFC-e) foi tratada para o "
     "emitente pessoa física; FS-IA, SCAN e FS-DA (2, 3 e 5) não"
@@ -176,12 +198,13 @@ async def exigir_emitente_pf(
     ie: str,
     serie: int,
     tipo_emissao: str,
+    modelo: int,
 ) -> None:
     """Antes de numerar: o emitente CPF só emite em tpEmis normal (ou off-line da NFC-e) e na série que o tenant
     amarrou àquele CPF, UF e IE (`/v1/me/produtores-rurais`). Emitente CNPJ passa direto."""
     if cpf is None:
         return
-    if tipo_emissao not in TPEMIS_DO_CPF:
+    if tipo_emissao not in TPEMIS_DO_CPF.get(modelo, frozenset()):
         # Lista do que é aceito, não do que é proibido: tpEmis novo ou fora do esquema não passa por omissão.
         fonte = {"4": FONTE_EPEC_CPF, "6": FONTE_SVC_CPF, "7": FONTE_SVC_CPF}.get(
             tipo_emissao, FONTE_TPEMIS_CPF
@@ -206,6 +229,21 @@ async def exigir_emitente_pf(
                 if registro is None
                 else f"série {serie} cadastrada para outro emitente.cpf, UF ou IE"
             ),
+        )
+
+
+async def exigir_cpf_cadastrado(db: AsyncSession, tenant_id: uuid.UUID, cpf: str) -> None:
+    """Para consultar, manifestar ou registrar evento como pessoa física, o tenant tem de ter cadastrado o CPF em
+    `/v1/me/produtores-rurais` (em qualquer série)."""
+    cadastrado = await db.scalar(
+        select(ProdutorRural.id)
+        .where(ProdutorRural.tenant_id == tenant_id, ProdutorRural.cpf == cpf)
+        .limit(1)
+    )
+    if cadastrado is None:
+        raise ErroDeCliente(
+            CodigoErro.EMITENTE_CPF_NAO_CADASTRADO,
+            detalhe="o CPF do e-CPF ativo não está cadastrado no tenant (/v1/me/produtores-rurais)",
         )
 
 
@@ -243,8 +281,11 @@ __all__ = [
     "do_xml",
     "exigir_certificado_do_cpf",
     "exigir_certificado_do_emitente",
+    "exigir_cpf_cadastrado",
     "exigir_emitente_pf",
+    "mascarar",
     "recusar_inutilizacao_de_cpf",
     "serie_usada",
+    "tag_do_documento",
     "travar_serie_do_produtor",
 ]

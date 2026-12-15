@@ -144,11 +144,17 @@ async def gravar_produtor(
         # O mesmo cadastro de novo: idempotente, sem tocar na linha nem na trilha.
         await db.commit()
         return _saida(registro)
+    # Criar o vínculo também confere o uso: série numerada sem cadastro (dado de antes do cadastro) não recebe um
+    # CPF em cima da sequência de outro emitente.
+    await _recusar_se_usada(
+        db,
+        tenant.id,
+        serie,
+        "cadastro" if registro is None else "troca do CPF, da UF ou da IE",
+    )
     if registro is None:
         registro = ProdutorRural(tenant_id=tenant.id, serie=serie)
         db.add(registro)
-    else:
-        await _recusar_se_usada(db, tenant.id, serie, "troca do CPF, da UF ou da IE")
     registro.cpf, registro.uf, registro.ie = cpf, uf, dados.ie
     await auditoria.registrar(
         db,
@@ -195,13 +201,15 @@ async def apagar_produtor(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
+    # Lê depois das duas travas, como o PUT: um PUT ou DELETE concorrente da mesma série termina antes desta leitura.
+    await travar(db, tenant.id, f"{RECURSO}:{serie}")
+    await travar_serie_do_produtor(db, tenant.id, serie)
     registro = await db.scalar(
         select(ProdutorRural).where(
             ProdutorRural.tenant_id == tenant.id, ProdutorRural.serie == serie
         )
     )
     if registro is not None:
-        await travar_serie_do_produtor(db, tenant.id, serie)
         await _recusar_se_usada(db, tenant.id, serie, "exclusão do vínculo")
         await db.delete(registro)
         await auditoria.registrar(

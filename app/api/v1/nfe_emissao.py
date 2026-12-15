@@ -202,6 +202,7 @@ async def emitir_nfe(
         ie=pedido.emitente.ie,
         serie=pedido.serie,
         tipo_emissao=pedido.tipo_emissao,
+        modelo=55,
     )
     # Cota **antes** da trava e de qualquer trabalho: o pedido repetido com a mesma chave de idempotência sai
     # pelo caminho de "já existia" abaixo, então a cota não pune retry legítimo — mas um laço novo, sim.
