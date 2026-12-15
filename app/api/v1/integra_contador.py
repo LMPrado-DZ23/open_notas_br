@@ -1097,6 +1097,17 @@ async def _trilha_ciencia(
     await contexto.db.commit()
 
 
+def _prova_de_ciencia(saida: IntegraConsultaOut) -> bool:
+    """A página de mensagens do 62 dá `Sucesso-CAIXAPOSTAL-00` ("Requisição efetuada com sucesso") e a tabela de
+    saída, `codigo` "00" ("Resultado da Requisição"). Sem os dois, a resposta não afirma que a ciência foi registrada
+    (o campo `dataCiencia` não serve: o exemplo oficial o traz vazio)."""
+    return (
+        any(m.codigo == "Sucesso-CAIXAPOSTAL-00" for m in saida.mensagens)
+        and isinstance(saida.dados, dict)
+        and saida.dados.get("codigo") == "00"
+    )
+
+
 async def _detalhar_com_trilha(
     contexto: _Contexto,
     corpo: ConsultaIn,
@@ -1104,12 +1115,25 @@ async def _detalhar_com_trilha(
     dados: dict[str, Any],
 ) -> IntegraConsultaOut:
     """`MSGDETALHAMENTO62` registra a ciência da intimação na Receita: a trilha grava o pedido **antes** de enviar
-    e o desfecho depois, para que uma resposta perdida não deixe ciência sem registro de quem a pediu."""
+    e o desfecho depois. `registrada` só com a prova da página; recusa da Receita é `recusada` (nada ocorreu);
+    queda ou erro transitório é `indeterminada`, porque a ciência pode ter ocorrido antes de a resposta se perder."""
     await _trilha_ciencia(contexto, corpo, pedido, "solicitada")
-    saida = await contexto.ler(
-        corpo.ambiente, pedido.SERVICO, corpo.contribuinte, dados, corpo.autor
+    try:
+        saida = await contexto.ler(
+            corpo.ambiente, pedido.SERVICO, corpo.contribuinte, dados, corpo.autor
+        )
+    except ErroDeCliente as erro:
+        indeterminada = erro.codigo is CodigoErro.INTEGRA_CONTADOR_INACESSIVEL
+        await _trilha_ciencia(
+            contexto, corpo, pedido, "indeterminada" if indeterminada else "recusada"
+        )
+        raise
+    await _trilha_ciencia(
+        contexto,
+        corpo,
+        pedido,
+        "registrada" if _prova_de_ciencia(saida) else "sem_prova_de_ciencia",
     )
-    await _trilha_ciencia(contexto, corpo, pedido, "registrada")
     return saida
 
 

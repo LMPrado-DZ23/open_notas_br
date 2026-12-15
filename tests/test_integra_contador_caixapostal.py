@@ -249,6 +249,47 @@ async def test_ciencia_sem_confirmacao_explicita_nao_sai_nem_gasta(
     assert all("confirmar_ciencia=true por" in e.detalhe["motivo"] for e in eventos)
 
 
+async def _resultados_da_ciencia(sessao_db) -> list[str | None]:
+    eventos = await sessao_db.scalars(
+        select(AuditoriaEvento)
+        .where(AuditoriaEvento.acao == "integra_contador.caixapostal.ciencia")
+        .order_by(AuditoriaEvento.criado_em)
+    )
+    return [e.resultado for e in eventos]
+
+
+@pytest.mark.parametrize(
+    ("preparar", "esperado", "status"),
+    [
+        ("sem_prova", ["solicitada", "sem_prova_de_ciencia"], 200),
+        ("queda", ["solicitada", "indeterminada"], 503),
+        ("recusa", ["solicitada", "recusada"], 422),
+    ],
+)
+async def test_trilha_so_afirma_ciencia_com_a_prova_da_pagina(
+    cliente, configuracao, sessao_db, preparar: str, esperado: list[str], status: int
+) -> None:
+    """A prova é `Sucesso-CAIXAPOSTAL-00` com `dados.codigo` "00" (página de mensagens e tabela de saída do 62)."""
+    tenant = await _pronto(cliente)
+    simulador = _simulador(tenant)
+    simulador.servicos.caixa_postal.mensagens[CONTRIBUINTE] = [_mensagem(7)]
+    isn = "0000000007"
+    if preparar == "sem_prova":
+        simulador.servicos.caixa_postal.detalhe_sem_prova = True
+    elif preparar == "queda":
+        for _ in range(3):
+            simulador.falhar("MSGDETALHAMENTO62", None)
+    else:
+        isn = "0000000099"  # não existe: Erro-CAIXAPOSTAL-02
+    resposta = await _consultar(
+        cliente,
+        tenant,
+        {"servico": "MSGDETALHAMENTO62", "isn": isn, "confirmar_ciencia": True},
+    )
+    assert resposta.status_code == status, resposta.text
+    assert await _resultados_da_ciencia(sessao_db) == esperado
+
+
 async def test_servico_fora_do_catalogo_so_no_simulador(cliente, configuracao) -> None:
     tenant = await _pronto(cliente)
     simulador = _simulador(tenant)
@@ -391,9 +432,8 @@ async def test_outro_tenant_nao_enxerga_mensagem_nem_ciencia_nem_trilha(
             AuditoriaEvento.tenant_id == uuid.UUID(tenant_b["id"]),
         )
     )
-    assert [e.resultado for e in do_b] == [
-        "solicitada"
-    ]  # o pedido do B ficou na trilha do B, sem "registrada"
+    # O pedido do B ficou na trilha do B, recusado e sem "registrada".
+    assert [e.resultado for e in do_b] == ["solicitada", "recusada"]
 
 
 # -- simulador, direto ---------------------------------------------------------------------------------------

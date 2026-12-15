@@ -74,6 +74,9 @@ class EstadoCaixaPostal:
     anexos: dict[str, dict[str, list[dict[str, str]]]] = field(default_factory=dict)
     #: CNPJ básico (8 posições) → `indicadorEnquadramento` do DTE; sem entrada é "não optante" (-1).
     dte: dict[str, int] = field(default_factory=dict)
+    #: O detalhe responde 200 sem o `Sucesso-CAIXAPOSTAL-00` e o `codigo` "00" (a página não prevê isso; o teste
+    #: exerce a trilha de uma resposta que não prova a ciência).
+    detalhe_sem_prova: bool = False
 
 
 def _recusa(codigo: str, texto: str, status: int = 400) -> Recusa:
@@ -174,6 +177,8 @@ class CaixaPostalSimulada:
         achada["indicadorLeitura"] = "1"
         achada["dataCiencia"] = achada.get("dataCiencia") or self._data_hora()[:8]
         detalhe = {**achada, "dataExpiracao": achada.get("dataValidade", "")}
+        if self._cx.detalhe_sem_prova:
+            return [], {"codigo": "99", "conteudo": [detalhe]}
         return self._sucesso(), {"codigo": "00", "conteudo": [detalhe]}
 
     # -- INNOVAMSG63 e QTQMSG64 -----------------------------------------------------------------------------
