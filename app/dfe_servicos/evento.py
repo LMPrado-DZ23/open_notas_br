@@ -59,6 +59,119 @@ class ResultadoEvento:
         )
 
 
+#: Vinculação de pagamento (NT 2026.001 v1.01 §3) e o cancelamento dela (§4), do emitente; sequência 1 a 999 (L02 e
+#: Q02). Na NFAg e na NFGás; a NFCom os tem em outro lote.
+TIPO_VINCULACAO = "110300"
+TIPO_CANCELAMENTO_VINCULACAO = "110301"
+SEQUENCIA_MAXIMA = 999
+
+
+@dataclass(frozen=True, slots=True)
+class Pagamento:
+    """Um `pgto` do `TPagamentoRTC`: numerador, identificador da transação e quem recebe."""
+
+    nPag: int
+    idTransacao: str
+    tpMeioPgto: str
+    CNPJReceb: str
+    CNPJBasePSP: str
+
+
+def _evento(
+    perfil: Perfil,
+    *,
+    chave: str,
+    cnpj: str,
+    tipo: str,
+    sequencia: int,
+    tp_amb: str,
+    momento: datetime,
+) -> tuple[etree._Element, etree._Element]:
+    """`evento*` com o `infEvento` genérico (§5.1.1) e o `detEvento` vazio, para o específico entrar."""
+    ns = perfil.ns
+    raiz = etree.Element(f"{{{ns}}}{perfil.evento_raiz}", nsmap={None: ns}, versao=perfil.versao)
+    inf = etree.SubElement(raiz, f"{{{ns}}}infEvento")
+    inf.set("Id", f"ID{tipo}{chave}{sequencia:03d}")
+    for tag, valor in (
+        ("cOrgao", chave[:2]),
+        ("tpAmb", tp_amb),
+        ("CNPJ", cnpj),
+        (perfil.ch, chave),
+        ("dhEvento", dh_emi(momento)),
+        ("tpEvento", tipo),
+        ("nSeqEvento", str(sequencia)),
+    ):
+        etree.SubElement(inf, f"{{{ns}}}{tag}").text = valor
+    det = etree.SubElement(inf, f"{{{ns}}}detEvento", versaoEvento=perfil.versao)
+    return raiz, det
+
+
+def montar_vinculacao(
+    perfil: Perfil,
+    *,
+    chave: str,
+    cnpj: str,
+    protocolo: str,
+    pagamentos: list[Pagamento],
+    sequencia: int,
+    tp_amb: str,
+    momento: datetime,
+) -> bytes:
+    """Evento 110300 (`evVincPgto`): o protocolo do documento e os pagamentos vinculados (NT 2026.001 §3)."""
+    ns = perfil.ns
+    raiz, det = _evento(
+        perfil,
+        chave=chave,
+        cnpj=cnpj,
+        tipo=TIPO_VINCULACAO,
+        sequencia=sequencia,
+        tp_amb=tp_amb,
+        momento=momento,
+    )
+    grupo = etree.SubElement(det, f"{{{ns}}}evVincPgto")
+    etree.SubElement(grupo, f"{{{ns}}}descEvento").text = "Vinculação do Pagamento"
+    etree.SubElement(grupo, f"{{{ns}}}nProt").text = protocolo
+    for pagamento in pagamentos:
+        pgto = etree.SubElement(
+            grupo, f"{{{ns}}}pgto", nPag=str(pagamento.nPag), idTransacao=pagamento.idTransacao
+        )
+        etree.SubElement(pgto, f"{{{ns}}}tpMeioPgto").text = pagamento.tpMeioPgto
+        etree.SubElement(pgto, f"{{{ns}}}CNPJReceb").text = pagamento.CNPJReceb
+        etree.SubElement(pgto, f"{{{ns}}}CNPJBasePSP").text = pagamento.CNPJBasePSP
+    xsd.validar(perfil, etree.tostring(grupo), "evVincPgto_v1.00.xsd")
+    return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
+
+
+def montar_cancelamento_vinculacao(
+    perfil: Perfil,
+    *,
+    chave: str,
+    cnpj: str,
+    protocolo: str,
+    protocolo_vinculacao: str,
+    sequencia: int,
+    tp_amb: str,
+    momento: datetime,
+) -> bytes:
+    """Evento 110301 (`evCancVincPgto`): o protocolo do documento e o do evento de vinculação (NT 2026.001 §4)."""
+    ns = perfil.ns
+    raiz, det = _evento(
+        perfil,
+        chave=chave,
+        cnpj=cnpj,
+        tipo=TIPO_CANCELAMENTO_VINCULACAO,
+        sequencia=sequencia,
+        tp_amb=tp_amb,
+        momento=momento,
+    )
+    grupo = etree.SubElement(det, f"{{{ns}}}evCancVincPgto")
+    etree.SubElement(grupo, f"{{{ns}}}descEvento").text = "Cancelamento da vinculação do pagamento"
+    etree.SubElement(grupo, f"{{{ns}}}nProt").text = protocolo
+    etree.SubElement(grupo, f"{{{ns}}}nProtVincPgto").text = protocolo_vinculacao
+    xsd.validar(perfil, etree.tostring(grupo), "evCancVincPgto_v1.00.xsd")
+    return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
+
+
 def montar_cancelamento(
     perfil: Perfil,
     *,
@@ -148,11 +261,17 @@ __all__ = [
     "MAX_JUSTIFICATIVA",
     "MIN_JUSTIFICATIVA",
     "SEQUENCIA_CANCELAMENTO",
+    "SEQUENCIA_MAXIMA",
     "TIPO_CANCELAMENTO",
+    "TIPO_CANCELAMENTO_VINCULACAO",
+    "TIPO_VINCULACAO",
+    "Pagamento",
     "ResultadoEvento",
     "assinar",
     "enviar",
     "interpretar_retorno",
     "montar_cancelamento",
+    "montar_cancelamento_vinculacao",
     "montar_proc",
+    "montar_vinculacao",
 ]

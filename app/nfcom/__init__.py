@@ -43,7 +43,7 @@ CAPACIDADES = {
         },
         {
             "capacidade": "evento 110300/110301",
-            "motivo": "vinculação de pagamento: a NT 2026.001 da NFCom não está nas fontes do repositório",
+            "motivo": "vinculação de pagamento (NT NFCom 2026.001): em lote próprio da NFCom, ainda não aqui",
         },
         {
             "capacidade": "finNFCom=3/4",

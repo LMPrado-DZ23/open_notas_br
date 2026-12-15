@@ -1,0 +1,332 @@
+"""Partes do leiaute que a NFAg e a NFGás têm iguais: chave, identificação, endereço, destinatário e assinatura.
+
+Chave de acesso (Visão Geral §2.1.3 dos dois MOC): cUF(2) AAMM(4) CNPJ(14) mod(2) serie(3) nNF(9) tpEmis(1)
+nSiteAutoriz(1) cNF(7) DV(1); o DV é o módulo 11 (`notasbr.chave.calcular_dv`), e `nSiteAutoriz` é 0 (o autorizador
+não publica relação de sites). `TEndeEmi` e o destinatário (`dest`) são os mesmos tipos nos dois XSD (PL NT 2026.004
+RTC 1.02, que troca o padrão do e-mail). A assinatura é a do leiaute (RSA-SHA1, C14N, enveloped, §3.2.4), a mesma da
+NF-e (`app.nfe.assinatura.assinar_nfe`), sobre o `inf*`; o `inf*Supl` fica fora dela.
+"""
+
+from __future__ import annotations
+
+import re
+import secrets
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Annotated
+
+from lxml import etree
+from pydantic import AfterValidator, Field, model_validator
+
+from app.contrato_v2.grupos import Estrito
+from app.core.catalogo_erros import CodigoErro
+from app.danfse.localidades import municipio
+from app.dfe_servicos import Perfil, qrcode, xsd
+from app.dfe_servicos.ibscbs import Coletor
+from notasbr.chave import calcular_dv
+
+VERSAO_PROCESSO = "open-notas-br"
+TP_EMIS_NORMAL = "1"
+TP_EMIS_OFFLINE = "2"
+SITE_UNICO = "0"
+SERIE_MAXIMA = 999
+NUMERO_MAXIMO = 999_999_999
+DATA = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+#: `TString` sem espaço nas pontas; e-mail do PL 1.02 (`[^\s@]+@[^\s@]+\.[^\s@]{2,}`).
+EMAIL = r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$"
+
+
+def _data_do_calendario(valor: str) -> str:
+    """AAAA-MM-DD de um dia que existe (2026-02-30 é recusado na entrada, não no XSD)."""
+    date.fromisoformat(valor)
+    return valor
+
+
+Data = Annotated[str, Field(pattern=DATA), AfterValidator(_data_do_calendario)]
+
+
+class EnderecoIn(Estrito):
+    """`TEndeEmi`. `xMun` ausente sai da tabela do IBGE pelo `cMun` (ONB-T24)."""
+
+    xLgr: str = Field(min_length=2, max_length=60)
+    nro: str = Field(min_length=1, max_length=60)
+    xCpl: str | None = Field(default=None, min_length=1, max_length=60)
+    xBairro: str = Field(min_length=2, max_length=60)
+    cMun: str = Field(pattern=r"^[0-9]{7}$")
+    xMun: str | None = Field(default=None, min_length=2, max_length=60)
+    CEP: str = Field(pattern=r"^[0-9]{8}$")
+    UF: str = Field(pattern=r"^[A-Z]{2}$")
+    fone: str | None = Field(default=None, pattern=r"^[0-9]{7,12}$")
+    email: str | None = Field(default=None, max_length=60, pattern=EMAIL)
+
+
+class DestIn(Estrito):
+    """Grupo `dest`: exatamente um de CNPJ, CPF e idOutros; no máximo um de cNIS e NB (escolhas do XSD)."""
+
+    xNome: str = Field(min_length=2, max_length=60)
+    CNPJ: str | None = Field(default=None, pattern=r"^[A-Z0-9]{12}[0-9]{2}$")
+    CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
+    idOutros: str | None = Field(default=None, min_length=2, max_length=20)
+    IE: str | None = Field(default=None, pattern=r"^([0-9]{2,14}|ISENTO)$")
+    IM: str | None = Field(default=None, min_length=1, max_length=15)
+    cNIS: str | None = Field(default=None, pattern=r"^[0-9]{15}$")
+    NB: str | None = Field(default=None, pattern=r"^[0-9]{10}$")
+    xNomeAdicional: str | None = Field(default=None, min_length=2, max_length=60)
+    enderDest: EnderecoIn
+
+    @model_validator(mode="after")
+    def _escolhas(self) -> DestIn:
+        if sum(valor is not None for valor in (self.CNPJ, self.CPF, self.idOutros)) != 1:
+            raise ValueError("dest: informe exatamente um de CNPJ, CPF e idOutros")
+        if self.cNIS is not None and self.NB is not None:
+            raise ValueError("dest: informe no máximo um de cNIS e NB")
+        return self
+
+
+class AutXmlIn(Estrito):
+    """`autXML`: CNPJ ou CPF autorizado ao download do XML."""
+
+    CNPJ: str | None = Field(default=None, pattern=r"^[A-Z0-9]{12}[0-9]{2}$")
+    CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
+
+    @model_validator(mode="after")
+    def _um(self) -> AutXmlIn:
+        if (self.CNPJ is None) == (self.CPF is None):
+            raise ValueError("autXML: informe exatamente um de CNPJ e CPF")
+        return self
+
+
+class InfAdicIn(Estrito):
+    infAdFisco: str | None = Field(default=None, min_length=1, max_length=2000)
+    infCpl: list[Annotated[str, Field(min_length=1, max_length=3000)]] | None = Field(
+        default=None, max_length=5
+    )
+
+
+class PixIn(Estrito):
+    urlQRCodePIX: str = Field(min_length=2, max_length=2000)
+
+
+@dataclass(frozen=True, slots=True)
+class Identificacao:
+    """O que o emissor decide (ONB-023): número, série, cNF, ambiente, data e forma de emissão."""
+
+    serie: int
+    numero: int
+    cnf: str
+    ambiente: str
+    dh_emissao: datetime
+    #: `tpEmis` 1 (normal) ou 2 (off-line); no off-line, `dh_cont` e `x_just` são obrigatórios (G05).
+    tp_emis: str = TP_EMIS_NORMAL
+    dh_cont: datetime | None = None
+    x_just: str | None = None
+
+
+def cnf_aleatorio() -> str:
+    """Código numérico da chave (7 dígitos). Não é segredo: só evita chave previsível."""
+    return f"{secrets.randbelow(10_000_000):07d}"
+
+
+def montar_chave(
+    perfil: Perfil, *, cuf: str, dh_emissao: datetime, cnpj: str, identificacao: Identificacao
+) -> str:
+    """Chave do §2.1.3; campo fora da largura é recusado (`ErroLeiaute` do documento)."""
+    serie, numero, cnf, tp_emis = (
+        identificacao.serie,
+        identificacao.numero,
+        identificacao.cnf,
+        identificacao.tp_emis,
+    )
+    if not (
+        re.fullmatch(r"[0-9]{2}", cuf)
+        and re.fullmatch(r"[A-Z0-9]{12}[0-9]{2}", cnpj)
+        and 0 <= serie <= SERIE_MAXIMA
+        and 1 <= numero <= NUMERO_MAXIMO
+        and re.fullmatch(r"[0-9]{7}", cnf)
+        and tp_emis in (TP_EMIS_NORMAL, TP_EMIS_OFFLINE)
+    ):
+        raise perfil.erro(
+            f"campo da chave de acesso fora da largura (cUF {cuf}, CNPJ {cnpj}, série {serie}, "
+            f"número {numero}, cNF {cnf}, tpEmis {tp_emis})",
+            regra=f"{perfil.moc}, Visão Geral, §2.1.3 (chave de acesso)",
+        )
+    base = (
+        f"{cuf}{dh_emissao.strftime('%y%m')}{cnpj}{perfil.modelo}{serie:03d}{numero:09d}"
+        f"{tp_emis}{SITE_UNICO}{cnf}"
+    )
+    return base + calcular_dv(base)
+
+
+def sub(pai: etree._Element, tag: str, texto: object | None = None) -> etree._Element:
+    elemento = etree.SubElement(pai, tag)
+    if texto is not None:
+        elemento.text = str(texto)
+    return elemento
+
+
+def opcional(pai: etree._Element, tag: str, valor: object | None) -> None:
+    if valor is not None:
+        sub(pai, tag, valor)
+
+
+def decimal_leiaute(texto: str) -> str:
+    """Decimal do pedido com pelo menos duas casas (os tipos `TDec_*` dos XSD pedem 2 ou mais)."""
+    valor = Decimal(texto)
+    casas = max(2, -int(valor.as_tuple().exponent))
+    return f"{valor:.{casas}f}"
+
+
+def escrever_endereco(pai: etree._Element, tag: str, endereco: EnderecoIn) -> None:
+    grupo = sub(pai, tag)
+    sub(grupo, "xLgr", endereco.xLgr)
+    sub(grupo, "nro", endereco.nro)
+    opcional(grupo, "xCpl", endereco.xCpl)
+    sub(grupo, "xBairro", endereco.xBairro)
+    sub(grupo, "cMun", endereco.cMun)
+    # ONB-T24: sem `xMun`, o nome sai da tabela do IBGE (o `cMun` já foi conferido nela).
+    sub(grupo, "xMun", endereco.xMun or (municipio(endereco.cMun) or ("",))[0])
+    sub(grupo, "CEP", endereco.CEP)
+    sub(grupo, "UF", endereco.UF)
+    opcional(grupo, "fone", endereco.fone)
+    opcional(grupo, "email", endereco.email)
+
+
+def escrever_dest(inf: etree._Element, dest: DestIn) -> None:
+    grupo = sub(inf, "dest")
+    sub(grupo, "xNome", dest.xNome)
+    opcional(grupo, "CNPJ", dest.CNPJ)
+    opcional(grupo, "CPF", dest.CPF)
+    opcional(grupo, "idOutros", dest.idOutros)
+    opcional(grupo, "IE", dest.IE)
+    opcional(grupo, "IM", dest.IM)
+    opcional(grupo, "cNIS", dest.cNIS)
+    opcional(grupo, "NB", dest.NB)
+    opcional(grupo, "xNomeAdicional", dest.xNomeAdicional)
+    escrever_endereco(grupo, "enderDest", dest.enderDest)
+
+
+def escrever_contingencia(ide: etree._Element, identificacao: Identificacao) -> None:
+    """`dhCont`/`xJust` no off-line (G04/G05)."""
+    from app.core.fiscal import dh_emi
+
+    if identificacao.dh_cont is not None:
+        sub(ide, "dhCont", dh_emi(identificacao.dh_cont))
+        sub(ide, "xJust", identificacao.x_just)
+
+
+def escrever_autxml(inf: etree._Element, autorizados: list[AutXmlIn] | None) -> None:
+    for autorizado in autorizados or ():
+        grupo = sub(inf, "autXML")
+        opcional(grupo, "CNPJ", autorizado.CNPJ)
+        opcional(grupo, "CPF", autorizado.CPF)
+
+
+def escrever_infadic(inf: etree._Element, adicionais: InfAdicIn | None) -> None:
+    if adicionais is None:
+        return
+    grupo = sub(inf, "infAdic")
+    opcional(grupo, "infAdFisco", adicionais.infAdFisco)
+    for texto in adicionais.infCpl or ():
+        sub(grupo, "infCpl", texto)
+
+
+def escrever_supl(
+    perfil: Perfil,
+    raiz: etree._Element,
+    *,
+    chave: str,
+    uf: str,
+    identificacao: Identificacao,
+    sign: Callable[[str], str] | None,
+) -> None:
+    """`inf*Supl/qrCod*`; o `sign` vai no off-line e só nele (§9.2.2)."""
+    if (identificacao.tp_emis == TP_EMIS_OFFLINE) != (sign is not None):
+        raise ValueError("o sign do QR Code vai no off-line e só nele (§9.2.2)")
+    supl = sub(raiz, perfil.supl)
+    sub(
+        supl,
+        perfil.qrcod,
+        qrcode.montar(
+            perfil,
+            chave=chave,
+            uf=uf,
+            ambiente=identificacao.ambiente,
+            sign=sign(chave) if sign is not None else None,
+        ),
+    )
+
+
+def assinar_e_validar(perfil: Perfil, raiz: etree._Element, certificado) -> bytes:
+    """Assina o `inf*` (§3.2.4) e valida no XSD do documento. Fora do leiaute é o erro do documento."""
+    from app.nfe.assinatura import assinar_nfe
+
+    assinado = assinar_nfe(
+        b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz), certificado
+    )
+    xsd.validar(perfil, assinado, perfil.xsd(perfil.radical.lower()))
+    return assinado
+
+
+def sign_do_certificado(identificacao: Identificacao, certificado) -> Callable[[str], str] | None:
+    """No off-line, o `sign` do QR Code sai do mesmo certificado que assina o documento (§9.2.2)."""
+    from app.contingencia.assinatura import assinar_chave
+
+    if identificacao.tp_emis != TP_EMIS_OFFLINE:
+        return None
+    return lambda texto: assinar_chave(texto, certificado)
+
+
+def conferir_endereco(erros: Coletor, onde: str, endereco: EnderecoIn, regras: str) -> None:
+    achado = municipio(endereco.cMun)
+    if achado is None:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE, campo=f"{onde}.cMun", regra=f"{regras}: município inexistente"
+        )
+    elif achado[1] != endereco.UF:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            campo=f"{onde}.cMun",
+            regra=f"{regras}: código de município diverge da UF",
+            recebido=f"{endereco.cMun}/{endereco.UF}",
+        )
+
+
+def conferir_municipio(erros: Coletor, campo: str, cmun: str) -> None:
+    if municipio(cmun) is None:
+        erros.add(CodigoErro.REGRA_LEIAUTE, campo=campo, regra="município inexistente (IBGE)")
+
+
+__all__ = [
+    "DATA",
+    "EMAIL",
+    "NUMERO_MAXIMO",
+    "SERIE_MAXIMA",
+    "SITE_UNICO",
+    "TP_EMIS_NORMAL",
+    "TP_EMIS_OFFLINE",
+    "VERSAO_PROCESSO",
+    "AutXmlIn",
+    "Data",
+    "DestIn",
+    "EnderecoIn",
+    "Identificacao",
+    "InfAdicIn",
+    "PixIn",
+    "assinar_e_validar",
+    "cnf_aleatorio",
+    "conferir_endereco",
+    "conferir_municipio",
+    "decimal_leiaute",
+    "escrever_autxml",
+    "escrever_contingencia",
+    "escrever_dest",
+    "escrever_endereco",
+    "escrever_infadic",
+    "escrever_supl",
+    "montar_chave",
+    "opcional",
+    "sign_do_certificado",
+    "sub",
+]

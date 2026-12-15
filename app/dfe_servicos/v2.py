@@ -70,9 +70,9 @@ from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
-from app.dfe_servicos import Perfil, evento, servico
+from app.dfe_servicos import Perfil, evento, servico, vinculacao
 from app.dfe_servicos.autorizacao import CSTAT_AUTORIZADA, CSTAT_INCERTA
-from app.dfe_servicos.consulta import CSTAT_NAO_CONSTA
+from app.dfe_servicos.consulta import CSTAT_NAO_CONSTA, Status, consultar_status
 from app.dfe_servicos.simulador import SefazSimulada, url_simulador
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 
@@ -530,6 +530,41 @@ async def pdf_documento(
     return Response(content=pdf, media_type="application/pdf", headers=cabecalhos)
 
 
+async def status_servico(
+    motor: Motor,
+    *,
+    uf: str,
+    ambiente: str,
+    tenant: Tenant,
+    db: AsyncSession,
+    settings: Settings,
+    transporte_real: TransporteSOAP,
+) -> Status:
+    """Status do serviço (§4.4) no autorizador da UF, ou no simulador (107); só leitura, nada é gravado."""
+    perfil = motor.perfil
+    assert perfil.ws_status is not None  # só documento com o serviço de status tem a rota
+    exigir_ambiente(ambiente, settings, tenant, motor.modelo)
+    tp = tp_amb_do_contrato_v2(ambiente)
+    transporte: TransporteSOAP
+    if ambiente == "simulacao":
+        url, transporte = url_simulador(perfil), SefazSimulada(perfil)
+    else:
+        url = await servico.url_servico(perfil, db, uf=uf, ambiente=tp, servico=perfil.ws_status)
+        transporte = transporte_real
+    try:
+        return await consultar_status(perfil, transporte, url=url, tp_amb=tp)
+    except ErroSefazDefinitivo as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou a consulta de status ({exc})",
+            motivo=str(exc),
+        ) from exc
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"status sem resposta: {exc}"
+        ) from exc
+
+
 # ----------------------------------------------------------------------------------- eventos
 
 
@@ -583,6 +618,68 @@ def _justificativa(perfil: Perfil, dados: dict[str, str]) -> str:
     return texto
 
 
+#: `dados` aceitos por evento do emitente (o que sobra é recusado, nada é ignorado em silêncio).
+DADOS_EVENTO: dict[str, frozenset[str]] = {
+    evento.TIPO_CANCELAMENTO: frozenset({"justificativa"}),
+    evento.TIPO_VINCULACAO: frozenset(
+        {"nPag", "idTransacao", "tpMeioPgto", "CNPJReceb", "CNPJBasePSP"}
+    ),
+    evento.TIPO_CANCELAMENTO_VINCULACAO: frozenset({"idempotencia_vinculacao"}),
+}
+
+
+def _conferir_dados(codigo: str, dados: dict[str, str]) -> None:
+    aceitos = DADOS_EVENTO[codigo]
+    sobra = sorted(set(dados) - aceitos)
+    faltam = sorted(aceitos - {"nPag"} - set(dados))
+    if sobra or (codigo != evento.TIPO_CANCELAMENTO and faltam):
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"`dados` do evento {codigo}: aceita {sorted(aceitos)}; sobra {sobra}, falta {faltam}",
+        )
+
+
+def _pagamento(dados: dict[str, str]) -> evento.Pagamento:
+    """O `pgto` da vinculação pelo v2 (1-1 no `evVincPgto`, NT 2026.001 §3)."""
+    n_pag = dados.get("nPag", "1")
+    if not re.fullmatch(r"[1-9][0-9]{0,2}", n_pag):
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe="`dados.nPag` vai de 1 a 990")
+    return evento.Pagamento(
+        nPag=int(n_pag),
+        idTransacao=dados["idTransacao"],
+        tpMeioPgto=dados["tpMeioPgto"],
+        CNPJReceb=dados["CNPJReceb"],
+        CNPJBasePSP=dados["CNPJBasePSP"],
+    )
+
+
+async def _protocolo_da_vinculacao(
+    perfil: Perfil, db: AsyncSession, registro: DocumentoV2, idempotencia: str
+) -> str:
+    """`nProtVincPgto`: o protocolo da vinculação **registrada** pedida com esta idempotência (Q05)."""
+    vinculacao = await db.scalar(
+        select(EventoV2).where(
+            EventoV2.documento_id == registro.id,
+            EventoV2.tipo == "vinculacao_pagamento",
+            EventoV2.idempotencia == idempotencia,
+        )
+    )
+    gravado = (
+        await db.get(NfeEvento, vinculacao.nfe_evento_id)
+        if vinculacao is not None and vinculacao.nfe_evento_id
+        else None
+    )
+    if gravado is None or gravado.proc_evento is None or not gravado.protocolo_evento:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe=(
+                f"não há vinculação de pagamento registrada com a idempotência {idempotencia} nesta "
+                f"{perfil.rotulo} (Q05)"
+            ),
+        )
+    return gravado.protocolo_evento
+
+
 async def pedir_evento(
     motor: Motor,
     referencia: str,
@@ -596,11 +693,13 @@ async def pedir_evento(
     perfil, modelo = motor.perfil, motor.modelo
     exigir_escopo_de_transmissao(tenant)
     definicao = MODELOS[modelo].evento(pedido.tipo)
-    if definicao is None:
+    if definicao is None or definicao.codigo not in DADOS_EVENTO:
         raise ErroDeCliente(
             CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
             detalhe=f"a {perfil.rotulo} não tem o evento {pedido.tipo!r} do emitente ({perfil.moc} §3.6.1)",
         )
+    codigo = definicao.codigo
+    _conferir_dados(codigo, pedido.dados)
     registro = await registro_obrigatorio(db, tenant, modelo, referencia)
     hash_pedido = hash_canonico(pedido.model_dump(mode="json"))
     await travar(db, tenant.id, f"v2ev:{registro.id}:{pedido.idempotencia}")
@@ -625,7 +724,17 @@ async def pedir_evento(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=f"{pedido.tipo} pede {perfil.rotulo} autorizada; estado atual: {registro.estado}",
         )
-    justificativa = _justificativa(perfil, pedido.dados)
+    justificativa = (
+        _justificativa(perfil, pedido.dados) if codigo == evento.TIPO_CANCELAMENTO else ""
+    )
+    pagamento = _pagamento(pedido.dados) if codigo == evento.TIPO_VINCULACAO else None
+    protocolo_vinculacao = (
+        await _protocolo_da_vinculacao(
+            perfil, db, registro, pedido.dados["idempotencia_vinculacao"]
+        )
+        if codigo == evento.TIPO_CANCELAMENTO_VINCULACAO
+        else ""
+    )
     documento = await documento_do_registro(db, registro)
     assert documento is not None  # `autorizado` (ou evento já pedido) só existe com documento
     uf = servico.uf_do_documento(documento)
@@ -642,19 +751,57 @@ async def pedir_evento(
             estado="situacao_incerta",
         )
         db.add(item)
+        # Gravado antes do serviço: o evento já registrado por outro caminho (a v1) volta sem commit, e o pedido
+        # do v2 é relido depois.
         await db.commit()
+    evento_v2 = item
+
+    def ligar(intencao: NfeEvento) -> None:
+        evento_v2.nfe_evento_id = intencao.id
+
     transporte = _transporte(perfil, registro, transporte_real, "autorizar")
     try:
-        resultado = await servico.cancelar(
-            perfil,
-            db,
-            tenant=tenant,
-            documento=documento,
-            justificativa=justificativa,
-            transporte=transporte,
-            url=url,
-        )
+        if codigo == evento.TIPO_CANCELAMENTO:
+            cancelamento = await servico.cancelar(
+                perfil,
+                db,
+                tenant=tenant,
+                documento=documento,
+                justificativa=justificativa,
+                transporte=transporte,
+                url=url,
+            )
+            aceito, gravado, cancelou = (
+                cancelamento.aceito,
+                cancelamento.registro,
+                cancelamento.cancelou,
+            )
+        else:
+            if pagamento is not None:
+                desfecho = await vinculacao.vincular(
+                    perfil,
+                    db,
+                    tenant=tenant,
+                    documento=documento,
+                    pagamentos=[pagamento],
+                    transporte=transporte,
+                    url=url,
+                    ao_registrar_intencao=ligar,
+                )
+            else:
+                desfecho = await vinculacao.cancelar_vinculacao(
+                    perfil,
+                    db,
+                    tenant=tenant,
+                    documento=documento,
+                    protocolo_vinculacao=protocolo_vinculacao,
+                    transporte=transporte,
+                    url=url,
+                    ao_registrar_intencao=ligar,
+                )
+            aceito, gravado, cancelou = desfecho.aceito, desfecho.registro, False
     except CircuitoAberto as exc:
+        await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
@@ -669,31 +816,33 @@ async def pedir_evento(
             item.estado = "rejeitado"
             item.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
             await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
-            await db.commit()
+        await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe=f"o autorizador recusou o envelope do evento ({exc}); nada foi registrado",
             motivo=str(exc),
         ) from exc
     except ErroTransporte as exc:
+        await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,
             detalhe=f"{exc}; o evento ficou sem desfecho. Repita o MESMO pedido",
             pode_ter_sido_processada=True,
             referencia=referencia,
         ) from exc
-    # `servico.cancelar` gravou e confirmou o evento; o registro do v2 é relido com trava antes do aviso.
+    # O serviço gravou e confirmou o evento; o registro do v2 é relido com trava antes do aviso.
     await _fechado(perfil, db, registro, documento)
-    if resultado.aceito:
+    if aceito:
         item.estado = "registrado"
-        item.nfe_evento_id = resultado.registro.id
-        if resultado.cancelou:
+        item.nfe_evento_id = gravado.id
+        if cancelou:
             registro.estado = "cancelado"
         await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
-        await avisar(db, tenant, registro)
+        if codigo == evento.TIPO_CANCELAMENTO:
+            await avisar(db, tenant, registro)
     else:
         item.estado = "rejeitado"
-        item.rejeicao = {"cStat": resultado.registro.cstat, "xMotivo": resultado.registro.motivo}
+        item.rejeicao = {"cStat": gravado.cstat, "xMotivo": gravado.motivo}
         await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
     await db.commit()
     return await _saida_evento(perfil, db, item, ja_existia=False)
@@ -755,6 +904,7 @@ __all__ = [
     "reconsultar",
     "resposta_xml",
     "saida",
+    "status_servico",
     "xml_documento",
     "xml_evento",
 ]

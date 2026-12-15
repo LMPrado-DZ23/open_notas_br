@@ -41,7 +41,7 @@ from app.danfe import gerar as gerar_representacao
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
-from app.dfe_servicos import Perfil, servico
+from app.dfe_servicos import Perfil, evento, servico, vinculacao
 from app.dfe_servicos.consulta import Status, consultar_status
 from app.nfe.reconciliacao import cstat_da_prova
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
@@ -430,7 +430,117 @@ async def cancelar(
         ) from exc
 
 
-def campos_evento(chave: str, resultado: servico.Cancelamento) -> dict[str, Any]:
+class PagamentoIn(Estrito):
+    """Um `pgto` do `TPagamentoRTC` (NT 2026.001 v1.01 §3)."""
+
+    nPag: int = Field(ge=1, le=990, description="numerador único do pagamento no evento")
+    idTransacao: str = Field(min_length=2, max_length=35, pattern=r"^[!-ÿ]([ -ÿ]*[!-ÿ])?$")
+    tpMeioPgto: str = Field(
+        pattern=r"^[0-9]{2}$", description="código do meio de pagamento (IT 2026.001)"
+    )
+    CNPJReceb: str = Field(pattern=r"^[A-Z0-9]{12}[0-9]{2}$")
+    CNPJBasePSP: str = Field(pattern=r"^[A-Z0-9]{8}$")
+
+
+class VinculacaoIn(Estrito):
+    """Evento 110300: o pagamento vinculado à nota autorizada (`pgto` é 1-1 no `evVincPgto`, NT 2026.001 §3)."""
+
+    pgto: PagamentoIn
+
+
+class CancelamentoVinculacaoIn(Estrito):
+    """Evento 110301: o protocolo (`nProt`) do evento de vinculação registrado que se cancela."""
+
+    protocolo_vinculacao: str = Field(pattern=r"^[0-9]{16}$")
+
+
+async def _evento_por_chave(
+    motor: Motor, chave: str, *, tenant: Tenant, db: AsyncSession
+) -> tuple[FiscalDocument, str]:
+    perfil = motor.perfil
+    exigir_escopo_de_transmissao(tenant)
+    gravado = await documento(perfil, db, tenant, chave)
+    url = await servico.url_servico(
+        perfil,
+        db,
+        uf=servico.uf_do_documento(gravado),
+        ambiente=tp_amb(AmbienteFiscal(gravado.ambiente)),
+        servico=perfil.ws_evento,
+    )
+    return gravado, url
+
+
+async def vincular(
+    motor: Motor,
+    chave: str,
+    pedido: VinculacaoIn,
+    *,
+    tenant: Tenant,
+    db: AsyncSession,
+    transporte: TransporteSOAP,
+) -> vinculacao.Registro:
+    gravado, url = await _evento_por_chave(motor, chave, tenant=tenant, db=db)
+    pagamentos = [evento.Pagamento(**pedido.pgto.model_dump())]
+    return await _no_autorizador(
+        vinculacao.vincular(
+            motor.perfil,
+            db,
+            tenant=tenant,
+            documento=gravado,
+            pagamentos=pagamentos,
+            transporte=transporte,
+            url=url,
+        )
+    )
+
+
+async def cancelar_vinculacao(
+    motor: Motor,
+    chave: str,
+    pedido: CancelamentoVinculacaoIn,
+    *,
+    tenant: Tenant,
+    db: AsyncSession,
+    transporte: TransporteSOAP,
+) -> vinculacao.Registro:
+    gravado, url = await _evento_por_chave(motor, chave, tenant=tenant, db=db)
+    return await _no_autorizador(
+        vinculacao.cancelar_vinculacao(
+            motor.perfil,
+            db,
+            tenant=tenant,
+            documento=gravado,
+            protocolo_vinculacao=pedido.protocolo_vinculacao,
+            transporte=transporte,
+            url=url,
+        )
+    )
+
+
+async def _no_autorizador(chamada: Awaitable[vinculacao.Registro]) -> vinculacao.Registro:
+    """Os erros de rede do evento no vocabulário do catálogo (a intenção fica gravada)."""
+    try:
+        return await chamada
+    except CircuitoAberto as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou o envelope do evento ({exc})",
+        ) from exc
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe="o autorizador não respondeu; a tentativa ficou gravada. Repita o MESMO pedido",
+        ) from exc
+
+
+def campos_evento(
+    chave: str, resultado: servico.Cancelamento | vinculacao.Registro
+) -> dict[str, Any]:
     registro = resultado.registro
     return {
         "chave": chave,
@@ -447,12 +557,16 @@ def campos_evento(chave: str, resultado: servico.Cancelamento) -> dict[str, Any]
 
 __all__ = [
     "MEDIA_XML",
+    "CancelamentoVinculacaoIn",
     "ContingenciaOfflineIn",
     "EmissaoV1",
     "Motor",
+    "PagamentoIn",
+    "VinculacaoIn",
     "campos_evento",
     "campos_saida",
     "cancelar",
+    "cancelar_vinculacao",
     "consultar",
     "documento",
     "emitir",
@@ -461,5 +575,6 @@ __all__ = [
     "momento",
     "representacao",
     "status",
+    "vincular",
     "xml",
 ]

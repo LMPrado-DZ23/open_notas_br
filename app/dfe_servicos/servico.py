@@ -18,8 +18,10 @@ requisição pode ter autorizado ou cancelado o documento enquanto esta esperava
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 from lxml import etree
 from sqlalchemy import select
@@ -31,7 +33,7 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.ufs import sigla_de
+from app.core.ufs import codigo_de, sigla_de
 from app.core.xml_seguro import parser_endurecido
 from app.db.documento_travado import reler_com_trava
 from app.db.models.enums import AmbienteFiscal
@@ -50,6 +52,13 @@ from app.nfe.reconciliacao import tem_autorizacao
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
 
 SEM_CONFIRMACAO = "SEM_CONF"
+#: Eventos do emitente cuja prova a consulta completa: cancelamento e, na NFAg e na NFGás, a vinculação de
+#: pagamento e o cancelamento dela (NT 2026.001 v1.01).
+EVENTOS_DO_EMITENTE = (
+    evento.TIPO_CANCELAMENTO,
+    evento.TIPO_VINCULACAO,
+    evento.TIPO_CANCELAMENTO_VINCULACAO,
+)
 
 
 def recusa_de_leiaute(exc: ErroLeiaute) -> ErroDeCliente:
@@ -103,6 +112,73 @@ async def certificado_do_emitente(perfil: Perfil, db: AsyncSession, tenant: Tena
             ),
         )
     return certificado
+
+
+async def gerar_documento(
+    perfil: Perfil,
+    gerar_assinado: Callable[..., tuple[str, bytes]],
+    db: AsyncSession,
+    *,
+    tenant: Tenant,
+    emitente: Any,
+    documento: Any,
+    totais: Any,
+    serie: int,
+    ambiente: AmbienteFiscal,
+    dh_emissao: datetime,
+    certificado,
+    numero: int | None = None,
+    contingencia: tuple[datetime, str] | None = None,
+) -> FiscalDocument:
+    """Reserva o número (ou usa o dado), gera, assina, valida e acrescenta o documento à sessão (sem commit).
+
+    `gerar_assinado(emitente, documento, identificacao, totais, certificado, cuf=...)` é o gerador do documento.
+    `contingencia` (`dhCont`, `xJust`) emite off-line (`tpEmis` 2, §11.1): mesma numeração, chave com o tpEmis 2 e
+    QR Code com o `sign`; quem chama grava a linha de `documentos_contingencia` no mesmo commit.
+    """
+    from app.dfe_servicos import leiaute, numeracao
+
+    tp = tp_amb(ambiente)
+    if numero is None:
+        numero = await numeracao.reservar(
+            db, tenant.id, modelo=perfil.modelo, cnpj=emitente.CNPJ, serie=serie, ambiente=tp
+        )
+    identificacao = leiaute.Identificacao(
+        serie=serie,
+        numero=numero,
+        cnf=leiaute.cnf_aleatorio(),
+        ambiente=tp,
+        dh_emissao=dh_emissao,
+        tp_emis=leiaute.TP_EMIS_OFFLINE if contingencia else leiaute.TP_EMIS_NORMAL,
+        dh_cont=contingencia[0] if contingencia else None,
+        x_just=contingencia[1] if contingencia else None,
+    )
+    try:
+        chave, xml = gerar_assinado(
+            emitente,
+            documento,
+            identificacao,
+            totais,
+            certificado,
+            cuf=codigo_de(emitente.enderEmit.UF),
+        )
+    except ErroLeiaute as exc:
+        raise recusa_de_leiaute(exc) from exc
+    except SemFonteOficial as exc:
+        raise sem_fonte(perfil, exc) from exc
+    gravado = gravar(
+        db,
+        perfil,
+        tenant=tenant,
+        ambiente=ambiente,
+        chave=chave,
+        numero=numero,
+        serie=serie,
+        xml=xml,
+        contingencia=contingencia is not None,
+    )
+    await db.flush()
+    return gravado
 
 
 def gravar(
@@ -284,35 +360,49 @@ async def consultar(
 async def _prova_do_cancelamento(
     perfil: Perfil, db: AsyncSession, documento: FiscalDocument, situacao: consulta.Situacao
 ) -> None:
-    """Cancelamento aceito por 631 (ou sem desfecho) ganha o `procEvento*` que a consulta lista (§4.3.2).
+    """Evento do emitente aceito por 631 (ou sem desfecho) ganha o `procEvento*` que a consulta lista (§4.3.2).
 
-    Só o do cancelamento desta chave, neste ambiente, vinculado (135), com protocolo de 16 dígitos e válido no XSD.
+    Só o do mesmo tipo e sequência, desta chave, neste ambiente, vinculado (135), com protocolo de 16 dígitos e
+    válido no XSD. Vale para o cancelamento e para a vinculação de pagamento e o cancelamento dela.
     """
-    registro = await db.scalar(
-        select(NfeEvento).where(
-            NfeEvento.fiscal_document_id == documento.id,
-            NfeEvento.tipo_evento == evento.TIPO_CANCELAMENTO,
+    pendentes = (
+        await db.scalars(
+            select(NfeEvento).where(
+                NfeEvento.fiscal_document_id == documento.id,
+                NfeEvento.tipo_evento.in_(EVENTOS_DO_EMITENTE),
+                NfeEvento.proc_evento.is_(None),
+            )
         )
-    )
-    if registro is None or registro.proc_evento is not None:
-        return
+    ).all()
     ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
-    for item in situacao.eventos:
-        resultado = _cancelamento_vinculado(
-            perfil, item, chave=documento.chave or "", ambiente=ambiente
-        )
-        if resultado is not None:
-            registro.cstat = resultado.cstat
-            registro.motivo = resultado.motivo
-            registro.protocolo_evento = resultado.protocolo
-            registro.proc_evento = item.xml.decode("utf-8")
-            return
+    for registro in pendentes:
+        for item in situacao.eventos:
+            resultado = _evento_vinculado(
+                perfil,
+                item,
+                chave=documento.chave or "",
+                ambiente=ambiente,
+                tipo=registro.tipo_evento,
+                sequencia=registro.sequencia,
+            )
+            if resultado is not None:
+                registro.cstat = resultado.cstat
+                registro.motivo = resultado.motivo
+                registro.protocolo_evento = resultado.protocolo
+                registro.proc_evento = item.xml.decode("utf-8")
+                break
 
 
-def _cancelamento_vinculado(
-    perfil: Perfil, item: consulta.EventoConsultado, *, chave: str, ambiente: str
+def _evento_vinculado(
+    perfil: Perfil,
+    item: consulta.EventoConsultado,
+    *,
+    chave: str,
+    ambiente: str,
+    tipo: str,
+    sequencia: int,
 ) -> evento.ResultadoEvento | None:
-    if item.tipo != evento.TIPO_CANCELAMENTO:
+    if item.tipo != tipo or item.sequencia != sequencia:
         return None
     proc = etree.fromstring(item.xml, parser_endurecido())
     try:
@@ -322,7 +412,8 @@ def _cancelamento_vinculado(
     retorno = proc.find(f"{{{perfil.ns}}}{perfil.ret_evento}")
     resultado = evento.interpretar_retorno(perfil, retorno)
     vinculado = resultado.registrado and resultado.cstat == evento.CSTAT_VINCULADO
-    return resultado if vinculado and _confere(resultado, chave=chave, ambiente=ambiente) else None
+    confere = _confere(resultado, chave=chave, ambiente=ambiente, tipo=tipo, sequencia=sequencia)
+    return resultado if vinculado and confere else None
 
 
 # ------------------------------------------------------------------------------------------- cancelamento
@@ -338,18 +429,25 @@ class Cancelamento:
     cancelou: bool
 
 
-def _cnpj_emitente(perfil: Perfil, documento: FiscalDocument) -> str:
+def cnpj_emitente(perfil: Perfil, documento: FiscalDocument) -> str:
     raiz = etree.fromstring((documento.xml_assinado or "").encode("utf-8"), parser_endurecido())
     return raiz.findtext(f".//{{{perfil.ns}}}emit/{{{perfil.ns}}}CNPJ") or ""
 
 
-def _confere(resultado: evento.ResultadoEvento, *, chave: str, ambiente: str) -> bool:
+def _confere(
+    resultado: evento.ResultadoEvento,
+    *,
+    chave: str,
+    ambiente: str,
+    tipo: str = evento.TIPO_CANCELAMENTO,
+    sequencia: int = evento.SEQUENCIA_CANCELAMENTO,
+) -> bool:
     """O retorno fala deste evento? Campo opcional ausente não reprova (o `TRetEvento` os deixa 0-1)."""
     return (
         resultado.ambiente == ambiente
         and resultado.chave in (None, chave)
-        and resultado.tipo in (None, evento.TIPO_CANCELAMENTO)
-        and resultado.sequencia in (None, str(evento.SEQUENCIA_CANCELAMENTO))
+        and resultado.tipo in (None, tipo)
+        and resultado.sequencia in (None, str(sequencia))
     )
 
 
@@ -390,7 +488,7 @@ async def cancelar(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=f"cancelamento pede {perfil.rotulo} autorizada e não cancelada",
         )
-    cnpj = _cnpj_emitente(perfil, documento)
+    cnpj = cnpj_emitente(perfil, documento)
     certificado = await certificado_do_emitente(perfil, db, tenant, cnpj)
     ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
     try:
@@ -482,14 +580,17 @@ async def cancelar(
 
 
 __all__ = [
+    "EVENTOS_DO_EMITENTE",
     "SEM_CONFIRMACAO",
     "Cancelamento",
     "anotar_falha",
     "cancelar",
     "certificado_do_emitente",
     "circuito",
+    "cnpj_emitente",
     "consultar",
     "fechado",
+    "gerar_documento",
     "gravar",
     "recusa_de_leiaute",
     "reler",
