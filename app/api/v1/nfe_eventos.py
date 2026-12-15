@@ -30,7 +30,11 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import MODELO_NFE as SLUG_NFE
+from app.core.transmissao import (
+    exigir_escopo_de_transmissao,
+    exigir_producao_habilitada,
+)
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
@@ -179,6 +183,7 @@ async def _registrar(
     exigir_escopo_de_transmissao(tenant)
     _uf_da_chave(chave)  # valida formato; o cOrgao do evento sai da chave
     documento = await _documento(db, tenant_id=tenant.id, chave=chave)
+    exigir_producao_habilitada(tenant, modelo=SLUG_NFE, ambiente=documento.ambiente)
     cnpj, uf = _emitente(documento)
     url = await _url_evento(db, uf=uf, ambiente=documento.ambiente)
     url_consulta = await _url_consulta(db, uf=uf, ambiente=documento.ambiente)

@@ -84,6 +84,10 @@ def parse_seguro(dados: bytes, limite: int = LIMITE_PADRAO_BYTES) -> ET.Element:
         return ET.fromstring(dados)  # nosec B314
     except ET.ParseError as exc:
         raise XmlInvalido(f"XML mal formado: {exc}") from exc
+    except ValueError as exc:
+        # Codificação declarada que o `ElementTree` não lê (multibyte sem BOM, como `utf-16-le`): sem isto o
+        # `ValueError` escapava do contrato e a rota que recebe o arquivo respondia 500.
+        raise XmlInvalido(f"codificação do XML não suportada: {exc}") from exc
 
 
 # --------------------------------------------------------------------------

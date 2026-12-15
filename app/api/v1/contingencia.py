@@ -37,12 +37,17 @@ from app.contingencia import regras
 from app.contingencia import servico as contingencia
 from app.contingencia.transmissao import CSTAT_DUPLICIDADE, perfil_de
 from app.core import auditoria
+from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import (
+    exigir_escopo_de_transmissao,
+    exigir_producao_habilitada,
+    modelo_do_codigo,
+)
 from app.danfe import gerar as gerar_representacao
 from app.danfe.comum import InfoContingencia, data_hora_completa
 from app.db.documento_travado import fechar_fatura, reler_com_trava
@@ -256,6 +261,10 @@ async def transmitir(
     documento = await _documento(db, linha)
     if await _sincronizar(db, tenant, linha, documento):
         return _ja_autorizada(linha, documento)
+    # Produção (E9) depois de devolver a autorização já gravada e antes da rede.
+    exigir_producao_habilitada(
+        tenant, modelo=modelo_do_codigo(linha.modelo), ambiente=ambiente_fiscal(linha.ambiente)
+    )
 
     perfil = perfil_de(linha.modelo)
     assinado = _xml_assinado(documento)
@@ -387,6 +396,9 @@ async def enviar_epec(
     exigir_escopo_de_transmissao(tenant)
     await travar(db, tenant.id, f"contingencia:{chave}")
     linha = await _linha(db, tenant, chave, para_atualizar=True)
+    exigir_producao_habilitada(
+        tenant, modelo=modelo_do_codigo(linha.modelo), ambiente=ambiente_fiscal(linha.ambiente)
+    )
     if not regras.modalidade(linha.modelo, linha.tp_emis).evento_previo:
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,

@@ -63,7 +63,11 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import (
+    exigir_escopo_de_transmissao,
+    exigir_producao_habilitada,
+    modelo_do_codigo,
+)
 from app.cte import EMISSAO_OFFLINE, ErroCTe
 from app.cte import REGRA_XSD as REGRA_XSD_CTE
 from app.cte import autorizacao as cte_autorizacao
@@ -315,6 +319,9 @@ async def _fluxo(
             proxima_acao=f"consulte a chave {chave} antes de reenviar",
         )
 
+    # Produção (E9) depois da repetição, que só devolve o gravado, e antes do certificado e da rede. O modelo é o
+    # do perfil da rota (57 CT-e, 67 CT-e OS, 58 MDF-e), não o `mod` da chave do pedido.
+    exigir_producao_habilitada(tenant, modelo=modelo_do_codigo(perfil.modelo), ambiente=ambiente)
     regra = regras.modalidade(perfil.modelo, tp_emis) if tp_emis != "1" else None
     svc = _svc_da_uf(perfil, uf=uf, tp_emis=tp_emis, regra=regra)
 
