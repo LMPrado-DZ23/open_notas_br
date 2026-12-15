@@ -562,3 +562,43 @@ async def test_prova_sem_declaracao_ativa_e_erro_do_catalogo_e_nao_assert() -> N
     with pytest.raises(Inacessivel) as erro:
         await contratos._prova_dctfweb(_Chamada(_resposta(None)), "ATIVA", REF)
     assert erro.value.codigo is CodigoErro.INTEGRA_CONTADOR_INACESSIVEL
+
+
+async def test_minuta_pura_sem_assinatura_nao_transmite(cliente, configuracao) -> None:
+    """A rota recusa antes de enviar; o simulador, se chegasse lá, recusa com `TRANS17` e a declaração segue EM ANDAMENTO."""
+    tenant = await _pronto(cliente)
+    simulador = _simulador(tenant)
+    declaracao = _semear(tenant, ativa=False)
+    minuta = (await _consultar(cliente, tenant, {"servico": "CONSXMLDECLARACAO38", **REF})).json()[
+        "dados"
+    ]["XMLStringBase64"]
+    pura = await _transmitir(cliente, tenant, "mp-1", _transmissao(minuta), "202711")
+    assert pura.status_code == 422
+    assert _envios(simulador, "TRANSDECLARACAO310") == 0
+    assert declaracao["situacao"] == "EM_ANDAMENTO"
+    assert _codigo(
+        lambda: simulador._dctf_transmitir(CONTRIBUINTE, {**REF, "xmlAssinadoBase64": minuta})
+    ) == ("EntradaIncorreta-DCTFWEB-TRANS17")
+    assert declaracao["situacao"] == "EM_ANDAMENTO"
+    assert declaracao["recibo"] == 1
+
+
+@pytest.mark.parametrize(
+    "pedido",
+    [
+        {"servico": "CONSRECIBO32", "categoria": "INEXISTENTE", "anoPA": "2027", "mesPA": "11"},
+        {"servico": "CONSXMLDECLARACAO38", "categoria": 40, "mesPA": "11"},  # sem anoPA
+        {"servico": "GERARGUIA31", "anoPA": "2027", "mesPA": "11"},  # sem categoria
+    ],
+)
+async def test_referencia_sem_categoria_ou_ano_e_barrada_pelo_esquema(
+    cliente, configuracao, pedido: dict[str, Any]
+) -> None:
+    """O esquema recusa (422) antes de o simulador montar a chave da declaração: sem KeyError."""
+    tenant = await _pronto(cliente)
+    if pedido["servico"] == "GERARGUIA31":
+        resposta = await _emitir(cliente, tenant, "r-1", pedido)
+    else:
+        resposta = await _consultar(cliente, tenant, pedido)
+    assert resposta.status_code == 422
+    assert _simulador(tenant).chamadas == []

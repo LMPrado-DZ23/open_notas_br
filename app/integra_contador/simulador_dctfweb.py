@@ -9,6 +9,8 @@ dizem e o simulador escolhe, declarado:
 - o HTTP das `EntradaIncorreta-*` (`MG09`, `MG10`, `APIGUIA*`, `GUIA*`, `TRANS*`): 400;
 - o conteúdo do XML: a minuta é sintética (`ProcDctf` com `ConteudoDeclaracao`); a conferência da assinatura se
   limita a "o XML sem o `Signature` é a minuta gerada" (`TRANS04`) e a existir minuta gerada (`TRANS07`);
+- XML sem `Signature`: `TRANS17` (a minuta pura nunca transmite); o conteúdo do XML sem a assinatura é conferido
+  só depois;
 - guia de declaração em andamento sobre declaração já ativa: `MG08`, porque a página só fala de "em andamento".
 """
 
@@ -244,6 +246,8 @@ class DctfwebSimulada:
                 "TRANS07",
                 "Não foi encontrado XML Gerado para validar a autenticidade do XML Assinado.",
             )
+        if _ASSINATURA.search(conteudo) is None:
+            raise _recusa("TRANS17", "A tag Signature deve ser filha da tag ProcDctf.")
         if _ASSINATURA.sub(b"", conteudo).decode() != atual["xml_gerado"]:
             raise _recusa("TRANS04", "XML com conteúdo inválido enviado para transmissão.")
         atual["situacao"] = "ATIVA"
