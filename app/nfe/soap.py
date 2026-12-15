@@ -80,7 +80,8 @@ def envelopar(xml_fiscal: bytes, servico: ServicoSoap) -> bytes:
     documento vai como **texto** (GZip + Base64) do elemento de dados.
     """
     try:
-        dados = etree.fromstring(xml_fiscal)
+        # CDATA preservado: o QR Code da DC-e tem de chegar em CDATA (Anexo I, ZX02-10, rejeição 813).
+        dados = etree.fromstring(xml_fiscal, etree.XMLParser(strip_cdata=False))
     except etree.XMLSyntaxError as exc:
         raise ErroSOAP(f"XML fiscal inválido: {exc}") from exc
 

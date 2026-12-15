@@ -12,6 +12,7 @@ Fontes dos textos (manuais em `projects/open_notas_br/`):
   HOMOLOGAÇÃO", travessão, "SEM VALOR FISCAL", centralizado e em caixa alta.
 * CT-e: MOC CT-e 4.00 Anexo II, item 2.20 — o mesmo texto no masculino ("EMITIDO EM AMBIENTE...").
 * MDF-e: MOC MDF-e 3.00b Anexo II, item 2.5 — o mesmo texto do CT-e.
+* DC-e (DACE): Manual DC-e, Anexo II, item 2 — "sempre deverá conter a frase 'EMITIDA EM HOMOLOGAÇÃO'".
 
 Os manuais não definem texto para documento sem protocolo. A regra do produto é a mesma frase
 "SEM VALOR FISCAL" com o motivo, porque documento sem protocolo de autorização de uso não foi
@@ -50,6 +51,7 @@ TEXTO_HOMOLOGACAO = {
     "nfce": f"EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
     "cte": f"EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
     "mdfe": f"EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
+    "dce": "EMITIDA EM HOMOLOGAÇÃO",
 }
 TEXTO_AMBIENTE_DESCONHECIDO = (
     f"SEM VALOR FISCAL {TRAVESSAO} AMBIENTE (tpAmb) NÃO IDENTIFICADO NO XML"
@@ -108,6 +110,10 @@ TEXTO_MDFE_CONTINGENCIA = "EMISSÃO EM CONTINGÊNCIA"
 #: normativo da FS-DA. Falta só a confirmação por um Anexo II (DACTE) atualizado.
 TIPO_EMISSAO_CTE_OFFLINE = "2"
 TEXTO_CTE_CONTINGENCIA = "DACTE em Contingência - impresso em decorrência de problemas técnicos"
+#: DC-e off-line (`tpEmis` 2), ainda sem protocolo: "EMITIDA EM CONTINGÊNCIA" no campo do protocolo de autorização
+#: (Manual DC-e, Anexo II §2 e nota do §2.5.1; Visão Geral §7.1).
+TIPO_EMISSAO_DCE_OFFLINE = "2"
+TEXTO_DCE_CONTINGENCIA = "EMITIDA EM CONTINGÊNCIA"
 
 
 def titulo_contingencia_cte(tipo_emissao: str) -> str:
@@ -179,6 +185,11 @@ def cte_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bo
     return documento == "cte" and tipo_emissao == TIPO_EMISSAO_CTE_OFFLINE and not protocolo
 
 
+def dce_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bool:
+    """DC-e emitida off-line e ainda sem protocolo de autorização."""
+    return documento == "dce" and tipo_emissao == TIPO_EMISSAO_DCE_OFFLINE and not protocolo
+
+
 def mdfe_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bool:
     """MDF-e emitido off-line e ainda sem protocolo de autorização."""
     return documento == "mdfe" and tipo_emissao == TIPO_EMISSAO_MDFE_OFFLINE and not protocolo
@@ -226,6 +237,8 @@ def avisos_sem_valor_fiscal(
         avisos.append(TEXTO_MDFE_CONTINGENCIA)
     elif cte_em_contingencia(documento, tipo_emissao, protocolo):
         avisos.append(TEXTO_CTE_CONTINGENCIA)
+    elif dce_em_contingencia(documento, tipo_emissao, protocolo):
+        avisos.append(TEXTO_DCE_CONTINGENCIA)
     elif not protocolo:
         prefixo = "" if avisos else f"SEM VALOR FISCAL {TRAVESSAO} "
         avisos.append(prefixo + TEXTO_SEM_PROTOCOLO)

@@ -51,6 +51,9 @@ class ServicoSefaz(enum.StrEnum):
     MDFE_CONS_NAO_ENC = "MDFeConsNaoEnc"
     #: Distribuição de DF-e de interesse dos atores do MDF-e (NT MDF-e 2015.002 v1.03, `MDFeDistribuicaoDFe`).
     MDFE_DISTRIBUICAO = "MDFeDistribuicaoDFe"
+    #: DC-e (modelo 99): autorização, para o perfil de transmissão posterior da contingência. O endereço não fica
+    #: nesta tabela (autorizador nacional único, ADR 0030): sai de `data/dce_servicos.json`.
+    DCE_AUTORIZACAO = "DCeAutorizacao"
 
 
 class VersaoSOAP(enum.StrEnum):

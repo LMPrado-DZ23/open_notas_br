@@ -59,6 +59,10 @@ ROTAS_COM_SEGREDO_NO_CORPO = frozenset(
         "/v1/credenciais-municipais",
         "/v1/me/responsavel-tecnico/csrt",
         "/v2/nfce/credenciais/csc",
+        # DC-e: remetente e destinatário costumam ser pessoas físicas (CPF, nome e endereço no corpo; ADR 0030).
+        "/v1/dce",
+        "/v1/dce/emitir",
+        "/v2/dce/documentos",
     }
 )
 

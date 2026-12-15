@@ -95,7 +95,10 @@ def _ambiente(tabela: Any) -> tuple[str, dict[str, Any]]:
         servicos[rotulo] = endereco
     if set(servicos) != set(SERVICOS) or qrcode is None:
         raise ErroExtracao(f"{caption}: faltam serviços ou o QR Code")
-    return AMBIENTES[rotulo_ambiente], {"qrcode": qrcode, "servicos": dict(sorted(servicos.items()))}
+    return AMBIENTES[rotulo_ambiente], {
+        "qrcode": qrcode,
+        "servicos": dict(sorted(servicos.items())),
+    }
 
 
 def extrair_de_bytes(dados: bytes) -> dict[str, Any]:

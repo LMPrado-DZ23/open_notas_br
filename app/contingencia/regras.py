@@ -8,6 +8,7 @@
 | 57, 67 | 2 | off-line | SEFAZ autorizadora, depois | 168 h; depois disso a autorização sai "fora de prazo" (150) | NT CT-e 2026.004 v1.02 §6 |
 | 57, 67 | 7 / 8 | SVC-RS / SVC-SP | a própria SVC | não há: a SVC já autoriza | MOC CT-e 4.00 §11.2 c) e §11.3.3 |
 | 58 | 2 | off-line | SEFAZ (SVRS), depois | 168 h a partir da emissão | MOC MDF-e 3.00b §11.1 |
+| 99 | 2 | off-line | Ambiente Nacional da DCe, depois | fim do 1º dia útil seguinte à emissão | Manual DC-e, Visão Geral §7 e §7.1 |
 
 O que fica **fora**, com motivo:
 
@@ -21,7 +22,7 @@ O que fica **fora**, com motivo:
   modelo 57"). Este motor não registrou EPEC de CT-e antes da NT, então não há CT-e em EPEC a conciliar.
 - `dhCont`/`xJust` só no off-line (NT 2026.004 §6, regras G008/G009 e H004/H005, rejeições 586 e 587); na SVC não.
 
-**Dia útil (NFC-e):** o manual não traz calendário de feriados, e o repositório não tem tabela oficial de feriados
+**Dia útil (NFC-e e DC-e):** o manual não traz calendário de feriados, e o repositório não tem tabela oficial de feriados
 por UF. O prazo conta só sábado e domingo como dias não úteis — isso **antecipa** o limite em véspera de feriado,
 nunca o atrasa, então o alerta sai cedo e não tarde.
 """
@@ -191,6 +192,21 @@ _MODALIDADES: tuple[Modalidade, ...] = (
         exige_justificativa=False,
         prazo=mais_168_horas,
         prazo_regra="168 h a partir da emissão (MOC MDF-e 3.00b §11.1)",
+    ),
+    # DC-e: o manual diz 9 e o XSD vigente, 2 (NT 2024.001 v1.10: "conforme está no SCHEMA"; ADR 0030). O leiaute não
+    # tem dhCont/xJust.
+    Modalidade(
+        "99",
+        "2",
+        "off-line",
+        "Manual DC-e, Visão Geral §7 e §7.1; NT 2024.001 v1.10 (tpEmis 2)",
+        transmissao_posterior=True,
+        exige_justificativa=False,
+        prazo=fim_do_primeiro_dia_util_seguinte,
+        prazo_regra=(
+            "fim do primeiro dia útil subsequente à emissão (Manual DC-e, Visão Geral §7: 'o final do primeiro "
+            "dia útil subsequente contado a partir de sua emissão')"
+        ),
     ),
 )
 

@@ -94,6 +94,8 @@ class TipoDocumento(enum.StrEnum):
     MDFE = "mdfe"
     #: CT-e OS (modelo 67). Tipo próprio para as rotas do CT-e 57 não lerem um modelo 67 como se fosse 57.
     CTE_OS = "cteos"
+    #: DC-e (modelo 99), Declaração de Conteúdo eletrônica (Ajuste SINIEF 05/2021).
+    DCE = "dce"
 
 
 class AmbienteFiscal(enum.StrEnum):

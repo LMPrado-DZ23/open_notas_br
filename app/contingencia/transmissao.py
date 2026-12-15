@@ -25,11 +25,19 @@ from app.cteos import autorizacao as cteos_autorizacao
 from app.cteos.transmissao import enviar as enviar_cteos
 from app.db.models.enums import TipoDocumento
 from app.db.models.webservice_sefaz import ServicoSefaz
+from app.dce import autorizacao as dce_autorizacao
+from app.dce import servicos as dce_servicos
 from app.mdfe import autorizacao as mdfe_autorizacao
 from app.mdfe.transmissao import enviar as enviar_mdfe
 from app.nfe.lote import montar_enviNFe
 from app.nfe.servico import interpretar_autorizacao
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
+
+#: Duplicidade da mesma chave: NF-e/NFC-e "204 Duplicidade de NF-e" (MOC 7.0 Anexo I, regra 2B08-20), MDF-e
+#: "204 Duplicidade de MDFe [nProt][dhAut]" (MOC MDF-e 3.00b Anexo I, regra F82) e CT-e "204 Duplicidade de CTe
+#: [nProt][dhAut]" (MOC CT-e 4.00 Anexo I, regra G158). O documento pode estar autorizado:
+#: o desfecho é por consulta da chave, nunca rejeição. 539 (mesmo número, outra chave) é rejeição de verdade.
+CSTAT_DUPLICIDADE = frozenset({"204"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +65,10 @@ class PerfilTransmissao:
     circuito: str
     enviar: Callable[[TransporteSOAP, str, bytes], Awaitable[RespostaSefaz]]
     interpretar: Callable[[RespostaSefaz, bytes, str], RetornoTransmissao]
+    #: Endereço fora de `webservices_sefaz` (autorizador único, sem UF), pelo `tpAmb`: DC-e (ADR 0030).
+    endereco: Callable[[str], str] | None = None
+    #: `cStat` de "a mesma chave já está no autorizador": consultar, nunca rejeitar.
+    duplicidade: frozenset[str] = CSTAT_DUPLICIDADE
 
 
 def _numero(assinado: bytes) -> str:
@@ -170,6 +182,21 @@ def _interpretar_cte(resposta: RespostaSefaz, assinado: bytes, chave: str) -> Re
     )
 
 
+def _interpretar_dce(resposta: RespostaSefaz, assinado: bytes, chave: str) -> RetornoTransmissao:
+    resultado = dce_autorizacao.interpretar_retorno(resposta.elemento)
+    return _protocolo_da_chave(
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        chave_retorno=resultado.chave,
+        protocolo=resultado.protocolo if resultado.autorizada else None,
+        protocolo_xml=resultado.protocolo_xml if resultado.autorizada else None,
+        proc=lambda: dce_autorizacao.montar_proc(assinado, resultado.protocolo_xml or b""),
+        validar_proc=lambda _proc: None,
+        assinado=assinado,
+        chave=chave,
+    )
+
+
 PERFIS: dict[str, PerfilTransmissao] = {
     "55": PerfilTransmissao(
         "55",
@@ -218,18 +245,26 @@ PERFIS: dict[str, PerfilTransmissao] = {
         lambda transporte, url, assinado: enviar_mdfe(transporte, url=url, mdfe_assinado=assinado),
         _interpretar_mdfe,
     ),
+    # DC-e off-line (Visão Geral §7): o mesmo XML assinado, com a mesma chave, ao Ambiente Nacional da DCe. 452
+    # ("Duplicidade de DCe [nProt]", Anexo I B06-20) e 453 (já cancelada, B06-30): a chave está lá — consultar.
+    "99": PerfilTransmissao(
+        "99",
+        TipoDocumento.DCE.value,
+        "DC-e",
+        ServicoSefaz.DCE_AUTORIZACAO,
+        "dce",
+        lambda transporte, url, assinado: dce_autorizacao.enviar(
+            transporte, url=url, dce_assinada=assinado
+        ),
+        _interpretar_dce,
+        endereco=lambda tp_amb: dce_servicos.url(dce_servicos.AUTORIZACAO, tp_amb=tp_amb),
+        duplicidade=dce_autorizacao.CSTAT_INCERTA,
+    ),
 }
 
 
-#: Duplicidade da mesma chave: NF-e/NFC-e "204 Duplicidade de NF-e" (MOC 7.0 Anexo I, regra 2B08-20), MDF-e
-#: "204 Duplicidade de MDFe [nProt][dhAut]" (MOC MDF-e 3.00b Anexo I, regra F82) e CT-e "204 Duplicidade de CTe
-#: [nProt][dhAut]" (MOC CT-e 4.00 Anexo I, regra G158). O documento pode estar autorizado:
-#: o desfecho é por consulta da chave, nunca rejeição. 539 (mesmo número, outra chave) é rejeição de verdade.
-CSTAT_DUPLICIDADE = frozenset({"204"})
-
-
 def perfil_de(modelo: str) -> PerfilTransmissao:
-    """Perfil do modelo, ou erro de domínio: 55, 57, 58, 65 e 67 têm transmissão posterior aqui."""
+    """Perfil do modelo, ou erro de domínio: 55, 57, 58, 65, 67 e 99 têm transmissão posterior aqui."""
     perfil = PERFIS.get(modelo)
     if perfil is None:
         raise ErroDeCliente(

@@ -35,7 +35,7 @@ from app.certificates import service as certificados
 from app.contingencia import nfe as contingencia_nfe
 from app.contingencia import regras
 from app.contingencia import servico as contingencia
-from app.contingencia.transmissao import CSTAT_DUPLICIDADE, perfil_de
+from app.contingencia.transmissao import perfil_de
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
@@ -69,6 +69,7 @@ _REPRESENTACAO: dict[str, tuple[str, str, str, str, str]] = {
     "58": ("mdfe", "damdfe", "mdfeProc", "http://www.portalfiscal.inf.br/mdfe", "3.00"),
     "57": ("cte", "dacte", "cteProc", "http://www.portalfiscal.inf.br/cte", "4.00"),
     "67": ("cteos", "dacte_os", "cteOSProc", "http://www.portalfiscal.inf.br/cte", "4.00"),
+    "99": ("dce", "dace", "dceProc", "http://www.portalfiscal.inf.br/dce", "1.00"),
 }
 #: Documento de `GET /v1/transportes/consulta`, que consulta a chave e grava o `proc` (transporte).
 _CONSULTA_TRANSPORTE = {"57": "cte", "67": "cteos", "58": "mdfe"}
@@ -187,6 +188,8 @@ def _como_consultar(linha: DocumentoContingencia) -> str:
             f"GET /v1/transportes/consulta?documento={documento}&chave={linha.chave}&uf={linha.uf}"
             f"&ambiente={linha.ambiente}"
         )
+    if linha.modelo == "99":
+        return f"POST /v1/dce/{linha.chave}/consultar"
     rota = "nfce" if linha.modelo == "65" else "nfe"
     return f"POST /v1/{rota}/{linha.chave}/reconciliar?uf={linha.uf}"
 
@@ -198,7 +201,7 @@ def _como_consultar(linha: DocumentoContingencia) -> str:
 )
 async def listar(
     status: StatusContingencia | None = None,
-    modelo: Literal["55", "57", "58", "65", "67"] | None = None,
+    modelo: Literal["55", "57", "58", "65", "67", "99"] | None = None,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> list[contingencia.ContingenciaOut]:
@@ -257,13 +260,17 @@ async def transmitir(
 
     perfil = perfil_de(linha.modelo)
     assinado = _xml_assinado(documento)
-    url = await contingencia.url_do_servico(
-        db,
-        uf=linha.uf,
-        modelo=linha.modelo,
-        ambiente=linha.ambiente,
-        servico=perfil.servico,
-        rotulo=f"autorização de {perfil.rotulo}",
+    url = (
+        perfil.endereco(linha.ambiente)
+        if perfil.endereco is not None
+        else await contingencia.url_do_servico(
+            db,
+            uf=linha.uf,
+            modelo=linha.modelo,
+            ambiente=linha.ambiente,
+            servico=perfil.servico,
+            rotulo=f"autorização de {perfil.rotulo}",
+        )
     )
 
     async def chamada():
@@ -329,7 +336,7 @@ async def transmitir(
         documento.protocolo = retorno.protocolo
         documento.xml_autorizado = proc.decode("utf-8")
         await _atualizar_fatura(db, documento, StatusFatura.AUTORIZADA)
-    elif retorno.cstat in CSTAT_DUPLICIDADE:
+    elif retorno.cstat in perfil.duplicidade:
         # 204: a mesma chave já está no autorizador (MOC 7.0 Anexo I 2B08-20; MOC MDF-e Anexo I F82; MOC CT-e Anexo
         # I G158) — o
         # documento pode estar AUTORIZADO lá. Não é rejeição: consultar a chave e gravar o `proc`.
