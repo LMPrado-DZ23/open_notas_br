@@ -326,6 +326,13 @@ class TestIsolamento:
 
         # Trilha: concessão, pedido, conclusão e download atribuídos ao contador.
         contador_c = uuid.UUID(cenario["contador_c"]["id"])
+        # O pedido guarda quem pediu (`consumidor_de_origem`: o consumidor da autenticação da requisição).
+        sessao_db.expire_all()
+        atribuidos = dict(
+            (await sessao_db.execute(select(Exportacao.id, Exportacao.consumidor_id))).all()
+        )
+        assert atribuidos[uuid.UUID(ids["c"])] == contador_c
+        assert atribuidos[uuid.UUID(ids["dono"])] == uuid.UUID(cenario["dono"]["id"])
         for acao in ("exportacao.solicitar", "exportacao.concluir"):
             eventos = [e for e in await _auditoria(sessao_db, acao) if e.recurso_id == ids["c"]]
             assert eventos and all(e.consumidor_id == contador_c for e in eventos), acao
