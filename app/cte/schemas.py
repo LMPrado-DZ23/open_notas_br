@@ -1,103 +1,656 @@
-"""Schema de entrada HTTP para geração de CT-e.
+"""Schema de entrada HTTP do CT-e (modelo 57).
 
-Passo 1 de 5 da exposição na API (auditoria §25). Existe separado das dataclasses de domínio
-porque a borda HTTP precisa de validação própria: campos obrigatórios, formatos e limites que o
-gerador sozinho não impõe.
+Separado das dataclasses de domínio porque a borda precisa de erro de campo (422) antes do gerador: formatos e
+tamanhos do XSD, dinheiro em `Decimal` com as casas do leiaute (nada de arredondar) e campo desconhecido recusado
+(`extra="forbid"`), para que nada do pedido seja descartado em silêncio.
 
-**Não contém `tenant_id`.** O tenant vem da API key (`app.api.deps.tenant_atual`); aceitá-lo no
-corpo permitiria um cliente emitir no CNPJ de outro.
+**Nenhum valor fiscal é presumido.** CFOP, natureza, tipo do CT-e e do serviço, modal, início e fim da prestação,
+`retira`, indicador de IE do tomador, papéis, componentes, ICMS, IBS/CBS e carga vêm do chamador. Até a versão
+anterior o pedido era reduzido (sem esses campos) e o gerador os fixava (CFOP 5353, ICMS00 a 12%, CRT 3, carga com o
+valor do frete...); hoje o pedido reduzido recebe 422 com a lista do que informar (`MUDANCA_DO_CONTRATO`).
+
+**Não contém `tenant_id`.** O tenant vem da API key (`app.api.deps.tenant_atual`); aceitá-lo no corpo permitiria
+um cliente emitir no CNPJ de outro.
 """
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.cte import PapelTomador
-from app.cte.gerador import DadosCTe, Parte
+from app.cte import ibscbs as reforma
+from app.cte.comum import IcmsUFFim
+from app.cte.gerador import (
+    Carga,
+    DadosCTe,
+    DocumentoAnteriorPapel,
+    DocumentoNFe,
+    EmissorDocumentoAnterior,
+    Emitente,
+    Endereco,
+    Observacao,
+    OutroDocumento,
+    Pessoa,
+    QuantidadeCarga,
+)
+from app.cte.pedido_comum import (
+    UF,
+    UF_OU_EXTERIOR,
+    ComponenteIn,
+    Dinheiro,
+    EnderecoIn,
+    IcmsIn,
+    LocalIn,
+    Percentual,
+    Quantidade,
+    Texto60,
+)
+from notasbr.chave import ChaveAcesso
+from notasbr.erros import ChaveInvalida
 
-#: CNPJ tem 14 dígitos; CPF, 11. Validado aqui para o erro sair como 422, não como exceção.
+#: CNPJ tem 14 dígitos; CPF, 11.
 TAMANHO_CNPJ = 14
 TAMANHO_CPF = 11
 
+Chave = Annotated[str, Field(pattern=r"^[0-9]{44}$")]
+#: `TDec_0302_04RTC`: alíquotas e percentuais do IBS/CBS, até 3 inteiros e 4 decimais.
+PercentualRTC = Annotated[Decimal, Field(ge=0, max_digits=7, decimal_places=4)]
+Texto = Annotated[str, Field(min_length=1)]
 
-class ParteIn(BaseModel):
-    nome: str = Field(min_length=1, max_length=60)
+#: Campos que o pedido reduzido (contrato anterior) não trazia e o gerador presumia. Faltando qualquer um, o 422
+#: lista todos de uma vez, com a explicação da mudança.
+CAMPOS_FISCAIS = (
+    "tipo_cte",
+    "cfop",
+    "natureza_operacao",
+    "modal",
+    "tipo_servico",
+    "inicio",
+    "fim",
+    "retira",
+    "ind_ie_tomador",
+    "valor_receber",
+    "icms",
+    "carga",
+)
+#: Campos do contrato anterior que deixaram de existir, com o substituto.
+CAMPOS_ANTIGOS = {
+    "peso": "carga.quantidades (unidade, tipo_medida e quantidade: o motor não presume 'PESO BRUTO' em kg)",
+    "produto": "carga.produto_predominante",
+}
+MUDANCA_DO_CONTRATO = (
+    "o CT-e não tem mais valor fiscal presumido: antes o motor fixava CFOP 5353, natureza, ICMS00 a 12%, CRT 3, "
+    "retira 1, indIEToma 1, início no município do emitente, valor da carga igual ao do frete, tpCTe 0 e tpServ 0. "
+    "Informe-os no pedido (schema CTeIn do openapi.json; ADR-023)"
+)
+
+
+class EnderecoPessoaIn(EnderecoIn):
+    """`TEndereco`: o do emitente (`EnderecoIn`) mais a UF `EX` e o país, para pessoa no exterior."""
+
+    uf: UF_OU_EXTERIOR  # type: ignore[assignment]  # TEndereco usa TUf (com EX); TEndeEmi, TUF_sem_EX
+    codigo_pais: str | None = Field(default=None, pattern=r"^[0-9]{1,4}$")
+    pais: str | None = Field(default=None, min_length=1, max_length=60)
+
+    def para_dominio(self) -> Endereco:
+        return Endereco(
+            logradouro=self.logradouro,
+            numero=self.numero,
+            complemento=self.complemento,
+            bairro=self.bairro,
+            municipio_ibge=self.municipio_ibge,
+            municipio=self.municipio,
+            uf=self.uf,
+            cep=self.cep,
+            codigo_pais=self.codigo_pais,
+            pais=self.pais,
+        )
+
+
+class EmitenteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: CNPJ numérico: a chave de acesso deste projeto é composta só de dígitos.
+    cnpj: str = Field(pattern=r"^\d{14}$")
+    ie: str = Field(pattern=r"^\d{2,14}$")
+    ie_st: str | None = Field(default=None, pattern=r"^\d{2,14}$")
+    nome: Texto60
+    nome_fantasia: Texto60 | None = None
+    #: Código do Regime Tributário: 1 Simples Nacional, 2 SN excesso de sublimite, 3 normal, 4 MEI.
+    crt: Literal["1", "2", "3", "4"]
+    #: `tpRegimeIBSCBS` (NT 2026.005).
+    regime_ibscbs: Literal["1", "2", "3", "4"] | None = None
+    endereco: EnderecoIn
+    fone: str | None = Field(default=None, pattern=r"^\d{6,14}$")
+
+    @property
+    def uf(self) -> str:
+        """UF do emitente: compõe o `cUF` da chave reservada pela numeração do projeto."""
+        return self.endereco.uf
+
+    def para_dominio(self) -> Emitente:
+        return Emitente(
+            cnpj=self.cnpj,
+            ie=self.ie,
+            nome=self.nome,
+            crt=self.crt,
+            endereco=self.endereco.para_dominio(),
+            nome_fantasia=self.nome_fantasia,
+            fone=self.fone,
+            ie_st=self.ie_st,
+            regime_ibscbs=self.regime_ibscbs,
+        )
+
+
+class PessoaIn(BaseModel):
+    """Remetente, expedidor, recebedor, destinatário ou tomador `toma4`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    nome: Texto60
     cnpj: str | None = Field(default=None, min_length=TAMANHO_CNPJ, max_length=TAMANHO_CNPJ)
     cpf: str | None = Field(default=None, min_length=TAMANHO_CPF, max_length=TAMANHO_CPF)
-    ie: str | None = Field(default=None, min_length=2, max_length=14)
-    municipio_ibge: str = Field(min_length=7, max_length=7, pattern=r"^\d{7}$")
-    municipio: str = Field(min_length=1, max_length=60)
-    uf: str = Field(min_length=2, max_length=2)
-    logradouro: str = Field(default="RUA A", max_length=60)
-    numero: str = Field(default="S/N", max_length=60)
-    bairro: str = Field(default="CENTRO", max_length=60)
+    ie: str | None = Field(default=None, pattern=r"^(\d{0,14}|ISENTO)$")
+    nome_fantasia: Texto60 | None = None
+    fone: str | None = Field(default=None, pattern=r"^\d{6,14}$")
+    email: str | None = Field(default=None, max_length=60, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
+    inscricao_suframa: str | None = Field(default=None, pattern=r"^\d{8,9}$")
+    endereco: EnderecoPessoaIn
 
     @field_validator("cnpj", "cpf")
     @classmethod
     def _so_digitos(cls, valor: str | None) -> str | None:
-        if valor is None:
-            return None
-        if not valor.isdigit():
+        if valor is not None and not valor.isdigit():
             raise ValueError("documento deve conter apenas dígitos")
         return valor
 
-    def para_dominio(self) -> Parte:
-        return Parte(
+    @model_validator(mode="after")
+    def _um_documento(self) -> PessoaIn:
+        if (self.cnpj is None) == (self.cpf is None):
+            raise ValueError("pessoa exige exatamente um documento: cnpj ou cpf")
+        return self
+
+    def para_dominio(self) -> Pessoa:
+        return Pessoa(
             nome=self.nome,
+            endereco=self.endereco.para_dominio(),
             cnpj=self.cnpj,
             cpf=self.cpf,
             ie=self.ie,
-            municipio_ibge=self.municipio_ibge,
-            municipio=self.municipio,
-            uf=self.uf,
-            logradouro=self.logradouro,
+            nome_fantasia=self.nome_fantasia,
+            fone=self.fone,
+            email=self.email,
+            inscricao_suframa=self.inscricao_suframa,
+        )
+
+
+class QuantidadeCargaIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: `cUnid`: 00 M3, 01 KG, 02 TON, 03 UNIDADE, 04 LITROS, 05 MMBTU.
+    unidade: Literal["00", "01", "02", "03", "04", "05"]
+    tipo_medida: str = Field(min_length=1, max_length=20)
+    quantidade: Quantidade
+
+    def para_dominio(self) -> QuantidadeCarga:
+        return QuantidadeCarga(
+            unidade=self.unidade, tipo_medida=self.tipo_medida, quantidade=self.quantidade
+        )
+
+
+class CargaIn(BaseModel):
+    """`infCarga`: o valor da carga é próprio (o das mercadorias), nunca o do frete."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    valor: Dinheiro | None = None
+    produto_predominante: str = Field(min_length=1, max_length=60)
+    outras_caracteristicas: str | None = Field(default=None, min_length=1, max_length=30)
+    quantidades: list[QuantidadeCargaIn] = Field(min_length=1)
+    #: `vCargaAverb`: valor da carga para averbação do seguro (o leiaute 4.00 não tem grupo de seguro).
+    valor_averbacao: Dinheiro | None = None
+
+    def para_dominio(self) -> Carga:
+        return Carga(
+            produto_predominante=self.produto_predominante,
+            quantidades=tuple(q.para_dominio() for q in self.quantidades),
+            valor=self.valor,
+            outras_caracteristicas=self.outras_caracteristicas,
+            valor_averbacao=self.valor_averbacao,
+        )
+
+
+class DocumentoNFeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    chave: Chave
+    pin_suframa: str | None = Field(default=None, pattern=r"^[1-9][0-9]{1,8}$")
+    data_prevista: date | None = None
+
+    def para_dominio(self) -> DocumentoNFe:
+        return DocumentoNFe(
+            chave=self.chave, pin_suframa=self.pin_suframa, data_prevista=self.data_prevista
+        )
+
+
+class OutroDocumentoIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: 00 declaração, 10 dutoviário, 59 CF-e SAT, 65 NFC-e, 99 outros.
+    tipo: Literal["00", "10", "59", "65", "99"]
+    descricao: str | None = Field(default=None, min_length=1, max_length=100)
+    numero: str | None = Field(default=None, min_length=1, max_length=20)
+    data_emissao: date | None = None
+    valor: Dinheiro | None = None
+    data_prevista: date | None = None
+
+    def para_dominio(self) -> OutroDocumento:
+        return OutroDocumento(
+            tipo=self.tipo,
+            descricao=self.descricao,
             numero=self.numero,
-            bairro=self.bairro,
+            data_emissao=self.data_emissao,
+            valor=self.valor,
+            data_prevista=self.data_prevista,
+        )
+
+
+class DocumentoAnteriorPapelIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: `TDocAssoc`: 07 ATRE, 08 DTA, 09 conhecimento aéreo internacional, 10 conhecimento - carta de porte
+    #: internacional, 11 conhecimento avulso, 12 TIF, 13 BL.
+    tipo: Literal["07", "08", "09", "10", "11", "12", "13"]
+    serie: str = Field(min_length=1, max_length=3)
+    subserie: str | None = Field(default=None, min_length=1, max_length=2)
+    numero: str = Field(min_length=1, max_length=30)
+    data_emissao: date
+
+    def para_dominio(self) -> DocumentoAnteriorPapel:
+        return DocumentoAnteriorPapel(
+            tipo=self.tipo,
+            serie=self.serie,
+            subserie=self.subserie,
+            numero=self.numero,
+            data_emissao=self.data_emissao,
+        )
+
+
+class EmissorDocumentoAnteriorIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cnpj: str | None = Field(default=None, pattern=r"^\d{14}$")
+    cpf: str | None = Field(default=None, pattern=r"^\d{11}$")
+    ie: str = Field(pattern=r"^\d{2,14}$")
+    uf: UF_OU_EXTERIOR
+    nome: Texto60
+    chaves_cte: list[Chave] = Field(default_factory=list)
+    papeis: list[DocumentoAnteriorPapelIn] = Field(default_factory=list)
+
+    def para_dominio(self) -> EmissorDocumentoAnterior:
+        return EmissorDocumentoAnterior(
+            nome=self.nome,
+            ie=self.ie,
+            uf=self.uf,
+            cnpj=self.cnpj,
+            cpf=self.cpf,
+            chaves_cte=tuple(self.chaves_cte),
+            papeis=tuple(p.para_dominio() for p in self.papeis),
+        )
+
+
+class ObservacaoIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    campo: str = Field(min_length=1, max_length=20)
+    texto: str = Field(min_length=1, max_length=160)
+
+    def para_dominio(self) -> Observacao:
+        return Observacao(campo=self.campo, texto=self.texto)
+
+
+class IcmsUFFimIn(BaseModel):
+    """Partilha do ICMS com a UF de término (DIFAL da prestação a não contribuinte), valores do chamador."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    base: Dinheiro
+    percentual_fcp: Percentual
+    aliquota_interna: Percentual
+    aliquota_interestadual: Percentual
+    valor_fcp: Dinheiro
+    valor_uf_fim: Dinheiro
+    valor_uf_inicio: Dinheiro
+
+    def para_dominio(self) -> IcmsUFFim:
+        return IcmsUFFim(
+            base=self.base,
+            percentual_fcp=self.percentual_fcp,
+            aliquota_interna=self.aliquota_interna,
+            aliquota_interestadual=self.aliquota_interestadual,
+            valor_fcp=self.valor_fcp,
+            valor_uf_fim=self.valor_uf_fim,
+            valor_uf_inicio=self.valor_uf_inicio,
+        )
+
+
+class ParcelaIn(BaseModel):
+    """`gIBSUF`, `gIBSMun` ou `gCBS`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    aliquota: PercentualRTC
+    valor: Dinheiro
+    percentual_diferimento: PercentualRTC | None = None
+    valor_diferimento: Dinheiro | None = None
+    valor_devolvido: Dinheiro | None = None
+    percentual_devolvido: PercentualRTC | None = None
+    percentual_reducao: PercentualRTC | None = None
+    aliquota_efetiva: PercentualRTC | None = None
+
+    @model_validator(mode="after")
+    def _pares(self) -> ParcelaIn:
+        for nomes in (
+            ("percentual_diferimento", "valor_diferimento"),
+            ("percentual_reducao", "aliquota_efetiva"),
+        ):
+            if (getattr(self, nomes[0]) is None) != (getattr(self, nomes[1]) is None):
+                raise ValueError(f"{nomes[0]} e {nomes[1]} vão juntos (mesmo grupo do XSD)")
+        if self.percentual_devolvido is not None and self.valor_devolvido is None:
+            raise ValueError("percentual_devolvido exige valor_devolvido (gDevTrib)")
+        return self
+
+    def para_dominio(self) -> reforma.Parcela:
+        return reforma.Parcela(
+            aliquota=self.aliquota,
+            valor=self.valor,
+            diferimento=(
+                reforma.Diferimento(self.percentual_diferimento, self.valor_diferimento)
+                if self.percentual_diferimento is not None and self.valor_diferimento is not None
+                else None
+            ),
+            devolucao=(
+                reforma.Devolucao(self.valor_devolvido, self.percentual_devolvido)
+                if self.valor_devolvido is not None
+                else None
+            ),
+            reducao=(
+                reforma.ReducaoAliquota(self.percentual_reducao, self.aliquota_efetiva)
+                if self.percentual_reducao is not None and self.aliquota_efetiva is not None
+                else None
+            ),
+        )
+
+
+class TributacaoRegularIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cst: str = Field(pattern=r"^\d{3}$")
+    c_class_trib: str = Field(pattern=r"^\d{6}$")
+    aliquota_ibs_uf: PercentualRTC
+    valor_ibs_uf: Dinheiro
+    aliquota_ibs_mun: PercentualRTC
+    valor_ibs_mun: Dinheiro
+    aliquota_cbs: PercentualRTC
+    valor_cbs: Dinheiro
+
+    def para_dominio(self) -> reforma.TributacaoRegular:
+        return reforma.TributacaoRegular(**self.model_dump())
+
+
+class ValoresIbsCbsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    base: Dinheiro
+    ibs_uf: ParcelaIn
+    ibs_mun: ParcelaIn
+    valor_ibs: Dinheiro
+    cbs: ParcelaIn
+    tributacao_regular: TributacaoRegularIn | None = None
+
+    def para_dominio(self) -> reforma.ValoresIbsCbs:
+        return reforma.ValoresIbsCbs(
+            base=self.base,
+            ibs_uf=self.ibs_uf.para_dominio(),
+            ibs_mun=self.ibs_mun.para_dominio(),
+            valor_ibs=self.valor_ibs,
+            cbs=self.cbs.para_dominio(),
+            tributacao_regular=(
+                self.tributacao_regular.para_dominio() if self.tributacao_regular else None
+            ),
+        )
+
+
+class SimplesNacionalIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    aliquota_ibs: PercentualRTC | None = None
+    valor_ibs: Dinheiro | None = None
+    aliquota_cbs: PercentualRTC | None = None
+    valor_cbs: Dinheiro | None = None
+
+    @model_validator(mode="after")
+    def _pares(self) -> SimplesNacionalIn:
+        for tributo in ("ibs", "cbs"):
+            if (getattr(self, f"aliquota_{tributo}") is None) != (
+                getattr(self, f"valor_{tributo}") is None
+            ):
+                raise ValueError(
+                    f"aliquota_{tributo} e valor_{tributo} vão juntos (g{tributo.upper()}SN)"
+                )
+        return self
+
+    def para_dominio(self) -> reforma.SimplesNacional:
+        return reforma.SimplesNacional(**self.model_dump())
+
+
+class EstornoCreditoIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    valor_ibs: Dinheiro
+    valor_cbs: Dinheiro
+
+    def para_dominio(self) -> reforma.EstornoCredito:
+        return reforma.EstornoCredito(valor_ibs=self.valor_ibs, valor_cbs=self.valor_cbs)
+
+
+class IbsCbsIn(BaseModel):
+    """`imp/IBSCBS` (NT CT-e 2025.001): CST e `cClassTrib` são decisão fiscal do chamador (tabela da RT 2025.002)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cst: str = Field(pattern=r"^\d{3}$")
+    c_class_trib: str = Field(pattern=r"^\d{6}$")
+    doacao: bool = False
+    valores: ValoresIbsCbsIn | None = None
+    simples_nacional: SimplesNacionalIn | None = None
+    estorno_credito: EstornoCreditoIn | None = None
+
+    def para_dominio(self) -> reforma.IbsCbs:
+        return reforma.IbsCbs(
+            cst=self.cst,
+            c_class_trib=self.c_class_trib,
+            doacao=self.doacao,
+            valores=self.valores.para_dominio() if self.valores else None,
+            simples=self.simples_nacional.para_dominio() if self.simples_nacional else None,
+            estorno=self.estorno_credito.para_dominio() if self.estorno_credito else None,
         )
 
 
 class CTeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     #: Omitidos, o motor reserva a próxima sequência e compõe a chave localmente.
     numero: int | None = Field(default=None, ge=1, le=999_999_999)
     serie: int = Field(ge=0, le=999)
     chave: str | None = Field(default=None, min_length=44, max_length=44, pattern=r"^[0-9]{44}$")
-    emitente: ParteIn
-    destinatario: ParteIn
-    papel_tomador: PapelTomador
-    valor_total: Decimal = Field(gt=0)
-    peso: Decimal = Field(gt=0)
-    produto: str = Field(min_length=1, max_length=120)
+    #: 0 normal. Complementar (1) e substituição (3) ainda não são gerados por esta rota.
+    tipo_cte: Literal["0"]
+    cfop: str = Field(pattern=r"^[123567][0-9]([0-9][1-9]|[1-9][0-9])$")
+    natureza_operacao: str = Field(min_length=1, max_length=60)
     data_emissao: datetime
+    formato_impressao: Literal["1", "2"] = "1"
+    #: 01 rodoviário (único modal gerado).
+    modal: Literal["01"]
+    #: 0 normal, 1 subcontratação, 2 redespacho, 3 redespacho intermediário, 4 vinculado a multimodal.
+    tipo_servico: Literal["0", "1", "2", "3", "4"]
+    inicio: LocalIn
+    fim: LocalIn
+    #: O recebedor retira no aeroporto, filial, porto ou estação de destino? 0 sim, 1 não.
+    retira: Literal["0", "1"]
+    detalhe_retira: str | None = Field(default=None, min_length=1, max_length=160)
+    #: 1 contribuinte ICMS, 2 contribuinte isento de inscrição, 9 não contribuinte.
+    ind_ie_tomador: Literal["1", "2", "9"]
+    papel_tomador: PapelTomador
+    emitente: EmitenteIn
+    remetente: PessoaIn | None = None
+    expedidor: PessoaIn | None = None
+    recebedor: PessoaIn | None = None
+    destinatario: PessoaIn | None = None
+    tomador: PessoaIn | None = None
+    valor_total: Dinheiro = Field(gt=0)
+    valor_liquido: Dinheiro | None = None
+    valor_receber: Dinheiro
+    componentes: list[ComponenteIn] = Field(default_factory=list)
+    icms: IcmsIn
+    icms_uf_fim: IcmsUFFimIn | None = None
+    ibscbs: IbsCbsIn | None = None
+    valor_total_tributos: Dinheiro | None = None
+    informacoes_fisco: str | None = Field(default=None, min_length=1, max_length=2000)
+    valor_total_dfe: Dinheiro | None = None
+    carga: CargaIn
     rntrc: str = Field(min_length=8, max_length=8, pattern=r"^\d{8}$")
-    chaves_documentos: tuple[str, ...] = Field(min_length=1)
+    #: Chaves das NF-e transportadas (forma curta de `documentos_nfe`).
+    chaves_documentos: list[Chave] = Field(default_factory=list)
+    documentos_nfe: list[DocumentoNFeIn] = Field(default_factory=list)
+    outros_documentos: list[OutroDocumentoIn] = Field(default_factory=list)
+    chaves_dce: list[Chave] = Field(default_factory=list)
+    documentos_anteriores: list[EmissorDocumentoAnteriorIn] = Field(default_factory=list)
+    chaves_multimodal: list[Chave] = Field(default_factory=list)
+    caracteristica_transporte: str | None = Field(default=None, min_length=1, max_length=15)
+    caracteristica_servico: str | None = Field(default=None, min_length=1, max_length=30)
+    funcionario_emissor: str | None = Field(default=None, min_length=1, max_length=20)
+    origem_calculo: str | None = Field(default=None, min_length=2, max_length=40)
+    destino_calculo: str | None = Field(default=None, min_length=2, max_length=40)
+    observacoes: str | None = Field(default=None, min_length=1, max_length=2000)
+    observacoes_contribuinte: list[ObservacaoIn] = Field(default_factory=list, max_length=10)
+    observacoes_fisco: list[ObservacaoIn] = Field(default_factory=list, max_length=10)
+    autorizados_xml: list[str] = Field(default_factory=list, max_length=10)
 
-    @field_validator("chaves_documentos")
+    @model_validator(mode="before")
     @classmethod
-    def _chaves_validas(cls, valor: tuple[str, ...]) -> tuple[str, ...]:
-        for chave in valor:
-            if len(chave) != 44 or not chave.isdigit():
-                raise ValueError("cada chave de documento deve ter 44 dígitos")
+    def _sem_valor_presumido(cls, dados: Any) -> Any:
+        """Pedido no formato anterior (reduzido) recebe um erro só, com tudo o que falta informar."""
+        if not isinstance(dados, dict):
+            return dados
+        antigos = [
+            f"{campo} (use {novo})" for campo, novo in CAMPOS_ANTIGOS.items() if campo in dados
+        ]
+        faltam = [campo for campo in CAMPOS_FISCAIS if campo not in dados]
+        if antigos or faltam:
+            partes = []
+            if faltam:
+                partes.append(f"informe {', '.join(faltam)}")
+            if antigos:
+                partes.append(f"campos que deixaram de existir: {'; '.join(antigos)}")
+            raise ValueError(f"{MUDANCA_DO_CONTRATO}: {'; '.join(partes)}")
+        return dados
+
+    @field_validator("chave")
+    @classmethod
+    def _chave_do_modelo(cls, valor: str | None) -> str | None:
+        if valor is None:
+            return None
+        try:
+            chave = ChaveAcesso.parse(valor)
+        except ChaveInvalida as exc:
+            raise ValueError("chave de acesso inválida: dígito verificador ou formato") from exc
+        if chave.modelo != "57":
+            raise ValueError("chave de acesso inválida: modelo diferente de 57")
         return valor
+
+    @field_validator("autorizados_xml")
+    @classmethod
+    def _autorizados(cls, valores: list[str]) -> list[str]:
+        for valor in valores:
+            if not valor.isdigit() or len(valor) not in (TAMANHO_CNPJ, TAMANHO_CPF):
+                raise ValueError("autorizado ao XML é CNPJ (14 dígitos) ou CPF (11 dígitos)")
+        return valores
 
     def para_dominio(self, *, ambiente: str) -> DadosCTe:
         """Converte para o domínio. `ambiente` é o `tpAmb` ("1"/"2") escolhido pela rota, nunca o corpo."""
         if self.numero is None or self.chave is None:
             raise ValueError("número e chave devem ser preenchidos antes de converter para domínio")
+
+        def pessoa(modelo: PessoaIn | None) -> Pessoa | None:
+            return modelo.para_dominio() if modelo else None
+
         return DadosCTe(
             numero=self.numero,
             serie=self.serie,
             chave=self.chave,
-            emitente=self.emitente.para_dominio(),
-            destinatario=self.destinatario.para_dominio(),
-            papel_tomador=self.papel_tomador,
-            valor_total=self.valor_total,
-            peso=self.peso,
-            produto=self.produto,
-            data_emissao=self.data_emissao,
-            rntrc=self.rntrc,
-            chaves_documentos=self.chaves_documentos,
             ambiente=ambiente,
+            tipo_cte=self.tipo_cte,
+            cfop=self.cfop,
+            natureza_operacao=self.natureza_operacao,
+            data_emissao=self.data_emissao,
+            formato_impressao=self.formato_impressao,
+            modal=self.modal,
+            tipo_servico=self.tipo_servico,
+            inicio=self.inicio.para_dominio(),
+            fim=self.fim.para_dominio(),
+            retira=self.retira,
+            detalhe_retira=self.detalhe_retira,
+            ind_ie_tomador=self.ind_ie_tomador,
+            papel_tomador=self.papel_tomador,
+            emitente=self.emitente.para_dominio(),
+            remetente=pessoa(self.remetente),
+            expedidor=pessoa(self.expedidor),
+            recebedor=pessoa(self.recebedor),
+            destinatario=pessoa(self.destinatario),
+            tomador=pessoa(self.tomador),
+            valor_total=self.valor_total,
+            valor_liquido=self.valor_liquido,
+            valor_receber=self.valor_receber,
+            componentes=tuple(c.para_dominio() for c in self.componentes),
+            icms=self.icms.para_dominio(),
+            icms_uf_fim=self.icms_uf_fim.para_dominio() if self.icms_uf_fim else None,
+            ibscbs=self.ibscbs.para_dominio() if self.ibscbs else None,
+            valor_total_tributos=self.valor_total_tributos,
+            informacoes_fisco=self.informacoes_fisco,
+            valor_total_dfe=self.valor_total_dfe,
+            carga=self.carga.para_dominio(),
+            rntrc=self.rntrc,
+            chaves_documentos=tuple(self.chaves_documentos),
+            documentos_nfe=tuple(d.para_dominio() for d in self.documentos_nfe),
+            outros_documentos=tuple(d.para_dominio() for d in self.outros_documentos),
+            chaves_dce=tuple(self.chaves_dce),
+            documentos_anteriores=tuple(d.para_dominio() for d in self.documentos_anteriores),
+            chaves_multimodal=tuple(self.chaves_multimodal),
+            caracteristica_transporte=self.caracteristica_transporte,
+            caracteristica_servico=self.caracteristica_servico,
+            funcionario_emissor=self.funcionario_emissor,
+            origem_calculo=self.origem_calculo,
+            destino_calculo=self.destino_calculo,
+            observacoes=self.observacoes,
+            observacoes_contribuinte=tuple(o.para_dominio() for o in self.observacoes_contribuinte),
+            observacoes_fisco=tuple(o.para_dominio() for o in self.observacoes_fisco),
+            autorizados_xml=tuple(self.autorizados_xml),
         )
+
+
+__all__ = [
+    "CAMPOS_FISCAIS",
+    "MUDANCA_DO_CONTRATO",
+    "UF",
+    "CTeIn",
+    "CargaIn",
+    "EmitenteIn",
+    "EnderecoPessoaIn",
+    "IbsCbsIn",
+    "PessoaIn",
+]

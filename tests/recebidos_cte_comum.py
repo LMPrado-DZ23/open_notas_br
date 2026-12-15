@@ -77,20 +77,35 @@ def _protocolo(chave_cte: str, numero: int, cstat: str) -> bytes:
 @lru_cache(maxsize=16)
 def cte_proc(numero: int = 1, *, cstat: str = "100", valor: str = "250.00") -> tuple[str, bytes]:
     """`cteProc` de verdade: CT-e gerado e assinado pelo motor (emitente fictício, destinatário = interessado)."""
+    from decimal import Decimal
+
     from app.cte.autorizacao import montar_proc
     from app.cte.gerador import gerar_assinado
     from app.cte.schemas import CTeIn
 
+    from tests.cte_comum import ENDERECO_DF, endereco, pessoa
     from tests.test_nfe_pedido import _certificado
-    from tests.test_transporte_schemas import cte, parte
+    from tests.test_transporte_schemas import cte
 
     chave_cte = chave(numero)
+    base = cte()
+    icms = f"{Decimal(valor) * Decimal('0.12'):.2f}"
     pedido = cte(
         numero=numero,
         chave=chave_cte,
-        emitente=parte(cnpj=CNPJ_EMITENTE, nome="TRANSPORTADORA FICTICIA LTDA"),
-        destinatario=parte(cnpj=CNPJ_INTERESSADO, nome="DESTINATARIO DE TESTE"),
+        emitente={
+            **base["emitente"],
+            "cnpj": CNPJ_EMITENTE,
+            "nome": "TRANSPORTADORA FICTICIA LTDA",
+        },
+        remetente=pessoa("REMETENTE DE TESTE", cnpj=CNPJ_EMITENTE),
+        destinatario=pessoa(
+            "DESTINATARIO DE TESTE", cnpj=CNPJ_INTERESSADO, endereco=endereco(**ENDERECO_DF)
+        ),
         valor_total=valor,
+        valor_receber=valor,
+        componentes=[{"nome": "FRETE PESO", "valor": valor}],
+        icms={"grupo": "ICMS00", "base": valor, "aliquota": "12.00", "valor": icms},
     )
     assinado = gerar_assinado(CTeIn(**pedido).para_dominio(ambiente="2"), _certificado())
     xml = montar_proc(assinado, _protocolo(chave_cte, numero, cstat))

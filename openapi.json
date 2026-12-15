@@ -15685,19 +15685,149 @@
             ],
             "title": "Chave"
           },
-          "emitente": {
-            "$ref": "#/components/schemas/ParteIn"
+          "tipo_cte": {
+            "type": "string",
+            "const": "0",
+            "title": "Tipo Cte"
           },
-          "destinatario": {
-            "$ref": "#/components/schemas/ParteIn"
+          "cfop": {
+            "type": "string",
+            "pattern": "^[123567][0-9]([0-9][1-9]|[1-9][0-9])$",
+            "title": "Cfop"
+          },
+          "natureza_operacao": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Natureza Operacao"
+          },
+          "data_emissao": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Data Emissao"
+          },
+          "formato_impressao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Formato Impressao",
+            "default": "1"
+          },
+          "modal": {
+            "type": "string",
+            "const": "01",
+            "title": "Modal"
+          },
+          "tipo_servico": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "title": "Tipo Servico"
+          },
+          "inicio": {
+            "$ref": "#/components/schemas/LocalIn"
+          },
+          "fim": {
+            "$ref": "#/components/schemas/LocalIn"
+          },
+          "retira": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1"
+            ],
+            "title": "Retira"
+          },
+          "detalhe_retira": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detalhe Retira"
+          },
+          "ind_ie_tomador": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "9"
+            ],
+            "title": "Ind Ie Tomador"
           },
           "papel_tomador": {
             "$ref": "#/components/schemas/PapelTomador"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/app__cte__schemas__EmitenteIn"
+          },
+          "remetente": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expedidor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recebedor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "destinatario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tomador": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "valor_total": {
             "anyOf": [
               {
                 "type": "number",
+                "minimum": 0.0,
                 "exclusiveMinimum": 0.0
               },
               {
@@ -15706,28 +15836,143 @@
             ],
             "title": "Valor Total"
           },
-          "peso": {
+          "valor_liquido": {
             "anyOf": [
               {
                 "type": "number",
-                "exclusiveMinimum": 0.0
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Liquido"
+          },
+          "valor_receber": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
               },
               {
                 "type": "string"
               }
             ],
-            "title": "Peso"
+            "title": "Valor Receber"
           },
-          "produto": {
-            "type": "string",
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Produto"
+          "componentes": {
+            "items": {
+              "$ref": "#/components/schemas/ComponenteIn"
+            },
+            "type": "array",
+            "title": "Componentes"
           },
-          "data_emissao": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Data Emissao"
+          "icms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Icms00In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms20In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms45In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms60In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms90In"
+              },
+              {
+                "$ref": "#/components/schemas/IcmsOutraUFIn"
+              },
+              {
+                "$ref": "#/components/schemas/IcmsSNIn"
+              }
+            ],
+            "title": "Icms",
+            "discriminator": {
+              "propertyName": "grupo",
+              "mapping": {
+                "ICMS00": "#/components/schemas/Icms00In",
+                "ICMS20": "#/components/schemas/Icms20In",
+                "ICMS45": "#/components/schemas/Icms45In",
+                "ICMS60": "#/components/schemas/Icms60In",
+                "ICMS90": "#/components/schemas/Icms90In",
+                "ICMSOutraUF": "#/components/schemas/IcmsOutraUFIn",
+                "ICMSSN": "#/components/schemas/IcmsSNIn"
+              }
+            }
+          },
+          "icms_uf_fim": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IcmsUFFimIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ibscbs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__cte__schemas__IbsCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valor_total_tributos": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Total Tributos"
+          },
+          "informacoes_fisco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Informacoes Fisco"
+          },
+          "valor_total_dfe": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Total Dfe"
+          },
+          "carga": {
+            "$ref": "#/components/schemas/CargaIn"
           },
           "rntrc": {
             "type": "string",
@@ -15738,25 +15983,173 @@
           },
           "chaves_documentos": {
             "items": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$"
+            },
+            "type": "array",
+            "title": "Chaves Documentos"
+          },
+          "documentos_nfe": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentoNFeIn"
+            },
+            "type": "array",
+            "title": "Documentos Nfe"
+          },
+          "outros_documentos": {
+            "items": {
+              "$ref": "#/components/schemas/OutroDocumentoIn"
+            },
+            "type": "array",
+            "title": "Outros Documentos"
+          },
+          "chaves_dce": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$"
+            },
+            "type": "array",
+            "title": "Chaves Dce"
+          },
+          "documentos_anteriores": {
+            "items": {
+              "$ref": "#/components/schemas/EmissorDocumentoAnteriorIn"
+            },
+            "type": "array",
+            "title": "Documentos Anteriores"
+          },
+          "chaves_multimodal": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$"
+            },
+            "type": "array",
+            "title": "Chaves Multimodal"
+          },
+          "caracteristica_transporte": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caracteristica Transporte"
+          },
+          "caracteristica_servico": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caracteristica Servico"
+          },
+          "funcionario_emissor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Funcionario Emissor"
+          },
+          "origem_calculo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origem Calculo"
+          },
+          "destino_calculo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destino Calculo"
+          },
+          "observacoes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observacoes"
+          },
+          "observacoes_contribuinte": {
+            "items": {
+              "$ref": "#/components/schemas/ObservacaoIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Observacoes Contribuinte"
+          },
+          "observacoes_fisco": {
+            "items": {
+              "$ref": "#/components/schemas/ObservacaoIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Observacoes Fisco"
+          },
+          "autorizados_xml": {
+            "items": {
               "type": "string"
             },
             "type": "array",
-            "minItems": 1,
-            "title": "Chaves Documentos"
+            "maxItems": 10,
+            "title": "Autorizados Xml"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "serie",
-          "emitente",
-          "destinatario",
-          "papel_tomador",
-          "valor_total",
-          "peso",
-          "produto",
+          "tipo_cte",
+          "cfop",
+          "natureza_operacao",
           "data_emissao",
-          "rntrc",
-          "chaves_documentos"
+          "modal",
+          "tipo_servico",
+          "inicio",
+          "fim",
+          "retira",
+          "ind_ie_tomador",
+          "papel_tomador",
+          "emitente",
+          "valor_total",
+          "valor_receber",
+          "icms",
+          "carga",
+          "rntrc"
         ],
         "title": "CTeIn"
       },
@@ -16549,19 +16942,149 @@
             "pattern": "^[0-9]{44}$",
             "title": "Chave"
           },
-          "emitente": {
-            "$ref": "#/components/schemas/ParteIn"
+          "tipo_cte": {
+            "type": "string",
+            "const": "0",
+            "title": "Tipo Cte"
           },
-          "destinatario": {
-            "$ref": "#/components/schemas/ParteIn"
+          "cfop": {
+            "type": "string",
+            "pattern": "^[123567][0-9]([0-9][1-9]|[1-9][0-9])$",
+            "title": "Cfop"
+          },
+          "natureza_operacao": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Natureza Operacao"
+          },
+          "data_emissao": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Data Emissao"
+          },
+          "formato_impressao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Formato Impressao",
+            "default": "1"
+          },
+          "modal": {
+            "type": "string",
+            "const": "01",
+            "title": "Modal"
+          },
+          "tipo_servico": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "title": "Tipo Servico"
+          },
+          "inicio": {
+            "$ref": "#/components/schemas/LocalIn"
+          },
+          "fim": {
+            "$ref": "#/components/schemas/LocalIn"
+          },
+          "retira": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1"
+            ],
+            "title": "Retira"
+          },
+          "detalhe_retira": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detalhe Retira"
+          },
+          "ind_ie_tomador": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "9"
+            ],
+            "title": "Ind Ie Tomador"
           },
           "papel_tomador": {
             "$ref": "#/components/schemas/PapelTomador"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/app__cte__schemas__EmitenteIn"
+          },
+          "remetente": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expedidor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recebedor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "destinatario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tomador": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "valor_total": {
             "anyOf": [
               {
                 "type": "number",
+                "minimum": 0.0,
                 "exclusiveMinimum": 0.0
               },
               {
@@ -16570,28 +17093,143 @@
             ],
             "title": "Valor Total"
           },
-          "peso": {
+          "valor_liquido": {
             "anyOf": [
               {
                 "type": "number",
-                "exclusiveMinimum": 0.0
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Liquido"
+          },
+          "valor_receber": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
               },
               {
                 "type": "string"
               }
             ],
-            "title": "Peso"
+            "title": "Valor Receber"
           },
-          "produto": {
-            "type": "string",
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Produto"
+          "componentes": {
+            "items": {
+              "$ref": "#/components/schemas/ComponenteIn"
+            },
+            "type": "array",
+            "title": "Componentes"
           },
-          "data_emissao": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Data Emissao"
+          "icms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Icms00In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms20In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms45In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms60In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms90In"
+              },
+              {
+                "$ref": "#/components/schemas/IcmsOutraUFIn"
+              },
+              {
+                "$ref": "#/components/schemas/IcmsSNIn"
+              }
+            ],
+            "title": "Icms",
+            "discriminator": {
+              "propertyName": "grupo",
+              "mapping": {
+                "ICMS00": "#/components/schemas/Icms00In",
+                "ICMS20": "#/components/schemas/Icms20In",
+                "ICMS45": "#/components/schemas/Icms45In",
+                "ICMS60": "#/components/schemas/Icms60In",
+                "ICMS90": "#/components/schemas/Icms90In",
+                "ICMSOutraUF": "#/components/schemas/IcmsOutraUFIn",
+                "ICMSSN": "#/components/schemas/IcmsSNIn"
+              }
+            }
+          },
+          "icms_uf_fim": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IcmsUFFimIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ibscbs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__cte__schemas__IbsCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valor_total_tributos": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Total Tributos"
+          },
+          "informacoes_fisco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Informacoes Fisco"
+          },
+          "valor_total_dfe": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Total Dfe"
+          },
+          "carga": {
+            "$ref": "#/components/schemas/CargaIn"
           },
           "rntrc": {
             "type": "string",
@@ -16602,11 +17240,150 @@
           },
           "chaves_documentos": {
             "items": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$"
+            },
+            "type": "array",
+            "title": "Chaves Documentos"
+          },
+          "documentos_nfe": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentoNFeIn"
+            },
+            "type": "array",
+            "title": "Documentos Nfe"
+          },
+          "outros_documentos": {
+            "items": {
+              "$ref": "#/components/schemas/OutroDocumentoIn"
+            },
+            "type": "array",
+            "title": "Outros Documentos"
+          },
+          "chaves_dce": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$"
+            },
+            "type": "array",
+            "title": "Chaves Dce"
+          },
+          "documentos_anteriores": {
+            "items": {
+              "$ref": "#/components/schemas/EmissorDocumentoAnteriorIn"
+            },
+            "type": "array",
+            "title": "Documentos Anteriores"
+          },
+          "chaves_multimodal": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$"
+            },
+            "type": "array",
+            "title": "Chaves Multimodal"
+          },
+          "caracteristica_transporte": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caracteristica Transporte"
+          },
+          "caracteristica_servico": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caracteristica Servico"
+          },
+          "funcionario_emissor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Funcionario Emissor"
+          },
+          "origem_calculo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origem Calculo"
+          },
+          "destino_calculo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destino Calculo"
+          },
+          "observacoes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observacoes"
+          },
+          "observacoes_contribuinte": {
+            "items": {
+              "$ref": "#/components/schemas/ObservacaoIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Observacoes Contribuinte"
+          },
+          "observacoes_fisco": {
+            "items": {
+              "$ref": "#/components/schemas/ObservacaoIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Observacoes Fisco"
+          },
+          "autorizados_xml": {
+            "items": {
               "type": "string"
             },
             "type": "array",
-            "minItems": 1,
-            "title": "Chaves Documentos"
+            "maxItems": 10,
+            "title": "Autorizados Xml"
           },
           "ambiente": {
             "type": "string",
@@ -16639,20 +17416,29 @@
             "description": "dhCont/xJust: obrigatório com tipo_emissao 2 e só nele (NT CT-e 2026.004 §6, G008/G009)"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
           "numero",
           "serie",
           "chave",
-          "emitente",
-          "destinatario",
-          "papel_tomador",
-          "valor_total",
-          "peso",
-          "produto",
+          "tipo_cte",
+          "cfop",
+          "natureza_operacao",
           "data_emissao",
-          "rntrc",
-          "chaves_documentos"
+          "modal",
+          "tipo_servico",
+          "inicio",
+          "fim",
+          "retira",
+          "ind_ie_tomador",
+          "papel_tomador",
+          "emitente",
+          "valor_total",
+          "valor_receber",
+          "icms",
+          "carga",
+          "rntrc"
         ],
         "title": "CTeTransmissaoIn"
       },
@@ -17214,6 +18000,75 @@
           "tpIntegra"
         ],
         "title": "CardIn"
+      },
+      "CargaIn": {
+        "properties": {
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor"
+          },
+          "produto_predominante": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Produto Predominante"
+          },
+          "outras_caracteristicas": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outras Caracteristicas"
+          },
+          "quantidades": {
+            "items": {
+              "$ref": "#/components/schemas/QuantidadeCargaIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Quantidades"
+          },
+          "valor_averbacao": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Averbacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "produto_predominante",
+          "quantidades"
+        ],
+        "title": "CargaIn",
+        "description": "`infCarga`: o valor da carga é próprio (o das mercadorias), nunca o do frete."
       },
       "CbsIn": {
         "properties": {
@@ -19515,6 +20370,34 @@
         "title": "DescargaIn",
         "description": "`infMunDescarga`. CT-e (`infCTe`) para o prestador de serviço de transporte; NF-e (`infNFe`) para o carga\nprópria e para quem emitirá CT-e globalizado (MOC, F14 a F16). Ao menos uma chave por município (F26)."
       },
+      "DesoneracaoIn": {
+        "properties": {
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "codigo_beneficio": {
+            "type": "string",
+            "pattern": "^([!-ÿ]{8}|[!-ÿ]{10})$",
+            "title": "Codigo Beneficio"
+          }
+        },
+        "type": "object",
+        "required": [
+          "valor",
+          "codigo_beneficio"
+        ],
+        "title": "DesoneracaoIn",
+        "description": "`vICMSDeson` e `cBenef`: o XSD exige os dois juntos."
+      },
       "DestinatarioIn": {
         "properties": {
           "logradouro": {
@@ -20204,6 +21087,62 @@
         ],
         "title": "DispositivoValePedagioIn"
       },
+      "DocumentoAnteriorPapelIn": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "07",
+              "08",
+              "09",
+              "10",
+              "11",
+              "12",
+              "13"
+            ],
+            "title": "Tipo"
+          },
+          "serie": {
+            "type": "string",
+            "maxLength": 3,
+            "minLength": 1,
+            "title": "Serie"
+          },
+          "subserie": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subserie"
+          },
+          "numero": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Numero"
+          },
+          "data_emissao": {
+            "type": "string",
+            "format": "date",
+            "title": "Data Emissao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipo",
+          "serie",
+          "numero",
+          "data_emissao"
+        ],
+        "title": "DocumentoAnteriorPapelIn"
+      },
       "DocumentoCapacidadesOut": {
         "properties": {
           "modelo": {
@@ -20466,6 +21405,45 @@
           "xml"
         ],
         "title": "DocumentoMDFeRecebidoOut"
+      },
+      "DocumentoNFeIn": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "pattern": "^[0-9]{44}$",
+            "title": "Chave"
+          },
+          "pin_suframa": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{1,8}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pin Suframa"
+          },
+          "data_prevista": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Prevista"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chave"
+        ],
+        "title": "DocumentoNFeIn"
       },
       "DocumentoRecebidoOut": {
         "properties": {
@@ -20991,6 +21969,109 @@
         "title": "EmissaoOut",
         "description": "Resultado de uma emissão."
       },
+      "EmissorDocumentoAnteriorIn": {
+        "properties": {
+          "cnpj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "cpf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "ie": {
+            "type": "string",
+            "pattern": "^\\d{2,14}$",
+            "title": "Ie"
+          },
+          "uf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AC",
+                  "AL",
+                  "AM",
+                  "AP",
+                  "BA",
+                  "CE",
+                  "DF",
+                  "ES",
+                  "GO",
+                  "MA",
+                  "MG",
+                  "MS",
+                  "MT",
+                  "PA",
+                  "PB",
+                  "PE",
+                  "PI",
+                  "PR",
+                  "RJ",
+                  "RN",
+                  "RO",
+                  "RR",
+                  "RS",
+                  "SC",
+                  "SE",
+                  "SP",
+                  "TO"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "EX"
+              }
+            ],
+            "title": "Uf"
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Nome"
+          },
+          "chaves_cte": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$"
+            },
+            "type": "array",
+            "title": "Chaves Cte"
+          },
+          "papeis": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentoAnteriorPapelIn"
+            },
+            "type": "array",
+            "title": "Papeis"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ie",
+          "uf",
+          "nome"
+        ],
+        "title": "EmissorDocumentoAnteriorIn"
+      },
       "EmitenteOSIn": {
         "properties": {
           "cnpj": {
@@ -21367,6 +22448,141 @@
         ],
         "title": "EnderecoOut"
       },
+      "EnderecoPessoaIn": {
+        "properties": {
+          "logradouro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Logradouro"
+          },
+          "numero": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Numero"
+          },
+          "complemento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complemento"
+          },
+          "bairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Bairro"
+          },
+          "municipio_ibge": {
+            "type": "string",
+            "pattern": "^\\d{7}$",
+            "title": "Municipio Ibge"
+          },
+          "municipio": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Municipio"
+          },
+          "uf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AC",
+                  "AL",
+                  "AM",
+                  "AP",
+                  "BA",
+                  "CE",
+                  "DF",
+                  "ES",
+                  "GO",
+                  "MA",
+                  "MG",
+                  "MS",
+                  "MT",
+                  "PA",
+                  "PB",
+                  "PE",
+                  "PI",
+                  "PR",
+                  "RJ",
+                  "RN",
+                  "RO",
+                  "RR",
+                  "RS",
+                  "SC",
+                  "SE",
+                  "SP",
+                  "TO"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "EX"
+              }
+            ],
+            "title": "Uf"
+          },
+          "cep": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{8}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cep"
+          },
+          "codigo_pais": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,4}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codigo Pais"
+          },
+          "pais": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pais"
+          }
+        },
+        "type": "object",
+        "required": [
+          "logradouro",
+          "numero",
+          "bairro",
+          "municipio_ibge",
+          "municipio",
+          "uf"
+        ],
+        "title": "EnderecoPessoaIn",
+        "description": "`TEndereco`: o do emitente (`EnderecoIn`) mais a UF `EX` e o país, para pessoa no exterior."
+      },
       "EntregaOut": {
         "properties": {
           "id": {
@@ -21700,6 +22916,41 @@
           "vCBSEstCred_cents"
         ],
         "title": "EstornoCredIn"
+      },
+      "EstornoCreditoIn": {
+        "properties": {
+          "valor_ibs": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Ibs"
+          },
+          "valor_cbs": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Cbs"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valor_ibs",
+          "valor_cbs"
+        ],
+        "title": "EstornoCreditoIn"
       },
       "EventoAuditoriaOut": {
         "properties": {
@@ -23298,6 +24549,16 @@
               }
             ],
             "title": "Valor"
+          },
+          "desoneracao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DesoneracaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -23325,6 +24586,16 @@
               "51"
             ],
             "title": "Cst"
+          },
+          "desoneracao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DesoneracaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -23333,6 +24604,85 @@
           "cst"
         ],
         "title": "Icms45In"
+      },
+      "Icms60In": {
+        "properties": {
+          "grupo": {
+            "type": "string",
+            "const": "ICMS60",
+            "title": "Grupo"
+          },
+          "base_st_retido": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Base St Retido"
+          },
+          "valor_st_retido": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor St Retido"
+          },
+          "aliquota_st_retido": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota St Retido"
+          },
+          "credito": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Credito"
+          },
+          "desoneracao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DesoneracaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "grupo",
+          "base_st_retido",
+          "valor_st_retido",
+          "aliquota_st_retido"
+        ],
+        "title": "Icms60In",
+        "description": "ICMS cobrado por substituição tributária: só no CT-e 57."
       },
       "Icms90In": {
         "properties": {
@@ -23406,6 +24756,16 @@
               }
             ],
             "title": "Credito"
+          },
+          "desoneracao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DesoneracaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -24296,6 +25656,16 @@
               }
             ],
             "title": "Valor"
+          },
+          "desoneracao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DesoneracaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -24432,6 +25802,107 @@
         "additionalProperties": false,
         "type": "object",
         "title": "IcmsStIn"
+      },
+      "IcmsUFFimIn": {
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Base"
+          },
+          "percentual_fcp": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Percentual Fcp"
+          },
+          "aliquota_interna": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota Interna"
+          },
+          "aliquota_interestadual": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota Interestadual"
+          },
+          "valor_fcp": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Fcp"
+          },
+          "valor_uf_fim": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Uf Fim"
+          },
+          "valor_uf_inicio": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Uf Inicio"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "base",
+          "percentual_fcp",
+          "aliquota_interna",
+          "aliquota_interestadual",
+          "valor_fcp",
+          "valor_uf_fim",
+          "valor_uf_inicio"
+        ],
+        "title": "IcmsUFFimIn",
+        "description": "Partilha do ICMS com a UF de término (DIFAL da prestação a não contribuinte), valores do chamador."
       },
       "IcmsUfDestIn": {
         "properties": {
@@ -28607,6 +30078,29 @@
         "title": "NfeStatusOut",
         "description": "Status do serviço de autorização. `cStat 107` NÃO é autorização (A5)."
       },
+      "ObservacaoIn": {
+        "properties": {
+          "campo": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Campo"
+          },
+          "texto": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Texto"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "campo",
+          "texto"
+        ],
+        "title": "ObservacaoIn"
+      },
       "OpcaoOut": {
         "properties": {
           "servico_id": {
@@ -28791,6 +30285,92 @@
         ],
         "title": "OrigemFatura"
       },
+      "OutroDocumentoIn": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "00",
+              "10",
+              "59",
+              "65",
+              "99"
+            ],
+            "title": "Tipo"
+          },
+          "descricao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descricao"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "data_emissao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Emissao"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor"
+          },
+          "data_prevista": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Prevista"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipo"
+        ],
+        "title": "OutroDocumentoIn"
+      },
       "PagIn": {
         "properties": {
           "detPag": {
@@ -28932,7 +30512,7 @@
           },
           "parcelas": {
             "items": {
-              "$ref": "#/components/schemas/ParcelaIn"
+              "$ref": "#/components/schemas/app__mdfe__schemas__ParcelaIn"
             },
             "type": "array",
             "title": "Parcelas",
@@ -29075,136 +30655,6 @@
         ],
         "title": "PapelTomador",
         "description": "Código `toma` do leiaute: quem é o tomador do serviço.\n\nExiste para que o gerador **não escolha** o grupo de tomador por conta própria. Escolher\n`toma3` por omissão produz XML válido contra o schema e fiscalmente incorreto — o tomador\naparece como destinatário quando não é.\n\nOs valores são os do leiaute, não invenção nossa."
-      },
-      "ParcelaIn": {
-        "properties": {
-          "numero": {
-            "type": "integer",
-            "maximum": 999.0,
-            "minimum": 1.0,
-            "title": "Numero",
-            "description": "nParcela, sai com três algarismos (001)"
-          },
-          "vencimento": {
-            "type": "string",
-            "format": "date",
-            "title": "Vencimento"
-          },
-          "valor": {
-            "anyOf": [
-              {
-                "type": "number",
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Valor"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "numero",
-          "vencimento",
-          "valor"
-        ],
-        "title": "ParcelaIn"
-      },
-      "ParteIn": {
-        "properties": {
-          "nome": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Nome"
-          },
-          "cnpj": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 14,
-                "minLength": 14
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cnpj"
-          },
-          "cpf": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 11,
-                "minLength": 11
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cpf"
-          },
-          "ie": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 14,
-                "minLength": 2
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ie"
-          },
-          "municipio_ibge": {
-            "type": "string",
-            "maxLength": 7,
-            "minLength": 7,
-            "pattern": "^\\d{7}$",
-            "title": "Municipio Ibge"
-          },
-          "municipio": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Municipio"
-          },
-          "uf": {
-            "type": "string",
-            "maxLength": 2,
-            "minLength": 2,
-            "title": "Uf"
-          },
-          "logradouro": {
-            "type": "string",
-            "maxLength": 60,
-            "title": "Logradouro",
-            "default": "RUA A"
-          },
-          "numero": {
-            "type": "string",
-            "maxLength": 60,
-            "title": "Numero",
-            "default": "S/N"
-          },
-          "bairro": {
-            "type": "string",
-            "maxLength": 60,
-            "title": "Bairro",
-            "default": "CENTRO"
-          }
-        },
-        "type": "object",
-        "required": [
-          "nome",
-          "municipio_ibge",
-          "municipio",
-          "uf"
-        ],
-        "title": "ParteIn"
       },
       "ParteTributoOut": {
         "properties": {
@@ -29955,6 +31405,115 @@
         ],
         "title": "PendenciaApuracaoOut",
         "description": "Fatura cujo tributo não pôde ser apurado — o motivo de a apuração estar `pending`."
+      },
+      "PessoaIn": {
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Nome"
+          },
+          "cnpj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 14,
+                "minLength": 14
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "cpf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 11,
+                "minLength": 11
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "ie": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(\\d{0,14}|ISENTO)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ie"
+          },
+          "nome_fantasia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome Fantasia"
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{6,14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "inscricao_suframa": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{8,9}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inscricao Suframa"
+          },
+          "endereco": {
+            "$ref": "#/components/schemas/EnderecoPessoaIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nome",
+          "endereco"
+        ],
+        "title": "PessoaIn",
+        "description": "Remetente, expedidor, recebedor, destinatário ou tomador `toma4`."
       },
       "PisCofinsIn": {
         "properties": {
@@ -30945,6 +32504,48 @@
         ],
         "title": "ProvedorNFSe",
         "description": "Provedor/layout que responde pelo município."
+      },
+      "QuantidadeCargaIn": {
+        "properties": {
+          "unidade": {
+            "type": "string",
+            "enum": [
+              "00",
+              "01",
+              "02",
+              "03",
+              "04",
+              "05"
+            ],
+            "title": "Unidade"
+          },
+          "tipo_medida": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Tipo Medida"
+          },
+          "quantidade": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantidade"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "unidade",
+          "tipo_medida",
+          "quantidade"
+        ],
+        "title": "QuantidadeCargaIn"
       },
       "ReboqueIn": {
         "properties": {
@@ -32763,6 +34364,73 @@
         "type": "object",
         "title": "SimplesIn"
       },
+      "SimplesNacionalIn": {
+        "properties": {
+          "aliquota_ibs": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Ibs"
+          },
+          "valor_ibs": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Ibs"
+          },
+          "aliquota_cbs": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Cbs"
+          },
+          "valor_cbs": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Cbs"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SimplesNacionalIn"
+      },
       "SincronizacaoRecebidosOut": {
         "properties": {
           "modelo": {
@@ -33980,7 +35648,7 @@
               {
                 "type": "string",
                 "maxLength": 60,
-                "pattern": "^[^@]+@[^\\.]+\\..+$"
+                "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$"
               },
               {
                 "type": "null"
@@ -34836,6 +36504,105 @@
         ],
         "title": "TribSnIn"
       },
+      "TributacaoRegularIn": {
+        "properties": {
+          "cst": {
+            "type": "string",
+            "pattern": "^\\d{3}$",
+            "title": "Cst"
+          },
+          "c_class_trib": {
+            "type": "string",
+            "pattern": "^\\d{6}$",
+            "title": "C Class Trib"
+          },
+          "aliquota_ibs_uf": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota Ibs Uf"
+          },
+          "valor_ibs_uf": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Ibs Uf"
+          },
+          "aliquota_ibs_mun": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota Ibs Mun"
+          },
+          "valor_ibs_mun": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Ibs Mun"
+          },
+          "aliquota_cbs": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota Cbs"
+          },
+          "valor_cbs": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Cbs"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cst",
+          "c_class_trib",
+          "aliquota_ibs_uf",
+          "valor_ibs_uf",
+          "aliquota_ibs_mun",
+          "valor_ibs_mun",
+          "aliquota_cbs",
+          "valor_cbs"
+        ],
+        "title": "TributacaoRegularIn"
+      },
       "Tributo": {
         "type": "string",
         "enum": [
@@ -35185,42 +36952,6 @@
           "type"
         ],
         "title": "ValidationError"
-      },
-      "ValoresIbsCbsIn": {
-        "properties": {
-          "competApur": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{4}-\\d{2}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Competapur"
-          },
-          "vIBS_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vibs Cents"
-          },
-          "vCBS_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vcbs Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "vIBS_cents",
-          "vCBS_cents"
-        ],
-        "title": "ValoresIbsCbsIn",
-        "description": "`gTransfCred`: competência de apuração e valores do IBS e da CBS transferidos.\n\n`competApur` (UB106a) entrou no PL 010i (NT 2025.002-RTC v1.61) como **obrigatório** no XSD. Fica opcional aqui\npara que a ausência volte como `422 REGRA_LEIAUTE` com o caminho da tag, conferida pelo próprio XSD."
       },
       "VeiculoTracaoIn": {
         "properties": {
@@ -36829,7 +38560,7 @@
           "gTransfCred": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ValoresIbsCbsIn"
+                "$ref": "#/components/schemas/app__contrato_v2__grupos__ValoresIbsCbsIn"
               },
               {
                 "type": "null"
@@ -36898,6 +38629,42 @@
         ],
         "title": "IbsCbsIn",
         "description": "Grupo `IBSCBS` (tipo `TTribNFe`, NT 2025.002). `CST` e `cClassTrib` são do chamador."
+      },
+      "app__contrato_v2__grupos__ValoresIbsCbsIn": {
+        "properties": {
+          "competApur": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Competapur"
+          },
+          "vIBS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibs Cents"
+          },
+          "vCBS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcbs Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vIBS_cents",
+          "vCBS_cents"
+        ],
+        "title": "ValoresIbsCbsIn",
+        "description": "`gTransfCred`: competência de apuração e valores do IBS e da CBS transferidos.\n\n`competApur` (UB106a) entrou no PL 010i (NT 2025.002-RTC v1.61) como **obrigatório** no XSD. Fica opcional aqui\npara que a ausência volte como `422 REGRA_LEIAUTE` com o caminho da tag, conferida pelo próprio XSD."
       },
       "app__contrato_v2__grupos__VeiculoIn": {
         "properties": {
@@ -37013,6 +38780,343 @@
           "acao"
         ],
         "title": "RegraIn"
+      },
+      "app__cte__schemas__EmitenteIn": {
+        "properties": {
+          "cnpj": {
+            "type": "string",
+            "pattern": "^\\d{14}$",
+            "title": "Cnpj"
+          },
+          "ie": {
+            "type": "string",
+            "pattern": "^\\d{2,14}$",
+            "title": "Ie"
+          },
+          "ie_st": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{2,14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ie St"
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Nome"
+          },
+          "nome_fantasia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nome Fantasia"
+          },
+          "crt": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "title": "Crt"
+          },
+          "regime_ibscbs": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3",
+                  "4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regime Ibscbs"
+          },
+          "endereco": {
+            "$ref": "#/components/schemas/EnderecoIn"
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{6,14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cnpj",
+          "ie",
+          "nome",
+          "crt",
+          "endereco"
+        ],
+        "title": "EmitenteIn"
+      },
+      "app__cte__schemas__IbsCbsIn": {
+        "properties": {
+          "cst": {
+            "type": "string",
+            "pattern": "^\\d{3}$",
+            "title": "Cst"
+          },
+          "c_class_trib": {
+            "type": "string",
+            "pattern": "^\\d{6}$",
+            "title": "C Class Trib"
+          },
+          "doacao": {
+            "type": "boolean",
+            "title": "Doacao",
+            "default": false
+          },
+          "valores": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__cte__schemas__ValoresIbsCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "simples_nacional": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SimplesNacionalIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estorno_credito": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstornoCreditoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cst",
+          "c_class_trib"
+        ],
+        "title": "IbsCbsIn",
+        "description": "`imp/IBSCBS` (NT CT-e 2025.001): CST e `cClassTrib` são decisão fiscal do chamador (tabela da RT 2025.002)."
+      },
+      "app__cte__schemas__ParcelaIn": {
+        "properties": {
+          "aliquota": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "percentual_diferimento": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percentual Diferimento"
+          },
+          "valor_diferimento": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Diferimento"
+          },
+          "valor_devolvido": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Devolvido"
+          },
+          "percentual_devolvido": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percentual Devolvido"
+          },
+          "percentual_reducao": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percentual Reducao"
+          },
+          "aliquota_efetiva": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Efetiva"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "aliquota",
+          "valor"
+        ],
+        "title": "ParcelaIn",
+        "description": "`gIBSUF`, `gIBSMun` ou `gCBS`."
+      },
+      "app__cte__schemas__ValoresIbsCbsIn": {
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Base"
+          },
+          "ibs_uf": {
+            "$ref": "#/components/schemas/app__cte__schemas__ParcelaIn"
+          },
+          "ibs_mun": {
+            "$ref": "#/components/schemas/app__cte__schemas__ParcelaIn"
+          },
+          "valor_ibs": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Ibs"
+          },
+          "cbs": {
+            "$ref": "#/components/schemas/app__cte__schemas__ParcelaIn"
+          },
+          "tributacao_regular": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TributacaoRegularIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "base",
+          "ibs_uf",
+          "ibs_mun",
+          "valor_ibs",
+          "cbs"
+        ],
+        "title": "ValoresIbsCbsIn"
       },
       "app__cteos__schemas__VeiculoIn": {
         "properties": {
@@ -37153,6 +39257,42 @@
           "uf"
         ],
         "title": "EmitenteIn"
+      },
+      "app__mdfe__schemas__ParcelaIn": {
+        "properties": {
+          "numero": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Numero",
+            "description": "nParcela, sai com três algarismos (001)"
+          },
+          "vencimento": {
+            "type": "string",
+            "format": "date",
+            "title": "Vencimento"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numero",
+          "vencimento",
+          "valor"
+        ],
+        "title": "ParcelaIn"
       },
       "app__nfe__pedido__EmitenteIn": {
         "properties": {

@@ -1,29 +1,63 @@
-"""Gerador de XML de CT-e 4.00, validado contra o schema oficial.
+"""Gerador de XML do CT-e 4.00 (modelo 57), validado no XSD oficial (documento e modal).
 
-Ordem de `ide` extraída do XSD (`docs/cte-ide-ordem.md`). Grupo de tomador decidido por
-`PapelTomador`. Modal rodoviário com `RNTRC` informado pelo emitente — o leiaute exige.
+**Nenhum valor fiscal é decidido aqui.** CFOP, natureza da operação, tipo do CT-e e do serviço, modal, início e
+fim da prestação, `retira`, indicador de IE do tomador, papéis (remetente, expedidor, recebedor, destinatário e
+tomador), componentes do valor, ICMS (todos os grupos do `TImp`), partilha com a UF de término, IBS/CBS, carga,
+documentos e observações vêm do pedido. Até a versão anterior este módulo escrevia CFOP 5353, ICMS00 a 12%, CRT 3,
+`retira` 1, `indIEToma` 1, início no município do emitente e valor da carga igual ao do frete em todo documento;
+isso acabou: o que falta é erro do pedido, nunca palpite.
+
+Ordem dos elementos: a do `TCTe` em `cteTiposBasico_v4.00.xsd` (resumo em `docs/cte-ide-ordem.md`) e a do `rodo`
+em `cteModalRodoviario_v4.00.xsd`. As regras de `validar_regras` são as do MOC 4.00, Anexo I, item 2.1 (validação
+do CT-e), conferíveis **sem** consultar a base da SEFAZ; cada mensagem cita o código de rejeição. As do IBS/CBS
+estão em `app.cte.ibscbs`. Ficam com o autorizador as que dependem de cadastro (IE vinculada, habilitação), de
+outro documento autorizado (NF-e existente, CT-e anterior) ou de tabela que o repositório não tem (municípios do
+IBGE, `cClassTrib`), e a 646 a 649 (razão social literal em homologação).
 
 Forma de emissão (`tpEmis`): 1 normal, 2 contingência off-line (NT CT-e 2026.004 v1.02 §6) e 7/8 SVC-RS/SVC-SP
 (MOC CT-e 4.00 §11.3.3). O `tpEmis` faz parte da chave, então a chave tem de trazer o mesmo valor. A SVC só aceita
-CT-e normal (`tpCTe` 0, Anexo I G012), o único gerado aqui. No off-line vão `dhCont`/`xJust` (G008/G009) e o QR
-Code leva o `sign` do certificado que assina (MOC §9.2.2; G215). EPEC (4) e FS-DA (5) saíram com a NT 2026.004.
+CT-e normal (`tpCTe` 0, Anexo I G012). No off-line vão `dhCont`/`xJust` (G008/G009) e o QR Code leva o `sign` do
+certificado que assina (MOC §9.2.2; G215). EPEC (4) e FS-DA (5) saíram com a NT 2026.004.
+
+O leiaute 4.00 não tem grupo de seguro da carga no CT-e (saiu para o MDF-e); o que existe é `vCargaAverb`, valor da
+carga para averbação, levado em `Carga.valor_averbacao`. O CT-e globalizado foi vedado (NT 2026.004 §9, rejeição
+1085) e não é gerado.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from lxml import etree
 
 from app.contingencia.assinatura import assinar_chave
-from app.core.fiscal import dh_emi
-from app.cte import EMISSAO_OFFLINE, PapelTomador, conferir_dhcont_xjust, qrcode, validar
-from notasbr.chave import ChaveAcesso
+from app.core.fiscal import FUSO_BRASILIA, dh_emi
+from app.cte import EMISSAO_OFFLINE, NS, PapelTomador, conferir_dhcont_xjust, qrcode, validar
+from app.cte import ibscbs as reforma
+from app.cte.comum import (
+    LIMITE_VALOR_PRESTACAO,
+    SERIES_RESERVADAS,
+    UF_EXTERIOR,
+    Componente,
+    Endereco,
+    Icms,
+    IcmsUFFim,
+    Local,
+    decimal_formatado,
+    dinheiro,
+    dinheiro_opcional,
+    endereco_xml,
+    icms_xml,
+    opcional,
+    sub,
+    validar_icms,
+)
+from notasbr.cadastros import cnpj_valido, cpf_valido
+from notasbr.chave import ChaveAcesso, chave_valida, codigo_uf
 from notasbr.erros import ChaveInvalida
 
-NS = "http://www.portalfiscal.inf.br/cte"
 VERSAO = "4.00"
 
 #: `tpAmb` aceito pelo leiaute: "1" produção, "2" homologação. Não há valor padrão: quem chama decide,
@@ -31,39 +65,153 @@ VERSAO = "4.00"
 AMBIENTES = ("1", "2")
 #: `tpEmis` emitidos: normal, off-line e SVC-RS/SVC-SP.
 FORMAS_DE_EMISSAO = ("1", EMISSAO_OFFLINE, "7", "8")
+#: `tpCTe` gerados neste módulo: 0 normal.
+TIPOS_CTE = ("0",)
+#: `modal` gerados: 01 rodoviário.
+MODAIS = ("01",)
+#: `tpServ`: 0 normal, 1 subcontratação, 2 redespacho, 3 redespacho intermediário, 4 serviço vinculado a multimodal.
+TIPOS_SERVICO = ("0", "1", "2", "3", "4")
+#: Tipos de serviço sem documentos transportados e com expedidor/recebedor obrigatórios (693, 694, 474, 475).
+SERVICOS_SEM_DOCUMENTOS = ("3", "4")
+#: Tipos de serviço que exigem documentos anteriores (521).
+SERVICOS_COM_DOCUMENTO_ANTERIOR = ("1", "2", "3")
+#: Serviço vinculado a multimodal (651/814).
+SERVICO_VINCULADO_MULTIMODAL = "4"
+
+#: MOC CT-e 4.00, Visão Geral, item 12 ("Relação de CFOP válidos para autorização de CT-e"): regra 676.
+CFOP_DE_TRANSPORTE = frozenset(
+    {
+        "5351", "5352", "5353", "5354", "5355", "5356", "5357", "5359", "5360",
+        "5601", "5602", "5603", "5605", "5606", "5932", "5949",
+        "6351", "6352", "6353", "6354", "6355", "6356", "6357", "6359", "6360",
+        "6603", "6932", "6949",
+        "7358", "7949",
+    }
+)  # fmt: skip
+#: Regras 524 e 908: prestação iniciada em UF diversa da do prestador.
+CFOP_UF_DIVERSA = frozenset({"5932", "6932"})
+#: UFs que não aceitam tomador isento de inscrição (indIEToma=2): NT CT-e 2025.001 v1.14b §15, regra 617.
+UFS_SEM_TOMADOR_ISENTO = frozenset(
+    {"AM", "BA", "CE", "GO", "MG", "MS", "MT", "PE", "RN", "SE", "SP", "PI", "PA", "RJ"}
+)
+#: Regra 601: limite de documentos transportados.
+LIMITE_DOCUMENTOS = 2000
+#: `tpDoc` aceitos em `infOutros` na operação interestadual (regra 813): NC-e SAT (59) e NFC-e (65).
+OUTROS_INTERESTADUAIS = frozenset({"59", "65"})
+#: `autXML` tem no máximo 10 ocorrências no XSD.
+LIMITE_AUTORIZADOS = 10
+#: `IE` do tomador isento (regra 482).
+ISENTO = "ISENTO"
 
 
-def _n(valor: Decimal) -> str:
-    return f"{valor:.2f}"
-
-
-def _sub(pai, tag, texto=None):
-    el = etree.SubElement(pai, tag)
-    if texto is not None:
-        el.text = str(texto)
-    return el
+# ---------------------------------------------------------------------------
+# Domínio
+# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True, slots=True)
-class Parte:
+class Emitente:
+    cnpj: str
+    ie: str
     nome: str
+    #: `CRT` informado pelo emitente (1, 2, 3 ou 4 no XSD). Não há palpite de regime aqui.
+    crt: str
+    endereco: Endereco
+    nome_fantasia: str | None = None
+    fone: str | None = None
+    #: `IEST`: inscrição do substituto tributário.
+    ie_st: str | None = None
+    #: `tpRegimeIBSCBS` (NT 2026.005).
+    regime_ibscbs: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Pessoa:
+    """Remetente, expedidor, recebedor, destinatário ou tomador (`toma4`)."""
+
+    nome: str
+    endereco: Endereco
     cnpj: str | None = None
     cpf: str | None = None
     ie: str | None = None
-    municipio_ibge: str = "5208707"
-    municipio: str = "GOIANIA"
-    uf: str = "GO"
-    logradouro: str = "RUA A"
-    numero: str = "S/N"
-    bairro: str = "CENTRO"
+    #: `xFant`: só no remetente e no `toma4`.
+    nome_fantasia: str | None = None
+    fone: str | None = None
+    email: str | None = None
+    #: `ISUF`: só no destinatário.
+    inscricao_suframa: str | None = None
 
-    def documento(self, pai, tag_cnpj="CNPJ", tag_cpf="CPF") -> None:
-        if self.cnpj:
-            _sub(pai, tag_cnpj, self.cnpj)
-        elif self.cpf:
-            _sub(pai, tag_cpf, self.cpf)
-        else:
-            raise ValueError("parte sem CNPJ nem CPF")
+    @property
+    def documento(self) -> str:
+        return self.cnpj or self.cpf or ""
+
+
+@dataclass(frozen=True, slots=True)
+class QuantidadeCarga:
+    #: `cUnid`: 00 M3, 01 KG, 02 TON, 03 UNIDADE, 04 LITROS, 05 MMBTU.
+    unidade: str
+    tipo_medida: str
+    quantidade: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class Carga:
+    """`infCarga`: valor próprio da carga, nunca o do frete."""
+
+    produto_predominante: str
+    quantidades: tuple[QuantidadeCarga, ...]
+    valor: Decimal | None = None
+    outras_caracteristicas: str | None = None
+    valor_averbacao: Decimal | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentoNFe:
+    chave: str
+    pin_suframa: str | None = None
+    data_prevista: date | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class OutroDocumento:
+    """`infOutros`: 00 declaração, 10 dutoviário, 59 CF-e SAT, 65 NFC-e, 99 outros."""
+
+    tipo: str
+    descricao: str | None = None
+    numero: str | None = None
+    data_emissao: date | None = None
+    valor: Decimal | None = None
+    data_prevista: date | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentoAnteriorPapel:
+    tipo: str
+    serie: str
+    numero: str
+    data_emissao: date
+    subserie: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class EmissorDocumentoAnterior:
+    """`docAnt/emiDocAnt`: quem emitiu os documentos de transporte anteriores."""
+
+    nome: str
+    ie: str
+    uf: str
+    cnpj: str | None = None
+    cpf: str | None = None
+    chaves_cte: tuple[str, ...] = ()
+    papeis: tuple[DocumentoAnteriorPapel, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Observacao:
+    """`ObsCont`/`ObsFisco`: campo livre com identificador (`xCampo`) e texto (`xTexto`)."""
+
+    campo: str
+    texto: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,17 +219,57 @@ class DadosCTe:
     numero: int
     serie: int
     chave: str
-    emitente: Parte
-    destinatario: Parte
-    papel_tomador: PapelTomador
-    valor_total: Decimal
-    peso: Decimal
-    produto: str
-    data_emissao: datetime
-    rntrc: str
-    chaves_documentos: tuple[str, ...]
     #: `tpAmb`: "1" produção, "2" homologação. Obrigatório, sem padrão.
     ambiente: str
+    tipo_cte: str
+    cfop: str
+    natureza_operacao: str
+    data_emissao: datetime
+    modal: str
+    tipo_servico: str
+    inicio: Local
+    fim: Local
+    #: `retira`: 0 sim, 1 não (o recebedor retira no aeroporto, filial, porto ou estação de destino?).
+    retira: str
+    ind_ie_tomador: str
+    papel_tomador: PapelTomador
+    emitente: Emitente
+    valor_total: Decimal
+    valor_receber: Decimal
+    icms: Icms
+    carga: Carga
+    rntrc: str
+    remetente: Pessoa | None = None
+    expedidor: Pessoa | None = None
+    recebedor: Pessoa | None = None
+    destinatario: Pessoa | None = None
+    #: Dados próprios do tomador: só com `papel_tomador` OUTROS (`toma4`).
+    tomador: Pessoa | None = None
+    detalhe_retira: str | None = None
+    componentes: tuple[Componente, ...] = ()
+    valor_liquido: Decimal | None = None
+    icms_uf_fim: IcmsUFFim | None = None
+    ibscbs: reforma.IbsCbs | None = None
+    valor_total_tributos: Decimal | None = None
+    informacoes_fisco: str | None = None
+    valor_total_dfe: Decimal | None = None
+    chaves_documentos: tuple[str, ...] = ()
+    documentos_nfe: tuple[DocumentoNFe, ...] = ()
+    outros_documentos: tuple[OutroDocumento, ...] = ()
+    chaves_dce: tuple[str, ...] = ()
+    documentos_anteriores: tuple[EmissorDocumentoAnterior, ...] = ()
+    chaves_multimodal: tuple[str, ...] = ()
+    caracteristica_transporte: str | None = None
+    caracteristica_servico: str | None = None
+    funcionario_emissor: str | None = None
+    origem_calculo: str | None = None
+    destino_calculo: str | None = None
+    observacoes: str | None = None
+    observacoes_contribuinte: tuple[Observacao, ...] = ()
+    observacoes_fisco: tuple[Observacao, ...] = ()
+    autorizados_xml: tuple[str, ...] = ()
+    #: `tpImp` do DACTE: "1" retrato, "2" paisagem.
+    formato_impressao: str = "1"
     #: `tpEmis` (`FORMAS_DE_EMISSAO`); tem de ser o mesmo da chave.
     tipo_emissao: str = "1"
     #: `sign` do QR Code no off-line (RSA-SHA1 da chave); `gerar_assinado` o produz com o certificado.
@@ -90,26 +278,24 @@ class DadosCTe:
     dh_cont: datetime | None = None
     justificativa: str | None = None
 
-
-def _endereco(pai, parte: Parte, tag: str, *, com_cep: bool) -> None:
-    el = _sub(pai, tag)
-    _sub(el, "xLgr", parte.logradouro)
-    _sub(el, "nro", parte.numero)
-    _sub(el, "xBairro", parte.bairro)
-    _sub(el, "cMun", parte.municipio_ibge)
-    _sub(el, "xMun", parte.municipio)
-    _sub(el, "UF", parte.uf)
-    if com_cep:
-        _sub(el, "CEP", "74000000")
+    @property
+    def todos_documentos_nfe(self) -> tuple[DocumentoNFe, ...]:
+        """`chaves_documentos` (forma curta) e `documentos_nfe` (com PIN e previsão), na ordem do pedido."""
+        return tuple(DocumentoNFe(chave=c) for c in self.chaves_documentos) + self.documentos_nfe
 
 
-def gerar(dados: DadosCTe) -> bytes:
-    # Primeiro de tudo: um ambiente fora do domínio não pode chegar ao `ide`, ao QR Code nem à assinatura.
-    if dados.ambiente not in AMBIENTES:
-        raise ValueError(
-            "ambiente do CT-e precisa ser '1' ou '2' (1 produção, 2 homologação): "
-            f"{dados.ambiente!r}"
-        )
+# ---------------------------------------------------------------------------
+# Regras locais (Anexo I, item 2.1)
+# ---------------------------------------------------------------------------
+
+
+def _emissao(dados: DadosCTe) -> datetime:
+    """Emissão com fuso: sem fuso é a hora de Brasília, como `app.core.fiscal.dh_emi` faz no `dhEmi`."""
+    emissao = dados.data_emissao
+    return emissao if emissao.tzinfo is not None else emissao.replace(tzinfo=FUSO_BRASILIA)
+
+
+def _validar_chave(dados: DadosCTe) -> ChaveAcesso:
     if len(dados.chave) != 44 or not dados.chave.isdigit():
         raise ValueError("chave precisa ter 44 dígitos")
     try:
@@ -135,128 +321,628 @@ def gerar(dados: DadosCTe) -> bytes:
     )
     if chave.serie_int != dados.serie or chave.numero_int != dados.numero:
         raise ValueError("série/número do CT-e divergem da chave de acesso")
-    if dados.emitente.cnpj and chave.cnpj != dados.emitente.cnpj:
+    if chave.cnpj != dados.emitente.cnpj:
         raise ValueError("CNPJ do emitente diverge da chave de acesso")
-    if not dados.chaves_documentos:
-        raise ValueError("CT-e exige ao menos uma chave de documento de carga")
+    if chave.c_uf != _codigo_uf(dados.emitente.endereco.uf):
+        raise ValueError("rejeição 247: UF do emitente diverge da UF da chave de acesso")
+    return chave
+
+
+def _codigo_uf(uf: str) -> str | None:
+    try:
+        return codigo_uf(uf)
+    except ValueError:
+        return None
+
+
+def _conferir_municipio(municipio_ibge: str, uf: str, *, regra: str, papel: str) -> None:
+    """Município deve pertencer à UF: os 2 dígitos da esquerda do código IBGE são o código da UF."""
+    if uf == UF_EXTERIOR:
+        return
+    if municipio_ibge[:2] != _codigo_uf(uf):
+        raise ValueError(f"rejeição {regra}: código de município diverge da UF ({papel})")
+
+
+#: (atributo, grupo do XML, código de rejeição de município, código de CNPJ, código de CPF)
+PAPEIS = (
+    ("remetente", "remetente", "418", "415", "416"),
+    ("expedidor", "expedidor", "431", "428", "429"),
+    ("recebedor", "recebedor", "439", "436", "437"),
+    ("destinatario", "destinatário", "424", "208", "237"),
+    ("tomador", "tomador", "447", "444", "445"),
+)
+#: Pessoa que o `toma3/toma` aponta, e a rejeição quando ela falta (460 a 463).
+PESSOA_DO_TOMADOR = {
+    PapelTomador.REMETENTE: ("remetente", "460"),
+    PapelTomador.EXPEDIDOR: ("expedidor", "461"),
+    PapelTomador.RECEBEDOR: ("recebedor", "462"),
+    PapelTomador.DESTINATARIO: ("destinatario", "463"),
+}
+
+
+def _validar_pessoas(dados: DadosCTe) -> None:
+    for atributo, nome, regra_mun, regra_cnpj, regra_cpf in PAPEIS:
+        pessoa: Pessoa | None = getattr(dados, atributo)
+        if pessoa is None:
+            continue
+        if (pessoa.cnpj is None) == (pessoa.cpf is None):
+            raise ValueError(f"{nome} exige exatamente um documento: CNPJ ou CPF")
+        if pessoa.cnpj is not None and not cnpj_valido(pessoa.cnpj):
+            raise ValueError(f"rejeição {regra_cnpj}: CNPJ do {nome} inválido")
+        if pessoa.cpf is not None and not cpf_valido(pessoa.cpf):
+            raise ValueError(f"rejeição {regra_cpf}: CPF do {nome} inválido")
+        _conferir_municipio(
+            pessoa.endereco.municipio_ibge, pessoa.endereco.uf, regra=regra_mun, papel=nome
+        )
+        if pessoa.nome_fantasia is not None and atributo not in ("remetente", "tomador"):
+            raise ValueError(f"nome fantasia (xFant) não existe no grupo do {nome}")
+        if pessoa.inscricao_suframa is not None and atributo != "destinatario":
+            raise ValueError(
+                f"inscrição SUFRAMA (ISUF) só existe no grupo do destinatário, não no {nome}"
+            )
+
+
+def _tomador(dados: DadosCTe) -> Pessoa:
+    """Pessoa que é o tomador, resolvida pelo papel; levanta a rejeição 460 a 463 quando ela falta."""
+    papel = dados.papel_tomador
+    if papel is PapelTomador.OUTROS:
+        if dados.tomador is None:
+            raise ValueError(
+                "tomador 4 (outros) exige os dados próprios do tomador (toma4): informe `tomador`"
+            )
+        return dados.tomador
+    if dados.tomador is not None:
+        raise ValueError(
+            f"`tomador` (toma4) só com papel_tomador 4; com o papel {papel.value} o tomador é a pessoa já "
+            "informada no documento"
+        )
+    atributo, regra = PESSOA_DO_TOMADOR[papel]
+    pessoa: Pessoa | None = getattr(dados, atributo)
+    if pessoa is None:
+        raise ValueError(
+            f"rejeição {regra}: tomador indicado como {atributo}, mas o {atributo} não foi informado"
+        )
+    return pessoa
+
+
+def _validar_tomador(dados: DadosCTe) -> Pessoa:
+    tomador = _tomador(dados)
+    ie = tomador.ie
+    if dados.ind_ie_tomador == "1" and (not ie or ie == ISENTO):
+        raise ValueError(
+            "rejeição 481: IE deve ser informada para tomador contribuinte (indIEToma 1)"
+        )
+    if dados.ind_ie_tomador == "2":
+        if ie != ISENTO:
+            raise ValueError(
+                "rejeição 482: IE do tomador isento de inscrição (indIEToma 2) deve ser ISENTO"
+            )
+        if tomador.endereco.uf in UFS_SEM_TOMADOR_ISENTO:
+            raise ValueError(
+                f"rejeição 617: UF do tomador ({tomador.endereco.uf}) não aceita contribuinte isento de inscrição"
+            )
+    if dados.tomador is not None:
+        for atributo, _nome, *_ in PAPEIS[:4]:
+            outra: Pessoa | None = getattr(dados, atributo)
+            if outra is not None and (outra.documento, outra.ie) == (tomador.documento, tomador.ie):
+                raise ValueError(
+                    "rejeição 799: identificação do tomador (toma4) usada em outro papel no CT-e; use toma3 "
+                    "com o papel correspondente"
+                )
+    return tomador
+
+
+def _validar_servico(dados: DadosCTe) -> None:
+    servico = dados.tipo_servico
+    if servico not in TIPOS_SERVICO:
+        raise ValueError(f"tipo de serviço (tpServ) inválido: {servico!r}")
+    sem_documentos = servico in SERVICOS_SEM_DOCUMENTOS
+    if not sem_documentos:
+        if dados.remetente is None:
+            raise ValueError(
+                "rejeição 469: remetente deve ser informado para tipo de serviço diferente de redespacho "
+                "intermediário e serviço vinculado a multimodal"
+            )
+        if dados.destinatario is None:
+            raise ValueError(
+                "rejeição 470: destinatário deve ser informado para tipo de serviço diferente de redespacho "
+                "intermediário e serviço vinculado a multimodal"
+            )
+    else:
+        if dados.expedidor is None:
+            raise ValueError(
+                "rejeição 474: expedidor deve ser informado para redespacho intermediário e serviço vinculado "
+                "a multimodal"
+            )
+        if dados.recebedor is None:
+            raise ValueError(
+                "rejeição 475: recebedor deve ser informado para redespacho intermediário e serviço vinculado "
+                "a multimodal"
+            )
+    if servico == SERVICO_VINCULADO_MULTIMODAL and not dados.chaves_multimodal:
+        raise ValueError(
+            "rejeição 651: serviço vinculado a multimodal deve referenciar o CT-e multimodal emitido pelo OTM"
+        )
+    if servico != SERVICO_VINCULADO_MULTIMODAL and dados.chaves_multimodal:
+        raise ValueError(
+            "rejeição 814: CT-e multimodal só deve ser informado para serviço vinculado a multimodal"
+        )
+    _conferir_chaves(dados.chaves_multimodal, modelo="57", duplicada="714", invalida="845")
+    if servico in SERVICOS_COM_DOCUMENTO_ANTERIOR and not dados.documentos_anteriores:
+        raise ValueError(
+            "rejeição 521: os documentos de transporte anterior devem ser informados para subcontratação, "
+            "redespacho e redespacho intermediário"
+        )
+    if servico == "0" and dados.documentos_anteriores:
+        raise ValueError(
+            "rejeição 747: documentos anteriores informados para tipo de serviço normal"
+        )
+    chaves_anteriores: list[str] = []
+    for emissor in dados.documentos_anteriores:
+        if (emissor.cnpj is None) == (emissor.cpf is None):
+            raise ValueError(
+                "emissor do documento anterior exige exatamente um documento: CNPJ ou CPF"
+            )
+        if not emissor.chaves_cte and not emissor.papeis:
+            raise ValueError(
+                "emissor do documento anterior exige ao menos um documento (chave de CT-e ou documento em papel)"
+            )
+        chaves_anteriores.extend(emissor.chaves_cte)
+    _conferir_chaves(tuple(chaves_anteriores), modelo="57", duplicada="543", invalida="844")
+    for emissor in dados.documentos_anteriores:
+        for chave in emissor.chaves_cte:
+            if ChaveAcesso.parse(chave).cnpj != emissor.cnpj:
+                raise ValueError(
+                    "rejeição 733: emitente do documento anterior deve ser o mesmo indicado no grupo emiDocAnt"
+                )
+
+
+def _conferir_chaves(
+    chaves: tuple[str, ...], *, modelo: str | None, duplicada: str, invalida: str
+) -> None:
+    """Chave com DV válido e, quando `modelo` é dado, desse modelo; sem repetição."""
+    vistas: set[str] = set()
+    for chave in chaves:
+        if not chave_valida(chave) or modelo not in (None, chave[20:22]):
+            raise ValueError(
+                f"rejeição {invalida}: chave de acesso inválida (dígito verificador ou modelo diferente de "
+                f"{modelo}) [chave: {chave}]"
+            )
+        if chave in vistas:
+            raise ValueError(f"rejeição {duplicada}: chave de acesso duplicada [chave: {chave}]")
+        vistas.add(chave)
+
+
+def _validar_documentos(dados: DadosCTe) -> None:
+    nfe = dados.todos_documentos_nfe
+    tipos = [t for t in (nfe, dados.outros_documentos, dados.chaves_dce) if t]
+    if len(tipos) > 1:
+        raise ValueError(
+            "documentos transportados (infDoc) levam um tipo só: NF-e, outros documentos ou DC-e"
+        )
+    informados = len(tipos[0]) if tipos else 0
+    if dados.tipo_servico in SERVICOS_SEM_DOCUMENTOS:
+        if informados:
+            raise ValueError(
+                "rejeição 694: documentos transportados não devem ser informados para redespacho intermediário "
+                "e serviço vinculado a multimodal"
+            )
+        return
+    if not informados:
+        raise ValueError(
+            "rejeição 693: documentos transportados (infDoc) devem ser informados para este tipo de serviço"
+        )
+    if informados > LIMITE_DOCUMENTOS:
+        raise ValueError(
+            "rejeição 601: quantidade de documentos transportados excede o limite de 2000"
+        )
+    _conferir_chaves(tuple(d.chave for d in nfe), modelo="55", duplicada="527", invalida="843")
+    _conferir_chaves(dados.chaves_dce, modelo=None, duplicada="527", invalida="843")
+    interestadual = dados.inicio.uf != dados.fim.uf
+    for outro in dados.outros_documentos:
+        if interestadual and outro.tipo not in OUTROS_INTERESTADUAIS:
+            raise ValueError(
+                "rejeição 813: tipo de documento inválido para operação interestadual (infOutros só com "
+                "59 CF-e SAT ou 65 NFC-e)"
+            )
+
+
+def _validar_cfop(dados: DadosCTe) -> None:
+    cfop = dados.cfop
+    if cfop not in CFOP_DE_TRANSPORTE:
+        raise ValueError(
+            f"rejeição 676: CFOP {cfop} inválido para CT-e (MOC CT-e 4.00, Visão Geral, item 12)"
+        )
+    ini, fim = dados.inicio.uf, dados.fim.uf
+    if fim == UF_EXTERIOR:
+        esperado = "7"
+    elif ini == fim:
+        esperado = "5"
+    else:
+        esperado = "6"
+    if not cfop.startswith(esperado):
+        raise ValueError(
+            f"rejeição 519: CFOP inválido para a operação (início {ini}, fim {fim}): deve iniciar por {esperado}"
+        )
+    if UF_EXTERIOR in (ini, fim):
+        return
+    if dados.emitente.endereco.uf != ini and cfop not in CFOP_UF_DIVERSA:
+        raise ValueError(
+            "rejeição 524: prestação iniciada em UF diversa da do emitente: CFOP deve ser 5932 ou 6932"
+        )
+    if dados.emitente.endereco.uf == ini and cfop in CFOP_UF_DIVERSA:
+        raise ValueError(
+            "rejeição 908: CFOP 5932 ou 6932 só para prestação iniciada em UF diversa da do emitente"
+        )
+
+
+def _validar_valores(dados: DadosCTe, tomador: Pessoa) -> None:
+    if dados.valor_total > LIMITE_VALOR_PRESTACAO:
+        raise ValueError(
+            "rejeição 650: valor total do serviço superior ao limite de R$ 9.999.999,99"
+        )
+    validar_icms(dados.icms)
+    if dados.icms_uf_fim is not None and (
+        dados.inicio.uf == dados.fim.uf or dados.ind_ie_tomador != "9"
+    ):
+        raise ValueError(
+            "ICMSUFFim (partilha com a UF de término) só na prestação interestadual a tomador não contribuinte "
+            "(indIEToma 9): Anexo I, item 236"
+        )
+    emissao = _emissao(dados)
+    tributos = dados.ibscbs
+    reforma.validar_regime(tributos, crt=dados.emitente.crt, regime=dados.emitente.regime_ibscbs)
+    if tributos is not None:
+        reforma.validar(tributos, emissao=emissao.date(), homologacao=dados.ambiente == "2")
+        if tributos.doacao and dados.emitente.cnpj[:8] == tomador.documento[:8]:
+            raise ValueError(
+                "NT CT-e 2026.004 §3, rejeição 1055: doação com CNPJ/CPF do emitente igual ao do tomador"
+            )
+        if dados.valor_total_dfe is None:
+            raise ValueError(
+                f"{reforma.NT}, rejeição 360: vTotDFe (valor_total_dfe) é obrigatório com o grupo IBSCBS"
+            )
+    if dados.valor_total_dfe is not None:
+        # NT 2026.004 §4: em 2026 o total do DF-e é o vTPrest; a partir de 2027 soma IBS e CBS.
+        esperado = dados.valor_total
+        if tributos is not None and emissao.year >= 2027:
+            esperado += tributos.valor_ibs + tributos.valor_cbs
+        if dados.valor_total_dfe != esperado:
+            raise ValueError(
+                f"rejeição 365: vTotDFe ({dados.valor_total_dfe}) difere de vTPrest + IBS + CBS ({esperado})"
+            )
+    teto = dados.valor_total_dfe if dados.valor_total_dfe is not None else dados.valor_total
+    if dados.valor_receber > teto:
+        raise ValueError(
+            "rejeição 531: valor a receber deve ser menor ou igual ao valor da prestação (ou ao vTotDFe)"
+        )
+
+
+def _validar_autorizados(dados: DadosCTe) -> None:
+    if len(dados.autorizados_xml) > LIMITE_AUTORIZADOS:
+        raise ValueError("autorizados ao XML (autXML): no máximo 10")
+    atores = {
+        p.documento
+        for p in (
+            dados.remetente,
+            dados.expedidor,
+            dados.recebedor,
+            dados.destinatario,
+            dados.tomador,
+        )
+        if p is not None
+    }
+    vistos: set[str] = set()
+    for documento in dados.autorizados_xml:
+        if len(documento) == 14 and not cnpj_valido(documento):
+            raise ValueError(f"rejeição 699: CNPJ autorizado ao XML inválido ({documento})")
+        if len(documento) == 11 and not cpf_valido(documento):
+            raise ValueError(f"rejeição 700: CPF autorizado ao XML inválido ({documento})")
+        if documento in vistos:
+            raise ValueError(f"rejeição 715: autorizado ao XML duplicado ({documento})")
+        if documento in atores:
+            raise ValueError(
+                f"rejeição 828: CNPJ/CPF autorizado ao XML já declarado como ator do CT-e ({documento})"
+            )
+        vistos.add(documento)
+
+
+def validar_regras(dados: DadosCTe) -> ChaveAcesso:
+    """Aplica as regras locais e devolve a chave interpretada. Levanta `ValueError` com a rejeição."""
+    # Primeiro de tudo: um ambiente fora do domínio não pode chegar ao `ide`, ao QR Code nem à assinatura.
+    if dados.ambiente not in AMBIENTES:
+        raise ValueError(
+            "ambiente do CT-e precisa ser '1' ou '2' (1 produção, 2 homologação): "
+            f"{dados.ambiente!r}"
+        )
+    chave = _validar_chave(dados)
+    if dados.serie in SERIES_RESERVADAS:
+        raise ValueError("rejeição 670: série 890-899 é reservada")
+    if dados.tipo_cte not in TIPOS_CTE:
+        raise ValueError(f"tipo do CT-e (tpCTe) não gerado: {dados.tipo_cte!r}; só 0 (normal)")
+    if dados.modal not in MODAIS:
+        raise ValueError(f"modal {dados.modal!r} não gerado: só 01 (rodoviário)")
     if not dados.rntrc:
         raise ValueError("CT-e rodoviário exige RNTRC do emitente")
+    _conferir_municipio(
+        dados.emitente.endereco.municipio_ibge,
+        dados.emitente.endereco.uf,
+        regra="712",
+        papel="emitente",
+    )
+    _conferir_municipio(dados.inicio.municipio_ibge, dados.inicio.uf, regra="456", papel="início")
+    _conferir_municipio(dados.fim.municipio_ibge, dados.fim.uf, regra="414", papel="término")
+    _validar_cfop(dados)
+    _validar_pessoas(dados)
+    tomador = _validar_tomador(dados)
+    _validar_servico(dados)
+    _validar_documentos(dados)
+    if dados.carga.valor is None:
+        raise ValueError(
+            "rejeição 581: valor total da carga (vCarga) deve ser informado para modal diferente de dutoviário"
+        )
+    _validar_valores(dados, tomador)
+    _validar_autorizados(dados)
+    return chave
 
-    cte = etree.Element("CTe", nsmap={None: NS})
-    inf = _sub(cte, "infCte")
+
+# ---------------------------------------------------------------------------
+# Montagem do XML
+# ---------------------------------------------------------------------------
+
+
+def _ide(inf: etree._Element, dados: DadosCTe, chave: ChaveAcesso) -> None:
+    ide = sub(inf, "ide")
+    sub(ide, "cUF", chave.c_uf)
+    sub(ide, "cCT", chave.c_nf)
+    sub(ide, "CFOP", dados.cfop)
+    sub(ide, "natOp", dados.natureza_operacao)
+    sub(ide, "mod", "57")
+    sub(ide, "serie", dados.serie)
+    sub(ide, "nCT", dados.numero)
+    sub(ide, "dhEmi", dh_emi(dados.data_emissao))
+    sub(ide, "tpImp", dados.formato_impressao)
+    sub(ide, "tpEmis", dados.tipo_emissao)
+    sub(ide, "cDV", chave.dv)
+    sub(ide, "tpAmb", dados.ambiente)
+    sub(ide, "tpCTe", dados.tipo_cte)
+    sub(ide, "procEmi", "0")
+    sub(ide, "verProc", "open-notas-br")
+    # Município de envio = o do emitente (de onde o documento é transmitido), como no CT-e OS.
+    sub(ide, "cMunEnv", dados.emitente.endereco.municipio_ibge)
+    sub(ide, "xMunEnv", dados.emitente.endereco.municipio)
+    sub(ide, "UFEnv", dados.emitente.endereco.uf)
+    sub(ide, "modal", dados.modal)
+    sub(ide, "tpServ", dados.tipo_servico)
+    sub(ide, "cMunIni", dados.inicio.municipio_ibge)
+    sub(ide, "xMunIni", dados.inicio.municipio)
+    sub(ide, "UFIni", dados.inicio.uf)
+    sub(ide, "cMunFim", dados.fim.municipio_ibge)
+    sub(ide, "xMunFim", dados.fim.municipio)
+    sub(ide, "UFFim", dados.fim.uf)
+    sub(ide, "retira", dados.retira)
+    opcional(ide, "xDetRetira", dados.detalhe_retira)
+    sub(ide, "indIEToma", dados.ind_ie_tomador)
+    grupo = sub(ide, dados.papel_tomador.grupo)
+    sub(grupo, "toma", dados.papel_tomador.value)
+    if dados.tomador is not None:
+        _pessoa_campos(grupo, dados.tomador, "enderToma", com_fantasia=True)
+    if dados.dh_cont is not None:
+        sub(ide, "dhCont", dh_emi(dados.dh_cont))
+        sub(ide, "xJust", dados.justificativa)
+
+
+def _compl(inf: etree._Element, dados: DadosCTe) -> None:
+    valores = (
+        dados.caracteristica_transporte,
+        dados.caracteristica_servico,
+        dados.funcionario_emissor,
+        dados.origem_calculo,
+        dados.destino_calculo,
+        dados.observacoes,
+    )
+    if all(v is None for v in valores) and not (
+        dados.observacoes_contribuinte or dados.observacoes_fisco
+    ):
+        return
+    compl = sub(inf, "compl")
+    opcional(compl, "xCaracAd", dados.caracteristica_transporte)
+    opcional(compl, "xCaracSer", dados.caracteristica_servico)
+    opcional(compl, "xEmi", dados.funcionario_emissor)
+    opcional(compl, "origCalc", dados.origem_calculo)
+    opcional(compl, "destCalc", dados.destino_calculo)
+    opcional(compl, "xObs", dados.observacoes)
+    for tag, observacoes in (
+        ("ObsCont", dados.observacoes_contribuinte),
+        ("ObsFisco", dados.observacoes_fisco),
+    ):
+        for obs in observacoes:
+            el = sub(compl, tag)
+            el.set("xCampo", obs.campo)
+            sub(el, "xTexto", obs.texto)
+
+
+def _emitente(inf: etree._Element, emitente: Emitente) -> None:
+    emit = sub(inf, "emit")
+    sub(emit, "CNPJ", emitente.cnpj)
+    sub(emit, "IE", emitente.ie)
+    opcional(emit, "IEST", emitente.ie_st)
+    sub(emit, "xNome", emitente.nome)
+    opcional(emit, "xFant", emitente.nome_fantasia)
+    ender = endereco_xml(emit, "enderEmit", emitente.endereco)
+    opcional(ender, "fone", emitente.fone)
+    sub(emit, "CRT", emitente.crt)
+    opcional(emit, "tpRegimeIBSCBS", emitente.regime_ibscbs)
+
+
+def _pessoa_campos(
+    grupo: etree._Element,
+    pessoa: Pessoa,
+    tag_endereco: str,
+    *,
+    com_fantasia: bool = False,
+    com_suframa: bool = False,
+) -> None:
+    opcional(grupo, "CNPJ", pessoa.cnpj)
+    opcional(grupo, "CPF", pessoa.cpf)
+    opcional(grupo, "IE", pessoa.ie)
+    sub(grupo, "xNome", pessoa.nome)
+    if com_fantasia:
+        opcional(grupo, "xFant", pessoa.nome_fantasia)
+    opcional(grupo, "fone", pessoa.fone)
+    if com_suframa:
+        opcional(grupo, "ISUF", pessoa.inscricao_suframa)
+    endereco_xml(grupo, tag_endereco, pessoa.endereco)
+    opcional(grupo, "email", pessoa.email)
+
+
+def _pessoas(inf: etree._Element, dados: DadosCTe) -> None:
+    if dados.remetente is not None:
+        _pessoa_campos(sub(inf, "rem"), dados.remetente, "enderReme", com_fantasia=True)
+    if dados.expedidor is not None:
+        _pessoa_campos(sub(inf, "exped"), dados.expedidor, "enderExped")
+    if dados.recebedor is not None:
+        _pessoa_campos(sub(inf, "receb"), dados.recebedor, "enderReceb")
+    if dados.destinatario is not None:
+        _pessoa_campos(sub(inf, "dest"), dados.destinatario, "enderDest", com_suframa=True)
+
+
+def _valores(inf: etree._Element, dados: DadosCTe) -> None:
+    vprest = sub(inf, "vPrest")
+    sub(vprest, "vTPrest", dinheiro(dados.valor_total, "vTPrest"))
+    opcional(vprest, "vTPrestLiq", dinheiro_opcional(dados.valor_liquido, "vTPrestLiq"))
+    sub(vprest, "vRec", dinheiro(dados.valor_receber, "vRec"))
+    for componente in dados.componentes:
+        comp = sub(vprest, "Comp")
+        sub(comp, "xNome", componente.nome)
+        sub(comp, "vComp", dinheiro(componente.valor, "Comp/vComp"))
+
+    imp = sub(inf, "imp")
+    icms_xml(imp, dados.icms)
+    opcional(imp, "vTotTrib", dinheiro_opcional(dados.valor_total_tributos, "vTotTrib"))
+    opcional(imp, "infAdFisco", dados.informacoes_fisco)
+    if dados.icms_uf_fim is not None:
+        dados.icms_uf_fim.xml(imp)
+    if dados.ibscbs is not None:
+        reforma.xml(imp, dados.ibscbs)
+    opcional(imp, "vTotDFe", dinheiro_opcional(dados.valor_total_dfe, "vTotDFe"))
+
+
+def _carga(norm: etree._Element, carga: Carga) -> None:
+    inf = sub(norm, "infCarga")
+    opcional(inf, "vCarga", dinheiro_opcional(carga.valor, "infCarga/vCarga"))
+    sub(inf, "proPred", carga.produto_predominante)
+    opcional(inf, "xOutCat", carga.outras_caracteristicas)
+    for quantidade in carga.quantidades:
+        inf_q = sub(inf, "infQ")
+        sub(inf_q, "cUnid", quantidade.unidade)
+        sub(inf_q, "tpMed", quantidade.tipo_medida)
+        sub(inf_q, "qCarga", decimal_formatado(quantidade.quantidade, 4, campo="infQ/qCarga"))
+    opcional(inf, "vCargaAverb", dinheiro_opcional(carga.valor_averbacao, "vCargaAverb"))
+
+
+def _data(valor: date | None) -> str | None:
+    return None if valor is None else valor.isoformat()
+
+
+def _documentos(norm: etree._Element, dados: DadosCTe) -> None:
+    nfe = dados.todos_documentos_nfe
+    if not (nfe or dados.outros_documentos or dados.chaves_dce):
+        return
+    inf_doc = sub(norm, "infDoc")
+    for documento in nfe:
+        el = sub(inf_doc, "infNFe")
+        sub(el, "chave", documento.chave)
+        opcional(el, "PIN", documento.pin_suframa)
+        opcional(el, "dPrev", _data(documento.data_prevista))
+    for outro in dados.outros_documentos:
+        el = sub(inf_doc, "infOutros")
+        sub(el, "tpDoc", outro.tipo)
+        opcional(el, "descOutros", outro.descricao)
+        opcional(el, "nDoc", outro.numero)
+        opcional(el, "dEmi", _data(outro.data_emissao))
+        opcional(el, "vDocFisc", dinheiro_opcional(outro.valor, "infOutros/vDocFisc"))
+        opcional(el, "dPrev", _data(outro.data_prevista))
+    for chave in dados.chaves_dce:
+        sub(sub(inf_doc, "infDCe"), "chave", chave)
+
+
+def _anteriores(norm: etree._Element, dados: DadosCTe) -> None:
+    if not dados.documentos_anteriores:
+        return
+    doc_ant = sub(norm, "docAnt")
+    for emissor in dados.documentos_anteriores:
+        emi = sub(doc_ant, "emiDocAnt")
+        opcional(emi, "CNPJ", emissor.cnpj)
+        opcional(emi, "CPF", emissor.cpf)
+        sub(emi, "IE", emissor.ie)
+        sub(emi, "UF", emissor.uf)
+        sub(emi, "xNome", emissor.nome)
+        if emissor.papeis:
+            ident = sub(emi, "idDocAnt")
+            for papel in emissor.papeis:
+                pap = sub(ident, "idDocAntPap")
+                sub(pap, "tpDoc", papel.tipo)
+                sub(pap, "serie", papel.serie)
+                opcional(pap, "subser", papel.subserie)
+                sub(pap, "nDoc", papel.numero)
+                sub(pap, "dEmi", papel.data_emissao.isoformat())
+        if emissor.chaves_cte:
+            ident = sub(emi, "idDocAnt")
+            for chave in emissor.chaves_cte:
+                sub(sub(ident, "idDocAntEle"), "chCTe", chave)
+
+
+def _normal(inf: etree._Element, dados: DadosCTe) -> None:
+    norm = sub(inf, "infCTeNorm")
+    _carga(norm, dados.carga)
+    _documentos(norm, dados)
+    _anteriores(norm, dados)
+    inf_modal = sub(norm, "infModal")
+    inf_modal.set("versaoModal", VERSAO)
+    sub(sub(inf_modal, "rodo"), "RNTRC", dados.rntrc)
+    if dados.chaves_multimodal:
+        vinc = sub(norm, "infServVinc")
+        for chave in dados.chaves_multimodal:
+            sub(sub(vinc, "infCTeMultimodal"), "chCTeMultimodal", chave)
+
+
+def gerar(dados: DadosCTe) -> etree._Element:
+    """Monta o `CTe` **sem** assinatura. O XSD exige `Signature`: use `gerar_assinado` para o documento."""
+    chave = validar_regras(dados)
+
+    cte = etree.Element(f"{{{NS}}}CTe", nsmap={None: NS})
+    inf = sub(cte, "infCte")
     inf.set("Id", f"CTe{dados.chave}")
     inf.set("versao", VERSAO)
 
-    ide = _sub(inf, "ide")
-    _sub(ide, "cUF", dados.emitente.municipio_ibge[:2])
-    _sub(ide, "cCT", dados.chave[35:43])
-    _sub(ide, "CFOP", "5353")
-    _sub(ide, "natOp", "PRESTACAO DE SERVICO DE TRANSPORTE")
-    _sub(ide, "mod", "57")
-    _sub(ide, "serie", dados.serie)
-    _sub(ide, "nCT", dados.numero)
-    _sub(ide, "dhEmi", dh_emi(dados.data_emissao))
-    _sub(ide, "tpImp", "1")
-    _sub(ide, "tpEmis", dados.tipo_emissao)
-    _sub(ide, "cDV", dados.chave[-1])
-    _sub(ide, "tpAmb", dados.ambiente)
-    _sub(ide, "tpCTe", "0")
-    _sub(ide, "procEmi", "0")
-    _sub(ide, "verProc", "open-notas-br")
-    _sub(ide, "cMunEnv", dados.emitente.municipio_ibge)
-    _sub(ide, "xMunEnv", dados.emitente.municipio)
-    _sub(ide, "UFEnv", dados.emitente.uf)
-    _sub(ide, "modal", "01")
-    _sub(ide, "tpServ", "0")
-    _sub(ide, "cMunIni", dados.emitente.municipio_ibge)
-    _sub(ide, "xMunIni", dados.emitente.municipio)
-    _sub(ide, "UFIni", dados.emitente.uf)
-    _sub(ide, "cMunFim", dados.destinatario.municipio_ibge)
-    _sub(ide, "xMunFim", dados.destinatario.municipio)
-    _sub(ide, "UFFim", dados.destinatario.uf)
-    _sub(ide, "retira", "1")
-    _sub(ide, "indIEToma", "1")
-
-    grupo = _sub(ide, dados.papel_tomador.grupo)
-    _sub(grupo, "toma", dados.papel_tomador.value)
-    if dados.papel_tomador.exige_dados_proprios:
-        dados.destinatario.documento(grupo)
-        if dados.destinatario.ie:
-            _sub(grupo, "IE", dados.destinatario.ie)
-        _sub(grupo, "xNome", dados.destinatario.nome)
-        # `toma4` exige o endereço do tomador: ele não é parte do documento.
-        _endereco(grupo, dados.destinatario, "enderToma", com_cep=False)
-    if dados.dh_cont is not None:
-        _sub(ide, "dhCont", dh_emi(dados.dh_cont))
-        _sub(ide, "xJust", dados.justificativa)
-
-    emi = _sub(inf, "emit")
-    dados.emitente.documento(emi)
-    if dados.emitente.ie:
-        _sub(emi, "IE", dados.emitente.ie)
-    _sub(emi, "xNome", dados.emitente.nome)
-    _endereco(emi, dados.emitente, "enderEmit", com_cep=False)
-    _sub(emi, "CRT", "3")
-
-    dest = _sub(inf, "dest")
-    dados.destinatario.documento(dest)
-    _sub(dest, "xNome", dados.destinatario.nome)
-    _endereco(dest, dados.destinatario, "enderDest", com_cep=False)
-
-    vprest = _sub(inf, "vPrest")
-    _sub(vprest, "vTPrest", _n(dados.valor_total))
-    _sub(vprest, "vRec", _n(dados.valor_total))
-    comp = _sub(vprest, "Comp")
-    _sub(comp, "xNome", "FRETE")
-    _sub(comp, "vComp", _n(dados.valor_total))
-
-    imp = _sub(inf, "imp")
-    icms = _sub(imp, "ICMS")
-    icms00 = _sub(icms, "ICMS00")
-    _sub(icms00, "CST", "00")
-    _sub(icms00, "vBC", _n(dados.valor_total))
-    _sub(icms00, "pICMS", "12.00")
-    _sub(icms00, "vICMS", _n(dados.valor_total * Decimal("0.12")))
-
-    norm = _sub(inf, "infCTeNorm")
-    carga = _sub(norm, "infCarga")
-    _sub(carga, "vCarga", _n(dados.valor_total))
-    _sub(carga, "proPred", dados.produto)
-    inf_q = _sub(carga, "infQ")
-    _sub(inf_q, "cUnid", "01")
-    _sub(inf_q, "tpMed", "PESO BRUTO")
-    _sub(inf_q, "qCarga", f"{dados.peso:.4f}")
-
-    inf_doc = _sub(norm, "infDoc")
-    for chave_doc in dados.chaves_documentos:
-        if len(chave_doc) != 44 or not chave_doc.isdigit():
-            raise ValueError(f"chave de documento inválida: {chave_doc!r}")
-        _sub(_sub(inf_doc, "infNFe"), "chave", chave_doc)
-
-    inf_modal = _sub(norm, "infModal")
-    inf_modal.set("versaoModal", VERSAO)
-    rodo = _sub(inf_modal, "rodo")
-    _sub(rodo, "RNTRC", dados.rntrc)
+    _ide(inf, dados, chave)
+    _compl(inf, dados)
+    _emitente(inf, dados.emitente)
+    _pessoas(inf, dados)
+    _valores(inf, dados)
+    _normal(inf, dados)
+    for documento in dados.autorizados_xml:
+        sub(sub(inf, "autXML"), "CNPJ" if len(documento) == 14 else "CPF", documento)
 
     # Regra H128 (rejeição 850): `infCTeSupl` depois de `infCte` e antes da assinatura (MOC §9.2.1 e §9.4).
     # O `tpAmb` do QR Code é o mesmo valor que vai no `ide`.
-    supl = _sub(cte, "infCTeSupl")
-    _sub(
+    supl = sub(cte, "infCTeSupl")
+    sub(
         supl,
         "qrCodCTe",
         qrcode.montar(
-            chave=dados.chave, ambiente=dados.ambiente, uf=dados.emitente.uf, sign=dados.sign_qrcode
+            chave=dados.chave,
+            ambiente=dados.ambiente,
+            uf=dados.emitente.endereco.uf,
+            sign=dados.sign_qrcode,
         ),
     )
-
-    # O CT-e só é válido **assinado**: o schema exige `Signature` depois de `infCte`.
-    # Por isso `gerar()` devolve a árvore e quem chama assina; `gerar_assinado()` faz os dois
-    # e valida o resultado.
     return cte
 
 
 def gerar_assinado(dados: DadosCTe, certificado) -> bytes:
-    """Gera, assina e **valida**. É o caminho que deve ser usado em produção."""
+    """Gera, assina e **valida** (documento e modal). É o caminho que deve ser usado em produção."""
     from app.nfe.assinatura import assinar_nfe
 
     if dados.tipo_emissao == EMISSAO_OFFLINE:
@@ -267,3 +953,26 @@ def gerar_assinado(dados: DadosCTe, certificado) -> bytes:
     assinado = assinar_nfe(xml, certificado)
     validar(assinado)
     return assinado
+
+
+__all__ = [
+    "AMBIENTES",
+    "CFOP_DE_TRANSPORTE",
+    "FORMAS_DE_EMISSAO",
+    "Carga",
+    "Componente",
+    "DadosCTe",
+    "DocumentoAnteriorPapel",
+    "DocumentoNFe",
+    "EmissorDocumentoAnterior",
+    "Emitente",
+    "Endereco",
+    "Local",
+    "Observacao",
+    "OutroDocumento",
+    "Pessoa",
+    "QuantidadeCarga",
+    "gerar",
+    "gerar_assinado",
+    "validar_regras",
+]

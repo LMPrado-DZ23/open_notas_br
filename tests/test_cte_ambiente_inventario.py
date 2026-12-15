@@ -23,7 +23,28 @@ PASTAS = ("app", "src", "scripts", "tests", "examples", "ops")
 #: ambiente. Cada entrada é (arquivo, receptor); um chamador novo sem ambiente tem de ser revisto aqui.
 SUBMODELOS_SEM_AMBIENTE = {
     ("app/cte/schemas.py", "self.emitente"),
-    ("app/cte/schemas.py", "self.destinatario"),
+    # Submodelos do pedido completo do CT-e 57 (pessoas, carga, documentos, ICMS e IBS/CBS).
+    ("app/cte/schemas.py", "self.endereco"),
+    ("app/cte/schemas.py", "self.inicio"),
+    ("app/cte/schemas.py", "self.fim"),
+    ("app/cte/schemas.py", "self.icms"),
+    ("app/cte/schemas.py", "self.icms_uf_fim"),
+    ("app/cte/schemas.py", "self.ibscbs"),
+    ("app/cte/schemas.py", "self.carga"),
+    ("app/cte/schemas.py", "self.valores"),
+    ("app/cte/schemas.py", "self.ibs_uf"),
+    ("app/cte/schemas.py", "self.ibs_mun"),
+    ("app/cte/schemas.py", "self.cbs"),
+    ("app/cte/schemas.py", "self.tributacao_regular"),
+    ("app/cte/schemas.py", "self.simples_nacional"),
+    ("app/cte/schemas.py", "self.estorno_credito"),
+    ("app/cte/schemas.py", "modelo"),
+    ("app/cte/schemas.py", "c"),
+    ("app/cte/schemas.py", "d"),
+    ("app/cte/schemas.py", "o"),
+    ("app/cte/schemas.py", "p"),
+    ("app/cte/schemas.py", "q"),
+    ("app/cte/pedido_comum.py", "desoneracao"),
     ("app/cteos/schemas.py", "self.endereco"),
     ("app/cteos/schemas.py", "self.veiculo"),
     ("app/cteos/schemas.py", "self.fretamento"),
@@ -62,6 +83,11 @@ SUBMODELOS_SEM_AMBIENTE = {
     ("tests/test_mdfe_gerador.py", "ModalRodoviarioIn(**modal_minimo())"),
     ("tests/test_mdfe_rodoviario.py", "ModalRodoviarioIn(**modal)"),
     ("tests/test_cteos_schemas.py", "tomador"),
+    (
+        "tests/test_cte_conteudo.py",
+        "CTeIn(**pedido(ibscbs=ibscbs_2026(), valor_total_dfe='100.00')).ibscbs",
+    ),
+    ("tests/test_cte_conteudo.py", "CTeIn(**pedido(ibscbs=ibscbs_2026())).ibscbs"),
     # A prova negativa deste arquivo: omitir o ambiente tem de falhar.
     ("tests/test_cte_ambiente_inventario.py", "CTeIn(**cte())"),
 }
