@@ -52,10 +52,9 @@ NORMAL = {
 
 
 @pytest.fixture(autouse=True)
-def _circuitos_limpos():
-    registro_padrao.resetar()
-    yield
-    registro_padrao.resetar()
+def _circuitos_limpos(monkeypatch) -> None:
+    """Registro vazio por teste: `resetar` fecha os circuitos, mas os nomes deixados por outros testes ficam."""
+    monkeypatch.setattr(registro_padrao, "_circuitos", {})
 
 
 def _dado() -> dict:
