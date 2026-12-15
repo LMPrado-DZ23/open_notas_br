@@ -294,6 +294,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v1/transportes/mdfe/{chave}/condutores`: Inclui condutor em um MDF-e autorizado (evento 110114)
 - `POST /v1/transportes/mdfe/{chave}/dfe`: Inclui DF-e em um MDF-e com carregamento posterior (evento 110115)
 - `POST /v1/transportes/mdfe/{chave}/pagamento-operacao`: Informa o pagamento da operação de um MDF-e autorizado (evento 110116)
+- `POST /v1/transportes/mdfe/{chave}/alteracao-pagamento`: Altera o pagamento do serviço de um MDF-e autorizado (evento 110118)
 - `POST /v1/transportes/mdfe/{chave}/confirmacao-servico`: Contratante confirma o serviço de um MDF-e recebido (evento 110117)
 - `POST /v1/transportes/cte/emitir`: Emite CT-e: gera, assina, valida, transmite e persiste o protocolo
 - `POST /v1/transportes/mdfe/emitir`: Emite MDF-e: gera, assina, valida, transmite e persiste o protocolo

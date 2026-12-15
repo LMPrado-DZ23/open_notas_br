@@ -212,6 +212,10 @@ ROTAS_COM_METODO = {
         "pagamentoOperacaoMdfe",
         "/v1/transportes/mdfe/${encodeURIComponent(chave)}/pagamento-operacao",
     ),
+    "/v1/transportes/mdfe/{chave}/alteracao-pagamento": (
+        "alteracaoPagamentoMdfe",
+        "/v1/transportes/mdfe/${encodeURIComponent(chave)}/alteracao-pagamento",
+    ),
     "/v1/transportes/mdfe/{chave}/confirmacao-servico": (
         "confirmacaoServicoMdfe",
         "/v1/transportes/mdfe/${encodeURIComponent(chave)}/confirmacao-servico",

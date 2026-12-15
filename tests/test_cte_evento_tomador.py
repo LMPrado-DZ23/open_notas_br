@@ -490,7 +490,10 @@ class TestBordasDoRegistro:
             409,
             "IDEMPOTENCIA_EM_ANDAMENTO",
         )
-        assert enviados == []
+        # A trava só volta depois da rede: esta enviou, mas não gravou por cima do desfecho da outra.
+        assert len(enviados) == 1
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.protocolo_evento) == ("135", None)
 
 
 class TestRecusasLocais:
@@ -776,3 +779,58 @@ class TestDocumentoRecebido:
         for protocolo in ("123", "1234567890123A5", chr(0x0661) * 15):
             resposta = await cancelar(cliente, tenant_pronto["cabecalho"], protocolo=protocolo)
             assert resposta.status_code == 422
+
+
+@pytest.mark.parametrize("familia", ["cte", "cteos"])
+@pytest.mark.parametrize(
+    "xml", ["<cteProc", "nao e xml", "   "], ids=["truncado", "texto", "espaco"]
+)
+async def test_xml_recebido_ilegivel_e_erro_do_catalogo(
+    cliente, tenant_pronto, tenant, sessao_db, capturar, familia: str, xml: str
+) -> None:
+    await receber(sessao_db, tenant, familia, xml=xml)
+
+    resposta = await desacordo(cliente, tenant_pronto["cabecalho"], familia)
+
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+    assert await _eventos(sessao_db) == []
+
+
+async def test_desacordo_nao_segura_a_trava_na_rede_e_guarda_retorno_sem_prova(
+    cliente, tenant_pronto, tenant, sessao_db, transporte_falso
+) -> None:
+    from app.core.idempotencia import identificador
+    from app.db.session import obter_sessionmaker
+    from sqlalchemy import text
+
+    await receber(sessao_db, tenant)
+    vistas: list[bool] = []
+    respostas = [ret("cte"), ret("cte", motivo="x" * 300)]
+
+    async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        async with obter_sessionmaker()() as outra:
+            obtida = (
+                await outra.execute(
+                    text("select pg_try_advisory_xact_lock(:c)"),
+                    {"c": identificador(tenant.id, f"evento:cte:{CHAVES['cte']}:610110")},
+                )
+            ).scalar_one()
+            await outra.rollback()
+        vistas.append(bool(obtida))
+        return respostas.pop(0)
+
+    transporte_falso["impl"] = impl
+    primeira = await desacordo(cliente, tenant_pronto["cabecalho"], "cte")
+    assert primeira.status_code == 200, primeira.text
+    assert vistas == [True]
+
+    # Segunda sequência, com retorno que responde 135 mas não serve de prova.
+    segunda = await desacordo(
+        cliente, tenant_pronto["cabecalho"], "cte", observacao="OUTRA OBSERVACAO"
+    )
+    assert segunda.status_code == 504, segunda.text
+    assert "não respondeu" not in segunda.json()["detail"]
+    pendente = [e for e in await _eventos(sessao_db) if e.cstat is None]
+    assert len(pendente) == 1
+    assert "x" * 300 in (pendente[0].motivo or "")

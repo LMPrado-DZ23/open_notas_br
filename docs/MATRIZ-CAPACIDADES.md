@@ -5,7 +5,7 @@
 > ou se um caminho de teste/evidência citado não existir.
 
 **248 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 167/219 células concluídas** (76.26%); 29 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 248/248 células: esse recorte é prova de homologação e não multiplica o denominador.
+**Cobertura funcional V7: 168/219 células concluídas** (76.71%); 29 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 248/248 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -16,22 +16,22 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 4 |
-| implementacao | `IMPLEMENTED` | 186 |
+| implementacao | `IMPLEMENTED` | 187 |
 | implementacao | `IN_PROGRESS` | 7 |
 | implementacao | `NOT_APPLICABLE` | 29 |
-| implementacao | `NOT_STARTED` | 22 |
+| implementacao | `NOT_STARTED` | 21 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 55 |
-| validacao | `TESTED_INTEGRATION` | 166 |
+| validacao | `NONE` | 54 |
+| validacao | `TESTED_INTEGRATION` | 167 |
 | validacao | `TESTED_LOCAL` | 21 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 6 |
 | dependencia | `CERTIFICADO_A1` | 8 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
-| dependencia | `CREDENCIAMENTO` | 45 |
+| dependencia | `CREDENCIAMENTO` | 46 |
 | dependencia | `CSC` | 1 |
 | dependencia | `CSRT` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 9 |
-| dependencia | `NONE` | 164 |
+| dependencia | `NONE` | 163 |
 
 ## 2. Células
 
@@ -208,7 +208,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 |---|---|---|---|---|---|---|---|
 | transmissão | operacao=evento 110116 (pagamento da operação) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_mdfe_evento_rotas.py`](../tests/test_mdfe_evento_rotas.py) | ONB-171, POST /v1/transportes/mdfe/{chave}/pagamento-operacao: autor é o emitente (MOC MDF-e 3.00b §6.5); eventoMDFe validado em eventoMDFe_v3.00.xsd e evPagtoOperMDFe_v3.00.xsd; nSeqEvento 1 (636); recusas locais 722 (modal rodoviário), 723 (proprietário TAC agregado) e K07 a K16 do infPag (724, 727, 728, 729, 735 a 739, 746); intenção antes do envio, procEventoMDFe no XSD, repetição sem reenviar, 631, queda, SOAP Fault; exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2) |
 | transmissão | operacao=evento 110117 (confirmação do serviço) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_mdfe_evento_rotas.py`](../tests/test_mdfe_evento_rotas.py) | ONB-171, POST /v1/transportes/mdfe/{chave}/confirmacao-servico: autor é o contratante (MOC MDF-e 3.00b §6.6) sobre o MDF-e recebido pela distribuição DF-e (eventos_recebido, migration 0070); evConfirmaServMDFe_v3.00.xsd; 636 (1 a 99), 747 (modal rodoviário), 748 (autor é um dos contratantes), 218 e 222; registro com prova, repetição, 631, queda e SOAP Fault; exige escopo de emissão e produção habilitada. O 110117 deste MOC é a confirmação, não a alteração do pagamento (essa é o 110118, abaixo) |
-| transmissão | operacao=evento 110118 (alteração do pagamento do serviço) | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | MOC MDF-e 3.00b §6.7 (autor: emitente): XSD evAlteracaoPagtoServMDFe_v3.00.xsd no repositório; montagem, regras e rota fora do lote ONB-171. O lote anterior chamava este XSD de 110117: o MOC dá o 110117 à confirmação do serviço e o 110118 à alteração do pagamento |
+| transmissão | operacao=evento 110118 (alteração do pagamento do serviço) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_mdfe_evento_rotas.py`](../tests/test_mdfe_evento_rotas.py) | ONB-171, POST /v1/transportes/mdfe/{chave}/alteracao-pagamento: autor é o emitente (MOC MDF-e 3.00b §6.7, como o 110116, mas sem TAC agregado, sem infViagens e sem indAltoDesemp, e com a sequência de 1 a 99, K01/636); evAlteracaoPagtoServMDFe_v3.00.xsd; recusas locais 749 (modal rodoviário), 724/729 (prazo), 727, 728, 746 e 735 a 738 (e 739, regra F63 da emissão aplicada por analogia: não consta do §6.7.1); o MOC não exige o 110116 antes; o mesmo infPag repetido devolve o gravado, conteúdo novo sai na sequência seguinte; registro com prova, 631, queda e SOAP Fault; exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2) |
 | geração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_mdfe_documento.py`](../tests/test_mdfe_documento.py) | POST /v1/transportes/mdfe: XML conferido campo a campo contra o pedido, número reservado na chave; sem transmissão (tests/test_integracao_transportes.py); tpEmit do pedido (1 prestador com infCTe, 2 carga própria e 3 CT-e globalizado com infNFe), tpTransp, infPercurso, seg e prodPred com infLotacao, qCTe/qNFe contados, XML aceito pelo XSD do documento e do modal pela rota e pela emissão com transporte falso (tests/test_mdfe_documento.py); regras do MOC 3.00b F14 a F20, F26, F51, F54, F55, F91 a F94, NT 2024.001 F89c, NT 2025.001 F55a/F55b e NT 2026.001 (CIOT, 684) recusadas com REGRA_LEIAUTE antes de montar; modal rodoviário do pedido (modal_rodoviario, obrigatório) na ordem do XSD com as regras F52 a F66, F89, F95 a F104 e F108 (tests/test_mdfe_modal_rodoviario.py, tests/test_mdfe_rodoviario.py); qrCodMDFe (F114) da página oficial da SVRS. Fora: chaves de CT-e/NF-e conferidas só no formato (F30, F37 e duplicidade F28/F29 não), município e UF (F08 a F13) e percurso pelas divisas (F90) |
 | validação XSD | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_mdfe_modal_rodoviario.py`](../tests/test_mdfe_modal_rodoviario.py) | XML da rota validado em mdfe_v3.00.xsd e o modal em mdfeModalRodoviario_v3.00.xsd, carregados pelo teste; os dois XSD também são aplicados em produção antes de devolver, gravar ou transmitir, e XML fora do leiaute é recusado com 422 REGRA_LEIAUTE sem gravar e sem consumir número (tests/test_transporte_leiaute_modal.py); no MDF-e, XML da geração e o entregue ao transporte na emissão aceitos pelos dois XSD, e modal fora do XSD recusado em /mdfe e /mdfe/emitir sem gravar, sem transmitir e sem consumir número |
 | assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_transportes.py`](../tests/test_integracao_transportes.py) | DigestValue e SignatureValue recalculados sem signxml com a chave pública do A1 de teste do tenant; um byte adulterado ou outro certificado invalida. Prova o mecanismo (infMDFe assinado, digest e chave conferem) sobre o MDF-e com o modal mínimo do XSD preenchido e aceito pelo XSD do modal |

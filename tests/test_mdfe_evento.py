@@ -554,9 +554,9 @@ class TestValidacao:
     def test_tipo_sem_schema_e_recusado(self, certificado) -> None:
         """Evento que este motor não modela não passa por não ter com o que validar o detalhe."""
         raiz, det = construtor._cabecalho_evento(
-            chave=CHAVE, tipo="110118", cnpj=CNPJ, n_seq=1, ambiente="2", dh_evento=None
+            chave=CHAVE, tipo="110199", cnpj=CNPJ, n_seq=1, ambiente="2", dh_evento=None
         )
-        etree.SubElement(det, f"{{{NS}}}evAlteracaoPagtoServMDFe")
+        etree.SubElement(det, f"{{{NS}}}evSemModelo")
         assinado = construtor._assinar(construtor._serializar(raiz), certificado)
         with pytest.raises(ErroEventoMDFe, match="sem schema"):
             construtor._validar(assinado)

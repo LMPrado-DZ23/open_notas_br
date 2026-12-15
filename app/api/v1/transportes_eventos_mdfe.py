@@ -110,6 +110,12 @@ class PagamentoOperacaoMDFeIn(BaseModel):
     pagamentos: list[PagamentoDaOperacaoIn] = Field(min_length=1, description="infPag, de 1 a n")
 
 
+class AlteracaoPagamentoMDFeIn(BaseModel):
+    pagamento: PagamentoDaOperacaoIn = Field(
+        description="infPag: um só por evento (MOC MDF-e 3.00b §6.7, HP04 1-1); dados novos do contratante"
+    )
+
+
 class ConfirmacaoServicoMDFeIn(BaseModel):
     ambiente: str | None = Field(
         default=None,
@@ -289,6 +295,27 @@ async def pagamento_operacao_mdfe(
             numero_viagem=pedido.numero_viagem,
             pagamentos=tuple(item.para_dominio() for item in pedido.pagamentos),
         ),
+        tenant=tenant,
+        db=db,
+        transporte=transporte,
+    )
+
+
+@router.post(
+    "/mdfe/{chave}/alteracao-pagamento",
+    response_model=EventoMDFeOut,
+    summary="Altera o pagamento do serviço de um MDF-e autorizado (evento 110118)",
+)
+async def alteracao_pagamento_mdfe(
+    chave: ChaveMDFe,
+    pedido: AlteracaoPagamentoMDFeIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> EventoMDFeOut:
+    return await _registrar(
+        chave=chave,
+        pedido=construtor.AlteracaoPagamento(pagamento=pedido.pagamento.para_dominio()),
         tenant=tenant,
         db=db,
         transporte=transporte,

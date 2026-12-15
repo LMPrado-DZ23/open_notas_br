@@ -593,10 +593,10 @@ class TestRecusasDoPedido:
         assert enviados == []
         assert await _eventos(sessao_db) == []
 
-    async def test_outra_requisicao_que_conclui_o_evento_antes_do_envio_e_409(
+    async def test_outra_requisicao_que_conclui_o_evento_durante_a_rede_e_409_sem_sobrescrever(
         self, cliente, emitido, capturar, sessao_db, monkeypatch
     ) -> None:
-        """Entre o commit da intenção e a retomada da trava, outra requisição resolveu a mesma linha."""
+        """A trava só volta depois da rede, com a linha relida: outra requisição resolveu a mesma linha e vale."""
         from app.cteos import evento_servico
         from app.db.session import obter_sessionmaker
         from sqlalchemy import update
@@ -619,7 +619,10 @@ class TestRecusasDoPedido:
 
         assert resposta.status_code == 409, resposta.text
         assert resposta.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
-        assert enviados == []
+        assert len(enviados) == 1
+        sessao_db.expire_all()
+        [linha] = (await sessao_db.execute(select(NfeEvento))).scalars().all()
+        assert (linha.cstat, linha.protocolo_evento) == ("135", None)
 
     async def test_justificativa_curta_e_422(self, cliente, emitido, capturar) -> None:
         resposta = await cliente.post(

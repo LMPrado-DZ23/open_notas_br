@@ -80,6 +80,7 @@ def configuracao_do_provedor(settings: Settings) -> ConfiguracaoProvedor:
         jwks_url=settings.oidc_jwks_url or None,
         tolerancia_s=settings.oidc_tolerancia_s,
         claim_tenant=settings.oidc_claim_tenant,
+        acr_mfa=frozenset(v.strip() for v in settings.oidc_acr_mfa.split(",") if v.strip()),
     )
 
 

@@ -1568,6 +1568,11 @@
     "corpo_obrigatorio": [],
     "parametros": [
       [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
         "X-Admin-Token",
         "header",
         false
@@ -1788,6 +1793,11 @@
     "corpo_obrigatorio": [],
     "parametros": [
       [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
         "X-Admin-Key",
         "header",
         false
@@ -1807,6 +1817,11 @@
     ],
     "parametros": [
       [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
         "X-Admin-Key",
         "header",
         false
@@ -1820,6 +1835,11 @@
       "nome"
     ],
     "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
       [
         "X-Admin-Key",
         "header",
@@ -1836,6 +1856,11 @@
   "POST /v1/admin/dlq/{item_id}/replay": {
     "corpo_obrigatorio": [],
     "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
       [
         "X-Admin-Key",
         "header",
@@ -1862,6 +1887,11 @@
   "POST /v1/admin/tenants/{tenant_id}/revogar-chave": {
     "corpo_obrigatorio": [],
     "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
       [
         "X-Admin-Key",
         "header",
@@ -2690,6 +2720,11 @@
     ],
     "parametros": [
       [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
         "X-Admin-Token",
         "header",
         false
@@ -3121,6 +3156,24 @@
     ],
     "resposta": "#/components/schemas/DocumentoEmitidoOut"
   },
+  "POST /v1/transportes/mdfe/{chave}/alteracao-pagamento": {
+    "corpo_obrigatorio": [
+      "pagamento"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoMDFeOut"
+  },
   "POST /v1/transportes/mdfe/{chave}/cancelar": {
     "corpo_obrigatorio": [
       "justificativa"
@@ -3297,6 +3350,11 @@
       "modelos"
     ],
     "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
       [
         "X-Admin-Key",
         "header",

@@ -16,6 +16,7 @@ Contratante pessoa física ou estrangeiro não passa por aqui: o evento é assin
 from __future__ import annotations
 
 import re
+from collections.abc import Awaitable
 
 from lxml import etree
 from sqlalchemy import select
@@ -26,7 +27,8 @@ from app.core import auditoria, xml_seguro
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
-from app.core.transmissao import exigir_producao_habilitada
+from app.core.retorno_de_evento import RetornoSemProva, guardar, retomar_e_reler
+from app.core.transmissao import MODELO_MDFE, exigir_producao_habilitada
 from app.core.ufs import sigla_de
 from app.cte.evento_tomador import documento_recebido
 from app.db.models.documento_recebido import DocumentoRecebido, EventoRecebido
@@ -63,8 +65,8 @@ def _exigir_vivo(linha: DocumentoRecebido) -> None:
         )
 
 
-def _contratante_do_certificado(raiz: etree._Element, certificado) -> str:
-    """CNPJ do contratante cujo CNPJ base é o do certificado (748); recusa se o MDF-e não é rodoviário (747)."""
+def _exigir_rodoviario(raiz: etree._Element) -> None:
+    """747 (§6.6.1 K04): o MDF-e é do modal rodoviário."""
     if not raiz.xpath("//mdfe:infMDFe/mdfe:infModal/mdfe:rodo", namespaces=NS):
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
@@ -73,6 +75,10 @@ def _contratante_do_certificado(raiz: etree._Element, certificado) -> str:
                 "(MOC MDF-e 3.00b §6.6.1 K04); nada foi enviado"
             ),
         )
+
+
+def _contratante_do_certificado(raiz: etree._Element, certificado) -> str:
+    """CNPJ do contratante cujo CNPJ base é o do certificado (748)."""
     contratantes = [
         texto.strip()
         for texto in raiz.xpath(
@@ -93,6 +99,11 @@ def _contratante_do_certificado(raiz: etree._Element, certificado) -> str:
     return achado
 
 
+#: O `detEvento` (o que identifica o pedido entre tentativas) não leva o CNPJ do autor: a repetição é achada
+#: antes do certificado, com este valor no lugar dele.
+CNPJ_PROVISORIO = "00000000000000"
+
+
 async def registrar(
     db: AsyncSession,
     *,
@@ -109,10 +120,15 @@ async def registrar(
     )
     linha_id = linha.id
     ambiente_documento = ambiente_fiscal(linha.ambiente)
-    exigir_producao_habilitada(tenant, modelo=TIPO_DOCUMENTO, ambiente=ambiente_documento)
     tp_amb_evento = tp_amb(ambiente_documento)
     _exigir_vivo(linha)
-    raiz = xml_seguro.ler_xml_externo((linha.xml_completo or "").encode("utf-8"))
+    try:
+        raiz = xml_seguro.ler_xml_externo((linha.xml_completo or "").encode("utf-8"))
+    except (etree.XMLSyntaxError, xml_seguro.XmlComDtd) as exc:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"o XML recebido gravado não é legível ({exc}): não é possível identificar o autor",
+        ) from exc
 
     trava = f"evento-recebido:{TIPO_DOCUMENTO}:{chave}:{tipo}"
     await travar(db, tenant_id, trava)
@@ -131,16 +147,7 @@ async def registrar(
         .all()
     )
 
-    registro_cert = await certificados.ativo(db, tenant_id)
-    if registro_cert is None:
-        raise ErroDeCliente(
-            CodigoErro.CERTIFICADO_AUSENTE,
-            detalhe="nenhum certificado A1 ativo: o evento precisa ser assinado pelo contratante",
-        )
-    certificado = await certificados.abrir_para_uso(db, registro_cert, operacao="assinatura")
-    cnpj = _contratante_do_certificado(raiz, certificado)
-
-    def montar(n_seq: int) -> bytes:
+    def montar(n_seq: int, cnpj: str = CNPJ_PROVISORIO) -> bytes:
         try:
             return construtor.montar_confirmacao_servico(
                 chave=chave,
@@ -156,6 +163,17 @@ async def registrar(
     registradas = [item for item in anteriores if item.cstat in CSTAT_OCUPA - {"631"}]
     if registradas and repete(registradas[-1], detalhe):
         return resposta_do_evento(registradas[-1], chave=chave, aceito=True, duplicado=True)
+    # Produção (E9) depois da repetição, que só devolve o gravado, e antes do certificado e da rede.
+    exigir_producao_habilitada(tenant, modelo=MODELO_MDFE, ambiente=ambiente_documento)
+    _exigir_rodoviario(raiz)
+    registro_cert = await certificados.ativo(db, tenant_id)
+    if registro_cert is None:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe="nenhum certificado A1 ativo: o evento precisa ser assinado pelo contratante",
+        )
+    certificado = await certificados.abrir_para_uso(db, registro_cert, operacao="assinatura")
+    cnpj = _contratante_do_certificado(raiz, certificado)
 
     pendentes = [item for item in anteriores if item.cstat is None]
     repetida = next((item for item in pendentes if repete(item, detalhe)), None)
@@ -172,7 +190,7 @@ async def registrar(
                     "o máximo do MOC (§6.6.1 K01, rejeição 636)"
                 ),
             )
-    assinado = construtor.assinar(montar(sequencia), certificado)
+    assinado = construtor.assinar(montar(sequencia, cnpj), certificado)
 
     uf = sigla_de(chave[:2])
     url = await url_evento(db, uf=uf, ambiente=ambiente_documento)
@@ -195,24 +213,26 @@ async def registrar(
         registro.xml_evento = assinado.decode("utf-8")
     await db.commit()
 
-    await travar(db, tenant_id, trava)
-    await db.refresh(registro)
-    if registro.cstat is not None:
-        raise ErroDeCliente(
-            CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
-            detalhe="outra requisição concluiu este mesmo evento enquanto esta aguardava; repita o pedido",
-        )
+    # A trava NÃO é retomada antes da rede: nada fica travado enquanto o autorizador responde. Ela volta depois
+    # da resposta, com a linha relida.
+    def retomar() -> Awaitable[None]:
+        return travar(db, tenant_id, trava)
 
-    resultado, proc = await enviar_e_ler(
-        transporte,
-        uf=uf,
-        url=url,
-        assinado=assinado,
-        ambiente=tp_amb_evento,
-        chave=chave,
-        tipo=tipo,
-        sequencia=sequencia,
-    )
+    try:
+        resultado, proc = await enviar_e_ler(
+            transporte,
+            uf=uf,
+            url=url,
+            assinado=assinado,
+            ambiente=tp_amb_evento,
+            chave=chave,
+            tipo=tipo,
+            sequencia=sequencia,
+        )
+    except RetornoSemProva as sem_prova:
+        await guardar(db, registro, sem_prova, retomar_trava=retomar)
+        raise
+    await retomar_e_reler(db, registro, retomar)
     aceito = resultado.registrado or (resultado.duplicado and repetida is not None)
     registro.cstat = resultado.cstat
     registro.motivo = resultado.motivo

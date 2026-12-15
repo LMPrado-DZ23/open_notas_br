@@ -6877,6 +6877,46 @@
           }
         },
         {
+          "name": "Altera o pagamento do serviço de um MDF-e autorizado (evento 110118)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/transportes/mdfe/{chave}/alteracao-pagamento",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "transportes",
+                "mdfe",
+                "{chave}",
+                "alteracao-pagamento"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pagamento\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Cancela um MDF-e autorizado (evento 110111)",
           "request": {
             "method": "POST",

@@ -54,12 +54,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
 from app.contingencia import cte as contingencia_cte
-from app.core import auditoria
+from app.core import auditoria, xml_seguro
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.resiliencia import chave_sefaz, registro_padrao
-from app.core.transmissao import exigir_producao_habilitada
+from app.core.retorno_de_evento import RetornoSemProva, guardar, retomar_e_reler
+from app.core.transmissao import exigir_producao_habilitada, modelo_do_codigo
 from app.core.ufs import sigla_de
 from app.cte import NS, eventos_prestacao
 from app.cte import evento as construtor
@@ -288,7 +289,17 @@ def _raiz_do_documento(documento: FiscalDocument, *, perfil: PerfilEvento) -> et
                 f"o {perfil.rotulo} gravado não tem XML assinado: não é possível identificar o emitente"
             ),
         )
-    return etree.fromstring(documento.xml_assinado.encode("utf-8"))
+    try:
+        return xml_seguro.ler_xml_externo(documento.xml_assinado.encode("utf-8"))
+    except (etree.XMLSyntaxError, xml_seguro.XmlComDtd) as exc:
+        # XML gravado ilegível (corrompido, só espaço, com DOCTYPE): é erro do catálogo, não 500.
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=(
+                f"o XML assinado gravado do {perfil.rotulo} não é legível ({exc}): "
+                "não é possível identificar o emitente"
+            ),
+        ) from exc
 
 
 def _cnpj_do_documento(raiz: etree._Element, *, perfil: PerfilEvento) -> str:
@@ -519,20 +530,20 @@ def ler_desfecho(
             # `cStat` é obrigatório no `TRetEvento`: sem ele não há desfecho a gravar.
             raise ErroValidacaoNFe("retEventoCTe sem cStat")
     except ErroValidacaoNFe as exc:
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
+        raise RetornoSemProva(
             detalhe=f"resposta do autorizador ilegível ({exc}); o desfecho do evento é desconhecido",
+            elemento=resposta.elemento,
         ) from exc
     if (resultado.registrado or resultado.duplicado) and not _confere_com_o_enviado(
         resultado, ambiente=ambiente, chave=chave, tipo=tipo, sequencia=sequencia
     ):
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
+        raise RetornoSemProva(
             detalhe=(
                 f"o autorizador respondeu {resultado.cstat}, mas o retorno não corresponde ao evento "
                 "enviado (ambiente, chave, tipo e sequência têm de vir e bater): o desfecho não será "
-                "gravado como aceite e a tentativa fica pendente"
+                "gravado como aceite, o retorno fica guardado na tentativa pendente"
             ),
+            elemento=resposta.elemento,
         )
     proc: bytes | None = None
     if resultado.registrado:
@@ -540,12 +551,13 @@ def ler_desfecho(
         try:
             validar_proc(proc)
         except ErroValidacaoNFe as exc:
-            raise ErroDeCliente(
-                CodigoErro.AUTORIZADOR_INACESSIVEL,
+            raise RetornoSemProva(
                 detalhe=(
                     f"o autorizador respondeu {resultado.cstat}, mas o procEventoCTe não passa no XSD ({exc}): "
-                    "sem prova, o desfecho não será gravado como aceite"
+                    "sem prova, o desfecho não será gravado como aceite; o retorno fica guardado na "
+                    "tentativa pendente"
                 ),
+                elemento=resposta.elemento,
             ) from exc
     return resultado, proc
 
@@ -569,10 +581,6 @@ async def registrar(
     documento = await _documento(db, perfil=perfil, tenant_id=tenant_id, chave=chave)
     documento_id = documento.id
     ambiente_fiscal = _ambiente(documento, ambiente, perfil=perfil)
-    if isinstance(pedido, Prestacao):
-        # Eventos novos: produção é desligada por padrão, o modelo precisa estar habilitado para o tenant (falha
-        # fechada). Cancelamento e carta de correção seguem como antes (só escopo): mudá-los é decisão à parte.
-        exigir_producao_habilitada(tenant, modelo=perfil.tipo_documento, ambiente=ambiente_fiscal)
     tp_amb_evento = tp_amb(ambiente_fiscal)
     raiz = _raiz_do_documento(documento, perfil=perfil)
     cnpj = _cnpj_do_documento(raiz, perfil=perfil)
@@ -604,6 +612,10 @@ async def registrar(
     if gravado is not None:
         # Já existe no autorizador: devolve o que está gravado, sem transmitir de novo.
         return resposta_do_evento(gravado, chave=chave, aceito=True, duplicado=True)
+    # Produção (E9) depois da repetição, que só devolve o gravado, e antes do certificado e da rede.
+    exigir_producao_habilitada(
+        tenant, modelo=modelo_do_codigo(perfil.modelo), ambiente=ambiente_fiscal
+    )
     _exigir_vivo(documento, perfil=perfil, tipo=tipo, anteriores=anteriores)
     if isinstance(pedido, Prestacao):
         pedido.verificar(leitura, anteriores)
@@ -660,16 +672,8 @@ async def registrar(
         registro.xml_evento = assinado.decode("utf-8")
     await db.commit()
 
-    # O commit soltou a trava; retoma antes do envio. Se outra requisição resolveu a linha nesse intervalo,
-    # esta desiste em vez de enviar por cima.
-    await travar(db, tenant_id, trava)
-    await db.refresh(registro)
-    if registro.cstat is not None:
-        raise ErroDeCliente(
-            CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
-            detalhe="outra requisição concluiu este mesmo evento enquanto esta aguardava; repita o pedido",
-        )
-
+    # O commit soltou a trava e ela NÃO é retomada antes do envio: nada fica travado durante a rede. A trava volta
+    # depois da resposta, com a linha relida (`retomar_e_reler`).
     resposta = await enviar_evento(
         transporte=transporte,
         executar=executar,
@@ -678,14 +682,19 @@ async def registrar(
         url=url,
         assinado=assinado,
     )
-    resultado, proc = ler_desfecho(
-        resposta,
-        assinado=assinado,
-        ambiente=tp_amb_evento,
-        chave=chave,
-        tipo=tipo,
-        sequencia=sequencia,
-    )
+    try:
+        resultado, proc = ler_desfecho(
+            resposta,
+            assinado=assinado,
+            ambiente=tp_amb_evento,
+            chave=chave,
+            tipo=tipo,
+            sequencia=sequencia,
+        )
+    except RetornoSemProva as sem_prova:
+        await guardar(db, registro, sem_prova, retomar_trava=lambda: travar(db, tenant_id, trava))
+        raise
+    await retomar_e_reler(db, registro, lambda: travar(db, tenant_id, trava))
     registrado = resultado.registrado
     duplicado = resultado.duplicado
 

@@ -249,6 +249,18 @@ CASOS: dict[str, Caso] = {
             ],
         },
     ),
+    "POST /v1/transportes/mdfe/{chave}/alteracao-pagamento": Caso(
+        "mdfe",
+        json={
+            "pagamento": {
+                "cnpj": "11222333000181",
+                "componentes": [{"tipo": "04", "valor": "10.00"}],
+                "valor_contrato": "10.00",
+                "forma_pagamento": "0",
+                "pix": "chave-pix-do-frete",
+            }
+        },
+    ),
     # Confirmação do serviço: o MDF-e é o que o tenant recebeu (contratante); o de outro tenant é inexistente.
     "POST /v1/transportes/mdfe/{chave}/confirmacao-servico": Caso("recebido_mdfe", json={}),
     "POST /v1/transportes/mdfe/{chave}/dfe": Caso(

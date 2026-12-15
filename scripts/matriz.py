@@ -1407,13 +1407,17 @@ _CELULAS_EVENTOS_CTE = (
         (
             "110118",
             "alteração do pagamento do serviço",
-            Implementacao.NOT_STARTED,
-            Validacao.NONE,
-            Dependencia.NONE,
-            "",
-            "MOC MDF-e 3.00b §6.7 (autor: emitente): XSD evAlteracaoPagtoServMDFe_v3.00.xsd no repositório; "
-            "montagem, regras e rota fora do lote ONB-171. O lote anterior chamava este XSD de 110117: o MOC "
-            "dá o 110117 à confirmação do serviço e o 110118 à alteração do pagamento",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CREDENCIAMENTO,
+            "tests/test_mdfe_evento_rotas.py",
+            "ONB-171, POST /v1/transportes/mdfe/{chave}/alteracao-pagamento: autor é o emitente (MOC MDF-e "
+            "3.00b §6.7, como o 110116, mas sem TAC agregado, sem infViagens e sem indAltoDesemp, e com a "
+            "sequência de 1 a 99, K01/636); evAlteracaoPagtoServMDFe_v3.00.xsd; recusas locais 749 (modal "
+            "rodoviário), 724/729 (prazo), 727, 728, 746 e 735 a 738 (e 739, regra F63 da emissão aplicada por analogia: não consta do §6.7.1); o MOC não exige o 110116 antes; o mesmo "
+            "infPag repetido devolve o gravado, conteúdo novo sai na sequência seguinte; registro com prova, "
+            "631, queda e SOAP Fault; exige escopo de emissão e produção habilitada; falta credenciamento "
+            "para homologar (D2)",
         ),
     )
 )

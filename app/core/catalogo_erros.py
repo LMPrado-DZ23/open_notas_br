@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from app.core.errors import BASE_URI, OrigemErro, Problema
+from app.core.modelos_producao import MODELOS_HABILITAVEIS
 
 
 class CodigoErro(StrEnum):
@@ -535,7 +536,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="o tenant não tem produção habilitada para este modelo",
         proxima_acao=(
             "use `homologacao` (ou `simulacao` no /v2); produção depende de habilitação do dono por modelo "
-            "(nfe, nfce, nfse-nacional, nfse-municipal) e do escopo `producao` na chave"
+            f"({', '.join(MODELOS_HABILITAVEIS)}) e do escopo `producao` na chave"
         ),
     ),
     CodigoErro.AUTORIZADOR_TIMEOUT: Definicao(

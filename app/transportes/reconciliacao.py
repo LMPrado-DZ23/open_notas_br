@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.documento_travado import reler_com_trava
 from app.db.models.invoice import FiscalDocument
+from app.nfe.reconciliacao import consulta_registra
 
 
 class DocumentoNaoEncontrado(Exception):
@@ -97,7 +98,7 @@ async def aplicar_retorno(
         raise RetornoInconsistente("retorno de consulta pertence a outra chave")
 
     # Só o XML é prova aqui: a autorização grava XML e protocolo juntos, e protocolo sem XML é de rejeição que
-    # veio com `nProt` (a emissão grava o protocolo de qualquer resposta). Esse documento pode ser atualizado.
+    # veio com `nProt` (a emissão já gravou o protocolo de qualquer resposta). Esse documento pode ser atualizado.
     if documento.xml_autorizado is not None:
         if not getattr(retorno, "autorizada", False):
             raise RetornoInconsistente("documento já autorizado não pode ser degradado")
@@ -131,8 +132,9 @@ async def aplicar_retorno(
         xml_autorizado = montar_proc(documento.xml_assinado.encode("utf-8"), protocolo_xml)
         validar_proc(xml_autorizado)
 
-    documento.codigo_status = "AUTORIZADA" if xml_autorizado else str(retorno.cstat)[:10]
-    documento.mensagem_status = (getattr(retorno, "motivo", None) or "")[:500] or None
+    if xml_autorizado or consulta_registra(tipo_documento, str(retorno.cstat)):
+        documento.codigo_status = "AUTORIZADA" if xml_autorizado else str(retorno.cstat)[:10]
+        documento.mensagem_status = (getattr(retorno, "motivo", None) or "")[:500] or None
     if xml_autorizado:
         documento.protocolo = retorno.protocolo
         documento.xml_autorizado = xml_autorizado.decode("utf-8")

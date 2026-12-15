@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Awaitable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -42,7 +43,8 @@ from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar
-from app.core.transmissao import exigir_producao_habilitada
+from app.core.retorno_de_evento import RetornoSemProva, guardar, retomar_e_reler
+from app.core.transmissao import exigir_producao_habilitada, modelo_do_codigo
 from app.core.ufs import sigla_de
 from app.cte import NS
 from app.cte import evento as construtor
@@ -282,9 +284,14 @@ async def registrar(
     )
     linha_id = linha.id
     ambiente_documento = ambiente_fiscal(linha.ambiente)
-    exigir_producao_habilitada(tenant, modelo=perfil.tipo_documento, ambiente=ambiente_documento)
     tp_amb_evento = tp_amb(ambiente_documento)
-    raiz = xml_seguro.ler_xml_externo((linha.xml_completo or "").encode("utf-8"))
+    try:
+        raiz = xml_seguro.ler_xml_externo((linha.xml_completo or "").encode("utf-8"))
+    except (etree.XMLSyntaxError, xml_seguro.XmlComDtd) as exc:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"o XML recebido gravado não é legível ({exc}): não é possível identificar o autor",
+        ) from exc
     cnpj = _cnpj_do_tomador(raiz, perfil=perfil)
 
     def montar(n_seq: int) -> bytes:
@@ -317,6 +324,10 @@ async def registrar(
     gravado = ja_registrado(tipo, do_tipo, detalhe, revogados=revogados)
     if gravado is not None:
         return resposta_do_evento(gravado, chave=chave, aceito=True, duplicado=True)
+    # Produção (E9) depois da repetição, que só devolve o gravado, e antes do certificado e da rede.
+    exigir_producao_habilitada(
+        tenant, modelo=modelo_do_codigo(perfil.modelo), ambiente=ambiente_documento
+    )
     if isinstance(pedido, Desacordo):
         _exigir_prazo(linha, agora=datetime.now(UTC), perfil=perfil)
     else:
@@ -358,14 +369,6 @@ async def registrar(
         registro.xml_evento = assinado.decode("utf-8")
     await db.commit()
 
-    await travar(db, tenant_id, trava)
-    await db.refresh(registro)
-    if registro.cstat is not None:
-        raise ErroDeCliente(
-            CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
-            detalhe="outra requisição concluiu este mesmo evento enquanto esta aguardava; repita o pedido",
-        )
-
     resposta = await enviar_evento(
         transporte=transporte,
         executar=executar,
@@ -374,14 +377,23 @@ async def registrar(
         url=url,
         assinado=assinado,
     )
-    resultado, proc = ler_desfecho(
-        resposta,
-        assinado=assinado,
-        ambiente=tp_amb_evento,
-        chave=chave,
-        tipo=tipo,
-        sequencia=sequencia,
-    )
+
+    def retomar() -> Awaitable[None]:
+        return travar(db, tenant_id, trava)
+
+    try:
+        resultado, proc = ler_desfecho(
+            resposta,
+            assinado=assinado,
+            ambiente=tp_amb_evento,
+            chave=chave,
+            tipo=tipo,
+            sequencia=sequencia,
+        )
+    except RetornoSemProva as sem_prova:
+        await guardar(db, registro, sem_prova, retomar_trava=retomar)
+        raise
+    await retomar_e_reler(db, registro, retomar)
     registrado, duplicado = resultado.registrado, resultado.duplicado
     aceito = registrado or (duplicado and repetida is not None)
     registro.cstat = resultado.cstat

@@ -443,6 +443,51 @@ class TestCancelamento:
         assert "SOAP Fault" in resposta.json()["detail"]
         assert (await _documento(sessao_db)).cancelado_em is None
 
+    async def test_cancelamento_nao_segura_a_trava_na_rede(
+        self, cliente, tenant_pronto, documento_cte, transporte_falso, sessao_db
+    ) -> None:
+        from app.core.idempotencia import identificador
+        from app.db.models.tenant import Tenant
+        from app.db.session import obter_sessionmaker
+        from sqlalchemy import text
+
+        tenant = (await sessao_db.execute(select(Tenant))).scalars().first()
+        vistas: list[bool] = []
+
+        async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            async with obter_sessionmaker()() as outra:
+                obtida = (
+                    await outra.execute(
+                        text("select pg_try_advisory_xact_lock(:c)"),
+                        {"c": identificador(tenant.id, f"evento:cte:{CHAVE}:110111")},
+                    )
+                ).scalar_one()
+                await outra.rollback()
+            vistas.append(bool(obtida))
+            return ret_evento()
+
+        transporte_falso["impl"] = impl
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
+        assert resposta.status_code == 200, resposta.text
+        assert vistas == [True]
+
+    async def test_retorno_sem_prova_fica_guardado_na_tentativa_pendente(
+        self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = ret_evento(motivo="x" * 300)
+
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta.status_code == 504, resposta.text
+        assert "respondeu 135" in resposta.json()["detail"]
+        assert "não respondeu" not in resposta.json()["detail"]
+        sessao_db.expire_all()
+        [linha] = (await sessao_db.execute(select(NfeEvento))).scalars().all()
+        assert linha.cstat is None and linha.proc_evento is None
+        assert (linha.motivo or "").startswith("retorno do autorizador sem prova")
+        assert "x" * 300 in (linha.motivo or "")
+
     async def test_retorno_de_outra_sequencia_e_504_e_nao_cancela(
         self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
     ) -> None:
@@ -743,6 +788,35 @@ class TestGuardasDeAmbiente:
         resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
         assert resposta.status_code == 422, resposta.text
         assert "XML assinado" in resposta.json()["detail"]
+
+    @pytest.mark.parametrize(
+        "xml",
+        ["", "   ", "<CTe", "nao e xml", '<!DOCTYPE a [<!ENTITY x "y">]><CTe/>'],
+        ids=["vazio", "so-espaco", "truncado", "texto", "doctype"],
+    )
+    async def test_xml_gravado_ilegivel_e_erro_do_catalogo_e_nao_500(
+        self, cliente, tenant_pronto, sessao_db, transporte_falso, xml: str
+    ) -> None:
+        from app.db.models.tenant import Tenant
+
+        tenant = (await sessao_db.execute(select(Tenant))).scalars().first()
+        sessao_db.add(
+            FiscalDocument(
+                tenant_id=tenant.id,
+                tipo_documento="cte",
+                ambiente="homologacao",
+                chave=CHAVE,
+                protocolo="135260000000001",
+                codigo_status="100",
+                xml_assinado=xml,
+            )
+        )
+        await sessao_db.commit()
+
+        resposta = await cancelar(cliente, tenant_pronto["cabecalho"])
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+        assert "emitente" in resposta.json()["detail"]
 
     async def test_cte_sem_cnpj_no_xml(
         self, cliente, tenant_pronto, sessao_db, transporte_falso

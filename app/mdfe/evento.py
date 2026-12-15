@@ -12,6 +12,7 @@ Tudo aqui vem de duas fontes, e nenhuma é a memória:
 | inclusão de DF-e `110115` | `evIncDFeMDFe`, `descEvento` = `Inclusao DF-e` | `evInclusaoDFeMDFe_v3.00.xsd` |
 | pagamento da operação `110116` | `evPagtoOperMDFe`, `descEvento` = `Pagamento Operacao MDF-e` | `evPagtoOperMDFe_v3.00.xsd` (MOC 6.5) |
 | confirmação do serviço `110117` | `evConfirmaServMDFe`, `descEvento` = `Confirmacao Servico Transporte` | `evConfirmaServMDFe_v3.00.xsd` (MOC 6.6) |
+| alteração do pagamento `110118` | `evAlteracaoPagtoServMDFe`, `descEvento` = `Alteracao Pagamento Servico MDFe` | `evAlteracaoPagtoServMDFe_v3.00.xsd` (MOC 6.7) |
 | serviço, método e wrapper | `MDFeRecepcaoEvento`, `mdfeRecepcaoEvento`, `mdfeDadosMsg` | MOC MDF-e 3.00b, itens 4.2 e 5 |
 | formação do `Id` | `ID` + tipo + chave + sequência em 2 (até 99) ou 3 dígitos | MOC MDF-e 3.00b, item 5.1.1 (GP04) |
 
@@ -52,6 +53,7 @@ TIPO_INCLUSAO_CONDUTOR = "110114"
 TIPO_INCLUSAO_DFE = "110115"
 TIPO_PAGAMENTO_OPERACAO = "110116"
 TIPO_CONFIRMACAO_SERVICO = "110117"
+TIPO_ALTERACAO_PAGAMENTO = "110118"
 
 DESC_CANCELAMENTO = "Cancelamento"
 DESC_ENCERRAMENTO = "Encerramento"
@@ -61,6 +63,7 @@ DESC_INCLUSAO_CONDUTOR = "Inclusao Condutor"
 DESC_INCLUSAO_DFE = "Inclusao DF-e"
 DESC_PAGAMENTO_OPERACAO = "Pagamento Operacao MDF-e"
 DESC_CONFIRMACAO_SERVICO = "Confirmacao Servico Transporte"
+DESC_ALTERACAO_PAGAMENTO = "Alteracao Pagamento Servico MDFe"
 
 #: Schema da parte específica, por tipo de evento (MOC, regra J06: tpEvento + versaoEvento escolhem o schema).
 SCHEMA_DO_TIPO = {
@@ -70,6 +73,7 @@ SCHEMA_DO_TIPO = {
     TIPO_INCLUSAO_DFE: "evInclusaoDFeMDFe_v3.00.xsd",
     TIPO_PAGAMENTO_OPERACAO: "evPagtoOperMDFe_v3.00.xsd",
     TIPO_CONFIRMACAO_SERVICO: "evConfirmaServMDFe_v3.00.xsd",
+    TIPO_ALTERACAO_PAGAMENTO: "evAlteracaoPagtoServMDFe_v3.00.xsd",
 }
 SCHEMA_EVENTO = "eventoMDFe_v3.00.xsd"
 
@@ -79,8 +83,8 @@ NOME_MIN = 2
 NOME_MAX = 60
 SEQUENCIA_MAX = 999
 #: `nSeqEvento` permitido por tipo quando o MOC limita abaixo de 999: pagamento da operação (=1, §6.5.1 K01) e
-#: confirmação do serviço (1 a 99, §6.6.1 K01), ambos rejeição 636.
-SEQUENCIA_MAX_DO_TIPO = {"110116": 1, "110117": 99}
+#: confirmação do serviço (1 a 99, §6.6.1 K01) e alteração do pagamento (1 a 99, §6.7.1 K01), rejeição 636.
+SEQUENCIA_MAX_DO_TIPO = {"110116": 1, "110117": 99, "110118": 99}
 
 #: Padrões copiados de `tiposGeralMDFe_v3.00.xsd` (TChMDFe/TChNFe, TCnpj, TCpf, TProt, TCodMunIBGE).
 PADRAO_CHAVE = r"[0-9]{6}[A-Z0-9]{12}[0-9]{26}"
@@ -145,9 +149,24 @@ class PagamentoOperacao:
     pagamentos: tuple[rodoviario.Pagamento, ...]
 
 
-Pedido = Cancelamento | Encerramento | InclusaoCondutor | InclusaoDFe | PagamentoOperacao
+@dataclass(frozen=True, slots=True)
+class AlteracaoPagamento:
+    """Pedido de alteração do pagamento do serviço (`evAlteracaoPagtoServMDFe`, 110118): um `infPag` (MOC 1-1)."""
+
+    pagamento: rodoviario.Pagamento
+
+
+Pedido = (
+    Cancelamento
+    | Encerramento
+    | InclusaoCondutor
+    | InclusaoDFe
+    | PagamentoOperacao
+    | AlteracaoPagamento
+)
 
 TIPO_DO_PEDIDO: dict[type, str] = {
+    AlteracaoPagamento: TIPO_ALTERACAO_PAGAMENTO,
     PagamentoOperacao: TIPO_PAGAMENTO_OPERACAO,
     Cancelamento: TIPO_CANCELAMENTO,
     Encerramento: TIPO_ENCERRAMENTO,
@@ -454,6 +473,37 @@ def montar_pagamento_operacao(
     return _serializar(raiz)
 
 
+def montar_alteracao_pagamento(
+    *,
+    chave: str,
+    cnpj: str,
+    protocolo: str,
+    pagamento: rodoviario.Pagamento,
+    n_seq: int = 1,
+    ambiente: str,
+    dh_evento: str | None = None,
+) -> bytes:
+    """Monta o `eventoMDFe` de alteração do pagamento (110118), ainda **sem** assinatura."""
+    numero = _protocolo(protocolo)
+    if pagamento.alto_desempenho:
+        raise ErroEventoMDFe(
+            "indAltoDesemp não existe no leiaute do evento de alteração do pagamento"
+        )
+    raiz, det = _cabecalho_evento(
+        chave=chave,
+        tipo=TIPO_ALTERACAO_PAGAMENTO,
+        cnpj=cnpj,
+        n_seq=n_seq,
+        ambiente=ambiente,
+        dh_evento=dh_evento,
+    )
+    dados = etree.SubElement(det, f"{{{NS_MDFE}}}evAlteracaoPagtoServMDFe")
+    etree.SubElement(dados, f"{{{NS_MDFE}}}descEvento").text = DESC_ALTERACAO_PAGAMENTO
+    etree.SubElement(dados, f"{{{NS_MDFE}}}nProt").text = numero
+    rodoviario.xml_pagamento(dados, pagamento)
+    return _serializar(raiz)
+
+
 def montar_confirmacao_servico(
     *,
     chave: str,
@@ -514,7 +564,12 @@ def _de_pagamento(pedido: PagamentoOperacao, comum: dict[str, Any], protocolo: s
     )
 
 
+def _de_alteracao(pedido: AlteracaoPagamento, comum: dict[str, Any], protocolo: str) -> bytes:
+    return montar_alteracao_pagamento(protocolo=protocolo, pagamento=pedido.pagamento, **comum)
+
+
 _MONTADORES: dict[type, Any] = {
+    AlteracaoPagamento: _de_alteracao,
     PagamentoOperacao: _de_pagamento,
     Cancelamento: _de_cancelamento,
     Encerramento: _de_encerramento,
@@ -576,6 +631,7 @@ async def enviar_evento(sefaz: ClienteSefaz, *, url: str, evento_assinado: bytes
 
 
 __all__ = [
+    "DESC_ALTERACAO_PAGAMENTO",
     "DESC_CANCELAMENTO",
     "DESC_CONFIRMACAO_SERVICO",
     "DESC_ENCERRAMENTO",
@@ -594,6 +650,7 @@ __all__ = [
     "SEQUENCIA_MAX",
     "SEQUENCIA_MAX_DO_TIPO",
     "SERVICO",
+    "TIPO_ALTERACAO_PAGAMENTO",
     "TIPO_CANCELAMENTO",
     "TIPO_CONFIRMACAO_SERVICO",
     "TIPO_DO_PEDIDO",
@@ -601,6 +658,7 @@ __all__ = [
     "TIPO_INCLUSAO_CONDUTOR",
     "TIPO_INCLUSAO_DFE",
     "TIPO_PAGAMENTO_OPERACAO",
+    "AlteracaoPagamento",
     "Cancelamento",
     "DocumentoIncluido",
     "Encerramento",
@@ -614,6 +672,7 @@ __all__ = [
     "enviar_evento",
     "identificador",
     "montar",
+    "montar_alteracao_pagamento",
     "montar_cancelamento",
     "montar_confirmacao_servico",
     "montar_encerramento",
