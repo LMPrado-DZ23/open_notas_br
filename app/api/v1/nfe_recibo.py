@@ -30,7 +30,7 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.metrics import registro as metricas
 from app.core.transmissao import exigir_escopo_de_transmissao
-from app.db.models.enums import AmbienteFiscal, TipoDocumento
+from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -48,8 +48,6 @@ from app.nfe.validacao import ErroValidacaoNFe
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
 MODELO_NFE = "55"
-#: NF-e e NFC-e têm lote assíncrono no mesmo leiaute 4.00, cada uma no `NFeRetAutorizacao` do seu modelo.
-TIPO_DO_MODELO = {"55": TipoDocumento.NFE, "65": TipoDocumento.NFCE}
 
 
 class ResultadoReciboOut(BaseModel):
@@ -115,7 +113,7 @@ async def consultar_recibo(
             db,
             FiscalDocument.tenant_id == tenant.id,
             FiscalDocument.recibo == recibo,
-            FiscalDocument.tipo_documento == TIPO_DO_MODELO[modelo],
+            FiscalDocument.tipo_documento == reconciliacao.TIPO_DO_MODELO[modelo],
         ),
         pedido=ambiente,
     )

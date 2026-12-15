@@ -125,15 +125,16 @@ def cstat_da_prova(documento: FiscalDocument) -> str:
     return codigo if codigo.isdigit() else ""
 
 
+#: Tipo gravado de cada modelo da NF-e 4.00 (55 e 65): reconciliação, recibo e a rota de recibo usam este.
+TIPO_DO_MODELO: dict[str, TipoDocumento] = {"55": TipoDocumento.NFE, "65": TipoDocumento.NFCE}
+
+
 async def _documento(
     sessao: AsyncSession, *, tenant_id: uuid.UUID, chave: str, modelo_esperado: str
 ) -> FiscalDocument:
     if modelo_da_chave(chave) != modelo_esperado:
         raise DocumentoNaoEncontrado(chave)
-    tipo_esperado = {
-        "55": TipoDocumento.NFE,
-        "65": TipoDocumento.NFCE,
-    }.get(modelo_esperado)
+    tipo_esperado = TIPO_DO_MODELO.get(modelo_esperado)
     if tipo_esperado is None:
         raise ValueError(f"modelo fiscal não suportado para reconciliação: {modelo_esperado!r}")
 
@@ -263,6 +264,7 @@ async def reconciliar(
 
 
 __all__ = [
+    "TIPO_DO_MODELO",
     "DocumentoNaoEncontrado",
     "ResultadoReconciliacao",
     "ambiente_do_documento",
@@ -273,10 +275,6 @@ __all__ = [
     "reconciliar",
     "tem_autorizacao",
 ]
-
-
-#: Tipo gravado de cada modelo que tem recibo de lote (NF-e e NFC-e compartilham o leiaute 4.00).
-_TIPO_DO_MODELO = {"55": TipoDocumento.NFE, "65": TipoDocumento.NFCE}
 
 
 async def aplicar_recibo(
@@ -294,7 +292,7 @@ async def aplicar_recibo(
 
     Devolve os ids dos documentos que passaram a autorizados.
     """
-    tipo = _TIPO_DO_MODELO[modelo]
+    tipo = TIPO_DO_MODELO[modelo]
     autorizados: list[uuid.UUID] = []
     # Ordem fixa: dois recibos com as mesmas notas travam as linhas na mesma sequência, sem deadlock.
     for item in sorted(resultado.resultados, key=lambda resposta: resposta.chave):
