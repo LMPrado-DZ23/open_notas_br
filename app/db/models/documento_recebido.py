@@ -35,6 +35,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, MixinId, MixinTimestamps
+from app.db.models.distribuicao_dfe import CHECK_INTERESSADO, _tipo_padrao
 
 MODELOS = ("nfe", "cte", "mdfe", "nfse")
 DIRECOES = ("recebido", "tomado")
@@ -59,6 +60,10 @@ class DocumentoRecebido(Base, MixinId, MixinTimestamps):
     direcao: Mapped[str] = mapped_column(String(8), nullable=False)
     #: CNPJ (ou CPF) do interessado que recebeu o documento na distribuição.
     cnpj: Mapped[str] = mapped_column(String(14), nullable=False)
+    #: Tipo do interessado (migration 0072): `CPF` e `CNPJ` de mesmos dígitos são interessados diferentes.
+    tipo_interessado: Mapped[str] = mapped_column(
+        String(4), nullable=False, default=_tipo_padrao, server_default="CNPJ"
+    )
     ambiente: Mapped[str] = mapped_column(String(1), nullable=False)
     chave: Mapped[str] = mapped_column(String(50), nullable=False)
     nsu: Mapped[str] = mapped_column(String(15), nullable=False)
@@ -79,11 +84,13 @@ class DocumentoRecebido(Base, MixinId, MixinTimestamps):
         UniqueConstraint(
             "tenant_id",
             "modelo",
+            "tipo_interessado",
             "cnpj",
             "ambiente",
             "chave",
             name="uq_documentos_recebidos_escopo_chave",
         ),
+        CheckConstraint(CHECK_INTERESSADO, name="interessado"),
         Index("ix_documentos_recebidos_tenant_nsu", "tenant_id", "modelo", "nsu", "id"),
         Index("ix_documentos_recebidos_tenant_emissao", "tenant_id", "modelo", "emissao"),
         Index("ix_documentos_recebidos_tenant_chave", "tenant_id", "chave"),
