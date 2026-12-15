@@ -33,7 +33,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings
 from app.core.idempotencia import travar
 from app.core.transmissao import exigir_producao_habilitada
-from app.core.vault import obter_cofre
+from app.core.vault import ErroDeCriptografia, obter_cofre
 from app.db.documento_travado import reler_linha_com_trava
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.integra_contador import CredencialIntegraContador, OperacaoIntegraContador
@@ -78,11 +78,14 @@ async def credencial_do_tenant(db: AsyncSession, tenant: Tenant, settings: Setti
     )
     if registro is None:
         raise ErroDeCliente(CodigoErro.INTEGRA_CONTADOR_CREDENCIAL_AUSENTE)
-    aberto = json.loads(
-        obter_cofre(settings).abrir(
-            registro.credencial_selada, aad=aad(tenant.id, registro.contratante_cnpj)
+    try:
+        aberto = json.loads(
+            obter_cofre(settings).abrir(
+                registro.credencial_selada, aad=aad(tenant.id, registro.contratante_cnpj)
+            )
         )
-    )
+    except ErroDeCriptografia as exc:
+        raise ErroDeCliente(CodigoErro.INTEGRA_CONTADOR_CREDENCIAL_ILEGIVEL) from exc
     return Credencial(registro.contratante_cnpj, aberto["consumer_key"], aberto["consumer_secret"])
 
 

@@ -26,7 +26,6 @@ import pytest
 from app.api.v1 import integra_contador as rotas
 from app.core.catalogo_erros import CodigoErro
 from app.core.config import Settings, get_settings
-from app.core.crypto import ErroDeCriptografia
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.integra_contador import CredencialIntegraContador, OperacaoIntegraContador
 from app.db.models.tenant import Tenant
@@ -239,10 +238,11 @@ async def test_credencial_de_outro_tenant_nao_abre(cliente, configuracao, sessao
     )
     linha_b.credencial_selada = linha_a.credencial_selada
     await sessao_db.commit()
-    with pytest.raises(ErroDeCriptografia):
-        await integra.credencial_do_tenant(
-            sessao_db, await sessao_db.get(Tenant, uuid.UUID(b["id"])), Settings(environment="test")
-        )
+    resposta = await _consultar(cliente, b, "declaracoes", periodo_apuracao=PA)
+    assert resposta.status_code == 422
+    assert resposta.json()["codigo"] == "INTEGRA_CONTADOR_CREDENCIAL_ILEGIVEL"
+    assert "PUT /v1/me/integra-contador/credencial" in resposta.json()["proxima_acao"]
+    assert _simulador(b).chamadas == []
 
 
 # -- portões antes de qualquer chamada -----------------------------------------------------------------------

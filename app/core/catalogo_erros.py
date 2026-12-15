@@ -144,6 +144,8 @@ class CodigoErro(StrEnum):
     INTEGRA_CONTADOR_CREDENCIAL_AUSENTE = "INTEGRA_CONTADOR_CREDENCIAL_AUSENTE"
     #: Autenticação ou token recusado pelo Serpro (consumer key/secret, ou 401 depois da renovação).
     INTEGRA_CONTADOR_CREDENCIAL_INVALIDA = "INTEGRA_CONTADOR_CREDENCIAL_INVALIDA"
+    #: A credencial selada não abre (chave-mestra trocada, banco restaurado de outro ambiente ou blob adulterado).
+    INTEGRA_CONTADOR_CREDENCIAL_ILEGIVEL = "INTEGRA_CONTADOR_CREDENCIAL_ILEGIVEL"
     #: 400/404 do gateway: o pedido não passou da entrada; nada mudou na Receita.
     INTEGRA_CONTADOR_ENTRADA_INVALIDA = "INTEGRA_CONTADOR_ENTRADA_INVALIDA"
     #: 403 `AcessoNegado-ICGERENCIADOR-*` (credencial, jwt, contratante diferente do certificado).
@@ -630,6 +632,18 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         proxima_acao=(
             "confira consumer key e secret na Área do Cliente do Serpro e regrave a credencial; repetir com a "
             "mesma credencial dá a mesma recusa"
+        ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_CREDENCIAL_ILEGIVEL: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Credencial do Integra Contador ilegível",
+        mensagem=(
+            "a credencial selada deste tenant não abre com a chave-mestra atual (chave trocada, banco restaurado "
+            "de outro ambiente ou registro adulterado); nada foi enviado"
+        ),
+        proxima_acao=(
+            "o dono do tenant grava de novo consumer key e secret em PUT /v1/me/integra-contador/credencial"
         ),
     ),
     CodigoErro.INTEGRA_CONTADOR_ENTRADA_INVALIDA: Definicao(
