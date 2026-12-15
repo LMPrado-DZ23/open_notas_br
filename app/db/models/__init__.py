@@ -37,6 +37,7 @@ from app.db.models.enums import (
     TipoDocumento,
 )
 from app.db.models.frete import FreteCredencial
+from app.db.models.integra_contador import CredencialIntegraContador, OperacaoIntegraContador
 from app.db.models.invoice import (
     FiscalDocument,
     Invoice,
@@ -72,6 +73,7 @@ __all__ = [
     "CertificadoUso",
     "Consumidor",
     "CredencialConsumidor",
+    "CredencialIntegraContador",
     "CredencialMunicipalTenant",
     "CredencialServico",
     "CsrtTenant",
@@ -95,6 +97,7 @@ __all__ = [
     "NfeEventoRTC",
     "NfeManifestacao",
     "NumeracaoNFe",
+    "OperacaoIntegraContador",
     "OrigemFatura",
     "Papel",
     "PapelPermissao",
