@@ -847,13 +847,12 @@ async def reconciliar_emissao(
     from app.nfse import emissao_municipal
 
     conf = settings or get_settings()
-    # Trava a linha da fatura e relê o estado: reconciliação da rota, do varredor e uma emissão ainda
-    # aberta passam por aqui em fila. Quem chega depois vê a fatura já concluída, em vez de consultar
-    # de novo e gravar um segundo documento (`populate_existing`: o objeto da sessão pode estar velho).
+    # Leitura SEM trava: a pergunta à SEFIN vem antes de qualquer trava (`app/db/documento_travado.py`). Quem
+    # grava relê a fatura travada depois da resposta (`_reler_processando`); duas reconciliações simultâneas
+    # podem perguntar as duas, e só a primeira grava.
     invoice = await sessao.scalar(
         select(Invoice)
         .where(Invoice.id == invoice_id, Invoice.tenant_id == tenant.id)
-        .with_for_update()
         .execution_options(populate_existing=True)
     )
     if invoice is None:
@@ -867,7 +866,7 @@ async def reconciliar_emissao(
         select(InvoiceEvent)
         .where(
             InvoiceEvent.invoice_id == invoice.id,
-            InvoiceEvent.tipo == "timeout_ambiguo",
+            InvoiceEvent.tipo.in_(("timeout_ambiguo", "envio_iniciado")),
             InvoiceEvent.requisicao.isnot(None),
         )
         .order_by(InvoiceEvent.id)
@@ -875,6 +874,13 @@ async def reconciliar_emissao(
     )
     requisicao: dict[str, Any] = dict(evento.requisicao or {}) if evento is not None else {}
     if requisicao.get("rota") == emissao_municipal.ROTA_ABRASF:
+        # A rota municipal grava dentro de `emissao_municipal.reconciliar`, sem releitura própria: a fatura vai
+        # travada para ela, como antes (fila entre reconciliações municipais).
+        invoice = await _reler(sessao, tenant, invoice_id)
+        if invoice.status is not StatusFatura.PROCESSANDO:
+            raise ReconciliacaoInvalida(
+                f"fatura não está em PROCESSANDO (status {invoice.status.value}); não há o que reconciliar"
+            )
         return await emissao_municipal.reconciliar(
             sessao,
             tenant,
@@ -952,6 +958,16 @@ async def reconciliar_emissao(
         if proprio:
             cliente.fechar()
 
+    # Releitura com trava DEPOIS da rede. Enquanto a SEFIN respondia, outra reconciliação (rota, varredor) pode ter
+    # gravado a nota: a resposta atrasada não grava segundo documento nem mexe no que já foi concluído.
+    invoice = await _reler(sessao, tenant, invoice.id)
+    if invoice.status is not StatusFatura.PROCESSANDO:
+        logger.warning(
+            "reconciliacao_resposta_atrasada",
+            extra={"invoice_id": str(invoice.id), "status": invoice.status.value},
+        )
+        return invoice
+
     documento = await _persistir_autorizacao(
         sessao,
         invoice=invoice,
@@ -965,6 +981,22 @@ async def reconciliar_emissao(
         extra={"invoice_id": str(invoice.id), "chave": resposta.chave_acesso},
     )
     return invoice
+
+
+async def _reler(sessao: AsyncSession, tenant: Tenant, invoice_id: Any) -> Invoice:
+    """A fatura como está gravada agora, travada até o fim da transação.
+
+    `populate_existing`: o objeto que já está na sessão pode ser de antes da rede.
+    """
+    relida: Invoice = (
+        await sessao.scalars(
+            select(Invoice)
+            .where(Invoice.id == invoice_id, Invoice.tenant_id == tenant.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).one()
+    return relida
 
 
 async def reconciliar_pendentes(
