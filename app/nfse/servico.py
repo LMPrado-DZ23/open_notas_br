@@ -17,6 +17,11 @@ Rota municipal: quando `decidir_rota` diz **municipal**, a nota sai pelo driver 
 município (`app/nfse/emissao_municipal.py`), com as mesmas garantias e na mesma ordem. O registro do
 município é resolvido antes do certificado e do número; sem registro utilizável a emissão falha com
 código estável, nunca pelo nacional nem pelo dublê.
+
+Leiaute nacional (ADR 0017): a versão da DPS (1.01 ou 1.02) é decidida uma vez, na emissão, por
+`versao_para_emissao` com `NFSE_VERSAO_LEIAUTE_PRODUCAO`, e a mesma versão escolhe o endpoint do cliente. A
+reconciliação usa a versão guardada com a tentativa; a NFS-e autorizada é lida (`app.nfse.leitura`) para
+registrar versão, representação (`emitRepres`) e a conferência da série da DPS na chave 1.02.
 """
 
 from __future__ import annotations
@@ -44,7 +49,7 @@ from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.roteamento import Emissor
 from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
 from app.nfse.adapter import RespostaEmissao, SefinAdapter, SefinNacionalClient
-from app.nfse.constants import FUSO_BR
+from app.nfse.constants import FUSO_BR, VersaoLeiaute
 from app.nfse.dps import (
     VER_APLIC_PADRAO,
     DpsInput,
@@ -58,6 +63,8 @@ from app.nfse.dps import (
 )
 from app.nfse.errors import ErroSefin, TipoErroFiscal
 from app.nfse.executor import em_thread
+from app.nfse.leiaute import versao_para_emissao
+from app.nfse.leitura import conferir_serie_na_chave, ler_nfse
 from app.nfse.procuracao import ResultadoProcuracao, avaliar
 from app.nfse.roteamento import decidir_rota
 from app.nfse.signer import ErroAssinatura, assinar_dps
@@ -338,6 +345,7 @@ def _montar_entrada(
     certificado_cnpj: str | None,
     settings: Settings,
     agora: datetime | None = None,
+    versao_leiaute: VersaoLeiaute | None = None,
 ) -> DpsInput:
     """Converte fatura + configuração em `DpsInput`."""
     if not config.codigo_tributacao_nacional:
@@ -411,6 +419,7 @@ def _montar_entrada(
         ),
         ibscbs=ibscbs,
         ver_aplic=VER_APLIC_PADRAO,
+        versao_leiaute=versao_leiaute,
     )
 
 
@@ -500,7 +509,13 @@ async def emitir(
     # 1c) cIndOp contra o catálogo do Anexo VII, ANTES de abrir o certificado, reservar número e montar
     # a DPS. Só a rota nacional leva o grupo IBS/CBS; o RPS ABRASF não tem cIndOp.
     agora = datetime.now(FUSO_BR)
+    # A versão do leiaute nacional só existe na rota nacional: a ABRASF não depende desta escolha nem recebe um valor
+    # dela (ADR 0017). `None` na rota municipal, que retorna antes de qualquer uso.
+    versao: VersaoLeiaute | None = None
     if emissor is None:
+        versao = versao_para_emissao(
+            config.ambiente, agora, preferencia_producao=conf.nfse_versao_leiaute_producao
+        )
         try:
             _conferir_indicador_operacao(config, agora.date())
         except IndicadorOperacaoRecusado as exc:
@@ -578,6 +593,7 @@ async def emitir(
                 sessao, tenant.id, ambiente=config.ambiente.value, settings=conf
             ),
         )
+    assert versao is not None  # rota nacional: decidida acima, antes do certificado e do número
 
     entrada = _montar_entrada(
         invoice=invoice,
@@ -586,6 +602,7 @@ async def emitir(
         certificado_cnpj=prestador_cnpj,
         settings=conf,
         agora=agora,
+        versao_leiaute=versao,
     )
 
     try:
@@ -609,6 +626,7 @@ async def emitir(
         base_url=conf.sefin_base_url or None,
         adn_base_url=None,
         permitir_host_nao_oficial=bool(conf.sefin_permitir_host_nao_oficial),
+        versao_leiaute=versao,
     )
     proprio = adapter is None
 
@@ -637,6 +655,8 @@ async def emitir(
                         "numero_dps": numero_dps,
                         "serie": str(config.serie_dps or 1),
                         "ambiente": config.ambiente.value,
+                        # A reconciliação consulta a DPS no endpoint da versão em que ela saiu.
+                        "versao_leiaute": versao.value,
                     },
                 )
                 raise
@@ -721,10 +741,38 @@ async def _persistir_autorizacao(
         resposta={
             "chave": resposta.chave_acesso,
             "alertas": [a.as_dict() for a in resposta.alertas],
+            "leiaute": _leitura_da_autorizacao(resposta),
         },
         fiscal_document_id=documento.id,
     )
     return documento
+
+
+def _leitura_da_autorizacao(resposta: RespostaEmissao) -> dict[str, Any] | None:
+    """Versão, representação e conferência da série na chave (NT 009 v1.02, itens 2.17 e 2.18).
+
+    A nota já está autorizada: nada aqui pode impedir a gravação. Divergência de série fica registrada; **qualquer**
+    falha da leitura auxiliar (XML ilegível, versão desconhecida, erro de programação) vira `erro_leitura` com o
+    **tipo** da exceção (nunca a mensagem, que pode trazer dado do XML) e um aviso no log, e a nota é persistida.
+    """
+    try:
+        lida = ler_nfse(resposta.nfse_xml)
+        dados = lida.como_dict()
+        dados["serie_confere_com_a_chave"] = conferir_serie_na_chave(lida)
+    # A leitura é auxiliar: exceção de qualquer tipo não pode derrubar a persistência da nota autorizada.
+    except Exception as exc:
+        logger.warning(
+            "nfse_leitura_auxiliar_falhou",
+            extra={"chave": resposta.chave_acesso, "erro": type(exc).__name__},
+        )
+        # Só o tipo: a mensagem pode carregar trecho do XML autorizado (dado pessoal) e não vai ao banco nem ao log.
+        return {"erro_leitura": type(exc).__name__}
+    if dados["serie_confere_com_a_chave"] is False:
+        logger.warning(
+            "nfse_serie_da_chave_diverge",
+            extra={"chave": lida.chave, "serie_dps": lida.serie_dps},
+        )
+    return dados
 
 
 async def _registrar_falha(sessao: AsyncSession, invoice: Invoice, erro: ErroSefin) -> None:
@@ -844,6 +892,29 @@ async def reconciliar_emissao(
             "a tentativa anterior não guardou o id da DPS; consulte a chave na SEFAZ antes de repetir"
         )
 
+    # Tentativa gravada antes do 1.02 não tem a chave: era 1.01, o único leiaute de então. Valor desconhecido não
+    # vira 1.01 nem 1.02 por palpite: a consulta iria ao endpoint errado. Fica PROCESSANDO, com o motivo na trilha.
+    gravada = requisicao.get("versao_leiaute") or VersaoLeiaute.V1_01.value
+    try:
+        versao = VersaoLeiaute(gravada)
+    except (ValueError, TypeError):
+        motivo = (
+            f"versão de leiaute gravada na tentativa não é conhecida ({str(gravada)[:20]!r}); a DPS não foi "
+            "consultada para não ir ao endpoint errado"
+        )
+        logger.warning(
+            "reconciliacao_inconclusiva",
+            extra={"invoice_id": str(invoice.id), "versao_leiaute": str(gravada)[:20]},
+        )
+        await _registrar_evento(
+            sessao,
+            invoice,
+            "reconciliacao_inconclusiva",
+            mensagem=motivo,
+            resposta={"versao_leiaute": str(gravada)[:20]},
+        )
+        return invoice
+
     config = await _config_do_tenant(sessao, tenant.id, invoice.ambiente)
     cliente = adapter
     proprio = cliente is None
@@ -862,6 +933,7 @@ async def reconciliar_emissao(
             base_url=conf.sefin_base_url or None,
             adn_base_url=None,
             permitir_host_nao_oficial=bool(conf.sefin_permitir_host_nao_oficial),
+            versao_leiaute=versao,
         )
 
     try:

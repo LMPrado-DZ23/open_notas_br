@@ -104,6 +104,14 @@ implementar contra o contrato que consigo verificar (v1.01) e registrar a versã
 como parâmetro explícito no gerador, de modo que a migração para v1.02 seja troca
 de template, não reescrita. Precisa de validação humana qual versão vale.
 
+**Atualização de 2026-12-14 (NT 008 v1.03, fonte `F-NFSE-NT008-V1.03`):** a NT 008 está na versão 1.03
+(02/12/2026). Conferida contra o gerador e o oráculo: (a) o cabeçalho passa a "DANFSe v2.1" (item 2.4.3) —
+ajustado em `app/danfse/render.py`; (b) os campos novos do DANFSe Padrão são os do Simples Nacional
+(`regApIBSCBSSN`, `cAtvSN`, bloco 2.1.11 com `vReceitaBrutaSN` e `gTribSN`), ausentes do XSD v1.02 — dependem da
+Release 4 (ADR 0017); (c) o DANFSe Especial (seção 3, fatos geradores 99.02 a 99.05) é layout novo que o gerador
+oficial fixado no oráculo (`calculadora-rtc-gerador-danfse` tag 1.0.0, 22/10/2026, única tag em 14/12/2026) não
+implementa: sem oráculo, fica pendente. Nota 99.0x continua saindo no DANFSe Padrão.
+
 ### 3.1 Oráculos do DANFSe (2026-12-12)
 
 Dois geradores de terceiros conferem o nosso DANFSe no CI, sobre as mesmas fixtures

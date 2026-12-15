@@ -3946,6 +3946,103 @@ fontes:
     tipo: "JSON gerado por scripts/extrair_simples_lc214.py (--check confere com o HTML)"
     status_coleta: coletado
     uso: "Previa do DAS de 2027 em diante, com CBS e IBS na partilha (POST /v1/tributario/simples/previa)."
+  # --- Leiaute 1.02 da NFS-e nacional (NT 009 v1.02, Releases 1 a 3) e NT 008 v1.03 do DANFSe --------------------
+  # Coletados pelo dono em 14/12/2026 (commit 24bc62c) nas páginas "Documentação Atual" e "RTC" do portal. O commit
+  # registra que os arquivos homônimos da seção de produção restrita (08/12 e 10/12) têm o mesmo sha256. O link
+  # direto de cada arquivo não foi registrado na coleta: fica só a página de origem, sem URL inventada.
+  - id: F-NFSE-NT009-V1.02
+    requisito: [REQ-1, REQ-2]
+    orgao: cgnfs-e
+    titulo: "Nota Técnica SE/CGNFS-e nº 009 versão 1.02 (23/10/2026)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/rtc"
+    arquivo: sources/oficiais/nfse-nacional-v102-2026-12-14/nt-009-se-cgnfse-v1-02.pdf
+    bytes: 733215
+    sha256: 1f68683881d15ec09af01a786ed52861dad0af18d5878665d23d082a5f75a3b0
+    data_acesso: "2026-12-14"
+    versao_declarada: "1.02 / 23/10/2026"
+    tipo: "PDF, 25 páginas"
+    status_coleta: coletado
+    conteudo: >
+      Itens 2.1 a 2.20. 2.17: série da DPS (5) e código alfanumérico (4) na chave da NFS-e; 2.18: grupo emitRepres
+      (indicador 1 representante legal, 2 CNPJ raiz, 3 procurador); 2.19: xTpDesconto antes de vDesconto em
+      condominios/gDesconto; 2.20: regras de tpOper. 2.4 descreve em texto os campos do Simples Nacional (opSimpNac 4,
+      regApIBSCBSSN, cAtvSN, vReceitaBrutaSN, gTribSN).
+    limitacao: >
+      O texto do item 2.4 (Release 4, Simples Nacional) não tem leiaute no XSD v1.02 nem no Anexo I v1.02 (grep
+      vazio para cAtvSN, regApIBSCBSSN, gTribSN, vReceitaBrutaSN; TSOpSimpNac só tem 1, 2 e 3). gPgtoVinc (2.8) e
+      gIBSCBSAjuste/tpNFSeDebito/tpNFSeCredito (2.2) também não estão no XSD v1.02. O DV da chave não é descrito.
+  - id: F-NFSE-XSD-V1.02-20261208
+    requisito: [REQ-1]
+    orgao: cgnfs-e
+    titulo: "Esquemas XSD v1.02 da NFS-e nacional (pacote de 08/12/2026)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual"
+    arquivo: sources/oficiais/nfse-nacional-v102-2026-12-14/esquemas-xsd-v1.02-20261208.zip
+    bytes: 40174
+    sha256: 1674752917cda3f7d7ba318c4550e2dd9a1c5af93009680f24f42616db4529e3
+    data_acesso: "2026-12-14"
+    versao_declarada: "1.02 / 08/12/2026"
+    status_coleta: coletado
+    conteudo: >
+      Pasta 1.02/ com CNC_v1.00, DPS_v1.02, evento_v1.02, NFSe_v1.02, pedRegEvento_v1.02, tiposCnc_v1.02,
+      tiposComplexos_v1.02, tiposEventos_v1.02, tiposSimples_v1.02 e xmldsig-core-schema (CRLF). Copiados byte a
+      byte para src/notasbr/schemas/nfse-1.02/. Diferenças para o 1.01 de 24/11/2026: TSVer só 1.02; TSChaveNFSe
+      [0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9] e os Id PRE/EVT/TSIdNumEvento derivados; TCEmitRepres
+      (indRepresentacao + CNPJ/CPF) em infNFSe e infEvento; gAjusteBCLocImoveis maxOccurs 1000 -> 10; valores/trib
+      da DPS opcional; ordem tpDesconto, xTpDesconto, vDesconto.
+  - id: F-NFSE-ANEXO-I-V1.02-20261210
+    requisito: [REQ-1, REQ-2]
+    orgao: cgnfs-e
+    titulo: "Anexo I SEFIN ADN — leiaute e regras da DPS/NFS-e SNNFSe v1.02 (10/12/2026)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual"
+    arquivo: sources/oficiais/nfse-nacional-v102-2026-12-14/anexo_i-sefin_adn-dps_nfse-snnfse-v1-02-20261210.xlsx
+    bytes: 256638
+    sha256: 8cfdca673129cba16ec570a6cc87a13251b367f14947f7e6c11e6f82ca068f6a
+    data_acesso: "2026-12-14"
+    versao_declarada: "v1.02 / 10/12/2026"
+    status_coleta: coletado
+    conteudo: >
+      Planilhas "LEIAUTE DPS_NFS-e 1.02" e "RN DPS_NFS-e 1.02" (lidas com zipfile em Python isolado). Linha do Id da
+      NFS-e: "NFS" + Cód.Mun. (7) + Amb.Ger. (1) + Tipo de Inscrição (1) + Inscrição (14) + nNFSe (13) + AnoMes (4)
+      + Série da DPS (5) + Cód.AlfaNum. (4) + DV (1). emitRepres com indicador "indReprentacao" (grafia da planilha;
+      o XSD usa indRepresentacao) e regra E1291 (NFS-e com representação não pode ser compartilhada pelo município).
+    limitacao: >
+      Sobre o DV, diz só que o módulo 11 "admite o tratamento de caracteres alfanuméricos por meio de sua
+      representação numérica", sem a tabela de conversão. Sem campos do Simples Nacional da Release 4.
+  - id: F-NFSE-ANEXO-II-V1.02-20261208
+    requisito: [REQ-1]
+    orgao: cgnfs-e
+    titulo: "Anexo II SEFIN ADN — pedido de registro de evento e evento SNNFSe v1.02 (08/12/2026)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual"
+    arquivo: sources/oficiais/nfse-nacional-v102-2026-12-14/anexo-ii-sefin-adn-pedregevt-evt-snnfse-v1.02-20261208.xlsx
+    bytes: 209327
+    sha256: 134e0cc3a449c7b74b7148148d8a25345d81d7b419146faaf5269332a88ca37c
+    data_acesso: "2026-12-14"
+    versao_declarada: "v1.02 / 08/12/2026"
+    status_coleta: coletado
+    conteudo: >
+      Planilhas "TIPO EVENTOS DE NFSe", "LEIAUTE EVENTO_PED.REG.EVENTO" e regras. evento/infEvento/emitRepres
+      (mesma estrutura da NFS-e); versao do evento e do pedido 1-4V2 com as regras E1260/E1825 de prazo de
+      aceitação da versão.
+  - id: F-NFSE-NT008-V1.03
+    requisito: [REQ-1]
+    orgao: cgnfs-e
+    titulo: "Nota Técnica SE/CGNFS-e nº 008 versão 1.03 — Especificações Técnicas do DANFSe (02/12/2026)"
+    url_pagina: "https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual"
+    arquivo: sources/oficiais/nfse-nacional-v102-2026-12-14/nt-008-se-cgnfse-danfse-v1-03.pdf
+    bytes: 1748291
+    sha256: 4da7e6d462d0b7259d5dad9952148b737a0cc45abc34a771d88a4d8da6127d1e
+    data_acesso: "2026-12-14"
+    versao_declarada: "1.03 / 02/12/2026"
+    tipo: "PDF, 43 páginas"
+    status_coleta: coletado
+    conteudo: >
+      Histórico 1.03: "Atualizações no DANFSe Padrão para inclusão de campos próprios do Simples Nacional e outros
+      ajustes pontuais; Especificação do DANFSe Especial, para os Novos Fatos Geradores". Cabeçalho "DANFSe v2.1"
+      (item 2.4.3), bloco "Simples Nacional" (2.1.11, supressão em 2.3.3) e seção 3 (DANFSe Especial).
+    limitacao: >
+      Os campos do bloco Simples Nacional (vReceitaBrutaSN, gTribSN, regApIBSCBSSN, cAtvSN) não existem no XSD
+      v1.02; o gerador oficial fixado no oráculo (calculadora-rtc-gerador-danfse, tag 1.0.0 de 22/10/2026) é
+      anterior a esta versão da NT.
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"
