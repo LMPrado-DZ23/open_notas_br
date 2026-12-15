@@ -135,8 +135,10 @@ def aritmetica(
         )
 
 
-def conferir_item(erros: Coletor, item: int, ibscbs: IbsCbsIn, *, regra: str) -> None:
-    """Aritmética do `gIBSCBS` do item e `vIBS = vIBSUF + vIBSMun`."""
+def conferir_item(
+    erros: Coletor, item: int, ibscbs: IbsCbsIn, *, regra: str, regra_soma: str
+) -> None:
+    """Aritmética do `gIBSCBS` do item e `vIBS = vIBSUF + vIBSMun` (`regra_soma` é a regra do Anexo I do documento)."""
     g = ibscbs.gIBSCBS
     if g is None:
         return
@@ -161,7 +163,7 @@ def conferir_item(erros: Coletor, item: int, ibscbs: IbsCbsIn, *, regra: str) ->
             grupo="gIBSCBS.vIBS",
             esperado=soma,
             recebido=g.vIBS_cents,
-            regra="vIBS = vIBSUF + vIBSMun (G102, rejeição 317)",
+            regra=f"vIBS = vIBSUF + vIBSMun ({regra_soma})",
         )
 
 

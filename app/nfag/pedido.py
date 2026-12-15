@@ -438,7 +438,9 @@ def _conferir_item(erros: Coletor, n: int, det: DetNFAgIn) -> None:
     if imposto.TFU is not None:
         u = imposto.TFU
         ibscbs.aritmetica(erros, n, "TFU", u.vBCTFU_cents, u.pTFU_ppm, u.vTFU_cents, regra=regra)
-    ibscbs.conferir_item(erros, n, imposto.IBSCBS, regra=REGRA_IBSCBS)
+    ibscbs.conferir_item(
+        erros, n, imposto.IBSCBS, regra=REGRA_IBSCBS, regra_soma="G102, rejeição 317"
+    )
 
 
 def _somar(documento: DocumentoNFAgIn, valor: Callable[[DetNFAgIn], int | None]) -> int:

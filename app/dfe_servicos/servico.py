@@ -542,8 +542,8 @@ async def cancelar(
     try:
         if aceito and not confere(resultado, chave=chave, ambiente=ambiente):
             raise perfil.erro(
-                "o retorno não prova o evento enviado (ambiente, chave, tipo ou sequência ausente ou "
-                "divergente); consulte o documento para gravar o desfecho",
+                "o retorno não corresponde ao evento enviado (ambiente, chave, tipo ou sequência ausente ou "
+                "divergente) e não o prova; consulte o documento para gravar o desfecho",
                 regra=perfil.regra_xsd,
             )
         if resultado.registrado:

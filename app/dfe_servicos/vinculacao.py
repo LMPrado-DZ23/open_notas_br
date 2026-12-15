@@ -178,8 +178,8 @@ async def _transmitir(
             resultado, chave=chave, ambiente=ambiente, tipo=tipo, sequencia=registro.sequencia
         ):
             raise perfil.erro(
-                "o retorno não prova o evento enviado (ambiente, chave, tipo ou sequência ausente ou "
-                "divergente); consulte o documento para gravar o desfecho",
+                "o retorno não corresponde ao evento enviado (ambiente, chave, tipo ou sequência ausente ou "
+                "divergente) e não o prova; consulte o documento para gravar o desfecho",
                 regra=perfil.regra_xsd,
             )
         if resultado.registrado:
