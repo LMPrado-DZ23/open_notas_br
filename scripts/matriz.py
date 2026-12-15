@@ -2024,11 +2024,10 @@ _CELULAS_NFGAS = (
             "ICMS40/41, ICMS90 ou indSemCST, IBSCBS obrigatório (NT 2026.002), PIS, COFINS, TxReg, total com ICMSTot "
             "(vBCST, vST e vFCPST zerados: o XSD os exige e o motor não aceita ST), gFat, gAgencia com gHistCons, "
             "autXML; totais com o sinal do cClass (§7.6), NBR 5891 nos tributos e regras G19-G25, G58, G66-G67, "
-            "G102, G125-G150, G167 e G169 antes de montar; vTotDFe = vNF em 2026. Fora: finNFGas 3, tpFat 2 e 3, "
+            "G84, G94, G96, G107, G125-G150, G167 e G169 antes de montar; vTotDFe = vNF em 2026. Fora: finNFGas 3, tpFat 2 e 3, "
             "ICMS10/20/51/60/70, gICMSPrevistoPagtoAntecip, gVolContrat, gCompraGov, pgtoVinc, retTrib, "
             "indDevolucao, gProcRef e os grupos opcionais do IBS/CBS (409 CAPACIDADE_INDISPONIVEL); SVRS para as "
-            "27 UFs (ADR 0035). Pendência: o PDF do Anexo I desalinha as colunas de rejeição das regras G125 a "
-            "G138, então só o número da regra é citado nelas (G148 tem a rejeição 514 inequívoca)"
+            "27 UFs (ADR 0035); códigos das rejeições G125 a G138 lidos por coordenadas na linha da regra (p. 21 do Anexo I)"
         ),
     ),
     _nfgas(

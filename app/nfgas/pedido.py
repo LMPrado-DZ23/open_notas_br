@@ -611,17 +611,16 @@ def _conferir_totais(erros: Coletor, informado: TotalNFGasIn, totais: Totais) ->
                 esperado=esperado,
                 recebido=recebido,
             )
-    # Só o número da regra: no PDF do Anexo I as colunas de rejeição desalinham das regras G125 a G138, e o único
-    # código sem ambiguidade é o da G148 (514).
+    # Códigos lidos por coordenadas no PDF do Anexo I 1.00g, na linha de cada regra (p. 21).
     for nome, valor, regra in (
         ("vProd", totais.vProd, "G148 (rejeição 514)"),
-        ("ICMSTot.vBC", totais.vBC, "G125"),
-        ("ICMSTot.vICMS", totais.vICMS, "G127"),
-        ("ICMSTot.vICMSDeson", totais.vICMSDeson, "G130"),
-        ("ICMSTot.vFCP", totais.vFCP, "G132"),
-        ("vPIS", totais.vPIS, "G134"),
-        ("vCOFINS", totais.vCOFINS, "G136"),
-        ("vTxReg", totais.vTxReg, "G138"),
+        ("ICMSTot.vBC", totais.vBC, "G125 (rejeição 500)"),
+        ("ICMSTot.vICMS", totais.vICMS, "G127 (rejeição 501)"),
+        ("ICMSTot.vICMSDeson", totais.vICMSDeson, "G130 (rejeição 502)"),
+        ("ICMSTot.vFCP", totais.vFCP, "G132 (rejeição 503)"),
+        ("vPIS", totais.vPIS, "G134 (rejeição 504)"),
+        ("vCOFINS", totais.vCOFINS, "G136 (rejeição 505)"),
+        ("vTxReg", totais.vTxReg, "G138 (rejeição 506)"),
     ):
         if valor < 0:
             erros.add(
