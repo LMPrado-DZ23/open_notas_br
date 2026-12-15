@@ -372,6 +372,39 @@ class TestLegado:
         relatorio = await auditoria_cadeia.verificar(sessao_db)
         assert not relatorio.integra and not relatorio.legado_confere
 
+    async def test_evento_tirado_da_sequencia_aparece(self, sessao_db) -> None:
+        """Cópia de um elo com `seq` nulo: fica fora da paginação por `seq`, mas tem hash — não é legado."""
+        tenant = await _tenant_com_eventos(sessao_db, "legado-seq-nulo", 2)
+        colunas = (
+            "tenant_id, acao, recurso_tipo, recurso_id, ator, resultado, detalhe, criado_em, cadeia_id, "
+            "hash_anterior, hash, versao_hash, chave_id, sal, compromisso_pessoal"
+        )
+        copia = uuid.uuid4()
+        await _adulterar(
+            sessao_db,
+            f"INSERT INTO {TABELA} (id, {colunas}) SELECT '{copia}', {colunas} FROM {TABELA} "
+            f"WHERE {_onde(tenant, 2)}",
+        )
+        relatorio = await auditoria_cadeia.verificar(sessao_db)
+        assert not relatorio.integra
+        assert relatorio.para_dict()["fora_da_cadeia"] == {
+            "total": 1,
+            "primeiro_evento_id": str(copia),
+        }
+
+    async def test_linha_sem_elo_depois_do_marco_aparece_mesmo_com_o_total_acertado(
+        self, sessao_db
+    ) -> None:
+        """Quem insere linha "antiga" depois do marco e acerta a contagem não passa: o instante a entrega."""
+        await self._legado(sessao_db, 1)
+        sessao_db.add(AuditoriaMarco(id=1, legado_total=2, criado_em=datetime.now(UTC)))
+        await sessao_db.commit()
+        await self._legado(sessao_db, 1)
+        relatorio = await auditoria_cadeia.verificar(sessao_db)
+        assert not relatorio.integra
+        assert relatorio.para_dict()["legado"]["encontrado"] == 1
+        assert relatorio.para_dict()["fora_da_cadeia"]["total"] == 1
+
     async def test_sem_marco_nao_pode_haver_legado(self, sessao_db) -> None:
         await self._legado(sessao_db, 1)
         relatorio = await auditoria_cadeia.verificar(sessao_db)

@@ -31,7 +31,7 @@ from typing import Any, Protocol, cast
 
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-from sqlalchemy import func, null, select, text, update
+from sqlalchemy import and_, false, func, not_, null, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -191,6 +191,10 @@ class Relatorio:
     cadeias: list[RelatorioCadeia] = field(default_factory=list)
     legado_encontrado: int = 0
     legado_esperado: int = 0
+    #: Linhas sem `seq` que não são legado: com algum campo do elo, ou gravadas depois do marco. A paginação por
+    #: `seq` não as enxerga; sem esta contagem, tirar um evento da sequência o escondia da verificação.
+    fora_da_cadeia: int = 0
+    primeiro_fora_da_cadeia: str | None = None
 
     @property
     def legado_confere(self) -> bool:
@@ -198,7 +202,11 @@ class Relatorio:
 
     @property
     def integra(self) -> bool:
-        return self.legado_confere and all(c.integra for c in self.cadeias)
+        return (
+            self.legado_confere
+            and self.fora_da_cadeia == 0
+            and all(c.integra for c in self.cadeias)
+        )
 
     def para_dict(self) -> dict[str, Any]:
         return {
@@ -207,6 +215,10 @@ class Relatorio:
                 "encontrado": self.legado_encontrado,
                 "esperado": self.legado_esperado,
                 "confere": self.legado_confere,
+            },
+            "fora_da_cadeia": {
+                "total": self.fora_da_cadeia,
+                "primeiro_evento_id": self.primeiro_fora_da_cadeia,
             },
             "cadeias": [
                 {
@@ -377,11 +389,32 @@ async def verificar(
             ultimo = pagina[-1].seq
         relatorio.cadeias.append(conferente.fechar(cabecas.get(cadeia)))
 
+    marco = (
+        await sessao.execute(select(AuditoriaMarco.legado_total, AuditoriaMarco.criado_em))
+    ).one_or_none()
+    relatorio.legado_esperado = marco.legado_total if marco else 0
+    # Legado = linha sem nenhum campo do elo, gravada até o marco. Sem marco, nenhuma linha é legado.
+    legado = and_(
+        AuditoriaEvento.hash.is_(None),
+        AuditoriaEvento.cadeia_id.is_(None),
+        AuditoriaEvento.hash_anterior.is_(None),
+        AuditoriaEvento.criado_em <= marco.criado_em if marco else false(),
+    )
+    sem_seq = AuditoriaEvento.seq.is_(None)
     relatorio.legado_encontrado = (
-        await sessao.execute(select(func.count()).where(AuditoriaEvento.hash.is_(None)))
+        await sessao.execute(select(func.count()).where(sem_seq, legado))
     ).scalar_one()
-    marco = (await sessao.execute(select(AuditoriaMarco.legado_total))).scalar_one_or_none()
-    relatorio.legado_esperado = marco or 0
+    fora = and_(sem_seq, not_(legado))
+    relatorio.fora_da_cadeia = (await sessao.execute(select(func.count()).where(fora))).scalar_one()
+    primeiro = (
+        await sessao.execute(
+            select(AuditoriaEvento.id)
+            .where(fora)
+            .order_by(AuditoriaEvento.criado_em, AuditoriaEvento.id)
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    relatorio.primeiro_fora_da_cadeia = None if primeiro is None else str(primeiro)
     return relatorio
 
 
