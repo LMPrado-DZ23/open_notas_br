@@ -261,7 +261,8 @@ def chave_enviada(corpo: bytes) -> str:
 class AutorizadorFalso:
     """Transporte dublê: responde por serviço (recepção, consulta, evento), sem rede.
 
-    Cada resposta é `bytes`, uma exceção (levantada) ou uma função da chave enviada que devolve `bytes`.
+    Cada resposta é `bytes`, uma exceção (levantada) ou uma função da chave enviada que devolve `bytes` (ou uma
+    corrotina que os devolve, para simular outra requisição durante a espera da rede).
     """
 
     def __init__(self, **respostas: Any) -> None:
@@ -282,13 +283,18 @@ class AutorizadorFalso:
         if isinstance(resposta, Exception):
             raise resposta
         if callable(resposta):
+            import inspect
+
             from lxml import etree
 
             if servico == "recepcao":
-                return resposta(chave_enviada(corpo))
-            raiz = etree.fromstring(corpo)
-            chave = next(e.text for e in raiz.iter() if etree.QName(e).localname == "chNF3e")
-            return resposta(chave)
+                chave = chave_enviada(corpo)
+            else:
+                raiz = etree.fromstring(corpo)
+                chave = next(e.text for e in raiz.iter() if etree.QName(e).localname == "chNF3e")
+            saida = resposta(chave)
+            # Resposta assíncrona: o dublê "espera a rede" enquanto outra requisição age no meio.
+            return await saida if inspect.isawaitable(saida) else saida
         return resposta
 
     def servicos(self) -> list[str]:

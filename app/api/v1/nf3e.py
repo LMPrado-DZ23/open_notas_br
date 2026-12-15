@@ -40,6 +40,7 @@ from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nf3e import ErroNF3e, servico
 from app.nf3e.pedido import NF3eIn
+from app.nfe.reconciliacao import cstat_da_prova
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 
 router = APIRouter(prefix="/nf3e", tags=["nf3e"])
@@ -100,11 +101,21 @@ class NF3eOut(BaseModel):
 def situacao_de(documento: FiscalDocument) -> Situacao:
     if documento.cancelado_em is not None:
         return "cancelado"
+    if servico.encerrada_sem_prova(documento):
+        # 101/102 na consulta sem o evento com prova: nem autorizada, nem cancelada. A reconsulta decide.
+        return "sem_confirmacao"
     if documento.xml_autorizado:
         return "autorizado"
     if documento.codigo_status == servico.SEM_CONFIRMACAO:
         return "sem_confirmacao"
     return "nao_autorizado"
+
+
+def cstat_publico(documento: FiscalDocument) -> str | None:
+    """`cStat` da autoridade: o último código gravado ou, sob rótulo interno (`SEM_CONF`, `FAULT`, `CANCELADA`),
+    o do protocolo de autorização; nunca o rótulo."""
+    codigo = documento.codigo_status or ""
+    return codigo if codigo.isdigit() else (cstat_da_prova(documento) or None)
 
 
 async def _saida(db: AsyncSession, documento: FiscalDocument) -> NF3eOut:
@@ -121,7 +132,7 @@ async def _saida(db: AsyncSession, documento: FiscalDocument) -> NF3eOut:
         serie=documento.serie,
         ambiente=AmbienteFiscal(documento.ambiente).value,
         situacao=situacao_de(documento),
-        cstat=documento.codigo_status,
+        cstat=cstat_publico(documento),
         motivo=documento.mensagem_status,
         protocolo=documento.protocolo,
         autorizado=bool(documento.xml_autorizado),

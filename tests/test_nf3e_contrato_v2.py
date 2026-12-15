@@ -829,3 +829,193 @@ class TestEventos:
             headers=emissor["cabecalho"],
         )
         assert resposta.status_code == 409
+
+
+class TestRespostaAtrasada:
+    """Estado do v2 relido com trava depois da rede (documento fiscal primeiro, registro depois): resposta
+    atrasada não desfaz autorização nem cancelamento, e nota cancelada nunca sai como `autorizado`."""
+
+    async def test_emissao_atrasada_nao_desfaz_o_cancelamento(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        corpo = _corpo()
+        referencia, cabecalho = corpo["referencia"], emissor["cabecalho"]
+
+        async def rede_lenta(chave: str) -> bytes:
+            reconsulta = await cliente.post(
+                f"/v2/nf3e/documentos/{referencia}/reconsultar", headers=cabecalho
+            )
+            assert reconsulta.json()["estado"] == "autorizado", reconsulta.text
+            cancelamento = await cliente.post(
+                f"/v2/nf3e/documentos/{referencia}/eventos", json=_evento(), headers=cabecalho
+            )
+            assert cancelamento.json()["estado"] == "registrado", cancelamento.text
+            raise TimeoutError("caiu")
+
+        autorizador.respostas["recepcao"] = rede_lenta
+        resposta = await _emitir(cliente, emissor, corpo)
+        assert resposta.status_code == 201, resposta.text
+        assert resposta.json()["estado"] == "cancelado"
+        registro = await _registro(referencia)
+        assert registro.estado == "cancelado"
+        # Avisos da reconsulta (autorizado), do evento registrado e do cancelado; a resposta atrasada não
+        # regrava nem avisa de novo.
+        assert registro.sequencia_aviso == resposta.json()["sequencia_aviso"] == 3
+
+    async def test_reconsulta_atrasada_traz_o_cancelamento_feito_no_meio(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        autorizador.respostas["recepcao"] = TimeoutError("caiu")
+        corpo = _corpo()
+        await _emitir(cliente, emissor, corpo)
+        cabecalho = emissor["cabecalho"]
+
+        async def nao_consta_atrasado(chave: str) -> bytes:
+            autorizador.respostas["consulta"] = lambda c: ret_cons_sit(c)
+            consultada = await cliente.post(f"/v1/nf3e/{chave}/consultar", headers=cabecalho)
+            assert consultada.json()["situacao"] == "autorizado", consultada.text
+            cancelada = await cliente.post(
+                f"/v1/nf3e/{chave}/cancelar",
+                json={"justificativa": JUSTIFICATIVA},
+                headers=cabecalho,
+            )
+            assert cancelada.json()["situacao"] == "cancelado", cancelada.text
+            return ret_cons_sit(chave, "217", motivo="NF3e nao consta", com_protocolo=False)
+
+        autorizador.respostas["consulta"] = nao_consta_atrasado
+        saida = (
+            await cliente.post(
+                f"/v2/nf3e/documentos/{corpo['referencia']}/reconsultar", headers=cabecalho
+            )
+        ).json()
+        assert (saida["estado"], saida["rejeicao"]) == ("cancelado", None)
+        assert (await _registro(corpo["referencia"])).estado == "cancelado"
+
+    async def test_cancelada_pelo_v1_nao_sai_autorizada_nem_na_repeticao(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        corpo = await _autorizada(cliente, emissor)
+        chave = (
+            await cliente.get(
+                f"/v2/nf3e/documentos/{corpo['referencia']}", headers=emissor["cabecalho"]
+            )
+        ).json()["chave"]
+        cancelada = await cliente.post(
+            f"/v1/nf3e/{chave}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=emissor["cabecalho"],
+        )
+        assert cancelada.json()["situacao"] == "cancelado", cancelada.text
+        consulta = await cliente.get(
+            f"/v2/nf3e/documentos/{corpo['referencia']}", headers=emissor["cabecalho"]
+        )
+        assert consulta.json()["estado"] == "cancelado"
+        repetida = await _emitir(cliente, emissor, corpo)
+        assert repetida.status_code == 200 and repetida.json()["ja_existia"] is True
+        assert repetida.json()["estado"] == "cancelado"
+
+    async def test_101_sem_o_evento_fica_incerto(self, cliente, emissor, autorizador) -> None:
+        autorizador.respostas["recepcao"] = TimeoutError("caiu")
+        corpo = _corpo()
+        await _emitir(cliente, emissor, corpo)
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(
+            c, "101", motivo="Cancelamento de NF3e homologado"
+        )
+        saida = (
+            await cliente.post(
+                f"/v2/nf3e/documentos/{corpo['referencia']}/reconsultar",
+                headers=emissor["cabecalho"],
+            )
+        ).json()
+        assert saida["estado"] == "situacao_incerta"
+
+    async def test_reconsulta_atrasada_nao_regrava_o_estado_com_prova(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        from app.db.session import obter_sessionmaker
+
+        autorizador.respostas["recepcao"] = TimeoutError("caiu")
+        corpo = _corpo()
+        await _emitir(cliente, emissor, corpo)
+        referencia, cabecalho = corpo["referencia"], emissor["cabecalho"]
+
+        async def autorizada_por_outra(chave: str) -> bytes:
+            # Outra requisição levou o registro a `autorizado` (e avisou) enquanto esta esperava a rede.
+            async with obter_sessionmaker()() as sessao:
+                await sessao.execute(
+                    update(DocumentoV2)
+                    .where(DocumentoV2.referencia == referencia)
+                    .values(estado="autorizado", sequencia_aviso=DocumentoV2.sequencia_aviso + 1)
+                )
+                await sessao.commit()
+            return ret_cons_sit(chave)
+
+        autorizador.respostas["consulta"] = autorizada_por_outra
+        antes = (await _registro(referencia)).sequencia_aviso
+        saida = (
+            await cliente.post(f"/v2/nf3e/documentos/{referencia}/reconsultar", headers=cabecalho)
+        ).json()
+        assert saida["estado"] == "autorizado"
+        assert (await _registro(referencia)).sequencia_aviso == antes + 1, "sem aviso repetido"
+
+    async def test_evento_atrasado_nao_regrava_o_que_a_reconsulta_decidiu(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        from app.db.session import obter_sessionmaker
+
+        from tests.test_nf3e_rotas_v1 import _proc_evento
+
+        corpo = await _autorizada(cliente, emissor)
+        referencia, cabecalho = corpo["referencia"], emissor["cabecalho"]
+        evento = _evento()
+
+        async def duplicidade_atrasada(chave: str) -> bytes:
+            async with obter_sessionmaker()() as sessao:
+                intencao = await sessao.scalar(select(NfeEvento.xml_evento))
+            proc = _proc_evento(intencao, chave)
+            autorizador.respostas["consulta"] = lambda c: ret_cons_sit(c, "101", eventos=proc)
+            rota = f"/v2/nf3e/documentos/{referencia}/eventos/{evento['idempotencia']}/reconsultar"
+            reconsulta = await cliente.post(rota, headers=cabecalho)
+            assert reconsulta.json()["estado"] == "registrado", reconsulta.text
+            return ret_evento(
+                chave, "631", motivo="Rejeicao: Duplicidade de evento", protocolo=None
+            )
+
+        autorizador.respostas["evento"] = duplicidade_atrasada
+        antes = (await _registro(referencia)).sequencia_aviso
+        resposta = await cliente.post(
+            f"/v2/nf3e/documentos/{referencia}/eventos", json=evento, headers=cabecalho
+        )
+        assert resposta.status_code == 201, resposta.text
+        assert resposta.json()["estado"] == "registrado"
+        registro = await _registro(referencia)
+        assert registro.estado == "cancelado"
+        assert registro.sequencia_aviso == antes + 2, "evento registrado e cancelado, uma vez cada"
+
+    async def test_reconsulta_de_evento_decidido_no_meio_nao_regrava(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        from app.db.session import obter_sessionmaker
+
+        corpo = await _autorizada(cliente, emissor)
+        referencia, cabecalho = corpo["referencia"], emissor["cabecalho"]
+        autorizador.respostas["evento"] = TimeoutError("caiu")
+        evento = _evento()
+        await cliente.post(
+            f"/v2/nf3e/documentos/{referencia}/eventos", json=evento, headers=cabecalho
+        )
+
+        async def decidido_por_outra(chave: str) -> bytes:
+            async with obter_sessionmaker()() as sessao:
+                await sessao.execute(
+                    update(EventoV2)
+                    .where(EventoV2.idempotencia == evento["idempotencia"])
+                    .values(estado="nao_registrado")
+                )
+                await sessao.commit()
+            return ret_cons_sit(chave)
+
+        autorizador.respostas["consulta"] = decidido_por_outra
+        rota = f"/v2/nf3e/documentos/{referencia}/eventos/{evento['idempotencia']}/reconsultar"
+        saida = (await cliente.post(rota, headers=cabecalho)).json()
+        assert (saida["estado"], saida["ja_existia"]) == ("nao_registrado", True)

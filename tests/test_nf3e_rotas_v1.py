@@ -220,7 +220,7 @@ class TestEmissao:
         corpo = resposta.json()
         assert (corpo["situacao"], corpo["cstat"], corpo["autorizado"]) == (
             "sem_confirmacao",
-            "SEM_CONF",
+            None,
             False,
         )
         assert "sem protocolo" in corpo["motivo"]
@@ -676,7 +676,7 @@ class TestCancelamento:
         corpo = resposta.json()
         assert corpo["situacao"] == "cancelado" and corpo["cancelado_em"]
         assert (corpo["cstat"], corpo["motivo"]) == (
-            "CANCELADA",
+            "100",
             "Evento registrado e vinculado a NF3e",
         )
         (evento,) = corpo["eventos"]
@@ -724,7 +724,7 @@ class TestCancelamento:
         consultada = await cliente.post(f"/v1/nf3e/{chave}/consultar", headers=emissor["cabecalho"])
         assert consultada.status_code == 200, consultada.text
         assert consultada.json()["situacao"] == "cancelado"
-        assert consultada.json()["cstat"] == "CANCELADA"
+        assert consultada.json()["cstat"] == "100"
         (gravado,) = await _eventos()
         assert gravado.cstat == "135" and gravado.proc_evento is not None
 
@@ -733,8 +733,9 @@ class TestCancelamento:
         [
             ("proc", "cancelado"),
             ("comentario", "cancelado"),
-            ("outro_tipo", "autorizado"),
-            ("recusado", "autorizado"),
+            # 101 sem o evento com prova: a autoridade diz que a nota não está viva, então não é autorizada.
+            ("outro_tipo", "sem_confirmacao"),
+            ("recusado", "sem_confirmacao"),
         ],
     )
     async def test_consulta_traz_cancelamento_feito_fora_daqui(
@@ -931,3 +932,175 @@ class TestCancelamento:
         assert resposta.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
         assert chamadas == [f"evento:nf3e:{chave}:110111"] * 2
         assert autorizador.servicos().count("evento") == 0
+
+
+class TestRespostaAtrasada:
+    """Defeitos 1, 2 e 3 da revisão: o que a rede devolve depois de outra requisição gravar o desfecho não o
+    desfaz; protocolo de rejeição não é prova; nota cancelada não aparece como autorizada; `cstat` é código da
+    autoridade, nunca rótulo interno."""
+
+    @pytest.mark.parametrize(
+        "atrasada", ["rejeicao", "autorizacao", "fault", "sem_resposta", "fora"]
+    )
+    async def test_emissao_atrasada_nao_desfaz_autorizacao_nem_cancelamento(
+        self, cliente, emissor, autorizador, atrasada
+    ) -> None:
+        cabecalho = emissor["cabecalho"]
+
+        async def rede_lenta(chave: str) -> bytes:
+            # Commit feito antes do envio: outra requisição consulta (autorizada) e cancela no meio.
+            consultada = await cliente.post(f"/v1/nf3e/{chave}/consultar", headers=cabecalho)
+            assert consultada.json()["situacao"] == "autorizado", consultada.text
+            cancelada = await cliente.post(
+                f"/v1/nf3e/{chave}/cancelar",
+                json={"justificativa": JUSTIFICATIVA},
+                headers=cabecalho,
+            )
+            assert cancelada.json()["situacao"] == "cancelado", cancelada.text
+            if atrasada == "fault":
+                raise ErroSefazDefinitivo("SOAP Fault: soap:Receiver")
+            if atrasada == "sem_resposta":
+                raise TimeoutError("caiu")
+            if atrasada == "fora":
+                return ret_nf3e(chave).replace(b"<cUF>43</cUF>", b"<cUF>99</cUF>")
+            if atrasada == "rejeicao":
+                return ret_nf3e(chave, "228", motivo="Rejeicao: atrasada", com_protocolo=False)
+            return ret_nf3e(chave)
+
+        autorizador.respostas["recepcao"] = rede_lenta
+        resposta = await _emitir(cliente, emissor)
+        assert resposta.status_code == 201, resposta.text
+        corpo = resposta.json()
+        assert (corpo["situacao"], corpo["cstat"]) == ("cancelado", "100")
+        (documento,) = await _documentos()
+        assert documento.codigo_status == "CANCELADA" and documento.cancelado_em is not None
+        assert documento.xml_autorizado and documento.protocolo == PROTOCOLO
+
+    async def test_documento_apagado_durante_o_envio(self, cliente, emissor, autorizador) -> None:
+        from app.db.models.invoice import FiscalDocument
+        from app.db.session import obter_sessionmaker
+        from sqlalchemy import delete
+
+        async def apaga(chave: str) -> bytes:
+            async with obter_sessionmaker()() as sessao:
+                await sessao.execute(delete(FiscalDocument).where(FiscalDocument.chave == chave))
+                await sessao.commit()
+            return ret_nf3e(chave)
+
+        autorizador.respostas["recepcao"] = apaga
+        resposta = await _emitir(cliente, emissor)
+        assert resposta.status_code == 404, resposta.text
+        assert resposta.json()["codigo"] == "DOCUMENTO_NAO_ENCONTRADO"
+        assert await _documentos() == []
+
+    async def test_consulta_atrasada_nao_troca_a_autorizacao_gravada(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        autorizador.respostas["recepcao"] = TimeoutError("caiu")
+        await _emitir(cliente, emissor)
+        (documento,) = await _documentos()
+        chave, cabecalho = documento.chave, emissor["cabecalho"]
+
+        async def nao_consta_atrasado(c: str) -> bytes:
+            autorizador.respostas["consulta"] = lambda c2: ret_cons_sit(c2)
+            outra = await cliente.post(f"/v1/nf3e/{c}/consultar", headers=cabecalho)
+            assert outra.json()["situacao"] == "autorizado", outra.text
+            return ret_cons_sit(c, "217", motivo="NF3e nao consta", com_protocolo=False)
+
+        autorizador.respostas["consulta"] = nao_consta_atrasado
+        resposta = await cliente.post(f"/v1/nf3e/{chave}/consultar", headers=cabecalho)
+        assert resposta.status_code == 200, resposta.text
+        assert (resposta.json()["situacao"], resposta.json()["cstat"]) == ("autorizado", "100")
+        (documento,) = await _documentos()
+        assert (documento.codigo_status, documento.protocolo) == ("100", PROTOCOLO)
+
+    async def test_protocolo_de_rejeicao_na_consulta_nao_e_prova(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        autorizador.respostas["recepcao"] = TimeoutError("caiu")
+        await _emitir(cliente, emissor)
+        (documento,) = await _documentos()
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(c).replace(
+            b"<cStat>100</cStat><xMotivo>Autorizado o uso da NF3e</xMotivo></infProt>",
+            b"<cStat>228</cStat><xMotivo>Rejeicao: Data de Emissao muito atrasada</xMotivo></infProt>",
+        )
+        resposta = await cliente.post(
+            f"/v1/nf3e/{documento.chave}/consultar", headers=emissor["cabecalho"]
+        )
+        assert resposta.status_code == 200, resposta.text
+        assert (resposta.json()["situacao"], resposta.json()["autorizado"]) == (
+            "sem_confirmacao",
+            False,
+        )
+        (documento,) = await _documentos()
+        assert (documento.xml_autorizado, documento.protocolo) == (None, None)
+
+    async def test_cancelada_na_autoridade_sem_o_evento_nao_aparece_autorizada(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        autorizador.respostas["recepcao"] = TimeoutError("caiu")
+        await _emitir(cliente, emissor)
+        (documento,) = await _documentos()
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(
+            c, "101", motivo="Cancelamento de NF3e homologado"
+        )
+        resposta = await cliente.post(
+            f"/v1/nf3e/{documento.chave}/consultar", headers=emissor["cabecalho"]
+        )
+        assert resposta.status_code == 200, resposta.text
+        assert (resposta.json()["situacao"], resposta.json()["cstat"]) == (
+            "sem_confirmacao",
+            "101",
+        )
+
+    async def test_cstat_nunca_e_rotulo_interno(self, cliente, emissor, autorizador) -> None:
+        autorizador.respostas["recepcao"] = ErroSefazDefinitivo("SOAP Fault: soap:Receiver")
+        await _emitir(cliente, emissor)
+        (documento,) = await _documentos()
+        assert documento.codigo_status == "FAULT"
+        situacao = await cliente.get(f"/v1/nf3e/{documento.chave}", headers=emissor["cabecalho"])
+        assert situacao.json()["cstat"] is None
+
+    async def test_evento_atrasado_nao_troca_o_registro_trazido_pela_consulta(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        from app.db.models.invoice import NfeEvento
+        from app.db.session import obter_sessionmaker
+
+        chave = await _autorizada(cliente, emissor)
+        cabecalho = emissor["cabecalho"]
+
+        async def duplicidade_atrasada(c: str) -> bytes:
+            async with obter_sessionmaker()() as sessao:
+                intencao = await sessao.scalar(select(NfeEvento.xml_evento))
+            proc = _proc_evento(intencao, c)
+            autorizador.respostas["consulta"] = lambda c2: ret_cons_sit(c2, "101", eventos=proc)
+            consultada = await cliente.post(f"/v1/nf3e/{c}/consultar", headers=cabecalho)
+            assert consultada.json()["situacao"] == "cancelado", consultada.text
+            return ret_evento(c, "631", motivo="Rejeicao: Duplicidade de evento", protocolo=None)
+
+        autorizador.respostas["evento"] = duplicidade_atrasada
+        resposta = await cliente.post(
+            f"/v1/nf3e/{chave}/cancelar", json={"justificativa": JUSTIFICATIVA}, headers=cabecalho
+        )
+        assert resposta.status_code == 200, resposta.text
+        assert resposta.json()["situacao"] == "cancelado"
+        (gravado,) = await _eventos()
+        assert (gravado.cstat, gravado.protocolo_evento) == ("135", "1432600000000099")
+        assert gravado.proc_evento is not None
+
+    async def test_autorizada_que_a_consulta_diz_cancelada_sem_o_evento_deixa_de_ser_autorizada(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        chave = await _autorizada(cliente, emissor)
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(
+            c, "101", motivo="Cancelamento de NF3e homologado"
+        )
+        resposta = await cliente.post(f"/v1/nf3e/{chave}/consultar", headers=emissor["cabecalho"])
+        assert resposta.status_code == 200, resposta.text
+        assert (resposta.json()["situacao"], resposta.json()["cstat"]) == (
+            "sem_confirmacao",
+            "101",
+        )
+        (documento,) = await _documentos()
+        assert documento.protocolo == PROTOCOLO, "a prova da autorização fica gravada"

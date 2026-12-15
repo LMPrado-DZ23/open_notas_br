@@ -49,6 +49,7 @@ from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.resiliencia import executar, registro_padrao
 from app.core.ufs import sigla_de
+from app.db.documento_travado import reler_com_trava
 from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -64,9 +65,10 @@ from app.nf3e import (
 )
 from app.nf3e import consulta as consulta_nf3e
 from app.nf3e import evento as evento_nf3e
-from app.nf3e.autorizacao import interpretar_retorno, montar_proc
+from app.nf3e.autorizacao import extrair_prova, interpretar_retorno, montar_proc, prova_completa
 from app.nf3e.gerador import Identidade, gerar_assinado
 from app.nf3e.pedido import NF3eIn
+from app.nfe.reconciliacao import foi_cancelada, tem_autorizacao
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, RespostaSefaz, TransporteSOAP
 
 SEM_CONFIRMACAO = "SEM_CONF"
@@ -74,10 +76,35 @@ SEM_CONFIRMACAO = "SEM_CONF"
 RECUSA_ENVELOPE = "FAULT"
 #: Cancelamento registrado com prova: o documento deixa de ser "autorizado vivo" (mesmo marcador da NF-e).
 CANCELADA = "CANCELADA"
+#: A consulta diz que a nota não está mais viva (101 cancelamento, 102 substituição homologados), mas não traz
+#: a prova do evento: a autorização gravada não vale como "autorizada" até a reconsulta trazer o evento.
+CSTAT_ENCERRADA = frozenset({"101", "102"})
 
 
 class RespostaForaDoLeiaute(ErroTransporte):
     """O autorizador respondeu algo que não passa no XSD: para o chamador, é como não ter resposta (incerto)."""
+
+
+async def relido(db: AsyncSession, documento: FiscalDocument) -> FiscalDocument:
+    """O documento como está gravado agora, travado até o fim da transação (`app.db.documento_travado`).
+
+    Toda gravação depois da rede passa por aqui: outra requisição pode ter autorizado, cancelado ou apagado o
+    documento enquanto esta esperava a resposta.
+    """
+    chave = documento.chave
+    atual = await reler_com_trava(db, documento.tenant_id, FiscalDocument.id == documento.id)
+    if atual is None:
+        await db.rollback()
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+            detalhe=f"a NF3e {chave} foi removida enquanto a resposta do autorizador era esperada",
+        )
+    return atual
+
+
+def encerrada_sem_prova(documento: FiscalDocument) -> bool:
+    """A autoridade disse 101/102 e o evento com prova ainda não está gravado: nem autorizada, nem cancelada."""
+    return documento.codigo_status in CSTAT_ENCERRADA and not foi_cancelada(documento)
 
 
 def uf_da_chave(chave: str) -> str:
@@ -213,16 +240,35 @@ async def emitir(
             registro_padrao, chave_circuito, chamada, erros_transitorios=(ErroTransporte,)
         )
     except ErroSefazDefinitivo as exc:
-        documento.codigo_status = RECUSA_ENVELOPE
-        documento.mensagem_status = str(exc)[:500]
+        documento = await relido(db, documento)
+        if not tem_autorizacao(documento):
+            documento.codigo_status = RECUSA_ENVELOPE
+            documento.mensagem_status = str(exc)[:500]
+            await db.commit()
+            raise
         await db.commit()
-        raise
+        return documento
+    except ErroTransporte:
+        documento = await relido(db, documento)
+        await db.commit()
+        if not tem_autorizacao(documento):
+            raise
+        return documento
     try:
         validar_no_schema(resposta.elemento, SCHEMA_RETORNO, rotulo="retNF3e")
         resultado = interpretar_retorno(resposta.elemento)
         proc = resultado.proc(gerada.xml)
     except ErroNF3e as exc:
-        raise RespostaForaDoLeiaute(str(exc)) from exc
+        documento = await relido(db, documento)
+        await db.commit()
+        if not tem_autorizacao(documento):
+            raise RespostaForaDoLeiaute(str(exc)) from exc
+        return documento
+    documento = await relido(db, documento)
+    if tem_autorizacao(documento):
+        # Outra requisição já gravou a prova (e talvez o cancelamento): a resposta atrasada não a troca.
+        await db.commit()
+        return documento
     documento.codigo_status = resultado.cstat
     documento.mensagem_status = (resultado.motivo or "")[:500] or None
     if proc is not None:
@@ -306,21 +352,30 @@ async def reconsultar(
     situacao = await consulta_nf3e.consultar(
         transporte, url=url, chave=documento.chave or "", tp_amb=tp_amb(documento.ambiente)
     )
-    if (
-        documento.xml_autorizado is None
-        and situacao.protocolo_xml is not None
-        and situacao.cstat in consulta_nf3e.CSTAT_COM_AUTORIZACAO
-    ):
-        proc = montar_proc((documento.xml_assinado or "").encode("utf-8"), situacao.protocolo_xml)
+    proc = None
+    if situacao.protocolo_xml is not None and situacao.cstat in consulta_nf3e.CSTAT_COM_AUTORIZACAO:
+        candidato = montar_proc(
+            (documento.xml_assinado or "").encode("utf-8"), situacao.protocolo_xml
+        )
+        # O protocolo tem o próprio cStat: o de uma rejeição não prova autorização, diga o que disser o topo.
+        if prova_completa(
+            extrair_prova(candidato.decode("utf-8")), tp_amb=tp_amb(documento.ambiente)
+        ):
+            proc = candidato
+    documento = await relido(db, documento)
+    if not tem_autorizacao(documento) and proc is not None:
         documento.xml_autorizado = proc.decode("utf-8")
         documento.protocolo = situacao.protocolo
         documento.codigo_status = situacao.cstat
         documento.mensagem_status = situacao.motivo
-    elif documento.xml_autorizado is None and situacao.cstat == consulta_nf3e.CSTAT_NAO_CONSTA:
+    elif not tem_autorizacao(documento) and situacao.cstat == consulta_nf3e.CSTAT_NAO_CONSTA:
         documento.codigo_status = situacao.cstat
         documento.mensagem_status = situacao.motivo
-    if documento.xml_autorizado is not None:
+    if tem_autorizacao(documento):
         await _gravar_eventos(db, documento, situacao)
+        if situacao.cstat in CSTAT_ENCERRADA and not foi_cancelada(documento):
+            documento.codigo_status = situacao.cstat
+            documento.mensagem_status = situacao.motivo
     await db.commit()
     return situacao
 
@@ -407,6 +462,13 @@ async def cancelar(
         )
     except ErroNF3e as exc:
         raise RespostaForaDoLeiaute(str(exc)) from exc
+    # Documento primeiro, depois o evento (a mesma ordem da reconsulta, que grava os dois).
+    documento = await relido(db, documento)
+    await db.refresh(evento, with_for_update=True)
+    if evento.proc_evento is not None:
+        # A reconsulta trouxe o evento com prova enquanto esta resposta vinha: ela prevalece.
+        await db.commit()
+        return Cancelamento(evento=evento, ja_registrado=True)
     evento.cstat = retorno.cstat
     evento.motivo = retorno.motivo
     if proc is not None:
@@ -419,6 +481,7 @@ async def cancelar(
 
 __all__ = [
     "CANCELADA",
+    "CSTAT_ENCERRADA",
     "RECUSA_ENVELOPE",
     "SEM_CONFIRMACAO",
     "Cancelamento",
@@ -427,9 +490,11 @@ __all__ = [
     "certificado_do_emitente",
     "documento_da_chave",
     "emitir",
+    "encerrada_sem_prova",
     "finalidade",
     "numero_reaproveitavel",
     "reconsultar",
+    "relido",
     "uf_da_chave",
     "url_do_servico",
 ]

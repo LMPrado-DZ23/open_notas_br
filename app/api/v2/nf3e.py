@@ -48,6 +48,7 @@ from app.api.v2.documentos import (
     _documento,
     _emissao_pode_estar_ativa,
     _exigir_ambiente,
+    _fechado_por_outra_requisicao,
     _registro,
     _registro_obrigatorio,
     _verificar_cota,
@@ -76,6 +77,7 @@ from app.nf3e.autorizacao import extrair_prova, prova_completa
 from app.nf3e.consulta import CSTAT_COM_AUTORIZACAO, CSTAT_NAO_CONSTA
 from app.nf3e.pedido import NF3eIn
 from app.nf3e.simulador import URL_SIMULADOR, AutorizadorSimulado
+from app.nfe.reconciliacao import foi_cancelada
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 
 router = APIRouter(prefix="/nf3e", tags=["contrato-v2"])
@@ -98,10 +100,14 @@ def _saida(
     registro: DocumentoV2, documento: FiscalDocument | None, *, ja_existia: bool = False
 ) -> DocumentoV2Out:
     prova = extrair_prova(documento.xml_autorizado if documento else None)
+    estado = registro.estado
+    if estado == "autorizado" and documento is not None and foi_cancelada(documento):
+        # Cancelada por fora do v2 (`/v1/nf3e/{chave}/cancelar`): a nota não está mais viva.
+        estado = "cancelado"
     return DocumentoV2Out(
         modelo=registro.modelo,
         referencia=registro.referencia,
-        estado=registro.estado,
+        estado=estado,
         ja_existia=ja_existia,
         ambiente=registro.ambiente,
         autoridade="simulador" if registro.ambiente == "simulacao" else "sefaz",
@@ -144,7 +150,9 @@ def _estado_da_emissao(documento: FiscalDocument, ambiente: str) -> str:
     if documento.xml_autorizado:
         prova = extrair_prova(documento.xml_autorizado)
         completa = prova_completa(prova, tp_amb=tp_amb_do_contrato_v2(ambiente))
-        return "autorizado" if completa else "situacao_incerta"
+        if not completa or servico.encerrada_sem_prova(documento):
+            return "situacao_incerta"
+        return "cancelado" if foi_cancelada(documento) else "autorizado"
     if documento.codigo_status == servico.SEM_CONFIRMACAO:
         return "situacao_incerta"
     return "rejeitado"
@@ -256,6 +264,7 @@ async def emitir_nf3e(
             referencia=pedido.referencia,
         ) from exc
     except ErroSefazDefinitivo as exc:
+        await _travar_documento_e_registro(db, registro, await _documento_gravado(db, registro))
         registro.estado = "erro_envio"
         registro.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
         await _avisar(db, tenant, registro)
@@ -266,6 +275,7 @@ async def emitir_nf3e(
             motivo=str(exc),
         ) from exc
     except ErroTransporte as exc:
+        await _travar_documento_e_registro(db, registro, await _documento_gravado(db, registro))
         registro.estado = "situacao_incerta"
         await _avisar(db, tenant, registro)
         await db.commit()
@@ -276,9 +286,17 @@ async def emitir_nf3e(
             referencia=pedido.referencia,
         ) from exc
 
-    registro.estado = _estado_da_emissao(documento, pedido.ambiente)
-    if registro.estado == "rejeitado":
-        registro.rejeicao = {"cStat": documento.codigo_status, "xMotivo": documento.mensagem_status}
+    documento = await servico.relido(db, documento)
+    # Outra requisição pode ter autorizado (reconsulta) e cancelado enquanto a resposta vinha: prevalece.
+    fechado = await _fechado_por_outra_requisicao(db, registro)
+    if not fechado:
+        registro.estado = _estado_da_emissao(documento, pedido.ambiente)
+        if registro.estado == "rejeitado":
+            registro.rejeicao = {
+                "cStat": documento.codigo_status,
+                "xMotivo": documento.mensagem_status,
+            }
+        await _avisar(db, tenant, registro)
     await auditoria.registrar(
         db,
         acao=f"v2.{MODELO}.emitir",
@@ -294,9 +312,25 @@ async def emitir_nf3e(
             "modelo": str(MODELO),
         },
     )
-    await _avisar(db, tenant, registro)
     await db.commit()
     return _saida(registro, documento)
+
+
+async def _travar_documento_e_registro(
+    db: AsyncSession, registro: DocumentoV2, documento: FiscalDocument
+) -> FiscalDocument:
+    """Relê os dois com trava depois da rede, na ordem do v2: documento fiscal, depois o registro."""
+    atual = await servico.relido(db, documento)
+    await db.refresh(registro, with_for_update=True)
+    return atual
+
+
+async def _documento_gravado(db: AsyncSession, registro: DocumentoV2) -> FiscalDocument:
+    documento = await _documento(db, registro)
+    assert (
+        documento is not None
+    )  # `ao_persistir` liga o registro antes do commit que precede a rede
+    return documento
 
 
 async def _tentativa_anterior(
@@ -383,11 +417,12 @@ async def reconsultar_nf3e(
             pode_ter_sido_processada=True,
             referencia=referencia,
         ) from exc
+    # A trava da referência caiu no commit da reconsulta: vale o que está gravado agora nos dois.
+    documento = await _travar_documento_e_registro(db, registro, documento)
     anterior = registro.estado
     if documento.xml_autorizado:
+        # Derivado do documento travado agora: o que outra requisição gravou no meio já está nele.
         registro.estado = _estado_da_emissao(documento, registro.ambiente)
-        if documento.cancelado_em is not None:
-            registro.estado = "cancelado"
         registro.rejeicao = None
     elif situacao.cstat == CSTAT_NAO_CONSTA and not _emissao_pode_estar_ativa(registro):
         # "Não consta" depois que a emissão terminou: nada chegou à autoridade; pode ser substituída.
@@ -611,7 +646,12 @@ async def pedir_evento_nf3e(
             referencia=referencia,
         ) from exc
     gravado = cancelamento.evento
-    if gravado.proc_evento:
+    await _travar_documento_e_registro(db, registro, documento)
+    await db.refresh(evento, with_for_update=True)
+    if evento.estado != "situacao_incerta":
+        # A reconsulta do evento decidiu enquanto esta resposta vinha (e já avisou): nada a regravar.
+        pass
+    elif gravado.proc_evento:
         await _marcar_registrado(db, tenant, registro, evento, gravado)
     elif gravado.cstat != evento_nf3e.CSTAT_DUPLICADO:
         # 631 (duplicidade) fica incerto: o evento existe no autorizador e a reconsulta traz a prova.
@@ -687,6 +727,12 @@ async def reconsultar_evento_nf3e(
             pode_ter_sido_processada=True,
             referencia=referencia,
         ) from exc
+    # A trava do evento caiu no commit da reconsulta: relidos documento, registro e evento, nessa ordem.
+    documento = await _travar_documento_e_registro(db, registro, documento)
+    await db.refresh(evento, with_for_update=True)
+    if evento.estado != "situacao_incerta":
+        await db.commit()
+        return await _saida_evento(db, evento, ja_existia=True)
     gravado = await db.scalar(
         select(NfeEvento).where(
             NfeEvento.fiscal_document_id == documento.id,
