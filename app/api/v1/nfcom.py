@@ -37,6 +37,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
 from app.nfcom import evento, servico
 from app.nfcom.pedido import DocumentoNFComIn, EmitenteNFComIn, conferir
+from app.nfe.reconciliacao import cstat_da_prova
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 
 router = APIRouter(prefix="/nfcom", tags=["nfcom"])
@@ -64,13 +65,21 @@ class NFComOut(BaseModel):
     numero: int
     serie: int
     ambiente: str
-    cstat: str | None = None
+    cstat: str | None = Field(
+        default=None,
+        description="cStat do autorizador (o do protocolo, quando há); null sem resposta conclusiva",
+    )
     motivo: str | None = None
     protocolo: str | None = None
     autorizado: bool = Field(
         description="true só com cStat 100/150 e protocolo de 16 dígitos gravado"
     )
     cancelado: bool = False
+    sem_confirmacao: bool = Field(
+        default=False,
+        description="o envio ficou sem desfecho comprovado (sem resposta ou autorização sem protocolo válido): "
+        "consulte a chave antes de qualquer reenvio",
+    )
 
 
 class CancelamentoIn(Estrito):
@@ -99,11 +108,12 @@ def _saida(documento: FiscalDocument) -> NFComOut:
         numero=int(documento.numero or 0),
         serie=int(documento.serie or 0),
         ambiente=str(documento.ambiente),
-        cstat=documento.codigo_status,
+        cstat=cstat_da_prova(documento) or None,
         motivo=documento.mensagem_status,
         protocolo=documento.protocolo,
         autorizado=bool(documento.xml_autorizado),
         cancelado=documento.cancelado_em is not None,
+        sem_confirmacao=documento.codigo_status == servico.SEM_CONFIRMACAO,
     )
 
 
@@ -194,7 +204,7 @@ async def emitir_nfcom(
     await db.commit()
     try:
         await servico.transmitir(
-            documento, transporte=transporte, url=url, circuito=servico.circuito(uf)
+            db, documento, transporte=transporte, url=url, circuito=servico.circuito(uf)
         )
     except CircuitoAberto as exc:
         raise ErroDeCliente(
@@ -204,7 +214,7 @@ async def emitir_nfcom(
         ) from exc
     except ErroSefazDefinitivo as exc:
         # A NFCom gravada (e o número) fica com o desfecho consultável pela chave, que vai na resposta.
-        documento.mensagem_status = f"SOAP Fault: {exc}"[:500]
+        await servico.anotar_falha(db, documento, mensagem=f"SOAP Fault: {exc}")
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
@@ -213,8 +223,7 @@ async def emitir_nfcom(
             chave=documento.chave,
         ) from exc
     except ErroTransporte as exc:
-        documento.codigo_status = servico.SEM_CONFIRMACAO
-        documento.mensagem_status = str(exc)[:500]
+        await servico.anotar_falha(db, documento, codigo=servico.SEM_CONFIRMACAO, mensagem=str(exc))
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,

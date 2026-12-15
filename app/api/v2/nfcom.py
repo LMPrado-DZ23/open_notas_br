@@ -49,7 +49,9 @@ from app.api.v2.documentos import (
     avisar,
     buscar_registro,
     emissao_pode_estar_ativa,
+    estado_com_prova,
     exigir_ambiente,
+    fechado_por_outra_requisicao,
     registro_obrigatorio,
     verificar_cota,
 )
@@ -65,6 +67,7 @@ from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
+from app.core.rejeicoes import com_orientacao
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.danfe import gerar as gerar_representacao
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
@@ -145,13 +148,16 @@ def prova_completa(prova: dict[str, str | None], *, tp_amb: str, chave: str | No
 
 
 def _estado(documento: FiscalDocument, registro: DocumentoV2) -> str:
-    """Desfecho da transmissão no vocabulário da ONB-030 (a NFCom não tem denegação nem lote em processamento)."""
+    """Desfecho da transmissão no vocabulário da ONB-030 (a NFCom não tem denegação nem lote em processamento).
+
+    Com prova completa, a NFCom cancelada (`cancelado_em`, gravado pelo evento ou pela consulta 101) é `cancelado`:
+    o protocolo de autorização que ela guarda não a faz autorizada.
+    """
     if documento.xml_autorizado:
         prova = extrair_prova(documento.xml_autorizado)
-        return (
-            "autorizado"
-            if prova_completa(prova, tp_amb=_tp(registro), chave=documento.chave)
-            else "situacao_incerta"
+        return estado_com_prova(
+            cancelada=documento.cancelado_em is not None,
+            prova_ok=prova_completa(prova, tp_amb=_tp(registro), chave=documento.chave),
         )
     if documento.codigo_status in CSTAT_INCERTA | {servico.SEM_CONFIRMACAO}:
         return "situacao_incerta"
@@ -183,12 +189,19 @@ def _saida(
         serie=int(documento.serie) if documento and documento.serie else None,
         chave=documento.chave if documento else None,
         prova=ProvaOut(**prova),
-        rejeicao=registro.rejeicao,
+        rejeicao=com_orientacao(nfcom.MODELO, registro.rejeicao),
         leiaute=nfcom.LEIAUTE,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
         sequencia_aviso=registro.sequencia_aviso,
     )
+
+
+async def _fechado(db: AsyncSession, registro: DocumentoV2, documento: FiscalDocument) -> bool:
+    """Depois da rede: relê o documento fiscal e o registro com trava (nessa ordem) e diz se outra requisição
+    já gravou estado com prova (autorizado ou cancelado), que nenhuma resposta atrasada troca."""
+    await servico.reler(db, documento)
+    return await fechado_por_outra_requisicao(db, registro)
 
 
 def _simulacao(registro: DocumentoV2) -> bool:
@@ -335,7 +348,11 @@ async def emitir(
     )
     try:
         await servico.transmitir(
-            documento, transporte=transporte, url=url, circuito=_circuito(registro, uf, "nfcom")
+            db,
+            documento,
+            transporte=transporte,
+            url=url,
+            circuito=_circuito(registro, uf, "nfcom"),
         )
     except CircuitoAberto as exc:
         registro.estado = "erro_envio"
@@ -348,9 +365,10 @@ async def emitir(
             referencia=pedido.referencia,
         ) from exc
     except ErroSefazDefinitivo as exc:
-        registro.estado = "erro_envio"
-        registro.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
-        await avisar(db, tenant, registro)
+        if not await _fechado(db, registro, documento):
+            registro.estado = "erro_envio"
+            registro.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
+            await avisar(db, tenant, registro)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
@@ -358,9 +376,10 @@ async def emitir(
             motivo=str(exc),
         ) from exc
     except ErroTransporte as exc:
-        documento.codigo_status = servico.SEM_CONFIRMACAO
-        registro.estado = "situacao_incerta"
-        await avisar(db, tenant, registro)
+        await servico.anotar_falha(db, documento, codigo=servico.SEM_CONFIRMACAO, mensagem=str(exc))
+        if not await fechado_por_outra_requisicao(db, registro):
+            registro.estado = "situacao_incerta"
+            await avisar(db, tenant, registro)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,
@@ -369,9 +388,14 @@ async def emitir(
             referencia=pedido.referencia,
         ) from exc
 
-    registro.estado = _estado(documento, registro)
-    if registro.estado == "rejeitado":
-        registro.rejeicao = {"cStat": documento.codigo_status, "xMotivo": documento.mensagem_status}
+    fechado = await _fechado(db, registro, documento)
+    if not fechado:
+        registro.estado = _estado(documento, registro)
+        if registro.estado == "rejeitado":
+            registro.rejeicao = {
+                "cStat": documento.codigo_status,
+                "xMotivo": documento.mensagem_status,
+            }
     await auditoria.registrar(
         db,
         acao=f"v2.{MODELO}.emitir",
@@ -387,7 +411,8 @@ async def emitir(
             "modelo": str(MODELO),
         },
     )
-    await avisar(db, tenant, registro)
+    if not fechado:
+        await avisar(db, tenant, registro)
     await db.commit()
     return _saida(registro, documento)
 
@@ -426,6 +451,8 @@ async def reconsultar(
     uf = servico.uf_do_documento(documento)
     url = await _url(db, registro, uf, ServicoSefaz.NFCOM_CONSULTA)
     transporte = SefazSimuladaNFCom() if _simulacao(registro) else transporte_real
+    # Vale o estado de quando a pergunta sai: a emissão pode terminar antes de a resposta chegar.
+    emissao_ativa = emissao_pode_estar_ativa(registro)
     try:
         situacao = await servico.consultar(db, documento, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
@@ -443,11 +470,13 @@ async def reconsultar(
             pode_ter_sido_processada=True,
             referencia=referencia,
         ) from exc
+    # `servico.consultar` já releu o documento com trava; agora o registro.
+    fechado = await fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
-    if documento.xml_autorizado:
+    if not fechado and documento.xml_autorizado:
         registro.estado = _estado(documento, registro)
         registro.rejeicao = None
-    elif situacao.cstat == CSTAT_NAO_CONSTA and not emissao_pode_estar_ativa(registro):
+    elif not fechado and situacao.cstat == CSTAT_NAO_CONSTA and not emissao_ativa:
         # "Não consta" depois que a emissão terminou: nada chegou à autoridade; a tentativa pode ser substituída.
         registro.estado = "erro_envio"
         registro.rejeicao = {"cStat": situacao.cstat, "xMotivo": situacao.motivo}
@@ -559,7 +588,7 @@ async def _saida_evento(db: AsyncSession, item: EventoV2, *, ja_existia: bool) -
         ja_existia=ja_existia,
         sequencia=registrado.sequencia if registrado else None,
         prova_evento=_prova_evento(registrado.proc_evento if registrado else None),
-        rejeicao=item.rejeicao,
+        rejeicao=com_orientacao(nfcom.MODELO, item.rejeicao),
     )
 
 
@@ -661,6 +690,7 @@ async def pedir_evento(
         # SOAP Fault na primeira tentativa: o autorizador respondeu e nada registrou (o pedido é rejeitado). Numa
         # repetição, a tentativa anterior pode ter registrado: o evento continua sem desfecho.
         if primeira:
+            await _fechado(db, registro, documento)
             item.estado = "rejeitado"
             item.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
             await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
@@ -677,6 +707,8 @@ async def pedir_evento(
             pode_ter_sido_processada=True,
             referencia=referencia,
         ) from exc
+    # `servico.cancelar` gravou e confirmou o evento; o registro do v2 é relido com trava antes do aviso.
+    await _fechado(db, registro, documento)
     if resultado.aceito:
         item.estado = "registrado"
         item.nfe_evento_id = resultado.registro.id

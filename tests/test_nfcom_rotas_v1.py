@@ -9,7 +9,7 @@ Prova, por célula da matriz da NFCom:
 - **assinatura**: DigestValue e SignatureValue recalculados sem `signxml` com a chave do A1 de teste;
 - **transmissão e autorização**: envelope SOAP 1.2 com a NFCom em GZip + Base64 (§3.4.1) para a URL do catálogo;
   só `100`/`150` com `nProt` de 16 dígitos autoriza e grava o `nfcomProc` válido no XSD; rejeição, sem protocolo,
-  timeout (`SEM_CONF`), SOAP Fault e circuito aberto;
+  timeout (sem confirmação: `cstat` nulo e `sem_confirmacao`), SOAP Fault e circuito aberto;
 - **consulta**: completa a prova de NFCom sem confirmação e marca o cancelamento (101);
 - **cancelamento**: 135 com `procEventoNFCom`, 631, rejeição, retorno de outro evento, timeout e repetição;
 - **numeração**: cinco requisições simultâneas, cada uma com app e sessão próprios, recebem 1 a 5;
@@ -269,17 +269,17 @@ class TestEmissao:
         ("resposta", "cstat"),
         [
             (lambda chave: c.ret_nfcom(chave, cstat="280", com_protocolo=False), "280"),
-            (lambda chave: c.ret_nfcom(chave, com_protocolo=False), "SEM_CONF"),
-            (lambda chave: c.ret_nfcom(chave, protocolo=None), "SEM_CONF"),
-            (lambda chave: c.ret_nfcom(chave, protocolo="343260000000012"), "SEM_CONF"),
+            (lambda chave: c.ret_nfcom(chave, com_protocolo=False), None),
+            (lambda chave: c.ret_nfcom(chave, protocolo=None), None),
+            (lambda chave: c.ret_nfcom(chave, protocolo="343260000000012"), None),
             (
                 lambda chave: c.ret_nfcom(chave).replace(
                     b"SVRS</verAplic><chNFCom>", b"</verAplic><chNFCom>"
                 ),
-                "SEM_CONF",
+                None,
             ),
-            (lambda chave: c.ret_nfcom(chave[:25] + "000000099" + chave[34:]), "SEM_CONF"),
-            (lambda chave: c.ret_nfcom(chave, tp_amb="1"), "SEM_CONF"),
+            (lambda chave: c.ret_nfcom(chave[:25] + "000000099" + chave[34:]), None),
+            (lambda chave: c.ret_nfcom(chave, tp_amb="1"), None),
         ],
         ids=[
             "rejeicao",
@@ -300,6 +300,8 @@ class TestEmissao:
 
         assert emitida.status_code == 200, emitida.text
         assert emitida.json()["autorizado"] is False and emitida.json()["cstat"] == cstat
+        # Sem prova, o cStat de autorização recebido não volta como cStat: o rótulo interno também não.
+        assert emitida.json()["sem_confirmacao"] is (cstat is None)
         documento = await _documento(sessao_db, emitida.json()["chave"])
         assert documento.xml_autorizado is None and documento.protocolo is None
 

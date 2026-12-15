@@ -786,7 +786,8 @@ export interface EventoTransporte {
   comprovado?: boolean;
 }
 
-/** `NFComOut` — NFCom gravada (`/v1/nfcom`): `autorizado` só com protocolo de 16 dígitos e `nfcomProc`. */
+/** `NFComOut` — NFCom gravada (`/v1/nfcom`): `autorizado` só com protocolo de 16 dígitos e `nfcomProc`; `cstat` é
+ * sempre o do autorizador. */
 export interface NFComOut {
   chave: string;
   numero: number;
@@ -797,6 +798,8 @@ export interface NFComOut {
   protocolo?: string | null;
   autorizado: boolean;
   cancelado: boolean;
+  /** Envio sem desfecho comprovado (sem resposta, ou autorização sem protocolo válido): `cstat` vem nulo. */
+  sem_confirmacao?: boolean;
 }
 
 /** `CorrecaoIn` — uma linha da carta de correção de transporte. */

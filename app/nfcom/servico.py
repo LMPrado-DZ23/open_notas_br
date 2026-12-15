@@ -9,7 +9,10 @@ Ordem da emissão, e por que ela importa:
 5. o documento é **gravado antes do envio** (commit de quem chama): se a conexão cai depois de enviar, a NFCom
    existe aqui, com o XML assinado, e a consulta pela chave resolve o desfecho — reenviar às cegas pode duplicar;
 6. **transmite** pelo circuito da UF e só grava autorizada com `protNFCom` e `nProt` de 16 dígitos; `cStat` de
-   autorização sem protocolo fica `SEM_CONF` (sem prova).
+   autorização sem protocolo fica `SEM_CONF` (sem prova). `SEM_CONF` é rótulo interno: nunca sai como `cStat`.
+
+Toda gravação que depende da resposta da rede relê o documento **com trava** depois dela (`reler`): outra
+requisição pode ter autorizado ou cancelado a NFCom enquanto esta esperava, e a prova gravada não é trocada.
 
 Produção fica **desligada por padrão**, por tenant: exige o modelo `nfcom` habilitado pelo operador
 (`tenants.producao_modelos`) **e** o escopo `producao` na chave de API (mesma regra do `/v2`, ONB-070/074).
@@ -33,6 +36,7 @@ from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.ufs import codigo_de, sigla_de
 from app.core.xml_seguro import parser_endurecido
+from app.db.documento_travado import reler_com_trava
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
@@ -41,6 +45,7 @@ from app.nfcom import MODELO, NS, ErroNFCom, consulta, evento, gerador, numeraca
 from app.nfcom.autorizacao import CSTAT_AUTORIZADA, ResultadoNFCom, interpretar_retorno, montar_proc
 from app.nfcom.pedido import DocumentoNFComIn, EmitenteNFComIn, Totais
 from app.nfcom.qrcode import SemFonteOficial
+from app.nfe.reconciliacao import tem_autorizacao
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
 
 #: Valor do modelo em `tenants.producao_modelos` (o mesmo slug do `/v2`).
@@ -147,17 +152,52 @@ async def gerar_documento(
     return gravado
 
 
+async def reler(db: AsyncSession, documento: FiscalDocument) -> FiscalDocument:
+    """O documento travado até o fim da transação, com o que está gravado agora (o mesmo objeto da sessão)."""
+    atual = await reler_com_trava(db, documento.tenant_id, FiscalDocument.id == documento.id)
+    if atual is None:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+            detalhe=f"a NFCom {documento.chave} não existe mais",
+        )
+    return atual
+
+
+def fechado(documento: FiscalDocument) -> bool:
+    """Autorização (ou cancelamento) já gravada: nenhuma resposta posterior a troca."""
+    return tem_autorizacao(documento) or documento.cancelado_em is not None
+
+
+async def anotar_falha(
+    db: AsyncSession, documento: FiscalDocument, *, mensagem: str, codigo: str | None = None
+) -> None:
+    """Falha de rede depois do envio: anota sem prova, salvo se outra requisição já fechou o documento."""
+    await reler(db, documento)
+    if fechado(documento):
+        return
+    if codigo is not None:
+        documento.codigo_status = codigo
+    documento.mensagem_status = mensagem[:500]
+    await db.flush()
+
+
 def uf_do_documento(documento: FiscalDocument) -> str:
     """UF do autorizador: a do emitente, pela posição cUF da chave."""
     return sigla_de((documento.chave or "")[:2])
 
 
 async def transmitir(
-    documento: FiscalDocument, *, transporte: TransporteSOAP, url: str, circuito: str
+    db: AsyncSession,
+    documento: FiscalDocument,
+    *,
+    transporte: TransporteSOAP,
+    url: str,
+    circuito: str,
 ) -> ResultadoNFCom:
     """Envia a NFCom gravada e anota o desfecho no documento (sem commit).
 
     Levanta `CircuitoAberto` (nada saiu), `ErroSefazDefinitivo` (SOAP Fault) e `ErroTransporte` (sem resposta).
+    Resposta que chega depois de outra requisição fechar o documento não muda nada nele.
     """
 
     async def chamada():
@@ -169,6 +209,9 @@ async def transmitir(
         registro_padrao, circuito, chamada, erros_transitorios=(ErroTransporte,)
     )
     resultado = interpretar_retorno(resposta.elemento)
+    await reler(db, documento)
+    if fechado(documento):
+        return resultado
     documento.codigo_status = resultado.cstat
     documento.mensagem_status = (resultado.motivo or "")[:500] or None
     proc = _proc(documento, resultado) if _autoriza(documento, resultado) else None
@@ -180,6 +223,8 @@ async def transmitir(
         # não é autorização (A5): o desfecho fica sem prova, e a consulta pela chave resolve.
         documento.codigo_status = SEM_CONFIRMACAO
         documento.mensagem_status = f"autorizador respondeu {resultado.cstat} sem protocolo válido"
+    # No banco antes de qualquer releitura (`reler` repõe o objeto com o que está gravado).
+    await db.flush()
     return resultado
 
 
@@ -218,6 +263,7 @@ async def consultar(
         chave=documento.chave or "",
         tp_amb=tp_amb(AmbienteFiscal(documento.ambiente)),
     )
+    await reler(db, documento)
     autorizacao = situacao.autorizacao
     proc = (
         _proc(documento, autorizacao)
@@ -400,11 +446,11 @@ async def cancelar(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"{exc}; o desfecho não foi gravado. Repita o mesmo pedido",
         ) from exc
-    # A trava caiu no commit da intenção: outro pedido pode ter gravado a prova enquanto este esperava a resposta
-    # (que então é 631). A prova gravada não é trocada.
+    # A trava caiu no commit da intenção: outro pedido (ou a consulta) pode ter gravado a prova enquanto este
+    # esperava a resposta (que então é 631). A prova gravada não é trocada. Documento antes do evento.
     await travar(db, tenant.id, trava)
-    await db.refresh(registro)
-    await db.refresh(documento)
+    await reler(db, documento)
+    await db.refresh(registro, with_for_update=True)
     if registro.proc_evento is not None:
         return Cancelamento(
             registro, aceito=True, duplicado=True, cancelou=documento.cancelado_em is not None
@@ -434,12 +480,15 @@ __all__ = [
     "SEM_CONFIRMACAO",
     "SLUG",
     "Cancelamento",
+    "anotar_falha",
     "cancelar",
     "certificado_do_emitente",
     "circuito",
     "consultar",
+    "fechado",
     "gerar_documento",
     "recusa_de_leiaute",
+    "reler",
     "sem_fonte",
     "transmitir",
     "uf_do_documento",

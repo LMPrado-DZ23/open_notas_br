@@ -181,8 +181,9 @@ class MotorProprio:
     As rotas genéricas deste módulo são da NF-e e da NFC-e; o modelo aqui registrado recebe 409 nelas e aparece em
     `/version` e `/capacidades` com o leiaute e o conteúdo fiscal do próprio pacote. O router próprio usa a
     interface pública deste módulo para o que é comum a todo modelo do v2: `buscar_registro`/`registro_obrigatorio`
-    (referência do tenant), `exigir_ambiente` (ONB-070/074), `verificar_cota`, `avisar` (ONB-060) e
-    `emissao_pode_estar_ativa` (o 217 logo depois da emissão não é inexistência).
+    (referência do tenant), `exigir_ambiente` (ONB-070/074), `verificar_cota`, `avisar` (ONB-060),
+    `emissao_pode_estar_ativa` (o 217 logo depois da emissão não é inexistência), `fechado_por_outra_requisicao`
+    (releitura com trava depois da rede) e `estado_com_prova` (cancelada com prova é `cancelado`).
     """
 
     leiaute: dict[str, str]
@@ -308,7 +309,7 @@ async def _documento(db: AsyncSession, registro: DocumentoV2) -> FiscalDocument 
     return await db.get(FiscalDocument, registro.fiscal_document_id)
 
 
-async def _fechado_por_outra_requisicao(db: AsyncSession, registro: DocumentoV2) -> bool:
+async def fechado_por_outra_requisicao(db: AsyncSession, registro: DocumentoV2) -> bool:
     """Outra requisição autorizou (ou já cancelou) o documento enquanto esta esperava a rede?
 
     O commit da emissão antes do envio solta a trava da referência, e o cancelamento nem a usa. Relê o registro com
@@ -320,7 +321,7 @@ async def _fechado_por_outra_requisicao(db: AsyncSession, registro: DocumentoV2)
     return registro.estado in COM_XML
 
 
-def _estado_com_prova(*, cancelada: bool, prova_ok: bool) -> str:
+def estado_com_prova(*, cancelada: bool, prova_ok: bool) -> str:
     """Estado do documento que tem protocolo gravado. Sem prova completa, nem autorizado nem cancelado (ONB-031)."""
     if not prova_ok:
         return "situacao_incerta"
@@ -684,7 +685,7 @@ async def emitir_documento(
             detalhes=[{"regra": "XSD oficial do leiaute 4.00", "recebido": str(exc)[:500]}],
         ) from exc
     except ErroTransporte as exc:
-        if not await _fechado_por_outra_requisicao(db, registro):
+        if not await fechado_por_outra_requisicao(db, registro):
             registro.estado = "situacao_incerta"
             await avisar(db, tenant, registro)
         await avisar_circuito()
@@ -699,12 +700,12 @@ async def emitir_documento(
     prova = provas.extrair_prova(
         resultado.xml_autorizado.decode("utf-8") if resultado.xml_autorizado else None
     )
-    fechado = await _fechado_por_outra_requisicao(db, registro)
+    fechado = await fechado_por_outra_requisicao(db, registro)
     prova_ok = provas.prova_completa(
         prova, modelo=str(cfg.codigo), tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
     )
     if resultado.cancelada and not fechado:
-        registro.estado = _estado_com_prova(cancelada=True, prova_ok=prova_ok)
+        registro.estado = estado_com_prova(cancelada=True, prova_ok=prova_ok)
     elif not fechado:
         registro.estado = provas.estado_do_desfecho(
             cstat=resultado.cstat, autorizada=resultado.autorizada, prova_ok=prova_ok
@@ -813,11 +814,11 @@ async def reconsultar_documento(
     except DocumentoFiscalRemovido as exc:
         raise _documento_fiscal_removido(referencia) from exc
 
-    fechado = await _fechado_por_outra_requisicao(db, registro)
+    fechado = await fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
     if (resultado.autorizada or resultado.cancelada) and not fechado:
         prova = provas.extrair_prova(documento.xml_autorizado)
-        registro.estado = _estado_com_prova(
+        registro.estado = estado_com_prova(
             cancelada=foi_cancelada(documento),
             prova_ok=provas.prova_completa(
                 prova, modelo=str(cfg.codigo), tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
@@ -934,13 +935,13 @@ async def _completar_prova(
     if atual is None:
         raise _documento_fiscal_removido(referencia)
     documento = atual
-    fechado = await _fechado_por_outra_requisicao(db, registro)
+    fechado = await fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
     if not completa(documento.xml_autorizado) and completa(nfeproc):
         documento.xml_autorizado = nfeproc
         documento.protocolo = protocolo
     if not fechado and completa(documento.xml_autorizado):
-        registro.estado = _estado_com_prova(cancelada=foi_cancelada(documento), prova_ok=True)
+        registro.estado = estado_com_prova(cancelada=foi_cancelada(documento), prova_ok=True)
         registro.rejeicao = None
     if registro.estado != anterior:
         await avisar(db, tenant, registro)
@@ -1498,7 +1499,9 @@ __all__ = [
     "avisar",
     "buscar_registro",
     "emissao_pode_estar_ativa",
+    "estado_com_prova",
     "exigir_ambiente",
+    "fechado_por_outra_requisicao",
     "registro_obrigatorio",
     "router",
     "verificar_cota",
