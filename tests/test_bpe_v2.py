@@ -393,6 +393,41 @@ class TestEventos:
         linha = await cliente.get(f"/v2/bpe/documentos/{ref}/eventos", headers=tenant["cabecalho"])
         assert [e["estado"] for e in linha.json()] == ["registrado"]
 
+    async def test_cancelado_pela_v1_e_pedido_pela_v2_devolve_o_registrado(
+        self, cliente, tenant, transporte_falso
+    ) -> None:
+        """Pedido da coordenação (defeito visto na NF3e): cancelar pela /v1 e depois pela /v2, e repetir."""
+        _autorizador(transporte_falso, lambda corpo: c.ret_bpe(c.chave_do_envio(corpo)))
+        corpo = await self._autorizada(cliente, tenant, ambiente="homologacao")
+        ref = corpo["referencia"]
+        chave = (
+            await cliente.get(f"/v2/bpe/documentos/{ref}", headers=tenant["cabecalho"])
+        ).json()["chave"]
+        enviados: list[bytes] = []
+
+        def responde(pedido_xml: bytes) -> bytes:
+            enviados.append(pedido_xml)
+            return c.ret_evento(chave)
+
+        _autorizador(transporte_falso, responde)
+        pela_v1 = await cliente.post(
+            f"/v1/bpe/{chave}/eventos",
+            json={"tipo": "cancelamento", "dados": JUSTIFICATIVA},
+            headers=tenant["cabecalho"],
+        )
+        assert pela_v1.status_code == 200 and pela_v1.json()["aceito"] is True
+
+        pela_v2 = await self._evento(cliente, tenant, ref)
+        repetido = await self._evento(cliente, tenant, ref)
+
+        assert pela_v2.status_code == 201, pela_v2.text
+        assert pela_v2.json()["estado"] == "registrado"
+        assert pela_v2.json()["prova_evento"]["cStat"] == "135"
+        assert repetido.status_code == 200 and repetido.json()["ja_existia"] is True
+        assert len(enviados) == 1
+        documento = await cliente.get(f"/v2/bpe/documentos/{ref}", headers=tenant["cabecalho"])
+        assert documento.json()["estado"] == "cancelado"
+
     async def test_onb_041_evento_fora_do_modelo_e_estado(self, cliente, tenant) -> None:
         corpo = await self._autorizada(cliente, tenant)
         ref = corpo["referencia"]
