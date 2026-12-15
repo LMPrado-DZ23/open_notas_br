@@ -491,7 +491,7 @@ async def test_estorno_so_quando_e_certo_que_o_pedido_nao_saiu(
 
     medidor = _Medidor()
     cliente_ic = _cliente(httpx.MockTransport(cai), medidor=medidor, tentativas_leitura=1)
-    with pytest.raises(Exception, match="x|Inacessivel|conexão|falha"):
+    with pytest.raises(Exception, match=r"x|Inacessivel|conexão|falha"):
         await cliente_ic.chamar(
             catalogo.CONSULTAR_OPCAO_REGIME,
             contribuinte=Identificacao(CONTRIBUINTE),

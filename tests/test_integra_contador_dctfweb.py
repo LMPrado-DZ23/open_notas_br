@@ -552,3 +552,13 @@ def test_servicos_da_dctfweb_no_catalogo() -> None:
         "GERARGUIAANDAMENTO313",
     }
     assert ids["TRANSDECLARACAO310"].tipo is catalogo.TipoCaminho.DECLARAR
+
+
+async def test_prova_sem_declaracao_ativa_e_erro_do_catalogo_e_nao_assert() -> None:
+    """Se a declaração some entre o índice e a prova, a reconciliação responde com o erro do catálogo."""
+    from app.core.catalogo_erros import CodigoErro
+    from app.integra_contador.cliente import Inacessivel
+
+    with pytest.raises(Inacessivel) as erro:
+        await contratos._prova_dctfweb(_Chamada(_resposta(None)), "ATIVA", REF)
+    assert erro.value.codigo is CodigoErro.INTEGRA_CONTADOR_INACESSIVEL

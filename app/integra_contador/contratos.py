@@ -26,10 +26,11 @@ from pydantic import (
     model_validator,
 )
 
+from app.core.catalogo_erros import CodigoErro
 from app.core.xml_seguro import ler_xml_externo
 from app.integra_contador import catalogo
 from app.integra_contador import servico as integra
-from app.integra_contador.cliente import RecusaDefinitiva, Resposta
+from app.integra_contador.cliente import Inacessivel, RecusaDefinitiva, Resposta
 
 Cnpj = Annotated[str, StringConstraints(pattern=r"^[0-9A-Z]{12}[0-9]{2}$")]
 Ni = Annotated[str, StringConstraints(pattern=r"^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$")]
@@ -976,9 +977,12 @@ async def _prova_dctfweb(
     chamada: integra.Chamada, _numero: str, pedido: dict[str, Any]
 ) -> Resposta:
     recibo = await _recibo_da_mais_recente(chamada, pedido)
-    assert (
-        recibo is not None
-    )  # a prova só é pedida depois de o índice ter achado a declaração ativa
+    if recibo is None:
+        # O índice achou a declaração ativa e, na leitura da prova, ela não aparece mais: sem prova agora.
+        raise Inacessivel(
+            CodigoErro.INTEGRA_CONTADOR_INACESSIVEL,
+            "DCTFWEB.CONSRECIBO32: a declaração deixou de aparecer como ativa entre o índice e a prova",
+        )
     return recibo
 
 
