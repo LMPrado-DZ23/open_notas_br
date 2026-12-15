@@ -835,3 +835,9 @@ emissão (`/v1/transportes/cte/emitir`) usa esse gerador: CT-e de verdade sairia
   `infCTeNorm`) e 3 (substituição, `infCteSub`) passam a ser gerados com as regras locais 459, 849, 907, 269, 517, 505,
   503, 847 e 510. CT-e Simplificado (`tpCTe` 5/6, documento `cteSimp`) e os modais 02 a 06 recebem 422 com o motivo e
   têm célula própria `NOT_STARTED` na matriz.
+- Eventos da prestação (terceiro commit): 610110/610111 (desacordo, tomador, CT-e e CT-e OS), 110160 (multimodal),
+  110170 (GTV, CT-e OS), 110180/110181 (comprovante de entrega) e 110190/110191 (insucesso na entrega, NT CT-e
+  2023.002 v1.01) têm o `eventoCTe` montado, assinado e validado nos XSD oficiais, com as regras locais
+  (`app/cte/eventos_prestacao.py`). Rota, registro com prova e idempotência desses eventos ficam para o lote seguinte;
+  quando vierem, o roteamento segue o do cancelamento (a SVC só aceita cancelamento, NT 2026.004 §6, N09). MDF-e
+  110116/110117 (ONB-171): XSD presentes, não montados; célula `NOT_STARTED`.

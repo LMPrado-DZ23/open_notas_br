@@ -1215,6 +1215,94 @@ _CELULAS_CTE_TIPOS_E_MODAIS = (
     ),
 )
 
+_EVIDENCIA_EVENTOS_CTE = "tests/test_cte_eventos_prestacao.py"
+_NOTA_EVENTO_SEM_ROTA = (
+    "eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em {xsd}, "
+    "com as regras locais ({regras}); falta a rota, o registro com prova (procEventoCTe) e a idempotência: "
+    "nenhuma transmissão deste evento existe ainda (na SVC só o cancelamento é aceito, NT 2026.004 §6, N09)"
+)
+#: Uma célula por evento da prestação (item 6 do lote do conteúdo do CT-e): a falta de rota aparece aqui.
+_CELULAS_EVENTOS_CTE = tuple(
+    _c(
+        documento,
+        "transmissão",
+        Implementacao.IN_PROGRESS,
+        Validacao.TESTED_LOCAL,
+        evidencia=_EVIDENCIA_EVENTOS_CTE,
+        nota=_NOTA_EVENTO_SEM_ROTA.format(xsd=xsd, regras=regras),
+        escopo=Escopo(operacao=f"evento {codigo} ({nome})"),
+    )
+    for documento, codigo, nome, xsd, regras in (
+        (
+            "CT-e (57)",
+            "610110",
+            "prestação em desacordo",
+            "evPrestDesacordo_v4.00.xsd",
+            "636, xObs 15-255",
+        ),
+        (
+            "CT-e (57)",
+            "610111",
+            "cancelamento do desacordo",
+            "evCancPrestDesacordo_v4.00.xsd",
+            "636",
+        ),
+        ("CT-e (57)", "110160", "registro do multimodal", "evRegMultimodal_v4.00.xsd", "636"),
+        (
+            "CT-e (57)",
+            "110180",
+            "comprovante de entrega",
+            "evCECTe_v4.00.xsd",
+            "636, 872, 873, 860, 924",
+        ),
+        ("CT-e (57)", "110181", "cancelamento do comprovante", "evCancCECTe_v4.00.xsd", "636"),
+        (
+            "CT-e (57)",
+            "110190",
+            "insucesso na entrega",
+            "evIECTe_v4.00.xsd",
+            "636, 918, 919, 923, 924, 926",
+        ),
+        ("CT-e (57)", "110191", "cancelamento do insucesso", "evCancIECTe_v4.00.xsd", "636"),
+        (
+            "CT-e OS (67)",
+            "610110",
+            "prestação em desacordo",
+            "evPrestDesacordo_v4.00.xsd",
+            "636, xObs 15-255",
+        ),
+        (
+            "CT-e OS (67)",
+            "610111",
+            "cancelamento do desacordo",
+            "evCancPrestDesacordo_v4.00.xsd",
+            "636",
+        ),
+        (
+            "CT-e OS (67)",
+            "110170",
+            "informações da GTV",
+            "evGTV_v4.00.xsd",
+            "636, 415, 416, 208, 237, GTV repetida",
+        ),
+    )
+) + tuple(
+    _c(
+        "MDF-e (58)",
+        "transmissão",
+        Implementacao.NOT_STARTED,
+        nota=(
+            f"evento {codigo} ({nome}, ONB-171): XSD {xsd} no repositório (src/notasbr/schemas/mdfe-3.00/); "
+            "montagem, regras do MOC MDF-e 3.00b e rota não feitas neste lote"
+        ),
+        escopo=Escopo(operacao=f"evento {codigo} ({nome})"),
+    )
+    for codigo, nome, xsd in (
+        ("110116", "pagamento da operação", "evPagtoOperMDFe_v3.00.xsd"),
+        ("110117", "alteração do pagamento do serviço", "evAlteracaoPagtoServMDFe_v3.00.xsd"),
+    )
+)
+
 _CELULAS_CTE = (
     _c(
         "CT-e (57)",
@@ -2632,6 +2720,7 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_NFCE,
     *_CELULAS_CTE,
     *_CELULAS_CTE_TIPOS_E_MODAIS,
+    *_CELULAS_EVENTOS_CTE,
     *_CELULAS_CTE_OS,
     *_CELULAS_CONTINGENCIA_CTE,
     *_CELULAS_MDFE,

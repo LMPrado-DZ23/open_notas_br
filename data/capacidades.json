@@ -646,6 +646,90 @@
           "nota": "XSD do modal (cteMultiModal_v4.00.xsd) e leiaute (Anexo I, item 3.6) no repositório, sem montagem nem regras neste lote; o pedido recebe 422 com o motivo"
         },
         {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 610110 (prestação em desacordo)"
+          },
+          "implementacao": "IN_PROGRESS",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_eventos_prestacao.py",
+          "fonte": "",
+          "nota": "eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em evPrestDesacordo_v4.00.xsd, com as regras locais (636, xObs 15-255); falta a rota, o registro com prova (procEventoCTe) e a idempotência: nenhuma transmissão deste evento existe ainda (na SVC só o cancelamento é aceito, NT 2026.004 §6, N09)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 610111 (cancelamento do desacordo)"
+          },
+          "implementacao": "IN_PROGRESS",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_eventos_prestacao.py",
+          "fonte": "",
+          "nota": "eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em evCancPrestDesacordo_v4.00.xsd, com as regras locais (636); falta a rota, o registro com prova (procEventoCTe) e a idempotência: nenhuma transmissão deste evento existe ainda (na SVC só o cancelamento é aceito, NT 2026.004 §6, N09)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 110160 (registro do multimodal)"
+          },
+          "implementacao": "IN_PROGRESS",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_eventos_prestacao.py",
+          "fonte": "",
+          "nota": "eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em evRegMultimodal_v4.00.xsd, com as regras locais (636); falta a rota, o registro com prova (procEventoCTe) e a idempotência: nenhuma transmissão deste evento existe ainda (na SVC só o cancelamento é aceito, NT 2026.004 §6, N09)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 110180 (comprovante de entrega)"
+          },
+          "implementacao": "IN_PROGRESS",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_eventos_prestacao.py",
+          "fonte": "",
+          "nota": "eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em evCECTe_v4.00.xsd, com as regras locais (636, 872, 873, 860, 924); falta a rota, o registro com prova (procEventoCTe) e a idempotência: nenhuma transmissão deste evento existe ainda (na SVC só o cancelamento é aceito, NT 2026.004 §6, N09)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 110181 (cancelamento do comprovante)"
+          },
+          "implementacao": "IN_PROGRESS",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_eventos_prestacao.py",
+          "fonte": "",
+          "nota": "eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em evCancCECTe_v4.00.xsd, com as regras locais (636); falta a rota, o registro com prova (procEventoCTe) e a idempotência: nenhuma transmissão deste evento existe ainda (na SVC só o cancelamento é aceito, NT 2026.004 §6, N09)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 110190 (insucesso na entrega)"
+          },
+          "implementacao": "IN_PROGRESS",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_eventos_prestacao.py",
+          "fonte": "",
+          "nota": "eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em evIECTe_v4.00.xsd, com as regras locais (636, 918, 919, 923, 924, 926); falta a rota, o registro com prova (procEventoCTe) e a idempotência: nenhuma transmissão deste evento existe ainda (na SVC só o cancelamento é aceito, NT 2026.004 §6, N09)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 110191 (cancelamento do insucesso)"
+          },
+          "implementacao": "IN_PROGRESS",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_eventos_prestacao.py",
+          "fonte": "",
+          "nota": "eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em evCancIECTe_v4.00.xsd, com as regras locais (636); falta a rota, o registro com prova (procEventoCTe) e a idempotência: nenhuma transmissão deste evento existe ainda (na SVC só o cancelamento é aceito, NT 2026.004 §6, N09)"
+        },
+        {
           "capacidade": "contingência",
           "escopo": {
             "operacao": "FS-DA (tpEmis 5)"
@@ -686,6 +770,42 @@
     "67": {
       "nome": "CT-e OS (67)",
       "operacoes": [
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 610110 (prestação em desacordo)"
+          },
+          "implementacao": "IN_PROGRESS",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_eventos_prestacao.py",
+          "fonte": "",
+          "nota": "eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em evPrestDesacordo_v4.00.xsd, com as regras locais (636, xObs 15-255); falta a rota, o registro com prova (procEventoCTe) e a idempotência: nenhuma transmissão deste evento existe ainda (na SVC só o cancelamento é aceito, NT 2026.004 §6, N09)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 610111 (cancelamento do desacordo)"
+          },
+          "implementacao": "IN_PROGRESS",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_eventos_prestacao.py",
+          "fonte": "",
+          "nota": "eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em evCancPrestDesacordo_v4.00.xsd, com as regras locais (636); falta a rota, o registro com prova (procEventoCTe) e a idempotência: nenhuma transmissão deste evento existe ainda (na SVC só o cancelamento é aceito, NT 2026.004 §6, N09)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 110170 (informações da GTV)"
+          },
+          "implementacao": "IN_PROGRESS",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_eventos_prestacao.py",
+          "fonte": "",
+          "nota": "eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em evGTV_v4.00.xsd, com as regras locais (636, 415, 416, 208, 237, GTV repetida); falta a rota, o registro com prova (procEventoCTe) e a idempotência: nenhuma transmissão deste evento existe ainda (na SVC só o cancelamento é aceito, NT 2026.004 §6, N09)"
+        },
         {
           "capacidade": "geração",
           "escopo": {},
@@ -897,6 +1017,30 @@
     "58": {
       "nome": "MDF-e (58)",
       "operacoes": [
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 110116 (pagamento da operação)"
+          },
+          "implementacao": "NOT_STARTED",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "",
+          "fonte": "",
+          "nota": "evento 110116 (pagamento da operação, ONB-171): XSD evPagtoOperMDFe_v3.00.xsd no repositório (src/notasbr/schemas/mdfe-3.00/); montagem, regras do MOC MDF-e 3.00b e rota não feitas neste lote"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 110117 (alteração do pagamento do serviço)"
+          },
+          "implementacao": "NOT_STARTED",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "",
+          "fonte": "",
+          "nota": "evento 110117 (alteração do pagamento do serviço, ONB-171): XSD evAlteracaoPagtoServMDFe_v3.00.xsd no repositório (src/notasbr/schemas/mdfe-3.00/); montagem, regras do MOC MDF-e 3.00b e rota não feitas neste lote"
+        },
         {
           "capacidade": "geração",
           "escopo": {},
