@@ -54,6 +54,59 @@ def test_cada_arquivo_da_pasta_tem_entrada_com_o_sha256_dos_bytes() -> None:
         assert entrada["status_coleta"] == "coletado"
 
 
+NTS = RAIZ / "sources" / "oficiais" / "nfcom-nts-2026-12-15"
+
+
+def test_nts_de_2026_12_15_tem_entrada_com_o_sha256_dos_bytes() -> None:
+    """As NTs trazidas em 2026-12-15: cada arquivo (menos o ORIGEM.md, que é o registro da coleta) no manifesto."""
+    entradas = {
+        f["arquivo"]: f
+        for f in _manifesto()["fontes"]
+        if "nfcom-nts-2026-12-15" in f.get("arquivo", "")
+    }
+
+    assert sorted(Path(a).name for a in entradas) == sorted(
+        p.name for p in NTS.iterdir() if p.name != "ORIGEM.md"
+    )
+    for relativo, entrada in entradas.items():
+        dados = (RAIZ / relativo).read_bytes()
+        assert (len(dados), hashlib.sha256(dados).hexdigest()) == (
+            entrada["bytes"],
+            entrada["sha256"],
+        ), relativo
+
+
+def test_xsd_da_vinculacao_do_pacote_corrigido_sao_os_versionados() -> None:
+    with zipfile.ZipFile(NTS / "PL_NFCOM_1.00_NT2026.001-RTC_VincPgto_1.01_corr.zip") as pacote:
+        do_pacote = {Path(nome).name: pacote.read(nome) for nome in pacote.namelist()}
+    for nome in (
+        "evVincPgto_v1.00.xsd",
+        "evCancVincPgto_v1.00.xsd",
+        "eventoNFComTiposBasico_v1.00.xsd",
+    ):
+        assert do_pacote[nome] == (SCHEMAS / nome).read_bytes(), nome
+
+
+@cache
+def _texto_nt(nome: str) -> str:
+    leitor = PdfReader(BytesIO((NTS / nome).read_bytes()))
+    return " ".join(" ".join((pagina.extract_text() or "").split()) for pagina in leitor.pages)
+
+
+@pytest.mark.parametrize(
+    "frase",
+    [
+        "Código do Tipo de Evento: 110300",
+        "Código do Tipo de Evento: 110301",
+        "O autor do evento é o emissor do DFe.",
+        "06 abril 2026 04 maio 2026",
+        "A implantação do split payment está prevista para ocorrer a partir de 2027.",
+    ],
+)
+def test_frases_da_nt_2026_001_que_a_vinculacao_segue(frase: str) -> None:
+    assert frase in _texto_nt("NFCom_Nota_Tecnica_2026_001_RTC_VinculacaoPgto_v1.01.pdf")
+
+
 def test_xsd_versionados_sao_os_bytes_do_pacote_oficial() -> None:
     with zipfile.ZipFile(PASTA / "PL_NFCOM_1.00_NT2026.005-RTC-SN-1.01.zip") as pacote:
         do_pacote = {
