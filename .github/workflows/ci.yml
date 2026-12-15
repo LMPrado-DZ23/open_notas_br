@@ -141,6 +141,23 @@ jobs:
       - name: Construir o oráculo oficial do DANFSe
         run: python -m scripts.oraculo_danfse_oficial
 
+      # O SDK TypeScript é executado pela suíte (`tests/test_sdk_typescript_execucao.py`, Node com remoção de tipos
+      # nativa, sem compilar) e falha sem Node: por isso o Node entra antes do pytest. A checagem de tipos do pacote
+      # (`tsc --noEmit`, com as versões fixadas no `package-lock.json`) é o que a remoção de tipos não faz.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: clients/typescript/package-lock.json
+
+      - name: SDK TypeScript (tipos)
+        run: |
+          npm ci --prefix clients/typescript
+          npm run typecheck --prefix clients/typescript
+
+      - name: Rotas dos SDKs geradas do contrato
+        run: python -m scripts.gerar_sdk_rotas --check
+
       # Propriedade e fuzz (ADR 0018), perfil `ci`: semente fixa e poucos exemplos, o mesmo commit gera sempre os
       # mesmos casos. Passo próprio para a falha aparecer com nome; a suíte abaixo roda os mesmos testes com cobertura.
       - name: Propriedade e fuzz (hypothesis, perfil ci)

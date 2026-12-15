@@ -6,8 +6,10 @@ O cliente TS é entregável comercial (F12). Dois desvios são caros e silencios
    cai no `default`, virando "erro desconhecido" em produção.
 2. **Rota nova na API e sem método no cliente** — quem integra descobre no meio da implementação.
 
-O teste é estático (lê o `.ts`), sem Node: compara a união com o catálogo Python e verifica que cada rota
-de NF-e tem método. Também recusa o contrário: método para rota que não existe é mentira de autocomplete.
+Este teste é estático (lê o `.ts`): compara a união com o catálogo Python e confere os métodos escritos à mão das
+famílias de integração. Também recusa o contrário: método para rota que não existe é mentira de autocomplete.
+A cobertura de 100% das rotas públicas (métodos gerados) está em `tests/test_sdk_rotas.py`, e a execução do SDK no
+Node, contra `fetch` gravador e contra o motor local, em `tests/test_sdk_typescript_execucao.py`.
 """
 
 from __future__ import annotations

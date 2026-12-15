@@ -831,11 +831,71 @@ export class ClienteNotas {
   private readonly baseUrl: string;
   private readonly apiKey: string;
   private readonly http: typeof fetch;
+  /**
+   * Um método por rota pública do contrato, gerado do OpenAPI (`python -m scripts.gerar_sdk_rotas`). Os métodos
+   * escritos à mão desta classe continuam sendo a porta recomendada; `rotas` garante que nenhuma rota fique sem
+   * chamada pelo SDK, inclusive as por modelo (`rotas.postV2PorModeloDocumentos("nfe", {...})`).
+   */
+  readonly rotas: Rotas;
 
   constructor(opcoes: Opcoes) {
     this.baseUrl = (opcoes.baseUrl ?? "http://localhost:8081").replace(/\/+$/, "");
     this.apiKey = opcoes.apiKey ?? "";
     this.http = opcoes.fetch ?? globalThis.fetch;
+    this.rotas = new Rotas((metodo, caminho, opcoesRota) =>
+      this.chamarRota(metodo, caminho, opcoesRota),
+    );
+  }
+
+  /** Executa uma chamada de `rotas`: consulta, corpo JSON ou formulário, e a resposta pelo `Content-Type`. */
+  private async chamarRota(metodo: string, caminho: string, opcoes: OpcoesRota): Promise<unknown> {
+    const consulta = new URLSearchParams();
+    for (const [nome, valor] of Object.entries(opcoes.consulta ?? {})) {
+      if (valor !== undefined && valor !== null) {
+        consulta.append(nome, String(valor));
+      }
+    }
+    const cabecalhos: Record<string, string> = { ...this.cabecalhos(), ...(opcoes.cabecalhos ?? {}) };
+    if (opcoes.idempotencyKey !== undefined) {
+      cabecalhos["Idempotency-Key"] = opcoes.idempotencyKey;
+    }
+    let corpo: string | FormData | undefined;
+    if (opcoes.formulario !== undefined) {
+      const formulario = new FormData();
+      for (const [nome, valor] of Object.entries(opcoes.formulario)) {
+        formulario.append(nome, valor);
+      }
+      corpo = formulario;
+    } else if (opcoes.corpo !== undefined) {
+      cabecalhos["Content-Type"] = "application/json";
+      corpo = JSON.stringify(opcoes.corpo);
+    }
+    const sufixo = consulta.toString() ? `?${consulta.toString()}` : "";
+    const init: RequestInit = { method: metodo, headers: cabecalhos };
+    if (corpo !== undefined) {
+      init.body = corpo;
+    }
+    const resposta = await this.http(`${this.baseUrl}${caminho}${sufixo}`, init);
+    if (!resposta.ok) {
+      const problema = (await resposta.json().catch(() => ({
+        status: resposta.status,
+        title: resposta.statusText,
+        detail: resposta.statusText,
+        type: "about:blank",
+      }))) as Problema;
+      throw new ErroApi(problema);
+    }
+    if (resposta.status === 204) {
+      return undefined;
+    }
+    const tipo = resposta.headers.get("content-type") ?? "";
+    if (tipo.includes("json")) {
+      return resposta.json();
+    }
+    if (tipo.startsWith("text/") || tipo.includes("xml")) {
+      return resposta.text();
+    }
+    return resposta.arrayBuffer();
   }
 
   private cabecalhos(): Record<string, string> {
@@ -2182,3 +2242,1092 @@ export class ClienteNotas {
     return resposta;
   }
 }
+
+// <rotas-geradas> (python -m scripts.gerar_sdk_rotas; não edite à mão)
+
+/** Opções de uma chamada por `ClienteNotas.rotas`. Só preencha o que a rota aceita. */
+export interface OpcoesRota {
+  /** Parâmetros de consulta; `undefined` e `null` ficam de fora. */
+  consulta?: Record<string, string | number | boolean | null | undefined>;
+  /** Corpo JSON. */
+  corpo?: unknown;
+  /** Corpo `multipart/form-data` (upload de certificado, XML de lote ou de representação). */
+  formulario?: Record<string, string | Blob>;
+  /** `Idempotency-Key`: repetir a mesma chave é o único retry seguro de emissão. */
+  idempotencyKey?: string;
+  cabecalhos?: Record<string, string>;
+}
+
+/** Executa a chamada; implementado por `ClienteNotas`. */
+export type ChamarRota = (metodo: string, caminho: string, opcoes: OpcoesRota) => Promise<unknown>;
+
+/**
+ * 211 rotas públicas do contrato, uma por método. GERADO a partir do `openapi.json`.
+ *
+ * Devolve o JSON decodificado, o texto (XML, Markdown), um `ArrayBuffer` (PDF) ou `undefined` (204), e
+ * lança `ErroApi` com o `codigo` estável quando a API recusa.
+ */
+export class Rotas {
+  readonly #chamar: ChamarRota;
+
+  constructor(chamar: ChamarRota) {
+    this.#chamar = chamar;
+  }
+
+  /** `GET /api.md` — Referência completa da API em Markdown, gerada do OpenAPI */
+  getApiMd(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/api.md`, opcoes);
+  }
+
+  /** `GET /health` — Readiness: banco e Redis respondem */
+  getHealth(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/health`, opcoes);
+  }
+
+  /** `GET /health/live` — Liveness: o processo está de pé */
+  getHealthLive(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/health/live`, opcoes);
+  }
+
+  /** `GET /llms.txt` — Índice da API para agentes (llms.txt), gerado do OpenAPI */
+  getLlmsTxt(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/llms.txt`, opcoes);
+  }
+
+  /** `GET /v1/apuracoes` — Lista as apurações do tenant */
+  getV1Apuracoes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/apuracoes`, opcoes);
+  }
+
+  /** `POST /v1/apuracoes` — Consolida a competência (só documentos autorizados) */
+  postV1Apuracoes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/apuracoes`, opcoes);
+  }
+
+  /** `GET /v1/apuracoes/{apuracao_id}` — Detalhe da apuração, com avisos e alíquota usada */
+  getV1ApuracoesPorApuracaoId(apuracao_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/apuracoes/${encodeURIComponent(apuracao_id)}`, opcoes);
+  }
+
+  /** `POST /v1/apuracoes/{apuracao_id}/guia` — Gera a guia da apuração com o provedor configurado */
+  postV1ApuracoesPorApuracaoIdGuia(apuracao_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/apuracoes/${encodeURIComponent(apuracao_id)}/guia`, opcoes);
+  }
+
+  /** `GET /v1/cadastro/credenciamento` — Lista as UFs com roteiro próprio e o estado de cada uma */
+  getV1CadastroCredenciamento(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/cadastro/credenciamento`, opcoes);
+  }
+
+  /** `GET /v1/cadastro/credenciamento/{uf}` — Passo a passo de credenciamento da UF para um documento */
+  getV1CadastroCredenciamentoPorUf(uf: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/cadastro/credenciamento/${encodeURIComponent(uf)}`, opcoes);
+  }
+
+  /** `GET /v1/cadastro/nfse/cobertura` — Cobertura da NFS-e nacional: quantos municípios o padrão atende */
+  getV1CadastroNfseCobertura(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/cadastro/nfse/cobertura`, opcoes);
+  }
+
+  /** `GET /v1/cadastro/nfse/municipios` — Municípios de uma UF, priorizados por adesão ao padrão nacional e população */
+  getV1CadastroNfseMunicipios(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/cadastro/nfse/municipios`, opcoes);
+  }
+
+  /** `GET /v1/capacidades` — Operações que o motor oferece por documento, UF e ambiente, com o estado de cada uma */
+  getV1Capacidades(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/capacidades`, opcoes);
+  }
+
+  /** `GET /v1/cep/{cep}` — Autopreenche endereço a partir do CEP */
+  getV1CepPorCep(cep: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/cep/${encodeURIComponent(cep)}`, opcoes);
+  }
+
+  /** `GET /v1/cnpj/{cnpj}` — Consulta e enriquece um CNPJ (cache + fontes públicas) */
+  getV1CnpjPorCnpj(cnpj: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/cnpj/${encodeURIComponent(cnpj)}`, opcoes);
+  }
+
+  /** `GET /v1/consumidor` — Consumidor da credencial */
+  getV1Consumidor(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/consumidor`, opcoes);
+  }
+
+  /** `GET /v1/consumidor/auditoria` — Trilha de auditoria das ações deste consumidor (mais novas primeiro) */
+  getV1ConsumidorAuditoria(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/consumidor/auditoria`, opcoes);
+  }
+
+  /** `GET /v1/consumidor/credenciais` — Credenciais do consumidor */
+  getV1ConsumidorCredenciais(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/consumidor/credenciais`, opcoes);
+  }
+
+  /** `POST /v1/consumidor/credenciais` — Emite outra credencial do consumidor (rotação sem janela), com escopos que a atual já tem */
+  postV1ConsumidorCredenciais(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/consumidor/credenciais`, opcoes);
+  }
+
+  /** `DELETE /v1/consumidor/credenciais/{credencial_id}` — Revoga uma credencial do consumidor */
+  deleteV1ConsumidorCredenciaisPorCredencialId(credencial_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("DELETE", `/v1/consumidor/credenciais/${encodeURIComponent(credencial_id)}`, opcoes);
+  }
+
+  /** `GET /v1/consumidor/tenants` — Tenants que o consumidor alcança (dono ou vinculado) */
+  getV1ConsumidorTenants(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/consumidor/tenants`, opcoes);
+  }
+
+  /** `POST /v1/consumidor/tenants` — Cria tenant deste consumidor e devolve a chave do tenant (uma única vez) */
+  postV1ConsumidorTenants(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/consumidor/tenants`, opcoes);
+  }
+
+  /** `GET /v1/consumidor/tenants/{tenant_id}` — Um tenant alcançável */
+  getV1ConsumidorTenantsPorTenantId(tenant_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}`, opcoes);
+  }
+
+  /** `GET /v1/consumidor/tenants/{tenant_id}/empresas` — Empresas do tenant */
+  getV1ConsumidorTenantsPorTenantIdEmpresas(tenant_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/empresas`, opcoes);
+  }
+
+  /** `POST /v1/consumidor/tenants/{tenant_id}/empresas` — Cria empresa (CNPJ raiz) no tenant — só o consumidor dono */
+  postV1ConsumidorTenantsPorTenantIdEmpresas(tenant_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/empresas`, opcoes);
+  }
+
+  /** `GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}` — Uma empresa */
+  getV1ConsumidorTenantsPorTenantIdEmpresasPorEmpresaId(tenant_id: string | number, empresa_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/empresas/${encodeURIComponent(empresa_id)}`, opcoes);
+  }
+
+  /** `GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos` — Estabelecimentos da empresa */
+  getV1ConsumidorTenantsPorTenantIdEmpresasPorEmpresaIdEstabelecimentos(tenant_id: string | number, empresa_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/empresas/${encodeURIComponent(empresa_id)}/estabelecimentos`, opcoes);
+  }
+
+  /** `POST /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos` — Cria estabelecimento (CNPJ completo da raiz da empresa) — só o consumidor dono */
+  postV1ConsumidorTenantsPorTenantIdEmpresasPorEmpresaIdEstabelecimentos(tenant_id: string | number, empresa_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/empresas/${encodeURIComponent(empresa_id)}/estabelecimentos`, opcoes);
+  }
+
+  /** `GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos/{estabelecimento_id}` — Um estabelecimento */
+  getV1ConsumidorTenantsPorTenantIdEmpresasPorEmpresaIdEstabelecimentosPorEstabelecimentoId(tenant_id: string | number, empresa_id: string | number, estabelecimento_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/consumidor/tenants/${encodeURIComponent(tenant_id)}/empresas/${encodeURIComponent(empresa_id)}/estabelecimentos/${encodeURIComponent(estabelecimento_id)}`, opcoes);
+  }
+
+  /** `GET /v1/consumidor/uso` — Requisições autenticadas por dia, tenant e operação (leitura/escrita) */
+  getV1ConsumidorUso(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/consumidor/uso`, opcoes);
+  }
+
+  /** `GET /v1/consumidor/vinculos` — Vínculos que tenants autorizaram para este consumidor */
+  getV1ConsumidorVinculos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/consumidor/vinculos`, opcoes);
+  }
+
+  /** `POST /v1/consumidor/vinculos/{vinculo_id}/credencial` — Emite a credencial deste consumidor para o tenant do vínculo (uma única vez) */
+  postV1ConsumidorVinculosPorVinculoIdCredencial(vinculo_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/consumidor/vinculos/${encodeURIComponent(vinculo_id)}/credencial`, opcoes);
+  }
+
+  /** `GET /v1/consumidor/webhook` — Mostra o webhook do consumidor (sem expor o segredo) */
+  getV1ConsumidorWebhook(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/consumidor/webhook`, opcoes);
+  }
+
+  /** `POST /v1/consumidor/webhook` — Configura o webhook do consumidor e devolve o segredo uma única vez */
+  postV1ConsumidorWebhook(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/consumidor/webhook`, opcoes);
+  }
+
+  /** `POST /v1/consumidor/webhook/confirmar-rotacao` — Confirma que o receptor já usa o segredo novo: o anterior deixa de valer */
+  postV1ConsumidorWebhookConfirmarRotacao(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/consumidor/webhook/confirmar-rotacao`, opcoes);
+  }
+
+  /** `GET /v1/consumidor/webhook/entregas` — Entregas de webhook destinadas a este consumidor */
+  getV1ConsumidorWebhookEntregas(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/consumidor/webhook/entregas`, opcoes);
+  }
+
+  /** `GET /v1/contingencia` — Documentos emitidos em contingência, com prazo de transmissão e situação */
+  getV1Contingencia(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/contingencia`, opcoes);
+  }
+
+  /** `GET /v1/contingencia/{chave}` — Situação da contingência de um documento */
+  getV1ContingenciaPorChave(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/contingencia/${encodeURIComponent(chave)}`, opcoes);
+  }
+
+  /** `POST /v1/contingencia/{chave}/epec` — (Re)envia o EPEC da NF-e ao Ambiente Nacional */
+  postV1ContingenciaPorChaveEpec(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/contingencia/${encodeURIComponent(chave)}/epec`, opcoes);
+  }
+
+  /** `GET /v1/contingencia/{chave}/representacao` — DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência */
+  getV1ContingenciaPorChaveRepresentacao(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/contingencia/${encodeURIComponent(chave)}/representacao`, opcoes);
+  }
+
+  /** `POST /v1/contingencia/{chave}/transmitir` — Transmite ao autorizador normal o documento emitido em contingência (mesma chave) */
+  postV1ContingenciaPorChaveTransmitir(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/contingencia/${encodeURIComponent(chave)}/transmitir`, opcoes);
+  }
+
+  /** `GET /v1/credenciais-municipais` — Listar */
+  getV1CredenciaisMunicipais(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/credenciais-municipais`, opcoes);
+  }
+
+  /** `POST /v1/credenciais-municipais` — Salvar */
+  postV1CredenciaisMunicipais(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/credenciais-municipais`, opcoes);
+  }
+
+  /** `DELETE /v1/credenciais-municipais/{codigo_ibge}` — Desativar */
+  deleteV1CredenciaisMunicipaisPorCodigoIbge(codigo_ibge: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("DELETE", `/v1/credenciais-municipais/${encodeURIComponent(codigo_ibge)}`, opcoes);
+  }
+
+  /** `GET /v1/emissoes` — Lista as emissões do tenant */
+  getV1Emissoes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/emissoes`, opcoes);
+  }
+
+  /** `POST /v1/emissoes` — Emite a NFS-e de um serviço (idempotente por idempotency_key) */
+  postV1Emissoes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/emissoes`, opcoes);
+  }
+
+  /** `GET /v1/emissoes/cancelamento/motivos` — Motivos de cancelamento aceitos pelo leiaute */
+  getV1EmissoesCancelamentoMotivos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/emissoes/cancelamento/motivos`, opcoes);
+  }
+
+  /** `GET /v1/emissoes/eventos/disponiveis` — Tipos de evento que o contribuinte pode registrar */
+  getV1EmissoesEventosDisponiveis(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/emissoes/eventos/disponiveis`, opcoes);
+  }
+
+  /** `GET /v1/emissoes/eventos/tipos` — Catálogo dos 16 tipos de evento da NFS-e (do XSD oficial) */
+  getV1EmissoesEventosTipos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/emissoes/eventos/tipos`, opcoes);
+  }
+
+  /** `GET /v1/emissoes/{invoice_id}` — Consulta uma emissão, com o XML autorizado */
+  getV1EmissoesPorInvoiceId(invoice_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/emissoes/${encodeURIComponent(invoice_id)}`, opcoes);
+  }
+
+  /** `POST /v1/emissoes/{invoice_id}/cancelamento` — Cancela a NFS-e autorizada */
+  postV1EmissoesPorInvoiceIdCancelamento(invoice_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/emissoes/${encodeURIComponent(invoice_id)}/cancelamento`, opcoes);
+  }
+
+  /** `GET /v1/emissoes/{invoice_id}/danfse` — Gera o DANFSe (PDF) localmente a partir do XML autorizado */
+  getV1EmissoesPorInvoiceIdDanfse(invoice_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/emissoes/${encodeURIComponent(invoice_id)}/danfse`, opcoes);
+  }
+
+  /** `POST /v1/emissoes/{invoice_id}/eventos` — Registra um evento do catálogo na NFS-e */
+  postV1EmissoesPorInvoiceIdEventos(invoice_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/emissoes/${encodeURIComponent(invoice_id)}/eventos`, opcoes);
+  }
+
+  /** `POST /v1/emissoes/{invoice_id}/reconciliar` — Consulta a DPS persistida e conclui a emissão travada em PROCESSANDO */
+  postV1EmissoesPorInvoiceIdReconciliar(invoice_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/emissoes/${encodeURIComponent(invoice_id)}/reconciliar`, opcoes);
+  }
+
+  /** `GET /v1/emissoes/{invoice_id}/representacao` — Representação impressa do documento (DANFE simplificado, DANFSe) */
+  getV1EmissoesPorInvoiceIdRepresentacao(invoice_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/emissoes/${encodeURIComponent(invoice_id)}/representacao`, opcoes);
+  }
+
+  /** `GET /v1/erros` — Lista o catálogo de erros com causa e ação */
+  getV1Erros(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/erros`, opcoes);
+  }
+
+  /** `GET /v1/erros/{codigo}` — Detalha um código de erro do catálogo */
+  getV1ErrosPorCodigo(codigo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/erros/${encodeURIComponent(codigo)}`, opcoes);
+  }
+
+  /** `GET /v1/eu` — Quem sou eu, com papéis e permissões */
+  getV1Eu(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/eu`, opcoes);
+  }
+
+  /** `POST /v1/fretes/cotacao` — Calcula o frete do carrinho pelo CEP do cliente */
+  postV1FretesCotacao(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/fretes/cotacao`, opcoes);
+  }
+
+  /** `DELETE /v1/fretes/credencial` — Revoga a autorização do Melhor Envio neste tenant */
+  deleteV1FretesCredencial(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("DELETE", `/v1/fretes/credencial`, opcoes);
+  }
+
+  /** `GET /v1/fretes/oauth/iniciar` — URL para o lojista autorizar o Melhor Envio */
+  getV1FretesOauthIniciar(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/fretes/oauth/iniciar`, opcoes);
+  }
+
+  /** `GET /v1/fretes/status` — Situação da autorização */
+  getV1FretesStatus(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/fretes/status`, opcoes);
+  }
+
+  /** `GET /v1/health` — Readiness: banco e Redis respondem */
+  getV1Health(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/health`, opcoes);
+  }
+
+  /** `GET /v1/health/circuitos` — Circuitos */
+  getV1HealthCircuitos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/health/circuitos`, opcoes);
+  }
+
+  /** `GET /v1/health/live` — Liveness: o processo está de pé */
+  getV1HealthLive(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/health/live`, opcoes);
+  }
+
+  /** `POST /v1/integracoes/brizu/atendimentos` — Brizu: atendimento pago vira NFS-e */
+  postV1IntegracoesBrizuAtendimentos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/integracoes/brizu/atendimentos`, opcoes);
+  }
+
+  /** `POST /v1/integracoes/dz23/vendas` — DZ23: venda/fatura paga vira NFS-e */
+  postV1IntegracoesDz23Vendas(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/integracoes/dz23/vendas`, opcoes);
+  }
+
+  /** `GET /v1/lotes` — Lista os lotes do tenant */
+  getV1Lotes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/lotes`, opcoes);
+  }
+
+  /** `POST /v1/lotes` — Importa CSV de emissões e cria o lote */
+  postV1Lotes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/lotes`, opcoes);
+  }
+
+  /** `GET /v1/lotes/{lote_id}` — Detalhe do lote com relatório linha a linha */
+  getV1LotesPorLoteId(lote_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/lotes/${encodeURIComponent(lote_id)}`, opcoes);
+  }
+
+  /** `GET /v1/me` — Dados do tenant autenticado */
+  getV1Me(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/me`, opcoes);
+  }
+
+  /** `GET /v1/me/aliquotas-ibscbs/{ano}` — Alíquotas de IBS/CBS informadas pelo tenant para o ano */
+  getV1MeAliquotasIbscbsPorAno(ano: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/me/aliquotas-ibscbs/${encodeURIComponent(ano)}`, opcoes);
+  }
+
+  /** `PUT /v1/me/aliquotas-ibscbs/{ano}` — Grava as alíquotas de IBS/CBS de um ano sem referência oficial (idempotente) */
+  putV1MeAliquotasIbscbsPorAno(ano: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("PUT", `/v1/me/aliquotas-ibscbs/${encodeURIComponent(ano)}`, opcoes);
+  }
+
+  /** `DELETE /v1/me/aliquotas-ibscbs/{ano}` — Apaga as alíquotas de IBS/CBS informadas para o ano */
+  deleteV1MeAliquotasIbscbsPorAno(ano: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("DELETE", `/v1/me/aliquotas-ibscbs/${encodeURIComponent(ano)}`, opcoes);
+  }
+
+  /** `GET /v1/me/certificados` — Lista os certificados do tenant */
+  getV1MeCertificados(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/me/certificados`, opcoes);
+  }
+
+  /** `POST /v1/me/certificados` — Envia o certificado A1 (.pfx/.p12) e sela no cofre */
+  postV1MeCertificados(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/me/certificados`, opcoes);
+  }
+
+  /** `GET /v1/me/certificados/saude` — Diagnóstico do certificado ativo */
+  getV1MeCertificadosSaude(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/me/certificados/saude`, opcoes);
+  }
+
+  /** `DELETE /v1/me/certificados/{certificado_id}` — Remove o certificado do cofre */
+  deleteV1MeCertificadosPorCertificadoId(certificado_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("DELETE", `/v1/me/certificados/${encodeURIComponent(certificado_id)}`, opcoes);
+  }
+
+  /** `POST /v1/me/certificados/{certificado_id}/ativar` — Ativa um certificado (desativa os demais) */
+  postV1MeCertificadosPorCertificadoIdAtivar(certificado_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/me/certificados/${encodeURIComponent(certificado_id)}/ativar`, opcoes);
+  }
+
+  /** `GET /v1/me/certificados/{certificado_id}/usos` — Histórico de uso do certificado (auditoria) */
+  getV1MeCertificadosPorCertificadoIdUsos(certificado_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/me/certificados/${encodeURIComponent(certificado_id)}/usos`, opcoes);
+  }
+
+  /** `GET /v1/me/config-fiscal` — Lista as configurações fiscais do tenant */
+  getV1MeConfigFiscal(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/me/config-fiscal`, opcoes);
+  }
+
+  /** `PUT /v1/me/config-fiscal` — Cria ou atualiza a configuração fiscal de um município */
+  putV1MeConfigFiscal(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("PUT", `/v1/me/config-fiscal`, opcoes);
+  }
+
+  /** `GET /v1/me/exportacao` — Exporta os dados do tenant (portabilidade) */
+  getV1MeExportacao(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/me/exportacao`, opcoes);
+  }
+
+  /** `GET /v1/me/regras-documento` — Regras de documento do tenant, em ordem */
+  getV1MeRegrasDocumento(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/me/regras-documento`, opcoes);
+  }
+
+  /** `PUT /v1/me/regras-documento` — Grava a lista de regras gatilho → condição → ação (substitui a anterior) */
+  putV1MeRegrasDocumento(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("PUT", `/v1/me/regras-documento`, opcoes);
+  }
+
+  /** `GET /v1/me/responsavel-tecnico` — Responsável técnico do tenant e os CSRT gravados (só metadados) */
+  getV1MeResponsavelTecnico(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/me/responsavel-tecnico`, opcoes);
+  }
+
+  /** `PUT /v1/me/responsavel-tecnico` — Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e/NFC-e do tenant */
+  putV1MeResponsavelTecnico(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("PUT", `/v1/me/responsavel-tecnico`, opcoes);
+  }
+
+  /** `PUT /v1/me/responsavel-tecnico/csrt` — Grava (ou troca) um CSRT da UF; o CSRT nunca volta */
+  putV1MeResponsavelTecnicoCsrt(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("PUT", `/v1/me/responsavel-tecnico/csrt`, opcoes);
+  }
+
+  /** `DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}` — Apaga um CSRT (revogado na SEFAZ); idempotente */
+  deleteV1MeResponsavelTecnicoCsrtPorUfPorIdCsrt(uf: string | number, id_csrt: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("DELETE", `/v1/me/responsavel-tecnico/csrt/${encodeURIComponent(uf)}/${encodeURIComponent(id_csrt)}`, opcoes);
+  }
+
+  /** `POST /v1/me/rotacionar-chave` — Gera nova API key e invalida a anterior */
+  postV1MeRotacionarChave(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/me/rotacionar-chave`, opcoes);
+  }
+
+  /** `GET /v1/me/vinculos` — Vínculos deste tenant */
+  getV1MeVinculos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/me/vinculos`, opcoes);
+  }
+
+  /** `POST /v1/me/vinculos` — Autoriza outro consumidor a operar este tenant (sem duplicar certificado nem numeração) */
+  postV1MeVinculos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/me/vinculos`, opcoes);
+  }
+
+  /** `DELETE /v1/me/vinculos/{vinculo_id}` — Revoga o vínculo; a credencial do consumidor vinculado deixa de valer na hora */
+  deleteV1MeVinculosPorVinculoId(vinculo_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("DELETE", `/v1/me/vinculos/${encodeURIComponent(vinculo_id)}`, opcoes);
+  }
+
+  /** `GET /v1/me/webhook` — Mostra a URL configurada (sem expor o segredo) */
+  getV1MeWebhook(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/me/webhook`, opcoes);
+  }
+
+  /** `POST /v1/me/webhook` — Configura a URL de webhook e devolve o segredo uma única vez */
+  postV1MeWebhook(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/me/webhook`, opcoes);
+  }
+
+  /** `POST /v1/me/webhook/confirmar-rotacao` — Confirma que o receptor já usa o segredo novo: o anterior deixa de valer (ONB-060) */
+  postV1MeWebhookConfirmarRotacao(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/me/webhook/confirmar-rotacao`, opcoes);
+  }
+
+  /** `GET /v1/me/webhook/entregas` — Lista as entregas de webhook do tenant */
+  getV1MeWebhookEntregas(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/me/webhook/entregas`, opcoes);
+  }
+
+  /** `GET /v1/municipios` — Listar */
+  getV1Municipios(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/municipios`, opcoes);
+  }
+
+  /** `GET /v1/municipios/{codigo_ibge}` — Obter */
+  getV1MunicipiosPorCodigoIbge(codigo_ibge: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/municipios/${encodeURIComponent(codigo_ibge)}`, opcoes);
+  }
+
+  /** `POST /v1/nfce/emitir` — Emite NFC-e modelo 65 usando transporte injetável */
+  postV1NfceEmitir(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfce/emitir`, opcoes);
+  }
+
+  /** `POST /v1/nfce/gerar` — Gera e assina NFC-e (não transmite) */
+  postV1NfceGerar(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfce/gerar`, opcoes);
+  }
+
+  /** `GET /v1/nfce/{chave}/cancelamento` — Consulta a intenção local de cancelamento NFC-e */
+  getV1NfcePorChaveCancelamento(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfce/${encodeURIComponent(chave)}/cancelamento`, opcoes);
+  }
+
+  /** `POST /v1/nfce/{chave}/cancelamento` — Enfileira intenção local de cancelamento NFC-e, sem transmissão */
+  postV1NfcePorChaveCancelamento(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfce/${encodeURIComponent(chave)}/cancelamento`, opcoes);
+  }
+
+  /** `POST /v1/nfce/{chave}/cancelamento/preparar` — Prepara e assina localmente o evento de cancelamento NFC-e, sem transmissão */
+  postV1NfcePorChaveCancelamentoPreparar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfce/${encodeURIComponent(chave)}/cancelamento/preparar`, opcoes);
+  }
+
+  /** `POST /v1/nfce/{chave}/cancelamento/simular` — Registra retorno sintético do cancelamento NFC-e, sem autorização fiscal */
+  postV1NfcePorChaveCancelamentoSimular(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfce/${encodeURIComponent(chave)}/cancelamento/simular`, opcoes);
+  }
+
+  /** `GET /v1/nfce/{chave}/recibo` — Consulta o estado local do recibo NFC-e */
+  getV1NfcePorChaveRecibo(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfce/${encodeURIComponent(chave)}/recibo`, opcoes);
+  }
+
+  /** `POST /v1/nfce/{chave}/recibo` — Enfileira consulta local do recibo NFC-e, sem transmissão */
+  postV1NfcePorChaveRecibo(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfce/${encodeURIComponent(chave)}/recibo`, opcoes);
+  }
+
+  /** `POST /v1/nfce/{chave}/recibo/simular` — Registra retorno sintético do recibo NFC-e, sem autorização fiscal */
+  postV1NfcePorChaveReciboSimular(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfce/${encodeURIComponent(chave)}/recibo/simular`, opcoes);
+  }
+
+  /** `POST /v1/nfce/{chave}/reconciliar` — Reconcilia NFC-e sem confirmação: consulta a chave e grava o veredito */
+  postV1NfcePorChaveReconciliar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfce/${encodeURIComponent(chave)}/reconciliar`, opcoes);
+  }
+
+  /** `GET /v1/nfce/{chave}/regularizacao` — Consulta o estado local da regularização NFC-e */
+  getV1NfcePorChaveRegularizacao(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfce/${encodeURIComponent(chave)}/regularizacao`, opcoes);
+  }
+
+  /** `POST /v1/nfce/{chave}/regularizacao` — Enfileira NFC-e offline para regularização local, sem transmissão */
+  postV1NfcePorChaveRegularizacao(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfce/${encodeURIComponent(chave)}/regularizacao`, opcoes);
+  }
+
+  /** `POST /v1/nfce/{chave}/regularizacao/simular` — Registra retorno sintético da regularização, sem autorização fiscal */
+  postV1NfcePorChaveRegularizacaoSimular(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfce/${encodeURIComponent(chave)}/regularizacao/simular`, opcoes);
+  }
+
+  /** `GET /v1/nfce/{chave}/situacao` — Consulta a situação da NFC-e modelo 65 na SEFAZ (não altera nada) */
+  getV1NfcePorChaveSituacao(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfce/${encodeURIComponent(chave)}/situacao`, opcoes);
+  }
+
+  /** `POST /v1/nfe/dfe/consultar` — Consulta a distribuição DF-e no Ambiente Nacional e grava o que voltou */
+  postV1NfeDfeConsultar(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfe/dfe/consultar`, opcoes);
+  }
+
+  /** `GET /v1/nfe/dfe/controle` — Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa */
+  getV1NfeDfeControle(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfe/dfe/controle`, opcoes);
+  }
+
+  /** `GET /v1/nfe/dfe/recebidos` — Documentos fiscais recebidos por distribuição DF-e, do NSU mais recente */
+  getV1NfeDfeRecebidos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfe/dfe/recebidos`, opcoes);
+  }
+
+  /** `GET /v1/nfe/documentos` — Lista as NF-e emitidas por este tenant (mais recentes primeiro) */
+  getV1NfeDocumentos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfe/documentos`, opcoes);
+  }
+
+  /** `POST /v1/nfe/emitir` — Emite a NF-e: reserva número, assina, valida e transmite */
+  postV1NfeEmitir(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfe/emitir`, opcoes);
+  }
+
+  /** `POST /v1/nfe/gerar` — Gera e assina a NF-e (não transmite) */
+  postV1NfeGerar(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfe/gerar`, opcoes);
+  }
+
+  /** `POST /v1/nfe/inutilizacao` — Inutiliza faixa de numeração de NF-e ou NFC-e (transmite ao autorizador) */
+  postV1NfeInutilizacao(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfe/inutilizacao`, opcoes);
+  }
+
+  /** `POST /v1/nfe/recibos/{recibo}` — Consulta o recibo do lote assíncrono e aplica o desfecho nos documentos */
+  postV1NfeRecibosPorRecibo(recibo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfe/recibos/${encodeURIComponent(recibo)}`, opcoes);
+  }
+
+  /** `GET /v1/nfe/status` — Consulta o status do serviço de autorização de NF-e (não emite) */
+  getV1NfeStatus(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfe/status`, opcoes);
+  }
+
+  /** `POST /v1/nfe/{chave}/cancelar` — Cancela a NF-e (evento 110111) — transmite ao autorizador */
+  postV1NfePorChaveCancelar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfe/${encodeURIComponent(chave)}/cancelar`, opcoes);
+  }
+
+  /** `POST /v1/nfe/{chave}/carta-correcao` — Registra carta de correção (evento 110110) — transmite ao autorizador */
+  postV1NfePorChaveCartaCorrecao(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfe/${encodeURIComponent(chave)}/carta-correcao`, opcoes);
+  }
+
+  /** `GET /v1/nfe/{chave}/danfe` — Gera o DANFE (PDF) de uma NF-e autorizada */
+  getV1NfePorChaveDanfe(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfe/${encodeURIComponent(chave)}/danfe`, opcoes);
+  }
+
+  /** `GET /v1/nfe/{chave}/eventos-rtc` — Histórico de eventos da reforma registrados do tenant para a chave */
+  getV1NfePorChaveEventosRtc(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfe/${encodeURIComponent(chave)}/eventos-rtc`, opcoes);
+  }
+
+  /** `POST /v1/nfe/{chave}/eventos-rtc` — Registra um evento da reforma (IBS/CBS) na NF-e já emitida */
+  postV1NfePorChaveEventosRtc(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfe/${encodeURIComponent(chave)}/eventos-rtc`, opcoes);
+  }
+
+  /** `GET /v1/nfe/{chave}/manifestacoes` — Histórico de manifestações registradas do tenant para a chave */
+  getV1NfePorChaveManifestacoes(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfe/${encodeURIComponent(chave)}/manifestacoes`, opcoes);
+  }
+
+  /** `POST /v1/nfe/{chave}/manifestar` — Manifesta ao autorizador uma NF-e recebida (ciência, confirmação, desconhecimento, não realizada) */
+  postV1NfePorChaveManifestar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfe/${encodeURIComponent(chave)}/manifestar`, opcoes);
+  }
+
+  /** `POST /v1/nfe/{chave}/reconciliar` — Reconcilia documento sem confirmação: consulta a chave e grava o veredito */
+  postV1NfePorChaveReconciliar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/nfe/${encodeURIComponent(chave)}/reconciliar`, opcoes);
+  }
+
+  /** `GET /v1/nfe/{chave}/situacao` — Consulta a situação da NF-e na SEFAZ (não altera nada) */
+  getV1NfePorChaveSituacao(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/nfe/${encodeURIComponent(chave)}/situacao`, opcoes);
+  }
+
+  /** `GET /v1/rejeicoes` — Lista as rejeições do autorizador com causa, ação e se repetir adianta */
+  getV1Rejeicoes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/rejeicoes`, opcoes);
+  }
+
+  /** `GET /v1/rejeicoes/{modelo}/{codigo}` — Detalha um código de rejeição do modelo */
+  getV1RejeicoesPorModeloPorCodigo(modelo: string | number, codigo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/rejeicoes/${encodeURIComponent(modelo)}/${encodeURIComponent(codigo)}`, opcoes);
+  }
+
+  /** `GET /v1/representacoes` — Lista as representações impressas disponíveis */
+  getV1Representacoes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/representacoes`, opcoes);
+  }
+
+  /** `POST /v1/representacoes` — Gera DANFE ou etiquetas a partir do XML autorizado */
+  postV1Representacoes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/representacoes`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/cest` — Busca CEST por código, NCM ou descrição (só vigente) */
+  getV1TabelasCest(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/cest`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/cest/{codigo}` — Consulta um CEST por código (inclui revogado, com a flag) */
+  getV1TabelasCestPorCodigo(codigo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/cest/${encodeURIComponent(codigo)}`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/nbs` — Busca NBS por código ou descrição */
+  getV1TabelasNbs(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/nbs`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/nbs/{codigo}` — Consulta uma NBS por código */
+  getV1TabelasNbsPorCodigo(codigo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/nbs/${encodeURIComponent(codigo)}`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/ncm` — Busca NCM por código ou descrição */
+  getV1TabelasNcm(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/ncm`, opcoes);
+  }
+
+  /** `GET /v1/tabelas/ncm/{codigo}` — Consulta um NCM por código (com vigência) */
+  getV1TabelasNcmPorCodigo(codigo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tabelas/ncm/${encodeURIComponent(codigo)}`, opcoes);
+  }
+
+  /** `GET /v1/tax/aliquotas` — Alíquotas de referência de IBS/CBS por ano */
+  getV1TaxAliquotas(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tax/aliquotas`, opcoes);
+  }
+
+  /** `GET /v1/tax/aliquotas/{ano}` — Alíquota de referência de um ano específico */
+  getV1TaxAliquotasPorAno(ano: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tax/aliquotas/${encodeURIComponent(ano)}`, opcoes);
+  }
+
+  /** `GET /v1/tax/audit` — Listar Por Trace */
+  getV1TaxAudit(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tax/audit`, opcoes);
+  }
+
+  /** `GET /v1/tax/audit/{registro_id}` — Obter Laudo */
+  getV1TaxAuditPorRegistroId(registro_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tax/audit/${encodeURIComponent(registro_id)}`, opcoes);
+  }
+
+  /** `GET /v1/tax/audit/{registro_id}/integridade` — Verificar Laudo */
+  getV1TaxAuditPorRegistroIdIntegridade(registro_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tax/audit/${encodeURIComponent(registro_id)}/integridade`, opcoes);
+  }
+
+  /** `GET /v1/tax/classificacoes` — Catálogo de classificação tributária do IBS/CBS (cClassTrib) */
+  getV1TaxClassificacoes(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tax/classificacoes`, opcoes);
+  }
+
+  /** `GET /v1/tax/classificacoes/catalogo` — Procedência e tamanho do catálogo de classificações */
+  getV1TaxClassificacoesCatalogo(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tax/classificacoes/catalogo`, opcoes);
+  }
+
+  /** `GET /v1/tax/classificacoes/{codigo}` — Consulta uma classificação pelo código */
+  getV1TaxClassificacoesPorCodigo(codigo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tax/classificacoes/${encodeURIComponent(codigo)}`, opcoes);
+  }
+
+  /** `POST /v1/tax/simular` — Simula CBS e IBS de uma NFS-e com parâmetros explícitos */
+  postV1TaxSimular(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/tax/simular`, opcoes);
+  }
+
+  /** `GET /v1/tenants` — Lista tenants (administrativo) */
+  getV1Tenants(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tenants`, opcoes);
+  }
+
+  /** `POST /v1/tenants` — Cria um tenant e devolve a API key (uma única vez) */
+  postV1Tenants(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/tenants`, opcoes);
+  }
+
+  /** `GET /v1/transportes/consulta` — Consulta por chave de CT-e, CT-e OS ou MDF-e e reconcilia o documento */
+  getV1TransportesConsulta(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/transportes/consulta`, opcoes);
+  }
+
+  /** `POST /v1/transportes/cte` — Gera e assina um CT-e (não transmite) */
+  postV1TransportesCte(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/transportes/cte`, opcoes);
+  }
+
+  /** `POST /v1/transportes/cte-os` — Gera e assina um CT-e OS (modelo 67; não transmite) */
+  postV1TransportesCteOs(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/transportes/cte-os`, opcoes);
+  }
+
+  /** `POST /v1/transportes/cte-os/emitir` — Emite CT-e OS: gera, assina, valida, transmite (CTeRecepcaoOSV4) e persiste o protocolo */
+  postV1TransportesCteOsEmitir(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/transportes/cte-os/emitir`, opcoes);
+  }
+
+  /** `GET /v1/transportes/cte-os/{chave}` — Situação do CT-e OS gravado neste tenant, com os eventos */
+  getV1TransportesCteOsPorChave(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/transportes/cte-os/${encodeURIComponent(chave)}`, opcoes);
+  }
+
+  /** `POST /v1/transportes/cte-os/{chave}/cancelar` — Cancela um CT-e OS autorizado (evento 110111) */
+  postV1TransportesCteOsPorChaveCancelar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/transportes/cte-os/${encodeURIComponent(chave)}/cancelar`, opcoes);
+  }
+
+  /** `POST /v1/transportes/cte-os/{chave}/carta-correcao` — Registra carta de correção de um CT-e OS autorizado (evento 110110) */
+  postV1TransportesCteOsPorChaveCartaCorrecao(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/transportes/cte-os/${encodeURIComponent(chave)}/carta-correcao`, opcoes);
+  }
+
+  /** `GET /v1/transportes/cte-os/{chave}/xml` — XML do CT-e OS gravado neste tenant (cteOSProc quando autorizado) */
+  getV1TransportesCteOsPorChaveXml(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/transportes/cte-os/${encodeURIComponent(chave)}/xml`, opcoes);
+  }
+
+  /** `POST /v1/transportes/cte/emitir` — Emite CT-e: gera, assina, valida, transmite e persiste o protocolo */
+  postV1TransportesCteEmitir(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/transportes/cte/emitir`, opcoes);
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/cancelar` — Cancela um CT-e autorizado (evento 110111) */
+  postV1TransportesCtePorChaveCancelar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/transportes/cte/${encodeURIComponent(chave)}/cancelar`, opcoes);
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/carta-correcao` — Registra carta de correção de um CT-e autorizado (evento 110110) */
+  postV1TransportesCtePorChaveCartaCorrecao(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/transportes/cte/${encodeURIComponent(chave)}/carta-correcao`, opcoes);
+  }
+
+  /** `POST /v1/transportes/mdfe` — Gera e assina um MDF-e (não transmite) */
+  postV1TransportesMdfe(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/transportes/mdfe`, opcoes);
+  }
+
+  /** `POST /v1/transportes/mdfe/distribuicao/consultar` — Consulta a distribuição DF-e do MDF-e (MDFeDistribuicaoDFe) e grava o que voltou */
+  postV1TransportesMdfeDistribuicaoConsultar(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/transportes/mdfe/distribuicao/consultar`, opcoes);
+  }
+
+  /** `GET /v1/transportes/mdfe/distribuicao/controle` — Último NSU, lacunas e espera da distribuição DF-e do MDF-e, por interessado e ambiente */
+  getV1TransportesMdfeDistribuicaoControle(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/transportes/mdfe/distribuicao/controle`, opcoes);
+  }
+
+  /** `GET /v1/transportes/mdfe/distribuicao/recebidos` — MDF-e e eventos recebidos por distribuição DF-e, do NSU mais recente */
+  getV1TransportesMdfeDistribuicaoRecebidos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/transportes/mdfe/distribuicao/recebidos`, opcoes);
+  }
+
+  /** `POST /v1/transportes/mdfe/emitir` — Emite MDF-e: gera, assina, valida, transmite e persiste o protocolo */
+  postV1TransportesMdfeEmitir(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/transportes/mdfe/emitir`, opcoes);
+  }
+
+  /** `GET /v1/transportes/mdfe/nao-encerrados` — Consulta os MDF-e não encerrados do emitente no autorizador (MDFeConsNaoEnc) */
+  getV1TransportesMdfeNaoEncerrados(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/transportes/mdfe/nao-encerrados`, opcoes);
+  }
+
+  /** `POST /v1/transportes/mdfe/{chave}/cancelar` — Cancela um MDF-e autorizado (evento 110111) */
+  postV1TransportesMdfePorChaveCancelar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/transportes/mdfe/${encodeURIComponent(chave)}/cancelar`, opcoes);
+  }
+
+  /** `POST /v1/transportes/mdfe/{chave}/condutores` — Inclui condutor em um MDF-e autorizado (evento 110114) */
+  postV1TransportesMdfePorChaveCondutores(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/transportes/mdfe/${encodeURIComponent(chave)}/condutores`, opcoes);
+  }
+
+  /** `POST /v1/transportes/mdfe/{chave}/dfe` — Inclui DF-e em um MDF-e com carregamento posterior (evento 110115) */
+  postV1TransportesMdfePorChaveDfe(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/transportes/mdfe/${encodeURIComponent(chave)}/dfe`, opcoes);
+  }
+
+  /** `POST /v1/transportes/mdfe/{chave}/encerrar` — Encerra um MDF-e autorizado (evento 110112) */
+  postV1TransportesMdfePorChaveEncerrar(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/transportes/mdfe/${encodeURIComponent(chave)}/encerrar`, opcoes);
+  }
+
+  /** `GET /v1/transportes/status` — Consulta o status do serviço de CT-e ou MDF-e (não emite) */
+  getV1TransportesStatus(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/transportes/status`, opcoes);
+  }
+
+  /** `POST /v1/tributario/calcular` — Calcula um tributo a partir de base e alíquota informadas */
+  postV1TributarioCalcular(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/tributario/calcular`, opcoes);
+  }
+
+  /** `GET /v1/tributario/codigos/{grupo}` — Lista os códigos fiscais oficiais de um grupo (ex.: ICMS40, PISNT, ICMSSN101) */
+  getV1TributarioCodigosPorGrupo(grupo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tributario/codigos/${encodeURIComponent(grupo)}`, opcoes);
+  }
+
+  /** `GET /v1/tributario/grupos` — Lista os grupos de código disponíveis para uma tag */
+  getV1TributarioGrupos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/tributario/grupos`, opcoes);
+  }
+
+  /** `POST /v1/tributario/regime/calcular` — Tributos do item por regime (Presumido, Real, Simples e MEI), com memória, fundamento e fontes */
+  postV1TributarioRegimeCalcular(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/tributario/regime/calcular`, opcoes);
+  }
+
+  /** `POST /v1/tributario/simples/previa` — Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória e fontes */
+  postV1TributarioSimplesPrevia(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/tributario/simples/previa`, opcoes);
+  }
+
+  /** `POST /v1/tributario/simular` — Pré-visualiza o documento: valores e tributos por item, com memória, antes de emitir */
+  postV1TributarioSimular(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v1/tributario/simular`, opcoes);
+  }
+
+  /** `GET /v1/version` — Versão do serviço e do contrato */
+  getV1Version(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v1/version`, opcoes);
+  }
+
+  /** `GET /v2/capacidades` — O que cada modelo faz no contrato v2 */
+  getV2Capacidades(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/capacidades`, opcoes);
+  }
+
+  /** `GET /v2/nfce/credenciais/csc` — CSC configurados da NFC-e: só metadados (existe, idToken, datas) */
+  getV2NfceCredenciaisCsc(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/nfce/credenciais/csc`, opcoes);
+  }
+
+  /** `PUT /v2/nfce/credenciais/csc` — Grava (ou troca) o CSC e o idToken da NFC-e de uma UF e ambiente; o CSC nunca volta */
+  putV2NfceCredenciaisCsc(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("PUT", `/v2/nfce/credenciais/csc`, opcoes);
+  }
+
+  /** `GET /v2/preflight` — O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, série, ambiente */
+  getV2Preflight(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/preflight`, opcoes);
+  }
+
+  /** `GET /v2/recebidos` — Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas */
+  getV2Recebidos(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/recebidos`, opcoes);
+  }
+
+  /** `GET /v2/recebidos/controle` — Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente */
+  getV2RecebidosControle(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/recebidos/controle`, opcoes);
+  }
+
+  /** `POST /v2/recebidos/sincronizar` — Busca um lote na distribuição DF-e (distNSU contínuo ou consNSU de lacuna) e grava o que veio */
+  postV2RecebidosSincronizar(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/recebidos/sincronizar`, opcoes);
+  }
+
+  /** `GET /v2/recebidos/{chave}` — Detalhe estruturado do documento recebido, com os eventos distribuídos para a chave */
+  getV2RecebidosPorChave(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/recebidos/${encodeURIComponent(chave)}`, opcoes);
+  }
+
+  /** `POST /v2/recebidos/{chave}/manifestacao` — Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada) */
+  postV2RecebidosPorChaveManifestacao(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/recebidos/${encodeURIComponent(chave)}/manifestacao`, opcoes);
+  }
+
+  /** `GET /v2/recebidos/{chave}/pdf` — DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em branco) */
+  getV2RecebidosPorChavePdf(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/recebidos/${encodeURIComponent(chave)}/pdf`, opcoes);
+  }
+
+  /** `GET /v2/recebidos/{chave}/xml` — XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409 */
+  getV2RecebidosPorChaveXml(chave: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/recebidos/${encodeURIComponent(chave)}/xml`, opcoes);
+  }
+
+  /** `POST /v2/vendas` — Registra a venda/pedido; a regra da empresa decide NF-e, NFC-e ou NFS-e e quando emitir */
+  postV2Vendas(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/vendas`, opcoes);
+  }
+
+  /** `GET /v2/vendas/{referencia}` — A venda, a regra que decidiu e o estado do documento */
+  getV2VendasPorReferencia(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/vendas/${encodeURIComponent(referencia)}`, opcoes);
+  }
+
+  /** `POST /v2/vendas/{referencia}/pagamento-confirmado` — Gatilho: pagamento confirmado → emitir pela regra da empresa (idempotente) */
+  postV2VendasPorReferenciaPagamentoConfirmado(referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/vendas/${encodeURIComponent(referencia)}/pagamento-confirmado`, opcoes);
+  }
+
+  /** `GET /v2/version` — Versão da API e do contrato */
+  getV2Version(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/version`, opcoes);
+  }
+
+  /** `POST /v2/webhooks/entregas/{entrega_id}/reprocessar` — Recoloca na fila uma entrega de webhook que falhou (mesma entrega, sem duplicar aviso) */
+  postV2WebhooksEntregasPorEntregaIdReprocessar(entrega_id: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/webhooks/entregas/${encodeURIComponent(entrega_id)}/reprocessar`, opcoes);
+  }
+
+  /** `GET /v2/{modelo}/contingencia` — Modalidades de contingência do modelo e o que o motor faz em cada uma */
+  getV2PorModeloContingencia(modelo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/contingencia`, opcoes);
+  }
+
+  /** `POST /v2/{modelo}/documentos` — Emite o documento: valida, monta, assina, valida no XSD e transmite */
+  postV2PorModeloDocumentos(modelo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/documentos`, opcoes);
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}` — Estado do documento com prova, sem ir à autoridade */
+  getV2PorModeloDocumentosPorReferencia(modelo: string | number, referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}`, opcoes);
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}/eventos` — Linha do tempo de eventos com prova */
+  getV2PorModeloDocumentosPorReferenciaEventos(modelo: string | number, referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/{modelo}/documentos/{referencia}/eventos` — Pede um evento (cancelamento, carta de correção) com prova */
+  postV2PorModeloDocumentosPorReferenciaEventos(modelo: string | number, referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/eventos`, opcoes);
+  }
+
+  /** `POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar` — Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) */
+  postV2PorModeloDocumentosPorReferenciaEventosPorIdempotenciaReconsultar(modelo: string | number, referencia: string | number, idempotencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(idempotencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — XML do evento com o protocolo (procEventoNFe) */
+  getV2PorModeloDocumentosPorReferenciaEventosPorTipoPorSequenciaXml(modelo: string | number, referencia: string | number, tipo: string | number, sequencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(tipo)}/${encodeURIComponent(sequencia)}/xml`, opcoes);
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}/pdf` — Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de sem valor fiscal */
+  getV2PorModeloDocumentosPorReferenciaPdf(modelo: string | number, referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/pdf`, opcoes);
+  }
+
+  /** `POST /v2/{modelo}/documentos/{referencia}/reconsultar` — Consulta a autoridade agora e grava o veredito (nunca reenvia) */
+  postV2PorModeloDocumentosPorReferenciaReconsultar(modelo: string | number, referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/reconsultar`, opcoes);
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfeProc) */
+  getV2PorModeloDocumentosPorReferenciaXml(modelo: string | number, referencia: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/documentos/${encodeURIComponent(referencia)}/xml`, opcoes);
+  }
+
+  /** `POST /v2/{modelo}/inutilizacoes` — Inutiliza uma faixa de numeração, idempotente por referência, com prova */
+  postV2PorModeloInutilizacoes(modelo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("POST", `/v2/${encodeURIComponent(modelo)}/inutilizacoes`, opcoes);
+  }
+
+  /** `GET /v2/{modelo}/series/{serie}` — Próximo número, último autorizado e lacunas conhecidas da série */
+  getV2PorModeloSeriesPorSerie(modelo: string | number, serie: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/series/${encodeURIComponent(serie)}`, opcoes);
+  }
+
+  /** `GET /v2/{modelo}/status-servico` — Status do autorizador da UF (consStatServ); nunca emite */
+  getV2PorModeloStatusServico(modelo: string | number, opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/v2/${encodeURIComponent(modelo)}/status-servico`, opcoes);
+  }
+
+  /** `GET /version` — Versão do serviço e do contrato */
+  getVersion(opcoes: OpcoesRota = {}): Promise<unknown> {
+    return this.#chamar("GET", `/version`, opcoes);
+  }
+}
+
+// </rotas-geradas>

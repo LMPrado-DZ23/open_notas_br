@@ -14,9 +14,14 @@ from __future__ import annotations
 
 import json
 import urllib.error
+import urllib.parse
 import urllib.request
+import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Final, Protocol
+
+from .rotas import CampoFormulario, Rotas
 
 CODIGO_TIMEOUT: Final = "AUTORIZADOR_INACESSIVEL"
 
@@ -103,6 +108,25 @@ def transporte_urllib(
         raise ErroDeRede(str(exc)) from exc
 
 
+def _multipart(formulario: Mapping[str, CampoFormulario]) -> tuple[bytes, str]:
+    """Corpo `multipart/form-data` (RFC 7578) sem dependência: texto como campo, `(nome, bytes, tipo)` como arquivo."""
+    fronteira = f"notasbr-{uuid.uuid4().hex}"
+    partes: list[bytes] = []
+    for nome, valor in formulario.items():
+        if isinstance(valor, tuple):
+            arquivo, conteudo, tipo = valor
+            cabecalho = (
+                f'Content-Disposition: form-data; name="{nome}"; filename="{arquivo}"\r\n'
+                f"Content-Type: {tipo}\r\n\r\n"
+            )
+        else:
+            cabecalho = f'Content-Disposition: form-data; name="{nome}"\r\n\r\n'
+            conteudo = valor.encode("utf-8")
+        partes.append(f"--{fronteira}\r\n{cabecalho}".encode() + conteudo + b"\r\n")
+    corpo = b"".join(partes) + f"--{fronteira}--\r\n".encode()
+    return corpo, f"multipart/form-data; boundary={fronteira}"
+
+
 class Cliente:
     """Cliente da API fiscal.
 
@@ -127,6 +151,9 @@ class Cliente:
         self._api_key = api_key
         self._timeout = timeout
         self._transporte = transporte
+        #: Um método por rota pública, gerado do OpenAPI (`scripts.gerar_sdk_rotas`). Os métodos escritos à mão
+        #: abaixo continuam sendo a porta recomendada; `rotas` garante que nenhuma rota fique sem chamada.
+        self.rotas = Rotas(self._chamar_rota)
 
     # --- infraestrutura -------------------------------------------------------------------------
 
@@ -153,6 +180,46 @@ class Cliente:
         if resposta.status >= 400:
             raise self._erro(resposta)
         return resposta
+
+    def _chamar_rota(
+        self,
+        metodo: str,
+        caminho: str,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        corpo: Any = None,
+        formulario: Mapping[str, CampoFormulario] | None = None,
+        idempotency_key: str | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """Executa uma chamada de `rotas` e devolve JSON, `bytes` (PDF, XML, texto) ou `None` (204)."""
+        filtrada = {nome: valor for nome, valor in (consulta or {}).items() if valor is not None}
+        sufixo = f"?{urllib.parse.urlencode(filtrada, doseq=True)}" if filtrada else ""
+        enviados = {"X-API-Key": self._api_key, "Accept": "application/json"}
+        dados: bytes | None = None
+        if formulario is not None:
+            dados, enviados["Content-Type"] = _multipart(formulario)
+        elif corpo is not None:
+            dados = json.dumps(corpo).encode("utf-8")
+            enviados["Content-Type"] = "application/json"
+        if idempotency_key is not None:
+            enviados["Idempotency-Key"] = idempotency_key
+        enviados.update(cabecalhos or {})
+
+        resposta = self._transporte(
+            metodo,
+            f"{self._base}{caminho}{sufixo}",
+            corpo=dados,
+            cabecalhos=enviados,
+            timeout=self._timeout,
+        )
+        if resposta.status >= 400:
+            raise self._erro(resposta)
+        if resposta.status == 204 or not resposta.corpo:
+            return None
+        if "json" in resposta.cabecalhos.get("content-type", ""):
+            return json.loads(resposta.corpo.decode("utf-8"))
+        return resposta.corpo
 
     @staticmethod
     def _erro(resposta: Resposta) -> ErroApi:

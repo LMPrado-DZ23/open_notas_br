@@ -1,0 +1,2950 @@
+"""Um método por rota pública da API (`Cliente.rotas`).
+
+GERADO por `python -m scripts.gerar_sdk_rotas` a partir do `openapi.json`. Não edite à mão: o `--check` do
+gate reprova. Os métodos escritos à mão em `notasbr.cliente` continuam sendo a porta recomendada; estes
+garantem que nenhuma rota pública fique sem chamada pelo SDK.
+
+Cada método devolve o JSON decodificado, `bytes` (PDF, XML, texto) ou `None` (204), e levanta
+`notasbr.cliente.ErroApi` com o `codigo` estável do catálogo quando a API recusa.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any, Protocol
+from urllib.parse import quote
+
+#: Campo de formulário: texto, ou arquivo como `(nome, conteúdo, tipo)`.
+CampoFormulario = str | tuple[str, bytes, str]
+
+
+class Chamar(Protocol):
+    """Executa a chamada; implementado por `notasbr.cliente.Cliente`."""
+
+    def __call__(
+        self,
+        metodo: str,
+        caminho: str,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        corpo: Any = None,
+        formulario: Mapping[str, CampoFormulario] | None = None,
+        idempotency_key: str | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any: ...
+
+
+def _p(valor: object) -> str:
+    """Parâmetro de caminho codificado: `/`, `?` e `#` não mudam a rota chamada."""
+    return quote(str(valor), safe="")
+
+
+class Rotas:
+    """211 rotas públicas do contrato, uma por método."""
+
+    def __init__(self, chamar: Chamar) -> None:
+        self._chamar = chamar
+
+    def get_api_md(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /api.md` — Referência completa da API em Markdown, gerada do OpenAPI"""
+        return self._chamar(
+            "GET",
+            "/api.md",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_health(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /health` — Readiness: banco e Redis respondem"""
+        return self._chamar(
+            "GET",
+            "/health",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_health_live(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /health/live` — Liveness: o processo está de pé"""
+        return self._chamar(
+            "GET",
+            "/health/live",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_llms_txt(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /llms.txt` — Índice da API para agentes (llms.txt), gerado do OpenAPI"""
+        return self._chamar(
+            "GET",
+            "/llms.txt",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_apuracoes(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/apuracoes` — Lista as apurações do tenant"""
+        return self._chamar(
+            "GET",
+            "/v1/apuracoes",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_apuracoes(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/apuracoes` — Consolida a competência (só documentos autorizados)"""
+        return self._chamar(
+            "POST",
+            "/v1/apuracoes",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_apuracoes_por_apuracao_id(
+        self,
+        apuracao_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/apuracoes/{apuracao_id}` — Detalhe da apuração, com avisos e alíquota usada"""
+        return self._chamar(
+            "GET",
+            f"/v1/apuracoes/{_p(apuracao_id)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_apuracoes_por_apuracao_id_guia(
+        self,
+        apuracao_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/apuracoes/{apuracao_id}/guia` — Gera a guia da apuração com o provedor configurado"""
+        return self._chamar(
+            "POST",
+            f"/v1/apuracoes/{_p(apuracao_id)}/guia",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_cadastro_credenciamento(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/cadastro/credenciamento` — Lista as UFs com roteiro próprio e o estado de cada uma"""
+        return self._chamar(
+            "GET",
+            "/v1/cadastro/credenciamento",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_cadastro_credenciamento_por_uf(
+        self,
+        uf: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/cadastro/credenciamento/{uf}` — Passo a passo de credenciamento da UF para um documento"""
+        return self._chamar(
+            "GET",
+            f"/v1/cadastro/credenciamento/{_p(uf)}",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_cadastro_nfse_cobertura(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/cadastro/nfse/cobertura` — Cobertura da NFS-e nacional: quantos municípios o padrão atende"""
+        return self._chamar(
+            "GET",
+            "/v1/cadastro/nfse/cobertura",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_cadastro_nfse_municipios(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/cadastro/nfse/municipios` — Municípios de uma UF, priorizados por adesão ao padrão nacional e população"""
+        return self._chamar(
+            "GET",
+            "/v1/cadastro/nfse/municipios",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_capacidades(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/capacidades` — Operações que o motor oferece por documento, UF e ambiente, com o estado de cada uma"""
+        return self._chamar(
+            "GET",
+            "/v1/capacidades",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_cep_por_cep(
+        self,
+        cep: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/cep/{cep}` — Autopreenche endereço a partir do CEP"""
+        return self._chamar(
+            "GET",
+            f"/v1/cep/{_p(cep)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_cnpj_por_cnpj(
+        self,
+        cnpj: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/cnpj/{cnpj}` — Consulta e enriquece um CNPJ (cache + fontes públicas)"""
+        return self._chamar(
+            "GET",
+            f"/v1/cnpj/{_p(cnpj)}",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_consumidor(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/consumidor` — Consumidor da credencial"""
+        return self._chamar(
+            "GET",
+            "/v1/consumidor",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_consumidor_auditoria(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/consumidor/auditoria` — Trilha de auditoria das ações deste consumidor (mais novas primeiro)"""
+        return self._chamar(
+            "GET",
+            "/v1/consumidor/auditoria",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_consumidor_credenciais(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/consumidor/credenciais` — Credenciais do consumidor"""
+        return self._chamar(
+            "GET",
+            "/v1/consumidor/credenciais",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_consumidor_credenciais(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/consumidor/credenciais` — Emite outra credencial do consumidor (rotação sem janela), com escopos que a atual já tem"""
+        return self._chamar(
+            "POST",
+            "/v1/consumidor/credenciais",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def delete_v1_consumidor_credenciais_por_credencial_id(
+        self,
+        credencial_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`DELETE /v1/consumidor/credenciais/{credencial_id}` — Revoga uma credencial do consumidor"""
+        return self._chamar(
+            "DELETE",
+            f"/v1/consumidor/credenciais/{_p(credencial_id)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_consumidor_tenants(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/consumidor/tenants` — Tenants que o consumidor alcança (dono ou vinculado)"""
+        return self._chamar(
+            "GET",
+            "/v1/consumidor/tenants",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_consumidor_tenants(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/consumidor/tenants` — Cria tenant deste consumidor e devolve a chave do tenant (uma única vez)"""
+        return self._chamar(
+            "POST",
+            "/v1/consumidor/tenants",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_consumidor_tenants_por_tenant_id(
+        self,
+        tenant_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/consumidor/tenants/{tenant_id}` — Um tenant alcançável"""
+        return self._chamar(
+            "GET",
+            f"/v1/consumidor/tenants/{_p(tenant_id)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_consumidor_tenants_por_tenant_id_empresas(
+        self,
+        tenant_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/consumidor/tenants/{tenant_id}/empresas` — Empresas do tenant"""
+        return self._chamar(
+            "GET",
+            f"/v1/consumidor/tenants/{_p(tenant_id)}/empresas",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_consumidor_tenants_por_tenant_id_empresas(
+        self,
+        tenant_id: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/consumidor/tenants/{tenant_id}/empresas` — Cria empresa (CNPJ raiz) no tenant — só o consumidor dono"""
+        return self._chamar(
+            "POST",
+            f"/v1/consumidor/tenants/{_p(tenant_id)}/empresas",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_consumidor_tenants_por_tenant_id_empresas_por_empresa_id(
+        self,
+        tenant_id: str | int,
+        empresa_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}` — Uma empresa"""
+        return self._chamar(
+            "GET",
+            f"/v1/consumidor/tenants/{_p(tenant_id)}/empresas/{_p(empresa_id)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_consumidor_tenants_por_tenant_id_empresas_por_empresa_id_estabelecimentos(
+        self,
+        tenant_id: str | int,
+        empresa_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos` — Estabelecimentos da empresa"""
+        return self._chamar(
+            "GET",
+            f"/v1/consumidor/tenants/{_p(tenant_id)}/empresas/{_p(empresa_id)}/estabelecimentos",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_consumidor_tenants_por_tenant_id_empresas_por_empresa_id_estabelecimentos(
+        self,
+        tenant_id: str | int,
+        empresa_id: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos` — Cria estabelecimento (CNPJ completo da raiz da empresa) — só o consumidor dono"""
+        return self._chamar(
+            "POST",
+            f"/v1/consumidor/tenants/{_p(tenant_id)}/empresas/{_p(empresa_id)}/estabelecimentos",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_consumidor_tenants_por_tenant_id_empresas_por_empresa_id_estabelecimentos_por_estabelecimento_id(
+        self,
+        tenant_id: str | int,
+        empresa_id: str | int,
+        estabelecimento_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos/{estabelecimento_id}` — Um estabelecimento"""
+        return self._chamar(
+            "GET",
+            f"/v1/consumidor/tenants/{_p(tenant_id)}/empresas/{_p(empresa_id)}/estabelecimentos/{_p(estabelecimento_id)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_consumidor_uso(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/consumidor/uso` — Requisições autenticadas por dia, tenant e operação (leitura/escrita)"""
+        return self._chamar(
+            "GET",
+            "/v1/consumidor/uso",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_consumidor_vinculos(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/consumidor/vinculos` — Vínculos que tenants autorizaram para este consumidor"""
+        return self._chamar(
+            "GET",
+            "/v1/consumidor/vinculos",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_consumidor_vinculos_por_vinculo_id_credencial(
+        self,
+        vinculo_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/consumidor/vinculos/{vinculo_id}/credencial` — Emite a credencial deste consumidor para o tenant do vínculo (uma única vez)"""
+        return self._chamar(
+            "POST",
+            f"/v1/consumidor/vinculos/{_p(vinculo_id)}/credencial",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_consumidor_webhook(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/consumidor/webhook` — Mostra o webhook do consumidor (sem expor o segredo)"""
+        return self._chamar(
+            "GET",
+            "/v1/consumidor/webhook",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_consumidor_webhook(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/consumidor/webhook` — Configura o webhook do consumidor e devolve o segredo uma única vez"""
+        return self._chamar(
+            "POST",
+            "/v1/consumidor/webhook",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_consumidor_webhook_confirmar_rotacao(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/consumidor/webhook/confirmar-rotacao` — Confirma que o receptor já usa o segredo novo: o anterior deixa de valer"""
+        return self._chamar(
+            "POST",
+            "/v1/consumidor/webhook/confirmar-rotacao",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_consumidor_webhook_entregas(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/consumidor/webhook/entregas` — Entregas de webhook destinadas a este consumidor"""
+        return self._chamar(
+            "GET",
+            "/v1/consumidor/webhook/entregas",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_contingencia(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/contingencia` — Documentos emitidos em contingência, com prazo de transmissão e situação"""
+        return self._chamar(
+            "GET",
+            "/v1/contingencia",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_contingencia_por_chave(
+        self,
+        chave: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/contingencia/{chave}` — Situação da contingência de um documento"""
+        return self._chamar(
+            "GET",
+            f"/v1/contingencia/{_p(chave)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_contingencia_por_chave_epec(
+        self,
+        chave: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/contingencia/{chave}/epec` — (Re)envia o EPEC da NF-e ao Ambiente Nacional"""
+        return self._chamar(
+            "POST",
+            f"/v1/contingencia/{_p(chave)}/epec",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_contingencia_por_chave_representacao(
+        self,
+        chave: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/contingencia/{chave}/representacao` — DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência"""
+        return self._chamar(
+            "GET",
+            f"/v1/contingencia/{_p(chave)}/representacao",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_contingencia_por_chave_transmitir(
+        self,
+        chave: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/contingencia/{chave}/transmitir` — Transmite ao autorizador normal o documento emitido em contingência (mesma chave)"""
+        return self._chamar(
+            "POST",
+            f"/v1/contingencia/{_p(chave)}/transmitir",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_credenciais_municipais(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/credenciais-municipais` — Listar"""
+        return self._chamar(
+            "GET",
+            "/v1/credenciais-municipais",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_credenciais_municipais(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/credenciais-municipais` — Salvar"""
+        return self._chamar(
+            "POST",
+            "/v1/credenciais-municipais",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def delete_v1_credenciais_municipais_por_codigo_ibge(
+        self,
+        codigo_ibge: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`DELETE /v1/credenciais-municipais/{codigo_ibge}` — Desativar"""
+        return self._chamar(
+            "DELETE",
+            f"/v1/credenciais-municipais/{_p(codigo_ibge)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_emissoes(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/emissoes` — Lista as emissões do tenant"""
+        return self._chamar(
+            "GET",
+            "/v1/emissoes",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_emissoes(
+        self,
+        *,
+        corpo: Any = None,
+        idempotency_key: str | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/emissoes` — Emite a NFS-e de um serviço (idempotente por idempotency_key)"""
+        return self._chamar(
+            "POST",
+            "/v1/emissoes",
+            corpo=corpo,
+            idempotency_key=idempotency_key,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_emissoes_cancelamento_motivos(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/emissoes/cancelamento/motivos` — Motivos de cancelamento aceitos pelo leiaute"""
+        return self._chamar(
+            "GET",
+            "/v1/emissoes/cancelamento/motivos",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_emissoes_eventos_disponiveis(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/emissoes/eventos/disponiveis` — Tipos de evento que o contribuinte pode registrar"""
+        return self._chamar(
+            "GET",
+            "/v1/emissoes/eventos/disponiveis",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_emissoes_eventos_tipos(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/emissoes/eventos/tipos` — Catálogo dos 16 tipos de evento da NFS-e (do XSD oficial)"""
+        return self._chamar(
+            "GET",
+            "/v1/emissoes/eventos/tipos",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_emissoes_por_invoice_id(
+        self,
+        invoice_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/emissoes/{invoice_id}` — Consulta uma emissão, com o XML autorizado"""
+        return self._chamar(
+            "GET",
+            f"/v1/emissoes/{_p(invoice_id)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_emissoes_por_invoice_id_cancelamento(
+        self,
+        invoice_id: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/emissoes/{invoice_id}/cancelamento` — Cancela a NFS-e autorizada"""
+        return self._chamar(
+            "POST",
+            f"/v1/emissoes/{_p(invoice_id)}/cancelamento",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_emissoes_por_invoice_id_danfse(
+        self,
+        invoice_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/emissoes/{invoice_id}/danfse` — Gera o DANFSe (PDF) localmente a partir do XML autorizado"""
+        return self._chamar(
+            "GET",
+            f"/v1/emissoes/{_p(invoice_id)}/danfse",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_emissoes_por_invoice_id_eventos(
+        self,
+        invoice_id: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/emissoes/{invoice_id}/eventos` — Registra um evento do catálogo na NFS-e"""
+        return self._chamar(
+            "POST",
+            f"/v1/emissoes/{_p(invoice_id)}/eventos",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_emissoes_por_invoice_id_reconciliar(
+        self,
+        invoice_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/emissoes/{invoice_id}/reconciliar` — Consulta a DPS persistida e conclui a emissão travada em PROCESSANDO"""
+        return self._chamar(
+            "POST",
+            f"/v1/emissoes/{_p(invoice_id)}/reconciliar",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_emissoes_por_invoice_id_representacao(
+        self,
+        invoice_id: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/emissoes/{invoice_id}/representacao` — Representação impressa do documento (DANFE simplificado, DANFSe)"""
+        return self._chamar(
+            "GET",
+            f"/v1/emissoes/{_p(invoice_id)}/representacao",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_erros(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/erros` — Lista o catálogo de erros com causa e ação"""
+        return self._chamar(
+            "GET",
+            "/v1/erros",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_erros_por_codigo(
+        self,
+        codigo: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/erros/{codigo}` — Detalha um código de erro do catálogo"""
+        return self._chamar(
+            "GET",
+            f"/v1/erros/{_p(codigo)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_eu(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/eu` — Quem sou eu, com papéis e permissões"""
+        return self._chamar(
+            "GET",
+            "/v1/eu",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_fretes_cotacao(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/fretes/cotacao` — Calcula o frete do carrinho pelo CEP do cliente"""
+        return self._chamar(
+            "POST",
+            "/v1/fretes/cotacao",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def delete_v1_fretes_credencial(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`DELETE /v1/fretes/credencial` — Revoga a autorização do Melhor Envio neste tenant"""
+        return self._chamar(
+            "DELETE",
+            "/v1/fretes/credencial",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_fretes_oauth_iniciar(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/fretes/oauth/iniciar` — URL para o lojista autorizar o Melhor Envio"""
+        return self._chamar(
+            "GET",
+            "/v1/fretes/oauth/iniciar",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_fretes_status(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/fretes/status` — Situação da autorização"""
+        return self._chamar(
+            "GET",
+            "/v1/fretes/status",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_health(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/health` — Readiness: banco e Redis respondem"""
+        return self._chamar(
+            "GET",
+            "/v1/health",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_health_circuitos(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/health/circuitos` — Circuitos"""
+        return self._chamar(
+            "GET",
+            "/v1/health/circuitos",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_health_live(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/health/live` — Liveness: o processo está de pé"""
+        return self._chamar(
+            "GET",
+            "/v1/health/live",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_integracoes_brizu_atendimentos(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/integracoes/brizu/atendimentos` — Brizu: atendimento pago vira NFS-e"""
+        return self._chamar(
+            "POST",
+            "/v1/integracoes/brizu/atendimentos",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_integracoes_dz23_vendas(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/integracoes/dz23/vendas` — DZ23: venda/fatura paga vira NFS-e"""
+        return self._chamar(
+            "POST",
+            "/v1/integracoes/dz23/vendas",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_lotes(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/lotes` — Lista os lotes do tenant"""
+        return self._chamar(
+            "GET",
+            "/v1/lotes",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_lotes(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        formulario: Mapping[str, CampoFormulario] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/lotes` — Importa CSV de emissões e cria o lote"""
+        return self._chamar(
+            "POST",
+            "/v1/lotes",
+            consulta=consulta,
+            formulario=formulario,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_lotes_por_lote_id(
+        self,
+        lote_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/lotes/{lote_id}` — Detalhe do lote com relatório linha a linha"""
+        return self._chamar(
+            "GET",
+            f"/v1/lotes/{_p(lote_id)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_me(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/me` — Dados do tenant autenticado"""
+        return self._chamar(
+            "GET",
+            "/v1/me",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_me_aliquotas_ibscbs_por_ano(
+        self,
+        ano: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/me/aliquotas-ibscbs/{ano}` — Alíquotas de IBS/CBS informadas pelo tenant para o ano"""
+        return self._chamar(
+            "GET",
+            f"/v1/me/aliquotas-ibscbs/{_p(ano)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def put_v1_me_aliquotas_ibscbs_por_ano(
+        self,
+        ano: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`PUT /v1/me/aliquotas-ibscbs/{ano}` — Grava as alíquotas de IBS/CBS de um ano sem referência oficial (idempotente)"""
+        return self._chamar(
+            "PUT",
+            f"/v1/me/aliquotas-ibscbs/{_p(ano)}",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def delete_v1_me_aliquotas_ibscbs_por_ano(
+        self,
+        ano: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`DELETE /v1/me/aliquotas-ibscbs/{ano}` — Apaga as alíquotas de IBS/CBS informadas para o ano"""
+        return self._chamar(
+            "DELETE",
+            f"/v1/me/aliquotas-ibscbs/{_p(ano)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_me_certificados(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/me/certificados` — Lista os certificados do tenant"""
+        return self._chamar(
+            "GET",
+            "/v1/me/certificados",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_me_certificados(
+        self,
+        *,
+        formulario: Mapping[str, CampoFormulario] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/me/certificados` — Envia o certificado A1 (.pfx/.p12) e sela no cofre"""
+        return self._chamar(
+            "POST",
+            "/v1/me/certificados",
+            formulario=formulario,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_me_certificados_saude(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/me/certificados/saude` — Diagnóstico do certificado ativo"""
+        return self._chamar(
+            "GET",
+            "/v1/me/certificados/saude",
+            cabecalhos=cabecalhos,
+        )
+
+    def delete_v1_me_certificados_por_certificado_id(
+        self,
+        certificado_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`DELETE /v1/me/certificados/{certificado_id}` — Remove o certificado do cofre"""
+        return self._chamar(
+            "DELETE",
+            f"/v1/me/certificados/{_p(certificado_id)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_me_certificados_por_certificado_id_ativar(
+        self,
+        certificado_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/me/certificados/{certificado_id}/ativar` — Ativa um certificado (desativa os demais)"""
+        return self._chamar(
+            "POST",
+            f"/v1/me/certificados/{_p(certificado_id)}/ativar",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_me_certificados_por_certificado_id_usos(
+        self,
+        certificado_id: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/me/certificados/{certificado_id}/usos` — Histórico de uso do certificado (auditoria)"""
+        return self._chamar(
+            "GET",
+            f"/v1/me/certificados/{_p(certificado_id)}/usos",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_me_config_fiscal(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/me/config-fiscal` — Lista as configurações fiscais do tenant"""
+        return self._chamar(
+            "GET",
+            "/v1/me/config-fiscal",
+            cabecalhos=cabecalhos,
+        )
+
+    def put_v1_me_config_fiscal(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`PUT /v1/me/config-fiscal` — Cria ou atualiza a configuração fiscal de um município"""
+        return self._chamar(
+            "PUT",
+            "/v1/me/config-fiscal",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_me_exportacao(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/me/exportacao` — Exporta os dados do tenant (portabilidade)"""
+        return self._chamar(
+            "GET",
+            "/v1/me/exportacao",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_me_regras_documento(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/me/regras-documento` — Regras de documento do tenant, em ordem"""
+        return self._chamar(
+            "GET",
+            "/v1/me/regras-documento",
+            cabecalhos=cabecalhos,
+        )
+
+    def put_v1_me_regras_documento(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`PUT /v1/me/regras-documento` — Grava a lista de regras gatilho → condição → ação (substitui a anterior)"""
+        return self._chamar(
+            "PUT",
+            "/v1/me/regras-documento",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_me_responsavel_tecnico(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/me/responsavel-tecnico` — Responsável técnico do tenant e os CSRT gravados (só metadados)"""
+        return self._chamar(
+            "GET",
+            "/v1/me/responsavel-tecnico",
+            cabecalhos=cabecalhos,
+        )
+
+    def put_v1_me_responsavel_tecnico(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`PUT /v1/me/responsavel-tecnico` — Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e/NFC-e do tenant"""
+        return self._chamar(
+            "PUT",
+            "/v1/me/responsavel-tecnico",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def put_v1_me_responsavel_tecnico_csrt(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`PUT /v1/me/responsavel-tecnico/csrt` — Grava (ou troca) um CSRT da UF; o CSRT nunca volta"""
+        return self._chamar(
+            "PUT",
+            "/v1/me/responsavel-tecnico/csrt",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def delete_v1_me_responsavel_tecnico_csrt_por_uf_por_id_csrt(
+        self,
+        uf: str | int,
+        id_csrt: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}` — Apaga um CSRT (revogado na SEFAZ); idempotente"""
+        return self._chamar(
+            "DELETE",
+            f"/v1/me/responsavel-tecnico/csrt/{_p(uf)}/{_p(id_csrt)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_me_rotacionar_chave(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/me/rotacionar-chave` — Gera nova API key e invalida a anterior"""
+        return self._chamar(
+            "POST",
+            "/v1/me/rotacionar-chave",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_me_vinculos(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/me/vinculos` — Vínculos deste tenant"""
+        return self._chamar(
+            "GET",
+            "/v1/me/vinculos",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_me_vinculos(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/me/vinculos` — Autoriza outro consumidor a operar este tenant (sem duplicar certificado nem numeração)"""
+        return self._chamar(
+            "POST",
+            "/v1/me/vinculos",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def delete_v1_me_vinculos_por_vinculo_id(
+        self,
+        vinculo_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`DELETE /v1/me/vinculos/{vinculo_id}` — Revoga o vínculo; a credencial do consumidor vinculado deixa de valer na hora"""
+        return self._chamar(
+            "DELETE",
+            f"/v1/me/vinculos/{_p(vinculo_id)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_me_webhook(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/me/webhook` — Mostra a URL configurada (sem expor o segredo)"""
+        return self._chamar(
+            "GET",
+            "/v1/me/webhook",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_me_webhook(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/me/webhook` — Configura a URL de webhook e devolve o segredo uma única vez"""
+        return self._chamar(
+            "POST",
+            "/v1/me/webhook",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_me_webhook_confirmar_rotacao(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/me/webhook/confirmar-rotacao` — Confirma que o receptor já usa o segredo novo: o anterior deixa de valer (ONB-060)"""
+        return self._chamar(
+            "POST",
+            "/v1/me/webhook/confirmar-rotacao",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_me_webhook_entregas(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/me/webhook/entregas` — Lista as entregas de webhook do tenant"""
+        return self._chamar(
+            "GET",
+            "/v1/me/webhook/entregas",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_municipios(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/municipios` — Listar"""
+        return self._chamar(
+            "GET",
+            "/v1/municipios",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_municipios_por_codigo_ibge(
+        self,
+        codigo_ibge: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/municipios/{codigo_ibge}` — Obter"""
+        return self._chamar(
+            "GET",
+            f"/v1/municipios/{_p(codigo_ibge)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfce_emitir(
+        self,
+        *,
+        corpo: Any = None,
+        idempotency_key: str | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfce/emitir` — Emite NFC-e modelo 65 usando transporte injetável"""
+        return self._chamar(
+            "POST",
+            "/v1/nfce/emitir",
+            corpo=corpo,
+            idempotency_key=idempotency_key,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfce_gerar(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfce/gerar` — Gera e assina NFC-e (não transmite)"""
+        return self._chamar(
+            "POST",
+            "/v1/nfce/gerar",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_nfce_por_chave_cancelamento(
+        self,
+        chave: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/nfce/{chave}/cancelamento` — Consulta a intenção local de cancelamento NFC-e"""
+        return self._chamar(
+            "GET",
+            f"/v1/nfce/{_p(chave)}/cancelamento",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfce_por_chave_cancelamento(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfce/{chave}/cancelamento` — Enfileira intenção local de cancelamento NFC-e, sem transmissão"""
+        return self._chamar(
+            "POST",
+            f"/v1/nfce/{_p(chave)}/cancelamento",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfce_por_chave_cancelamento_preparar(
+        self,
+        chave: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfce/{chave}/cancelamento/preparar` — Prepara e assina localmente o evento de cancelamento NFC-e, sem transmissão"""
+        return self._chamar(
+            "POST",
+            f"/v1/nfce/{_p(chave)}/cancelamento/preparar",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfce_por_chave_cancelamento_simular(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfce/{chave}/cancelamento/simular` — Registra retorno sintético do cancelamento NFC-e, sem autorização fiscal"""
+        return self._chamar(
+            "POST",
+            f"/v1/nfce/{_p(chave)}/cancelamento/simular",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_nfce_por_chave_recibo(
+        self,
+        chave: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/nfce/{chave}/recibo` — Consulta o estado local do recibo NFC-e"""
+        return self._chamar(
+            "GET",
+            f"/v1/nfce/{_p(chave)}/recibo",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfce_por_chave_recibo(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfce/{chave}/recibo` — Enfileira consulta local do recibo NFC-e, sem transmissão"""
+        return self._chamar(
+            "POST",
+            f"/v1/nfce/{_p(chave)}/recibo",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfce_por_chave_recibo_simular(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfce/{chave}/recibo/simular` — Registra retorno sintético do recibo NFC-e, sem autorização fiscal"""
+        return self._chamar(
+            "POST",
+            f"/v1/nfce/{_p(chave)}/recibo/simular",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfce_por_chave_reconciliar(
+        self,
+        chave: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfce/{chave}/reconciliar` — Reconcilia NFC-e sem confirmação: consulta a chave e grava o veredito"""
+        return self._chamar(
+            "POST",
+            f"/v1/nfce/{_p(chave)}/reconciliar",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_nfce_por_chave_regularizacao(
+        self,
+        chave: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/nfce/{chave}/regularizacao` — Consulta o estado local da regularização NFC-e"""
+        return self._chamar(
+            "GET",
+            f"/v1/nfce/{_p(chave)}/regularizacao",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfce_por_chave_regularizacao(
+        self,
+        chave: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfce/{chave}/regularizacao` — Enfileira NFC-e offline para regularização local, sem transmissão"""
+        return self._chamar(
+            "POST",
+            f"/v1/nfce/{_p(chave)}/regularizacao",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfce_por_chave_regularizacao_simular(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfce/{chave}/regularizacao/simular` — Registra retorno sintético da regularização, sem autorização fiscal"""
+        return self._chamar(
+            "POST",
+            f"/v1/nfce/{_p(chave)}/regularizacao/simular",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_nfce_por_chave_situacao(
+        self,
+        chave: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/nfce/{chave}/situacao` — Consulta a situação da NFC-e modelo 65 na SEFAZ (não altera nada)"""
+        return self._chamar(
+            "GET",
+            f"/v1/nfce/{_p(chave)}/situacao",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfe_dfe_consultar(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfe/dfe/consultar` — Consulta a distribuição DF-e no Ambiente Nacional e grava o que voltou"""
+        return self._chamar(
+            "POST",
+            "/v1/nfe/dfe/consultar",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_nfe_dfe_controle(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/nfe/dfe/controle` — Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa"""
+        return self._chamar(
+            "GET",
+            "/v1/nfe/dfe/controle",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_nfe_dfe_recebidos(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/nfe/dfe/recebidos` — Documentos fiscais recebidos por distribuição DF-e, do NSU mais recente"""
+        return self._chamar(
+            "GET",
+            "/v1/nfe/dfe/recebidos",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_nfe_documentos(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/nfe/documentos` — Lista as NF-e emitidas por este tenant (mais recentes primeiro)"""
+        return self._chamar(
+            "GET",
+            "/v1/nfe/documentos",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfe_emitir(
+        self,
+        *,
+        corpo: Any = None,
+        idempotency_key: str | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfe/emitir` — Emite a NF-e: reserva número, assina, valida e transmite"""
+        return self._chamar(
+            "POST",
+            "/v1/nfe/emitir",
+            corpo=corpo,
+            idempotency_key=idempotency_key,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfe_gerar(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfe/gerar` — Gera e assina a NF-e (não transmite)"""
+        return self._chamar(
+            "POST",
+            "/v1/nfe/gerar",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfe_inutilizacao(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfe/inutilizacao` — Inutiliza faixa de numeração de NF-e ou NFC-e (transmite ao autorizador)"""
+        return self._chamar(
+            "POST",
+            "/v1/nfe/inutilizacao",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfe_recibos_por_recibo(
+        self,
+        recibo: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfe/recibos/{recibo}` — Consulta o recibo do lote assíncrono e aplica o desfecho nos documentos"""
+        return self._chamar(
+            "POST",
+            f"/v1/nfe/recibos/{_p(recibo)}",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_nfe_status(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/nfe/status` — Consulta o status do serviço de autorização de NF-e (não emite)"""
+        return self._chamar(
+            "GET",
+            "/v1/nfe/status",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfe_por_chave_cancelar(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfe/{chave}/cancelar` — Cancela a NF-e (evento 110111) — transmite ao autorizador"""
+        return self._chamar(
+            "POST",
+            f"/v1/nfe/{_p(chave)}/cancelar",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfe_por_chave_carta_correcao(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfe/{chave}/carta-correcao` — Registra carta de correção (evento 110110) — transmite ao autorizador"""
+        return self._chamar(
+            "POST",
+            f"/v1/nfe/{_p(chave)}/carta-correcao",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_nfe_por_chave_danfe(
+        self,
+        chave: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/nfe/{chave}/danfe` — Gera o DANFE (PDF) de uma NF-e autorizada"""
+        return self._chamar(
+            "GET",
+            f"/v1/nfe/{_p(chave)}/danfe",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_nfe_por_chave_eventos_rtc(
+        self,
+        chave: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/nfe/{chave}/eventos-rtc` — Histórico de eventos da reforma registrados do tenant para a chave"""
+        return self._chamar(
+            "GET",
+            f"/v1/nfe/{_p(chave)}/eventos-rtc",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfe_por_chave_eventos_rtc(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfe/{chave}/eventos-rtc` — Registra um evento da reforma (IBS/CBS) na NF-e já emitida"""
+        return self._chamar(
+            "POST",
+            f"/v1/nfe/{_p(chave)}/eventos-rtc",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_nfe_por_chave_manifestacoes(
+        self,
+        chave: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/nfe/{chave}/manifestacoes` — Histórico de manifestações registradas do tenant para a chave"""
+        return self._chamar(
+            "GET",
+            f"/v1/nfe/{_p(chave)}/manifestacoes",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfe_por_chave_manifestar(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfe/{chave}/manifestar` — Manifesta ao autorizador uma NF-e recebida (ciência, confirmação, desconhecimento, não realizada)"""
+        return self._chamar(
+            "POST",
+            f"/v1/nfe/{_p(chave)}/manifestar",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfe_por_chave_reconciliar(
+        self,
+        chave: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfe/{chave}/reconciliar` — Reconcilia documento sem confirmação: consulta a chave e grava o veredito"""
+        return self._chamar(
+            "POST",
+            f"/v1/nfe/{_p(chave)}/reconciliar",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_nfe_por_chave_situacao(
+        self,
+        chave: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/nfe/{chave}/situacao` — Consulta a situação da NF-e na SEFAZ (não altera nada)"""
+        return self._chamar(
+            "GET",
+            f"/v1/nfe/{_p(chave)}/situacao",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_rejeicoes(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/rejeicoes` — Lista as rejeições do autorizador com causa, ação e se repetir adianta"""
+        return self._chamar(
+            "GET",
+            "/v1/rejeicoes",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_rejeicoes_por_modelo_por_codigo(
+        self,
+        modelo: str | int,
+        codigo: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/rejeicoes/{modelo}/{codigo}` — Detalha um código de rejeição do modelo"""
+        return self._chamar(
+            "GET",
+            f"/v1/rejeicoes/{_p(modelo)}/{_p(codigo)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_representacoes(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/representacoes` — Lista as representações impressas disponíveis"""
+        return self._chamar(
+            "GET",
+            "/v1/representacoes",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_representacoes(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        formulario: Mapping[str, CampoFormulario] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/representacoes` — Gera DANFE ou etiquetas a partir do XML autorizado"""
+        return self._chamar(
+            "POST",
+            "/v1/representacoes",
+            consulta=consulta,
+            formulario=formulario,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tabelas_cest(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tabelas/cest` — Busca CEST por código, NCM ou descrição (só vigente)"""
+        return self._chamar(
+            "GET",
+            "/v1/tabelas/cest",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tabelas_cest_por_codigo(
+        self,
+        codigo: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tabelas/cest/{codigo}` — Consulta um CEST por código (inclui revogado, com a flag)"""
+        return self._chamar(
+            "GET",
+            f"/v1/tabelas/cest/{_p(codigo)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tabelas_nbs(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tabelas/nbs` — Busca NBS por código ou descrição"""
+        return self._chamar(
+            "GET",
+            "/v1/tabelas/nbs",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tabelas_nbs_por_codigo(
+        self,
+        codigo: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tabelas/nbs/{codigo}` — Consulta uma NBS por código"""
+        return self._chamar(
+            "GET",
+            f"/v1/tabelas/nbs/{_p(codigo)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tabelas_ncm(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tabelas/ncm` — Busca NCM por código ou descrição"""
+        return self._chamar(
+            "GET",
+            "/v1/tabelas/ncm",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tabelas_ncm_por_codigo(
+        self,
+        codigo: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tabelas/ncm/{codigo}` — Consulta um NCM por código (com vigência)"""
+        return self._chamar(
+            "GET",
+            f"/v1/tabelas/ncm/{_p(codigo)}",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tax_aliquotas(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tax/aliquotas` — Alíquotas de referência de IBS/CBS por ano"""
+        return self._chamar(
+            "GET",
+            "/v1/tax/aliquotas",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tax_aliquotas_por_ano(
+        self,
+        ano: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tax/aliquotas/{ano}` — Alíquota de referência de um ano específico"""
+        return self._chamar(
+            "GET",
+            f"/v1/tax/aliquotas/{_p(ano)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tax_audit(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tax/audit` — Listar Por Trace"""
+        return self._chamar(
+            "GET",
+            "/v1/tax/audit",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tax_audit_por_registro_id(
+        self,
+        registro_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tax/audit/{registro_id}` — Obter Laudo"""
+        return self._chamar(
+            "GET",
+            f"/v1/tax/audit/{_p(registro_id)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tax_audit_por_registro_id_integridade(
+        self,
+        registro_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tax/audit/{registro_id}/integridade` — Verificar Laudo"""
+        return self._chamar(
+            "GET",
+            f"/v1/tax/audit/{_p(registro_id)}/integridade",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tax_classificacoes(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tax/classificacoes` — Catálogo de classificação tributária do IBS/CBS (cClassTrib)"""
+        return self._chamar(
+            "GET",
+            "/v1/tax/classificacoes",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tax_classificacoes_catalogo(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tax/classificacoes/catalogo` — Procedência e tamanho do catálogo de classificações"""
+        return self._chamar(
+            "GET",
+            "/v1/tax/classificacoes/catalogo",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tax_classificacoes_por_codigo(
+        self,
+        codigo: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tax/classificacoes/{codigo}` — Consulta uma classificação pelo código"""
+        return self._chamar(
+            "GET",
+            f"/v1/tax/classificacoes/{_p(codigo)}",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_tax_simular(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/tax/simular` — Simula CBS e IBS de uma NFS-e com parâmetros explícitos"""
+        return self._chamar(
+            "POST",
+            "/v1/tax/simular",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tenants(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tenants` — Lista tenants (administrativo)"""
+        return self._chamar(
+            "GET",
+            "/v1/tenants",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_tenants(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/tenants` — Cria um tenant e devolve a API key (uma única vez)"""
+        return self._chamar(
+            "POST",
+            "/v1/tenants",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_transportes_consulta(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/transportes/consulta` — Consulta por chave de CT-e, CT-e OS ou MDF-e e reconcilia o documento"""
+        return self._chamar(
+            "GET",
+            "/v1/transportes/consulta",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_cte(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte` — Gera e assina um CT-e (não transmite)"""
+        return self._chamar(
+            "POST",
+            "/v1/transportes/cte",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_cte_os(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte-os` — Gera e assina um CT-e OS (modelo 67; não transmite)"""
+        return self._chamar(
+            "POST",
+            "/v1/transportes/cte-os",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_cte_os_emitir(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte-os/emitir` — Emite CT-e OS: gera, assina, valida, transmite (CTeRecepcaoOSV4) e persiste o protocolo"""
+        return self._chamar(
+            "POST",
+            "/v1/transportes/cte-os/emitir",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_transportes_cte_os_por_chave(
+        self,
+        chave: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/transportes/cte-os/{chave}` — Situação do CT-e OS gravado neste tenant, com os eventos"""
+        return self._chamar(
+            "GET",
+            f"/v1/transportes/cte-os/{_p(chave)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_cte_os_por_chave_cancelar(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte-os/{chave}/cancelar` — Cancela um CT-e OS autorizado (evento 110111)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/cte-os/{_p(chave)}/cancelar",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_cte_os_por_chave_carta_correcao(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte-os/{chave}/carta-correcao` — Registra carta de correção de um CT-e OS autorizado (evento 110110)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/cte-os/{_p(chave)}/carta-correcao",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_transportes_cte_os_por_chave_xml(
+        self,
+        chave: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/transportes/cte-os/{chave}/xml` — XML do CT-e OS gravado neste tenant (cteOSProc quando autorizado)"""
+        return self._chamar(
+            "GET",
+            f"/v1/transportes/cte-os/{_p(chave)}/xml",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_cte_emitir(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte/emitir` — Emite CT-e: gera, assina, valida, transmite e persiste o protocolo"""
+        return self._chamar(
+            "POST",
+            "/v1/transportes/cte/emitir",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_cte_por_chave_cancelar(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte/{chave}/cancelar` — Cancela um CT-e autorizado (evento 110111)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/cte/{_p(chave)}/cancelar",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_cte_por_chave_carta_correcao(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte/{chave}/carta-correcao` — Registra carta de correção de um CT-e autorizado (evento 110110)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/cte/{_p(chave)}/carta-correcao",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_mdfe(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/mdfe` — Gera e assina um MDF-e (não transmite)"""
+        return self._chamar(
+            "POST",
+            "/v1/transportes/mdfe",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_mdfe_distribuicao_consultar(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/mdfe/distribuicao/consultar` — Consulta a distribuição DF-e do MDF-e (MDFeDistribuicaoDFe) e grava o que voltou"""
+        return self._chamar(
+            "POST",
+            "/v1/transportes/mdfe/distribuicao/consultar",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_transportes_mdfe_distribuicao_controle(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/transportes/mdfe/distribuicao/controle` — Último NSU, lacunas e espera da distribuição DF-e do MDF-e, por interessado e ambiente"""
+        return self._chamar(
+            "GET",
+            "/v1/transportes/mdfe/distribuicao/controle",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_transportes_mdfe_distribuicao_recebidos(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/transportes/mdfe/distribuicao/recebidos` — MDF-e e eventos recebidos por distribuição DF-e, do NSU mais recente"""
+        return self._chamar(
+            "GET",
+            "/v1/transportes/mdfe/distribuicao/recebidos",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_mdfe_emitir(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/mdfe/emitir` — Emite MDF-e: gera, assina, valida, transmite e persiste o protocolo"""
+        return self._chamar(
+            "POST",
+            "/v1/transportes/mdfe/emitir",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_transportes_mdfe_nao_encerrados(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/transportes/mdfe/nao-encerrados` — Consulta os MDF-e não encerrados do emitente no autorizador (MDFeConsNaoEnc)"""
+        return self._chamar(
+            "GET",
+            "/v1/transportes/mdfe/nao-encerrados",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_mdfe_por_chave_cancelar(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/mdfe/{chave}/cancelar` — Cancela um MDF-e autorizado (evento 110111)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/mdfe/{_p(chave)}/cancelar",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_mdfe_por_chave_condutores(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/mdfe/{chave}/condutores` — Inclui condutor em um MDF-e autorizado (evento 110114)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/mdfe/{_p(chave)}/condutores",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_mdfe_por_chave_dfe(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/mdfe/{chave}/dfe` — Inclui DF-e em um MDF-e com carregamento posterior (evento 110115)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/mdfe/{_p(chave)}/dfe",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_mdfe_por_chave_encerrar(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/mdfe/{chave}/encerrar` — Encerra um MDF-e autorizado (evento 110112)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/mdfe/{_p(chave)}/encerrar",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_transportes_status(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/transportes/status` — Consulta o status do serviço de CT-e ou MDF-e (não emite)"""
+        return self._chamar(
+            "GET",
+            "/v1/transportes/status",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_tributario_calcular(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/tributario/calcular` — Calcula um tributo a partir de base e alíquota informadas"""
+        return self._chamar(
+            "POST",
+            "/v1/tributario/calcular",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tributario_codigos_por_grupo(
+        self,
+        grupo: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tributario/codigos/{grupo}` — Lista os códigos fiscais oficiais de um grupo (ex.: ICMS40, PISNT, ICMSSN101)"""
+        return self._chamar(
+            "GET",
+            f"/v1/tributario/codigos/{_p(grupo)}",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_tributario_grupos(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/tributario/grupos` — Lista os grupos de código disponíveis para uma tag"""
+        return self._chamar(
+            "GET",
+            "/v1/tributario/grupos",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_tributario_regime_calcular(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/tributario/regime/calcular` — Tributos do item por regime (Presumido, Real, Simples e MEI), com memória, fundamento e fontes"""
+        return self._chamar(
+            "POST",
+            "/v1/tributario/regime/calcular",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_tributario_simples_previa(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/tributario/simples/previa` — Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória e fontes"""
+        return self._chamar(
+            "POST",
+            "/v1/tributario/simples/previa",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_tributario_simular(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/tributario/simular` — Pré-visualiza o documento: valores e tributos por item, com memória, antes de emitir"""
+        return self._chamar(
+            "POST",
+            "/v1/tributario/simular",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_version(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/version` — Versão do serviço e do contrato"""
+        return self._chamar(
+            "GET",
+            "/v1/version",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_capacidades(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/capacidades` — O que cada modelo faz no contrato v2"""
+        return self._chamar(
+            "GET",
+            "/v2/capacidades",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_nfce_credenciais_csc(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/nfce/credenciais/csc` — CSC configurados da NFC-e: só metadados (existe, idToken, datas)"""
+        return self._chamar(
+            "GET",
+            "/v2/nfce/credenciais/csc",
+            cabecalhos=cabecalhos,
+        )
+
+    def put_v2_nfce_credenciais_csc(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`PUT /v2/nfce/credenciais/csc` — Grava (ou troca) o CSC e o idToken da NFC-e de uma UF e ambiente; o CSC nunca volta"""
+        return self._chamar(
+            "PUT",
+            "/v2/nfce/credenciais/csc",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_preflight(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/preflight` — O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, série, ambiente"""
+        return self._chamar(
+            "GET",
+            "/v2/preflight",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_recebidos(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/recebidos` — Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas"""
+        return self._chamar(
+            "GET",
+            "/v2/recebidos",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_recebidos_controle(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/recebidos/controle` — Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente"""
+        return self._chamar(
+            "GET",
+            "/v2/recebidos/controle",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_recebidos_sincronizar(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/recebidos/sincronizar` — Busca um lote na distribuição DF-e (distNSU contínuo ou consNSU de lacuna) e grava o que veio"""
+        return self._chamar(
+            "POST",
+            "/v2/recebidos/sincronizar",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_recebidos_por_chave(
+        self,
+        chave: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/recebidos/{chave}` — Detalhe estruturado do documento recebido, com os eventos distribuídos para a chave"""
+        return self._chamar(
+            "GET",
+            f"/v2/recebidos/{_p(chave)}",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_recebidos_por_chave_manifestacao(
+        self,
+        chave: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/recebidos/{chave}/manifestacao` — Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada)"""
+        return self._chamar(
+            "POST",
+            f"/v2/recebidos/{_p(chave)}/manifestacao",
+            consulta=consulta,
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_recebidos_por_chave_pdf(
+        self,
+        chave: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/recebidos/{chave}/pdf` — DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em branco)"""
+        return self._chamar(
+            "GET",
+            f"/v2/recebidos/{_p(chave)}/pdf",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_recebidos_por_chave_xml(
+        self,
+        chave: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/recebidos/{chave}/xml` — XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409"""
+        return self._chamar(
+            "GET",
+            f"/v2/recebidos/{_p(chave)}/xml",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_vendas(
+        self,
+        *,
+        corpo: Any = None,
+        idempotency_key: str | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/vendas` — Registra a venda/pedido; a regra da empresa decide NF-e, NFC-e ou NFS-e e quando emitir"""
+        return self._chamar(
+            "POST",
+            "/v2/vendas",
+            corpo=corpo,
+            idempotency_key=idempotency_key,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_vendas_por_referencia(
+        self,
+        referencia: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/vendas/{referencia}` — A venda, a regra que decidiu e o estado do documento"""
+        return self._chamar(
+            "GET",
+            f"/v2/vendas/{_p(referencia)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_vendas_por_referencia_pagamento_confirmado(
+        self,
+        referencia: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/vendas/{referencia}/pagamento-confirmado` — Gatilho: pagamento confirmado → emitir pela regra da empresa (idempotente)"""
+        return self._chamar(
+            "POST",
+            f"/v2/vendas/{_p(referencia)}/pagamento-confirmado",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_version(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/version` — Versão da API e do contrato"""
+        return self._chamar(
+            "GET",
+            "/v2/version",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_webhooks_entregas_por_entrega_id_reprocessar(
+        self,
+        entrega_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/webhooks/entregas/{entrega_id}/reprocessar` — Recoloca na fila uma entrega de webhook que falhou (mesma entrega, sem duplicar aviso)"""
+        return self._chamar(
+            "POST",
+            f"/v2/webhooks/entregas/{_p(entrega_id)}/reprocessar",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_por_modelo_contingencia(
+        self,
+        modelo: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/{modelo}/contingencia` — Modalidades de contingência do modelo e o que o motor faz em cada uma"""
+        return self._chamar(
+            "GET",
+            f"/v2/{_p(modelo)}/contingencia",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_por_modelo_documentos(
+        self,
+        modelo: str | int,
+        *,
+        corpo: Any = None,
+        idempotency_key: str | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/{modelo}/documentos` — Emite o documento: valida, monta, assina, valida no XSD e transmite"""
+        return self._chamar(
+            "POST",
+            f"/v2/{_p(modelo)}/documentos",
+            corpo=corpo,
+            idempotency_key=idempotency_key,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_por_modelo_documentos_por_referencia(
+        self,
+        modelo: str | int,
+        referencia: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/{modelo}/documentos/{referencia}` — Estado do documento com prova, sem ir à autoridade"""
+        return self._chamar(
+            "GET",
+            f"/v2/{_p(modelo)}/documentos/{_p(referencia)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_por_modelo_documentos_por_referencia_eventos(
+        self,
+        modelo: str | int,
+        referencia: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/{modelo}/documentos/{referencia}/eventos` — Linha do tempo de eventos com prova"""
+        return self._chamar(
+            "GET",
+            f"/v2/{_p(modelo)}/documentos/{_p(referencia)}/eventos",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_por_modelo_documentos_por_referencia_eventos(
+        self,
+        modelo: str | int,
+        referencia: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/{modelo}/documentos/{referencia}/eventos` — Pede um evento (cancelamento, carta de correção) com prova"""
+        return self._chamar(
+            "POST",
+            f"/v2/{_p(modelo)}/documentos/{_p(referencia)}/eventos",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_por_modelo_documentos_por_referencia_eventos_por_idempotencia_reconsultar(
+        self,
+        modelo: str | int,
+        referencia: str | int,
+        idempotencia: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar` — Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)"""
+        return self._chamar(
+            "POST",
+            f"/v2/{_p(modelo)}/documentos/{_p(referencia)}/eventos/{_p(idempotencia)}/reconsultar",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_por_modelo_documentos_por_referencia_eventos_por_tipo_por_sequencia_xml(
+        self,
+        modelo: str | int,
+        referencia: str | int,
+        tipo: str | int,
+        sequencia: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — XML do evento com o protocolo (procEventoNFe)"""
+        return self._chamar(
+            "GET",
+            f"/v2/{_p(modelo)}/documentos/{_p(referencia)}/eventos/{_p(tipo)}/{_p(sequencia)}/xml",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_por_modelo_documentos_por_referencia_pdf(
+        self,
+        modelo: str | int,
+        referencia: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/{modelo}/documentos/{referencia}/pdf` — Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de sem valor fiscal"""
+        return self._chamar(
+            "GET",
+            f"/v2/{_p(modelo)}/documentos/{_p(referencia)}/pdf",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_por_modelo_documentos_por_referencia_reconsultar(
+        self,
+        modelo: str | int,
+        referencia: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/{modelo}/documentos/{referencia}/reconsultar` — Consulta a autoridade agora e grava o veredito (nunca reenvia)"""
+        return self._chamar(
+            "POST",
+            f"/v2/{_p(modelo)}/documentos/{_p(referencia)}/reconsultar",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_por_modelo_documentos_por_referencia_xml(
+        self,
+        modelo: str | int,
+        referencia: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/{modelo}/documentos/{referencia}/xml` — XML autorizado com o protocolo (nfeProc)"""
+        return self._chamar(
+            "GET",
+            f"/v2/{_p(modelo)}/documentos/{_p(referencia)}/xml",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v2_por_modelo_inutilizacoes(
+        self,
+        modelo: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v2/{modelo}/inutilizacoes` — Inutiliza uma faixa de numeração, idempotente por referência, com prova"""
+        return self._chamar(
+            "POST",
+            f"/v2/{_p(modelo)}/inutilizacoes",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_por_modelo_series_por_serie(
+        self,
+        modelo: str | int,
+        serie: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/{modelo}/series/{serie}` — Próximo número, último autorizado e lacunas conhecidas da série"""
+        return self._chamar(
+            "GET",
+            f"/v2/{_p(modelo)}/series/{_p(serie)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v2_por_modelo_status_servico(
+        self,
+        modelo: str | int,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v2/{modelo}/status-servico` — Status do autorizador da UF (consStatServ); nunca emite"""
+        return self._chamar(
+            "GET",
+            f"/v2/{_p(modelo)}/status-servico",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_version(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /version` — Versão do serviço e do contrato"""
+        return self._chamar(
+            "GET",
+            "/version",
+            cabecalhos=cabecalhos,
+        )
