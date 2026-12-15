@@ -153,6 +153,8 @@ async def processar_lote(ctx: dict[str, Any], lote_id: str) -> str:
 async def ao_iniciar(ctx: dict[str, Any]) -> None:
     settings = get_settings()
     configurar_logging(settings.log_level, json_output=settings.log_json)
+    # Falha alto, como a API: fora de development e test, sem chave-mestra própria o worker não abre cofre nenhum.
+    settings.master_key()
     logger.info("worker_iniciado", extra={"ambiente": settings.environment})
 
 

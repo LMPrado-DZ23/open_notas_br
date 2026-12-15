@@ -191,7 +191,7 @@ class Settings(BaseSettings):
         """Resolve a chave-mestra AES-256 (32 bytes).
 
         - Definida no ambiente: precisa ser base64 de exatamente 32 bytes.
-        - Ausente em produção: erro fatal. Nunca cai em chave padrão.
+        - Ausente fora de `development` e `test` (staging e produção): erro fatal. Nunca cai em chave padrão.
 
         Em desenvolvimento/teste sem chave definida, usa uma chave **determinística
         e insegura**, derivada de constante fixa, com aviso no log.
@@ -203,8 +203,8 @@ class Settings(BaseSettings):
         certificado A1 na emissão assíncrona.
 
         A chave fixa é pública de propósito, para que ninguém a confunda com
-        segredo: em produção a variável é obrigatória e o processo recusa subir sem
-        ela.
+        segredo: fora de desenvolvimento e teste a variável é obrigatória e o processo
+        (API e worker) recusa subir sem ela.
         """
         bruto = self.master_encryption_key.strip()
         if bruto:
@@ -221,14 +221,15 @@ class Settings(BaseSettings):
                 )
             return chave
 
-        if self.is_production:
+        if not self.is_development:
             raise ValueError(
-                "MASTER_ENCRYPTION_KEY é obrigatória quando ENVIRONMENT=production. "
-                "Sem ela, os certificados A1 não podem ser selados de forma recuperável."
+                f"MASTER_ENCRYPTION_KEY é obrigatória quando ENVIRONMENT={self.environment}: só development e "
+                "test usam a chave pública de desenvolvimento. Sem chave própria, os certificados A1 não "
+                "podem ser selados de forma recuperável."
             )
 
         # Chave de desenvolvimento: determinística entre processos, derivada de
-        # constante pública. NUNCA é usada em produção (bloqueado acima).
+        # constante pública. NUNCA é usada fora de development e test (bloqueado acima).
         chave_dev = hashlib.sha256(
             b"open_notas_br:chave-de-desenvolvimento:nao-use-em-producao"
         ).digest()
