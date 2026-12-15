@@ -14,15 +14,16 @@ responde `409 CAPACIDADE_INDISPONIVEL` (`Modelo.motor_proprio`). O que cada rota
 - **consultar / reconsultar** — ONB-030/031/032: estado com prova separada; `autorizado` só com cStat 100/150,
   `nProt` de 16 posições, chave 66 com DV, `tpAmb` e `dhRecbto`; a reconsulta nunca reenvia;
 - **xml / pdf** — ONB-050/051: `nf3eProc` com `ETag` e `X-Sha256`; DANF3E do XML guardado;
-- **eventos** — ONB-040/041/052: cancelamento (110111) idempotente por `idempotencia`, com o `procEventoNF3e`
-  por rota; incerto é reconsultado pela consulta de situação; vinculação de pagamento (110300) ainda não é
-  transmitida (409);
+- **eventos** — ONB-040/041/052: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da
+  vinculação (110301, NT NF3e 2026.001 v1.01 §3 e §4), idempotentes por `idempotencia`, com o `procEventoNF3e`
+  por rota; incerto é reconsultado pela consulta de situação;
 - **avisos** — ONB-060: toda mudança de estado gera `documento.estado_alterado` com `sequencia_aviso`.
 """
 
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -53,6 +54,7 @@ from app.api.v2.documentos import (
     _registro_obrigatorio,
     _verificar_cota,
 )
+from app.certificates.cofre import CertificadoA1
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
 from app.core import auditoria
@@ -79,6 +81,7 @@ from app.nf3e.pedido import NF3eIn
 from app.nf3e.simulador import URL_SIMULADOR, AutorizadorSimulado
 from app.nfe.reconciliacao import foi_cancelada
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from notasbr.cadastros import cnpj_valido
 
 router = APIRouter(prefix="/nf3e", tags=["contrato-v2"])
 
@@ -541,8 +544,71 @@ async def _marcar_registrado(
     evento.estado = "registrado"
     evento.rejeicao = None
     await _avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=evento.tipo)
-    registro.estado = "cancelado"
-    await _avisar(db, tenant, registro)
+    if gravado.tipo_evento == evento_nf3e.TIPO_CANCELAMENTO:
+        registro.estado = "cancelado"
+        await _avisar(db, tenant, registro)
+
+
+#: `dados` de cada evento do emitente: chaves aceitas (as demais são recusadas, nada é ignorado em silêncio).
+_DADOS_EVENTO = {
+    "cancelamento": frozenset({"justificativa"}),
+    "vinculacao_pagamento": frozenset(
+        {"nPag", "idTransacao", "tpMeioPgto", "CNPJReceb", "CNPJBasePSP"}
+    ),
+    "cancelamento_vinculacao": frozenset({"idempotencia_vinculacao"}),
+}
+
+
+def _conferir_dados(tipo: str, dados: dict[str, str]) -> None:
+    sobra = sorted(set(dados) - _DADOS_EVENTO[tipo])
+    if sobra:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO, detalhe=f"`dados` do evento {tipo} não aceita {sobra}"
+        )
+    if tipo == "cancelamento":
+        if not 15 <= len(dados.get("justificativa", "").strip()) <= 255:
+            raise ErroDeCliente(
+                CodigoErro.PEDIDO_INVALIDO,
+                detalhe="`dados.justificativa` precisa ter 15 a 255 caracteres (xJust, MOC NF3e §6.1, GP04)",
+            )
+        return
+    faltam = sorted(_DADOS_EVENTO[tipo] - {"nPag"} - set(dados))
+    if faltam:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO, detalhe=f"`dados` do evento {tipo} sem {faltam}"
+        )
+    if tipo == "vinculacao_pagamento" and not cnpj_valido(dados["CNPJReceb"]):
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=(
+                f"CNPJ do recebedor do pagamento inválido [nPag: {dados.get('nPag', '1')}] "
+                "(NT NF3e 2026.001 v1.01 §3, L11, 1001)"
+            ),
+        )
+
+
+async def _protocolo_da_vinculacao(
+    db: AsyncSession, registro: DocumentoV2, idempotencia: str
+) -> str:
+    """`nProtVincPgto` do 110301: o protocolo do 110300 registrado com esta `idempotencia` (Q05, 1002)."""
+    vinculacao = await db.scalar(
+        select(EventoV2).where(
+            EventoV2.documento_id == registro.id,
+            EventoV2.tipo == "vinculacao_pagamento",
+            EventoV2.idempotencia == idempotencia,
+            EventoV2.estado == "registrado",
+        )
+    )
+    gravado = await db.get(NfeEvento, vinculacao.nfe_evento_id) if vinculacao else None
+    if gravado is None or not gravado.protocolo_evento:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe=(
+                f"não há vinculação de pagamento registrada com a idempotência {idempotencia} nesta NF3e "
+                "(NT NF3e 2026.001 v1.01 §4, Q05, 1002)"
+            ),
+        )
+    return gravado.protocolo_evento
 
 
 @router.post(
@@ -566,17 +632,8 @@ async def pedir_evento_nf3e(
             CodigoErro.EVENTO_INEXISTENTE_NO_MODELO,
             detalhe=f"o modelo {MODELO} não tem o evento {pedido.tipo!r}",
         )
-    if not definicao.implementado:
-        raise ErroDeCliente(
-            CodigoErro.CAPACIDADE_INDISPONIVEL,
-            detalhe=f"o evento {pedido.tipo} ({definicao.codigo}) ainda não é transmitido pelo v2",
-        )
-    justificativa = pedido.dados.get("justificativa", "")
-    if not 15 <= len(justificativa.strip()) <= 255:
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO,
-            detalhe="`dados.justificativa` precisa ter 15 a 255 caracteres (xJust, MOC NF3e §6.1, GP04)",
-        )
+    # Os três eventos do emitente estão implementados (`MODELOS`); os do Fisco não constam do catálogo.
+    _conferir_dados(pedido.tipo, pedido.dados)
     registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
     hash_pedido = hash_canonico(pedido.model_dump(mode="json"))
     await travar(db, tenant.id, f"v2ev:{registro.id}:{pedido.idempotencia}")
@@ -614,19 +671,43 @@ async def pedir_evento_nf3e(
         idempotencia=pedido.idempotencia,
         hash_pedido=hash_pedido,
     )
+    # Repetição de um pedido que a reconsulta provou não registrado: a intenção sem prova dele é reaproveitada.
+    anterior = await db.get(NfeEvento, existente.nfe_evento_id) if existente else None
     evento.estado = "situacao_incerta"
     evento.created_at = datetime.now(UTC)
     db.add(evento)
+    # Persistente antes do serviço: o cancelamento já registrado (pelo v1) volta sem commit, e o evento é relido.
+    await db.flush()
+
+    def ligar(intencao: NfeEvento) -> None:
+        evento.nfe_evento_id = intencao.id
+
+    transporte = _simulado(registro.ambiente, transporte_real)
+    chave_circuito = _circuito(registro.ambiente, uf, "evento")
     try:
-        cancelamento = await servico.cancelar(
-            db,
-            documento,
-            justificativa=justificativa,
-            certificado=certificado,
-            transporte=_simulado(registro.ambiente, transporte_real),
-            url=url,
-            chave_circuito=_circuito(registro.ambiente, uf, "evento"),
-        )
+        if definicao.codigo == evento_nf3e.TIPO_CANCELAMENTO:
+            resultado = await servico.cancelar(
+                db,
+                documento,
+                justificativa=pedido.dados["justificativa"],
+                certificado=certificado,
+                transporte=transporte,
+                url=url,
+                chave_circuito=chave_circuito,
+                ao_registrar_intencao=ligar,
+            )
+        else:
+            resultado = await servico.registrar_de_pagamento(
+                db,
+                documento,
+                tipo=str(definicao.codigo),
+                montar=await _montador(db, registro, documento, pedido, certificado),
+                transporte=transporte,
+                url=url,
+                chave_circuito=chave_circuito,
+                ao_registrar_intencao=ligar,
+                reaproveitar=anterior,
+            )
     except ErroNF3e as exc:
         raise recusa_de_leiaute(exc, regra=exc.regra) from exc
     except CircuitoAberto as exc:
@@ -645,7 +726,7 @@ async def pedir_evento_nf3e(
             pode_ter_sido_processada=True,
             referencia=referencia,
         ) from exc
-    gravado = cancelamento.evento
+    gravado = resultado.evento
     await _travar_documento_e_registro(db, registro, documento)
     await db.refresh(evento, with_for_update=True)
     if evento.estado != "situacao_incerta":
@@ -675,6 +756,45 @@ async def pedir_evento_nf3e(
     )
     await db.commit()
     return await _saida_evento(db, evento, ja_existia=False)
+
+
+async def _montador(
+    db: AsyncSession,
+    registro: DocumentoV2,
+    documento: FiscalDocument,
+    pedido: EventoV2In,
+    certificado: CertificadoA1,
+) -> Callable[[str, int, datetime], bytes]:
+    """Quem monta e assina o 110300 ou o 110301 do pedido, com a sequência que o serviço reservar."""
+    chave = documento.chave or ""
+    ambiente = tp_amb_do_contrato_v2(registro.ambiente)
+    if pedido.tipo == "vinculacao_pagamento":
+        pagamento = evento_nf3e.Pagamento(
+            n_pag=pedido.dados.get("nPag", "1"),
+            id_transacao=pedido.dados["idTransacao"],
+            tp_meio_pgto=pedido.dados["tpMeioPgto"],
+            cnpj_receb=pedido.dados["CNPJReceb"],
+            cnpj_base_psp=pedido.dados["CNPJBasePSP"],
+        )
+        return lambda protocolo, sequencia, dh_evento: evento_nf3e.montar_vinculacao(
+            chave=chave,
+            tp_amb=ambiente,
+            protocolo=protocolo,
+            pagamento=pagamento,
+            sequencia=sequencia,
+            dh_evento=dh_evento,
+            certificado=certificado,
+        )
+    vinculo = await _protocolo_da_vinculacao(db, registro, pedido.dados["idempotencia_vinculacao"])
+    return lambda protocolo, sequencia, dh_evento: evento_nf3e.montar_cancelamento_vinculacao(
+        chave=chave,
+        tp_amb=ambiente,
+        protocolo=protocolo,
+        protocolo_vinculacao=vinculo,
+        sequencia=sequencia,
+        dh_evento=dh_evento,
+        certificado=certificado,
+    )
 
 
 @router.post(
@@ -733,14 +853,10 @@ async def reconsultar_evento_nf3e(
     if evento.estado != "situacao_incerta":
         await db.commit()
         return await _saida_evento(db, evento, ja_existia=True)
-    gravado = await db.scalar(
-        select(NfeEvento).where(
-            NfeEvento.fiscal_document_id == documento.id,
-            NfeEvento.tipo_evento == evento_nf3e.TIPO_CANCELAMENTO,
-            NfeEvento.proc_evento.is_not(None),
-        )
-    )
-    if gravado is not None:
+    # Toda intenção é ligada ao `EventoV2` antes da rede (`ligar` em `pedir_evento_nf3e`).
+    gravado = await db.get(NfeEvento, evento.nfe_evento_id)
+    assert gravado is not None
+    if gravado.proc_evento is not None:
         await _marcar_registrado(db, tenant, registro, evento, gravado)
     elif (
         situacao.cstat in CSTAT_COM_AUTORIZACAO

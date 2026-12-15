@@ -31,6 +31,10 @@ da NF3e de substituição (L08, 505) e da já cancelada (L05, 218) sem chamar o 
 toda a janela da rede. Se nesse intervalo outro pedido gravou a própria intenção (ou concluiu o evento), este
 desiste com 409 `IDEMPOTENCIA_EM_ANDAMENTO` em vez de transmitir de novo. Cancelamento registrado (aqui ou trazido
 pela reconsulta) marca o documento `CANCELADA`, como a NF-e.
+
+**Vinculação do pagamento (110300) e o cancelamento dela (110301)** (NT NF3e 2026.001 v1.01 §3 e §4): o mesmo
+caminho do cancelamento (`_transmitir_evento`), com a próxima sequência do tipo (1 a 999, L02/Q02) sob a trava do
+tipo, a NF3e viva (autorizada e não cancelada) e a vigência da NT por data (`app.nf3e.evento.exigir_vigencia`).
 """
 
 from __future__ import annotations
@@ -42,7 +46,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from lxml import etree
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
@@ -373,19 +377,24 @@ async def documento_da_chave(
 async def _gravar_eventos(
     db: AsyncSession, documento: FiscalDocument, situacao: consulta_nf3e.Situacao
 ) -> None:
-    """Cancelamento registrado que a consulta lista e que ainda não está gravado aqui (com a prova que veio)."""
+    """Eventos do emitente que a consulta lista registrados (com a prova que veio) e que ainda não têm prova aqui.
+
+    Cancelamento registrado marca o documento `CANCELADA`; a vinculação e o cancelamento dela só ganham a prova.
+    """
     for consultado in situacao.eventos:
         if (
-            consultado.tipo != evento_nf3e.TIPO_CANCELAMENTO
+            consultado.tipo not in evento_nf3e.TIPOS_DO_EMITENTE
             or consultado.cstat not in evento_nf3e.CSTAT_REGISTRADO
         ):
             continue
         gravado = await db.scalar(
-            select(NfeEvento).where(
+            select(NfeEvento)
+            .where(
                 NfeEvento.fiscal_document_id == documento.id,
                 NfeEvento.tipo_evento == consultado.tipo,
                 NfeEvento.sequencia == consultado.sequencia,
             )
+            .with_for_update()
         )
         proc = ler_xml(consultado.proc_evento)
         evento_xml = proc.find(f"{{{NS}}}eventoNF3e")
@@ -398,11 +407,14 @@ async def _gravar_eventos(
                 sequencia=consultado.sequencia,
             )
             db.add(gravado)
-        gravado.cstat = consultado.cstat
-        gravado.protocolo_evento = consultado.protocolo
-        gravado.xml_evento = etree.tostring(evento_xml, encoding="unicode")
-        gravado.proc_evento = consultado.proc_evento.decode("utf-8")
-        _marcar_cancelada(documento, consultado.motivo)
+        if gravado.proc_evento is None:
+            gravado.cstat = consultado.cstat
+            gravado.motivo = consultado.motivo
+            gravado.protocolo_evento = consultado.protocolo
+            gravado.xml_evento = etree.tostring(evento_xml, encoding="unicode")
+            gravado.proc_evento = consultado.proc_evento.decode("utf-8")
+        if consultado.tipo == evento_nf3e.TIPO_CANCELAMENTO:
+            _marcar_cancelada(documento, consultado.motivo)
 
 
 def _marcar_cancelada(documento: FiscalDocument, motivo: str | None) -> None:
@@ -457,58 +469,47 @@ class Cancelamento:
     ja_registrado: bool
 
 
-async def cancelar(
+#: Resultado de qualquer evento do emitente (mesmo desenho do cancelamento).
+RegistroEvento = Cancelamento
+
+
+def _exigir_autorizada(documento: FiscalDocument, rotulo: str) -> str:
+    """Protocolo da NF3e viva: os três eventos pedem a nota autorizada (L04/L05 218; NT 2026.001 L04 e Q05)."""
+    if not documento.protocolo or not documento.xml_autorizado or encerrada_sem_prova(documento):
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe=f"{rotulo} pede NF3e autorizada, com protocolo gravado",
+        )
+    if foi_cancelada(documento):
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe=f"{rotulo}: a NF3e já está cancelada (MOC NF3e 1.00a, L05; NT 2026.001, L04, 218)",
+        )
+    return documento.protocolo
+
+
+async def _transmitir_evento(
     db: AsyncSession,
     documento: FiscalDocument,
     *,
-    justificativa: str,
-    certificado: CertificadoA1,
+    tipo: str,
+    trava: str,
+    evento: NfeEvento,
+    assinado: bytes,
     transporte: TransporteSOAP,
     url: str,
     chave_circuito: str,
-) -> Cancelamento:
-    """Registra o 110111. Recusas locais antes de gravar; intenção gravada (commit) antes da rede, com a trava
-    retomada para a janela do envio (ver o topo do módulo)."""
-    trava = f"evento:nf3e:{documento.chave}:{evento_nf3e.TIPO_CANCELAMENTO}"
-    await travar(db, documento.tenant_id, trava)
-    existente = await db.scalar(
-        select(NfeEvento).where(
-            NfeEvento.fiscal_document_id == documento.id,
-            NfeEvento.tipo_evento == evento_nf3e.TIPO_CANCELAMENTO,
-            NfeEvento.sequencia == evento_nf3e.SEQUENCIA_CANCELAMENTO,
-        )
-    )
-    if existente is not None and existente.proc_evento is not None:
-        return Cancelamento(evento=existente, ja_registrado=True)
-    if not documento.protocolo or not documento.xml_autorizado:
-        raise ErroDeCliente(
-            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
-            detalhe="cancelamento pede NF3e autorizada, com protocolo gravado",
-        )
-    if finalidade(documento.xml_assinado or "") == "2":
-        raise ErroDeCliente(
-            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
-            detalhe="MOC NF3e 1.00a, Visão Geral §6.1, L08 (505): NF3e de substituição não pode ser cancelada",
-        )
-    assinado = evento_nf3e.montar_cancelamento(
-        chave=documento.chave or "",
-        cnpj=(documento.chave or "")[6:20],
-        tp_amb=tp_amb(documento.ambiente),
-        protocolo=documento.protocolo,
-        justificativa=justificativa,
-        dh_evento=datetime.now(UTC).astimezone(FUSO_BRASILIA),
-        certificado=certificado,
-    )
-    evento = existente or NfeEvento(
-        tenant_id=documento.tenant_id,
-        fiscal_document_id=documento.id,
-        tipo_evento=evento_nf3e.TIPO_CANCELAMENTO,
-        sequencia=evento_nf3e.SEQUENCIA_CANCELAMENTO,
-    )
+    ao_registrar_intencao: Callable[[NfeEvento], None] | None,
+) -> RegistroEvento:
+    """Intenção gravada (commit) antes da rede, trava retomada para a janela do envio, e o retorno gravado sobre o
+    documento e o evento relidos com trava (nessa ordem). Retorno de outro evento é resposta fora do leiaute."""
     evento.cstat = None
     evento.motivo = None
     evento.xml_evento = assinado.decode("utf-8")
     db.add(evento)
+    await db.flush()
+    if ao_registrar_intencao is not None:
+        ao_registrar_intencao(evento)
     await db.commit()
 
     await travar(db, documento.tenant_id, trava)
@@ -516,7 +517,7 @@ async def cancelar(
     if evento.cstat is not None or evento.xml_evento != assinado.decode("utf-8"):
         raise ErroDeCliente(
             CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
-            detalhe="outro pedido de cancelamento desta NF3e está em curso ou terminou; consulte a situação",
+            detalhe="outro pedido deste evento da NF3e está em curso ou terminou; consulte a situação",
         )
 
     elemento = await executar(
@@ -532,21 +533,150 @@ async def cancelar(
         )
     except ErroNF3e as exc:
         raise RespostaForaDoLeiaute(str(exc)) from exc
-    # Documento primeiro, depois o evento (a mesma ordem da reconsulta, que grava os dois).
     documento = await relido(db, documento)
     await db.refresh(evento, with_for_update=True)
     if evento.proc_evento is not None:
         # A reconsulta trouxe o evento com prova enquanto esta resposta vinha: ela prevalece.
         await db.commit()
-        return Cancelamento(evento=evento, ja_registrado=True)
+        return RegistroEvento(evento=evento, ja_registrado=True)
     evento.cstat = retorno.cstat
     evento.motivo = retorno.motivo
     if proc is not None:
         evento.protocolo_evento = retorno.protocolo
         evento.proc_evento = proc.decode("utf-8")
-        _marcar_cancelada(documento, retorno.motivo)
+        if tipo == evento_nf3e.TIPO_CANCELAMENTO:
+            _marcar_cancelada(documento, retorno.motivo)
     await db.commit()
-    return Cancelamento(evento=evento, ja_registrado=False)
+    return RegistroEvento(evento=evento, ja_registrado=False)
+
+
+def _agora() -> datetime:
+    return datetime.now(UTC).astimezone(FUSO_BRASILIA)
+
+
+async def cancelar(
+    db: AsyncSession,
+    documento: FiscalDocument,
+    *,
+    justificativa: str,
+    certificado: CertificadoA1,
+    transporte: TransporteSOAP,
+    url: str,
+    chave_circuito: str,
+    ao_registrar_intencao: Callable[[NfeEvento], None] | None = None,
+) -> Cancelamento:
+    """Registra o 110111. Recusas locais antes de gravar; intenção gravada (commit) antes da rede, com a trava
+    retomada para a janela do envio (ver o topo do módulo)."""
+    trava = f"evento:nf3e:{documento.chave}:{evento_nf3e.TIPO_CANCELAMENTO}"
+    await travar(db, documento.tenant_id, trava)
+    existente = await db.scalar(
+        select(NfeEvento).where(
+            NfeEvento.fiscal_document_id == documento.id,
+            NfeEvento.tipo_evento == evento_nf3e.TIPO_CANCELAMENTO,
+            NfeEvento.sequencia == evento_nf3e.SEQUENCIA_CANCELAMENTO,
+        )
+    )
+    if existente is not None and existente.proc_evento is not None:
+        if ao_registrar_intencao is not None:
+            ao_registrar_intencao(existente)
+        return Cancelamento(evento=existente, ja_registrado=True)
+    protocolo = _exigir_autorizada(documento, "cancelamento")
+    if finalidade(documento.xml_assinado or "") == "2":
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe="MOC NF3e 1.00a, Visão Geral §6.1, L08 (505): NF3e de substituição não pode ser cancelada",
+        )
+    assinado = evento_nf3e.montar_cancelamento(
+        chave=documento.chave or "",
+        tp_amb=tp_amb(documento.ambiente),
+        protocolo=protocolo,
+        justificativa=justificativa,
+        dh_evento=_agora(),
+        certificado=certificado,
+    )
+    evento = existente or NfeEvento(
+        tenant_id=documento.tenant_id,
+        fiscal_document_id=documento.id,
+        tipo_evento=evento_nf3e.TIPO_CANCELAMENTO,
+        sequencia=evento_nf3e.SEQUENCIA_CANCELAMENTO,
+    )
+    return await _transmitir_evento(
+        db,
+        documento,
+        tipo=evento_nf3e.TIPO_CANCELAMENTO,
+        trava=trava,
+        evento=evento,
+        assinado=assinado,
+        transporte=transporte,
+        url=url,
+        chave_circuito=chave_circuito,
+        ao_registrar_intencao=ao_registrar_intencao,
+    )
+
+
+async def _intencao_de_sequencia(
+    db: AsyncSession, documento: FiscalDocument, tipo: str, reaproveitar: NfeEvento | None
+) -> NfeEvento:
+    """Evento da próxima sequência do tipo (L02/Q02: 1 a 999), ou a intenção sem prova que o pedido já tinha."""
+    if reaproveitar is not None:
+        return reaproveitar
+    ultima = await db.scalar(
+        select(func.max(NfeEvento.sequencia)).where(
+            NfeEvento.fiscal_document_id == documento.id, NfeEvento.tipo_evento == tipo
+        )
+    )
+    sequencia = (ultima or 0) + 1
+    if sequencia > evento_nf3e.SEQUENCIA_MAXIMA:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe=(
+                f"o tipo {tipo} já tem {evento_nf3e.SEQUENCIA_MAXIMA} eventos nesta NF3e "
+                "(NT 2026.001 v1.01, L02/Q02, 636)"
+            ),
+        )
+    return NfeEvento(
+        tenant_id=documento.tenant_id,
+        fiscal_document_id=documento.id,
+        tipo_evento=tipo,
+        sequencia=sequencia,
+    )
+
+
+async def registrar_de_pagamento(
+    db: AsyncSession,
+    documento: FiscalDocument,
+    *,
+    tipo: str,
+    montar: Callable[[str, int, datetime], bytes],
+    transporte: TransporteSOAP,
+    url: str,
+    chave_circuito: str,
+    ao_registrar_intencao: Callable[[NfeEvento], None],
+    reaproveitar: NfeEvento | None = None,
+) -> RegistroEvento:
+    """110300 ou 110301 (NT 2026.001 v1.01 §3 e §4). `montar(protocolo, sequencia, dh_evento)` monta e assina
+    com o certificado que o chamador abriu.
+
+    `reaproveitar`: a intenção sem prova de uma tentativa do mesmo pedido que a reconsulta provou não registrada;
+    a sequência dela é usada de novo (o autorizador não a guardou).
+    """
+    trava = f"evento:nf3e:{documento.chave}:{tipo}"
+    await travar(db, documento.tenant_id, trava)
+    protocolo = _exigir_autorizada(documento, f"evento {tipo}")
+    evento = await _intencao_de_sequencia(db, documento, tipo, reaproveitar)
+    assinado = montar(protocolo, evento.sequencia, _agora())
+    return await _transmitir_evento(
+        db,
+        documento,
+        tipo=tipo,
+        trava=trava,
+        evento=evento,
+        assinado=assinado,
+        transporte=transporte,
+        url=url,
+        chave_circuito=chave_circuito,
+        ao_registrar_intencao=ao_registrar_intencao,
+    )
 
 
 __all__ = [
@@ -556,6 +686,7 @@ __all__ = [
     "SEM_CONFIRMACAO",
     "TP_EMIS_OFFLINE",
     "Cancelamento",
+    "RegistroEvento",
     "RespostaForaDoLeiaute",
     "cancelar",
     "certificado_do_emitente",
@@ -567,6 +698,7 @@ __all__ = [
     "finalidade",
     "numero_reaproveitavel",
     "reconsultar",
+    "registrar_de_pagamento",
     "relido",
     "uf_da_chave",
     "url_do_servico",

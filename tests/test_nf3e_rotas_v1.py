@@ -753,7 +753,6 @@ class TestCancelamento:
         (documento,) = await _documentos()
         assinado = evento_nf3e.montar_cancelamento(
             chave=documento.chave,
-            cnpj="11222333000181",
             tp_amb="2",
             protocolo=PROTOCOLO,
             justificativa=JUSTIFICATIVA,
@@ -816,9 +815,24 @@ class TestCancelamento:
         chave = await _autorizada(cliente, emissor)
         # retEventoNF3e sem assinatura e com nProt válido, mas o evento gravado é alterado: o proc sai inválido.
         autorizador.respostas["evento"] = lambda c: ret_evento(c).replace(
-            b"<xEvento>Cancelamento</xEvento>", b"<xEvento>Can</xEvento>"
+            b"<xEvento>Evento da NF3e</xEvento>", b"<xEvento>Can</xEvento>"
         )
         assert (await self._cancelar(cliente, emissor, chave)).status_code == 504
+
+    async def test_consulta_que_lista_o_cancelamento_ja_gravado_nao_o_troca(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        chave = await _autorizada(cliente, emissor)
+        await self._cancelar(cliente, emissor, chave)
+        (antes,) = await _eventos()
+        proc = _proc_evento(antes.xml_evento, chave).replace(
+            "Evento registrado e vinculado a NF3e", "Outro texto do autorizador"
+        )
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(c, "101", eventos=proc)
+        consultada = await cliente.post(f"/v1/nf3e/{chave}/consultar", headers=emissor["cabecalho"])
+        assert consultada.json()["situacao"] == "cancelado"
+        (depois,) = await _eventos()
+        assert (depois.proc_evento, depois.motivo) == (antes.proc_evento, antes.motivo)
 
     async def test_sem_autorizacao_nao_cancela(self, cliente, emissor, autorizador) -> None:
         autorizador.respostas["recepcao"] = TimeoutError("caiu")

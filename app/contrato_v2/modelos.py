@@ -134,8 +134,9 @@ MODELOS: dict[ModeloV2, Modelo] = {
             # MOC NF3e 1.00a, Visão Geral §6.1. O prazo (L11: até o último dia do mês anterior, mais 120 h a
             # critério da UF) é decidido pela autoridade.
             EventoModelo("cancelamento", "110111", True),
-            # NT NF3e 2026.001 v1.01 §3 (evVincPgto).
-            EventoModelo("vinculacao_pagamento", "110300", False),
+            # NT NF3e 2026.001 v1.01 §3 (evVincPgto) e §4 (evCancVincPgto); vigência por data em app.nf3e.evento.
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
         ),
         motor_proprio=True,
         leiaute={"versao": "1.00", "pacote": "PL_NF3E_1.00a NT 2026.004 v1.02"},

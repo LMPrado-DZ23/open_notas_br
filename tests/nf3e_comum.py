@@ -204,13 +204,15 @@ def ret_evento(
     motivo: str = "Evento registrado e vinculado a NF3e",
     protocolo: str | None = PROTOCOLO_EVENTO,
     soap: bool = True,
+    tipo: str = "110111",
+    sequencia: int = 1,
 ) -> bytes:
     """`retEventoNF3e` (infEvento: tpAmb, verAplic, cOrgao, cStat, xMotivo, chNF3e, tpEvento, ...)."""
     vinculo = ""
     if protocolo:
         vinculo = (
-            f"<chNF3e>{chave}</chNF3e><tpEvento>110111</tpEvento><xEvento>Cancelamento</xEvento>"
-            f"<nSeqEvento>1</nSeqEvento><dhRegEvento>2026-12-10T11:00:00-03:00</dhRegEvento>"
+            f"<chNF3e>{chave}</chNF3e><tpEvento>{tipo}</tpEvento><xEvento>Evento da NF3e</xEvento>"
+            f"<nSeqEvento>{sequencia}</nSeqEvento><dhRegEvento>2026-12-10T11:00:00-03:00</dhRegEvento>"
             f"<nProt>{protocolo}</nProt>"
         )
     retorno = (

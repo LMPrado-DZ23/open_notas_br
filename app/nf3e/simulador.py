@@ -39,6 +39,13 @@ TP_AMB = tp_amb(AmbienteFiscal.HOMOLOGACAO)
 URL_SIMULADOR = "https://simulador.sefaz.invalid/nf3e"
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
 
+#: `xEvento` do retorno por tipo (descrições do MOC, §6.1, e da NT 2026.001 v1.01, §3 e §4, sem acento).
+DESCRICOES_EVENTO = {
+    "110111": "Cancelamento",
+    "110300": "Vinculacao do Pagamento",
+    "110301": "Cancelamento da vinculacao do pagamento",
+}
+
 CENARIOS = {
     "autorizar": ("100", "SIMULACAO: Autorizado o uso da NF3e"),
     "rejeitar": ("999", "SIMULACAO: Rejeicao: Erro nao catalogado"),
@@ -108,7 +115,7 @@ class AutorizadorSimulado:
             f'<retEventoNF3e xmlns="{NS}" versao="1.00"><infEvento><tpAmb>{TP_AMB}</tpAmb>'
             f"<verAplic>{VER_APLIC}</verAplic><cOrgao>{chave[:2]}</cOrgao><cStat>135</cStat>"
             "<xMotivo>SIMULACAO: Evento registrado e vinculado a NF3e</xMotivo>"
-            f"<chNF3e>{chave}</chNF3e><tpEvento>{tipo}</tpEvento><xEvento>Cancelamento</xEvento>"
+            f"<chNF3e>{chave}</chNF3e><tpEvento>{tipo}</tpEvento><xEvento>{DESCRICOES_EVENTO[tipo]}</xEvento>"
             f"<nSeqEvento>{sequencia}</nSeqEvento><dhRegEvento>{_agora()}</dhRegEvento>"
             f"<nProt>{_protocolo(chave + tipo + sequencia)}</nProt></infEvento></retEventoNF3e>"
         )

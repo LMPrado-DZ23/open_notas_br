@@ -104,7 +104,8 @@ class TestCatalogo:
         }
         assert {e["tipo"]: e["implementado"] for e in nf3e["eventos"]} == {
             "cancelamento": True,
-            "vinculacao_pagamento": False,
+            "vinculacao_pagamento": True,
+            "cancelamento_vinculacao": True,
         }
         assert any(i["capacidade"] == "finNF3e=3" for i in nf3e["conteudo_fiscal"]["indisponiveis"])
 
@@ -463,7 +464,6 @@ class TestEmissao:
             chave = await sessao.scalar(select(FiscalDocument.chave))
         assinado = evento_nf3e.montar_cancelamento(
             chave=chave,
-            cnpj="11222333000181",
             tp_amb="2",
             protocolo="1432600000000001",
             justificativa=JUSTIFICATIVA,
@@ -659,9 +659,7 @@ class TestEventos:
         assert saida["estado"] == "registrado" and saida["prova_evento"]["nProt"].startswith("9")
         assert autorizador.chamadas == []
 
-    async def test_onb_041_evento_inexistente_e_nao_implementado(
-        self, cliente, emissor, autorizador
-    ) -> None:
+    async def test_onb_041_evento_inexistente(self, cliente, emissor, autorizador) -> None:
         corpo = await _autorizada(cliente, emissor)
         inexistente = await self._pedir(
             cliente, emissor, corpo["referencia"], {**_evento(), "tipo": "encerramento"}
@@ -669,12 +667,6 @@ class TestEventos:
         assert (
             inexistente.status_code == 422
             and inexistente.json()["codigo"] == "EVENTO_INEXISTENTE_NO_MODELO"
-        )
-        pendente = await self._pedir(
-            cliente, emissor, corpo["referencia"], {**_evento(), "tipo": "vinculacao_pagamento"}
-        )
-        assert (
-            pendente.status_code == 409 and pendente.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
         )
 
     async def test_justificativa_curta_e_422(self, cliente, emissor, autorizador) -> None:
