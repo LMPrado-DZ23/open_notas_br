@@ -1349,3 +1349,29 @@ async def test_catalogo_oficial_carregado_pelo_importador_de_producao_atende_a_e
     assert [e["url"] for e in enviados] == [esperada]
     # Repetir a importação não duplica nem troca nada.
     assert len((await planejar_endpoints_sefaz(sessao_db, validas)).inalterado) == 44
+
+
+async def test_evento_pendente_gravado_sem_det_evento_nao_derruba_o_pedido(
+    cliente, tenant, transporte_falso, sessao_db
+) -> None:
+    """Contraprova do ponto 9 (mesma natureza): o XML do evento vem do banco; sem `detEvento` nenhum pedido é a
+    repetição dele, e a resposta é 409, não 500."""
+    chave = await _autorizado(cliente, tenant, transporte_falso)
+    documento = await _documento(sessao_db, chave)
+    sessao_db.add(
+        NfeEvento(
+            tenant_id=documento.tenant_id,
+            fiscal_document_id=documento.id,
+            tipo_evento="110115",
+            sequencia=1,
+            xml_evento=f'<eventoBPe xmlns="{c.NS}" versao="1.00"><infEvento/></eventoBPe>',
+        )
+    )
+    await sessao_db.commit()
+    enviados: list[dict] = []
+    _autorizador(transporte_falso, evento=lambda corpo: c.ret_evento(chave), enviados=enviados)
+
+    resposta = await _evento(cliente, tenant, chave, "nao_embarque", justificativa=JUSTIFICATIVA)
+
+    assert resposta.status_code == 409, resposta.text
+    assert resposta.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO" and enviados == []

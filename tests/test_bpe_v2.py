@@ -750,3 +750,25 @@ async def test_reconsulta_nao_troca_o_veredito_gravado_durante_a_rede(
     reconsultada = await cliente.post(f"{rota}/reconsultar", headers=tenant["cabecalho"])
 
     assert reconsultada.json()["estado"] == "autorizado"
+
+
+async def test_bpeproc_gravado_sem_infprot_nao_derruba_a_leitura(
+    cliente, tenant, sessao_db
+) -> None:
+    """Contraprova do ponto 9: o XML vem do banco, e `assert` sobre ele vira 500 (ou some com `python -O`). O que
+    não traz o `infProt` não é prova: a leitura responde com a prova vazia."""
+    corpo = pedido()
+    await _emitir(cliente, tenant, corpo)
+    await sessao_db.execute(
+        update(FiscalDocument).values(
+            xml_autorizado=f'<bpeProc xmlns="{c.NS}" versao="1.00"><BPe/></bpeProc>'
+        )
+    )
+    await sessao_db.commit()
+
+    resposta = await cliente.get(
+        f"/v2/bpe/documentos/{corpo['referencia']}", headers=tenant["cabecalho"]
+    )
+
+    assert resposta.status_code == 200, resposta.text
+    assert resposta.json()["prova"]["cStat"] is None and resposta.json()["prova"]["nProt"] is None

@@ -123,9 +123,9 @@ def extrair_prova(xml_autorizado: str | None) -> dict[str, str | None]:
     if not xml_autorizado:
         return prova
     inf = etree.fromstring(xml_autorizado.encode("utf-8"), _PARSER).find(f".//{{{NS}}}infProt")
-    assert (
-        inf is not None
-    )  # só se grava `bpeProc` validado no procBPe_v1.00.xsd, que exige o infProt
+    if inf is None:
+        # Dado do banco, não invariante do código: sem `infProt` não há prova (e `prova_completa` a recusa).
+        return prova
     for campo, tag in (
         ("cStat", "cStat"),
         ("xMotivo", "xMotivo"),

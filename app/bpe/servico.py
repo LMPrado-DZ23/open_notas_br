@@ -455,9 +455,9 @@ def _detalhe(xml_evento: str | None) -> list[tuple[str, str]]:
     """Campos do `detEvento` gravado, sem `descEvento` e `nProt` (o que o pedido informa)."""
     raiz = etree.fromstring((xml_evento or "").encode("utf-8"), xsd.PARSER)
     especifico = raiz.find(f".//{{{NS}}}detEvento")
-    assert especifico is not None and len(
-        especifico
-    )  # gravado por `evento.montar`, validado no XSD
+    if especifico is None or not len(especifico):
+        # Dado do banco: sem o `detEvento` não há o que comparar, e nenhum pedido é a repetição dele.
+        return [("detEvento", "ausente")]
     return [
         (etree.QName(no).localname, no.text or "")
         for no in especifico[0]
