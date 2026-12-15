@@ -31,8 +31,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.api import documentacao, mcp
+from app.api.v1 import bpe as bpe_v1
 from app.api.v1 import capacidades, health, rejeicoes
 from app.api.v1.router import router as v1_router
+from app.api.v2 import bpe as bpe_v2
 from app.api.v2 import router as v2_router
 from app.certificates.cofre import ErroCertificado
 from app.certificates.service import CertificadoAmbiguo
@@ -288,12 +290,16 @@ def criar_app() -> FastAPI:
 
     # Health no root (usado pelo healthcheck do container) e também sob /v1.
     app.include_router(health.router)
+    # BP-e antes do agregado do v1: rota genérica de lá nunca captura `/v1/bpe/...`.
+    app.include_router(bpe_v1.router, prefix="/v1")
     app.include_router(v1_router, prefix="/v1")
     app.include_router(capacidades.router, prefix="/v1")
     app.include_router(rejeicoes.router, prefix="/v1")
     app.include_router(documentacao.router)
     app.include_router(mcp.router)
     # Contrato v2 (ONB-002): aditivo; o v1 continua funcionando para quem o usa.
+    # BP-e com motor próprio: as rotas literais `/v2/bpe/...` precisam vir antes das genéricas `/{modelo}`.
+    app.include_router(bpe_v2.router, prefix="/v2")
     app.include_router(v2_router, prefix="/v2")
 
     # Painel web: mesma origem da API, sem build de frontend. `html=True` serve `index.html` na raiz.

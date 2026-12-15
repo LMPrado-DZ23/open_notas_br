@@ -17,6 +17,9 @@ from dataclasses import dataclass
 
 from lxml import etree
 
+from app.bpe import autorizacao as bpe_autorizacao
+from app.bpe import xsd as bpe_xsd
+from app.bpe.transmissao import enviar as enviar_bpe
 from app.core import servicos_soap
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.cte import autorizacao as cte_autorizacao
@@ -170,6 +173,21 @@ def _interpretar_cte(resposta: RespostaSefaz, assinado: bytes, chave: str) -> Re
     )
 
 
+def _interpretar_bpe(resposta: RespostaSefaz, assinado: bytes, chave: str) -> RetornoTransmissao:
+    resultado = bpe_autorizacao.interpretar_retorno(resposta.elemento)
+    return _protocolo_da_chave(
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        chave_retorno=resultado.chave,
+        protocolo=resultado.protocolo if resultado.autorizada else None,
+        protocolo_xml=resultado.protocolo_xml if resultado.autorizada else None,
+        proc=lambda: bpe_autorizacao.montar_proc(assinado, resultado.protocolo_xml or b""),
+        validar_proc=lambda proc: bpe_xsd.validar(proc, "procBPe_v1.00.xsd"),
+        assinado=assinado,
+        chave=chave,
+    )
+
+
 PERFIS: dict[str, PerfilTransmissao] = {
     "55": PerfilTransmissao(
         "55",
@@ -218,6 +236,17 @@ PERFIS: dict[str, PerfilTransmissao] = {
         lambda transporte, url, assinado: enviar_mdfe(transporte, url=url, mdfe_assinado=assinado),
         _interpretar_mdfe,
     ),
+    # BP-e off-line (MOC BP-e 1.00b §12.1): "deve-se manter a mesma chave de acesso, inclusive com a manutenção do
+    # mesmo código numérico original (campo cBP)".
+    "63": PerfilTransmissao(
+        "63",
+        TipoDocumento.BPE.value,
+        "BP-e",
+        ServicoSefaz.BPE_RECEPCAO,
+        "bpe",
+        lambda transporte, url, assinado: enviar_bpe(transporte, url=url, bpe_assinado=assinado),
+        _interpretar_bpe,
+    ),
 }
 
 
@@ -226,10 +255,12 @@ PERFIS: dict[str, PerfilTransmissao] = {
 #: [nProt][dhAut]" (MOC CT-e 4.00 Anexo I, regra G158). O documento pode estar autorizado:
 #: o desfecho é por consulta da chave, nunca rejeição. 539 (mesmo número, outra chave) é rejeição de verdade.
 CSTAT_DUPLICIDADE = frozenset({"204"})
+#: BP-e: "204 Duplicidade de BP-e [nProt][dhAut]" (MOC BP-e 1.00b §5.3, "Validações de Banco de Dados"), a mesma
+#: leitura: consultar a chave.
 
 
 def perfil_de(modelo: str) -> PerfilTransmissao:
-    """Perfil do modelo, ou erro de domínio: 55, 57, 58, 65 e 67 têm transmissão posterior aqui."""
+    """Perfil do modelo, ou erro de domínio: 55, 57, 58, 63, 65 e 67 têm transmissão posterior aqui."""
     perfil = PERFIS.get(modelo)
     if perfil is None:
         raise ErroDeCliente(

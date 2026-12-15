@@ -69,6 +69,7 @@ _REPRESENTACAO: dict[str, tuple[str, str, str, str, str]] = {
     "58": ("mdfe", "damdfe", "mdfeProc", "http://www.portalfiscal.inf.br/mdfe", "3.00"),
     "57": ("cte", "dacte", "cteProc", "http://www.portalfiscal.inf.br/cte", "4.00"),
     "67": ("cteos", "dacte_os", "cteOSProc", "http://www.portalfiscal.inf.br/cte", "4.00"),
+    "63": ("bpe", "dabpe", "bpeProc", "http://www.portalfiscal.inf.br/bpe", "1.00"),
 }
 #: Documento de `GET /v1/transportes/consulta`, que consulta a chave e grava o `proc` (transporte).
 _CONSULTA_TRANSPORTE = {"57": "cte", "67": "cteos", "58": "mdfe"}
@@ -187,6 +188,8 @@ def _como_consultar(linha: DocumentoContingencia) -> str:
             f"GET /v1/transportes/consulta?documento={documento}&chave={linha.chave}&uf={linha.uf}"
             f"&ambiente={linha.ambiente}"
         )
+    if linha.modelo == "63":
+        return f"POST /v1/bpe/{linha.chave}/consultar"
     rota = "nfce" if linha.modelo == "65" else "nfe"
     return f"POST /v1/{rota}/{linha.chave}/reconciliar?uf={linha.uf}"
 
@@ -433,7 +436,7 @@ def _embrulhar(xml_assinado: bytes, raiz: str, ns: str, versao: str) -> bytes:
 
 @router.get(
     "/{chave}/representacao",
-    summary="DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência",
+    summary="DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE ou DABPE do documento em contingência",
     response_class=Response,
     responses={
         200: {"content": {"application/pdf": {}}, "description": "PDF"},
@@ -446,7 +449,10 @@ async def representacao(
     chave: str = CHAVE,
     via: Literal["consumidor", "estabelecimento"] = Query(
         default="consumidor",
-        description="NFC-e off-line: `estabelecimento` imprime a 2ª via (MOC 7.0 Anexo IV §4)",
+        description=(
+            "NFC-e e BP-e off-line: `estabelecimento` imprime a 2ª via (MOC 7.0 Anexo IV §4; MOC BP-e 1.00b "
+            "Anexo II §2.2.10)"
+        ),
     ),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
@@ -454,10 +460,13 @@ async def representacao(
     linha = await _linha(db, tenant, chave)
     documento = await _documento(db, linha)
     tipo, formato, raiz, ns, versao = _REPRESENTACAO[linha.modelo]
-    if via == "estabelecimento" and linha.modelo != "65":
+    if via == "estabelecimento" and linha.modelo not in ("65", "63"):
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
-            detalhe="a 2ª via 'do estabelecimento' é só da NFC-e off-line (MOC 7.0 Anexo IV §4)",
+            detalhe=(
+                "a 2ª via 'do estabelecimento' é só da NFC-e e do BP-e off-line (MOC 7.0 Anexo IV §4; MOC BP-e "
+                "1.00b Anexo II §2.2.10)"
+            ),
         )
     regra = regras.modalidade(linha.modelo, linha.tp_emis)
     info = InfoContingencia(via_estabelecimento=via == "estabelecimento")

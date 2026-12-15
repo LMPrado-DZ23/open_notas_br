@@ -11,7 +11,7 @@ Só leitura: nada é reservado, aberto do cofre nem enviado. Cada item diz a sit
 - `opcional` e `nao_se_aplica` — não bloqueiam.
 
 As regras vêm dos dados versionados (`data/ufs-credenciamento.json`, `data/municipios-nfse.json`) e das mesmas
-funções que a emissão usa (`_exigir_ambiente` do `/v2`, `decidir_rota` e `conferir_mecanismo_de_credencial` da
+funções que a emissão usa (`exigir_ambiente` do `/v2`, `decidir_rota` e `conferir_mecanismo_de_credencial` da
 NFS-e).
 """
 
@@ -124,7 +124,7 @@ def _ambiente(modelo: str, ambiente: str, tenant: Tenant, settings: Settings) ->
             )
         return _item("ambiente", "ok", "homologação (Produção Restrita do Emissor Nacional)")
     try:
-        documentos._exigir_ambiente(ambiente, settings, tenant, ModeloV2(modelo))
+        documentos.exigir_ambiente(ambiente, settings, tenant, ModeloV2(modelo))
     except ErroDeCliente as exc:
         return _item("ambiente", "falta", str(exc), dependencia="AUTORIZACAO_DO_DONO")
     return _item("ambiente", "ok", f"{ambiente} disponível para {modelo} neste tenant")

@@ -1,0 +1,522 @@
+"""BP-e (modelo 63) na API v1: gerar, emitir (normal ou em contingência off-line), consultar, status, XML, DABPE e
+eventos.
+
+O corpo é o mesmo do `/v2/bpe/documentos` (tags do leiaute + sufixo de unidade, `app.bpe.pedido`): o cliente manda os
+tributos e os valores calculados, e o serviço confere e monta — nunca corrige. O número é do emissor
+(`app.bpe.numeracao`, por identidade, série e ambiente). A resposta traz `cStat`, motivo e protocolo como o
+autorizador os devolveu; `cstat` é sempre o código do autorizador, nunca um rótulo interno.
+
+**Nada vai a autorizador real nos testes**: o transporte é a dependência `obter_transporte`, substituída por um
+dublê. Produção é recusada salvo modelo `bpe` habilitado no tenant **e** escopo `producao` na chave.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from datetime import UTC, datetime
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, Query, Response
+from pydantic import AwareDatetime, BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import tenant_atual
+from app.api.v1.nfe_emissao import obter_transporte
+from app.bpe import evento, servico
+from app.bpe.pedido import ContingenciaBPeIn, DocumentoBPeIn, EmitenteBPeIn, conferir
+from app.contrato_v2.grupos import Estrito
+from app.core import auditoria
+from app.core.ambiente import tp_amb
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.circuit import CircuitoAberto
+from app.core.fiscal import FUSO_BRASILIA
+from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.ufs import UfDesconhecida, codigo_de
+from app.danfe import gerar as gerar_representacao
+from app.db.models.enums import AmbienteFiscal, TipoDocumento
+from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.db.models.tenant import Tenant
+from app.db.models.webservice_sefaz import ServicoSefaz
+from app.db.session import get_session
+from app.nfe.reconciliacao import cstat_da_prova, tem_autorizacao
+from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+
+router = APIRouter(prefix="/bpe", tags=["bpe"])
+MEDIA_XML = "application/xml"
+
+
+class BPeIn(Estrito):
+    serie: int = Field(default=1, ge=0, le=999)
+    dhEmi: AwareDatetime | None = Field(
+        default=None, description="ISO 8601 com fuso; sem valor, agora"
+    )
+    emitente: EmitenteBPeIn
+    documento: DocumentoBPeIn
+
+
+class BPeEmitirIn(BPeIn):
+    ambiente: Literal["homologacao", "producao"] = Field(
+        default="homologacao",
+        description="produção: modelo bpe habilitado no tenant e escopo `producao`",
+    )
+    contingencia: ContingenciaBPeIn | None = Field(
+        default=None,
+        description=(
+            "contingência off-line (tpEmis 2, MOC BP-e 1.00b §12): o bilhete é gerado com dhCont, xJust e o sign no "
+            "QR Code e NÃO é transmitido; a transmissão é a posterior, por POST /v1/contingencia/{chave}/transmitir"
+        ),
+    )
+
+
+class BPeOut(BaseModel):
+    chave: str
+    numero: int
+    serie: int
+    ambiente: str
+    tp_emis: str = Field(description="1 normal, 2 contingência off-line")
+    cstat: str = Field(
+        description="cStat do autorizador (vazio sem resposta); nunca um rótulo interno"
+    )
+    motivo: str | None = None
+    protocolo: str | None = None
+    autorizado: bool = Field(
+        description="true só com cStat 100/150, protocolo de 15 dígitos e bpeProc gravado, e sem cancelamento"
+    )
+    cancelado: bool = False
+    proxima_acao: str | None = None
+
+
+class EventoBPeIn(Estrito):
+    tipo: str = Field(
+        description="cancelamento, nao_embarque, alteracao_poltrona ou fornecimento_nao_realizado",
+        min_length=1,
+        max_length=60,
+    )
+    dados: dict[str, Any] = Field(
+        default_factory=dict,
+        description="justificativa (cancelamento, não embarque), poltrona, ou vIBS_cents e vCBS_cents",
+    )
+
+
+class EventoBPeOut(BaseModel):
+    chave: str
+    tipo_evento: str
+    sequencia: int
+    cstat: str | None
+    motivo: str | None
+    protocolo: str | None
+    aceito: bool
+    duplicado: bool
+    comprovado: bool = Field(description="há procEventoBPe gravado; o aceite por 631 não tem")
+
+
+class StatusBPeOut(BaseModel):
+    uf: str
+    ambiente: str
+    cstat: str
+    motivo: str | None
+    em_operacao: bool
+    recebido_em: str | None = None
+    tempo_medio_s: str | None = None
+    retorno_previsto: str | None = None
+    observacao: str | None = None
+
+
+def _tp_emis(documento: FiscalDocument) -> str:
+    return (documento.chave or "")[34:35]
+
+
+def _saida(documento: FiscalDocument, *, proxima_acao: str | None = None) -> BPeOut:
+    cancelado = documento.cancelado_em is not None
+    return BPeOut(
+        chave=documento.chave or "",
+        numero=int(documento.numero or 0),
+        serie=int(documento.serie or 0),
+        ambiente=str(documento.ambiente),
+        tp_emis=_tp_emis(documento),
+        cstat=cstat_da_prova(documento),
+        motivo=documento.mensagem_status,
+        protocolo=documento.protocolo,
+        autorizado=bool(documento.xml_autorizado) and not cancelado,
+        cancelado=cancelado,
+        proxima_acao=proxima_acao,
+    )
+
+
+async def _documento(db: AsyncSession, tenant: Tenant, chave: str) -> FiscalDocument:
+    documento = await db.scalar(
+        select(FiscalDocument).where(
+            FiscalDocument.tenant_id == tenant.id,
+            FiscalDocument.tipo_documento == TipoDocumento.BPE,
+            FiscalDocument.chave == chave,
+        )
+    )
+    if documento is None:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+            detalhe=f"BP-e {chave} não encontrado para este tenant",
+        )
+    return documento
+
+
+async def _gerar(
+    db: AsyncSession,
+    tenant: Tenant,
+    pedido: BPeIn,
+    ambiente: AmbienteFiscal,
+    contingencia: ContingenciaBPeIn | None = None,
+) -> FiscalDocument:
+    # A data do leiaute é a de Brasília: AAMM da chave, `dhEmi`, validade e o ano do `vTotDFe` (NT 2026.004 §4).
+    momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
+    totais = conferir(
+        pedido.emitente, pedido.documento, dh_emissao=momento, contingencia=contingencia
+    )
+    certificado = await servico.certificado_do_emitente(db, tenant, pedido.emitente.CNPJ)
+    return await servico.gerar_documento(
+        db,
+        tenant=tenant,
+        emitente=pedido.emitente,
+        documento=pedido.documento,
+        totais=totais,
+        serie=pedido.serie,
+        ambiente=ambiente,
+        dh_emissao=momento,
+        certificado=certificado,
+        contingencia=contingencia,
+    )
+
+
+@router.post(
+    "",
+    summary="Gera e assina um BP-e em homologação (não transmite)",
+    response_class=Response,
+    responses={
+        200: {"content": {MEDIA_XML: {}}, "description": "BP-e assinado e validado no XSD oficial"},
+        409: {"description": "Capacidade fora desta entrega ou UF sem autorizador publicado"},
+        422: {"description": "Pedido, regra do leiaute, tributo ou valor divergente"},
+    },
+)
+async def gerar_bpe(
+    pedido: BPeIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+) -> Response:
+    documento = await _gerar(db, tenant, pedido, AmbienteFiscal.HOMOLOGACAO)
+    await db.commit()
+    return Response(content=(documento.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML)
+
+
+@router.post(
+    "/emitir",
+    response_model=BPeOut,
+    summary="Emite BP-e: confere, numera, gera, assina, valida, transmite e grava o protocolo",
+    responses={
+        409: {"description": "Produção não habilitada, capacidade fora desta entrega"},
+        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
+        504: {"description": "Autorizador sem resposta: consulte a chave antes de reenviar"},
+    },
+)
+async def emitir_bpe(
+    pedido: BPeEmitirIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> BPeOut:
+    exigir_escopo_de_transmissao(tenant)
+    ambiente = AmbienteFiscal(pedido.ambiente)
+    if ambiente is AmbienteFiscal.PRODUCAO:
+        servico.exigir_producao(tenant)
+    uf = pedido.emitente.enderEmit.UF
+    if pedido.contingencia is not None:
+        # Off-line: nada vai ao autorizador agora (MOC §12); o bilhete nasce com o prazo da regularização.
+        documento = await _gerar(db, tenant, pedido, ambiente, pedido.contingencia)
+        await auditoria.registrar(
+            db,
+            acao="bpe.emissao_contingencia",
+            recurso_tipo=servico.SLUG,
+            recurso_id=documento.chave,
+            ator=tenant.api_key_prefix,
+            tenant_id=tenant.id,
+            resultado="pendente",
+            detalhe={"chave": documento.chave, "uf": uf, "tp_emis": "2"},
+        )
+        await db.commit()
+        return _saida(documento, proxima_acao=f"POST /v1/contingencia/{documento.chave}/transmitir")
+    url = await servico.url_servico(
+        db, uf=uf, ambiente=tp_amb(ambiente), servico=ServicoSefaz.BPE_RECEPCAO
+    )
+    documento = await _gerar(db, tenant, pedido, ambiente)
+    # Gravado antes do envio: uma queda depois de transmitir deixa o BP-e aqui, para a consulta resolver.
+    await db.commit()
+    try:
+        await servico.transmitir(
+            db, documento, transporte=transporte, url=url, circuito=servico.circuito(uf)
+        )
+    except CircuitoAberto as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"circuito aberto para {uf}; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
+            chave=documento.chave,
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        await db.commit()
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou o envelope do BP-e ({exc}); o BP-e não foi recebido",
+            motivo=str(exc),
+            chave=documento.chave,
+        ) from exc
+    except ErroTransporte as exc:
+        await db.commit()
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe="o autorizador não respondeu; consulte a chave antes de reenviar",
+            proxima_acao=f"POST /v1/bpe/{documento.chave}/consultar",
+        ) from exc
+    await auditoria.registrar(
+        db,
+        acao="bpe.emissao",
+        recurso_tipo=servico.SLUG,
+        recurso_id=documento.chave,
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        resultado=documento.codigo_status,
+        detalhe={"chave": documento.chave, "cstat": documento.codigo_status, "uf": uf},
+    )
+    await db.commit()
+    return _saida(documento)
+
+
+@router.get(
+    "/status",
+    response_model=StatusBPeOut,
+    summary="Status do serviço do autorizador do BP-e da UF (BPeStatusServico, MOC §4.3)",
+)
+async def status_bpe(
+    uf: str = Query(min_length=2, max_length=2, description="UF do emitente"),
+    ambiente: Literal["homologacao", "producao"] = Query(default="homologacao"),
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> StatusBPeOut:
+    sigla = uf.upper()
+    try:
+        codigo_de(sigla)
+    except UfDesconhecida as exc:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO, detalhe=f"UF {uf!r} fora da tabela do IBGE"
+        ) from exc
+    tp = tp_amb(AmbienteFiscal(ambiente))
+    url = await servico.url_servico(db, uf=sigla, ambiente=tp, servico=ServicoSefaz.BPE_STATUS)
+    try:
+        resultado = await servico.status_servico(transporte, url=url, tp_amb=tp, uf=sigla)
+    except CircuitoAberto as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"circuito aberto para {sigla}; tente em {exc.retry_after_s:.0f}s",
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou o status ({exc})",
+            motivo=str(exc),
+        ) from exc
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"status sem resposta: {exc}"
+        ) from exc
+    return StatusBPeOut(
+        uf=sigla,
+        ambiente=ambiente,
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        em_operacao=resultado.em_operacao,
+        recebido_em=resultado.recebido_em,
+        tempo_medio_s=resultado.tempo_medio_s,
+        retorno_previsto=resultado.retorno_previsto,
+        observacao=resultado.observacao,
+    )
+
+
+@router.get(
+    "/{chave}", response_model=BPeOut, summary="Situação gravada do BP-e (sem ir ao autorizador)"
+)
+async def situacao_bpe(
+    chave: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
+) -> BPeOut:
+    return _saida(await _documento(db, tenant, chave))
+
+
+@router.post(
+    "/{chave}/consultar",
+    response_model=BPeOut,
+    summary="Consulta a situação no autorizador e completa a prova (protocolo, cancelamento, eventos)",
+)
+async def consultar_bpe(
+    chave: str,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> BPeOut:
+    documento = await _documento(db, tenant, chave)
+    url = await servico.url_servico(
+        db,
+        uf=servico.uf_do_documento(documento),
+        ambiente=tp_amb(AmbienteFiscal(documento.ambiente)),
+        servico=ServicoSefaz.BPE_CONSULTA,
+    )
+    try:
+        await servico.consultar(db, documento, transporte=transporte, url=url)
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault: o autorizador respondeu e recusou a consulta; nada é gravado.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou a consulta ({exc}); nada foi gravado",
+            motivo=str(exc),
+        ) from exc
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"consulta sem resposta: {exc}"
+        ) from exc
+    await db.commit()
+    return _saida(documento)
+
+
+@router.get(
+    "/{chave}/xml",
+    summary="XML autorizado com o protocolo (bpeProc)",
+    response_class=Response,
+    responses={200: {"content": {MEDIA_XML: {}}}, 409: {"description": "Sem protocolo"}},
+)
+async def xml_bpe(
+    chave: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
+) -> Response:
+    documento = await _documento(db, tenant, chave)
+    if not tem_autorizacao(documento) or not documento.xml_autorizado:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO,
+            detalhe=f"BP-e sem protocolo gravado (cStat {cstat_da_prova(documento) or 'nenhum'})",
+        )
+    corpo = documento.xml_autorizado.encode("utf-8")
+    resumo = hashlib.sha256(corpo).hexdigest()
+    return Response(
+        content=corpo, media_type=MEDIA_XML, headers={"ETag": f'"{resumo}"', "X-Sha256": resumo}
+    )
+
+
+@router.get(
+    "/{chave}/dabpe",
+    summary="DABPE em PDF; sem protocolo, com a marca de sem valor fiscal (ou de contingência)",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+async def dabpe(
+    chave: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
+) -> Response:
+    documento = await _documento(db, tenant, chave)
+    xml = documento.xml_autorizado or documento.xml_assinado or ""
+    pdf = gerar_representacao("bpe", xml.encode("utf-8"), formato="dabpe")
+    return Response(content=pdf, media_type="application/pdf")
+
+
+def _evento_out(chave: str, registro: NfeEvento, *, aceito: bool, duplicado: bool) -> EventoBPeOut:
+    return EventoBPeOut(
+        chave=chave,
+        tipo_evento=registro.tipo_evento,
+        sequencia=registro.sequencia,
+        cstat=registro.cstat,
+        motivo=registro.motivo,
+        protocolo=registro.protocolo_evento,
+        aceito=aceito,
+        duplicado=duplicado,
+        comprovado=registro.proc_evento is not None,
+    )
+
+
+@router.post(
+    "/{chave}/eventos",
+    response_model=EventoBPeOut,
+    summary="Registra evento do BP-e (110111, 110115, 110116 ou 112140) e grava o procEventoBPe",
+    responses={
+        409: {
+            "description": "BP-e sem protocolo ou cancelado, evento sem XSD publicado, outro pedido em curso"
+        },
+        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
+        504: {"description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"},
+    },
+)
+async def registrar_evento_bpe(
+    chave: str,
+    pedido: EventoBPeIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> EventoBPeOut:
+    exigir_escopo_de_transmissao(tenant)
+    definicao = servico.tipo_disponivel(pedido.tipo)
+    documento = await _documento(db, tenant, chave)
+    url = await servico.url_servico(
+        db,
+        uf=servico.uf_do_documento(documento),
+        ambiente=tp_amb(AmbienteFiscal(documento.ambiente)),
+        servico=ServicoSefaz.BPE_RECEPCAO_EVENTO,
+    )
+    try:
+        resultado = await servico.registrar_evento(
+            db,
+            tenant=tenant,
+            documento=documento,
+            definicao=definicao,
+            dados=pedido.dados,
+            transporte=transporte,
+            url=url,
+        )
+    except CircuitoAberto as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou o envelope do evento ({exc})",
+        ) from exc
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe="o autorizador não respondeu; a tentativa ficou gravada. Repita o MESMO pedido",
+        ) from exc
+    return _evento_out(
+        chave, resultado.registro, aceito=resultado.aceito, duplicado=resultado.duplicado
+    )
+
+
+@router.get(
+    "/{chave}/eventos",
+    response_model=list[EventoBPeOut],
+    summary="Eventos do BP-e gravados aqui, com a prova (procEventoBPe) quando houver",
+)
+async def listar_eventos_bpe(
+    chave: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
+) -> list[EventoBPeOut]:
+    documento = await _documento(db, tenant, chave)
+    linhas = (
+        await db.scalars(
+            select(NfeEvento)
+            .where(NfeEvento.fiscal_document_id == documento.id)
+            .order_by(NfeEvento.tipo_evento, NfeEvento.sequencia)
+        )
+    ).all()
+    return [
+        _evento_out(
+            chave,
+            linha,
+            aceito=linha.proc_evento is not None or linha.cstat == evento.CSTAT_DUPLICADO,
+            duplicado=linha.cstat == evento.CSTAT_DUPLICADO,
+        )
+        for linha in linhas
+    ]
+
+
+__all__ = ["router"]
