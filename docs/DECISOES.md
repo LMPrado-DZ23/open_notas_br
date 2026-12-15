@@ -728,6 +728,8 @@ A etapa 1 da NT 2025.002 v1.60 (produção em 14/12/2026) troca o schema da NF-e
    orienta não compor lote), com o `retEvento` pareado por `chNFe`, `nSeqEvento` e `tpEvento`.
 6. A data de vigência das regras do pedido v2 é a do `dhEmi` **convertido para Brasília**
    (`2027-04-26T02:00:00+00:00` ainda é 25/04).
+7. **Pagamento** (YA03-10, YA03-20 e YA09-10, alteradas na v1.60 e em produção desde 14/12/2026, página 6): com `vNFTot`
+   no XML, pagamentos e troco fecham com ele; sem, com o `vNF`. Pagamento posterior (`tPag` 91) dispensa a YA03-10.
 
 ### Consequências
 
