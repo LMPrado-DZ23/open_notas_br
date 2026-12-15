@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.admin_auth import exigir_chave_admin
+from app.api.admin_operador import exigir_operador_da_plataforma
 from app.core import auditoria
 from app.db.session import get_session
 from app.webhooks import service as webhook_service
@@ -30,7 +30,7 @@ from app.worker import dlq as dlq_service
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
-exigir_admin = exigir_chave_admin
+exigir_admin = exigir_operador_da_plataforma
 
 
 @router.post("/dlq/{item_id}/replay", dependencies=[Depends(exigir_admin)])
