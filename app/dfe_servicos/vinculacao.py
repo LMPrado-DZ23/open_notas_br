@@ -159,7 +159,6 @@ async def _transmitir(
     assinado = (registro.xml_evento or "").encode("utf-8")
     chave = documento.chave or ""
     ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
-    sequencia = str(registro.sequencia)
 
     async def chamada():
         return await evento.enviar(perfil, transporte, url=url, evento_assinado=assinado)
@@ -173,17 +172,14 @@ async def _transmitir(
     resultado = evento.interpretar_retorno(perfil, resposta.elemento)
     duplicado = resultado.cstat == evento.CSTAT_DUPLICADO
     aceito = resultado.registrado or duplicado
-    confere = (
-        resultado.ambiente == ambiente
-        and resultado.chave in (None, chave)
-        and resultado.tipo in (None, tipo)
-        and resultado.sequencia in (None, sequencia)
-    )
     proc = None
     try:
-        if aceito and not confere:
+        if aceito and not servico.confere(
+            resultado, chave=chave, ambiente=ambiente, tipo=tipo, sequencia=registro.sequencia
+        ):
             raise perfil.erro(
-                "o retorno não corresponde ao evento enviado (ambiente, chave, tipo ou sequência)",
+                "o retorno não prova o evento enviado (ambiente, chave, tipo ou sequência ausente ou "
+                "divergente); consulte o documento para gravar o desfecho",
                 regra=perfil.regra_xsd,
             )
         if resultado.registrado:

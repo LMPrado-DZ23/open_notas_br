@@ -246,14 +246,19 @@ def ret_evento(
     tp_amb: str = "2",
     **campos: str,
 ) -> bytes:
-    """`retEventoNFAg`; `campos` troca chNFAg, tpEvento ou nSeqEvento."""
+    """`retEventoNFAg`; `campos` troca chNFAg, tpEvento ou nSeqEvento (`None` os tira)."""
     valores = {"chNFAg": chave, "tpEvento": "110111", "nSeqEvento": "1", **campos}
+
+    def opcional(tag: str) -> str:
+        # `chNFAg`, `tpEvento` e `nSeqEvento` são 0-1 no TRetEvento: `None` tira o campo do retorno.
+        return "" if valores[tag] is None else f"<{tag}>{valores[tag]}</{tag}>"
+
     nprot = f"<nProt>{protocolo}</nProt>" if protocolo else ""
     return envelope(
         f'<retEventoNFAg xmlns="{NS}" versao="1.00"><infEvento><tpAmb>{tp_amb}</tpAmb>'
         f"<verAplic>SVRS</verAplic><cOrgao>43</cOrgao><cStat>{cstat}</cStat><xMotivo>Evento {cstat}</xMotivo>"
-        f"<chNFAg>{valores['chNFAg']}</chNFAg><tpEvento>{valores['tpEvento']}</tpEvento>"
-        f"<xEvento>Evento</xEvento><nSeqEvento>{valores['nSeqEvento']}</nSeqEvento>"
+        f"{opcional('chNFAg')}{opcional('tpEvento')}"
+        f"<xEvento>Evento</xEvento>{opcional('nSeqEvento')}"
         f"<dhRegEvento>{DH_RECEBIMENTO}</dhRegEvento>{nprot}</infEvento></retEventoNFAg>",
         "NFAgRecepcaoEvento",
     )

@@ -412,8 +412,8 @@ def _evento_vinculado(
     retorno = proc.find(f"{{{perfil.ns}}}{perfil.ret_evento}")
     resultado = evento.interpretar_retorno(perfil, retorno)
     vinculado = resultado.registrado and resultado.cstat == evento.CSTAT_VINCULADO
-    confere = _confere(resultado, chave=chave, ambiente=ambiente, tipo=tipo, sequencia=sequencia)
-    return resultado if vinculado and confere else None
+    prova = confere(resultado, chave=chave, ambiente=ambiente, tipo=tipo, sequencia=sequencia)
+    return resultado if vinculado and prova else None
 
 
 # ------------------------------------------------------------------------------------------- cancelamento
@@ -434,7 +434,7 @@ def cnpj_emitente(perfil: Perfil, documento: FiscalDocument) -> str:
     return raiz.findtext(f".//{{{perfil.ns}}}emit/{{{perfil.ns}}}CNPJ") or ""
 
 
-def _confere(
+def confere(
     resultado: evento.ResultadoEvento,
     *,
     chave: str,
@@ -442,12 +442,18 @@ def _confere(
     tipo: str = evento.TIPO_CANCELAMENTO,
     sequencia: int = evento.SEQUENCIA_CANCELAMENTO,
 ) -> bool:
-    """O retorno fala deste evento? Campo opcional ausente não reprova (o `TRetEvento` os deixa 0-1)."""
+    """O retorno prova **este** evento? Ambiente, chave, tipo e sequência têm de vir e bater.
+
+    O `TRetEvento` deixa `chNFAg`/`chNFGas`, `tpEvento` e `nSeqEvento` opcionais (0-1): o retorno sem eles é válido
+    no XSD, mas não diz de qual documento nem de qual evento fala, e não prova nada. Faltando um, a tentativa fica
+    pendente e o desfecho sai da consulta, que traz o `procEvento*` completo. Só vale para aceite: a rejeição pode
+    vir sem os campos.
+    """
     return (
         resultado.ambiente == ambiente
-        and resultado.chave in (None, chave)
-        and resultado.tipo in (None, tipo)
-        and resultado.sequencia in (None, str(sequencia))
+        and resultado.chave == chave
+        and resultado.tipo == tipo
+        and resultado.sequencia == str(sequencia)
     )
 
 
@@ -536,9 +542,10 @@ async def cancelar(
     aceito = resultado.registrado or duplicado
     proc = None
     try:
-        if aceito and not _confere(resultado, chave=chave, ambiente=ambiente):
+        if aceito and not confere(resultado, chave=chave, ambiente=ambiente):
             raise perfil.erro(
-                "o retorno não corresponde ao evento enviado (ambiente, chave, tipo ou sequência)",
+                "o retorno não prova o evento enviado (ambiente, chave, tipo ou sequência ausente ou "
+                "divergente); consulte o documento para gravar o desfecho",
                 regra=perfil.regra_xsd,
             )
         if resultado.registrado:
