@@ -4,7 +4,16 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api.v2 import credenciais, documentos, operacoes, recebidos, representacao, webhooks
+from app.api.v2 import (
+    credenciais,
+    documentos,
+    operacoes,
+    preflight,
+    recebidos,
+    representacao,
+    vendas,
+    webhooks,
+)
 
 router = APIRouter()
 router.include_router(documentos.router)
@@ -13,5 +22,7 @@ router.include_router(representacao.router)
 router.include_router(webhooks.router)
 router.include_router(credenciais.router)
 router.include_router(recebidos.router)
+router.include_router(vendas.router)
+router.include_router(preflight.router)
 
 __all__ = ["router"]

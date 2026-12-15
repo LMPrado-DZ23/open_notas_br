@@ -37,6 +37,10 @@ BAIXADAS = (
     regimes.EC31,
     regimes.CE_LCP76,
     regimes.CE_LCP148,
+    # Lote 3 (Convênio 153/2015 no DIFAL, IS e Simples na NT 2026.005).
+    regimes.CV153,
+    regimes.MPV1399,
+    regimes.NT_2026_005,
 )
 #: Fontes que já estavam no repositório: binárias ou `-text` conferem por bytes; as outras (normalizadas
 #: pelo git no checkout) conferem só o hash declarado no manifesto e o conteúdo.
@@ -252,3 +256,55 @@ def test_simples_credito_do_adquirente_na_lc_123() -> None:
 )
 def test_lc_214_sustenta_ibs_cbs_e_is(trecho: str) -> None:
     assert trecho in _texto(regimes.LC214.arquivo)
+
+
+@pytest.mark.parametrize(
+    ("fonte", "trecho"),
+    [
+        # Convênio ICMS 153/2015: benefício do destino entra no DIFAL; a redução da origem não o diminui.
+        (
+            regimes.CV153,
+            "será considerado o benefício fiscal de redução da base de cálculo de ICMS ou de isenção de ICMS "
+            "concedido na operação ou prestação interna, sem prejuízo da aplicação da alíquota interna",
+        ),
+        (
+            regimes.CV153,
+            "ainda que a unidade federada de origem tenha concedido redução da base de cálculo do imposto ou "
+            "isenção na operação interestadual",
+        ),
+        # MP 1.399/2026: alíquotas por fator sobre a TIPI, efeitos a partir de 2/2/2027.
+        (
+            regimes.MPV1399,
+            "pelos fatores de conversão constantes dos Anexos IV e V a esta Medida Provisória",
+        ),
+        (regimes.MPV1399, "produzindo efeitos a partir de 2 de fevereiro de 2027"),
+    ],
+)
+def test_texto_oficial_do_lote_3_sustenta_a_regra(fonte: regimes.Fonte, trecho: str) -> None:
+    assert trecho in _texto(fonte.arquivo)
+
+
+def test_nt_2026_005_cria_o_gtribsn_e_nao_publica_o_algoritmo() -> None:
+    paginas = PdfReader(RAIZ / regimes.NT_2026_005.arquivo).pages
+    texto = " ".join(" ".join((p.extract_text() or "").split()) for p in paginas)
+    assert (
+        "UB115a gTribSN Grupo de informações da composição do valor do IBS e da CBS para o Simples"
+        in texto
+    )
+    assert (
+        "vRBSNitem E P23 N 1-1 13v2 Valor da receita bruta do Simples Nacional atribuída ao item"
+        in texto
+    )
+    assert (
+        "O CGIBS e RFB usarão os mesmos algoritmos para cálculo dos tributos e conformidade"
+        in texto
+    )
+
+
+def test_nt_2025_002_marca_o_grupo_is_como_implementacao_futura() -> None:
+    paginas = PdfReader(RAIZ / regimes.NT_2025_002.arquivo).pages
+    texto = " ".join(" ".join((p.extract_text() or "").split()) for p in paginas[38:40])
+    assert (
+        "UB01-10 55/65 Não é permitido uso do Imposto Seletivo (grupo: imposto/IS) para este cClassTribIS. "
+        "Nota: Implementação Futura." in texto
+    )

@@ -112,7 +112,13 @@ class TestConfiguracao:
         nivel, handlers = raiz.level, list(raiz.handlers)
         niveis = {
             nome: logging.getLogger(nome).level
-            for nome in ("uvicorn.access", "sqlalchemy.engine.Engine", "asyncpg")
+            for nome in (
+                "uvicorn.access",
+                "sqlalchemy.engine.Engine",
+                "asyncpg",
+                "httpx",
+                "httpcore",
+            )
         }
         yield
         raiz.setLevel(nivel)
@@ -146,5 +152,13 @@ class TestConfiguracao:
     def test_bibliotecas_ruidosas_ficam_em_info(self) -> None:
         configurar_logging("DEBUG")
 
-        assert logging.getLogger("sqlalchemy.engine.Engine").level == logging.INFO
         assert logging.getLogger("asyncpg").level == logging.INFO
+
+    @pytest.mark.parametrize(
+        "nome", ["sqlalchemy.engine.Engine", "httpx", "httpcore", "uvicorn.access"]
+    )
+    def test_bibliotecas_que_escrevem_dado_da_requisicao_ficam_em_warning(self, nome: str) -> None:
+        """Em INFO o SQLAlchemy loga SQL com parâmetros e o httpx a URL de saída: dado de tenant no log (ADR 0015)."""
+        configurar_logging("INFO")
+
+        assert logging.getLogger(nome).level == logging.WARNING

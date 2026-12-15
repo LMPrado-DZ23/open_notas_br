@@ -363,7 +363,38 @@ export type CodigoErro =
   | "TOTAL_DIVERGENTE"
   | "TRANSMISSAO_NAO_DISPONIVEL"
   | "TRIBUTO_INCONSISTENTE"
-  | "TRIBUTO_NAO_SUPORTADO";
+  | "TRIBUTO_NAO_SUPORTADO"
+  | "VENDA_NAO_ENCONTRADA"
+  | "CSRT_LIMITE_DA_UF";
+
+/** `VendaOut` — a venda, a regra que decidiu e o documento pedido (`/v2/vendas`). */
+export interface Venda {
+  referencia: string;
+  estado: "aguardando_gatilho" | "sem_regra" | "documento_solicitado";
+  ja_existia: boolean;
+  gatilho: string | null;
+  regra: Record<string, unknown> | null;
+  regras_versao: number | null;
+  pagamento_confirmado_em: string | null;
+  documento: {
+    modelo: "nfe" | "nfce" | "nfse";
+    referencia: string;
+    estado: string;
+    chave: string | null;
+    numero: number | null;
+    serie: number | null;
+  } | null;
+}
+
+/** Um item do `GET /v2/preflight`: `bloqueia` decide se a empresa está pronta para emitir. */
+export interface ItemPreflight {
+  item: string;
+  situacao: "ok" | "falta" | "pendente_confirmacao_oficial" | "acao_externa" | "opcional" | "nao_se_aplica";
+  bloqueia: boolean;
+  detalhe: string;
+  dependencia: string | null;
+  fonte: string | null;
+}
 
 /** Ambiente do contrato v2 para documentos recebidos (não há simulação de distribuição). */
 export type AmbienteRecebido = "homologacao" | "producao";
@@ -1975,6 +2006,55 @@ export class ClienteNotas {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pedido),
     });
+  }
+
+  /**
+   * `POST /v2/vendas` — registra a venda; a regra da empresa (`PUT /v1/me/regras-documento`) decide NF-e, NFC-e ou
+   * NFS-e e quando emitir. Idempotente pela `referencia` (vai também no `Idempotency-Key`): repetir devolve a mesma
+   * venda; corpo diferente é 409 `IDEMPOTENCIA_CONFLITO`.
+   */
+  registrarVenda(venda: { referencia: string } & Record<string, unknown>): Promise<Venda> {
+    return this.pedir<Venda>("/v2/vendas", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": venda.referencia },
+      body: JSON.stringify(venda),
+    });
+  }
+
+  /** `POST /v2/vendas/{referencia}/pagamento-confirmado` — gatilho de emissão; repetir não emite de novo. */
+  confirmarPagamento(referencia: string): Promise<Venda> {
+    return this.pedir<Venda>(`/v2/vendas/${encodeURIComponent(referencia)}/pagamento-confirmado`, {
+      method: "POST",
+    });
+  }
+
+  /** `GET /v2/vendas/{referencia}` — a venda, a regra que decidiu e o estado do documento. */
+  venda(referencia: string): Promise<Venda> {
+    return this.pedir<Venda>(`/v2/vendas/${encodeURIComponent(referencia)}`);
+  }
+
+  /** `GET /v2/preflight` — o que falta para emitir; `pronto` é falso se algum item bloqueia. */
+  preflight(consulta: {
+    modelo: "nfe" | "nfce" | "nfse";
+    ambiente: "simulacao" | "homologacao" | "producao";
+    cnpj: string;
+    uf?: string;
+    municipio?: string;
+    serie?: number;
+  }): Promise<{
+    modelo: string;
+    ambiente: string;
+    cnpj: string;
+    uf: string;
+    municipio: string | null;
+    pronto: boolean;
+    itens: ItemPreflight[];
+  }> {
+    const parametros = new URLSearchParams();
+    for (const [nome, valor] of Object.entries(consulta)) {
+      if (valor !== undefined) parametros.set(nome, String(valor));
+    }
+    return this.pedir(`/v2/preflight?${parametros.toString()}`);
   }
 
   /** `GET /v2/recebidos` — um item por chave, em ordem de NSU; siga `proximo_cursor` até `null`. */

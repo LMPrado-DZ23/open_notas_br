@@ -21,9 +21,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import marcar_consumidor
 from app.consumidores import service
+from app.consumidores.cota import recusar_se_ip_esgotado
 from app.consumidores.escopos import EscopoConsumidor
 from app.consumidores.service import AcessoConsumidor, CredencialInvalida
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.config import Settings, get_settings
 from app.db.session import get_session
 
 logger = logging.getLogger(__name__)
@@ -37,6 +39,7 @@ async def consumidor_autenticado(
         default=None, alias="X-API-Key", description="Credencial do consumidor (`nbc_...`)"
     ),
     db: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> AcessoConsumidor:
     """Consumidor dono da credencial, ou 401. O motivo da recusa vai para o log, nunca para a resposta."""
     if not x_api_key:
@@ -49,12 +52,13 @@ async def consumidor_autenticado(
         acesso = await service.autenticar(db, x_api_key)
     except CredencialInvalida as exc:
         logger.warning("credencial_consumidor_recusada motivo=%s", exc.motivo)
+        recusar_se_ip_esgotado(request)
         raise HTTPException(
             status_code=HTTP_401,
             detail="credencial inválida",
             headers={"WWW-Authenticate": "ApiKey"},
         ) from exc
-    await marcar_consumidor(request, db, acesso.consumidor.id, None)
+    await marcar_consumidor(request, db, acesso.consumidor, None, settings)
     return acesso
 
 
