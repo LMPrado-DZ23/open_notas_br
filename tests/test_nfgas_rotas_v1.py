@@ -35,7 +35,13 @@ NS = f"{{{c.NS}}}"
 
 
 def _pedido(**extra) -> dict:
-    return {"serie": 1, "emitente": c.emitente(), "documento": c.documento(), **extra}
+    return {
+        "serie": 1,
+        "dhEmi": c.DH_EMI,
+        "emitente": c.emitente(),
+        "documento": c.documento(),
+        **extra,
+    }
 
 
 @pytest.fixture(autouse=True)
@@ -373,7 +379,7 @@ class TestGeracao:
             (
                 lambda d: d["det"][0]["imposto"]["IBSCBS"]["gIBSCBS"].update(vIBS_cents=26),
                 "TRIBUTO_INCONSISTENTE",
-                "G96, rejeição 317",
+                "G96 (rejeição 317, p. 16)",
             ),
             (lambda d: d["total"].update(vNF_cents=24999), "TOTAL_DIVERGENTE", "vNF_cents"),
             (

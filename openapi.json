@@ -18580,6 +18580,30 @@
         ],
         "title": "AjusteCompetIn"
       },
+      "AlcZfmCbsDFeIn": {
+        "properties": {
+          "pAliqEfetRegCBS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Paliqefetregcbs Ppm"
+          },
+          "vTribRegCBS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vtribregcbs Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pAliqEfetRegCBS_ppm",
+          "vTribRegCBS_cents"
+        ],
+        "title": "AlcZfmCbsDFeIn",
+        "description": "`gALCZFMCBS` do `TCIBS` (NT 2026.002): CBS de alíquota zero em área incentivada, com a efetiva sem a redução."
+      },
       "AlcZfmCbsIn": {
         "properties": {
           "tpALCZFMCBS": {
@@ -26147,6 +26171,29 @@
         "title": "EstadoWorker",
         "description": "Sinal de vida do worker, lido do batimento em Redis.\n\n`detalhe` explica a ausência em linguagem de operação, não de stack trace. O valor do\nbatimento é um timestamp — não é dado de tenant nem PII."
       },
+      "EstornoCredDFeIn": {
+        "properties": {
+          "vIBSEstCred_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibsestcred Cents"
+          },
+          "vCBSEstCred_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcbsestcred Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vIBSEstCred_cents",
+          "vCBSEstCred_cents"
+        ],
+        "title": "EstornoCredDFeIn"
+      },
       "EstornoCredIn": {
         "properties": {
           "vIBSEstCred_cents": {
@@ -27661,10 +27708,10 @@
             ]
           },
           "gIBSUF": {
-            "$ref": "#/components/schemas/app__contrato_v2__grupos__IbsUfIn"
+            "$ref": "#/components/schemas/app__rtc__grupos__IbsUfIn"
           },
           "gIBSMun": {
-            "$ref": "#/components/schemas/app__contrato_v2__grupos__IbsMunIn"
+            "$ref": "#/components/schemas/app__rtc__grupos__IbsMunIn"
           },
           "vIBS_cents": {
             "type": "integer",
@@ -27827,6 +27874,70 @@
           "eventos"
         ],
         "title": "HistoricoRtcOut"
+      },
+      "IbsCbsComSnIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^[0-9]{3}$",
+            "title": "Cst"
+          },
+          "cClassTrib": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Cclasstrib"
+          },
+          "indDoacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "1"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inddoacao"
+          },
+          "gIBSCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__dfe_servicos__ibscbs__GrupoIbsCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gEstornoCred": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstornoCredDFeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gTribSN": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TribSnDFeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "cClassTrib"
+        ],
+        "title": "IbsCbsComSnIn",
+        "description": "`TTribNFAg`: o da NFGás e o `gTribSN`."
       },
       "IbsMunTotIn": {
         "properties": {
@@ -29984,7 +30095,7 @@
       "ImpostoNFAgIn": {
         "properties": {
           "IBSCBS": {
-            "$ref": "#/components/schemas/app__dfe_servicos__ibscbs__IbsCbsIn"
+            "$ref": "#/components/schemas/IbsCbsComSnIn"
           },
           "PIS": {
             "anyOf": [
@@ -41466,6 +41577,74 @@
         ],
         "title": "TomadorIn"
       },
+      "TotEstornoIn": {
+        "properties": {
+          "vIBSEstCred_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibsestcred Cents"
+          },
+          "vCBSEstCred_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcbsestcred Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vIBSEstCred_cents",
+          "vCBSEstCred_cents"
+        ],
+        "title": "TotEstornoIn"
+      },
+      "TotParcelaIn": {
+        "properties": {
+          "vDif_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vdif Cents",
+            "default": 0
+          },
+          "vDevTrib_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vdevtrib Cents",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "TotParcelaIn",
+        "description": "Diferimento e devolução totais de um ente (`IBSCBSTot/gIBS/gIBSUF`, `.../gIBSMun` e `gCBS`)."
+      },
+      "TotSnIn": {
+        "properties": {
+          "vIBSSN_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibssn Cents"
+          },
+          "vCBSSN_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcbssn Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vIBSSN_cents",
+          "vCBSSN_cents"
+        ],
+        "title": "TotSnIn"
+      },
       "TotalNFAgIn": {
         "properties": {
           "vProd_cents": {
@@ -42578,6 +42757,34 @@
           "vTribRegCBS_cents"
         ],
         "title": "TribRegularIn"
+      },
+      "TribSnDFeIn": {
+        "properties": {
+          "gIBSSN": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IbsSnIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gCBSSN": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CbsSnIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "TribSnDFeIn",
+        "description": "`gTribSN` (`TTribSN` do `DFeTiposBasicos`: as duas parcelas opcionais)."
       },
       "TribSnIn": {
         "properties": {
@@ -45050,112 +45257,6 @@
         "title": "IbsCbsIn",
         "description": "Grupo `IBSCBS` (tipo `TTribNFe`, NT 2025.002). `CST` e `cClassTrib` são do chamador."
       },
-      "app__contrato_v2__grupos__IbsMunIn": {
-        "properties": {
-          "pIBSMun_ppm": {
-            "type": "integer",
-            "maximum": 1000000.0,
-            "minimum": 0.0,
-            "title": "Pibsmun Ppm"
-          },
-          "gDif": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DifIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gDevTrib": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DevTribIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gRed": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RedIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "vIBSMun_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vibsmun Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "pIBSMun_ppm",
-          "vIBSMun_cents"
-        ],
-        "title": "IbsMunIn"
-      },
-      "app__contrato_v2__grupos__IbsUfIn": {
-        "properties": {
-          "pIBSUF_ppm": {
-            "type": "integer",
-            "maximum": 1000000.0,
-            "minimum": 0.0,
-            "title": "Pibsuf Ppm"
-          },
-          "gDif": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DifIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gDevTrib": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DevTribIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "gRed": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RedIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "vIBSUF_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vibsuf Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "pIBSUF_ppm",
-          "vIBSUF_cents"
-        ],
-        "title": "IbsUfIn"
-      },
       "app__contrato_v2__grupos__PisIn": {
         "properties": {
           "CST": {
@@ -45732,6 +45833,46 @@
             "minimum": 0.0,
             "title": "Pcbs Ppm"
           },
+          "gDif": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DifIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gDevTrib": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DevTribIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gRed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gALCZFMCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlcZfmCbsDFeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "vCBS_cents": {
             "type": "integer",
             "maximum": 1000000000000000.0,
@@ -45756,10 +45897,10 @@
             "title": "Vbc Cents"
           },
           "gIBSUF": {
-            "$ref": "#/components/schemas/app__dfe_servicos__ibscbs__IbsUfIn"
+            "$ref": "#/components/schemas/app__rtc__grupos__IbsUfIn"
           },
           "gIBSMun": {
-            "$ref": "#/components/schemas/app__dfe_servicos__ibscbs__IbsMunIn"
+            "$ref": "#/components/schemas/app__rtc__grupos__IbsMunIn"
           },
           "vIBS_cents": {
             "type": "integer",
@@ -45769,6 +45910,26 @@
           },
           "gCBS": {
             "$ref": "#/components/schemas/app__dfe_servicos__ibscbs__CbsIn"
+          },
+          "gTribRegular": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TribRegularIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gTribCompraGov": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TribCompraGovIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -45781,7 +45942,7 @@
           "gCBS"
         ],
         "title": "GrupoIbsCbsIn",
-        "description": "`gIBSCBS` sem diferimento, devolução nem redução."
+        "description": "`gIBSCBS` (`TCIBS`)."
       },
       "app__dfe_servicos__ibscbs__IbsCbsIn": {
         "properties": {
@@ -45816,6 +45977,16 @@
                 "type": "null"
               }
             ]
+          },
+          "gEstornoCred": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstornoCredDFeIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -45825,7 +45996,7 @@
           "cClassTrib"
         ],
         "title": "IbsCbsIn",
-        "description": "Grupo `IBSCBS` do item. CST e cClassTrib vêm do cliente (ONB-010)."
+        "description": "Grupo `IBSCBS` do item (`TTribNFGas`). CST e cClassTrib vêm do cliente (ONB-010)."
       },
       "app__dfe_servicos__ibscbs__IbsCbsTotIn": {
         "properties": {
@@ -45858,6 +46029,47 @@
             "maximum": 1000000000000000.0,
             "minimum": 0.0,
             "title": "Vcbs Cents"
+          },
+          "gIBSUF": {
+            "$ref": "#/components/schemas/TotParcelaIn",
+            "default": {
+              "vDif_cents": 0,
+              "vDevTrib_cents": 0
+            }
+          },
+          "gIBSMun": {
+            "$ref": "#/components/schemas/TotParcelaIn",
+            "default": {
+              "vDif_cents": 0,
+              "vDevTrib_cents": 0
+            }
+          },
+          "gCBS": {
+            "$ref": "#/components/schemas/TotParcelaIn",
+            "default": {
+              "vDif_cents": 0,
+              "vDevTrib_cents": 0
+            }
+          },
+          "gTribSN": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TotSnIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gEstornoCred": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TotEstornoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -45870,53 +46082,7 @@
           "vCBS_cents"
         ],
         "title": "IbsCbsTotIn",
-        "description": "`IBSCBSTot` informado (sem diferimento nem devolução: `vDif` e `vDevTrib` saem zerados)."
-      },
-      "app__dfe_servicos__ibscbs__IbsMunIn": {
-        "properties": {
-          "pIBSMun_ppm": {
-            "type": "integer",
-            "maximum": 1000000.0,
-            "minimum": 0.0,
-            "title": "Pibsmun Ppm"
-          },
-          "vIBSMun_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vibsmun Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "pIBSMun_ppm",
-          "vIBSMun_cents"
-        ],
-        "title": "IbsMunIn"
-      },
-      "app__dfe_servicos__ibscbs__IbsUfIn": {
-        "properties": {
-          "pIBSUF_ppm": {
-            "type": "integer",
-            "maximum": 1000000.0,
-            "minimum": 0.0,
-            "title": "Pibsuf Ppm"
-          },
-          "vIBSUF_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vibsuf Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "pIBSUF_ppm",
-          "vIBSUF_cents"
-        ],
-        "title": "IbsUfIn"
+        "description": "`IBSCBSTot` informado. `vDif` e `vDevTrib` ausentes valem zero; `gTribSN` e `gEstornoCred` só quando há item."
       },
       "app__dfe_servicos__leiaute__EnderecoIn": {
         "properties": {
@@ -48945,6 +49111,112 @@
         ],
         "title": "DocumentoOut",
         "description": "Documento fiscal gerado."
+      },
+      "app__rtc__grupos__IbsMunIn": {
+        "properties": {
+          "pIBSMun_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pibsmun Ppm"
+          },
+          "gDif": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DifIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gDevTrib": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DevTribIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gRed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vIBSMun_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibsmun Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pIBSMun_ppm",
+          "vIBSMun_cents"
+        ],
+        "title": "IbsMunIn"
+      },
+      "app__rtc__grupos__IbsUfIn": {
+        "properties": {
+          "pIBSUF_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pibsuf Ppm"
+          },
+          "gDif": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DifIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gDevTrib": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DevTribIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gRed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RedIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "vIBSUF_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibsuf Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pIBSUF_ppm",
+          "vIBSUF_cents"
+        ],
+        "title": "IbsUfIn"
       },
       "app__tax__schemas__CatalogoOut": {
         "properties": {

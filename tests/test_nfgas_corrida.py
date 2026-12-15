@@ -65,7 +65,7 @@ def _sem_resposta():
 async def _emitir_v1(cliente, tenant):
     return await cliente.post(
         "/v1/nfgas/emitir",
-        json={"serie": 1, "emitente": c.emitente(), "documento": c.documento()},
+        json={"serie": 1, "dhEmi": c.DH_EMI, "emitente": c.emitente(), "documento": c.documento()},
         headers=tenant["cabecalho"],
     )
 

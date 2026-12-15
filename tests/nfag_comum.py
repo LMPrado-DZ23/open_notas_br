@@ -16,6 +16,10 @@ NS = "http://www.portalfiscal.inf.br/nfag"
 #: Porto Alegre (RS).
 MUNICIPIO_RS = "4314902"
 
+#: Emissão fixa (Brasília): as alíquotas do IBS/CBS do pedido de teste são as de 2026 (LC 214/25, art. 343 e 346), e
+#: a regra da alíquota do ano (NT 2026.004 v1.02 §3) não pode depender do relógio de quem roda o teste.
+DH_EMI = "2026-12-14T10:00:00-03:00"
+
 
 def emitente(**extra: Any) -> dict[str, Any]:
     base = {

@@ -9,6 +9,8 @@ contingência) respondem `409 CAPACIDADE_INDISPONIVEL` para a NFAg. O status do 
 
 from __future__ import annotations
 
+import dataclasses
+import functools
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Response
@@ -136,7 +138,7 @@ async def emitir(
     cota: EmissaoCota = Depends(nfe_emissao.obter_cota),
 ) -> DocumentoV2Out:
     return await v2.emitir(
-        MOTOR,
+        dataclasses.replace(MOTOR, conferir=functools.partial(conferir, ambiente=pedido.ambiente)),
         pedido,
         response,
         idempotency_key=idempotency_key,

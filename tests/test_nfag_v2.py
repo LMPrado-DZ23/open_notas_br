@@ -52,6 +52,7 @@ def pedido(**extra) -> dict:
             "motor": "fiscal-engine:v1",
             "arredondamento": "nbr5891-half-even-v1",
         },
+        "dhEmi": c.DH_EMI,
         "emitente": c.emitente(),
         "documento": c.documento(),
     }

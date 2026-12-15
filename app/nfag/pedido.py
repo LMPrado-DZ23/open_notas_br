@@ -31,7 +31,7 @@ from app.contrato_v2.pedido import arredonda_par
 from app.core.catalogo_erros import CodigoErro
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.dfe_servicos import ibscbs
-from app.dfe_servicos.ibscbs import Coletor, IbsCbsIn, IbsCbsTotIn, TotaisIbsCbs
+from app.dfe_servicos.ibscbs import Coletor, IbsCbsComSnIn, IbsCbsTotIn, TotaisIbsCbs
 from app.dfe_servicos.leiaute import (
     AutXmlIn,
     Data,
@@ -42,6 +42,8 @@ from app.dfe_servicos.leiaute import (
     conferir_endereco,
     conferir_municipio,
 )
+from app.rtc.regras import Contexto, Rotulos
+from app.rtc.regras import conferir_documento as conferir_rtc_documento
 from notasbr.chave import chave_valida
 
 QUANTIDADE = r"^[0-9]{1,11}(\.[0-9]{1,4})?$"
@@ -49,7 +51,59 @@ VALOR_UNITARIO = r"^[0-9]{1,13}(\.[0-9]{1,10})?$"
 MEDIDA = r"^[0-9]{1,13}(\.[0-9]{1,4})?$"
 #: G70 (rejeição 435): vItem x qFaturada x fatorPoluicao, tolerância de R$ 0,05 para mais ou para menos.
 TOLERANCIA_G70 = 5
-REGRA_IBSCBS = "MOC NFAg 1.00l Anexo I, G90, G100 e G112"
+ANEXO = "MOC NFAg 1.00l Anexo I"
+NT_RTC = "NT 2026.002 v1.00 da NFAg"
+NT_VL = "NT 2026.004 v1.02 da NFAg"
+#: Regras do IBS/CBS (`app.rtc.regras`) com o número, o código de rejeição lido na linha da regra e a página.
+ROTULOS_IBSCBS = Rotulos(
+    regra={
+        "aliquota.UF": f"{ANEXO}, G81 (rejeição 316, p. 12); {NT_VL} §3 (p. 5)",
+        "aliquota.Mun": f"{ANEXO}, G91 (rejeição 321, p. 14); {NT_VL} §3 (pp. 5-6)",
+        "aliquota.CBS": (
+            f"{ANEXO}, G103 (rejeição 326, p. 16); {NT_RTC} §5 (pp. 8-9); {NT_VL} §3 (pp. 6-7)"
+        ),
+        "efetiva.UF": f"{ANEXO}, G84 (rejeição 390, p. 13)",
+        "efetiva.Mun": f"{ANEXO}, G94 (rejeição 392, p. 15)",
+        "efetiva.CBS": f"{ANEXO}, G106 (rejeição 394, p. 17)",
+        "diferimento.UF": f"{ANEXO}, G88 (rejeição 320, p. 13)",
+        "diferimento.Mun": f"{ANEXO}, G98 (rejeição 325, p. 16)",
+        "diferimento.CBS": f"{ANEXO}, G110 (rejeição 329, p. 18)",
+        "devolucao_percentual.UF": f"{NT_RTC} §4, regra 001 (rejeição 1040, p. 7)",
+        "devolucao_percentual.Mun": f"{NT_RTC} §4, regra 003 (rejeição 1042, p. 7)",
+        "devolucao_percentual.CBS": f"{NT_RTC} §4, regra 005 (rejeição 1044, p. 7)",
+        "devolucao.UF": f"{NT_RTC} §4, regra 002 (rejeição 1041, p. 7)",
+        "devolucao.Mun": f"{NT_RTC} §4, regra 004 (rejeição 1043, p. 7)",
+        "devolucao.CBS": f"{NT_RTC} §4, regra 006 (rejeição 1045, p. 7)",
+        "negativo.UF": f"{ANEXO}, G89 (rejeição 395, p. 13)",
+        "negativo.Mun": f"{ANEXO}, G101 (rejeição 396, p. 16)",
+        "negativo.CBS": f"{ANEXO}, G111 (rejeição 397, p. 18)",
+        "valor.UF": f"{ANEXO}, G90 (rejeição 318, p. 14)",
+        "valor.Mun": f"{ANEXO}, G100 (rejeição 323, p. 16)",
+        "valor.CBS": f"{ANEXO}, G112 (rejeição 327, p. 18)",
+        "vIBS": f"{ANEXO}, G102 (rejeição 317, p. 16)",
+        "regular.UF": f"{ANEXO}, G117 (rejeição 333, p. 19)",
+        "regular.Mun": f"{ANEXO}, G118 (rejeição 334, p. 19)",
+        "regular.CBS": f"{ANEXO}, G119 (rejeição 335, p. 19)",
+        "reducao_compra_gov.UF": f"{ANEXO}, G82 (rejeição 366, p. 12)",
+        "reducao_compra_gov.Mun": f"{ANEXO}, G92 (rejeição 369, p. 15)",
+        "reducao_compra_gov.CBS": f"{ANEXO}, G104 (rejeição 383, p. 16)",
+        "compra_gov_grupo": f"{ANEXO}, G136 (rejeição 398, p. 19)",
+        "compra_gov_vedado": f"{ANEXO}, G137 (rejeição 399, p. 19)",
+        "compra_gov_soma": f"{ANEXO}, G138 (rejeição 400, p. 19)",
+        "compra_gov_zero": f"{ANEXO}, compras governamentais (rejeição 347, p. 19)",
+        "alczfm_suframa": f"{NT_RTC} §5, regra 003 (rejeição 1021, p. 10)",
+        "alczfm_area": f"{NT_RTC} §5, regra 004 (rejeição 1022, p. 10)",
+        "alczfm_valor": f"{NT_RTC} §5, vTribRegCBS (rejeição 1024, p. 10)",
+        "classificacao": f"{ANEXO}, G76 (rejeição 312, p. 12)",
+        "classificacao_cst": f"{ANEXO}, G77 (rejeição 313, p. 12)",
+        "classificacao_regular": f"{ANEXO}, G116 (rejeição 332, p. 18)",
+        "suframa_municipio": f"{NT_RTC} §3, regra 001 (rejeição 1015, p. 6)",
+        "doacao": f"{NT_VL} §3 (rejeição 1055, p. 7)",
+    },
+    reducao_vedada_sem_aliquota=False,
+    reducao_compra_gov_so_com_aliquota=False,
+    compra_gov_uf=True,
+)
 
 
 class EmitenteNFAgIn(Estrito):
@@ -201,7 +255,7 @@ class TfuIn(Estrito):
 class ImpostoNFAgIn(Estrito):
     """`imposto` do item: `IBSCBS` obrigatório (NT 2026.002); PIS, COFINS, TFS e TFU opcionais."""
 
-    IBSCBS: IbsCbsIn
+    IBSCBS: IbsCbsComSnIn
     PIS: PisIn | None = None
     COFINS: CofinsIn | None = None
     retTrib: RetTribIn | None = None
@@ -434,7 +488,7 @@ def _decimal(texto: str | None, padrao: str = "1") -> Decimal:
     return Decimal(texto if texto is not None else padrao)
 
 
-def _conferir_item(erros: Coletor, n: int, det: DetNFAgIn) -> None:
+def _conferir_item(erros: Coletor, n: int, det: DetNFAgIn, contexto: Contexto) -> None:
     prod, imposto = det.prod, det.imposto
     bruto = (
         _decimal(prod.vItem_dec)
@@ -498,9 +552,7 @@ def _conferir_item(erros: Coletor, n: int, det: DetNFAgIn) -> None:
     if imposto.TFU is not None:
         u = imposto.TFU
         ibscbs.aritmetica(erros, n, "TFU", u.vBCTFU_cents, u.pTFU_ppm, u.vTFU_cents, regra=regra)
-    ibscbs.conferir_item(
-        erros, n, imposto.IBSCBS, regra=REGRA_IBSCBS, regra_soma="G102, rejeição 317"
-    )
+    ibscbs.conferir_item(erros, n, imposto.IBSCBS, contexto=contexto, rotulos=ROTULOS_IBSCBS)
 
 
 def _somar(documento: DocumentoNFAgIn, valor: Callable[[DetNFAgIn], int | None]) -> int:
@@ -598,13 +650,31 @@ def _conferir_totais(erros: Coletor, informado: TotalNFAgIn, totais: Totais) -> 
 
 
 def conferir(
-    emitente: EmitenteNFAgIn, documento: DocumentoNFAgIn, *, dh_emissao: datetime
+    emitente: EmitenteNFAgIn,
+    documento: DocumentoNFAgIn,
+    *,
+    dh_emissao: datetime,
+    ambiente: str = "homologacao",
 ) -> Totais:
-    """Confere o pedido inteiro e devolve os totais do motor; qualquer divergência recusa (nunca corrige)."""
+    """Confere o pedido inteiro e devolve os totais do motor; qualquer divergência recusa (nunca corrige).
+
+    `dh_emissao` em Brasília e `ambiente` (`homologacao`, `producao` ou `simulacao`) decidem as alíquotas do IBS/CBS
+    aceitas (NT 2026.004 v1.02 §3).
+    """
     erros = Coletor()
     _conferir_cabecalho(erros, emitente, documento)
+    contexto = ibscbs.contexto(
+        emissao=dh_emissao.date(),
+        ambiente=ambiente,
+        cmun_fg=documento.ide.cMunFG,
+        cmun_emit=emitente.enderEmit.cMun,
+        isuf_emit=emitente.ISUFEmit,
+        cnpj_emit=emitente.CNPJ,
+        cnpj_dest=documento.dest.CNPJ,
+    )
+    conferir_rtc_documento(erros.add, contexto, ROTULOS_IBSCBS)
     for n, det in enumerate(documento.det, start=1):
-        _conferir_item(erros, n, det)
+        _conferir_item(erros, n, det, contexto)
     totais = calcular_totais(documento, ano_emissao=dh_emissao.year)
     _conferir_totais(erros, documento.total, totais)
     erros.levantar()

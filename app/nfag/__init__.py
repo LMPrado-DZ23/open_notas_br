@@ -35,7 +35,9 @@ CAPACIDADES = {
         "emit, dest (CNPJ, CPF ou idOutros; cNIS ou NB), ligacao, gMed",
         "det com gTarif, prod (gMedicao com gMedida ou tpMotNaoLeitura, vItemLiq/vProdLiq) e sinal de dedução "
         "(cClass 5xxxxxx)",
-        "IBSCBS (CST, cClassTrib, indDoacao, gIBSCBS com gIBSUF, gIBSMun e gCBS), PIS, COFINS, TFS, TFU",
+        "IBSCBS (CST e cClassTrib na tabela, indDoacao, gIBSCBS com gDif, gDevTrib e gRed por ente, gALCZFMCBS, "
+        "gTribRegular e gTribCompraGov; gTribSN e gEstornoCred) e IBSCBSTot completo, conferidos pelo módulo comum "
+        "app.rtc (Anexo I G76 a G119, NT 2026.002 e NT 2026.004 §3), PIS, COFINS, TFS, TFU",
         "retTrib e indDevolucao (com chNFAgAnt, G47, G48 e G53), total com vRetTribTot, IBSCBSTot e vTotDFe (NT 2026.004), gFat com débito automático e gPIX",
         "gAgencia com gHistCons, gQualiAgua, autXML, infAdic",
         "eventos 110111 (cancelamento), 110300 e 110301 (vinculação de pagamento, NT 2026.001)",
@@ -61,11 +63,6 @@ CAPACIDADES = {
         {
             "capacidade": "gProcRef",
             "motivo": "processo referenciado ainda não",
-        },
-        {
-            "capacidade": "gDif/gDevTrib/gRed/gTribRegular/gTribCompraGov/gTribSN/gEstornoCred",
-            "motivo": "diferimento, devolução, redução, tributação regular, compra governamental, Simples "
-            "Nacional e estorno de crédito do IBS/CBS ainda não",
         },
         {"capacidade": "gRespTec", "motivo": "responsável técnico com CSRT ainda não"},
     ],

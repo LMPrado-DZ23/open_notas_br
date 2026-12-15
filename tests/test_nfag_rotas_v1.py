@@ -35,7 +35,13 @@ NS = f"{{{c.NS}}}"
 
 
 def _pedido(**extra) -> dict:
-    return {"serie": 1, "emitente": c.emitente(), "documento": c.documento(), **extra}
+    return {
+        "serie": 1,
+        "dhEmi": c.DH_EMI,
+        "emitente": c.emitente(),
+        "documento": c.documento(),
+        **extra,
+    }
 
 
 @pytest.fixture(autouse=True)

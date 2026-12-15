@@ -14,6 +14,8 @@ dublê. Produção é recusada salvo modelo `nfag` habilitado no tenant **e** es
 
 from __future__ import annotations
 
+import dataclasses
+import functools
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -36,6 +38,11 @@ from app.nfe.transporte import TransporteSOAP
 
 router = APIRouter(prefix="/nfag", tags=["nfag"])
 MOTOR = v1.Motor(perfil=PERFIL, conferir=conferir, gerar_documento=servico.gerar_documento)
+
+
+def _motor(ambiente: str) -> v1.Motor:
+    """O motor com o ambiente do pedido nas regras do IBS/CBS (alíquotas da NT 2026.004 v1.02 §3)."""
+    return dataclasses.replace(MOTOR, conferir=functools.partial(conferir, ambiente=ambiente))
 
 
 class NFAgIn(Estrito):
@@ -144,7 +151,7 @@ async def emitir_nfag(
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> NFAgOut:
     documento, contingencia = await v1.emitir(
-        MOTOR, pedido, tenant=tenant, db=db, transporte=transporte
+        _motor(pedido.ambiente), pedido, tenant=tenant, db=db, transporte=transporte
     )
     return NFAgOut(**v1.campos_saida(PERFIL, documento), contingencia=contingencia)
 

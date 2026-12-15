@@ -37,7 +37,7 @@ CAPACIDADES = {
         "emit, dest (CNPJ, CPF ou idOutros; cNIS ou NB), instalacao, gMed",
         "det/gNormal com gTarif, prod (gMedicao, CFOP da NFGás, fatores PCS/PTZ/P/T, vItemLiq/vProdLiq) e sinal de "
         "dedução (cClass 5xxxxxx)",
-        "ICMS00, ICMS10, ICMS20, ICMS40, ICMS51, ICMS60, ICMS70, ICMS90, gICMSPrevistoPagtoAntecip ou indSemCST; IBSCBS (gIBSCBS com gIBSUF, gIBSMun e gCBS), PIS, COFINS, TxReg",
+        "ICMS00, ICMS10, ICMS20, ICMS40, ICMS51, ICMS60, ICMS70, ICMS90, gICMSPrevistoPagtoAntecip ou indSemCST; IBSCBS (CST e cClassTrib na tabela, indDoacao, gIBSCBS com gDif, gDevTrib e gRed por ente, gALCZFMCBS, gTribRegular e gTribCompraGov; gEstornoCred) e IBSCBSTot completo, conferidos pelo módulo comum app.rtc (Anexo I G69 a G118, NT 2026.002 e NT 2026.004 §3), PIS, COFINS, TxReg",
         "retTrib, indDevolucao (com chNFGasAnt, G48 e G56), total com ICMSTot, vRetTribTot, IBSCBSTot e vTotDFe (NT 2026.004), gFat com débito automático e gPIX",
         "gVolContrat (com nContrat nos itens), gProcRef (informativo, fora dos totais), gAgencia com gHistCons, autXML, infAdic",
         "eventos 110111 (cancelamento), 110300 e 110301 (vinculação de pagamento, NT 2026.001)",
@@ -49,11 +49,7 @@ CAPACIDADES = {
         },
         {"capacidade": "finNFGas=3", "motivo": "NFGás de substituição (gSub) ainda não"},
         {"capacidade": "tpFat=2/3", "motivo": "faturamento agregado e agregador ainda não"},
-        {
-            "capacidade": "gCompraGov",
-            "motivo": "compra governamental pede pRedutor e gTribCompraGov no IBS/CBS (G76 a G79, p. 14 do Anexo I), "
-            "que dependem dos grupos gRed, gDif e gDevTrib ainda não montados",
-        },
+        {"capacidade": "gCompraGov", "motivo": "compra governamental (ide/gCompraGov) ainda não"},
         {
             "capacidade": "tpPagAnt=3",
             "motivo": "fornecimento de pagamento antecipado (gPagAntecipado/chDFePagAnt, NT 2026.002 p. 11) ainda não",
@@ -61,11 +57,6 @@ CAPACIDADES = {
         {
             "capacidade": "pgtoVinc",
             "motivo": "vinculação na emissão ainda não; use o evento 110300",
-        },
-        {
-            "capacidade": "gDif/gDevTrib/gRed/gTribRegular/gTribCompraGov/gTribSN/gEstornoCred",
-            "motivo": "diferimento, devolução, redução, tributação regular, compra governamental, Simples "
-            "Nacional e estorno de crédito do IBS/CBS ainda não",
         },
         {"capacidade": "gRespTec", "motivo": "responsável técnico com CSRT ainda não"},
     ],
