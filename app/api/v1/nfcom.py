@@ -295,11 +295,7 @@ async def consultar_nfcom(
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
         resultado=situacao.cstat,
-        detalhe={
-            "chave": chave,
-            "cstat": situacao.cstat,
-            "autorizado": bool(documento.xml_autorizado),
-        },
+        detalhe={"chave": chave, "cstat": situacao.cstat},
     )
     await db.commit()
     return _saida(documento)
