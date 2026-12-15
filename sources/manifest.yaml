@@ -4294,6 +4294,37 @@ fontes:
       Os campos do bloco Simples Nacional (vReceitaBrutaSN, gTribSN, regApIBSCBSSN, cAtvSN) não existem no XSD
       v1.02; o gerador oficial fixado no oráculo (calculadora-rtc-gerador-danfse, tag 1.0.0 de 22/10/2026) é
       anterior a esta versão da NT.
+  - id: F-ENCAT-NFCE-QRCODE-UF
+    requisito: [REQ-2]
+    orgao: "ENCAT — Portal Nacional da NFC-e"
+    titulo: "Portal Nacional da NFC-e — URL por UF utilizada no QR Code, produção e homologação"
+    url_pagina: "https://nfce.encat.org/desenvolvedor/qrcode/"
+    arquivo: sources/oficiais/nfce-qrcode-uf-2026-12-15/qrcode-por-uf.html
+    bytes: 83457
+    sha256: 807bf7c5c7b638850503d4206bbdaa4ecd4b116a2b753b1a69962c2a3882a84a
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8 (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Endereço do QR Code da NFC-e das 27 UFs nos dois ambientes, com as datas de troca de GO, MG, PB, RJ e RN.
+    limitacao: >
+      Página de texto livre: há endereço sem esquema (AM, MA), espaço dentro do domínio (MA em homologação), exemplo de parâmetro (AM) e IP (RR em homologação).
+  - id: F-ENCAT-NFCE-CONSULTA-UF
+    requisito: [REQ-2]
+    orgao: "ENCAT — Portal Nacional da NFC-e"
+    titulo: "Portal Nacional da NFC-e — Consulte sua Nota, QR Code versão 2.0 (endereço da consulta por chave, por UF)"
+    url_pagina: "https://nfce.encat.org/consulte-sua-nota-qr-code-versao-2-0/"
+    arquivo: sources/oficiais/nfce-qrcode-uf-2026-12-15/consulta-por-chave-por-uf.html
+    bytes: 66478
+    sha256: 9e2b3bd19348266cf213196e998df157d078345a858de9fdaeb6b365ec15f11e
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8 (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Endereço da consulta por chave (urlChave) das 27 UFs, nos dois ambientes ou separado por ambiente.
+    limitacao: >
+      Publicada em 2018-03-21; a página não traz data de atualização por UF.
+
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"

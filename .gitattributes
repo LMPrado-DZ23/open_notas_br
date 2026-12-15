@@ -50,3 +50,5 @@ data/nfe_servicos_oficial.json -text
 data/endpoints_nfe_oficial.json -text
 # Fontes oficiais da SEFAZ-SP do EPEC da NFC-e: sha256 em sources/manifest.yaml dos bytes baixados (CRLF).
 sources/oficiais/nfce-epec-sp-2026-12-15/*.html -text
+# Endereços do QR Code e da consulta da NFC-e por UF (Portal Nacional da NFC-e): sha256 dos bytes baixados (CRLF).
+sources/oficiais/nfce-qrcode-uf-2026-12-15/*.html -text
