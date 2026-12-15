@@ -42,11 +42,13 @@ from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.comum import InfoContingencia, data_hora_completa
+from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import STATUS, STATUS_AUTORIZADA, DocumentoContingencia
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
+from app.nfe.reconciliacao import cstat_da_prova
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 
 router = APIRouter(prefix="/contingencia", tags=["contingencia"])
@@ -92,13 +94,20 @@ async def _linha(db: AsyncSession, tenant: Tenant, chave: str, *, para_atualizar
     return linha
 
 
-async def _documento(db: AsyncSession, linha: DocumentoContingencia) -> FiscalDocument:
-    documento = await db.scalar(
-        select(FiscalDocument).where(
-            FiscalDocument.tenant_id == linha.tenant_id,
-            FiscalDocument.id == linha.fiscal_document_id,
+async def _documento(
+    db: AsyncSession, linha: DocumentoContingencia, *, para_atualizar: bool = False
+) -> FiscalDocument:
+    if para_atualizar:
+        documento = await reler_com_trava(
+            db, linha.tenant_id, FiscalDocument.id == linha.fiscal_document_id
         )
-    )
+    else:
+        documento = await db.scalar(
+            select(FiscalDocument).where(
+                FiscalDocument.tenant_id == linha.tenant_id,
+                FiscalDocument.id == linha.fiscal_document_id,
+            )
+        )
     # Inalcançável: a chave estrangeira composta (tenant_id, fiscal_document_id) com CASCADE impede a linha órfã.
     assert documento is not None
     return documento
@@ -148,6 +157,19 @@ async def _sincronizar(
     )
     await db.commit()
     return True
+
+
+def _ja_autorizada(
+    linha: DocumentoContingencia, documento: FiscalDocument
+) -> TransmissaoContingenciaOut:
+    return TransmissaoContingenciaOut(
+        contingencia=contingencia.para_saida(linha),
+        cstat=cstat_da_prova(documento),
+        motivo=linha.ultimo_motivo,
+        protocolo=documento.protocolo,
+        autorizado=True,
+        ja_autorizado=True,
+    )
 
 
 def _como_consultar(linha: DocumentoContingencia) -> str:
@@ -223,14 +245,7 @@ async def transmitir(
         )
     documento = await _documento(db, linha)
     if await _sincronizar(db, tenant, linha, documento):
-        return TransmissaoContingenciaOut(
-            contingencia=contingencia.para_saida(linha),
-            cstat=documento.codigo_status or linha.ultimo_cstat or "",
-            motivo=linha.ultimo_motivo,
-            protocolo=documento.protocolo,
-            autorizado=True,
-            ja_autorizado=True,
-        )
+        return _ja_autorizada(linha, documento)
 
     perfil = perfil_de(linha.modelo)
     assinado = _xml_assinado(documento)
@@ -265,6 +280,9 @@ async def transmitir(
             motivo=str(exc),
         ) from exc
     except ErroTransporte as exc:
+        documento = await _documento(db, linha, para_atualizar=True)
+        if await _sincronizar(db, tenant, linha, documento):
+            return _ja_autorizada(linha, documento)
         contingencia.anotar_sem_confirmacao(linha, motivo=str(exc) or "sem resposta")
         documento.codigo_status = "SEM_CONF"
         await auditoria.registrar(
@@ -287,6 +305,10 @@ async def transmitir(
         ) from exc
 
     retorno = perfil.interpretar(resposta, assinado, chave)
+    # A reconciliação pela chave não passa pela trava desta rota: pode ter autorizado durante o envio.
+    documento = await _documento(db, linha, para_atualizar=True)
+    if await _sincronizar(db, tenant, linha, documento):
+        return _ja_autorizada(linha, documento)
     fora_do_prazo = contingencia.para_saida(linha).fora_do_prazo
     documento.codigo_status = retorno.cstat[:10]
     documento.mensagem_status = (retorno.motivo or "")[:500] or None
