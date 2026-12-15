@@ -2,7 +2,8 @@
 
 Mesmas rotas e mesmo vocabulário do `/v2/{modelo}/documentos` da NF-e; o corpo é o da NFCom
 (`app.nfcom.pedido`). Este router é incluído **antes** do genérico, e as rotas genéricas que ele não define
-(inutilização, séries, status, contingência) respondem `409 CAPACIDADE_INDISPONIVEL` para a NFCom.
+(inutilização, séries, contingência) respondem `409 CAPACIDADE_INDISPONIVEL` para a NFCom. O status do serviço
+(§4.4) é `GET /v2/nfcom/status-servico`, como na NFAg e na NFGás.
 
 ONB atendidos, cada um com teste que cita o id (`tests/test_nfcom_v2.py`):
 
@@ -29,7 +30,7 @@ from __future__ import annotations
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Response
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import nfcom
@@ -81,6 +82,53 @@ class PedidoNFComV2In(Estrito):
     emitente: EmitenteNFComIn
     documento: DocumentoNFComIn
     cenario_simulacao: Literal["autorizar", "rejeitar", "sem_resposta"] | None = None
+
+
+class StatusV2Out(BaseModel):
+    """Status do serviço da NFCom na UF (MOC NFCom 1.00a §4.4): 107 em operação, 108/109 paralisado."""
+
+    modelo: str
+    uf: str
+    ambiente: str
+    cStat: str
+    xMotivo: str | None = None
+    em_operacao: bool
+    tMed: str | None = None
+    dhRetorno: str | None = None
+
+
+@router.get(
+    "/status-servico",
+    response_model=StatusV2Out,
+    summary="Status do serviço de autorização da NFCom na UF (NFComStatusServico); simulação responde 107",
+)
+async def status_servico(
+    uf: str = Query(pattern=r"^[A-Z]{2}$", description="UF do emitente"),
+    ambiente: Literal["simulacao", "homologacao", "producao"] = Query(default="homologacao"),
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
+    transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
+) -> StatusV2Out:
+    status = await v2.status_servico(
+        MOTOR,
+        uf=uf,
+        ambiente=ambiente,
+        tenant=tenant,
+        db=db,
+        settings=settings,
+        transporte_real=transporte_real,
+    )
+    return StatusV2Out(
+        modelo=str(MODELO),
+        uf=uf,
+        ambiente=ambiente,
+        cStat=status.cstat,
+        xMotivo=status.motivo,
+        em_operacao=status.em_operacao,
+        tMed=status.tempo_medio,
+        dhRetorno=status.retorno_previsto,
+    )
 
 
 def extrair_prova(xml_autorizado: str | None) -> dict[str, str | None]:

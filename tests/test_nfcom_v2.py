@@ -447,8 +447,8 @@ class TestRotasGenericas:
     async def test_onb_003_rotas_sem_motor_da_nfcom_recusam_e_capacidades_listam(
         self, cliente, tenant
     ) -> None:
+        # O status do serviço agora existe na NFCom, como na NFAg e na NFGás (test_dfe_servicos_fisco).
         for rota in (
-            "/v2/nfcom/status-servico?uf=RS",
             "/v2/nfcom/series/1",
             "/v2/nfcom/contingencia?uf=RS",
         ):
@@ -459,6 +459,7 @@ class TestRotasGenericas:
         nfcom = next(m for m in capacidades["modelos"] if m["modelo"] == "nfcom")
         assert nfcom["motor_v2"] is True and nfcom["leiaute"]["versao"] == "1.00"
         assert nfcom["servicos"]["inutilizacao"] is False
+        assert nfcom["servicos"]["status_servico"] is True
         assert [e["tipo"] for e in nfcom["eventos"]] == [
             "cancelamento",
             "vinculacao_pagamento",

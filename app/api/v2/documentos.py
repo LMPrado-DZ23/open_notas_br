@@ -194,7 +194,9 @@ class MotorProprio:
 
 #: Registro único dos modelos com motor próprio; um modelo novo (NF3e) entra aqui e no seu router.
 MOTORES_PROPRIOS: dict[ModeloV2, MotorProprio] = {
-    ModeloV2.NFCOM: MotorProprio(leiaute=nfcom.LEIAUTE, conteudo_fiscal=nfcom.CAPACIDADES),
+    ModeloV2.NFCOM: MotorProprio(
+        leiaute=nfcom.LEIAUTE, conteudo_fiscal=nfcom.CAPACIDADES, status_servico=True
+    ),
     ModeloV2.NFAG: MotorProprio(
         leiaute=nfag.LEIAUTE, conteudo_fiscal=nfag.CAPACIDADES, status_servico=True
     ),

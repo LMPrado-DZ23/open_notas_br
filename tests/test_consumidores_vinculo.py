@@ -665,6 +665,7 @@ _OPERACOES = [
     "POST /v1/nfcom/{chave}/cancelar",
     "POST /v1/nfcom/{chave}/vincular-pagamento",
     "POST /v1/nfcom/{chave}/cancelar-vinculacao",
+    "GET /v2/nfcom/status-servico",
     "POST /v2/nfcom/documentos",
     "GET /v2/nfcom/documentos/{referencia}",
     "POST /v2/nfcom/documentos/{referencia}/reconsultar",
