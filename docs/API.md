@@ -175,7 +175,7 @@ Operações que o motor oferece por documento, UF e ambiente, com o estado de ca
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `modelo` | query | não | string | 55, 65, 57, 67, 58, nfse-nacional, nfse-municipal |
+| `modelo` | query | não | string | 55, 65, 57, 67, 58, 62, nfse-nacional, nfse-municipal |
 | `uf` | query | não | string | sigla da UF |
 | `ambiente` | query | não | producao\|homologacao |  |
 
@@ -2018,7 +2018,7 @@ Lista as rejeições do autorizador com causa, ação e se repetir adianta
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `modelo` | query | não | string | modelo: 55, 65, 57, 67, 58 ou nfse-nacional |
+| `modelo` | query | não | string | modelo: 55, 65, 57, 67, 58, 62 ou nfse-nacional |
 | `tipo` | query | não | string | rejeicao, resultado ou denegacao |
 | `retentavel` | query | não | boolean |  |
 | `limite` | query | não | integer |  |

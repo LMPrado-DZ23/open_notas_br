@@ -12447,10 +12447,10 @@
                   "type": "null"
                 }
               ],
-              "description": "55, 65, 57, 67, 58, nfse-nacional, nfse-municipal",
+              "description": "55, 65, 57, 67, 58, 62, nfse-nacional, nfse-municipal",
               "title": "Modelo"
             },
-            "description": "55, 65, 57, 67, 58, nfse-nacional, nfse-municipal"
+            "description": "55, 65, 57, 67, 58, 62, nfse-nacional, nfse-municipal"
           },
           {
             "name": "uf",
@@ -12549,10 +12549,10 @@
                   "type": "null"
                 }
               ],
-              "description": "modelo: 55, 65, 57, 67, 58 ou nfse-nacional",
+              "description": "modelo: 55, 65, 57, 67, 58, 62 ou nfse-nacional",
               "title": "Modelo"
             },
-            "description": "modelo: 55, 65, 57, 67, 58 ou nfse-nacional"
+            "description": "modelo: 55, 65, 57, 67, 58, 62 ou nfse-nacional"
           },
           {
             "name": "tipo",
@@ -29835,7 +29835,8 @@
                 "type": "null"
               }
             ],
-            "title": "Cstat"
+            "title": "Cstat",
+            "description": "cStat do autorizador (o do protocolo, quando há); null sem resposta conclusiva"
           },
           "motivo": {
             "anyOf": [
@@ -29867,6 +29868,12 @@
           "cancelado": {
             "type": "boolean",
             "title": "Cancelado",
+            "default": false
+          },
+          "sem_confirmacao": {
+            "type": "boolean",
+            "title": "Sem Confirmacao",
+            "description": "o envio ficou sem desfecho comprovado (sem resposta ou autorização sem protocolo válido): consulte a chave antes de qualquer reenvio",
             "default": false
           }
         },

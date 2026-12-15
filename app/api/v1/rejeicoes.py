@@ -3,7 +3,7 @@
 `GET /v1/erros` explica o que o **motor** devolveu; esta rota explica o que a **SEFAZ** devolveu (`cStat`). A
 tela do consumidor consulta antes de mostrar a recusa e decide se oferece "tentar de novo" ou "corrigir".
 
-Só entra código que consta do Anexo I oficial do modelo (NF-e/NFC-e, CT-e/CT-e OS, MDF-e e NFS-e nacional) (`sources/`, com SHA-256 em cada fonte). `mensagem` e
+Só entra código que consta do Anexo I oficial do modelo (NF-e/NFC-e, CT-e/CT-e OS, MDF-e, NFCom e NFS-e nacional) (`sources/`, com SHA-256 em cada fonte). `mensagem` e
 `causa` são do autorizador; `acao`, `retentavel` e `classe` são orientação do motor (`app.core.rejeicoes`).
 Somente leitura, sem dado do tenant.
 """
@@ -22,7 +22,7 @@ from app.db.models.tenant import Tenant
 
 router = APIRouter(prefix="/rejeicoes", tags=["rejeicoes"])
 
-MODELOS = "55, 65, 57, 67, 58 ou nfse-nacional"
+MODELOS = "55, 65, 57, 67, 58, 62 ou nfse-nacional"
 
 
 class FonteRejeicaoOut(BaseModel):

@@ -587,3 +587,22 @@ async def test_soap_fault_na_primeira_tentativa_do_evento_e_rejeicao_gravada(
     assert repetido.json()["rejeicao"]["cStat"] is None
     documento = await cliente.get(f"/v2/nfcom/documentos/{ref}", headers=tenant["cabecalho"])
     assert documento.json()["estado"] == "autorizado"
+
+
+async def test_rejeicao_do_anexo_i_da_nfcom_vem_com_a_orientacao_do_catalogo(
+    cliente, tenant, transporte_falso
+) -> None:
+    """V7 §10.5: o cStat do autorizador ganha causa e ação do Anexo I da NFCom (regra G16, rejeição 203)."""
+    _autorizador(
+        transporte_falso,
+        lambda corpo: c.ret_nfcom(c.chave_do_envio(corpo), cstat="203", com_protocolo=False),
+    )
+
+    resposta = await _emitir(cliente, tenant, pedido(ambiente="homologacao"))
+
+    assert resposta.json()["estado"] == "rejeitado", resposta.text
+    rejeicao = resposta.json()["rejeicao"]
+    assert rejeicao["cStat"] == "203"
+    assert rejeicao["orientacao"]["fonte"] == "nfcom"
+    assert rejeicao["orientacao"]["classe"] == "CORRIGIR_PEDIDO"
+    assert rejeicao["orientacao"]["causa"].startswith("Emitente não credenciado")

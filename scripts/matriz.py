@@ -1647,10 +1647,12 @@ _CELULAS_NFCOM = (
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
             "POST /v1/nfcom/emitir e /v2/nfcom/documentos: SOAP 1.2 com NFComDadosMsg em GZip + Base64 (MOC "
-            "§3.4.1) para a URL do catálogo; documento gravado antes do envio; timeout é SEM_CONF (504), SOAP Fault "
+            "§3.4.1) para a URL do catálogo; documento gravado antes do envio; timeout fica sem confirmação (504, "
+            "`cstat` nulo e `sem_confirmacao`; o rótulo interno nunca sai como cStat), SOAP Fault "
             "502 AUTORIZADOR_RECUSOU, circuito aberto não envia; produção desligada por padrão (modelo nfcom "
-            "habilitado no tenant e escopo producao); transporte falso, sem SVRS real"
-            + _NOTA_UFS_NFCOM
+            "habilitado no tenant e escopo producao); resposta atrasada relê o documento e o registro do /v2 com "
+            "trava e não troca a autorização ou o cancelamento gravados por outra requisição "
+            "(tests/test_nfcom_corrida.py); transporte falso, sem SVRS real" + _NOTA_UFS_NFCOM
         ),
     ),
     _nfcom(
@@ -1682,8 +1684,10 @@ _CELULAS_NFCOM = (
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
             "POST /v1/nfcom/{chave}/consultar e /v2 reconsultar: consSitNFCom no XSD, retConsSitNFCom completa a "
-            "prova de NFCom sem confirmação e marca o cancelamento (101); 217 depois da emissão vira erro_envio "
-            "no /v2; eventos do fisco lidos do procEventoNFCom (tests/test_nfcom_soap.py); retorno sintético"
+            "prova de NFCom sem confirmação e marca o cancelamento (101, `cancelado` no /v2, nunca `autorizado`); "
+            "217 depois da emissão vira erro_envio no /v2, salvo autorização gravada durante a consulta; eventos do "
+            "fisco lidos do procEventoNFCom (tests/test_nfcom_soap.py, tests/test_nfcom_corrida.py); rejeição com "
+            "a orientação do catálogo do Anexo I da NFCom; retorno sintético"
         ),
     ),
     _nfcom(
@@ -1692,7 +1696,7 @@ _CELULAS_NFCOM = (
         nota=(
             "evento 110111 sequência 1 (§6.1, L02) no eventoNFCom/evCancNFCom; 135 grava procEventoNFCom válido e cancela, "
             "134/136 registram sem cancelar (§5.1.7), 631 é aceite cuja prova a consulta completa, rejeição permite nova "
-            "tentativa, pedido concorrente não troca a prova, retorno de outra chave/tipo/sequência/ambiente "
+            "tentativa, pedido concorrente (ou a consulta) não troca a prova, retorno de outra chave/tipo/sequência/ambiente "
             "não é gravado; intenção gravada antes do envio; /v2 ONB-040/041/052 (tests/test_nfcom_v2.py)"
         ),
     ),

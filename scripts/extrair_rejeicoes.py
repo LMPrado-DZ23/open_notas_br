@@ -53,6 +53,12 @@ FONTES: tuple[dict[str, Any], ...] = (
         "arquivo": f"{_BASE}/mdfe/manuais/MDFe-Anexo-I-Leiaute-RV.pdf",
     },
     {
+        "id": "nfcom",
+        "modelos": ["62"],
+        "titulo": "MOC NFCom 1.00a, Anexo I, leiaute e regras de validação",
+        "arquivo": "sources/oficiais/nfcom-2026-12-13/MOC_NFCOM_Anexo-I_Leiaute-e-Regras-de-Validacao_v1.00a.pdf",
+    },
+    {
         "id": "nfse",
         "modelos": ["nfse-nacional"],
         "titulo": "NFS-e Padrão Nacional, Anexo I (DPS), planilhas RN_RECEP_DPS e RN DPS_NFS-e 1.01",
