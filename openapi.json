@@ -12689,10 +12689,10 @@
                   "type": "null"
                 }
               ],
-              "description": "modelo: 55, 65, 57, 67, 58 ou nfse-nacional",
+              "description": "modelo: 55, 65, 57, 67, 58, 63 ou nfse-nacional",
               "title": "Modelo"
             },
-            "description": "modelo: 55, 65, 57, 67, 58 ou nfse-nacional"
+            "description": "modelo: 55, 65, 57, 67, 58, 63 ou nfse-nacional"
           },
           {
             "name": "tipo",

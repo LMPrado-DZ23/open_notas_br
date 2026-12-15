@@ -60,11 +60,18 @@ a mais em `bpeTiposBasico_v1.00.xsd` e os eventos do fisco `evTributacaoSN`/`evC
    ao habilitar o evento, o nome muda (um teste confere os tipos transmitidos).
 4. **BP-e TM e BP-e TA ficam fora desta entrega.** São raízes e serviços diferentes (`BPeTM` em `BPeRecepcaoTM`,
    publicado só por MG e SVRS; `BPeTA` em `BPeRecepcaoTA`, só SVRS) e o TA tem manual próprio de 80 páginas (NT TA
-   2025.002 v2.00). O pacote vigente já traz os esquemas (`bpeTM_v1.00.xsd`, `bpeTA_v1.00.xsd`), então a pendência é
-   só de motor: células da matriz pendentes com esse nome.
+   2025.002 v2.00). O pacote vigente já traz os esquemas (`bpeTM_v1.00.xsd`, `bpeTA_v1.00.xsd`) e a NT 2020.002 v1.01
+   (BP-e TM) foi baixada em 15/12/2026, então a pendência é só de motor: células da matriz pendentes com esse nome.
 5. **Contingência off-line** (`tpEmis` 2, MOC §12) entra pelo módulo `app/contingencia/`: `dhCont` e `xJust` no
    `ide`, QR Code com `sign` (RSA-SHA1 da chave, §10.2), prazo até o fim do primeiro dia útil seguinte (§12) e
    transmissão posterior com a mesma chave por `/v1/contingencia/{chave}/transmitir`.
+6. **Catálogo de rejeições** do BP-e: a tabela do MOC 1.00b §8.2 é extraída pela posição de cada trecho na página
+   (`scripts/extrair_rejeicoes.py`, 182 códigos, contagem conferida com o layout do `pypdf`) e servida por
+   `/v1/rejeicoes/63/{codigo}`. Sem as posições ela sai desalinhada: no `pdftotext -layout` a 218 aparece com a
+   mensagem da 215, e no layout do `pypdf` as continuações das mensagens de duas linhas ficam no fim da página.
+7. **Contingência pelo `/v2`**: o contrato v2 não emite em contingência nenhum documento (CT-e, CT-e OS, NF-e e
+   NFC-e só têm o `GET /v2/{modelo}/contingencia`, informativo, e a emissão é pela `/v1`); o BP-e fica como está,
+   com a contingência off-line pela `/v1/bpe/emitir` e a transmissão posterior pela `/v1/contingencia`.
 
 ## Consequências
 

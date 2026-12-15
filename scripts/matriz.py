@@ -1796,9 +1796,10 @@ _CELULAS_BPE = (
         Validacao.NONE,
         evidencia="",
         nota=(
-            "BP-e TM (transporte metropolitano, raiz BPeTM, serviço BPeRecepcaoTM só em MG e SVRS) e BP-e TA (aéreo, "
-            "BPeTA, BPeRecepcaoTA só na SVRS, NT TA 2025.002 v2.00 de 80 páginas): motor fora desta entrega, "
-            "pendente com esse nome; os esquemas já estão no pacote vigente (ADR 0020 §4)"
+            "BP-e TM (transporte metropolitano, raiz BPeTM, serviço BPeRecepcaoTM só em MG e SVRS; NT 2020.002 "
+            "v1.01 em sources/oficiais/bpe-nts-2026-12-15) e BP-e TA (aéreo, BPeTA, BPeRecepcaoTA só na SVRS, NT TA "
+            "2025.002 v2.00): as fontes e os esquemas estão no repositório; falta o motor (geração, transmissão, "
+            "consulta, eventos, documento auxiliar e contratos), pendente com esse nome (ADR 0020 §4)"
         ),
         escopo=Escopo(versao="BPeTM e BPeTA"),
     ),
