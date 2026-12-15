@@ -43,3 +43,8 @@ sources/oficiais/motor-tributario-2-2026-12-13/* -text
 sources/oficiais/adn-distribuicao-2026-12-13/* -text
 # Fontes do motor tributário, lote 3 (E11): sha256 em sources/manifest.yaml dos bytes baixados; o JSON extraído é conferido por bytes.
 sources/oficiais/motor-tributario-3-2026-12-14/* -text
+# BP-e (E17.3): página oficial de serviços do Portal BP-e e NT 2026.006 com o sha256 dos bytes baixados (CRLF), e os
+# JSON gerados por scripts/extrair_servicos_bpe.py, que o --check compara por bytes.
+sources/oficiais/bpe-servicos-2026-12-15/* -text
+data/bpe_servicos_svrs.json -text
+data/endpoints_bpe_oficial.json -text
