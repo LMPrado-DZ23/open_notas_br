@@ -389,7 +389,7 @@ async def _conferir_banco(empresas: list[dict[str, str]]) -> dict[str, Any]:
     from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
     from tests import suporte
 
-    motor = create_async_engine(suporte.url_teste())
+    motor = create_async_engine(suporte.url_teste(), hide_parameters=True)
     resultado: dict[str, Any] = {
         "duplicados": [],
         "lacunas_sem_explicacao": [],

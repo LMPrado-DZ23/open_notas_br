@@ -75,5 +75,7 @@ def assinar(
         )
     except Exception as exc:  # o signxml levanta tipos próprios e de `cryptography`
         logger.warning("abrasf204_assinatura_falhou", extra={"id_referencia": id_referencia})
-        raise ErroAssinaturaAbrasf(f"não foi possível assinar #{id_referencia}: {exc}") from exc
+        raise ErroAssinaturaAbrasf(
+            f"não foi possível assinar #{id_referencia} ({type(exc).__name__})"
+        ) from exc
     return etree.fromstring(etree.tostring(assinado))

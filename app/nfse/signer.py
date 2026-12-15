@@ -104,7 +104,7 @@ def assinar(
         )
     except Exception as exc:  # a biblioteca levanta tipos próprios
         logger.exception("falha_ao_assinar_xml")
-        raise ErroAssinatura(f"não foi possível assinar: {exc}") from exc
+        raise ErroAssinatura(f"não foi possível assinar ({type(exc).__name__})") from exc
 
     return etree.fromstring(etree.tostring(assinado))
 

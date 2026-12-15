@@ -139,4 +139,5 @@ async def test_erro_inesperado_em_um_aviso_nao_trava_os_outros(cliente, sessao_d
     assert contagem == {"entregues": AVISOS - 1, "pendentes": 0, "falhas": 1}
     falhou = await sessao_db.get(WebhookDelivery, uuid.UUID(vistos[0]))
     assert falhou.status is StatusWebhook.FALHOU
-    assert "erro inesperado: RuntimeError: boom" in falhou.ultimo_erro
+    # Só o tipo: o texto de exceção de biblioteca pode levar dado de quem chamou (ver `app/core/erro_seguro.py`).
+    assert falhou.ultimo_erro == "erro inesperado: RuntimeError"

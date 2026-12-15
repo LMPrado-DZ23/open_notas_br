@@ -36,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
 from app.core.config import Settings, get_settings
+from app.core.erro_seguro import descrever_erro
 from app.core.transmissao import (
     MODELO_NFSE_MUNICIPAL,
     MODELO_NFSE_NACIONAL,
@@ -208,7 +209,7 @@ async def _notificar_autorizacao(
     except Exception as exc:
         logger.warning(
             "webhook_nao_enfileirado",
-            extra={"invoice_id": str(invoice.id), "erro": str(exc)[:200]},
+            extra={"invoice_id": str(invoice.id), "erro": descrever_erro(exc, limite=200)},
         )
 
 
@@ -1013,7 +1014,7 @@ async def reconciliar_pendentes(
             await sessao.rollback()
             logger.warning(
                 "reconciliacao_varredura_falhou",
-                extra={"invoice_id": str(fatura_id), "erro": str(exc)[:200]},
+                extra={"invoice_id": str(fatura_id), "erro": descrever_erro(exc, limite=200)},
             )
             continue
         if resolvida:

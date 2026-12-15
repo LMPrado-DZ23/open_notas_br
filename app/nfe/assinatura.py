@@ -87,7 +87,7 @@ def assinar_nfe(xml: bytes, certificado: CertificadoA1) -> bytes:
             always_add_key_value=False,
         )
     except Exception as exc:  # a biblioteca levanta tipos próprios
-        raise ErroAssinatura(f"falha ao assinar a NF-e: {exc}") from exc
+        raise ErroAssinatura(f"falha ao assinar a NF-e ({type(exc).__name__})") from exc
 
     corpo = etree.tostring(etree.fromstring(etree.tostring(assinado)))
     return b'<?xml version="1.0" encoding="UTF-8"?>' + corpo

@@ -51,6 +51,8 @@ def criar_engine(
         pool_size=conf.db_pool_size,
         max_overflow=conf.db_max_overflow,
         pool_pre_ping=True,
+        # Erro do SQLAlchemy traz `[parameters: (...)]` no texto; o texto vai para log e coluna de erro.
+        hide_parameters=True,
         pool_recycle=conf.db_pool_recycle_s,
         future=True,
         connect_args={
