@@ -37,6 +37,7 @@ from app.nfcom.perfil import PERFIL as PERFIL_NFCOM
 from app.nfe.lote import montar_enviNFe
 from app.nfe.servico import interpretar_autorizacao
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
+from app.nfgas.perfil import PERFIL as PERFIL_NFGAS
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,7 +233,9 @@ def _do_nucleo(perfil: Perfil) -> PerfilTransmissao:
 
 
 #: DF-e do núcleo comum com transmissão posterior (off-line), por modelo.
-NUCLEO: dict[str, Perfil] = {perfil.modelo: perfil for perfil in (PERFIL_NFCOM, PERFIL_NFAG)}
+NUCLEO: dict[str, Perfil] = {
+    perfil.modelo: perfil for perfil in (PERFIL_NFCOM, PERFIL_NFAG, PERFIL_NFGAS)
+}
 
 
 PERFIS: dict[str, PerfilTransmissao] = {
@@ -296,7 +299,7 @@ CSTAT_DUPLICIDADE = frozenset({"204"})
 
 
 def perfil_de(modelo: str) -> PerfilTransmissao:
-    """Perfil do modelo, ou erro de domínio: 55, 57, 58, 62, 65, 67 e 75 têm transmissão posterior aqui."""
+    """Perfil do modelo, ou erro de domínio: 55, 57, 58, 62, 65, 67, 75 e 76 têm transmissão posterior aqui."""
     perfil = PERFIS.get(modelo)
     if perfil is None:
         raise ErroDeCliente(

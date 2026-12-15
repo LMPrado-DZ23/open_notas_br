@@ -47,7 +47,7 @@ CFOP_NFGAS = frozenset({"5352", "5353", "5651", "5652", "5653", "5654", "5655", 
 #: G58 (rejeição 435): vItem x qFaturada x fatorPCS x fatorPTZ, tolerância de R$ 0,05 para mais ou para menos.
 TOLERANCIA_G58 = 5
 REGRA_TRIBUTOS = "MOC NFGas 1.00g Anexo I, G61 a G65"
-REGRA_IBSCBS = "MOC NFGas 1.00g Anexo I, G84, G94 e G102"
+REGRA_IBSCBS = "MOC NFGas 1.00g Anexo I, G84, G94 e G107"
 CBENEF = r"^([!-ÿ]{8}|[!-ÿ]{10})$"
 
 
@@ -156,6 +156,12 @@ class ProdNFGasIn(Estrito):
         return self
 
 
+def _juntos(rotulo: str, *campos: object) -> None:
+    """Sequência opcional do XSD: se um dos campos vem, todos vêm."""
+    if any(c is not None for c in campos) and any(c is None for c in campos):
+        raise ValueError(f"{rotulo}: os campos do grupo vão juntos (sequência opcional do XSD)")
+
+
 class Icms00In(Estrito):
     CST: Literal["00"]
     vBC_cents: Centavos
@@ -164,11 +170,21 @@ class Icms00In(Estrito):
     pFCP_ppm: Ppm | None = None
     vFCP_cents: Centavos | None = None
 
+    @model_validator(mode="after")
+    def _fcp(self) -> Icms00In:
+        _juntos("ICMS00 pFCP e vFCP", self.pFCP_ppm, self.vFCP_cents)
+        return self
+
 
 class Icms40In(Estrito):
     CST: Literal["40", "41"]
     vICMSDeson_cents: Centavos | None = None
     cBenef: str | None = Field(default=None, pattern=CBENEF)
+
+    @model_validator(mode="after")
+    def _desoneracao(self) -> Icms40In:
+        _juntos("ICMS40 vICMSDeson e cBenef", self.vICMSDeson_cents, self.cBenef)
+        return self
 
 
 class Icms90In(Estrito):
@@ -180,6 +196,13 @@ class Icms90In(Estrito):
     cBenef: str | None = Field(default=None, pattern=CBENEF)
     pFCP_ppm: Ppm | None = None
     vFCP_cents: Centavos | None = None
+
+    @model_validator(mode="after")
+    def _grupos(self) -> Icms90In:
+        _juntos("ICMS90 vBC, pICMS e vICMS", self.vBC_cents, self.pICMS_ppm, self.vICMS_cents)
+        _juntos("ICMS90 vICMSDeson e cBenef", self.vICMSDeson_cents, self.cBenef)
+        _juntos("ICMS90 pFCP e vFCP", self.pFCP_ppm, self.vFCP_cents)
+        return self
 
 
 class PisIn(Estrito):
@@ -449,13 +472,26 @@ def _conferir_item(erros: Coletor, n: int, det: DetNFGasIn) -> None:
                 campo="prod.vItemLiq_dec",
                 regra="NT 2026.004 v1.02 §2: valor líquido não vai em item de dedução",
             )
-        liquido = arredonda_par(_decimal(prod.vItemLiq_dec) * _decimal(prod.qFaturada_dec) * 100)
+        if imposto.indSemCST:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="prod.vItemLiq_dec",
+                regra="NT 2026.004 v1.02 §2: valor líquido não vai em item com indSemCST",
+            )
+        liquido = arredonda_par(
+            _decimal(prod.vItemLiq_dec)
+            * _decimal(prod.qFaturada_dec)
+            * _decimal(prod.fatorPCS_dec)
+            * _decimal(prod.fatorPTZ_dec)
+            * 100
+        )
         if prod.vProdLiq_cents != liquido:
             erros.add(
                 CodigoErro.REGRA_LEIAUTE,
                 item=n,
                 campo="prod.vProdLiq_cents",
-                regra="NT 2026.004 v1.02 §2 (rejeição 1050): vProdLiq = vItemLiq x qFaturada",
+                regra="NT 2026.004 v1.02 §2 (rejeição 1050): vProdLiq = vItemLiq x qFaturada x fatorPCS x fatorPTZ",
                 esperado=liquido,
                 recebido=prod.vProdLiq_cents,
             )
@@ -502,7 +538,9 @@ def _conferir_item(erros: Coletor, n: int, det: DetNFGasIn) -> None:
         ibscbs.aritmetica(
             erros, n, "TxReg", t.vBC_cents, t.pTaxa_ppm, t.vTaxa_cents, regra=REGRA_TRIBUTOS
         )
-    ibscbs.conferir_item(erros, n, imposto.IBSCBS, regra=REGRA_IBSCBS)
+    ibscbs.conferir_item(
+        erros, n, imposto.IBSCBS, regra=REGRA_IBSCBS, regra_soma="G96, rejeição 317"
+    )
 
 
 def _somar(documento: DocumentoNFGasIn, valor: Callable[[DetNFGasIn], int | None]) -> int:
@@ -515,7 +553,7 @@ def _icms(det: DetNFGasIn, campo: str) -> int | None:
 
 
 def calcular_totais(documento: DocumentoNFGasIn, *, ano_emissao: int) -> Totais:
-    """Totais do grupo `total` pela soma dos itens, com o sinal do `cClass` (§7.6 e G155 a G170)."""
+    """Totais do grupo `total` pela soma dos itens, com o sinal do `cClass` (§7.6 e G125 a G150)."""
     tributos = ibscbs.somar((sinal(det), det.imposto.IBSCBS) for det in documento.det)
     v_prod = _somar(documento, lambda d: d.prod.vProd_cents)
     com_liquido = [det for det in documento.det if det.prod.vProdLiq_cents is not None]
@@ -573,14 +611,21 @@ def _conferir_totais(erros: Coletor, informado: TotalNFGasIn, totais: Totais) ->
                 esperado=esperado,
                 recebido=recebido,
             )
-    for nome, valor in (
-        ("vProd", totais.vProd),
-        ("vPIS", totais.vPIS),
-        ("vCOFINS", totais.vCOFINS),
+    # Só o número da regra: no PDF do Anexo I as colunas de rejeição desalinham das regras G125 a G138, e o único
+    # código sem ambiguidade é o da G148 (514).
+    for nome, valor, regra in (
+        ("vProd", totais.vProd, "G148 (rejeição 514)"),
+        ("ICMSTot.vBC", totais.vBC, "G125"),
+        ("ICMSTot.vICMS", totais.vICMS, "G127"),
+        ("ICMSTot.vICMSDeson", totais.vICMSDeson, "G130"),
+        ("ICMSTot.vFCP", totais.vFCP, "G132"),
+        ("vPIS", totais.vPIS, "G134"),
+        ("vCOFINS", totais.vCOFINS, "G136"),
+        ("vTxReg", totais.vTxReg, "G138"),
     ):
         if valor < 0:
             erros.add(
-                CodigoErro.REGRA_LEIAUTE, campo=f"total.{nome}", regra="soma negativa (G155 a G170)"
+                CodigoErro.REGRA_LEIAUTE, campo=f"total.{nome}", regra=f"{regra}: soma negativa"
             )
 
 

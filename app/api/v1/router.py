@@ -38,6 +38,7 @@ from app.api.v1 import (
     nfe_inutilizacao,
     nfe_manifestacao,
     nfe_recibo,
+    nfgas,
     observabilidade,
     regras_documento,
     representacoes,
@@ -113,3 +114,4 @@ router.include_router(transportes_mdfe_nao_encerrados.router)
 router.include_router(transportes_mdfe_dfe.router)
 router.include_router(nfcom.router)
 router.include_router(nfag.router)
+router.include_router(nfgas.router)

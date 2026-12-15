@@ -65,6 +65,12 @@ FONTES: tuple[dict[str, Any], ...] = (
         "arquivo": f"{_BASE}/nfag/manuais/Anexo-I-Leiaute-RV-NFAg-v.1.00l.pdf",
     },
     {
+        "id": "nfgas",
+        "modelos": ["76"],
+        "titulo": "MOC NFGas 1.00g, Anexo I, leiaute e regras de validação",
+        "arquivo": f"{_BASE}/nfgas/manuais/Anexo-I-Leiaute-RV-NFGas-v.1.00g.pdf",
+    },
+    {
         "id": "nfse",
         "modelos": ["nfse-nacional"],
         "titulo": "NFS-e Padrão Nacional, Anexo I (DPS), planilhas RN_RECEP_DPS e RN DPS_NFS-e 1.01",

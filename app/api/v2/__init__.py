@@ -9,6 +9,7 @@ from app.api.v2 import (
     documentos,
     nfag,
     nfcom,
+    nfgas,
     operacoes,
     preflight,
     recebidos,
@@ -18,9 +19,10 @@ from app.api.v2 import (
 )
 
 router = APIRouter()
-# Antes do genérico: `/{modelo}/documentos` capturaria `nfcom` e `nfag`, que têm router próprio.
+# Antes do genérico: `/{modelo}/documentos` capturaria `nfcom`, `nfag` e `nfgas`, que têm router próprio.
 router.include_router(nfcom.router)
 router.include_router(nfag.router)
+router.include_router(nfgas.router)
 router.include_router(documentos.router)
 router.include_router(operacoes.router)
 router.include_router(representacao.router)

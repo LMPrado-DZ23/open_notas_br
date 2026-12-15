@@ -50,6 +50,15 @@
       "sha256": "1ad290a11e8ca8add032ff76c95c3efc06d351b555f7abcf1ff69d35bcf81136"
     },
     {
+      "id": "nfgas",
+      "modelos": [
+        "76"
+      ],
+      "titulo": "MOC NFGas 1.00g, Anexo I, leiaute e regras de validação",
+      "arquivo": "sources/oficiais/insumos-2026-12-03/nfgas/manuais/Anexo-I-Leiaute-RV-NFGas-v.1.00g.pdf",
+      "sha256": "e6c6d90f0771e6aed713db6fc4ade5cc9db890733b08a6d4ddd17ab6b14b27dd"
+    },
+    {
       "id": "nfse",
       "modelos": [
         "nfse-nacional"
@@ -17065,6 +17074,2658 @@
         {
           "regra": "G33",
           "condicao": "Acessar BD NFAg (Chave: UF, CNPJ Emit, Modelo, Série, Nro): - Verificar Duplicidade de NFAg com diferença na Chave de Acesso (Campo de Código Numérico difere) Retornar a chave de acesso já autorizada, o número do protocolo e data de autorização [chNFAg: 99999999999999999999999999999999999999999999] [nProt:9999999999999999][dhAut: AAAA-MM-DDTHH:MM:SS TZD]"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "203",
+      "tipo": "rejeicao",
+      "mensagem": "Emissor não habilitado para emissão da NFGas",
+      "regra": "G15",
+      "condicao": "Emitente não credenciado para emissão de NFGas",
+      "regras": [
+        {
+          "regra": "G15",
+          "condicao": "Emitente não credenciado para emissão de NFGas"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "204",
+      "tipo": "rejeicao",
+      "mensagem": "Duplicidade de NFGas",
+      "regra": "G33",
+      "condicao": "Acessar BD NFGas (Chave: UF, CNPJ Emit, Modelo, Série, Nro): Verificar Duplicidade de NFGas Retornar Protocolo e data de autorização. [nProt:9999999999999999][dhAut: AAAA-MM-DDTHH:MM:SS TZD]. Observação: Esta validação leva em consideração o ambiente de autorização do DF- e (tpEmis e nSiteAutoriz)",
+      "regras": [
+        {
+          "regra": "G33",
+          "condicao": "Acessar BD NFGas (Chave: UF, CNPJ Emit, Modelo, Série, Nro): Verificar Duplicidade de NFGas Retornar Protocolo e data de autorização. [nProt:9999999999999999][dhAut: AAAA-MM-DDTHH:MM:SS TZD]. Observação: Esta validação leva em consideração o ambiente de autorização do DF- e (tpEmis e nSiteAutoriz)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "205",
+      "tipo": "rejeicao",
+      "mensagem": "Emitente em situação irregular perante o Fisco",
+      "regra": "G18",
+      "condicao": "Emitente em situação irregular perante o Fisco",
+      "regras": [
+        {
+          "regra": "G18",
+          "condicao": "Emitente em situação irregular perante o Fisco"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "206",
+      "tipo": "rejeicao",
+      "mensagem": "NFGas substituída com diferença de Chave de Acesso",
+      "regra": "G39",
+      "condicao": "Se Tipo da NFGas = 3 (Substituição) (tag: finNFGas) e informada chave de acesso da NFGas substituída: - NFGas substituída não pode existir com diferença na Chave de Acesso",
+      "regras": [
+        {
+          "regra": "G39",
+          "condicao": "Se Tipo da NFGas = 3 (Substituição) (tag: finNFGas) e informada chave de acesso da NFGas substituída: - NFGas substituída não pode existir com diferença na Chave de Acesso"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "207",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ do emitente inválido",
+      "regra": "G12",
+      "condicao": "Validar CNPJ Emitente (dígito controle, zeros ou nulo)",
+      "regras": [
+        {
+          "regra": "G12",
+          "condicao": "Validar CNPJ Emitente (dígito controle, zeros ou nulo)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "208",
+      "tipo": "rejeicao",
+      "mensagem": "NFGas a ser substituída inexistente",
+      "regra": "G40",
+      "condicao": "Se Tipo da NFGas = 3 (Substituição) (tag: finNFGas) e informada chave de acesso da NFGas substituída: - A NFGas substituída deve existir Acesso BD NFGas (Chave: CNPJ Emit, Modelo, Série, Nro)",
+      "regras": [
+        {
+          "regra": "G40",
+          "condicao": "Se Tipo da NFGas = 3 (Substituição) (tag: finNFGas) e informada chave de acesso da NFGas substituída: - A NFGas substituída deve existir Acesso BD NFGas (Chave: CNPJ Emit, Modelo, Série, Nro)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "209",
+      "tipo": "rejeicao",
+      "mensagem": "IE do emitente inválida",
+      "regra": "G14",
+      "condicao": "Validar IE Emitente (erro no dígito de controle) Obs.: Antes da validação, a IE deverá ser normalizada, na aplicação da SEFAZ, com o acréscimo de zeros não significativos previstos na definição do formato da IE se necessário.",
+      "regras": [
+        {
+          "regra": "G14",
+          "condicao": "Validar IE Emitente (erro no dígito de controle) Obs.: Antes da validação, a IE deverá ser normalizada, na aplicação da SEFAZ, com o acréscimo de zeros não significativos previstos na definição do formato da IE se necessário."
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "210",
+      "tipo": "rejeicao",
+      "mensagem": "NFGas a ser substituída não pode estar cancelada",
+      "regra": "G41",
+      "condicao": "Se Tipo da NFGas = 3 (Substituição) (tag: finNFGas) e informada chave de acesso da NFGas substituída: - A NFGas substituída não pode estar cancelada",
+      "regras": [
+        {
+          "regra": "G41",
+          "condicao": "Se Tipo da NFGas = 3 (Substituição) (tag: finNFGas) e informada chave de acesso da NFGas substituída: - A NFGas substituída não pode estar cancelada"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "211",
+      "tipo": "rejeicao",
+      "mensagem": "NFGas a ser substituída não pode ter sido substituída anteriormente",
+      "regra": "G42",
+      "condicao": "Se Tipo da NFGas = 3 (Substituição) (tag: finNFGas) e informada chave de acesso da NFGas substituída: - A NFGas substituída não pode estar substituída",
+      "regras": [
+        {
+          "regra": "G42",
+          "condicao": "Se Tipo da NFGas = 3 (Substituição) (tag: finNFGas) e informada chave de acesso da NFGas substituída: - A NFGas substituída não pode estar substituída"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "212",
+      "tipo": "rejeicao",
+      "mensagem": "Data/hora de emissão NFGas posterior a data/hora de recebimento",
+      "regra": "G30",
+      "condicao": "Data/Hora de Emissão posterior a Data/Hora de Recebimento (o Ambiente Autorizador deve considerar a hora local do emissor para a validação). A SEFAZ deve tolerar uma diferença máxima de 5 minutos quando a data/hora de emissão for maior que a data de recebi mento, em função da sincronização de horário de servidores.",
+      "regras": [
+        {
+          "regra": "G30",
+          "condicao": "Data/Hora de Emissão posterior a Data/Hora de Recebimento (o Ambiente Autorizador deve considerar a hora local do emissor para a validação). A SEFAZ deve tolerar uma diferença máxima de 5 minutos quando a data/hora de emissão for maior que a data de recebi mento, em função da sincronização de horário de servidores."
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "218",
+      "tipo": "rejeicao",
+      "mensagem": "NFGas já está cancelada na base de dados da SEFAZ.",
+      "regra": "G34",
+      "condicao": "Verificar se NFGas está cancelada Retornar Protocolo e data de autorização do evento de cancelamento. [nProt:9999999999999999][dhCanc: AAAA-MM-DDTHH:MM:SS TZD]",
+      "regras": [
+        {
+          "regra": "G34",
+          "condicao": "Verificar se NFGas está cancelada Retornar Protocolo e data de autorização do evento de cancelamento. [nProt:9999999999999999][dhCanc: AAAA-MM-DDTHH:MM:SS TZD]"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "221",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ do emitente da NFGas substituta deve ser igual ao informado na NFGas substituída",
+      "regra": "G43",
+      "condicao": "Se Tipo da NFGas = 3 (Substituição) (tag: finNFGas): - CNPJ do emitente da NFGas substituta deve ser igual ao informado na NFGas substituída",
+      "regras": [
+        {
+          "regra": "G43",
+          "condicao": "Se Tipo da NFGas = 3 (Substituição) (tag: finNFGas): - CNPJ do emitente da NFGas substituta deve ser igual ao informado na NFGas substituída"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "224",
+      "tipo": "rejeicao",
+      "mensagem": "NFGas já está substituída na base de dados da SEFAZ.",
+      "regra": "G35",
+      "condicao": "Verificar se NFGas está substituída: Retornar Protocolo e data de autorização do evento de substituição. [nProt:9999999999999999][dhSubst: AAAA-MM-DDTHH:MM:SS TZD] Validações da Substituição",
+      "regras": [
+        {
+          "regra": "G35",
+          "condicao": "Verificar se NFGas está substituída: Retornar Protocolo e data de autorização do evento de substituição. [nProt:9999999999999999][dhSubst: AAAA-MM-DDTHH:MM:SS TZD] Validações da Substituição"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "226",
+      "tipo": "rejeicao",
+      "mensagem": "Código da UF do Emitente diverge da UF autorizadora",
+      "regra": "G02",
+      "condicao": "Código da UF do Emitente (tag: ide/cUF) difere da UF Autorizadora",
+      "regras": [
+        {
+          "regra": "G02",
+          "condicao": "Código da UF do Emitente (tag: ide/cUF) difere da UF Autorizadora"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "227",
+      "tipo": "rejeicao",
+      "mensagem": "Erro na composição do Campo ID",
+      "regra": "G09",
+      "condicao": "Campo \"ID\" inválido: - Falta literal \"NFGas\" - Chave de acesso do campo ID difere da concatenação dos campos correspondentes",
+      "regras": [
+        {
+          "regra": "G09",
+          "condicao": "Campo \"ID\" inválido: - Falta literal \"NFGas\" - Chave de acesso do campo ID difere da concatenação dos campos correspondentes"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "228",
+      "tipo": "rejeicao",
+      "mensagem": "NFGas com Data-Hora de Emissão muito atrasada",
+      "regra": "G31",
+      "condicao": "Se tipo de emissão for Normal (tag:tpEmis=1): Data-Hora de Emissão com atraso superior a 120 horas em relação ao horário de recepção na SEFAZ Autorizadora. Exceção: A critério da UF, pode ser aceita NFGas com Data de Emissão muito atrasada, desde que tenha sido emitido em contingência Off-Line (tag:tpEmis=2). A NFGas transmitido para a SEFAZ Autorizadora após o prazo de 120 horas deve retornar: cStat=”150 - Autorizado Uso de NFGas, autorização fora de prazo”. Validações do Banco de Dados",
+      "regras": [
+        {
+          "regra": "G31",
+          "condicao": "Se tipo de emissão for Normal (tag:tpEmis=1): Data-Hora de Emissão com atraso superior a 120 horas em relação ao horário de recepção na SEFAZ Autorizadora. Exceção: A critério da UF, pode ser aceita NFGas com Data de Emissão muito atrasada, desde que tenha sido emitido em contingência Off-Line (tag:tpEmis=2). A NFGas transmitido para a SEFAZ Autorizadora após o prazo de 120 horas deve retornar: cStat=”150 - Autorizado Uso de NFGas, autorização fora de prazo”. Validações do Banco de Dados"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "229",
+      "tipo": "rejeicao",
+      "mensagem": "IE do emitente não informada",
+      "regra": "G13",
+      "condicao": "IE do Emitente deve ser informada (zeros ou nulo)",
+      "regras": [
+        {
+          "regra": "G13",
+          "condicao": "IE do Emitente deve ser informada (zeros ou nulo)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "230",
+      "tipo": "rejeicao",
+      "mensagem": "IE do emitente não cadastrada",
+      "regra": "G16",
+      "condicao": "Acessar Cadastro de Emitentes (CCC, Chave: UF, IE): - IE emitente não cadastrada",
+      "regras": [
+        {
+          "regra": "G16",
+          "condicao": "Acessar Cadastro de Emitentes (CCC, Chave: UF, IE): - IE emitente não cadastrada"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "231",
+      "tipo": "rejeicao",
+      "mensagem": "IE do emitente não vinculada ao CNPJ",
+      "regra": "G17",
+      "condicao": "IE do Emitente deve estar vinculada ao CNPJ (tratar Regime Especial de IE única)",
+      "regras": [
+        {
+          "regra": "G17",
+          "condicao": "IE do Emitente deve estar vinculada ao CNPJ (tratar Regime Especial de IE única)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "238",
+      "tipo": "rejeicao",
+      "mensagem": "Chave de acesso anterior deve ser informada para item com indicador de devolução",
+      "regra": "G48",
+      "condicao": "Se o Tipo de Faturamento for Normal (1) OU Agregado (2) e o item possuir indicador de devolução (tag: indDevolucao)",
+      "regras": [
+        {
+          "regra": "G48",
+          "condicao": "Se o Tipo de Faturamento for Normal (1) OU Agregado (2) e o item possuir indicador de devolução (tag: indDevolucao)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "242",
+      "tipo": "rejeicao",
+      "mensagem": "Rejeição: Chave de Acesso anterior inválida",
+      "regra": "G50",
+      "condicao": "Se informada chave de acesso de NFGas anterior (tag: chNFGasAnt) no detalhamento dos Produtos e Serviços (grupo: det):",
+      "regras": [
+        {
+          "regra": "G50",
+          "condicao": "Se informada chave de acesso de NFGas anterior (tag: chNFGasAnt) no detalhamento dos Produtos e Serviços (grupo: det):"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "245",
+      "tipo": "rejeicao",
+      "mensagem": "NFGas anterior com diferença de Chave de Acesso",
+      "regra": "G51",
+      "condicao": "Se informada chave de acesso de NFGas anterior (tag: chNFGasAnt) no detalhamento dos Produtos e Serviços (grupo: det): - NFGas anterior não pode existir com diferença na Chave de Acesso Retornar a chave de acesso já autorizada, o número do protocolo e data de autorização da NFGas",
+      "regras": [
+        {
+          "regra": "G51",
+          "condicao": "Se informada chave de acesso de NFGas anterior (tag: chNFGasAnt) no detalhamento dos Produtos e Serviços (grupo: det): - NFGas anterior não pode existir com diferença na Chave de Acesso Retornar a chave de acesso já autorizada, o número do protocolo e data de autorização da NFGas"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "246",
+      "tipo": "rejeicao",
+      "mensagem": "NFGas anterior inexistente",
+      "regra": "G52",
+      "condicao": "Se informada chave de acesso de NFGas anterior (tag: chNFGasAnt) no detalhamento dos Produtos e Serviços (grupo: det): - A NFGas anterior deve existir Acesso BD NFGas (Chave: CNPJ Emit, Modelo, Série, Nro) Observação: Esta validação leva em consideração o ambiente de autorização do DFe (nSiteAutoriz) .",
+      "regras": [
+        {
+          "regra": "G52",
+          "condicao": "Se informada chave de acesso de NFGas anterior (tag: chNFGasAnt) no detalhamento dos Produtos e Serviços (grupo: det): - A NFGas anterior deve existir Acesso BD NFGas (Chave: CNPJ Emit, Modelo, Série, Nro) Observação: Esta validação leva em consideração o ambiente de autorização do DFe (nSiteAutoriz) ."
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "247",
+      "tipo": "rejeicao",
+      "mensagem": "Sigla da UF do Emitente diverge da UF autorizadora",
+      "regra": "G03",
+      "condicao": "Sigla da UF do Emitente (tag: emit/UF) difere da UF Autorizadora",
+      "regras": [
+        {
+          "regra": "G03",
+          "condicao": "Sigla da UF do Emitente (tag: emit/UF) difere da UF Autorizadora"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "250",
+      "tipo": "rejeicao",
+      "mensagem": "NFGas a anterior não pode estar cancelada",
+      "regra": "G53",
+      "condicao": "Se informada chave de acesso de NFGas anterior (tag: chNFGasAnt) no detalhamento dos Produtos e Serviços (grupo: det): - A NFGas anterior não pode estar cancelada",
+      "regras": [
+        {
+          "regra": "G53",
+          "condicao": "Se informada chave de acesso de NFGas anterior (tag: chNFGasAnt) no detalhamento dos Produtos e Serviços (grupo: det): - A NFGas anterior não pode estar cancelada"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "251",
+      "tipo": "rejeicao",
+      "mensagem": "NFGas a anterior não pode ter sido substituída",
+      "regra": "G54",
+      "condicao": "Se informada chave de acesso de NFGas anterior (tag: chNFGasAnt) no detalhamento dos Produtos e Serviços (grupo: det): - A NFGas anterior não pode estar substituída",
+      "regras": [
+        {
+          "regra": "G54",
+          "condicao": "Se informada chave de acesso de NFGas anterior (tag: chNFGasAnt) no detalhamento dos Produtos e Serviços (grupo: det): - A NFGas anterior não pode estar substituída"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "252",
+      "tipo": "rejeicao",
+      "mensagem": "Ambiente informado diverge do Ambiente de recebimento",
+      "regra": "G01",
+      "condicao": "Tipo do ambiente da NFGas (tag: ide/tpAmb) difere do ambiente do Web Service",
+      "regras": [
+        {
+          "regra": "G01",
+          "condicao": "Tipo do ambiente da NFGas (tag: ide/tpAmb) difere do ambiente do Web Service"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "253",
+      "tipo": "rejeicao",
+      "mensagem": "Digito Verificador da chave de acesso composta inválido",
+      "regra": "G11",
+      "condicao": "Dígito Verificador inválido da Chave de acesso resultante da concatenação dos campos correspondentes Validações do Emitente",
+      "regras": [
+        {
+          "regra": "G11",
+          "condicao": "Dígito Verificador inválido da Chave de acesso resultante da concatenação dos campos correspondentes Validações do Emitente"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "255",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ do emitente da NFGas anterior deve ser igual ao informado na NFGas",
+      "regra": "G56",
+      "condicao": "Se informada chave de acesso da NFGas anterior (tag: chNFGasAnt): - CNPJ do emitente da NFGas anterior deve ser igual ao informado na NFGas de ajuste Exceção: os casos de alteração do CNPJ da empresa por motivo de aquisição, fusão, incorporação deve ser tratados no ambiente de autorização da NFGas Validações dos Itens da NFGas (Verificar em cada um dos itens)",
+      "regras": [
+        {
+          "regra": "G56",
+          "condicao": "Se informada chave de acesso da NFGas anterior (tag: chNFGasAnt): - CNPJ do emitente da NFGas anterior deve ser igual ao informado na NFGas de ajuste Exceção: os casos de alteração do CNPJ da empresa por motivo de aquisição, fusão, incorporação deve ser tratados no ambiente de autorização da NFGas Validações dos Itens da NFGas (Verificar em cada um dos itens)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "256",
+      "tipo": "rejeicao",
+      "mensagem": "Total de Taxa Regulatória difere do somatório dos itens",
+      "regra": "G139",
+      "condicao": "Total da Taxa Regulatória difere do somatório do valor dos itens",
+      "regras": [
+        {
+          "regra": "G139",
+          "condicao": "Total da Taxa Regulatória difere do somatório do valor dos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "258",
+      "tipo": "rejeicao",
+      "mensagem": "Total do PIS retido difere do somatório dos itens",
+      "regra": "G145",
+      "condicao": "Total do PIS retido difere do somatório do valor dos itens",
+      "regras": [
+        {
+          "regra": "G145",
+          "condicao": "Total do PIS retido difere do somatório do valor dos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "259",
+      "tipo": "rejeicao",
+      "mensagem": "Total de COFINS retido difere do somatório dos itens",
+      "regra": "G147",
+      "condicao": "Total de COFINS retido difere do somatório do valor dos itens",
+      "regras": [
+        {
+          "regra": "G147",
+          "condicao": "Total de COFINS retido difere do somatório do valor dos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "260",
+      "tipo": "rejeicao",
+      "mensagem": "Total do CSLL retido difere do somatório dos itens",
+      "regra": "G141",
+      "condicao": "Total do CSLL retido difere do somatório do valor dos itens",
+      "regras": [
+        {
+          "regra": "G141",
+          "condicao": "Total do CSLL retido difere do somatório do valor dos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "266",
+      "tipo": "rejeicao",
+      "mensagem": "Chave de acesso anterior deve ser informada para item de nota de Faturamento Agregado",
+      "regra": "G49",
+      "condicao": "Se o Tipo de Faturamento Agregador (3) para todos os itens: - Verificar se foi informada chave de acesso (chNFGasAnt) como atributo no detalhamento dos Produtos e Serviços (grupo: det):",
+      "regras": [
+        {
+          "regra": "G49",
+          "condicao": "Se o Tipo de Faturamento Agregador (3) para todos os itens: - Verificar se foi informada chave de acesso (chNFGasAnt) como atributo no detalhamento dos Produtos e Serviços (grupo: det):"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "270",
+      "tipo": "rejeicao",
+      "mensagem": "Fatura deve ser informada para tipo de faturamento normal e agregador",
+      "regra": "G167",
+      "condicao": "Se tipo de faturamento da NFGas =1 (Normal) ou 3 (Agregadora) (tag: tpFat): - O grupo de informações da fatura deve ser informado (grupo: gFat)",
+      "regras": [
+        {
+          "regra": "G167",
+          "condicao": "Se tipo de faturamento da NFGas =1 (Normal) ou 3 (Agregadora) (tag: tpFat): - O grupo de informações da fatura deve ser informado (grupo: gFat)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "271",
+      "tipo": "rejeicao",
+      "mensagem": "Grupo Agência deve ser informado para tipo de faturamento normal e agregado",
+      "regra": "G169",
+      "condicao": "Se tipo de faturamento da NFGas =1 (Normal) ou 2 (Agregada) (tag: tpFat): - O grupo de informações da agência deve ser informado (grupo: gAgencia)",
+      "regras": [
+        {
+          "regra": "G169",
+          "condicao": "Se tipo de faturamento da NFGas =1 (Normal) ou 2 (Agregada) (tag: tpFat): - O grupo de informações da agência deve ser informado (grupo: gAgencia)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "272",
+      "tipo": "rejeicao",
+      "mensagem": "Grupo agência não deve ser informada para NFGas Agregadora",
+      "regra": "G170",
+      "condicao": "Se tipo de faturamento da NFGas = 3 (Agregadora) (tag: tpFat): - O grupo de informações da agência NÃO deve ser informado (grupo: gAgencia) Validações dos Autorizados ao XML",
+      "regras": [
+        {
+          "regra": "G170",
+          "condicao": "Se tipo de faturamento da NFGas = 3 (Agregadora) (tag: tpFat): - O grupo de informações da agência NÃO deve ser informado (grupo: gAgencia) Validações dos Autorizados ao XML"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "273",
+      "tipo": "rejeicao",
+      "mensagem": "Fatura não deve ser informada para NFGas Agregada",
+      "regra": "G168",
+      "condicao": "Se tipo de faturamento da NFGas = 2 (Agregada) (tag: tpFat): - O grupo de informações da fatura NÃO deve ser informado (grupo: gFat) Validações da Agência",
+      "regras": [
+        {
+          "regra": "G168",
+          "condicao": "Se tipo de faturamento da NFGas = 2 (Agregada) (tag: tpFat): - O grupo de informações da fatura NÃO deve ser informado (grupo: gFat) Validações da Agência"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "276",
+      "tipo": "rejeicao",
+      "mensagem": "Código de classificação do item inexistente",
+      "regra": "G57",
+      "condicao": "Código de Classificação (tag: cClass) informado inválido (Verificar tabela de códigos de classificação, item 7.6 do MOC)",
+      "regras": [
+        {
+          "regra": "G57",
+          "condicao": "Código de Classificação (tag: cClass) informado inválido (Verificar tabela de códigos de classificação, item 7.6 do MOC)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "303",
+      "tipo": "rejeicao",
+      "mensagem": "Grupo Estorno de Crédito não deve ser preenchido para o cClassTrib informado",
+      "regra": "G118",
+      "condicao": "Se o cClassTrib informado possuir indicador que VEDA preenchimento do grupo de informações do estorno de crédito (grupo:gEstornoCred)",
+      "regras": [
+        {
+          "regra": "G118",
+          "condicao": "Se o cClassTrib informado possuir indicador que VEDA preenchimento do grupo de informações do estorno de crédito (grupo:gEstornoCred)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "304",
+      "tipo": "rejeicao",
+      "mensagem": "Grupo Estorno de Crédito deve ser preenchido para o cClassTrib informado",
+      "regra": "G119",
+      "condicao": "Se o cClassTrib informado possuir indicador que EXIGE preenchimento do grupo de informações do estorno de crédito (grupo:gEstornoCred)",
+      "regras": [
+        {
+          "regra": "G119",
+          "condicao": "Se o cClassTrib informado possuir indicador que EXIGE preenchimento do grupo de informações do estorno de crédito (grupo:gEstornoCred)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "305",
+      "tipo": "rejeicao",
+      "mensagem": "Total de IBS estornado difere da soma dos itens",
+      "regra": "G164",
+      "condicao": "Se informado grupo de estorno de crédito nos itens (gEstornoCred) o total do IBS estornado deverá ser igual a soma campo valor do IBS estornado nos itens (gEstornoCred/vIBS)",
+      "regras": [
+        {
+          "regra": "G164",
+          "condicao": "Se informado grupo de estorno de crédito nos itens (gEstornoCred) o total do IBS estornado deverá ser igual a soma campo valor do IBS estornado nos itens (gEstornoCred/vIBS)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "306",
+      "tipo": "rejeicao",
+      "mensagem": "Total de CBS estornada difere da soma dos itens",
+      "regra": "G165",
+      "condicao": "Se informado grupo de estorno de crédito nos itens (gEstornoCred) o total da CBS estornada deverá ser igual a soma campo valor da CBS estornada nos itens (gEstornoCred/vCBS)",
+      "regras": [
+        {
+          "regra": "G165",
+          "condicao": "Se informado grupo de estorno de crédito nos itens (gEstornoCred) o total da CBS estornada deverá ser igual a soma campo valor da CBS estornada nos itens (gEstornoCred/vCBS)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "311",
+      "tipo": "rejeicao",
+      "mensagem": "CST informado inexistente",
+      "regra": "G68",
+      "condicao": "Se CST do IBS/CBS for informado, este deve existir na tabela de Código de Situação Tributária (tag: IBSCBS/CST)",
+      "regras": [
+        {
+          "regra": "G68",
+          "condicao": "Se CST do IBS/CBS for informado, este deve existir na tabela de Código de Situação Tributária (tag: IBSCBS/CST)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "312",
+      "tipo": "rejeicao",
+      "mensagem": "Classificação Tributária informada inexistente",
+      "regra": "G69",
+      "condicao": "Se cClassTrib for informado, este deve existir na tabela de Classificação Tributária do IBS/CBS (tag: IBSCBS/cClassTrib)",
+      "regras": [
+        {
+          "regra": "G69",
+          "condicao": "Se cClassTrib for informado, este deve existir na tabela de Classificação Tributária do IBS/CBS (tag: IBSCBS/cClassTrib)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "313",
+      "tipo": "rejeicao",
+      "mensagem": "Classificação Tributária incompatível com o CST informado",
+      "regra": "G70",
+      "condicao": "Verificar se o CST informado é compatível com o cClassTrib",
+      "regras": [
+        {
+          "regra": "G70",
+          "condicao": "Verificar se o CST informado é compatível com o cClassTrib"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "314",
+      "tipo": "rejeicao",
+      "mensagem": "Grupo IBS/CBS não deve ser preenchido para o CST informado",
+      "regra": "G72",
+      "condicao": "Se o CST informado possuir indicador que VEDA preenchimento do grupo de informações específicas do IBS/CBS, este grupo NÂO DEVE estar informado (grupo: gIBSCBS)",
+      "regras": [
+        {
+          "regra": "G72",
+          "condicao": "Se o CST informado possuir indicador que VEDA preenchimento do grupo de informações específicas do IBS/CBS, este grupo NÂO DEVE estar informado (grupo: gIBSCBS)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "315",
+      "tipo": "rejeicao",
+      "mensagem": "Grupo IBS/CBS deve ser preenchido para o CST informado",
+      "regra": "G73",
+      "condicao": "Se o CST informado possuir indicador que EXIGE preenchimento do grupo de informações específicas do IBS/CBS, este grupo DEVE estar informado (grupo: gIBSCBS) Exceção: Se o CRT informado pelo emitente for 1-Simples Nacional , 2- Simples Nacional, excesso sublimite de receita bruta ou 4 -MEI, o grupo gIBSCBS NÃO será exigido",
+      "regras": [
+        {
+          "regra": "G73",
+          "condicao": "Se o CST informado possuir indicador que EXIGE preenchimento do grupo de informações específicas do IBS/CBS, este grupo DEVE estar informado (grupo: gIBSCBS) Exceção: Se o CRT informado pelo emitente for 1-Simples Nacional , 2- Simples Nacional, excesso sublimite de receita bruta ou 4 -MEI, o grupo gIBSCBS NÃO será exigido"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "316",
+      "tipo": "rejeicao",
+      "mensagem": "Alíquota do IBS da UF inválida",
+      "regra": "G74",
+      "condicao": "Se informado grupo IBS de competência das Unidades Federadas (gIBSUF):",
+      "regras": [
+        {
+          "regra": "G74",
+          "condicao": "Se informado grupo IBS de competência das Unidades Federadas (gIBSUF):"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "317",
+      "tipo": "rejeicao",
+      "mensagem": "Total de IBS difere do calculado",
+      "regra": "G96",
+      "condicao": "Se informados grupos IBS de competência dos Estados (gIBSUF) e Municípios (gIBSMun): O valor do total de IBS (vIBS) deverá ser a soma do vIBSUF e do vIBSMUn vIBS = vIBSUF + vIBSMun",
+      "regras": [
+        {
+          "regra": "G96",
+          "condicao": "Se informados grupos IBS de competência dos Estados (gIBSUF) e Municípios (gIBSMun): O valor do total de IBS (vIBS) deverá ser a soma do vIBSUF e do vIBSMUn vIBS = vIBSUF + vIBSMun"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "318",
+      "tipo": "rejeicao",
+      "mensagem": "Valor do IBS UF difere do calculado",
+      "regra": "G84",
+      "condicao": "Se informado grupo IBS de competência das Unidades Federadas (gIBSUF): O valor do IBS (vIBSUF) deverá ser resultante de: vIBSUF = vBC x (pIBSUF/100) – vDif - vDevTrib",
+      "regras": [
+        {
+          "regra": "G84",
+          "condicao": "Se informado grupo IBS de competência das Unidades Federadas (gIBSUF): O valor do IBS (vIBSUF) deverá ser resultante de: vIBSUF = vBC x (pIBSUF/100) – vDif - vDevTrib"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "319",
+      "tipo": "rejeicao",
+      "mensagem": "CST informado obriga informação de diferimento Estadual",
+      "regra": "G80",
+      "condicao": "Se CST informado possuir indicador que EXIGE informação de Diferimento para o IBS Estadual, o grupo gDif DEVE estar informado",
+      "regras": [
+        {
+          "regra": "G80",
+          "condicao": "Se CST informado possuir indicador que EXIGE informação de Diferimento para o IBS Estadual, o grupo gDif DEVE estar informado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "320",
+      "tipo": "rejeicao",
+      "mensagem": "Valor do Diferimento da UF difere do calculado",
+      "regra": "G82",
+      "condicao": "Se informado grupo do Diferimento (gIBSUF/gDif): O valor do Diferimento (vDif) deverá ser resultante de: vDif = vBC x (pIBSUF/100) x (pDif/100)",
+      "regras": [
+        {
+          "regra": "G82",
+          "condicao": "Se informado grupo do Diferimento (gIBSUF/gDif): O valor do Diferimento (vDif) deverá ser resultante de: vDif = vBC x (pIBSUF/100) x (pDif/100)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "321",
+      "tipo": "rejeicao",
+      "mensagem": "Alíquota do IBS do Município inválida",
+      "regra": "G85",
+      "condicao": "Se informado grupo IBS de competência dos Municípios (gIBSMun): A alíquota de IBS Municipal deverá ser:",
+      "regras": [
+        {
+          "regra": "G85",
+          "condicao": "Se informado grupo IBS de competência dos Municípios (gIBSMun): A alíquota de IBS Municipal deverá ser:"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "322",
+      "tipo": "rejeicao",
+      "mensagem": "Classificação Tributária não permite informação da tributação regular",
+      "regra": "G109",
+      "condicao": "Se cClassTrib informado NÃO POSSUIR indicador de informação de tributação regular, o grupo gTribRegular NÃO DEVE estar informado",
+      "regras": [
+        {
+          "regra": "G109",
+          "condicao": "Se cClassTrib informado NÃO POSSUIR indicador de informação de tributação regular, o grupo gTribRegular NÃO DEVE estar informado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "323",
+      "tipo": "rejeicao",
+      "mensagem": "Valor do IBS Municipal difere do calculado",
+      "regra": "G94",
+      "condicao": "Se informado grupo IBS de competência dos Municípios (gIBSMun): O valor do IBS (vIBSMun) deverá ser resultante de: vIBSMun = vBC x (pIBSMun/100) – vDif - vDevTrib",
+      "regras": [
+        {
+          "regra": "G94",
+          "condicao": "Se informado grupo IBS de competência dos Municípios (gIBSMun): O valor do IBS (vIBSMun) deverá ser resultante de: vIBSMun = vBC x (pIBSMun/100) – vDif - vDevTrib"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "324",
+      "tipo": "rejeicao",
+      "mensagem": "CST informado obriga informação de diferimento Municipal",
+      "regra": "G91",
+      "condicao": "Se CST informado possuir indicador que EXIGE informação de Diferimento para o IBS Municipal, o grupo gDif DEVE estar informado",
+      "regras": [
+        {
+          "regra": "G91",
+          "condicao": "Se CST informado possuir indicador que EXIGE informação de Diferimento para o IBS Municipal, o grupo gDif DEVE estar informado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "325",
+      "tipo": "rejeicao",
+      "mensagem": "Valor do Diferimento do Município difere do calculado",
+      "regra": "G93",
+      "condicao": "Se informado grupo do Diferimento (gIBSMun/gDif): O valor do Diferimento (vDif) deverá ser resultante de vDif = vBC x (pIBSMun/100) x (pDif/100)",
+      "regras": [
+        {
+          "regra": "G93",
+          "condicao": "Se informado grupo do Diferimento (gIBSMun/gDif): O valor do Diferimento (vDif) deverá ser resultante de vDif = vBC x (pIBSMun/100) x (pDif/100)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "326",
+      "tipo": "rejeicao",
+      "mensagem": "Alíquota da CBS inválida",
+      "regra": "G97",
+      "condicao": "Se informado grupo CBS (gCBS): A alíquota de CBS deverá ser:",
+      "regras": [
+        {
+          "regra": "G97",
+          "condicao": "Se informado grupo CBS (gCBS): A alíquota de CBS deverá ser:"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "327",
+      "tipo": "rejeicao",
+      "mensagem": "Valor do CBS difere do calculado",
+      "regra": "G107",
+      "condicao": "Se informado grupo CBS (gCBS): O valor da CBS (vCBS) deverá ser resultante de: vCBS = vBC x (pCBS/100) – vDif – vDevTrib",
+      "regras": [
+        {
+          "regra": "G107",
+          "condicao": "Se informado grupo CBS (gCBS): O valor da CBS (vCBS) deverá ser resultante de: vCBS = vBC x (pCBS/100) – vDif – vDevTrib"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "328",
+      "tipo": "rejeicao",
+      "mensagem": "CST informado obriga informação de diferimento do CBS",
+      "regra": "G103",
+      "condicao": "Se CST informado possuir indicador que EXIGE informação de Diferimento para o CBS, o grupo gDif DEVE estar informado",
+      "regras": [
+        {
+          "regra": "G103",
+          "condicao": "Se CST informado possuir indicador que EXIGE informação de Diferimento para o CBS, o grupo gDif DEVE estar informado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "329",
+      "tipo": "rejeicao",
+      "mensagem": "Valor do Diferimento do CBS difere do calculado",
+      "regra": "G105",
+      "condicao": "Se informado grupo do Diferimento (gCBS/gDif): O valor do Diferimento (vDif) deverá ser resultante de: vDif = vBC x (pCBS/100) x (pDif/100)",
+      "regras": [
+        {
+          "regra": "G105",
+          "condicao": "Se informado grupo do Diferimento (gCBS/gDif): O valor do Diferimento (vDif) deverá ser resultante de: vDif = vBC x (pCBS/100) x (pDif/100)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "330",
+      "tipo": "rejeicao",
+      "mensagem": "Classificação Tributária informada obriga informação da tributação regular",
+      "regra": "G108",
+      "condicao": "Se cClassTrib informado possuir indicador que EXIGE informação de tributação regular, o grupo gTribRegular DEVE estar informado",
+      "regras": [
+        {
+          "regra": "G108",
+          "condicao": "Se cClassTrib informado possuir indicador que EXIGE informação de tributação regular, o grupo gTribRegular DEVE estar informado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "331",
+      "tipo": "rejeicao",
+      "mensagem": "CST informado no grupo de tributação regular inexistente",
+      "regra": "G110",
+      "condicao": "Se informado grupo da tributação regular (gTribRegular): O CST Regular informado no grupo gTribRegular deve existir na tabela de Código de Situação Tributária (gTribRegular/CSTReg)",
+      "regras": [
+        {
+          "regra": "G110",
+          "condicao": "Se informado grupo da tributação regular (gTribRegular): O CST Regular informado no grupo gTribRegular deve existir na tabela de Código de Situação Tributária (gTribRegular/CSTReg)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "332",
+      "tipo": "rejeicao",
+      "mensagem": "Classificação Tributária informada no grupo de tributação regular inexistente",
+      "regra": "G111",
+      "condicao": "Se informado grupo da tributação regular (gTribRegular): O cClassTrib regular for informado, este deve existir na tabela de Classificação Tributária do IBS/CBS (tag: gTribRegular/cClassTribReg)",
+      "regras": [
+        {
+          "regra": "G111",
+          "condicao": "Se informado grupo da tributação regular (gTribRegular): O cClassTrib regular for informado, este deve existir na tabela de Classificação Tributária do IBS/CBS (tag: gTribRegular/cClassTribReg)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "333",
+      "tipo": "rejeicao",
+      "mensagem": "Valor da tributação regular da UF difere do calculado",
+      "regra": "G112",
+      "condicao": "Se informado grupo da tributação regular (gTribRegular): O valor do tributo regular de IBS dos Estados (vTribRegIBSUF) deverá ser resultante de: vTribRegIBSUF = vBC x (pAliqEfetRegIBSUF/100)",
+      "regras": [
+        {
+          "regra": "G112",
+          "condicao": "Se informado grupo da tributação regular (gTribRegular): O valor do tributo regular de IBS dos Estados (vTribRegIBSUF) deverá ser resultante de: vTribRegIBSUF = vBC x (pAliqEfetRegIBSUF/100)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "334",
+      "tipo": "rejeicao",
+      "mensagem": "Valor da tributação regular do Município difere do calculado",
+      "regra": "G113",
+      "condicao": "Se informado grupo da tributação regular (gTribRegular): O valor do tributo regular de IBS dos Municípios (vTribRegIBSMun) deverá ser resultante de: vTribRegIBSMun = vBC x (pAliqEfetRegIBSMun/100)",
+      "regras": [
+        {
+          "regra": "G113",
+          "condicao": "Se informado grupo da tributação regular (gTribRegular): O valor do tributo regular de IBS dos Municípios (vTribRegIBSMun) deverá ser resultante de: vTribRegIBSMun = vBC x (pAliqEfetRegIBSMun/100)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "335",
+      "tipo": "rejeicao",
+      "mensagem": "Valor da tributação regular da CBS difere do calculado",
+      "regra": "G114",
+      "condicao": "Se informado grupo da tributação regular (gTribRegular): O valor do tributo regular de CBS (vTribRegCBS) deverá ser resultante de: vTribRegularCBS = vBC x (pAliqEfetRegCBS/100) Observação: Aceitar uma tolerância de 0,01 a mais ou a menos",
+      "regras": [
+        {
+          "regra": "G114",
+          "condicao": "Se informado grupo da tributação regular (gTribRegular): O valor do tributo regular de CBS (vTribRegCBS) deverá ser resultante de: vTribRegularCBS = vBC x (pAliqEfetRegCBS/100) Observação: Aceitar uma tolerância de 0,01 a mais ou a menos"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "347",
+      "tipo": "rejeicao",
+      "mensagem": "DFe de compra governamental e alíquota dos outros entes diferentes de zero. Rejeição: Chave de acesso referenciada não deve ser informada para tipo de operação de Fornecimento em compras governamentais Rejeição: Deverá ser informada uma chave de acesso de DFe referenciado para tipo de operação de Recebimento do pagamento com fornecimento realizado em compras governamentais",
+      "regra": "G124",
+      "condicao": "Se informado o grupo de informações de compra governamental (grupo:ide\\gCompraGov) e tipo do Ente (gCompraGov\\tpEntGov) diferente de 5 e 6, o DFe de compra governamental deve ter alíquota de outros entes igual a zero. De 2027 até 2032 Para compra da união (tag: tpEnteGov = 1):  Alíquota do IBS da UF (tag: pIBSUF) deve ser igual a zero.  Alíquota do IBS do Município (tag: pIBSMun) deve ser igual a zero. Para compra estadual (tag: tpEnteGov = 2):  Alíquota do IBS do Município (tag: pIBSMun) deve ser igual a zero. Para compra do DF (tag: tpEnteGov = 3)  Alíquota do IBS do Município (tag: pIBSMun) deve ser igual a zero. Para compra municipal (tag: tpEnte = 4)  Alíquota do IBS da UF (tag: pIBSUF) deve ser igual a zero. A partir de 2033: Para compra da união (tag: tpEnteGov = 1):  Alíquota do IBS da UF (tag: pIBSUF) deve ser igual a zero.  Alíquota do IBS do Município (tag: pIBSMun) deve ser igual a zero. Para compra estadual (tag: tpEnteGov = 2):  Alíquota do IBS do Município (tag: pIBSMun) deve ser igual a zero.  Alíquota do CBS (tag: pCBS) deve ser igual a zero. Para compra do DF (tag: tpEnteGov = 3)  Alíquota do IBS do Município (tag: pIBSMun) deve ser igual a zero.  Alíquota do CBS (tag: pCBS) deve ser igual a zero. Para compra municipal (tag: tpEnte = 4)  Alíquota do IBS da UF (tag: pIBSUF) deve ser igual a zero.  Alíquota do CBS (tag: pCBS) deve ser igual a zero. Observação: Conforme Art. 473, § 1o e seus Incisos I, II, III e IV da LC 214/2026. G124 a Se o tipo da operação com ente governamental for igual a Fornecimento com Obrig 1004 Rej pagamento posterior (tpOperGov=1) A chave de acesso do DFe anterior (refDFeAnt) NÃO DEVE ser informada G124 b Se o tipo da operação com ente governamental for igual a Recebimento do pagamento Obrig 1005 Rej com fornecimento já realizado (tpOperGov=2) Deve ser informada UMA chave de acesso de DFe referenciado",
+      "regras": [
+        {
+          "regra": "G124",
+          "condicao": "Se informado o grupo de informações de compra governamental (grupo:ide\\gCompraGov) e tipo do Ente (gCompraGov\\tpEntGov) diferente de 5 e 6, o DFe de compra governamental deve ter alíquota de outros entes igual a zero. De 2027 até 2032 Para compra da união (tag: tpEnteGov = 1):  Alíquota do IBS da UF (tag: pIBSUF) deve ser igual a zero.  Alíquota do IBS do Município (tag: pIBSMun) deve ser igual a zero. Para compra estadual (tag: tpEnteGov = 2):  Alíquota do IBS do Município (tag: pIBSMun) deve ser igual a zero. Para compra do DF (tag: tpEnteGov = 3)  Alíquota do IBS do Município (tag: pIBSMun) deve ser igual a zero. Para compra municipal (tag: tpEnte = 4)  Alíquota do IBS da UF (tag: pIBSUF) deve ser igual a zero. A partir de 2033: Para compra da união (tag: tpEnteGov = 1):  Alíquota do IBS da UF (tag: pIBSUF) deve ser igual a zero.  Alíquota do IBS do Município (tag: pIBSMun) deve ser igual a zero. Para compra estadual (tag: tpEnteGov = 2):  Alíquota do IBS do Município (tag: pIBSMun) deve ser igual a zero.  Alíquota do CBS (tag: pCBS) deve ser igual a zero. Para compra do DF (tag: tpEnteGov = 3)  Alíquota do IBS do Município (tag: pIBSMun) deve ser igual a zero.  Alíquota do CBS (tag: pCBS) deve ser igual a zero. Para compra municipal (tag: tpEnte = 4)  Alíquota do IBS da UF (tag: pIBSUF) deve ser igual a zero.  Alíquota do CBS (tag: pCBS) deve ser igual a zero. Observação: Conforme Art. 473, § 1o e seus Incisos I, II, III e IV da LC 214/2026. G124 a Se o tipo da operação com ente governamental for igual a Fornecimento com Obrig 1004 Rej pagamento posterior (tpOperGov=1) A chave de acesso do DFe anterior (refDFeAnt) NÃO DEVE ser informada G124 b Se o tipo da operação com ente governamental for igual a Recebimento do pagamento Obrig 1005 Rej com fornecimento já realizado (tpOperGov=2) Deve ser informada UMA chave de acesso de DFe referenciado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "350",
+      "tipo": "rejeicao",
+      "mensagem": "Total de Diferimento do IBS UF difere da soma dos itens",
+      "regra": "G154",
+      "condicao": "O total do Diferimento do IBS UF deverá ser a soma do campo vDif do IBS UF informados nos itens",
+      "regras": [
+        {
+          "regra": "G154",
+          "condicao": "O total do Diferimento do IBS UF deverá ser a soma do campo vDif do IBS UF informados nos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "351",
+      "tipo": "rejeicao",
+      "mensagem": "Total Devolvido do IBS UF difere da soma dos itens",
+      "regra": "G155",
+      "condicao": "O total Devolvido do IBS UF deverá ser a soma do campo vDevTrib do IBS UF informados nos itens",
+      "regras": [
+        {
+          "regra": "G155",
+          "condicao": "O total Devolvido do IBS UF deverá ser a soma do campo vDevTrib do IBS UF informados nos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "352",
+      "tipo": "rejeicao",
+      "mensagem": "Total de IBS UF difere da soma dos itens",
+      "regra": "G156",
+      "condicao": "O total do IBS UF deverá ser a soma do campo vIBSUF informados nos itens",
+      "regras": [
+        {
+          "regra": "G156",
+          "condicao": "O total do IBS UF deverá ser a soma do campo vIBSUF informados nos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "353",
+      "tipo": "rejeicao",
+      "mensagem": "Total de Diferimento do IBS Municipal difere da soma dos itens",
+      "regra": "G157",
+      "condicao": "O total do Diferimento do IBS Municipal deverá ser a soma do campo vDif do IBS Municipal informados nos itens",
+      "regras": [
+        {
+          "regra": "G157",
+          "condicao": "O total do Diferimento do IBS Municipal deverá ser a soma do campo vDif do IBS Municipal informados nos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "354",
+      "tipo": "rejeicao",
+      "mensagem": "Total Devolvido do IBS Municipal difere da soma dos itens",
+      "regra": "G158",
+      "condicao": "O total Devolvido do IBS Municipal deverá ser a soma do campo vDevTrib do IBS Municipal informados nos itens",
+      "regras": [
+        {
+          "regra": "G158",
+          "condicao": "O total Devolvido do IBS Municipal deverá ser a soma do campo vDevTrib do IBS Municipal informados nos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "355",
+      "tipo": "rejeicao",
+      "mensagem": "Total de IBS Municipal difere da soma dos itens",
+      "regra": "G159",
+      "condicao": "O total do IBS Municipal deverá ser a soma do campo vIBSMun informados nos itens Observação: itens com indicador de devolução ou cClass de dedução, o valor do vIBSMun deve ser subtraído",
+      "regras": [
+        {
+          "regra": "G159",
+          "condicao": "O total do IBS Municipal deverá ser a soma do campo vIBSMun informados nos itens Observação: itens com indicador de devolução ou cClass de dedução, o valor do vIBSMun deve ser subtraído"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "356",
+      "tipo": "rejeicao",
+      "mensagem": "Total do IBS difere da soma do IBS UF e IBS Municipal",
+      "regra": "G160",
+      "condicao": "O Total do IBS deverá ser a soma do IBS das UF e do IBS Municipal (vIBSUF + vIBSMun)",
+      "regras": [
+        {
+          "regra": "G160",
+          "condicao": "O Total do IBS deverá ser a soma do IBS das UF e do IBS Municipal (vIBSUF + vIBSMun)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "357",
+      "tipo": "rejeicao",
+      "mensagem": "Total de Diferimento do CBS difere da soma dos itens",
+      "regra": "G161",
+      "condicao": "O total do Diferimento do CBS deverá ser a soma do campo vDif do CBS informados nos itens",
+      "regras": [
+        {
+          "regra": "G161",
+          "condicao": "O total do Diferimento do CBS deverá ser a soma do campo vDif do CBS informados nos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "358",
+      "tipo": "rejeicao",
+      "mensagem": "Total Devolvido do CBS difere da soma dos itens",
+      "regra": "G162",
+      "condicao": "O total Devolvido do CBS deverá ser a soma do campo vDevTrib do CBS informados nos itens",
+      "regras": [
+        {
+          "regra": "G162",
+          "condicao": "O total Devolvido do CBS deverá ser a soma do campo vDevTrib do CBS informados nos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "359",
+      "tipo": "rejeicao",
+      "mensagem": "Total de CBS difere da soma dos itens",
+      "regra": "G163",
+      "condicao": "O total do CBS deverá ser a soma do campo vCBS informados nos itens",
+      "regras": [
+        {
+          "regra": "G163",
+          "condicao": "O total do CBS deverá ser a soma do campo vCBS informados nos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "365",
+      "tipo": "rejeicao",
+      "mensagem": "Total do DFe inválido",
+      "regra": "G166",
+      "condicao": "O total geral do DFe deverá ser a soma do valor total da NFGas + IBS + CBS vTotDFe = total/vNF + IBSCBSTot/gIBS/vIBS + IBSCBSTot/gCBS/vCBS",
+      "regras": [
+        {
+          "regra": "G166",
+          "condicao": "O total geral do DFe deverá ser a soma do valor total da NFGas + IBS + CBS vTotDFe = total/vNF + IBSCBSTot/gIBS/vIBS + IBSCBSTot/gCBS/vCBS"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "366",
+      "tipo": "rejeicao",
+      "mensagem": "CST informado ou compras governamentais obriga informação de redução de alíquota estadual",
+      "regra": "G76",
+      "condicao": "Se a alíquota do IBS Estadual (tag: pIBSUF) for maior que zero: Se CST informado possuir indicador que EXIGE informação de redução de alíquota para o IBS Estadual ou informado grupo de compra governamental, o grupo gRed DEVE estar informado Exceção: A regra não se aplica para CST do IBS/CBS (tag: IBSCBS/CST) que possui indicador que não permite a informação do IBS/CBS",
+      "regras": [
+        {
+          "regra": "G76",
+          "condicao": "Se a alíquota do IBS Estadual (tag: pIBSUF) for maior que zero: Se CST informado possuir indicador que EXIGE informação de redução de alíquota para o IBS Estadual ou informado grupo de compra governamental, o grupo gRed DEVE estar informado Exceção: A regra não se aplica para CST do IBS/CBS (tag: IBSCBS/CST) que possui indicador que não permite a informação do IBS/CBS"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "367",
+      "tipo": "rejeicao",
+      "mensagem": "CST informado não permite informação de redução de alíquota estadual",
+      "regra": "G79",
+      "condicao": "Se CST informado possuir indicador que VEDA a informação de redução de alíquota para o IBS Estadual, o grupo gRed NÃO DEVE estar informado",
+      "regras": [
+        {
+          "regra": "G79",
+          "condicao": "Se CST informado possuir indicador que VEDA a informação de redução de alíquota para o IBS Estadual, o grupo gRed NÃO DEVE estar informado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "368",
+      "tipo": "rejeicao",
+      "mensagem": "CST informado não permite informação de diferimento Estadual",
+      "regra": "G81",
+      "condicao": "Se CST informado possuir indicador que VEDA informação de Diferimento para o IBS Estadual, o grupo gDif NÃO DEVE estar informado",
+      "regras": [
+        {
+          "regra": "G81",
+          "condicao": "Se CST informado possuir indicador que VEDA informação de Diferimento para o IBS Estadual, o grupo gDif NÃO DEVE estar informado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "369",
+      "tipo": "rejeicao",
+      "mensagem": "CST informado ou compras governamentais obriga informação de redução de alíquota municipal",
+      "regra": "G87",
+      "condicao": "Se a alíquota do IBS Municipal (tag: pIBSMun) for maior que zero: Se CST informado possuir indicador que EXIGE informação de redução de alíquota para o IBS Municipal ou informado grupo de compra governamental, o grupo gRed DEVE estar informado",
+      "regras": [
+        {
+          "regra": "G87",
+          "condicao": "Se a alíquota do IBS Municipal (tag: pIBSMun) for maior que zero: Se CST informado possuir indicador que EXIGE informação de redução de alíquota para o IBS Municipal ou informado grupo de compra governamental, o grupo gRed DEVE estar informado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "381",
+      "tipo": "rejeicao",
+      "mensagem": "CST informado não permite informação de redução de alíquota municipal",
+      "regra": "G90",
+      "condicao": "Se CST informado possuir indicador que VEDA a informação de redução de alíquota para o IBS Municipal, o grupo gRed NÃO DEVE estar informado",
+      "regras": [
+        {
+          "regra": "G90",
+          "condicao": "Se CST informado possuir indicador que VEDA a informação de redução de alíquota para o IBS Municipal, o grupo gRed NÃO DEVE estar informado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "382",
+      "tipo": "rejeicao",
+      "mensagem": "CST informado não permite informação de diferimento Municipal",
+      "regra": "G92",
+      "condicao": "Se CST informado possuir indicador que VEDA informação de Diferimento para o IBS Municipal, o grupo gDif NÃO DEVE estar informado",
+      "regras": [
+        {
+          "regra": "G92",
+          "condicao": "Se CST informado possuir indicador que VEDA informação de Diferimento para o IBS Municipal, o grupo gDif NÃO DEVE estar informado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "383",
+      "tipo": "rejeicao",
+      "mensagem": "CST informado ou compras governamentais obriga informação de redução de alíquota do CBS",
+      "regra": "G99",
+      "condicao": "Se a alíquota da CBS (tag: pCBS) for maior que zero: Se CST informado possuir indicador que EXIGE informação de redução de alíquota para o CBS ou informado grupo de compra governamental, o grupo gRed DEVE estar informado Exceção: A regra não se aplica para CST do IBS/CBS (tag: IBSCBS/CST) que possui indicador que não permite a informação do IBS/CBS",
+      "regras": [
+        {
+          "regra": "G99",
+          "condicao": "Se a alíquota da CBS (tag: pCBS) for maior que zero: Se CST informado possuir indicador que EXIGE informação de redução de alíquota para o CBS ou informado grupo de compra governamental, o grupo gRed DEVE estar informado Exceção: A regra não se aplica para CST do IBS/CBS (tag: IBSCBS/CST) que possui indicador que não permite a informação do IBS/CBS"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "384",
+      "tipo": "rejeicao",
+      "mensagem": "CST informado não permite informação de redução de alíquota do CBS",
+      "regra": "G102",
+      "condicao": "Se CST informado possuir indicador que VEDA a informação de redução de alíquota para o CBS, o grupo gRed NÃO DEVE estar informado",
+      "regras": [
+        {
+          "regra": "G102",
+          "condicao": "Se CST informado possuir indicador que VEDA a informação de redução de alíquota para o CBS, o grupo gRed NÃO DEVE estar informado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "385",
+      "tipo": "rejeicao",
+      "mensagem": "CST informado não permite informação de diferimento do CBS",
+      "regra": "G104",
+      "condicao": "Se CST informado possuir indicador que VEDA informação de Diferimento para o CBS, o grupo gDif NÃO DEVE estar informado",
+      "regras": [
+        {
+          "regra": "G104",
+          "condicao": "Se CST informado possuir indicador que VEDA informação de Diferimento para o CBS, o grupo gDif NÃO DEVE estar informado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "388",
+      "tipo": "rejeicao",
+      "mensagem": "Classificação Tributária do IBS/CBS não permitida neste modelo de DFe.",
+      "regra": "G71",
+      "condicao": "Verificar se o cClassTrib informado (tag: IBSCBS/cClassTrib) possui indicador que não permite ser informado nesse modelo de DFe",
+      "regras": [
+        {
+          "regra": "G71",
+          "condicao": "Verificar se o cClassTrib informado (tag: IBSCBS/cClassTrib) possui indicador que não permite ser informado nesse modelo de DFe"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "389",
+      "tipo": "rejeicao",
+      "mensagem": "Percentual de redução de alíquota da UF não é válido para este cClassTrib",
+      "regra": "G77",
+      "condicao": "Se informado grupo de Redução de Alíquota para IBS Estadual (gIBSUF/gRed): Verificar se percentual de Redução de Alíquota (pRedAliq) é válido para o cClassTrib informado (gIBSCBS/cClassTrib)",
+      "regras": [
+        {
+          "regra": "G77",
+          "condicao": "Se informado grupo de Redução de Alíquota para IBS Estadual (gIBSUF/gRed): Verificar se percentual de Redução de Alíquota (pRedAliq) é válido para o cClassTrib informado (gIBSCBS/cClassTrib)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "390",
+      "tipo": "rejeicao",
+      "mensagem": "Valor da Alíquota Efetiva do IBS da UF calculado incorretamente",
+      "regra": "G78",
+      "condicao": "Se informado grupo de Redução de Alíquota para IBS Estadual (gIBSUF/gRed), a Alíquota Efetiva (tag: pAliqEfet) deve ser o resultado de: Se NÃO houver compra governamental (grupo gCompraGov não informado): pAliqEfet = pIBSUF × (1 - pRedAliq /100). Se houver compra governamental (grupo gCompraGov informado): pAliqEfet = pIBSUF × (1 - pRedAliq /100) × (1 - pRedutor/100).",
+      "regras": [
+        {
+          "regra": "G78",
+          "condicao": "Se informado grupo de Redução de Alíquota para IBS Estadual (gIBSUF/gRed), a Alíquota Efetiva (tag: pAliqEfet) deve ser o resultado de: Se NÃO houver compra governamental (grupo gCompraGov não informado): pAliqEfet = pIBSUF × (1 - pRedAliq /100). Se houver compra governamental (grupo gCompraGov informado): pAliqEfet = pIBSUF × (1 - pRedAliq /100) × (1 - pRedutor/100)."
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "391",
+      "tipo": "rejeicao",
+      "mensagem": "Percentual de redução de alíquota do Município não é válido para este cClassTrib",
+      "regra": "G88",
+      "condicao": "Se informado grupo de Redução de Alíquota para IBS Municipal (gIBSMun/gRed): Verificar se percentual de Redução de Alíquota (pRedAliq) é válido para o cClassTrib informado (gIBSCBS/cClassTrib)",
+      "regras": [
+        {
+          "regra": "G88",
+          "condicao": "Se informado grupo de Redução de Alíquota para IBS Municipal (gIBSMun/gRed): Verificar se percentual de Redução de Alíquota (pRedAliq) é válido para o cClassTrib informado (gIBSCBS/cClassTrib)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "392",
+      "tipo": "rejeicao",
+      "mensagem": "Valor da Alíquota Efetiva do IBS do Município calculado incorretamente",
+      "regra": "G89",
+      "condicao": "Se informado grupo de Redução de Alíquota para IBS Municipal (gIBSMun/gRed), a Alíquota Efetiva (tag: pAliqEfet) deve ser o resultado de:",
+      "regras": [
+        {
+          "regra": "G89",
+          "condicao": "Se informado grupo de Redução de Alíquota para IBS Municipal (gIBSMun/gRed), a Alíquota Efetiva (tag: pAliqEfet) deve ser o resultado de:"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "393",
+      "tipo": "rejeicao",
+      "mensagem": "Percentual de redução de alíquota da CBS não é válido para este cClassTrib",
+      "regra": "G100",
+      "condicao": "Se informado grupo de Redução de Alíquota para CBS (gCBS/gRed): Verificar se percentual de Redução de Alíquota (pRedAliq) é válido para o cClassTrib informado (gIBSCBS/cClassTrib)",
+      "regras": [
+        {
+          "regra": "G100",
+          "condicao": "Se informado grupo de Redução de Alíquota para CBS (gCBS/gRed): Verificar se percentual de Redução de Alíquota (pRedAliq) é válido para o cClassTrib informado (gIBSCBS/cClassTrib)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "394",
+      "tipo": "rejeicao",
+      "mensagem": "Valor da Alíquota Efetiva da CBS calculado incorretamente",
+      "regra": "G101",
+      "condicao": "Se informado grupo de Redução de Alíquota para CBS (gCBS/gRed), a Alíquota Efetiva (tag: pAliqEfet) deve ser o resultado de: Se NÃO houver compra governamental (grupo gCompraGov não informado): pAliqEfet = pCBS × (1 - pRedAliq /100).",
+      "regras": [
+        {
+          "regra": "G101",
+          "condicao": "Se informado grupo de Redução de Alíquota para CBS (gCBS/gRed), a Alíquota Efetiva (tag: pAliqEfet) deve ser o resultado de: Se NÃO houver compra governamental (grupo gCompraGov não informado): pAliqEfet = pCBS × (1 - pRedAliq /100)."
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "395",
+      "tipo": "rejeicao",
+      "mensagem": "Valor do IBS UF não pode resultar negativo",
+      "regra": "G83",
+      "condicao": "Se informado grupo IBS de competência das Unidades Federadas (gIBSUF): O valor resultante da soma do diferimento (vDif) e Devolução (DevTrib)",
+      "regras": [
+        {
+          "regra": "G83",
+          "condicao": "Se informado grupo IBS de competência das Unidades Federadas (gIBSUF): O valor resultante da soma do diferimento (vDif) e Devolução (DevTrib)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "396",
+      "tipo": "rejeicao",
+      "mensagem": "Valor do IBS Municipal não pode resultar negativo",
+      "regra": "G95",
+      "condicao": "Se informado grupo IBS de competência dos Municípios (gIBSMun):",
+      "regras": [
+        {
+          "regra": "G95",
+          "condicao": "Se informado grupo IBS de competência dos Municípios (gIBSMun):"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "397",
+      "tipo": "rejeicao",
+      "mensagem": "Valor do CBS não pode resultar negativo",
+      "regra": "G106",
+      "condicao": "Se informado grupo CBS (gCBS): O valor resultante da soma do diferimento (vDif) e Devolução (DevTrib) QUANDO INFORMADOS, NÃO pode ser superior a vBC x (pCBS/100)",
+      "regras": [
+        {
+          "regra": "G106",
+          "condicao": "Se informado grupo CBS (gCBS): O valor resultante da soma do diferimento (vDif) e Devolução (DevTrib) QUANDO INFORMADOS, NÃO pode ser superior a vBC x (pCBS/100)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "398",
+      "tipo": "rejeicao",
+      "mensagem": "Grupo de informações da composição do valor do IBS e da CBS em compras governamentais deve ser informado",
+      "regra": "G115",
+      "condicao": "Se grupo compra governamental (grupo: gCompraGov) estiver informado, o Grupo de informações da composição do valor do IBS e da CBS em compras governamentais (grupo: gTribCompraGov) DEVE ser informado.",
+      "regras": [
+        {
+          "regra": "G115",
+          "condicao": "Se grupo compra governamental (grupo: gCompraGov) estiver informado, o Grupo de informações da composição do valor do IBS e da CBS em compras governamentais (grupo: gTribCompraGov) DEVE ser informado."
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "400",
+      "tipo": "rejeicao",
+      "mensagem": "Somas dos valores de IBS e CBS em compras governamentais divergente",
+      "regra": "G117",
+      "condicao": "Verificar se a soma dos valores de IBS e CBS do grupo gTribCompraGov (vTribIBSUF + vTribIBSMun + vTribCBS) é diferente do resultado de gIBSUF/vIBSUF + gIBSMun/vIBSMun + gCBS/vCBS.",
+      "regras": [
+        {
+          "regra": "G117",
+          "condicao": "Verificar se a soma dos valores de IBS e CBS do grupo gTribCompraGov (vTribIBSUF + vTribIBSMun + vTribCBS) é diferente do resultado de gIBSUF/vIBSUF + gIBSMun/vIBSMun + gCBS/vCBS."
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "405",
+      "tipo": "rejeicao",
+      "mensagem": "Código de Município diverge da UF do Destinatário da NFGas",
+      "regra": "G24",
+      "condicao": "Município do Destinatário deve pertencer à UF (verificar se as 2 posições da esquerda do código de município que identifica o código da UF é compatível com a sigla da UF informada)",
+      "regras": [
+        {
+          "regra": "G24",
+          "condicao": "Município do Destinatário deve pertencer à UF (verificar se as 2 posições da esquerda do código de município que identifica o código da UF é compatível com a sigla da UF informada)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "406",
+      "tipo": "rejeicao",
+      "mensagem": "Município do Destinatário inexistente",
+      "regra": "G25",
+      "condicao": "Código do Município do Destinatário deve existir (Tabela Municípios do IBGE)",
+      "regras": [
+        {
+          "regra": "G25",
+          "condicao": "Código do Município do Destinatário deve existir (Tabela Municípios do IBGE)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "407",
+      "tipo": "rejeicao",
+      "mensagem": "Código de Município diverge da UF do Emitente da NFGas",
+      "regra": "G19",
+      "condicao": "Município do Emitente diverge da UF (verificar se as 2 posições da esquerda do código de município que identifica o código da UF é compatível com a sigla da UF informada)",
+      "regras": [
+        {
+          "regra": "G19",
+          "condicao": "Município do Emitente diverge da UF (verificar se as 2 posições da esquerda do código de município que identifica o código da UF é compatível com a sigla da UF informada)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "408",
+      "tipo": "rejeicao",
+      "mensagem": "Município do Emitente inexistente",
+      "regra": "G20",
+      "condicao": "Código do Município Emitente inexistente (Tabela Municípios do IBGE) Validações do Destinatário",
+      "regras": [
+        {
+          "regra": "G20",
+          "condicao": "Código do Município Emitente inexistente (Tabela Municípios do IBGE) Validações do Destinatário"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "411",
+      "tipo": "rejeicao",
+      "mensagem": "Grupo NFGas de Substituição deve ser informado para a NFGas de Substituição",
+      "regra": "G36",
+      "condicao": "Se o Tipo da NFGas = 3 (Substituição) (tag: finNFGas): - O grupo de informações da substituição (grupo: gSub) deve ser informado",
+      "regras": [
+        {
+          "regra": "G36",
+          "condicao": "Se o Tipo da NFGas = 3 (Substituição) (tag: finNFGas): - O grupo de informações da substituição (grupo: gSub) deve ser informado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "412",
+      "tipo": "rejeicao",
+      "mensagem": "Grupo NFGas de Substituição não deve ser informado para NFGas Normal",
+      "regra": "G37",
+      "condicao": "Se o Tipo da NFGas = 0 (Normal) (tag: finNFGas): - O grupo de informações da substituição (grupo: gSub) NÃO deve ser informado",
+      "regras": [
+        {
+          "regra": "G37",
+          "condicao": "Se o Tipo da NFGas = 0 (Normal) (tag: finNFGas): - O grupo de informações da substituição (grupo: gSub) NÃO deve ser informado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "414",
+      "tipo": "rejeicao",
+      "mensagem": "Chave de acesso da NFGas substituída inválida",
+      "regra": "G38",
+      "condicao": "Se Tipo da NFGas = 3 (Substituição) (tag: finNFGas) e informada chave de acesso da NFGas substituída: - Validar chave de acesso da NFGas substituída.",
+      "regras": [
+        {
+          "regra": "G38",
+          "condicao": "Se Tipo da NFGas = 3 (Substituição) (tag: finNFGas) e informada chave de acesso da NFGas substituída: - Validar chave de acesso da NFGas substituída."
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "415",
+      "tipo": "rejeicao",
+      "mensagem": "Data e Justificativa de entrada em contingência não devem ser informadas para tipo de emissão igual a Normal.",
+      "regra": "G04",
+      "condicao": "Se forma de emissão da NFGas = 1 (Normal): dhCont e xJust não devem ser informados",
+      "regras": [
+        {
+          "regra": "G04",
+          "condicao": "Se forma de emissão da NFGas = 1 (Normal): dhCont e xJust não devem ser informados"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "416",
+      "tipo": "rejeicao",
+      "mensagem": "Data e Justificativa de entrada em contingência devem ser informadas",
+      "regra": "G05",
+      "condicao": "Se forma de emissão (tag: ide/tpEmis) da NFGas = 2 (Contingência Off-Line): dhCont e xJust devem ser informados",
+      "regras": [
+        {
+          "regra": "G05",
+          "condicao": "Se forma de emissão (tag: ide/tpEmis) da NFGas = 2 (Contingência Off-Line): dhCont e xJust devem ser informados"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "417",
+      "tipo": "rejeicao",
+      "mensagem": "Data de entrada em contingência posterior ou igual a data de emissão.",
+      "regra": "G06",
+      "condicao": "Se Data de entrada em contingência (tag: ide/dhCont) estiver informada, esta deve ser menor ou igual à data de emissão",
+      "regras": [
+        {
+          "regra": "G06",
+          "condicao": "Se Data de entrada em contingência (tag: ide/dhCont) estiver informada, esta deve ser menor ou igual à data de emissão"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "418",
+      "tipo": "rejeicao",
+      "mensagem": "Site de autorização inválido",
+      "regra": "G07",
+      "condicao": "Se informado número do Site de autorização diferente de Normal (nSiteAutoriz > 0) verificar se o Site do Autorizador corresponde ao que foi informado Observação: O número do Site só deve ser diferente de zero para ambientes de autorização em múltiplos Sites (a relação do número identificador de cada Site deverá ser disponibilizada pelo Autorizador)",
+      "regras": [
+        {
+          "regra": "G07",
+          "condicao": "Se informado número do Site de autorização diferente de Normal (nSiteAutoriz > 0) verificar se o Site do Autorizador corresponde ao que foi informado Observação: O número do Site só deve ser diferente de zero para ambientes de autorização em múltiplos Sites (a relação do número identificador de cada Site deverá ser disponibilizada pelo Autorizador)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "419",
+      "tipo": "rejeicao",
+      "mensagem": "Emissão Off-line só é permitida para NFGas do tipo Normal",
+      "regra": "G08",
+      "condicao": "Se forma de emissão (tag: ide/tpEmis) da NFGas = 2 (Contingência Off-Line): Rejeitar se Tipo da NFGas for diferente de 0 (Normal)",
+      "regras": [
+        {
+          "regra": "G08",
+          "condicao": "Se forma de emissão (tag: ide/tpEmis) da NFGas = 2 (Contingência Off-Line): Rejeitar se Tipo da NFGas for diferente de 0 (Normal)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "421",
+      "tipo": "rejeicao",
+      "mensagem": "Ano da NFGas informado na chave de acesso inválido",
+      "regra": "G10",
+      "condicao": "Verificar se Ano da chave de acesso é inferior a 2026",
+      "regras": [
+        {
+          "regra": "G10",
+          "condicao": "Verificar se Ano da chave de acesso é inferior a 2026"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "422",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ do Destinatário inválido",
+      "regra": "G21",
+      "condicao": "Se CNPJ Destinatário informado: - Validar CNPJ Destinatário (dígito de controle, zeros)",
+      "regras": [
+        {
+          "regra": "G21",
+          "condicao": "Se CNPJ Destinatário informado: - Validar CNPJ Destinatário (dígito de controle, zeros)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "423",
+      "tipo": "rejeicao",
+      "mensagem": "CPF do Destinatário inválido",
+      "regra": "G22",
+      "condicao": "Se CPF Destinatário informado: - Validar CPF Destinatário (dígito de controle, zeros)",
+      "regras": [
+        {
+          "regra": "G22",
+          "condicao": "Se CPF Destinatário informado: - Validar CPF Destinatário (dígito de controle, zeros)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "424",
+      "tipo": "rejeicao",
+      "mensagem": "IE não deve ser informada para Destinatário do tipo outros",
+      "regra": "G23",
+      "condicao": "Se idOutros informado: - Não poderá ser informada IE Destinatário.",
+      "regras": [
+        {
+          "regra": "G23",
+          "condicao": "Se idOutros informado: - Não poderá ser informada IE Destinatário."
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "427",
+      "tipo": "rejeicao",
+      "mensagem": "IE do Destinatário inválida",
+      "regra": "G26",
+      "condicao": "Se IE Destinatário informada: - Validar IE do Destinatário (erro no dígito de controle) Observação: Antes da validação, a IE deverá ser normalizada, na aplicação da SEFAZ, com o acréscimo de zeros não significativos previstos na definição do formato da IE se necessário.",
+      "regras": [
+        {
+          "regra": "G26",
+          "condicao": "Se IE Destinatário informada: - Validar IE do Destinatário (erro no dígito de controle) Observação: Antes da validação, a IE deverá ser normalizada, na aplicação da SEFAZ, com o acréscimo de zeros não significativos previstos na definição do formato da IE se necessário."
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "428",
+      "tipo": "rejeicao",
+      "mensagem": "IE do Destinatário não cadastrada",
+      "regra": "G27",
+      "condicao": "Se IE Destinatário informada: Acessar Cadastro de Contribuinte da UF (Chave: IE Destinatário) - IE deve estar cadastrada Observação: desconsiderar a situação da IE perante o fisco",
+      "regras": [
+        {
+          "regra": "G27",
+          "condicao": "Se IE Destinatário informada: Acessar Cadastro de Contribuinte da UF (Chave: IE Destinatário) - IE deve estar cadastrada Observação: desconsiderar a situação da IE perante o fisco"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "429",
+      "tipo": "rejeicao",
+      "mensagem": "IE do Destinatário não vinculada ao CNPJ",
+      "regra": "G28",
+      "condicao": "Se IE e CNPJ Destinatário informados: Acessar Cadastro de Contribuinte da UF (Chave: IE Destinatário.) - IE deve estar vinculada ao CNPJ Observação: desconsiderar a situação da IE perante o fisco",
+      "regras": [
+        {
+          "regra": "G28",
+          "condicao": "Se IE e CNPJ Destinatário informados: Acessar Cadastro de Contribuinte da UF (Chave: IE Destinatário.) - IE deve estar vinculada ao CNPJ Observação: desconsiderar a situação da IE perante o fisco"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "430",
+      "tipo": "rejeicao",
+      "mensagem": "IE do Destinatário não informada",
+      "regra": "G29",
+      "condicao": "Se IE Destinatário = “ISENTO” Acessar Cadastro de Contribuinte da UF - Destinatário possui IE ativa na UF Observação: Retornar a IE que está ativa e associada ao CNPJ Validações da Data de Emissão",
+      "regras": [
+        {
+          "regra": "G29",
+          "condicao": "Se IE Destinatário = “ISENTO” Acessar Cadastro de Contribuinte da UF - Destinatário possui IE ativa na UF Observação: Retornar a IE que está ativa e associada ao CNPJ Validações da Data de Emissão"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "433",
+      "tipo": "rejeicao",
+      "mensagem": "CFOP inválido. [nItem: NNN]",
+      "regra": "G66a",
+      "condicao": "Se informado CFOP, verificar se é um CFOP válido para a NFGas Ver tabela de CFOP permitidos no item 2.5 deste manual",
+      "regras": [
+        {
+          "regra": "G66a",
+          "condicao": "Se informado CFOP, verificar se é um CFOP válido para a NFGas Ver tabela de CFOP permitidos no item 2.5 deste manual"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "435",
+      "tipo": "rejeicao",
+      "mensagem": "Valor do item difere do calculado",
+      "regra": "G58",
+      "condicao": "Valor do item (tag: vProd) difere de valor unitário (tag: vItem) * Quantidade Faturada (tag: qFaturada) * Fator de Poder Calorífico (tag:fatorPCS, se informado) * Fator de Correção (tag:fatorPTZ, se informado)",
+      "regras": [
+        {
+          "regra": "G58",
+          "condicao": "Valor do item (tag: vProd) difere de valor unitário (tag: vItem) * Quantidade Faturada (tag: qFaturada) * Fator de Poder Calorífico (tag:fatorPCS, se informado) * Fator de Correção (tag:fatorPTZ, se informado)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "443",
+      "tipo": "rejeicao",
+      "mensagem": "Valor do PIS não corresponde à base de cálculo x alíquota",
+      "regra": "G63",
+      "condicao": "Se informado grupo de informações do PIS (grupo: PIS): Verificar se Valor do PIS corresponde ao Valor da base de cálculo X Alíquota.",
+      "regras": [
+        {
+          "regra": "G63",
+          "condicao": "Se informado grupo de informações do PIS (grupo: PIS): Verificar se Valor do PIS corresponde ao Valor da base de cálculo X Alíquota."
+        },
+        {
+          "regra": "G120",
+          "condicao": "Se informado grupo de informações do PIS (grupo: PIS): Verificar se Valor do PIS corresponde ao Valor da base de cálculo X Alíquota. Observação: Considerar uma tolerância de R$ 0,10 para mais ou para menos."
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "444",
+      "tipo": "rejeicao",
+      "mensagem": "Valor do ICMS não corresponde à base de cálculo x alíquota",
+      "regra": "G61",
+      "condicao": "Se CST de ICMS = 00, 10, 20, 70: Verificar se Valor do ICMS corresponde ao Valor da base de cálculo X Alíquota.",
+      "regras": [
+        {
+          "regra": "G61",
+          "condicao": "Se CST de ICMS = 00, 10, 20, 70: Verificar se Valor do ICMS corresponde ao Valor da base de cálculo X Alíquota."
+        },
+        {
+          "regra": "G62",
+          "condicao": "Se CST de ICMS = 90 e informados dados do BC, pICMS e vICMS: Verificar se Valor do ICMS corresponde ao Valor da base de cálculo X Alíquota. Observação: Considerar uma tolerância de R$ 0,10 para mais ou para menos."
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "445",
+      "tipo": "rejeicao",
+      "mensagem": "Valor do COFINS não corresponde à base de cálculo x alíquota",
+      "regra": "G64",
+      "condicao": "Se informado grupo de informações do COFINS (grupo: COFINS): Verificar se Valor do COFINS corresponde ao Valor da base de cálculo X Alíquota. Observação: Considerar uma tolerância de R$ 0,10 para mais ou para menos.",
+      "regras": [
+        {
+          "regra": "G64",
+          "condicao": "Se informado grupo de informações do COFINS (grupo: COFINS): Verificar se Valor do COFINS corresponde ao Valor da base de cálculo X Alíquota. Observação: Considerar uma tolerância de R$ 0,10 para mais ou para menos."
+        },
+        {
+          "regra": "G121",
+          "condicao": "Se informado grupo de informações do COFINS (grupo: COFINS): Verificar se Valor do COFINS corresponde ao Valor da base de cálculo X Alíquota. Observação: Considerar uma tolerância de R$ 0,10 para mais ou para menos. Validações de Compras Governamentais"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "446",
+      "tipo": "rejeicao",
+      "mensagem": "Valor da Taxa Regulatória não corresponde à base de cálculo x alíquota",
+      "regra": "G65",
+      "condicao": "Se informado grupo de informações do Taxa Regulatório (grupo: TxReg): Verificar se Valor da Taxa corresponde ao Valor da base de cálculo X Alíquota. Observação: Considerar uma tolerância de R$ 0,10 para mais ou para menos.",
+      "regras": [
+        {
+          "regra": "G65",
+          "condicao": "Se informado grupo de informações do Taxa Regulatório (grupo: TxReg): Verificar se Valor da Taxa corresponde ao Valor da base de cálculo X Alíquota. Observação: Considerar uma tolerância de R$ 0,10 para mais ou para menos."
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "447",
+      "tipo": "rejeicao",
+      "mensagem": "Total da base de cálculo difere do somatório dos itens",
+      "regra": "G126",
+      "condicao": "Total da BC ICMS difere do somatório do valor dos itens",
+      "regras": [
+        {
+          "regra": "G126",
+          "condicao": "Total da BC ICMS difere do somatório do valor dos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "448",
+      "tipo": "rejeicao",
+      "mensagem": "Total do ICMS difere do somatório dos itens",
+      "regra": "G128",
+      "condicao": "Total do ICMS difere do somatório do valor dos itens",
+      "regras": [
+        {
+          "regra": "G128",
+          "condicao": "Total do ICMS difere do somatório do valor dos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "451",
+      "tipo": "rejeicao",
+      "mensagem": "Total do ICMS superior ao valor limite estabelecido para a UF",
+      "regra": "G129",
+      "condicao": "Valor total do ICMS superior ao valor limite estabelecido pela SEFAZ (valor parametrizado por UF)",
+      "regras": [
+        {
+          "regra": "G129",
+          "condicao": "Valor total do ICMS superior ao valor limite estabelecido pela SEFAZ (valor parametrizado por UF)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "452",
+      "tipo": "rejeicao",
+      "mensagem": "Total do ICMS desonerado difere do somatório dos itens",
+      "regra": "G131",
+      "condicao": "Valor total do ICMS Desonerado difere do somatório do valor dos itens",
+      "regras": [
+        {
+          "regra": "G131",
+          "condicao": "Valor total do ICMS Desonerado difere do somatório do valor dos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "453",
+      "tipo": "rejeicao",
+      "mensagem": "Total da base de cálculo ST difere do somatório dos itens",
+      "regra": "G126b",
+      "condicao": "Total da BC ICMS ST difere do somatório do valor dos itens",
+      "regras": [
+        {
+          "regra": "G126b",
+          "condicao": "Total da BC ICMS ST difere do somatório do valor dos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "454",
+      "tipo": "rejeicao",
+      "mensagem": "Total do ICMS ST difere do somatório dos itens",
+      "regra": "G128b",
+      "condicao": "Total do ICMS ST difere do somatório do valor dos itens",
+      "regras": [
+        {
+          "regra": "G128b",
+          "condicao": "Total do ICMS ST difere do somatório do valor dos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "455",
+      "tipo": "rejeicao",
+      "mensagem": "Total do FCP difere do somatório dos itens",
+      "regra": "G133",
+      "condicao": "Total do Fundo de combate à pobreza (FCP) difere do somatório do valor os itens",
+      "regras": [
+        {
+          "regra": "G133",
+          "condicao": "Total do Fundo de combate à pobreza (FCP) difere do somatório do valor os itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "457",
+      "tipo": "rejeicao",
+      "mensagem": "Total do PIS difere do somatório dos itens",
+      "regra": "G135",
+      "condicao": "Total do PIS difere do somatório do valor dos itens",
+      "regras": [
+        {
+          "regra": "G135",
+          "condicao": "Total do PIS difere do somatório do valor dos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "458",
+      "tipo": "rejeicao",
+      "mensagem": "Total do COFINS difere do somatório dos itens",
+      "regra": "G137",
+      "condicao": "Total do COFINS difere do somatório do valor dos itens",
+      "regras": [
+        {
+          "regra": "G137",
+          "condicao": "Total do COFINS difere do somatório do valor dos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "460",
+      "tipo": "rejeicao",
+      "mensagem": "Total da NFGas difere do somatório dos valores que compõe o valor total da NFGas",
+      "regra": "G150",
+      "condicao": "Valor total da NF (vNF) difere do somatório de: (+) vProd (-) vRetPIS (-) vRetCofins (-) vRetCSLL (-) vIRRF",
+      "regras": [
+        {
+          "regra": "G150",
+          "condicao": "Valor total da NF (vNF) difere do somatório de: (+) vProd (-) vRetPIS (-) vRetCofins (-) vRetCSLL (-) vIRRF"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "461",
+      "tipo": "rejeicao",
+      "mensagem": "Total do IRRF retido difere do somatório dos itens",
+      "regra": "G143",
+      "condicao": "Total do IRRF retido difere do somatório do valor dos itens",
+      "regras": [
+        {
+          "regra": "G143",
+          "condicao": "Total do IRRF retido difere do somatório do valor dos itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "463",
+      "tipo": "rejeicao",
+      "mensagem": "Total da NFGas superior ao valor limite estabelecido para a UF",
+      "regra": "G151",
+      "condicao": "Valor total da NFGas (tag: vNF) superior ao valor limite estabelecido pela SEFAZ (valor parametrizado por UF)",
+      "regras": [
+        {
+          "regra": "G151",
+          "condicao": "Valor total da NFGas (tag: vNF) superior ao valor limite estabelecido pela SEFAZ (valor parametrizado por UF)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "464",
+      "tipo": "rejeicao",
+      "mensagem": "Endereço do site da UF da Consulta via QR Code diverge do previsto",
+      "regra": "G174",
+      "condicao": "Endereço do site da UF para a Consulta via QR Code difere do previsto. Nota: O uso diferenciado de maiúsculas ou minúsculas não deve ser considerado na validação. Observação: Para consultar as URLs por UF utilizadas no QR Code, acesse: http://dfe-portal.svrs.rs.gov.br/NFGas/",
+      "regras": [
+        {
+          "regra": "G174",
+          "condicao": "Endereço do site da UF para a Consulta via QR Code difere do previsto. Nota: O uso diferenciado de maiúsculas ou minúsculas não deve ser considerado na validação. Observação: Para consultar as URLs por UF utilizadas no QR Code, acesse: http://dfe-portal.svrs.rs.gov.br/NFGas/"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "465",
+      "tipo": "rejeicao",
+      "mensagem": "Parâmetro chave de acesso do QR Code divergente da NFGas",
+      "regra": "G175",
+      "condicao": "Parâmetro Chave de Acesso no QR Code diverge da Chave de Acesso da NFGas",
+      "regras": [
+        {
+          "regra": "G175",
+          "condicao": "Parâmetro Chave de Acesso no QR Code diverge da Chave de Acesso da NFGas"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "466",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ autorizado para download inválido",
+      "regra": "G171",
+      "condicao": "Se informada autorização download XML com CNPJ (grupo: autXML): CNPJ com zeros ou dígito inválido",
+      "regras": [
+        {
+          "regra": "G171",
+          "condicao": "Se informada autorização download XML com CNPJ (grupo: autXML): CNPJ com zeros ou dígito inválido"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "467",
+      "tipo": "rejeicao",
+      "mensagem": "CPF autorizado para download inválido",
+      "regra": "G172",
+      "condicao": "Se informada autorização download do XML com CPF: CPF com zeros, nulo, números repetidos (111, 222, etc.), ou dígito de controle inválido.",
+      "regras": [
+        {
+          "regra": "G172",
+          "condicao": "Se informada autorização download do XML com CPF: CPF com zeros, nulo, números repetidos (111, 222, etc.), ou dígito de controle inválido."
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "468",
+      "tipo": "rejeicao",
+      "mensagem": "Documento autorizado ao XML duplicado na NFGas",
+      "regra": "G173",
+      "condicao": "Se informada autorização download XML (grupo: autXML): - Verificar se existe duplicidade de CPF/CNPJ informado no grupo autXML da NFGas Validações do QR Code",
+      "regras": [
+        {
+          "regra": "G173",
+          "condicao": "Se informada autorização download XML (grupo: autXML): - Verificar se existe duplicidade de CPF/CNPJ informado no grupo autXML da NFGas Validações do QR Code"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "469",
+      "tipo": "rejeicao",
+      "mensagem": "Parâmetro sign não informado no QR Code para emissão em contingência",
+      "regra": "G176",
+      "condicao": "Se tipo de emissão for igual a Contingência: O parâmetro sign deve ser informado no QR -Code",
+      "regras": [
+        {
+          "regra": "G176",
+          "condicao": "Se tipo de emissão for igual a Contingência: O parâmetro sign deve ser informado no QR -Code"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "470",
+      "tipo": "rejeicao",
+      "mensagem": "Parâmetro sign não deve ser informado no QR Code para emissão Normal",
+      "regra": "G177",
+      "condicao": "Se tipo de emissão for igual a Normal: O parâmetro sign não deve ser informado no QR-Code",
+      "regras": [
+        {
+          "regra": "G177",
+          "condicao": "Se tipo de emissão for igual a Normal: O parâmetro sign não deve ser informado no QR-Code"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "471",
+      "tipo": "rejeicao",
+      "mensagem": "Assinatura do QR Code difere do calculado",
+      "regra": "G178",
+      "condicao": "Se tipo de emissão for igual a Contingência: Valor da assinatura (sign) do QR -Code difere do valor calculado Validações do Responsável Técnico",
+      "regras": [
+        {
+          "regra": "G178",
+          "condicao": "Se tipo de emissão for igual a Contingência: Valor da assinatura (sign) do QR -Code difere do valor calculado Validações do Responsável Técnico"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "472",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ do responsável técnico inválido (zerado ou dígito inválido)",
+      "regra": "G179",
+      "condicao": "Se informado grupo do responsável técnico (grupo: gRespTec): - Validar CNPJ (dígito controle, zeros ou nulo). Validações Adicionais",
+      "regras": [
+        {
+          "regra": "G179",
+          "condicao": "Se informado grupo do responsável técnico (grupo: gRespTec): - Validar CNPJ (dígito controle, zeros ou nulo). Validações Adicionais"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "484",
+      "tipo": "rejeicao",
+      "mensagem": "Destinatário da NFGAS substituição deve ser igual a NFGAS original",
+      "regra": "G44",
+      "condicao": "Se Tipo da NFGas = 3 (Substituição) (tag: finNFGas): - Identificação do destinatário da NFGas substituta deve ser igual ao informado na NFGas substituída (tags: CNPJ/CPF/idOutros)",
+      "regras": [
+        {
+          "regra": "G44",
+          "condicao": "Se Tipo da NFGas = 3 (Substituição) (tag: finNFGas): - Identificação do destinatário da NFGas substituta deve ser igual ao informado na NFGas substituída (tags: CNPJ/CPF/idOutros)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "491",
+      "tipo": "rejeicao",
+      "mensagem": "O somatório da BC ICMS ST não pode ser negativo",
+      "regra": "G126a",
+      "condicao": "A soma da BC ICMS ST nos itens não pode ser negativa",
+      "regras": [
+        {
+          "regra": "G126a",
+          "condicao": "A soma da BC ICMS ST nos itens não pode ser negativa"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "492",
+      "tipo": "rejeicao",
+      "mensagem": "O somatório do ICMS ST não pode ser negativo",
+      "regra": "G129a",
+      "condicao": "A soma do ICMS ST nos itens não pode ser negativa",
+      "regras": [
+        {
+          "regra": "G129a",
+          "condicao": "A soma do ICMS ST nos itens não pode ser negativa"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "500",
+      "tipo": "rejeicao",
+      "mensagem": "O somatório da BC ICMS não pode ser negativo",
+      "regra": "G125",
+      "condicao": "A soma da BC ICMS nos itens não pode ser negativa",
+      "regras": [
+        {
+          "regra": "G125",
+          "condicao": "A soma da BC ICMS nos itens não pode ser negativa"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "501",
+      "tipo": "rejeicao",
+      "mensagem": "O somatório do ICMS não pode ser negativo",
+      "regra": "G127",
+      "condicao": "A soma do ICMS nos itens não pode ser negativa",
+      "regras": [
+        {
+          "regra": "G127",
+          "condicao": "A soma do ICMS nos itens não pode ser negativa"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "502",
+      "tipo": "rejeicao",
+      "mensagem": "O somatório do ICMS Desonerado não pode ser negativo",
+      "regra": "G130",
+      "condicao": "A soma do ICMS Desonerado nos itens não pode ser negativo",
+      "regras": [
+        {
+          "regra": "G130",
+          "condicao": "A soma do ICMS Desonerado nos itens não pode ser negativo"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "503",
+      "tipo": "rejeicao",
+      "mensagem": "O somatório do FCP não pode ser negativo",
+      "regra": "G132",
+      "condicao": "A soma das FCP nos itens não pode ser negativa",
+      "regras": [
+        {
+          "regra": "G132",
+          "condicao": "A soma das FCP nos itens não pode ser negativa"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "504",
+      "tipo": "rejeicao",
+      "mensagem": "O somatório do PIS não pode ser negativo",
+      "regra": "G134",
+      "condicao": "A soma do PIS nos itens não pode ser negativa",
+      "regras": [
+        {
+          "regra": "G134",
+          "condicao": "A soma do PIS nos itens não pode ser negativa"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "505",
+      "tipo": "rejeicao",
+      "mensagem": "O somatório do COFINS não pode ser negativo",
+      "regra": "G136",
+      "condicao": "A soma do COFINS nos itens não pode ser negativa",
+      "regras": [
+        {
+          "regra": "G136",
+          "condicao": "A soma do COFINS nos itens não pode ser negativa"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "506",
+      "tipo": "rejeicao",
+      "mensagem": "O somatório da Taxa Regulatória não pode ser negativo",
+      "regra": "G138",
+      "condicao": "A soma da Taxa Regulatória nos itens não pode ser negativa",
+      "regras": [
+        {
+          "regra": "G138",
+          "condicao": "A soma da Taxa Regulatória nos itens não pode ser negativa"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "508",
+      "tipo": "rejeicao",
+      "mensagem": "O somatório dos PIS retido não pode ser negativo",
+      "regra": "G144",
+      "condicao": "A soma do PIS retido nos itens não pode ser negativa",
+      "regras": [
+        {
+          "regra": "G144",
+          "condicao": "A soma do PIS retido nos itens não pode ser negativa"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "509",
+      "tipo": "rejeicao",
+      "mensagem": "O somatório do COFINS retido não pode ser negativo",
+      "regra": "G146",
+      "condicao": "A soma do COFINS retido nos itens não pode ser negativa",
+      "regras": [
+        {
+          "regra": "G146",
+          "condicao": "A soma do COFINS retido nos itens não pode ser negativa"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "510",
+      "tipo": "rejeicao",
+      "mensagem": "O somatório do CSLL não pode ser negativo",
+      "regra": "G140",
+      "condicao": "A soma do CSLL nos itens não pode ser negativa",
+      "regras": [
+        {
+          "regra": "G140",
+          "condicao": "A soma do CSLL nos itens não pode ser negativa"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "511",
+      "tipo": "rejeicao",
+      "mensagem": "O somatório do IRRF não pode ser negativo",
+      "regra": "G142",
+      "condicao": "A soma do IRRF nos itens não pode ser negativa",
+      "regras": [
+        {
+          "regra": "G142",
+          "condicao": "A soma do IRRF nos itens não pode ser negativa"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "514",
+      "tipo": "rejeicao",
+      "mensagem": "O somatório dos Produtos e Serviços não pode ser negativo",
+      "regra": "G148",
+      "condicao": "A soma dos Produtos e Serviços nos itens não pode ser negativo",
+      "regras": [
+        {
+          "regra": "G148",
+          "condicao": "A soma dos Produtos e Serviços nos itens não pode ser negativo"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "516",
+      "tipo": "rejeicao",
+      "mensagem": "Item com grupo da Nota Agregadora vedado para NFGas Normal ou Agregada",
+      "regra": "G46",
+      "condicao": "Se tipo de faturamento da NFGas Normal (1) ou agregado (2) (tag: tpFat): - Rejeitar se informado grupo da Nota Agregadora em algum item (grupo: gAgregadora)",
+      "regras": [
+        {
+          "regra": "G46",
+          "condicao": "Se tipo de faturamento da NFGas Normal (1) ou agregado (2) (tag: tpFat): - Rejeitar se informado grupo da Nota Agregadora em algum item (grupo: gAgregadora)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "520",
+      "tipo": "rejeicao",
+      "mensagem": "Tipo de medidor deve ser informado para Tipo de Equipamento Medidor",
+      "regra": "G180",
+      "condicao": "Se tipo do Equipamento for igual a Medidor (tag: gMed\\tpEqp = 1): O tipo de medidor deverá ser informado (tpMedidor)",
+      "regras": [
+        {
+          "regra": "G180",
+          "condicao": "Se tipo do Equipamento for igual a Medidor (tag: gMed\\tpEqp = 1): O tipo de medidor deverá ser informado (tpMedidor)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "521",
+      "tipo": "rejeicao",
+      "mensagem": "Tipo de medidor não deve ser informado para Tipo de Equipamento Conversor",
+      "regra": "G181",
+      "condicao": "Se tipo do Equipamento for igual a Conversor (tag: gMed\\tpEqp = 2): O tipo de medidor NÃO deverá ser informado (tpMedidor)",
+      "regras": [
+        {
+          "regra": "G181",
+          "condicao": "Se tipo do Equipamento for igual a Conversor (tag: gMed\\tpEqp = 2): O tipo de medidor NÃO deverá ser informado (tpMedidor)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "522",
+      "tipo": "rejeicao",
+      "mensagem": "Informar a descrição do tipo de classe para tipo outros",
+      "regra": "G180",
+      "condicao": "Se o tipo da Classe for igual a Outros (tag: instalação\\tpClasse = 99): A descrição da Classe deverá ser informada (tag: xClasse)",
+      "regras": [
+        {
+          "regra": "G180",
+          "condicao": "Se o tipo da Classe for igual a Outros (tag: instalação\\tpClasse = 99): A descrição da Classe deverá ser informada (tag: xClasse)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "523",
+      "tipo": "rejeicao",
+      "mensagem": "A descrição do tipo de classe não deve ser informada para este tipo de Classe",
+      "regra": "G181",
+      "condicao": "Se o tipo da Classe for Diferente de Outros (tag: instalação\\tpClasse = 99): A descrição da Classe NÃO deverá ser informada (tag: xClasse) 2.3 Eventos de Marcação originados pela NFGas",
+      "regras": [
+        {
+          "regra": "G181",
+          "condicao": "Se o tipo da Classe for Diferente de Outros (tag: instalação\\tpClasse = 99): A descrição da Classe NÃO deverá ser informada (tag: xClasse) 2.3 Eventos de Marcação originados pela NFGas"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "527",
+      "tipo": "rejeicao",
+      "mensagem": "NFGas substituída com tipo de faturamento diferente da NFGas de Substituição",
+      "regra": "G45",
+      "condicao": "Se o Tipo da NFGas = 3 (Substituição) (tag: finNFGas): - A NFGas Substituída deve ser do mesmo tipo de faturamento (tag: tpFat) da NFGas de Substituição Validações do Tipo de Faturamento e da NFGas Anterior (itens)– Executar validações em todos os itens",
+      "regras": [
+        {
+          "regra": "G45",
+          "condicao": "Se o Tipo da NFGas = 3 (Substituição) (tag: finNFGas): - A NFGas Substituída deve ser do mesmo tipo de faturamento (tag: tpFat) da NFGas de Substituição Validações do Tipo de Faturamento e da NFGas Anterior (itens)– Executar validações em todos os itens"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "531",
+      "tipo": "rejeicao",
+      "mensagem": "Item com grupo Normal vedado para NFGas Agregadora",
+      "regra": "G47",
+      "condicao": "Se tipo de faturamento da NFGas = 3 (Agregadora) (tag: tpFat): O grupo da Nota Agregadora DEVE ser informado em todos os itens (grupo: gAgregadora)",
+      "regras": [
+        {
+          "regra": "G47",
+          "condicao": "Se tipo de faturamento da NFGas = 3 (Agregadora) (tag: tpFat): O grupo da Nota Agregadora DEVE ser informado em todos os itens (grupo: gAgregadora)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "532",
+      "tipo": "rejeicao",
+      "mensagem": "NFGas a anterior deve ser do tipo de faturamento Agregado",
+      "regra": "G55",
+      "condicao": "Se tipo de faturamento da NFGas for agregador (tpFat=3) e informada chave de acesso de NFGas anterior (tag: chNFGasAnt) no detalhamento dos Produtos e Serviços (grupo: det): - A NFGas anterior deve ser do tipo de faturamento Agregada (tpFat=2)",
+      "regras": [
+        {
+          "regra": "G55",
+          "condicao": "Se tipo de faturamento da NFGas for agregador (tpFat=3) e informada chave de acesso de NFGas anterior (tag: chNFGasAnt) no detalhamento dos Produtos e Serviços (grupo: det): - A NFGas anterior deve ser do tipo de faturamento Agregada (tpFat=2)"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "534",
+      "tipo": "rejeicao",
+      "mensagem": "Classificação de produto inválida para faturamento normal e faturamento agregado",
+      "regra": "G59",
+      "condicao": "Se tipo de faturamento da NFGas =1 (Normal) ou 2 (Agregado) - Rejeitar se existir algum item no detalhamento de Produtos e serviços com cClass de Faturamento Agregado",
+      "regras": [
+        {
+          "regra": "G59",
+          "condicao": "Se tipo de faturamento da NFGas =1 (Normal) ou 2 (Agregado) - Rejeitar se existir algum item no detalhamento de Produtos e serviços com cClass de Faturamento Agregado"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "535",
+      "tipo": "rejeicao",
+      "mensagem": "Todos os itens devem ser do cClass de Faturamento Agregado",
+      "regra": "G60",
+      "condicao": "Se tipo de faturamento da NFGas =3 (Faturamento Agregado) - Todos os itens devem ser do cClass de Nota Agregadora",
+      "regras": [
+        {
+          "regra": "G60",
+          "condicao": "Se tipo de faturamento da NFGas =3 (Faturamento Agregado) - Todos os itens devem ser do cClass de Nota Agregadora"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "539",
+      "tipo": "rejeicao",
+      "mensagem": "Duplicidade de NFGas, com diferença na Chave de Acesso",
+      "regra": "G32",
+      "condicao": "Acessar BD NFGas (Chave: UF, CNPJ Emit, Modelo, Série, Nro): - Verificar Duplicidade de NFGas com diferença na Chave de Acesso (Campo de Código Numérico difere) Retornar a chave de acesso já autorizada, o número do protocolo e data de autorização [chNFGas: 99999999999999999999999999999999999999999999] [nProt:9999999999999999][dhAut: AAAA-MM-DDTHH:MM:SS TZD]",
+      "regras": [
+        {
+          "regra": "G32",
+          "condicao": "Acessar BD NFGas (Chave: UF, CNPJ Emit, Modelo, Série, Nro): - Verificar Duplicidade de NFGas com diferença na Chave de Acesso (Campo de Código Numérico difere) Retornar a chave de acesso já autorizada, o número do protocolo e data de autorização [chNFGas: 99999999999999999999999999999999999999999999] [nProt:9999999999999999][dhAut: AAAA-MM-DDTHH:MM:SS TZD]"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "540",
+      "tipo": "rejeicao",
+      "mensagem": "CFOP é obrigatório para item com CST informado. [nItem: NNN]",
+      "regra": "G66",
+      "condicao": "Se NÃO informado indicador SEM CST para o item (tag: indSemCST), o item DEVE possuir CFOP",
+      "regras": [
+        {
+          "regra": "G66",
+          "condicao": "Se NÃO informado indicador SEM CST para o item (tag: indSemCST), o item DEVE possuir CFOP"
+        }
+      ],
+      "variantes": []
+    },
+    {
+      "fonte": "nfgas",
+      "codigo": "541",
+      "tipo": "rejeicao",
+      "mensagem": "Vedada indicação de CFOP para item sem CST",
+      "regra": "G67",
+      "condicao": "Se informado indicador de SEM CST para o item (tag: indSemCST), o item NÃO pode possuir CFOP",
+      "regras": [
+        {
+          "regra": "G67",
+          "condicao": "Se informado indicador de SEM CST para o item (tag: indSemCST), o item NÃO pode possuir CFOP"
         }
       ],
       "variantes": []

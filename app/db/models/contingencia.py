@@ -12,6 +12,7 @@ Uma linha por chave (tenant + chave), para os modelos com contingência implemen
 | CT-e 57 e CT-e OS 67 | 7 / 8 (SVC-RS / SVC-SP) | autorização obtida na SVC; nada a transmitir depois | MOC CT-e 4.00 §11.3.3 |
 | MDF-e 58 | 2 (off-line) | prazo de 168 h a partir da emissão | MOC MDF-e 3.00b §11.1 |
 | NFAg 75 | 2 (off-line) | `dhCont`/`xJust` e o prazo até o fim do 1º dia útil seguinte | MOC NFAg 1.00l §11 e §11.1 |
+| NFGás 76 | 2 (off-line) | `dhCont`/`xJust` e o prazo até o fim do 1º dia útil seguinte | MOC NFGas 1.00g §11 |
 | NFCom 62 | 2 (off-line) | `dhCont`/`xJust` e o prazo até o fim do 1º dia útil seguinte | MOC NFCom 1.00a §11 e §11.1 |
 
 A linha **não é prova fiscal**: a autorização continua sendo o protocolo e o `proc` no `FiscalDocument`. Ela

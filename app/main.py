@@ -63,7 +63,7 @@ ROTAS_COM_SEGREDO_NO_CORPO = frozenset(
 )
 #: Rotas cujo corpo traz dado do consumidor final (nome, CPF, endereço, consumo): o 422 de validação não ecoa o
 #: valor recebido (`input`/`ctx`), só o caminho e a regra do campo.
-PREFIXOS_COM_DADO_DO_CONSUMIDOR = ("/v1/nfag", "/v2/nfag/")
+PREFIXOS_COM_DADO_DO_CONSUMIDOR = ("/v1/nfag", "/v2/nfag/", "/v1/nfgas", "/v2/nfgas/")
 
 logger = logging.getLogger(__name__)
 
