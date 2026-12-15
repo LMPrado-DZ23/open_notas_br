@@ -5,12 +5,21 @@
 | 55 | 6 / 7 | SVC-AN / SVC-RS | a própria SVC | não há: a SVC já autoriza | MOC 7.0 Anexo III §2.1.3.5 e §2.3.1 |
 | 55 | 4 | EPEC | AN registra o evento; a NF-e vai depois à SEFAZ de origem | 168 h (bloqueio do EPEC pendente) | MOC 7.0 §3.3.1 e §3.3.8 |
 | 65 | 9 | off-line | SEFAZ da UF, depois | fim do 1º dia útil seguinte à emissão | MOC 7.0 Anexo IV §2 e §3 |
+| 57, 67 | 2 | off-line | SEFAZ autorizadora, depois | 168 h; depois disso a autorização sai "fora de prazo" (150) | NT CT-e 2026.004 v1.02 §6 |
+| 57, 67 | 7 / 8 | SVC-RS / SVC-SP | a própria SVC | não há: a SVC já autoriza | MOC CT-e 4.00 §11.2 c) e §11.3.3 |
 | 58 | 2 | off-line | SEFAZ (SVRS), depois | 168 h a partir da emissão | MOC MDF-e 3.00b §11.1 |
 
-O que fica **fora**, com motivo: CT-e (57) e CT-e OS (67) — sem emissão, rota nem perfil de transmissão neste
-lote; a contingência deles entra com migration própria (o `CHECK` de `modelo` só aceita 55, 58 e 65).
-FS/FS-DA da NF-e (tpEmis 2/5) e EPEC da NFC-e (tpEmis 4) também não estão no escopo deste lote; o modelo 65 nunca aceita SVC e o 55 nunca aceita off-line (Anexo IV §2: "não sendo aceita esta modalidade de
-contingência, em nenhuma hipótese, para a NF-e").
+O que fica **fora**, com motivo:
+
+- FS/FS-DA da NF-e (tpEmis 2/5) e EPEC da NFC-e (tpEmis 4) não estão no escopo; o modelo 65 nunca aceita SVC e o
+  55 nunca aceita off-line (Anexo IV §2: "não sendo aceita esta modalidade de contingência, em nenhuma hipótese,
+  para a NF-e").
+- EPEC do CT-e (tpEmis 4) e FS-DA (tpEmis 5) do CT-e e do CT-e OS: "O tipo de emissão (tpEmis) deixa de aceitar
+  o valor 5" (FS-DA) e "O evento EPEC deixa de ser aceito pelo ambiente de autorização, mas o CTe com
+  tipo de emissão EPEC continua sendo recepcionado para que os eventos já registrados possam ser conciliados"
+  (NT CT-e 2026.004 v1.02 §6, produção em 14/12/2026). O CT-e OS nunca teve EPEC (MOC CT-e 4.00 §11.3.4, "Apenas
+  modelo 57"). Este motor não registrou EPEC de CT-e antes da NT, então não há CT-e em EPEC a conciliar.
+- `dhCont`/`xJust` só no off-line (NT 2026.004 §6, regras G008/G009 e H004/H005, rejeições 586 e 587); na SVC não.
 
 **Dia útil (NFC-e):** o manual não traz calendário de feriados, e o repositório não tem tabela oficial de feriados
 por UF. O prazo conta só sábado e domingo como dias não úteis — isso **antecipa** o limite em véspera de feriado,
@@ -29,8 +38,10 @@ from app.core.fiscal import FUSO_BRASILIA
 
 RAIZ = Path(__file__).resolve().parents[2]
 ARQUIVO_SVC_NFE = RAIZ / "data" / "contingencia_uf.json"
+ARQUIVO_SVC_CTE = RAIZ / "data" / "contingencia_cte_uf.json"
 
-#: 168 horas: MDF-e (MOC MDF-e 3.00b §11.1) e EPEC da NF-e (MOC 7.0 §3.3.8).
+#: 168 horas: MDF-e (MOC MDF-e 3.00b §11.1), EPEC da NF-e (MOC 7.0 §3.3.8) e off-line do CT-e/CT-e OS (NT CT-e
+#: 2026.004 v1.02 §6, regra G103/H077: depois disso a autorização sai com cStat 150, fora de prazo).
 SETE_DIAS = timedelta(hours=168)
 
 AUTORIZADOR_NORMAL = "normal"
@@ -114,6 +125,64 @@ _MODALIDADES: tuple[Modalidade, ...] = (
         prazo_regra="fim do primeiro dia útil subsequente à emissão (MOC 7.0 Anexo IV §2 e §3)",
     ),
     Modalidade(
+        "57",
+        "2",
+        "off-line",
+        "NT CT-e 2026.004 v1.02 §6",
+        transmissao_posterior=True,
+        exige_justificativa=True,
+        prazo=mais_168_horas,
+        prazo_regra=(
+            "168 h a partir da emissão; depois disso a autorização sai fora de prazo, cStat 150 (NT CT-e 2026.004 "
+            "v1.02 §6, regra G103)"
+        ),
+    ),
+    Modalidade(
+        "57",
+        "7",
+        "SVC-RS",
+        "MOC CT-e 4.00 §11.2 c) e §11.3.3",
+        transmissao_posterior=False,
+        exige_justificativa=False,
+    ),
+    Modalidade(
+        "57",
+        "8",
+        "SVC-SP",
+        "MOC CT-e 4.00 §11.2 c) e §11.3.3",
+        transmissao_posterior=False,
+        exige_justificativa=False,
+    ),
+    Modalidade(
+        "67",
+        "2",
+        "off-line",
+        "NT CT-e 2026.004 v1.02 §6",
+        transmissao_posterior=True,
+        exige_justificativa=True,
+        prazo=mais_168_horas,
+        prazo_regra=(
+            "168 h a partir da emissão; depois disso a autorização sai fora de prazo, cStat 150 (NT CT-e 2026.004 "
+            "v1.02 §6, regra H077)"
+        ),
+    ),
+    Modalidade(
+        "67",
+        "7",
+        "SVC-RS",
+        "MOC CT-e 4.00 §11.2 c) e §11.3.3",
+        transmissao_posterior=False,
+        exige_justificativa=False,
+    ),
+    Modalidade(
+        "67",
+        "8",
+        "SVC-SP",
+        "MOC CT-e 4.00 §11.2 c) e §11.3.3",
+        transmissao_posterior=False,
+        exige_justificativa=False,
+    ),
+    Modalidade(
         "58",
         "2",
         "off-line",
@@ -147,8 +216,9 @@ def _lista(arquivo: Path, campo: str) -> frozenset[str]:
 def svc_da_uf(modelo: str, uf: str) -> tuple[str, str]:
     """`(nome da SVC, tpEmis)` que atende a UF no modelo, pela página oficial do portal do documento.
 
-    NF-e: `data/contingencia_uf.json` (portal NF-e). UF fora do mapa é recusada: mandar o documento para a SVC
-    errada é rejeição certa.
+    NF-e: `data/contingencia_uf.json` (portal NF-e). CT-e e CT-e OS: `data/contingencia_cte_uf.json` (portal
+    CT-e). UF fora do mapa é recusada: mandar o documento para a SVC errada é rejeição certa (MOC CT-e 4.00, Anexo
+    I, regra G011, rejeição 516).
     """
     sigla = uf.strip().upper()
     if modelo == "55":
@@ -156,6 +226,11 @@ def svc_da_uf(modelo: str, uf: str) -> tuple[str, str]:
             return "SVC-AN", "6"
         if sigla in _lista(ARQUIVO_SVC_NFE, "svc_rs"):
             return "SVC-RS", "7"
+    elif modelo in {"57", "67"}:
+        if sigla in _lista(ARQUIVO_SVC_CTE, "svc_rs"):
+            return "SVC-RS", "7"
+        if sigla in _lista(ARQUIVO_SVC_CTE, "svc_sp"):
+            return "SVC-SP", "8"
     raise ContingenciaInvalida(f"UF {uf!r} sem SVC mapeada para o modelo {modelo}")
 
 

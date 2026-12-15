@@ -7256,8 +7256,10 @@
                 {
                   "enum": [
                     "55",
+                    "57",
                     "58",
-                    "65"
+                    "65",
+                    "67"
                   ],
                   "type": "string"
                 },
@@ -7524,7 +7526,7 @@
         "tags": [
           "contingencia"
         ],
-        "summary": "DANFE, DANFE NFC-e ou DAMDFE do documento em contingência",
+        "summary": "DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência",
         "operationId": "representacao_v1_contingencia__chave__representacao_get",
         "parameters": [
           {
@@ -16611,6 +16613,29 @@
             "title": "Ambiente",
             "description": "produção exige autorização escrita do dono (A6)",
             "default": "homologacao"
+          },
+          "tipo_emissao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "7",
+              "8"
+            ],
+            "title": "Tipo Emissao",
+            "description": "tpEmis: 1 normal; 2 contingência off-line (NT CT-e 2026.004 v1.02 §6): emite sem transmitir, com contingencia (dhCont/xJust) e sign no QR Code, e transmite por POST /v1/contingencia/{chave}/transmitir; 7 SVC-RS e 8 SVC-SP (MOC CT-e 4.00 §11.3.3): a SVC da UF, em operação (113), autoriza. Sem EPEC no CT-e OS (§11.3.4, 'Apenas modelo 57'). A chave tem de trazer o mesmo tpEmis",
+            "default": "1"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "dhCont/xJust: obrigatório com tipo_emissao 2 e só nele (NT CT-e 2026.004 §6, H004/H005)"
           }
         },
         "type": "object",
@@ -16717,6 +16742,29 @@
             "title": "Ambiente",
             "description": "produção exige autorização escrita do dono (A6)",
             "default": "homologacao"
+          },
+          "tipo_emissao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "7",
+              "8"
+            ],
+            "title": "Tipo Emissao",
+            "description": "tpEmis: 1 normal; 2 contingência off-line (NT CT-e 2026.004 v1.02 §6): emite e assina sem transmitir, com contingencia (dhCont/xJust) e sign no QR Code; transmita por POST /v1/contingencia/{chave}/transmitir (depois de 168 h a autorização sai fora de prazo, 150); 7 SVC-RS e 8 SVC-SP (MOC CT-e 4.00 §11.3.3): a SVC da UF, em operação (113), autoriza. A chave tem de trazer o mesmo tpEmis. EPEC (4) e FS-DA (5) deixaram de ser aceitos (NT 2026.004 §6)",
+            "default": "1"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "dhCont/xJust: obrigatório com tipo_emissao 2 e só nele (NT CT-e 2026.004 §6, G008/G009)"
           }
         },
         "type": "object",

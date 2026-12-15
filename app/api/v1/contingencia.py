@@ -1,13 +1,16 @@
-"""`/v1/contingencia` — regularização dos documentos emitidos em contingência (NF-e, NFC-e e MDF-e).
+"""`/v1/contingencia` — regularização dos documentos emitidos em contingência (NF-e, NFC-e, CT-e, CT-e OS e MDF-e).
 
 O documento nasce nas rotas de emissão de cada modelo (`/v1/nfe/emitir`, `/v1/nfce/emitir`, `/v1/nfce/gerar`,
-`/v1/transportes/mdfe/emitir`) com o `tpEmis` da contingência. Daqui em diante o caminho é comum:
+`/v1/transportes/cte/emitir`, `/v1/transportes/cte-os/emitir`, `/v1/transportes/mdfe/emitir`) com o `tpEmis` da
+contingência. Daqui em diante o caminho é comum:
 
 - `GET /v1/contingencia` lista o que está em contingência, com o prazo do manual e `fora_do_prazo`;
 - `POST /v1/contingencia/{chave}/transmitir` envia ao autorizador **normal** o XML gravado na emissão, com a mesma
-  chave (MOC 7.0 Anexo IV §3; Anexo III §2.3.1; MOC MDF-e 3.00b §11.1). Documento autorizado na SVC não é
-  retransmitido ("As NF-e emitidas com uma das SVC não precisam ser transmitidas para a SEFAZ de origem");
-- `POST /v1/contingencia/{chave}/epec` (re)envia o EPEC da NF-e ao AN — repetir é seguro: `573` é "já registrado";
+  chave (MOC 7.0 Anexo IV §3; Anexo III §2.3.1; MOC MDF-e 3.00b §11.1; MOC CT-e 4.00 §11.3.4). Documento autorizado
+  na SVC não é retransmitido ("As NF-e emitidas com uma das SVC não precisam ser transmitidas para a SEFAZ de
+  origem"; no CT-e, "não existe necessidade de transmissão do CTe para SEFAZ de origem", MOC CT-e 4.00 §11.2 c));
+- `POST /v1/contingencia/{chave}/epec` (re)envia o EPEC da NF-e ao AN — repetir é seguro: `573` é "já registrado".
+  O EPEC do CT-e deixou de ser aceito (NT CT-e 2026.004 v1.02 §6, rejeição 629);
 - `GET /v1/contingencia/{chave}/representacao` imprime o documento em contingência (antes da autorização, com o
   texto que o manual manda), ou o autorizado depois.
 
@@ -69,7 +72,11 @@ _REPRESENTACAO: dict[str, tuple[str, str, str, str, str]] = {
     "55": ("nfe", "danfe", "nfeProc", "http://www.portalfiscal.inf.br/nfe", "4.00"),
     "65": ("nfce", "cupom", "nfeProc", "http://www.portalfiscal.inf.br/nfe", "4.00"),
     "58": ("mdfe", "damdfe", "mdfeProc", "http://www.portalfiscal.inf.br/mdfe", "3.00"),
+    "57": ("cte", "dacte", "cteProc", "http://www.portalfiscal.inf.br/cte", "4.00"),
+    "67": ("cteos", "dacte_os", "cteOSProc", "http://www.portalfiscal.inf.br/cte", "4.00"),
 }
+#: Documento de `GET /v1/transportes/consulta`, que consulta a chave e grava o `proc` (transporte).
+_CONSULTA_TRANSPORTE = {"57": "cte", "67": "cteos", "58": "mdfe"}
 
 
 class TransmissaoContingenciaOut(BaseModel):
@@ -179,9 +186,10 @@ def _ja_autorizada(
 
 def _como_consultar(linha: DocumentoContingencia) -> str:
     """Rota que consulta a chave e grava o `proc` quando o autorizador acusa duplicidade."""
-    if linha.modelo == "58":
+    documento = _CONSULTA_TRANSPORTE.get(linha.modelo)
+    if documento is not None:
         return (
-            f"GET /v1/transportes/consulta?documento=mdfe&chave={linha.chave}&uf={linha.uf}"
+            f"GET /v1/transportes/consulta?documento={documento}&chave={linha.chave}&uf={linha.uf}"
             f"&ambiente={linha.ambiente}"
         )
     rota = "nfce" if linha.modelo == "65" else "nfe"
@@ -195,7 +203,7 @@ def _como_consultar(linha: DocumentoContingencia) -> str:
 )
 async def listar(
     status: StatusContingencia | None = None,
-    modelo: Literal["55", "58", "65"] | None = None,
+    modelo: Literal["55", "57", "58", "65", "67"] | None = None,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> list[contingencia.ContingenciaOut]:
@@ -244,7 +252,7 @@ async def transmitir(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=(
                 f"documento emitido na {regra.nome}: a SVC já é o autorizador e não há transmissão posterior "
-                "(MOC 7.0 Anexo III §2.3.1)"
+                f"({regra.fonte})"
             ),
             proxima_acao=f"consulte GET /v1/contingencia/{chave}",
         )
@@ -331,7 +339,8 @@ async def transmitir(
         documento.xml_autorizado = proc.decode("utf-8")
         await _atualizar_fatura(db, documento, StatusFatura.AUTORIZADA)
     elif retorno.cstat in CSTAT_DUPLICIDADE:
-        # 204: a mesma chave já está no autorizador (MOC 7.0 Anexo I 2B08-20; MOC MDF-e Anexo I F82) — o
+        # 204: a mesma chave já está no autorizador (MOC 7.0 Anexo I 2B08-20; MOC MDF-e Anexo I F82; MOC CT-e Anexo
+        # I G158) — o
         # documento pode estar AUTORIZADO lá. Não é rejeição: consultar a chave e gravar o `proc`.
         proxima_acao = f"consulte a situação e grave a prova: {_como_consultar(linha)}"
         contingencia.anotar_duplicidade(linha, cstat=retorno.cstat, motivo=retorno.motivo)
@@ -388,10 +397,13 @@ async def enviar_epec(
     exigir_producao_habilitada(
         tenant, modelo=modelo_do_codigo(linha.modelo), ambiente=ambiente_fiscal(linha.ambiente)
     )
-    if not regras.modalidade(linha.modelo, linha.tp_emis).evento_previo or linha.modelo != "55":
+    if not regras.modalidade(linha.modelo, linha.tp_emis).evento_previo:
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
-            detalhe="EPEC só existe para NF-e emitida com tpEmis 4 (MOC 7.0 §3.3)",
+            detalhe=(
+                "EPEC só existe para NF-e emitida com tpEmis 4 (MOC 7.0 §3.3); o do CT-e deixou de ser aceito "
+                "(NT CT-e 2026.004 v1.02 §6)"
+            ),
             proxima_acao=f"consulte GET /v1/contingencia/{chave}",
         )
     if linha.status == STATUS_AUTORIZADA:
@@ -433,7 +445,7 @@ def _embrulhar(xml_assinado: bytes, raiz: str, ns: str, versao: str) -> bytes:
 
 @router.get(
     "/{chave}/representacao",
-    summary="DANFE, DANFE NFC-e ou DAMDFE do documento em contingência",
+    summary="DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência",
     response_class=Response,
     responses={
         200: {"content": {"application/pdf": {}}, "description": "PDF"},

@@ -340,8 +340,11 @@ def _capturar_envios(transporte_falso) -> list[tuple[str, bytes]]:
 
     async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
         dados = etree.fromstring(corpo).find(".//{*}cteDadosMsg")
-        enviados.append((url, gzip.decompress(base64.b64decode(dados.text))))
-        return ret_cte()
+        cte_enviado = gzip.decompress(base64.b64decode(dados.text))
+        enviados.append((url, cte_enviado))
+        # O protocolo responde pelo ambiente do CT-e enviado: o de outro `tpAmb` não prova nada (A5).
+        tp_amb = etree.fromstring(cte_enviado).findtext(".//{*}ide/{*}tpAmb")
+        return ret_cte().replace(b"<tpAmb>2</tpAmb>", f"<tpAmb>{tp_amb}</tpAmb>".encode())
 
     transporte_falso["impl"] = impl
     return enviados

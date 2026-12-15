@@ -49,15 +49,6 @@ class EmitidoEmContingencia:
     numero: int
 
 
-def _instante(valor: str | None) -> datetime | None:
-    """`dhRegEvento` (AAAA-MM-DDThh:mm:ssTZD) como instante; sem fuso ou fora do formato, `None`."""
-    try:
-        instante = datetime.fromisoformat(valor or "")
-    except ValueError:
-        return None
-    return instante if instante.tzinfo is not None else None
-
-
 def _texto(raiz: etree._Element, caminho: str) -> str | None:
     valores = raiz.xpath(f"{caminho}/text()", namespaces=NS)
     return str(valores[0]).strip() if valores else None
@@ -188,7 +179,7 @@ async def registrar_epec(
         cstat=resultado.cstat_evento or resultado.cstat_lote,
         motivo=resultado.motivo_evento or resultado.motivo_lote,
         protocolo=resultado.protocolo,
-        registrado_em=_instante(resultado.dh_registro),
+        registrado_em=contingencia.instante_do_registro(resultado.dh_registro),
     )
     return resultado
 
