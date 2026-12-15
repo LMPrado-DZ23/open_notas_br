@@ -160,8 +160,9 @@ async def emitir(
     `dhEmi`). `ao_persistir` recebe o documento com `id` antes do commit que antecede o envio: é o que
     permite ao chamador ligar o seu registro ao documento mesmo que o envio estoure no meio.
 
-    Se a reconciliação autorizou o documento durante o envio, o resultado é o da autorização gravada, seja qual
-    for a resposta do envio.
+    Se a reconciliação autorizou o documento durante o envio, o resultado é todo o da autorização gravada, seja
+    qual for a resposta do envio. Sem resposta (queda de rede), o documento fica como está, mas o erro de
+    transporte sobe mesmo assim: quem emitiu tem de consultar a situação.
     """
     if isinstance(pedido, PedidoNfceIn) and pedido.tipo_emissao == "9":
         raise ErroDeCliente(
@@ -251,8 +252,8 @@ async def emitir(
             cstat=cstat_da_prova(documento),
             autorizada=True,
             protocolo=documento.protocolo,
-            recibo=recibo,
-            motivo=None,
+            recibo=documento.recibo,
+            motivo=documento.mensagem_status,
             xml_autorizado=(
                 documento.xml_autorizado.encode("utf-8") if documento.xml_autorizado else None
             ),
