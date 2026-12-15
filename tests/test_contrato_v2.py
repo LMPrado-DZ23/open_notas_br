@@ -67,9 +67,9 @@ async def test_version_declara_contrato_2(cliente):
 async def test_capacidades_lista_todos_os_modelos_e_quem_tem_motor(cliente, tenant_pronto):
     corpo = (await cliente.get("/v2/capacidades", headers=tenant_pronto["cabecalho"])).json()
     por_modelo = {m["modelo"]: m for m in corpo["modelos"]}
-    assert {m for m, v in por_modelo.items() if v["motor_v2"]} == {"nfe", "nfce"}
+    assert {m for m, v in por_modelo.items() if v["motor_v2"]} == {"nfe", "nfce", "bpe"}
     # ONB-210: modelos futuros aparecem com motor desligado, sem rota que finja funcionar.
-    for futuro in ("nf3e", "nfag", "bpe", "gtve", "dce", "nfcom", "nfgas"):
+    for futuro in ("nf3e", "nfag", "gtve", "dce", "nfcom", "nfgas"):
         assert por_modelo[futuro]["motor_v2"] is False
         assert por_modelo[futuro]["ambientes"] == []
     cancelamento = next(e for e in por_modelo["nfe"]["eventos"] if e["tipo"] == "cancelamento")

@@ -212,6 +212,18 @@ class ValorBPeIn(Estrito):
     Comp: list[ComponenteIn] = Field(min_length=1, max_length=99)
 
 
+class _Desoneracao(Estrito):
+    """`vICMSDeson` e `cBenef` vão juntos: no XSD os dois formam uma sequência opcional (0-1)."""
+
+    @model_validator(mode="after")
+    def _desoneracao_completa(self) -> _Desoneracao:
+        if (getattr(self, "vICMSDeson_cents", None) is None) != (
+            getattr(self, "cBenef", None) is None
+        ):
+            raise ValueError("ICMS: vICMSDeson e cBenef vão juntos (sequência do XSD)")
+        return self
+
+
 class Icms00In(Estrito):
     CST: Literal["00"]
     vBC_cents: Centavos
@@ -219,7 +231,7 @@ class Icms00In(Estrito):
     vICMS_cents: Centavos
 
 
-class Icms20In(Estrito):
+class Icms20In(_Desoneracao):
     CST: Literal["20"]
     pRedBC_ppm: Ppm
     vBC_cents: Centavos
@@ -228,26 +240,14 @@ class Icms20In(Estrito):
     vICMSDeson_cents: Centavos | None = None
     cBenef: str | None = Field(default=None, pattern=CBENEF)
 
-    @model_validator(mode="after")
-    def _desoneracao_completa(self):
-        if (self.vICMSDeson_cents is None) != (self.cBenef is None):
-            raise ValueError("ICMS: vICMSDeson e cBenef vão juntos (sequência do XSD)")
-        return self
 
-
-class Icms45In(Estrito):
+class Icms45In(_Desoneracao):
     CST: Literal["40", "41", "51"]
     vICMSDeson_cents: Centavos | None = None
     cBenef: str | None = Field(default=None, pattern=CBENEF)
 
-    @model_validator(mode="after")
-    def _desoneracao_completa(self):
-        if (self.vICMSDeson_cents is None) != (self.cBenef is None):
-            raise ValueError("ICMS: vICMSDeson e cBenef vão juntos (sequência do XSD)")
-        return self
 
-
-class Icms90In(Estrito):
+class Icms90In(_Desoneracao):
     CST: Literal["90"]
     pRedBC_ppm: Ppm | None = None
     vBC_cents: Centavos
@@ -256,12 +256,6 @@ class Icms90In(Estrito):
     vCred_cents: Centavos | None = None
     vICMSDeson_cents: Centavos | None = None
     cBenef: str | None = Field(default=None, pattern=CBENEF)
-
-    @model_validator(mode="after")
-    def _desoneracao_completa(self):
-        if (self.vICMSDeson_cents is None) != (self.cBenef is None):
-            raise ValueError("ICMS: vICMSDeson e cBenef vão juntos (sequência do XSD)")
-        return self
 
 
 class IcmsSnIn(Estrito):

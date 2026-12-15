@@ -17,7 +17,15 @@ from urllib.parse import urlsplit
 
 import pytest
 from app.core import servicos_soap
-from app.core.servicos_soap import NS_CTE, NS_MDFE, NS_NFE, SERVICOS, Procedencia, ServicoSoap
+from app.core.servicos_soap import (
+    NS_BPE,
+    NS_CTE,
+    NS_MDFE,
+    NS_NFE,
+    SERVICOS,
+    Procedencia,
+    ServicoSoap,
+)
 from lxml import etree
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -26,7 +34,7 @@ NS_WSDL_SOAP12 = "http://schemas.xmlsoap.org/wsdl/soap12/"
 NS_XS = "http://www.w3.org/2001/XMLSchema"
 WSDL_STATUS = RAIZ / "tests/fixtures/wsdl/NfeStatusServico4_svrs_homolog.wsdl"
 IDS = [servico.nome for servico in SERVICOS]
-_PREFIXO = {NS_NFE: "nfe", NS_CTE: "cte", NS_MDFE: "mdfe"}
+_PREFIXO = {NS_NFE: "nfe", NS_CTE: "cte", NS_MDFE: "mdfe", NS_BPE: "bpe"}
 
 
 def _ns_fiscal(servico: ServicoSoap) -> str:
@@ -74,6 +82,7 @@ def test_compactacao_so_nas_tres_recepcoes() -> None:
         "cte.recepcao_sinc",
         "cteos.recepcao",
         "mdfe.recepcao_sinc",
+        "bpe.recepcao",
     }
     assert [s.nome for s in SERVICOS if s.elemento_operacao] == [
         "nfe.distribuicao_dfe",

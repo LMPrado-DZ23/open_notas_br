@@ -58,6 +58,9 @@ NAO_E_LEITURA_DE_RUNTIME = {
     "sources/oficiais/insumos-2026-12-04/moc7-visao-geral.pdf": (
         "app/fiscal/retencao.py: campo `fonte` da tabela de prazos, texto de procedência, nunca aberto"
     ),
+    "sources/oficiais/insumos-2026-12-03/bpe/manuais/MOC-BPe-VisaoGeral-v1.00b.pdf": (
+        "app/core/servicos_soap.py: `Fonte.arquivo` dos serviços do BP-e, procedência exibida; só os testes abrem"
+    ),
     "sources/oficiais/lc123/lcp123.htm": (
         "app/tributario/simples_previa.py: rótulo de procedência de `fontes()`; o hash vem do JSON"
     ),
