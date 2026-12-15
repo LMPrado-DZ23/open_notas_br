@@ -14,8 +14,13 @@ XML, geração local de DANFSe/DANFE/DACTE/DAMDFE e etiquetas de volume, apuraç
 guias plugáveis, fila de trabalho e webhook assinado.
 
 > **BP-e (modelo 63)** por `/v1/bpe` e `/v2/bpe/documentos`: geração, XSD do PL NT 2026.005 RTC SN 1.01, assinatura,
-> recepção síncrona, consulta, status, eventos (110111, 110115, 110116, 112140), contingência off-line e DABPE
-> (ADR 0020). BP-e TM, BP-e TA e os eventos da NT 2026.006 ainda não; nada foi transmitido a autorizador real.
+> recepção síncrona, consulta, status, eventos (110111, 110115, 110116, 110117, 110300, 110301, 112140), contingência
+> off-line e DABPE (ADR 0020). As variantes têm rota própria: **BP-e TM** (transporte metropolitano) em `/v1/bpe-tm` e
+> `/v2/bpe-tm/documentos`, e **BP-e TA** (transporte aéreo) em `/v1/bpe-ta` e `/v2/bpe-ta/documentos`, com a mesma
+> chave e numeração do BP-e normal e serviço de recepção próprio (`BPeRecepcaoTM`, só MG e SVRS; `BPeRecepcaoTA`, só
+> SVRS). O TM não tem documento auxiliar; o TA não tem XSD de processado (a prova é o `protBPe`). Os eventos 110130 e
+> 110131 (NT 2026.006), o 112130 (ajuste do TA) e o que o ADR 0020 §4 lista como pendente ainda não; nada foi transmitido
+> a autorizador real.
 
 > **NFC-e é gerada localmente** por `POST /v1/nfce/gerar` (`mod="65"`), com QR Code v3 e assinatura XML.
 > A rota devolve `transmitido=false`: não autoriza nem transmite a nota. A rota NF-e continua recusando

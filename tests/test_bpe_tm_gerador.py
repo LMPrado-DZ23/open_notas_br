@@ -18,14 +18,25 @@ from pydantic import ValidationError
 from tests import bpe_comum as c
 from tests import bpe_variantes as v
 from tests.test_fase2_certificado import SENHA, gerar_pfx
-from tests.verificacao_xmldsig import erros_xsd
+from tests.verificacao_xmldsig import (
+    AssinaturaInvalida,
+    adulterar_um_byte,
+    certificado_der,
+    erros_xsd,
+    verificar_assinatura,
+)
 
 NS = f"{{{c.NS}}}"
 
 
 @pytest.fixture(scope="module")
-def certificado() -> CertificadoA1:
-    return CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())
+def pfx() -> bytes:
+    return gerar_pfx()
+
+
+@pytest.fixture(scope="module")
+def certificado(pfx: bytes) -> CertificadoA1:
+    return CertificadoA1.de_pfx(pfx, SENHA.decode())
 
 
 def _gerar(certificado, emitente=None, documento=None, *, contingencia=None):
@@ -241,3 +252,12 @@ def test_tm_xsd_recusa_raiz_de_outro_documento(certificado) -> None:
     _, xml = _gerar(certificado)
     with pytest.raises(Exception, match=r"bpe_v1\.00\.xsd"):
         xsd.validar(xml, "bpe_v1.00.xsd")
+
+
+def test_tm_assinatura_confere_e_um_byte_adulterado_invalida(certificado, pfx) -> None:
+    _, xml = _gerar(certificado)
+    der = certificado_der(pfx, SENHA.decode())
+
+    assert verificar_assinatura(xml, der).tag == f"{NS}infBPe"
+    with pytest.raises(AssinaturaInvalida):
+        verificar_assinatura(adulterar_um_byte(xml, b"<xNome>"), der)

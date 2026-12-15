@@ -14,6 +14,7 @@
  * - contingência (NF-e, NFC-e e MDF-e): listar, consultar, transmitir depois com a mesma chave, reenviar EPEC e
  *   imprimir em contingência (`/v1/contingencia`);
  * - BP-e modelo 63 (`/v1/bpe`): emitir (normal ou contingência off-line), consultar, status e eventos;
+ * - BP-e TM (`/v1/bpe-tm`) e BP-e TA (`/v1/bpe-ta`): as mesmas operações, com o leiaute e o serviço de cada uma;
  * - erro tipado com `codigo` estável (o ERP compara código, nunca mensagem).
  *
  * O contrato completo está em `docs/integrations/dz23.md`.
@@ -549,6 +550,9 @@ export type TipoEventoBPe =
   | "vinculacao_pagamento"
   | "cancelamento_vinculacao"
   | "fornecimento_nao_realizado";
+
+/** Variantes do modelo 63 com rota própria: BP-e TM (transporte metropolitano) e BP-e TA (transporte aéreo). */
+export type VarianteBPe = "bpe-tm" | "bpe-ta";
 
 export class ErroApi extends Error {
   readonly status: number;
@@ -2231,6 +2235,38 @@ export class ClienteNotas {
    * vinculação do pagamento (e o cancelamento dela) ou fornecimento não realizado. */
   eventoBpe(chave: string, tipo: TipoEventoBPe, dados: Record<string, unknown>): Promise<EventoBPeOut> {
     return this.pedir<EventoBPeOut>(`/v1/bpe/${encodeURIComponent(chave)}/eventos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tipo, dados }),
+    });
+  }
+
+  /**
+   * `POST /v1/bpe-tm/emitir` e `POST /v1/bpe-ta/emitir` — BP-e TM ou TA: confere, numera (a numeração é a do BP-e
+   * normal), gera, assina e transmite ao serviço da variante. O corpo é o `PedidoIn` da variante no OpenAPI.
+   */
+  emitirBpeVariante(variante: VarianteBPe, pedido: Record<string, unknown>): Promise<BPeOut> {
+    return this.pedir<BPeOut>(`/v1/${variante}/emitir`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/bpe-tm/{chave}/consultar` e `POST /v1/bpe-ta/{chave}/consultar`. */
+  consultarBpeVariante(variante: VarianteBPe, chave: string): Promise<BPeOut> {
+    return this.pedir<BPeOut>(`/v1/${variante}/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `POST /v1/bpe-tm/{chave}/eventos` e `POST /v1/bpe-ta/{chave}/eventos`: o TM aceita cancelamento e vinculação do
+   * pagamento; o TA, cancelamento, não embarque, fornecimento não realizado e vinculação do pagamento. */
+  eventoBpeVariante(
+    variante: VarianteBPe,
+    chave: string,
+    tipo: TipoEventoBPe,
+    dados: Record<string, unknown>,
+  ): Promise<EventoBPeOut> {
+    return this.pedir<EventoBPeOut>(`/v1/${variante}/${encodeURIComponent(chave)}/eventos`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ tipo, dados }),

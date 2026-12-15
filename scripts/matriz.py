@@ -87,6 +87,8 @@ DOCUMENTOS: tuple[str, ...] = (
     "CT-e OS (67)",
     "MDF-e (58)",
     "BP-e (63)",
+    "BP-e TM (63)",
+    "BP-e TA (63)",
 )
 
 CAPACIDADES: tuple[str, ...] = (
@@ -1791,19 +1793,6 @@ _CELULAS_BPE = (
         fonte="docs/adr/0020-bpe-pacote-xsd-e-vigencias.md",
     ),
     _bpe(
-        "geração",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        evidencia="",
-        nota=(
-            "BP-e TM (transporte metropolitano, raiz BPeTM, serviço BPeRecepcaoTM só em MG e SVRS; NT 2020.002 "
-            "v1.01 em sources/oficiais/bpe-nts-2026-12-15) e BP-e TA (aéreo, BPeTA, BPeRecepcaoTA só na SVRS, NT TA "
-            "2025.002 v2.00): as fontes e os esquemas estão no repositório; falta o motor (geração, transmissão, "
-            "consulta, eventos, documento auxiliar e contratos), pendente com esse nome (ADR 0020 §4)"
-        ),
-        escopo=Escopo(versao="BPeTM e BPeTA"),
-    ),
-    _bpe(
         "validação XSD",
         nota=(
             "XML da rota validado no bpe_v1.00.xsd (PL_BPe_100b NT 2026.005 RTC SN 1.01, bytes do pacote oficial) "
@@ -1951,6 +1940,266 @@ _CELULAS_BPE = (
             "reserva atômica por tenant + CNPJ emitente + série + tpAmb (tabela numeracao_bpe, migration 0052); "
             "cinco requisições simultâneas recebem 1 a 5; erro de leiaute devolve o número; série esgotada recusa; "
             "/v2 reaproveita o número da rejeitada (ONB-022)"
+        ),
+    ),
+)
+
+
+#: BP-e TM e BP-e TA (variantes do modelo 63, ADR 0020 §4): rota real `/v1/bpe-tm` e `/v1/bpe-ta`, `/v2/bpe-tm/documentos` e
+#: `/v2/bpe-ta/documentos`, PostgreSQL real e transporte falso.
+_EVIDENCIA_BPE_VARIANTES = "tests/test_bpe_variantes_rotas_v1.py"
+_NT_TM_FONTE = "sources/oficiais/bpe-nts-2026-12-15/BPe_NT-2020.002-BPeTM_v1.01.pdf"
+_NT_TA_FONTE = "sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/BP-e-TA-NT-BP-e-TA-NT-2025-002-RTC-v2.00.pdf"
+_ADR_BPE = "docs/adr/0020-bpe-pacote-xsd-e-vigencias.md"
+_UFS_TM = "; BPeRecepcaoTM só em MG e SVRS (página oficial de serviços): para as outras UFs a emissão recusa"
+_UFS_TA = (
+    "; BPeRecepcaoTA só na SVRS (página oficial de serviços): para as outras UFs a emissão recusa"
+)
+_NAO_APLICA_BPE = {
+    "autorização assíncrona": "recepção 'síncrona sem a formação de lotes'",
+    "consulta de recibo": "sem lote não há recibo",
+    "carta de correção": "não há carta de correção entre os eventos do emitente",
+    "inutilização": "não há serviço de inutilização",
+    "manifestação do destinatário": "não há evento do destinatário",
+    "distribuição DF-e": "não há serviço de distribuição de DF-e",
+}
+
+
+def _variante_bpe(
+    documento: str,
+    sufixo_rota: str,
+    teste_gerador: str,
+    nt: str,
+    fonte_nt: str,
+    ufs: str,
+    notas: dict[str, str],
+    celulas_extras: tuple[Celula, ...],
+    representacao: Celula,
+) -> tuple[Celula, ...]:
+    def c(capacidade: str, **kw) -> Celula:
+        return _c(
+            documento,
+            capacidade,
+            kw.pop("impl", Implementacao.IMPLEMENTED),
+            kw.pop("val", Validacao.TESTED_INTEGRATION),
+            kw.pop("dep", Dependencia.NONE),
+            kw.pop("evidencia", _EVIDENCIA_BPE_VARIANTES),
+            kw.pop("nota", ""),
+            kw.pop("fonte", ""),
+            kw.pop("escopo", None),
+        )
+
+    base = [
+        c("geração", nota=notas["geração"] + ufs, fonte=_ADR_BPE),
+        c("validação XSD", nota=notas["xsd"]),
+        c(
+            "assinatura",
+            evidencia=teste_gerador,
+            val=Validacao.TESTED_LOCAL,
+            nota="infBPe assinado (RSA-SHA1, C14N, MOC §3.2) com `Id` = 'BPe' + chave; XSD da variante valida o assinado",
+        ),
+        c("transmissão", dep=Dependencia.CREDENCIAMENTO, nota=notas["transmissão"] + ufs),
+        c("autorização síncrona", dep=Dependencia.CREDENCIAMENTO, nota=notas["autorização"]),
+    ]
+    for capacidade, motivo in _NAO_APLICA_BPE.items():
+        base.append(
+            c(
+                capacidade,
+                impl=Implementacao.NOT_APPLICABLE,
+                val=Validacao.NONE,
+                evidencia=_EVIDENCIA_BPE_FONTES,
+                fonte=f"{nt} ({fonte_nt}): {motivo}",
+            )
+        )
+    base += [
+        c(
+            "consulta por chave/situação",
+            dep=Dependencia.CREDENCIAMENTO,
+            nota=f"POST /v1/{sufixo_rota}/{{chave}}/consultar e /v2 reconsultar pelo BPeConsulta do BP-e normal "
+            "(a NT só muda a recepção): completa a prova e os eventos sem desfecho",
+        ),
+        c("cancelamento", dep=Dependencia.CREDENCIAMENTO, nota=notas["eventos"]),
+        c(
+            "contingência",
+            dep=Dependencia.CREDENCIAMENTO,
+            nota=notas["contingência"],
+        ),
+        representacao,
+        c(
+            "armazenamento",
+            nota="XML assinado e prova gravados e relidos; outro tenant e a outra variante recebem 404 "
+            "(tests/test_seguranca_bola.py)",
+        ),
+        c(
+            "numeração",
+            nota="a numeração é a do BP-e normal (mesma identidade tenant + CNPJ + série + tpAmb, tabela "
+            "numeracao_bpe): a chave do TM/TA não pode existir no BP-e normal (NT TM, H40)",
+        ),
+    ]
+    return (*base, *celulas_extras)
+
+
+_CELULAS_BPE_TM = _variante_bpe(
+    "BP-e TM (63)",
+    "bpe-tm",
+    "tests/test_bpe_tm_gerador.py",
+    "NT BP-e 2020.002 v1.01",
+    "§1",
+    _UFS_TM,
+    {
+        "geração": (
+            "POST /v1/bpe-tm e /v2/bpe-tm/documentos (tpBPe 4, modais 1, 3 e 4): viagens agregadas por equipamento "
+            "contador (detBPeTM/det), regras H12 a H43 antes de montar, ICMS NBR 5891, somas exatas (tests/"
+            "test_bpe_tm_gerador.py). Fora: IBS/CBS do TM e gCompraGov (409)"
+        ),
+        "xsd": "XML da rota validado no bpeTM_v1.00.xsd e o processado no procBPeTM_v1.00.xsd (pacote oficial)",
+        "transmissão": (
+            "POST /v1/bpe-tm/emitir e /v2/bpe-tm/documentos: SOAP 1.2 com bpeDadosMsg em GZip + Base64 para o "
+            "BPeRecepcaoTM do catálogo; gravado antes do envio e relido com trava; produção desligada por padrão "
+            "(modelo bpe-tm no tenant e escopo producao); transporte falso, sem autorizador real"
+        ),
+        "autorização": (
+            "retBPe 100/150 só autoriza com protBPe desta chave e deste tpAmb, nProt de 15 dígitos e bpeTMProc "
+            "válido no XSD; rejeição, queda, SOAP Fault, repetição, duplicidade (204) e outro tenant testados"
+        ),
+        "eventos": (
+            "110111 (prazo de 168 h, J07a, é do autorizador), 110300 e 110301; o não embarque, o excesso de "
+            "bagagem (I20a, 703) e o 112140 (1083) são recusados antes da rede (422) e o 110116 fica pendente"
+        ),
+        "contingência": (
+            "off-line (tpEmis 2, regras H05 a H08): dhCont e xJust no ide, sem QR Code nem sign (o TM não tem "
+            "infBPeSupl); linha de regularização e transmissão posterior ao BPeRecepcaoTM por /v1/contingencia"
+        ),
+    },
+    (
+        _c(
+            "BP-e TM (63)",
+            "geração",
+            Implementacao.NOT_STARTED,
+            Validacao.NONE,
+            evidencia="",
+            nota=(
+                "IBS/CBS do TM (det/imp/IBSCBS e total/IBSCBSTot) e gCompraGov: o grupo existe no XSD e é opcional; "
+                "o motor recusa (409) até montá-lo; o vTotDFe sai só conferido, sem IBS/CBS"
+            ),
+            escopo=Escopo(tributo="IBS/CBS no TM", versao="BPeTM"),
+        ),
+        _c(
+            "BP-e TM (63)",
+            "cancelamento",
+            Implementacao.NOT_STARTED,
+            Validacao.NONE,
+            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+            evidencia="",
+            nota=(
+                "evento 110116 (alteração de poltrona) para tpBPe 4: a NT 2020.002 v1.01 não diz se o TM o aceita "
+                "e o TM não tem poltrona; declarado e recusado (409) até a regra ser conhecida"
+            ),
+            escopo=Escopo(operacao="evento 110116 no TM"),
+        ),
+    ),
+    _c(
+        "BP-e TM (63)",
+        "representação (PDF)",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia="tests/test_bpe_variantes_dabpe.py",
+        fonte=(
+            "NT BP-e 2020.002 v1.01 ("
+            + _NT_TM_FONTE
+            + "): a NT não cita DABPE nem leiaute de impressão e o "
+            "TBPeTM termina em infRespTec e na assinatura, sem infBPeSupl/qrCodBPe, que a Divisão X do Anexo II "
+            "do MOC exige; o motor recusa o DABPE do TM (409)"
+        ),
+    ),
+)
+_CELULAS_BPE_TA = _variante_bpe(
+    "BP-e TA (63)",
+    "bpe-ta",
+    "tests/test_bpe_ta_gerador.py",
+    "NT BP-e TA 2025.002 v2.00",
+    "§4.1",
+    _UFS_TA,
+    {
+        "geração": (
+            "POST /v1/bpe-ta e /v2/bpe-ta/documentos (modal 2, tpBPe 0, tpCompra 0 e 1): voo, aeroportos IATA, "
+            "IBS/CBS obrigatório sem ICMS, vTotDFe sempre montado, regras F12 a F73 e F140 (tests/"
+            "test_bpe_ta_gerador.py). Fora: tpBPe 3, tpCompra 2, gMultaJuros, gCompraGov e diferimento, redução, "
+            "devolução e tributação regular do IBS/CBS (409)"
+        ),
+        "xsd": "XML da rota validado no bpeTA_v1.00.xsd (pacote oficial); o processado não tem XSD publicado",
+        "transmissão": (
+            "POST /v1/bpe-ta/emitir e /v2/bpe-ta/documentos: SOAP 1.2 com bpeDadosMsg em GZip + Base64 para o "
+            "BPeRecepcaoTA do catálogo; gravado antes do envio e relido com trava; produção desligada por padrão "
+            "(modelo bpe-ta no tenant e escopo producao); transporte falso, sem autorizador real"
+        ),
+        "autorização": (
+            "retBPe 100/150 só autoriza com protBPe desta chave e deste tpAmb e nProt de 15 dígitos; a prova "
+            "gravada é o protBPe (GET .../protocolo), sem processado; rejeição, queda, SOAP Fault, repetição, "
+            "duplicidade (204) e outro tenant testados"
+        ),
+        "eventos": (
+            "110111, 110115, 112140, 110300 e 110301 (NT TA §2.6 e §6, NT 2026.004 §6, NT 2026.001): cancelamento "
+            "recusado com não embarque (504) ou fornecimento não realizado (1086) e 112140 com não embarque "
+            "(1084), antes da rede; 110116 e 110117 não constam da relação do TA (422)"
+        ),
+        "contingência": (
+            "off-line (tpEmis 2, regras F05 a F08): dhCont e xJust no ide, sign RSA-SHA1 no QR Code, linha de "
+            "regularização e transmissão posterior ao BPeRecepcaoTA por /v1/contingencia"
+        ),
+    },
+    (
+        _c(
+            "BP-e TA (63)",
+            "armazenamento",
+            Implementacao.NOT_STARTED,
+            Validacao.NONE,
+            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+            evidencia="",
+            nota=(
+                "XML processado do TA: nenhum pacote oficial traz procBPeTA (o procBPe_v1.00.xsd só aceita BPe); "
+                "o motor grava o protBPe como prova e não inventa a raiz do processado"
+            ),
+            escopo=Escopo(operacao="XML processado (procBPeTA)", versao="BPeTA"),
+        ),
+        _c(
+            "BP-e TA (63)",
+            "cancelamento",
+            Implementacao.NOT_STARTED,
+            Validacao.NONE,
+            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+            evidencia="",
+            nota=(
+                "evento 112130 (Ajuste do BPe TA: NT TA §6.4 'PENDENTE DE ESPECIFICAÇÃO', sem XSD) e eventos "
+                "110130/110131 no TA (NT 2026.006: XSD não publicado, homologação 02/2027); declarados e "
+                "recusados (409)"
+            ),
+            escopo=Escopo(operacao="eventos 112130, 110130 e 110131 no TA"),
+        ),
+        _c(
+            "BP-e TA (63)",
+            "geração",
+            Implementacao.NOT_STARTED,
+            Validacao.NONE,
+            evidencia="",
+            nota=(
+                "dhValidade do TA: a NT TA não traz a conta; o cliente informa e o autorizador decide. Regra F13 "
+                "(UF de início = UF do emitente, 505): o corpo da NT a traz, o histórico da v1.06 a retira; o motor "
+                "não a aplica (dúvida de interpretação relatada no ADR 0020 §4)"
+            ),
+            escopo=Escopo(requisito="dhValidade e F13", versao="BPeTA"),
+        ),
+    ),
+    _c(
+        "BP-e TA (63)",
+        "representação (PDF)",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        evidencia="tests/test_bpe_variantes_dabpe.py",
+        nota=(
+            "DABPE do TA pelo MOC BP-e 1.00b Anexo II (a NT TA §1.1 remete a ele): o que o Anexo II regula e o XML "
+            "do TA tem (origem e destino pelo ide, embarque, passageiro, componentes do TA, valores, chave, "
+            "protocolo e QR Code), sem rótulo inventado para voo ou aeroporto; GET /v1/bpe-ta/{chave}/dabpe e /v2 pdf"
         ),
     ),
 )
@@ -2767,6 +3016,8 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_CONTINGENCIA_CTE,
     *_CELULAS_MDFE,
     *_CELULAS_BPE,
+    *_CELULAS_BPE_TM,
+    *_CELULAS_BPE_TA,
     *CELULAS_UNIVERSAIS,
     *_CELULAS_OPERACAO,
 )

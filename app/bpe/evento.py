@@ -28,12 +28,16 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
 from lxml import etree
 
 from app.bpe import NS, VERSAO, ErroBPe, xsd
-from app.bpe.gerador import moeda
+from app.bpe.conferencia import MILHAO
+from app.bpe.gerador import moeda, percentual
+from app.bpe.pedido import IbsCbsIn
+from app.contrato_v2.pedido import arredonda_par
 from app.core import servicos_soap
 from app.core.fiscal import FUSO_BRASILIA, dh_emi
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
@@ -56,6 +60,7 @@ PENDENCIA_AJUSTE_TA = (
     "evAjusteBPeTA)"
 )
 _NT_2020_001 = "NT BP-e 2020.001 v1.01 §1"
+_NT_2025_001 = "NT BP-e 2025.001 RTC v1.14a"
 _NT_2026_001 = "NT BP-e 2026.001 v1.01"
 #: NT BP-e 2026.001 v1.01, Histórico de Alterações / Cronograma (p. 3): homologação (tpAmb 2) e produção (tpAmb 1).
 VIGENCIA_VINCULACAO = {"2": date(2026, 4, 6), "1": date(2026, 5, 4)}
@@ -65,10 +70,11 @@ FORNECIMENTO_NAO_REALIZADO = "112140"
 
 @dataclass(frozen=True, slots=True)
 class Grupo:
-    """Campo do `detEvento` com atributos e filhos (o `pgto` do `TPagamentoRTC`)."""
+    """Campo do `detEvento` com atributos e filhos, de qualquer profundidade (o `pgto` do `TPagamentoRTC` e o
+    `IBSCBS` do excesso de bagagem)."""
 
     atributos: tuple[tuple[str, str], ...]
-    filhos: tuple[tuple[str, str], ...]
+    filhos: tuple[tuple[str, str | Grupo], ...]
 
 
 type Campo = tuple[str, str | Grupo]
@@ -109,10 +115,109 @@ def _bagagem(dados: dict[str, Any]) -> list[Campo]:
             "`qBagagem` é a quantidade de volumes carregados, de 1 a 20 dígitos",
             regra=f"{_NT_2020_001} (EP04) e XSD evExcessoBagagem_v1.00.xsd",
         )
-    return [
+    campos: list[Campo] = [
         ("qBagagem", quantidade),
         ("vTotBag", _centavos(dados, "vTotBag_cents", f"{_NT_2020_001} (EP05, TDec_1302)")),
     ]
+    if dados.get("IBSCBS") is not None:
+        campos.append(("IBSCBS", _ibscbs_do_evento(dados["IBSCBS"])))
+    if dados.get("vTotDFe_cents") is not None:
+        campos.append(
+            ("vTotDFe", _centavos(dados, "vTotDFe_cents", f"{_NT_2025_001} (vTotDFe do evento)"))
+        )
+    return campos
+
+
+def _ibscbs_do_evento(bruto: Any) -> Grupo:
+    """`IBSCBS` do evento (`TTribBPe`, o mesmo do bilhete): CST, cClassTrib, indDoacao e `gIBSCBS` simples, com a
+    aritmética NBR 5891 conferida (NT BP-e 2025.001 RTC v1.14a: "No evento de excesso de bagagem essa tag aparece
+    depois do grupo IBSCBS")."""
+    from pydantic import ValidationError
+
+    from app.bpe.pedido import IbsCbsIn
+
+    regra = f"{_NT_2025_001} (IBSCBS do evento) e XSD evExcessoBagagem_v1.00.xsd (TTribBPe)"
+    try:
+        grupo = IbsCbsIn.model_validate(bruto)
+    except ValidationError as exc:
+        raise ErroBPe(
+            f"`IBSCBS` do evento fora do formato: {exc.errors()[0]['msg']}", regra=regra
+        ) from exc
+    filhos: list[tuple[str, str | Grupo]] = [("CST", grupo.CST), ("cClassTrib", grupo.cClassTrib)]
+    if grupo.indDoacao is not None:
+        filhos.append(("indDoacao", grupo.indDoacao))
+    valores = grupo.gIBSCBS
+    if valores is not None:
+        for tag, ppm, valor in (
+            ("gIBSUF", valores.gIBSUF.pIBSUF_ppm, valores.gIBSUF.vIBSUF_cents),
+            ("gIBSMun", valores.gIBSMun.pIBSMun_ppm, valores.gIBSMun.vIBSMun_cents),
+            ("gCBS", valores.gCBS.pCBS_ppm, valores.gCBS.vCBS_cents),
+        ):
+            if valor != arredonda_par(Decimal(valores.vBC_cents) * ppm / MILHAO):
+                raise ErroBPe(
+                    f"`IBSCBS` do evento: {tag} não é base x alíquota (NBR 5891)", regra=regra
+                )
+        if valores.vIBS_cents != valores.gIBSUF.vIBSUF_cents + valores.gIBSMun.vIBSMun_cents:
+            raise ErroBPe("`IBSCBS` do evento: vIBS não é vIBSUF + vIBSMun", regra=regra)
+        filhos.append(
+            (
+                "gIBSCBS",
+                Grupo(
+                    (),
+                    (
+                        ("vBC", moeda(valores.vBC_cents)),
+                        (
+                            "gIBSUF",
+                            Grupo(
+                                (),
+                                (
+                                    ("pIBSUF", percentual(valores.gIBSUF.pIBSUF_ppm)),
+                                    ("vIBSUF", moeda(valores.gIBSUF.vIBSUF_cents)),
+                                ),
+                            ),
+                        ),
+                        (
+                            "gIBSMun",
+                            Grupo(
+                                (),
+                                (
+                                    ("pIBSMun", percentual(valores.gIBSMun.pIBSMun_ppm)),
+                                    ("vIBSMun", moeda(valores.gIBSMun.vIBSMun_cents)),
+                                ),
+                            ),
+                        ),
+                        ("vIBS", moeda(valores.vIBS_cents)),
+                        (
+                            "gCBS",
+                            Grupo(
+                                (),
+                                (
+                                    ("pCBS", percentual(valores.gCBS.pCBS_ppm)),
+                                    ("vCBS", moeda(valores.gCBS.vCBS_cents)),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            )
+        )
+    return Grupo((), tuple(filhos))
+
+
+def conferir_bagagem(dados: dict[str, Any], momento: datetime) -> None:
+    """`vTotDFe` do evento (NT BP-e 2026.004 v1.02 §4): em 2026 é `vTotBag`; de 2027 em diante, `vTotBag` mais o IBS e
+    a CBS do `IBSCBS`. Informado só com o `IBSCBS` (sem ele não há IBS nem CBS a somar) e sempre conferido."""
+    regra = "NT BP-e 2026.004 v1.02 §4 (vTotDFe do evento de excesso de bagagem)"
+    informado = dados.get("vTotDFe_cents")
+    if informado is None:
+        return
+    total = dados["vTotBag_cents"]
+    if momento.astimezone(FUSO_BRASILIA).year >= 2027 and dados.get("IBSCBS") is not None:
+        valores = IbsCbsIn.model_validate(dados["IBSCBS"]).gIBSCBS
+        if valores is not None:
+            total += valores.vIBS_cents + valores.gCBS.vCBS_cents
+    if informado != total:
+        raise ErroBPe(f"`vTotDFe_cents` deveria ser {total} (recebido {informado})", regra=regra)
 
 
 def _vinculacao(dados: dict[str, Any]) -> list[Campo]:
@@ -185,6 +290,8 @@ class TipoEvento:
     pendencia: str | None = None
     #: Primeiro dia (Brasília) em que o autorizador aceita o evento, por `tpAmb`; `None` = desde o MOC.
     vigencia: dict[str, date] | None = None
+    #: Conferência que depende do momento do evento (o ano do `vTotDFe`); levanta `ErroBPe`.
+    conferir: Callable[[dict[str, Any], datetime], None] | None = None
     #: Eventos que, registrados, fazem o autorizador recusar este (o motor confere antes de enviar): código do
     #: evento e a regra da fonte (com a rejeição).
     impedido_por: tuple[tuple[str, str], ...] = ()
@@ -250,6 +357,7 @@ TIPOS: tuple[TipoEvento, ...] = (
         99,
         f"{_NT_2020_001} (regra J02: nSeqEvento até 99)",
         _bagagem,
+        conferir=conferir_bagagem,
         impedido_por=((NAO_EMBARQUE, f"{_NT_2020_001}, regra J07, rejeição 705"),),
     ),
     TipoEvento(
@@ -355,26 +463,26 @@ def _acrescentar(pai: etree._Element, campos: list[Campo]) -> None:
             filho.text = valor
 
 
+def _como_campo(no: etree._Element) -> Campo:
+    tag = etree.QName(no).localname
+    if not len(no):
+        return (tag, no.text or "")
+    return (
+        tag,
+        Grupo(
+            atributos=tuple((str(k), str(v)) for k, v in no.attrib.items()),
+            filhos=tuple(_como_campo(filho) for filho in no),
+        ),
+    )
+
+
 def campos_gravados(especifico: etree._Element) -> list[Campo]:
     """Os campos do `detEvento` gravado, na forma de `TipoEvento.campos`, sem `descEvento` e `nProt`."""
-    campos: list[Campo] = []
-    for no in especifico:
-        tag = etree.QName(no).localname
-        if tag in ("descEvento", "nProt"):
-            continue
-        if len(no):
-            campos.append(
-                (
-                    tag,
-                    Grupo(
-                        atributos=tuple((str(k), str(v)) for k, v in no.attrib.items()),
-                        filhos=tuple((etree.QName(f).localname, f.text or "") for f in no),
-                    ),
-                )
-            )
-        else:
-            campos.append((tag, no.text or ""))
-    return campos
+    return [
+        _como_campo(no)
+        for no in especifico
+        if etree.QName(no).localname not in ("descEvento", "nProt")
+    ]
 
 
 def montar(
@@ -475,6 +583,7 @@ __all__ = [
     "TipoEvento",
     "assinar",
     "campos_gravados",
+    "conferir_bagagem",
     "enviar",
     "exigir_vigencia",
     "interpretar_retorno",

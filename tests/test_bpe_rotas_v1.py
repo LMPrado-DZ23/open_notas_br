@@ -1335,7 +1335,7 @@ async def test_catalogo_oficial_carregado_pelo_importador_de_producao_atende_a_e
     arquivo = Path(__file__).resolve().parent.parent / "data" / "endpoints_bpe_oficial.json"
     brutas = carregar(arquivo)
     validas, erros = validar_lote(brutas)
-    assert erros == [] and len(validas) == len(brutas) == 44
+    assert erros == [] and len(validas) == len(brutas) == 50
     plano = await planejar_endpoints_sefaz(sessao_db, validas)
     await aplicar_endpoints_sefaz(sessao_db, plano, dry_run=False)
     await sessao_db.commit()
@@ -1357,7 +1357,7 @@ async def test_catalogo_oficial_carregado_pelo_importador_de_producao_atende_a_e
     assert resposta.status_code == 200 and resposta.json()["autorizado"] is True, resposta.text
     assert [e["url"] for e in enviados] == [esperada]
     # Repetir a importação não duplica nem troca nada.
-    assert len((await planejar_endpoints_sefaz(sessao_db, validas)).inalterado) == 44
+    assert len((await planejar_endpoints_sefaz(sessao_db, validas)).inalterado) == 50
 
 
 async def test_evento_pendente_gravado_sem_det_evento_nao_derruba_o_pedido(

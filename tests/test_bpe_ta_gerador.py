@@ -19,7 +19,13 @@ from pydantic import ValidationError
 from tests import bpe_comum as c
 from tests import bpe_variantes as v
 from tests.test_fase2_certificado import SENHA, gerar_pfx
-from tests.verificacao_xmldsig import erros_xsd
+from tests.verificacao_xmldsig import (
+    AssinaturaInvalida,
+    adulterar_um_byte,
+    certificado_der,
+    erros_xsd,
+    verificar_assinatura,
+)
 
 NS = f"{{{c.NS}}}"
 XSD = "bpe-1.00/bpeTA_v1.00.xsd"
@@ -30,8 +36,13 @@ CONTINGENCIA = {
 
 
 @pytest.fixture(scope="module")
-def certificado() -> CertificadoA1:
-    return CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())
+def pfx() -> bytes:
+    return gerar_pfx()
+
+
+@pytest.fixture(scope="module")
+def certificado(pfx: bytes) -> CertificadoA1:
+    return CertificadoA1.de_pfx(pfx, SENHA.decode())
 
 
 def _gerar(certificado, emitente=None, documento=None, *, contingencia=None, momento=c.MOMENTO):
@@ -339,3 +350,26 @@ def test_ta_formato_recusado_na_entrada() -> None:
     for doc in casos:
         with pytest.raises(ValidationError):
             DocumentoTAIn.model_validate(doc)
+
+
+def test_ta_assinatura_confere_e_um_byte_adulterado_invalida(certificado, pfx) -> None:
+    _, xml = _gerar(certificado)
+    der = certificado_der(pfx, SENHA.decode())
+
+    assert verificar_assinatura(xml, der).tag == f"{NS}infBPe"
+    with pytest.raises(AssinaturaInvalida):
+        verificar_assinatura(adulterar_um_byte(xml, b"<xNome>"), der)
+
+
+def test_ta_sign_do_qr_code_da_contingencia_confere_com_a_chave_publica(certificado, pfx) -> None:
+    import base64
+
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding
+    from cryptography.x509 import load_der_x509_certificate
+
+    chave, xml = _gerar(certificado, contingencia=CONTINGENCIA)
+    qr = etree.fromstring(xml).findtext(f"{NS}infBPeSupl/{NS}qrCodBPe")
+    assinatura = base64.b64decode(qr.split("&sign=", 1)[1])
+    publica = load_der_x509_certificate(certificado_der(pfx, SENHA.decode())).public_key()
+    publica.verify(assinatura, chave.encode(), padding.PKCS1v15(), hashes.SHA1())

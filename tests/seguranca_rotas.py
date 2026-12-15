@@ -256,6 +256,44 @@ CASOS.update(
         "GET /v2/bpe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
             "referencia_bpe", fixos={"tipo": "cancelamento", "sequencia": "1"}
         ),
+        "GET /v1/bpe-tm/{chave}": Caso("bpe_tm"),
+        "GET /v1/bpe-tm/{chave}/xml": Caso("bpe_tm"),
+        "POST /v1/bpe-tm/{chave}/consultar": Caso("bpe_tm"),
+        "POST /v1/bpe-tm/{chave}/eventos": Caso(
+            "bpe_tm", json={"tipo": "cancelamento", "dados": {"justificativa": _JUSTIFICATIVA}}
+        ),
+        "GET /v1/bpe-tm/{chave}/eventos": Caso("bpe_tm"),
+        "GET /v2/bpe-tm/documentos/{referencia}": Caso("referencia_bpe_tm"),
+        "POST /v2/bpe-tm/documentos/{referencia}/reconsultar": Caso("referencia_bpe_tm"),
+        "GET /v2/bpe-tm/documentos/{referencia}/xml": Caso("referencia_bpe_tm"),
+        "POST /v2/bpe-tm/documentos/{referencia}/eventos": Caso(
+            "referencia_bpe_tm", json=_EVENTO_V2
+        ),
+        "GET /v2/bpe-tm/documentos/{referencia}/eventos": Caso("referencia_bpe_tm"),
+        "GET /v2/bpe-tm/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
+            "referencia_bpe_tm", fixos={"tipo": "cancelamento", "sequencia": "1"}
+        ),
+        "GET /v1/bpe-ta/{chave}": Caso("bpe_ta"),
+        "GET /v1/bpe-ta/{chave}/protocolo": Caso("bpe_ta"),
+        "GET /v1/bpe-ta/{chave}/xml-assinado": Caso("bpe_ta"),
+        "GET /v1/bpe-ta/{chave}/dabpe": Caso("bpe_ta"),
+        "POST /v1/bpe-ta/{chave}/consultar": Caso("bpe_ta"),
+        "POST /v1/bpe-ta/{chave}/eventos": Caso(
+            "bpe_ta", json={"tipo": "cancelamento", "dados": {"justificativa": _JUSTIFICATIVA}}
+        ),
+        "GET /v1/bpe-ta/{chave}/eventos": Caso("bpe_ta"),
+        "GET /v2/bpe-ta/documentos/{referencia}": Caso("referencia_bpe_ta"),
+        "POST /v2/bpe-ta/documentos/{referencia}/reconsultar": Caso("referencia_bpe_ta"),
+        "GET /v2/bpe-ta/documentos/{referencia}/protocolo": Caso("referencia_bpe_ta"),
+        "GET /v2/bpe-ta/documentos/{referencia}/xml-assinado": Caso("referencia_bpe_ta"),
+        "GET /v2/bpe-ta/documentos/{referencia}/pdf": Caso("referencia_bpe_ta"),
+        "POST /v2/bpe-ta/documentos/{referencia}/eventos": Caso(
+            "referencia_bpe_ta", json=_EVENTO_V2
+        ),
+        "GET /v2/bpe-ta/documentos/{referencia}/eventos": Caso("referencia_bpe_ta"),
+        "GET /v2/bpe-ta/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
+            "referencia_bpe_ta", fixos={"tipo": "cancelamento", "sequencia": "1"}
+        ),
         # Venda → documento (ADR 0016): a referência é da venda do tenant; a de A é igual a inexistente para B.
         "GET /v2/vendas/{referencia}": Caso("venda"),
         "POST /v2/vendas/{referencia}/pagamento-confirmado": Caso("venda"),
@@ -291,7 +329,9 @@ def _sobrescrever_transportes(app) -> None:
                     app.dependency_overrides[getattr(modulo, nome)] = lambda: _Duble()
 
 
-def _documento(tenant_id: uuid.UUID, tipo: TipoDocumento, chave: str) -> FiscalDocument:
+def _documento(
+    tenant_id: uuid.UUID, tipo: TipoDocumento, chave: str, *, xml: str = "<NFe/>"
+) -> FiscalDocument:
     return FiscalDocument(
         tenant_id=tenant_id,
         tipo_documento=tipo,
@@ -302,7 +342,7 @@ def _documento(tenant_id: uuid.UUID, tipo: TipoDocumento, chave: str) -> FiscalD
         recibo="521234567890123",
         codigo_status="100",
         protocolo="135260000000001",
-        xml_assinado="<NFe/>",
+        xml_assinado=xml,
         xml_autorizado="<nfeProc/>",
     )
 
@@ -416,6 +456,7 @@ async def cenario(cliente, app_teste, sessao_db):
     tenant_a = uuid.UUID(a["tenant"]["id"])
     chave_nfe, chave_nfce, chave_cte = _chave("55", 1), _chave("65", 2), _chave("57", 3)
     chave_mdfe, chave_cteos, chave_bpe = _chave("58", 4), _chave("67", 6), _chave("63", 8)
+    chave_bpe_tm, chave_bpe_ta = _chave("63", 10), _chave("63", 12)
     nfce = _documento(tenant_a, TipoDocumento.NFCE, chave_nfce)
     nfe = _documento(tenant_a, TipoDocumento.NFE, chave_nfe)
     sessao_db.add_all(
@@ -426,6 +467,8 @@ async def cenario(cliente, app_teste, sessao_db):
             _documento(tenant_a, TipoDocumento.MDFE, chave_mdfe),
             _documento(tenant_a, TipoDocumento.CTE_OS, chave_cteos),
             bpe := _documento(tenant_a, TipoDocumento.BPE, chave_bpe),
+            bpe_tm := _documento(tenant_a, TipoDocumento.BPE, chave_bpe_tm, xml="<BPeTM/>"),
+            bpe_ta := _documento(tenant_a, TipoDocumento.BPE, chave_bpe_ta, xml="<BPeTA/>"),
         ]
     )
     await sessao_db.flush()
@@ -538,6 +581,22 @@ async def cenario(cliente, app_teste, sessao_db):
         calculo={},
         sequencia_aviso=0,
     )
+    variantes_v2 = {}
+    for slug, fiscal in (("bpe-tm", bpe_tm), ("bpe-ta", bpe_ta)):
+        variantes_v2[slug] = uuid.uuid4().hex
+        sessao_db.add(
+            DocumentoV2(
+                tenant_id=tenant_a,
+                modelo=slug,
+                referencia=variantes_v2[slug],
+                hash_pedido="0" * 64,
+                ambiente="homologacao",
+                estado="autorizado",
+                fiscal_document_id=fiscal.id,
+                calculo={},
+                sequencia_aviso=0,
+            )
+        )
     sessao_db.add_all([documento_v2, bpe_v2, nfe_evento, entrega_a, recebido_a, venda_a, csrt_a])
     await sessao_db.flush()
     sessao_db.add(
@@ -573,6 +632,10 @@ async def cenario(cliente, app_teste, sessao_db):
             "cteos": (chave_cteos, _chave("67", 97)),
             "bpe": (chave_bpe, _chave("63", 98)),
             "referencia_bpe": (referencia_bpe, uuid.uuid4().hex),
+            "bpe_tm": (chave_bpe_tm, _chave("63", 96)),
+            "bpe_ta": (chave_bpe_ta, _chave("63", 95)),
+            "referencia_bpe_tm": (variantes_v2["bpe-tm"], uuid.uuid4().hex),
+            "referencia_bpe_ta": (variantes_v2["bpe-ta"], uuid.uuid4().hex),
             "recibo": ("521234567890123", "529999999999999"),
             "referencia_v2": (referencia_a, uuid.uuid4().hex),
             "serie_v2": ("41", "998"),

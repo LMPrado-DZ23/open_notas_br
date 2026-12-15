@@ -46,6 +46,21 @@ DOWNLOADS = frozenset(
         "GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
         "GET /v2/recebidos/{chave}/xml",
         "GET /v2/recebidos/{chave}/pdf",
+        "GET /v1/bpe-ta/{chave}/dabpe",
+        "GET /v1/bpe-ta/{chave}/protocolo",
+        "GET /v1/bpe-ta/{chave}/xml-assinado",
+        "GET /v1/bpe-tm/{chave}/xml",
+        "GET /v1/bpe/{chave}/dabpe",
+        "GET /v1/bpe/{chave}/xml",
+        "GET /v2/bpe-ta/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v2/bpe-ta/documentos/{referencia}/pdf",
+        "GET /v2/bpe-ta/documentos/{referencia}/protocolo",
+        "GET /v2/bpe-ta/documentos/{referencia}/xml-assinado",
+        "GET /v2/bpe-tm/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v2/bpe-tm/documentos/{referencia}/xml",
+        "GET /v2/bpe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v2/bpe/documentos/{referencia}/pdf",
+        "GET /v2/bpe/documentos/{referencia}/xml",
     }
 )
 _GERACAO = frozenset(
@@ -54,6 +69,9 @@ _GERACAO = frozenset(
         "POST /v1/transportes/cte",
         "POST /v1/transportes/cte-os",
         "POST /v1/transportes/mdfe",
+        "POST /v1/bpe",
+        "POST /v1/bpe-ta",
+        "POST /v1/bpe-tm",
     }
 )
 #: Documentação pública gerada do OpenAPI (`llms.txt`, `docs/API.md`): mesmo conteúdo para qualquer chamador, sem

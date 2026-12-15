@@ -538,8 +538,11 @@ async def registrar_evento(
     # O estado é o de agora, relido com trava: o objeto da rota foi lido antes dela.
     documento = await _reler(db, documento)
     try:
-        evento.exigir_vigencia(definicao, tp_amb=_ambiente(documento), momento=datetime.now(UTC))
+        agora = datetime.now(UTC)
+        evento.exigir_vigencia(definicao, tp_amb=_ambiente(documento), momento=agora)
         pedidos = definicao.campos(dados)
+        if definicao.conferir is not None:
+            definicao.conferir(dados, agora)
     except ErroBPe as exc:
         raise recusa_de_leiaute(exc) from exc
     linhas = await _linhas(db, documento, definicao.codigo)

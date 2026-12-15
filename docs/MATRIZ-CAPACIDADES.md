@@ -4,8 +4,8 @@
 > O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
 > ou se um caminho de teste/evidência citado não existir.
 
-**244 células cadastradas** — 8 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 166/209 células concluídas** (79.43%); 35 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 244/244 células: esse recorte é prova de homologação e não multiplica o denominador.
+**282 células cadastradas** — 10 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
+**Cobertura funcional V7: 185/234 células concluídas** (79.06%); 48 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 282/282 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -16,22 +16,22 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 4 |
-| implementacao | `IMPLEMENTED` | 176 |
+| implementacao | `IMPLEMENTED` | 197 |
 | implementacao | `IN_PROGRESS` | 7 |
-| implementacao | `NOT_APPLICABLE` | 35 |
-| implementacao | `NOT_STARTED` | 22 |
+| implementacao | `NOT_APPLICABLE` | 48 |
+| implementacao | `NOT_STARTED` | 26 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 61 |
-| validacao | `TESTED_INTEGRATION` | 165 |
-| validacao | `TESTED_LOCAL` | 12 |
+| validacao | `NONE` | 78 |
+| validacao | `TESTED_INTEGRATION` | 184 |
+| validacao | `TESTED_LOCAL` | 14 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 6 |
 | dependencia | `CERTIFICADO_A1` | 8 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
-| dependencia | `CREDENCIAMENTO` | 38 |
+| dependencia | `CREDENCIAMENTO` | 48 |
 | dependencia | `CSC` | 1 |
 | dependencia | `CSRT` | 1 |
-| dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 10 |
-| dependencia | `NONE` | 166 |
+| dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 13 |
+| dependencia | `NONE` | 191 |
 
 ## 2. Células
 
@@ -209,7 +209,6 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
 |---|---|---|---|---|---|---|---|
 | geração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_bpe_rotas_v1.py`](../tests/test_bpe_rotas_v1.py) | POST /v1/bpe e /v2/bpe/documentos (BP-e normal, modais 1, 3 e 4): XML conferido contra o pedido (tags do leiaute + sufixo de unidade), chave do MOC §2.1 (cBP de 8), dhValidade da regra F55, xMun do IBGE, regras F07 a F104 do §5.3 antes de montar, base x alíquota NBR 5891 e somas exatas (tests/test_bpe_gerador.py). Fora: tpBPe 3, gMultaJuros, gCompraGov, ICMSUFFim e gDif/gDevTrib/gRed (409); endpoints e QR Code só de MG, MS, MT, PR, SP e RS (página oficial de serviços, anomalias da página fora do catálogo): para as outras UFs não há fonte oficial de qual autorizador as atende (sources/manifest.yaml, nao_encontrado), e a emissão recusa |
-| geração | versao=BPeTM e BPeTA | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | BP-e TM (transporte metropolitano, raiz BPeTM, serviço BPeRecepcaoTM só em MG e SVRS; NT 2020.002 v1.01 em sources/oficiais/bpe-nts-2026-12-15) e BP-e TA (aéreo, BPeTA, BPeRecepcaoTA só na SVRS, NT TA 2025.002 v2.00): as fontes e os esquemas estão no repositório; falta o motor (geração, transmissão, consulta, eventos, documento auxiliar e contratos), pendente com esse nome (ADR 0020 §4) |
 | validação XSD | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_bpe_rotas_v1.py`](../tests/test_bpe_rotas_v1.py) | XML da rota validado no bpe_v1.00.xsd (PL_BPe_100b NT 2026.005 RTC SN 1.01, bytes do pacote oficial) carregado pelo teste; o XSD também roda em produção antes de gravar, e fora do leiaute é 422 REGRA_LEIAUTE sem gravar e sem consumir número; bpeProc, procEventoBPe, consSitBPe e consStatServBPe no XSD |
 | assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_bpe_rotas_v1.py`](../tests/test_bpe_rotas_v1.py) | infBPe assinado (RSA-SHA1, C14N, MOC §3.2); DigestValue e SignatureValue recalculados sem signxml com a chave do A1 de teste; um byte adulterado invalida; CNPJ-base do certificado = emitente (E03); sign do QR Code da contingência conferido com a chave pública |
 | transmissão | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_bpe_rotas_v1.py`](../tests/test_bpe_rotas_v1.py) | POST /v1/bpe/emitir e /v2/bpe/documentos: SOAP 1.2 com bpeDadosMsg em GZip + Base64 (MOC §3.4) para a URL do catálogo; documento gravado antes do envio e relido com trava depois da resposta; timeout é SEM_CONF (504), SOAP Fault 502, circuito aberto não envia; produção desligada por padrão; transporte falso, sem autorizador real; endpoints e QR Code só de MG, MS, MT, PR, SP e RS (página oficial de serviços, anomalias da página fora do catálogo): para as outras UFs não há fonte oficial de qual autorizador as atende (sources/manifest.yaml, nao_encontrado), e a emissão recusa |
@@ -227,6 +226,55 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_bpe_dabpe.py`](../tests/test_bpe_dabpe.py) | DABPE pelo MOC BP-e 1.00b Anexo II (A4, posições não reguladas): divisões I a VII, X a XII, trechos com CONEXÃO, valores com vírgula, passageiro, protocolo suprimido na contingência, marcas de homologação e contingência; GET /v1/bpe/{chave}/dabpe e /v2 pdf (ONB-051) |
 | armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_bpe_rotas_v1.py`](../tests/test_bpe_rotas_v1.py) | XML assinado e bpeProc gravados, relidos depois de descartar o pool byte a byte iguais à resposta, com ETag/X-Sha256; outro tenant recebe 404 (tests/test_seguranca_bola.py) |
 | numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_bpe_rotas_v1.py`](../tests/test_bpe_rotas_v1.py) | reserva atômica por tenant + CNPJ emitente + série + tpAmb (tabela numeracao_bpe, migration 0052); cinco requisições simultâneas recebem 1 a 5; erro de leiaute devolve o número; série esgotada recusa; /v2 reaproveita o número da rejeitada (ONB-022) |
+
+### BP-e TM (63)
+
+| Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|---|---|
+| geração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_bpe_variantes_rotas_v1.py`](../tests/test_bpe_variantes_rotas_v1.py) | POST /v1/bpe-tm e /v2/bpe-tm/documentos (tpBPe 4, modais 1, 3 e 4): viagens agregadas por equipamento contador (detBPeTM/det), regras H12 a H43 antes de montar, ICMS NBR 5891, somas exatas (tests/test_bpe_tm_gerador.py). Fora: IBS/CBS do TM e gCompraGov (409); BPeRecepcaoTM só em MG e SVRS (página oficial de serviços): para as outras UFs a emissão recusa |
+| validação XSD | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_bpe_variantes_rotas_v1.py`](../tests/test_bpe_variantes_rotas_v1.py) | XML da rota validado no bpeTM_v1.00.xsd e o processado no procBPeTM_v1.00.xsd (pacote oficial) |
+| assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_bpe_tm_gerador.py`](../tests/test_bpe_tm_gerador.py) | infBPe assinado (RSA-SHA1, C14N, MOC §3.2) com `Id` = 'BPe' + chave; XSD da variante valida o assinado |
+| transmissão | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_bpe_variantes_rotas_v1.py`](../tests/test_bpe_variantes_rotas_v1.py) | POST /v1/bpe-tm/emitir e /v2/bpe-tm/documentos: SOAP 1.2 com bpeDadosMsg em GZip + Base64 para o BPeRecepcaoTM do catálogo; gravado antes do envio e relido com trava; produção desligada por padrão (modelo bpe-tm no tenant e escopo producao); transporte falso, sem autorizador real; BPeRecepcaoTM só em MG e SVRS (página oficial de serviços): para as outras UFs a emissão recusa |
+| autorização síncrona | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_bpe_variantes_rotas_v1.py`](../tests/test_bpe_variantes_rotas_v1.py) | retBPe 100/150 só autoriza com protBPe desta chave e deste tpAmb, nProt de 15 dígitos e bpeTMProc válido no XSD; rejeição, queda, SOAP Fault, repetição, duplicidade (204) e outro tenant testados |
+| autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | NT BP-e 2020.002 v1.01 (§1): recepção 'síncrona sem a formação de lotes' |
+| consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | NT BP-e 2020.002 v1.01 (§1): sem lote não há recibo |
+| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | NT BP-e 2020.002 v1.01 (§1): não há carta de correção entre os eventos do emitente |
+| inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | NT BP-e 2020.002 v1.01 (§1): não há serviço de inutilização |
+| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | NT BP-e 2020.002 v1.01 (§1): não há evento do destinatário |
+| distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | NT BP-e 2020.002 v1.01 (§1): não há serviço de distribuição de DF-e |
+| consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_bpe_variantes_rotas_v1.py`](../tests/test_bpe_variantes_rotas_v1.py) | POST /v1/bpe-tm/{chave}/consultar e /v2 reconsultar pelo BPeConsulta do BP-e normal (a NT só muda a recepção): completa a prova e os eventos sem desfecho |
+| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_bpe_variantes_rotas_v1.py`](../tests/test_bpe_variantes_rotas_v1.py) | 110111 (prazo de 168 h, J07a, é do autorizador), 110300 e 110301; o não embarque, o excesso de bagagem (I20a, 703) e o 112140 (1083) são recusados antes da rede (422) e o 110116 fica pendente |
+| contingência | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_bpe_variantes_rotas_v1.py`](../tests/test_bpe_variantes_rotas_v1.py) | off-line (tpEmis 2, regras H05 a H08): dhCont e xJust no ide, sem QR Code nem sign (o TM não tem infBPeSupl); linha de regularização e transmissão posterior ao BPeRecepcaoTM por /v1/contingencia |
+| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_variantes_dabpe.py`](../tests/test_bpe_variantes_dabpe.py) | NT BP-e 2020.002 v1.01 (sources/oficiais/bpe-nts-2026-12-15/BPe_NT-2020.002-BPeTM_v1.01.pdf): a NT não cita DABPE nem leiaute de impressão e o TBPeTM termina em infRespTec e na assinatura, sem infBPeSupl/qrCodBPe, que a Divisão X do Anexo II do MOC exige; o motor recusa o DABPE do TM (409) |
+| armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_bpe_variantes_rotas_v1.py`](../tests/test_bpe_variantes_rotas_v1.py) | XML assinado e prova gravados e relidos; outro tenant e a outra variante recebem 404 (tests/test_seguranca_bola.py) |
+| numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_bpe_variantes_rotas_v1.py`](../tests/test_bpe_variantes_rotas_v1.py) | a numeração é a do BP-e normal (mesma identidade tenant + CNPJ + série + tpAmb, tabela numeracao_bpe): a chave do TM/TA não pode existir no BP-e normal (NT TM, H40) |
+| geração | versao=BPeTM; tributo=IBS/CBS no TM | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | IBS/CBS do TM (det/imp/IBSCBS e total/IBSCBSTot) e gCompraGov: o grupo existe no XSD e é opcional; o motor recusa (409) até montá-lo; o vTotDFe sai só conferido, sem IBS/CBS |
+| cancelamento | operacao=evento 110116 no TM | `PENDENTE` | `NOT_STARTED` | `NONE` | `FONTE_OFICIAL_INDISPONIVEL` |  | evento 110116 (alteração de poltrona) para tpBPe 4: a NT 2020.002 v1.01 não diz se o TM o aceita e o TM não tem poltrona; declarado e recusado (409) até a regra ser conhecida |
+
+### BP-e TA (63)
+
+| Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
+|---|---|---|---|---|---|---|---|
+| geração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_bpe_variantes_rotas_v1.py`](../tests/test_bpe_variantes_rotas_v1.py) | POST /v1/bpe-ta e /v2/bpe-ta/documentos (modal 2, tpBPe 0, tpCompra 0 e 1): voo, aeroportos IATA, IBS/CBS obrigatório sem ICMS, vTotDFe sempre montado, regras F12 a F73 e F140 (tests/test_bpe_ta_gerador.py). Fora: tpBPe 3, tpCompra 2, gMultaJuros, gCompraGov e diferimento, redução, devolução e tributação regular do IBS/CBS (409); BPeRecepcaoTA só na SVRS (página oficial de serviços): para as outras UFs a emissão recusa |
+| validação XSD | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_bpe_variantes_rotas_v1.py`](../tests/test_bpe_variantes_rotas_v1.py) | XML da rota validado no bpeTA_v1.00.xsd (pacote oficial); o processado não tem XSD publicado |
+| assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_bpe_ta_gerador.py`](../tests/test_bpe_ta_gerador.py) | infBPe assinado (RSA-SHA1, C14N, MOC §3.2) com `Id` = 'BPe' + chave; XSD da variante valida o assinado |
+| transmissão | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_bpe_variantes_rotas_v1.py`](../tests/test_bpe_variantes_rotas_v1.py) | POST /v1/bpe-ta/emitir e /v2/bpe-ta/documentos: SOAP 1.2 com bpeDadosMsg em GZip + Base64 para o BPeRecepcaoTA do catálogo; gravado antes do envio e relido com trava; produção desligada por padrão (modelo bpe-ta no tenant e escopo producao); transporte falso, sem autorizador real; BPeRecepcaoTA só na SVRS (página oficial de serviços): para as outras UFs a emissão recusa |
+| autorização síncrona | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_bpe_variantes_rotas_v1.py`](../tests/test_bpe_variantes_rotas_v1.py) | retBPe 100/150 só autoriza com protBPe desta chave e deste tpAmb e nProt de 15 dígitos; a prova gravada é o protBPe (GET .../protocolo), sem processado; rejeição, queda, SOAP Fault, repetição, duplicidade (204) e outro tenant testados |
+| autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | NT BP-e TA 2025.002 v2.00 (§4.1): recepção 'síncrona sem a formação de lotes' |
+| consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | NT BP-e TA 2025.002 v2.00 (§4.1): sem lote não há recibo |
+| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | NT BP-e TA 2025.002 v2.00 (§4.1): não há carta de correção entre os eventos do emitente |
+| inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | NT BP-e TA 2025.002 v2.00 (§4.1): não há serviço de inutilização |
+| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | NT BP-e TA 2025.002 v2.00 (§4.1): não há evento do destinatário |
+| distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_bpe_fontes.py`](../tests/test_bpe_fontes.py) | NT BP-e TA 2025.002 v2.00 (§4.1): não há serviço de distribuição de DF-e |
+| consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_bpe_variantes_rotas_v1.py`](../tests/test_bpe_variantes_rotas_v1.py) | POST /v1/bpe-ta/{chave}/consultar e /v2 reconsultar pelo BPeConsulta do BP-e normal (a NT só muda a recepção): completa a prova e os eventos sem desfecho |
+| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_bpe_variantes_rotas_v1.py`](../tests/test_bpe_variantes_rotas_v1.py) | 110111, 110115, 112140, 110300 e 110301 (NT TA §2.6 e §6, NT 2026.004 §6, NT 2026.001): cancelamento recusado com não embarque (504) ou fornecimento não realizado (1086) e 112140 com não embarque (1084), antes da rede; 110116 e 110117 não constam da relação do TA (422) |
+| contingência | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_bpe_variantes_rotas_v1.py`](../tests/test_bpe_variantes_rotas_v1.py) | off-line (tpEmis 2, regras F05 a F08): dhCont e xJust no ide, sign RSA-SHA1 no QR Code, linha de regularização e transmissão posterior ao BPeRecepcaoTA por /v1/contingencia |
+| representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_bpe_variantes_dabpe.py`](../tests/test_bpe_variantes_dabpe.py) | DABPE do TA pelo MOC BP-e 1.00b Anexo II (a NT TA §1.1 remete a ele): o que o Anexo II regula e o XML do TA tem (origem e destino pelo ide, embarque, passageiro, componentes do TA, valores, chave, protocolo e QR Code), sem rótulo inventado para voo ou aeroporto; GET /v1/bpe-ta/{chave}/dabpe e /v2 pdf |
+| armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_bpe_variantes_rotas_v1.py`](../tests/test_bpe_variantes_rotas_v1.py) | XML assinado e prova gravados e relidos; outro tenant e a outra variante recebem 404 (tests/test_seguranca_bola.py) |
+| numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_bpe_variantes_rotas_v1.py`](../tests/test_bpe_variantes_rotas_v1.py) | a numeração é a do BP-e normal (mesma identidade tenant + CNPJ + série + tpAmb, tabela numeracao_bpe): a chave do TM/TA não pode existir no BP-e normal (NT TM, H40) |
+| armazenamento | versao=BPeTA; operacao=XML processado (procBPeTA) | `PENDENTE` | `NOT_STARTED` | `NONE` | `FONTE_OFICIAL_INDISPONIVEL` |  | XML processado do TA: nenhum pacote oficial traz procBPeTA (o procBPe_v1.00.xsd só aceita BPe); o motor grava o protBPe como prova e não inventa a raiz do processado |
+| cancelamento | operacao=eventos 112130, 110130 e 110131 no TA | `PENDENTE` | `NOT_STARTED` | `NONE` | `FONTE_OFICIAL_INDISPONIVEL` |  | evento 112130 (Ajuste do BPe TA: NT TA §6.4 'PENDENTE DE ESPECIFICAÇÃO', sem XSD) e eventos 110130/110131 no TA (NT 2026.006: XSD não publicado, homologação 02/2027); declarados e recusados (409) |
+| geração | versao=BPeTA; requisito=dhValidade e F13 | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | dhValidade do TA: a NT TA não traz a conta; o cliente informa e o autorizador decide. Regra F13 (UF de início = UF do emitente, 505): o corpo da NT a traz, o histórico da v1.06 a retira; o motor não a aplica (dúvida de interpretação relatada no ADR 0020 §4) |
 
 ### NFS-e municipal por padrão
 

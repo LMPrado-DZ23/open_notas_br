@@ -63,6 +63,10 @@ EXCECOES: dict[tuple[str, str], str] = {
         "ambiente: Literal['homologacao', 'producao'] = Field(default='homologacao'",
     ): "padrão público da emissão v1 do BP-e; produção exige pedido explícito, tenant habilitado e escopo",
     (
+        "app/api/v1/bpe_variantes.py",
+        "ambiente: Literal['homologacao', 'producao'] = Field(default='homologacao'",
+    ): "padrão público da emissão v1 do BP-e TM e do TA; produção exige pedido explícito, tenant habilitado e escopo",
+    (
         "app/api/v1/bpe.py",
         "ambiente: Literal['homologacao', 'producao'] = Query(default='homologacao'",
     ): "padrão público do status do serviço v1 do BP-e (só consulta, nada é emitido)",
