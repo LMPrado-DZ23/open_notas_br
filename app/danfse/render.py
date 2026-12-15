@@ -71,6 +71,9 @@ DESTINATARIO_NAO_IDENTIFICADO = "DESTINATÁRIO DA OPERAÇÃO NÃO IDENTIFICADO N
 DESTINATARIO_E_TOMADOR = "O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO"
 INTERMEDIARIO_NAO_IDENTIFICADO = "INTERMEDIÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e"
 SEM_VALIDADE = "NFS-e SEM VALIDADE JURÍDICA"
+#: Descrição do cabeçalho: "DANFSe v2.1" desde a NT 008 v1.03 (02/12/2026), item 2.4.3. O gerador oficial fixado no
+#: oráculo (tag 1.0.0, 22/10/2026) ainda imprime "DANFSe v2.0", da NT 008 v1.02.
+VERSAO_DANFSE = "DANFSe v2.1"
 #: `tpAmb` de homologação (produção restrita): o cabeçalho leva o aviso acima (NT 008, 2.4.3).
 TIPO_AMBIENTE_HOMOLOGACAO = "2"
 
@@ -275,7 +278,7 @@ def _cabecalho(desenho: _Desenhista, dados: DanfseData) -> None:
     topo = desenho.y
     pdf.setFont("Helvetica-Bold", 11)
     pdf.setFillColor(ESCURO)
-    pdf.drawString(MARGEM, topo, "DANFSe v2.0")
+    pdf.drawString(MARGEM, topo, VERSAO_DANFSE)
     pdf.setFont("Helvetica", 7)
     pdf.drawString(
         MARGEM,
@@ -365,7 +368,7 @@ def _desenhar(dados: DanfseData, total_paginas: int | None) -> tuple[bytes, int]
     pdf = novo_canvas(buffer, pagesize=A4)
     pdf.setTitle(f"DANFSe {dados.chave_acesso or dados.numero}")
     pdf.setAuthor(dados.prestador.nome or "open_notas_br")
-    pdf.setSubject("DANFSe v2.0")
+    pdf.setSubject(VERSAO_DANFSE)
 
     desenho = _Desenhista(pdf, dados, total_paginas)
     _cabecalho(desenho, dados)
@@ -589,7 +592,9 @@ def _desenhar(dados: DanfseData, total_paginas: int | None) -> tuple[bytes, int]
     pdf.drawString(
         MARGEM,
         rodape_y - 3 * mm,
-        "DANFSe v2 conforme NT 008/2026 (layout declarado pela implementação de referência: v1.01, 30/06/2026).",
+        # O oráculo (gerador oficial, tag 1.0.0) confere os CAMPOS do DANFSe Padrão; ele é da NT 008 v1.02 e
+        # imprime "v2.0". O rótulo v2.1 vem só da NT 008 v1.03, item 2.4.3 — o rodapé diz as duas coisas.
+        "DANFSe v2.1 (NT 008 v1.03, item 2.4.3); campos do Padrão conferidos com o gerador oficial 1.0.0 (NT 008 v1.02).",
     )
     if dados.ausentes:
         pdf.drawString(
