@@ -1,4 +1,4 @@
-"""Leitura da NFS-e nacional autorizada, nas duas versões do leiaute (ADR 0016).
+"""Leitura da NFS-e nacional autorizada, nas duas versões do leiaute (ADR 0017).
 
 O que o leiaute 1.02 acrescenta à leitura:
 

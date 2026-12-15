@@ -1,4 +1,4 @@
-"""Leiaute 1.02 da NFS-e nacional (NT 009 v1.02, Releases 1 a 3) e a transição do 1.01 (ADR 0016).
+"""Leiaute 1.02 da NFS-e nacional (NT 009 v1.02, Releases 1 a 3) e a transição do 1.01 (ADR 0017).
 
 Cada bloco prova uma regra que falha se for removida:
 

@@ -14,7 +14,7 @@ Contrato confirmado na implementação de referência (ver `docs/REFERENCIAS.md`
 - ADN: ``GET {adn}/contribuintes/DFe/{nsu}?lote=true`` →
   ``{"StatusProcessamento": ..., "LoteDFe": [...]}``
 
-**Versão do leiaute** (ADR 0016): o cliente nasce com uma versão. No 1.02 as bases são as do "Ambiente 2"
+**Versão do leiaute** (ADR 0017): o cliente nasce com uma versão. No 1.02 as bases são as do "Ambiente 2"
 (`https://sefin.nfse.gov.br/v2`, e `/v2` no lugar de `/contribuintes` no ADN) e as rotas relativas são as mesmas do
 1.01 — inferência, porque o Swagger v2 exige certificado de cliente (`PENDENCIA_ROTAS_V2`). O cliente **recusa**
 documento de outra versão antes de abrir conexão: DPS 1.02 no endpoint 1.01 (ou o contrário) seria rejeição certa

@@ -1802,6 +1802,24 @@ Consulta o status do serviço de autorização de NF-e (não emite)
 - `200`: Successful Response
 - `422`: Validation Error
 
+## preflight
+
+### `GET /v2/preflight`
+
+O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, série, ambiente
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | query | sim | nfe\|nfce\|nfse |  |
+| `ambiente` | query | sim | simulacao\|homologacao\|producao |  |
+| `cnpj` | query | sim | string | CNPJ do emitente, 14 posições sem pontuação (alfanumérico aceito); tem de ser do tenant |
+| `uf` | query | não | string | UF do emitente: obrigatória na NF-e/NFC-e; na NFS-e, se vier, tem de ser a do município |
+| `municipio` | query | não | string | código IBGE: obrigatório na NFS-e |
+| `serie` | query | não | integer | série da NF-e/NFC-e; na NFS-e a série é a da configuração fiscal do município |
+
+- `200`: Successful Response
+- `422`: CNPJ, UF ou município inválido para o modelo
+
 ## rejeicoes
 
 ### `GET /v1/rejeicoes`
@@ -1853,6 +1871,46 @@ Corpo: `multipart/form-data`: Body_gerar_representacao_v1_representacoes_post
 - `200`: PDF da representação
 - `413`: XML maior que 5 MB
 - `422`: XML inválido ou representação inexistente
+
+## responsavel-tecnico
+
+### `PUT /v1/me/responsavel-tecnico`
+
+Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e/NFC-e do tenant
+
+Corpo: `application/json`: ResponsavelTecnicoIn
+
+- `200`: Successful Response
+- `422`: Campo fora do tipo do XSD ou CNPJ com dígito inválido
+
+### `GET /v1/me/responsavel-tecnico`
+
+Responsável técnico do tenant e os CSRT gravados (só metadados)
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `PUT /v1/me/responsavel-tecnico/csrt`
+
+Grava (ou troca) um CSRT da UF; o CSRT nunca volta
+
+Corpo: `application/json`: CsrtIn
+
+- `200`: Successful Response
+- `409`: CSRT_LIMITE_DA_UF: a UF já tem 5 CSRT
+- `422`: UF, idCSRT ou CSRT fora do formato (o valor recebido não é ecoado)
+
+### `DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}`
+
+Apaga um CSRT (revogado na SEFAZ); idempotente
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | path | sim | string |  |
+| `id_csrt` | path | sim | string |  |
+
+- `204`: Successful Response
+- `422`: Validation Error
 
 ## tabelas
 
@@ -2416,4 +2474,61 @@ Lista os grupos de código disponíveis para uma tag
 | `tag` | query | não | string |  |
 
 - `200`: Successful Response
+- `422`: Validation Error
+
+## vendas
+
+### `PUT /v1/me/regras-documento`
+
+Grava a lista de regras gatilho → condição → ação (substitui a anterior)
+
+Corpo: `application/json`: RegrasIn
+
+- `200`: Successful Response
+- `422`: Regra com campo, operador ou valor incoerente
+
+### `GET /v1/me/regras-documento`
+
+Regras de documento do tenant, em ordem
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/vendas`
+
+Registra a venda/pedido; a regra da empresa decide NF-e, NFC-e ou NFS-e e quando emitir
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: VendaIn
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: a mesma venda, sem emitir de novo
+- `409`: Referência com outro corpo, ou outra requisição da mesma venda em andamento
+- `422`: Venda inválida, ou a regra decidiu um modelo cujo corpo não veio
+
+### `POST /v2/vendas/{referencia}/pagamento-confirmado`
+
+Gatilho: pagamento confirmado → emitir pela regra da empresa (idempotente)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: VENDA_NAO_ENCONTRADA
+- `422`: A regra decidiu um modelo cujo corpo não veio na venda
+
+### `GET /v2/vendas/{referencia}`
+
+A venda, a regra que decidiu e o estado do documento
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: VENDA_NAO_ENCONTRADA
 - `422`: Validation Error

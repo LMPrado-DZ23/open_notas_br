@@ -12,10 +12,15 @@ nacional depende de driver próprio (F9) e não entra na cobertura do padrão na
 from __future__ import annotations
 
 import json
+import unicodedata
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from types import MappingProxyType
 from typing import Final
+
+from app.danfse import localidades
 
 RAIZ = Path(__file__).resolve().parent.parent.parent
 ARQUIVO: Final = RAIZ / "data" / "municipios-nfse.json"
@@ -102,6 +107,30 @@ def buscar(uf: str, nome: str) -> Municipio:
     raise MunicipioDesconhecido(f"município não encontrado: {procurada}/{nome}")
 
 
+def _sem_acento(texto: str) -> str:
+    decomposto = unicodedata.normalize("NFKD", texto.strip().upper())
+    return "".join(c for c in decomposto if not unicodedata.combining(c))
+
+
+@lru_cache(maxsize=1)
+def _por_nome() -> Mapping[tuple[str, str], Municipio]:
+    """Índice em cache, só de leitura: quem consulta não altera o que os outros vão ler."""
+    return MappingProxyType({(m.uf, _sem_acento(m.nome)): m for m in _municipios()})
+
+
+def por_ibge(codigo: str) -> Municipio | None:
+    """Município da planilha de adesão pelo código IBGE (nome do IBGE sem acento = nome da planilha).
+
+    `None` quando o código não existe no IBGE ou quando a grafia da planilha diverge da do IBGE (16 casos na
+    planilha de 24/11/2026): sem par seguro, a adesão fica sem confirmação — não se escolhe um município parecido.
+    """
+    localidade = localidades.municipio(codigo)
+    if localidade is None:
+        return None
+    nome, uf = localidade
+    return _por_nome().get((uf, _sem_acento(nome)))
+
+
 def prioridade(limite: int = 20) -> tuple[Municipio, ...]:
     """Fila de trabalho da F9: quem atende o padrão nacional primeiro, depois por população.
 
@@ -118,6 +147,7 @@ __all__ = [
     "MunicipioDesconhecido",
     "buscar",
     "cobertura",
+    "por_ibge",
     "por_uf",
     "prioridade",
     "total",

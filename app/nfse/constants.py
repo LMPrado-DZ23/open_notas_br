@@ -6,7 +6,7 @@ Fonte das URLs e das rotas: implementação de referência em Python analisada e
 variável de ambiente.
 
 A janela temporal abaixo é a informação mais perigosa de errar: produção tem dois leiautes no ar (1.01 nos
-endpoints antigos, 1.02 nos v2) e a Produção Restrita publica só o 1.01 — ver ADR 0016.
+endpoints antigos, 1.02 nos v2) e a Produção Restrita publica só o 1.01 — ver ADR 0017.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ class VersaoLeiaute(StrEnum):
 
     Cada XSD aceita **uma** família: o `TSVer` de `tiposSimples_v1.01.xsd` casa `1\\.00|1\\.01` e o de
     `tiposSimples_v1.02.xsd` casa só `1\\.02`. Por isso a versão é decidida **por envio**, junto com o
-    endereço que vai recebê-lo (ADR 0016): documento 1.02 só vai aos endpoints v2, e 1.01 só aos antigos.
+    endereço que vai recebê-lo (ADR 0017): documento 1.02 só vai aos endpoints v2, e 1.01 só aos antigos.
     """
 
     V1_01 = "1.01"

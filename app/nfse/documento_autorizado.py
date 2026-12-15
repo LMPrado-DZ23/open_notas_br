@@ -12,7 +12,7 @@ onde ele vira `TypeError` ou, pior, `"None"` no XML assinado.
 
 Carregar a chave ao lado do documento põe o invariante no tipo.
 
-`versao_leiaute` (ADR 0016): o evento de uma NFS-e sai na versão do leiaute em que ela foi autorizada e vai ao
+`versao_leiaute` (ADR 0017): o evento de uma NFS-e sai na versão do leiaute em que ela foi autorizada e vai ao
 endpoint daquela versão. A fonte é o XML autorizado (`NFSe/@versao`); sem ele (documento reconciliado só com a
 DPS), a DPS assinada. Não há regra pública que diga se o endpoint v2 aceita evento de nota do 1.01 ou o
 contrário — usar a versão da própria nota evita depender disso.

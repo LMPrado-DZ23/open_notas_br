@@ -397,6 +397,8 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `NFSE_CREDENCIAL_MUNICIPAL_SEM_MECANISMO` | 422 | município exige credencial de webservice e o padrão 2.04 não define como enviá-la; nada foi enviado |
 | `NFSE_CINDOP_INVALIDO` | 422 | NFS-e nacional com `c_ind_op` da configuração fora do catálogo do indicador de operação (Anexo VII, extraído da calculadora oficial) ou fora de vigência na data da DPS; `situacao` (`inexistente` \| `fora_de_vigencia`), `c_ind_op` e `data_referencia` no corpo; nada foi assinado nem enviado e o número da DPS não foi consumido |
 | `ENTREGA_NAO_ENCONTRADA` | 404 | contrato v2 (`/v2`): não há entrega de webhook com este identificador para este tenant |
+| `VENDA_NAO_ENCONTRADA` | 404 | venda → documento (`/v2/vendas`): não há venda com esta referência para este tenant; registre-a em `POST /v2/vendas` |
+| `CSRT_LIMITE_DA_UF` | 409 | responsável técnico: a UF já tem 5 CSRT gravados (NT 2018.005 §2.2); apague um revogado antes de gravar o sexto |
 | `EVENTO_FORA_DO_PRAZO` | 409 | contrato v2 (`/v2`): o prazo da fonte oficial para este evento venceu |
 | `EVENTO_INEXISTENTE_NO_MODELO` | 422 | contrato v2 (`/v2`): a fonte oficial não define este evento para o modelo |
 | `EVENTO_NAO_ENCONTRADO` | 404 | contrato v2 (`/v2`): não há pedido de evento com esta idempotência na referência deste tenant |
@@ -564,7 +566,7 @@ DPS montada → assinada → enviada → XML autorizado persistido**.
 | Cofre A1: abrir PFX, validade, CNPJ, fingerprint | implementado e testado |
 | Selagem do PFX com AES-256-GCM + `aad` por tenant | implementado e testado |
 | `POST /v1/me/certificados` (upload, listar, ativar, remover, saúde) | implementado |
-| DPS 1.01 (leiaute anterior e NT 009) e 1.02 (endpoints v2 de produção, ADR 0016) | implementado; 1.02 sem homologação (só existe em produção) |
+| DPS 1.01 (leiaute anterior e NT 009) e 1.02 (endpoints v2 de produção, ADR 0017) | implementado; 1.02 sem homologação (só existe em produção) |
 | Assinatura XMLDSig (RSA-SHA256, C14N exclusiva, sem prefixo) | implementado e testado |
 | `POST /v1/emissoes` idempotente | implementado |
 | Timeout de emissão tratado como **ambíguo** (consulta antes de reenviar) | implementado |
@@ -635,7 +637,7 @@ por **homologação** (`ambiente: "homologacao"`).
 - **Versão do leiaute:** a produção usa o leiaute anterior até 30/11/2026 e passa
   à NT 009 em 01/12/2026; desde 08/12/2026 emite o leiaute **1.02** nos endpoints v2
   (`NFSE_VERSAO_LEIAUTE_PRODUCAO=1.01` volta aos antigos enquanto o portal os mantiver).
-  A Produção Restrita só publica o 1.01. Eventos seguem a versão da nota (ADR 0016).
+  A Produção Restrita só publica o 1.01. Eventos seguem a versão da nota (ADR 0017).
   A Release 4 (Simples Nacional, 24/12/2026) depende do XSD que ainda não foi publicado.
 - **Lista de municípios com `aderenteEmissorNacional = 1`** não verificada.
 - **Cota e contrato da API Serpro** não exercitados.

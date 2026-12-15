@@ -9,7 +9,7 @@
 **Escopo**: leiaute 1.02 (Releases 1 a 3 da NT 009 v1.02), aceito só pelos endpoints
 "Ambiente 2" de produção (`sefin.nfse.gov.br/v2`, `adn.nfse.gov.br/v2`). O `TSVer` deste
 pacote casa apenas `1.02`; o pacote `nfse-1.01` continua valendo para os endpoints antigos
-(ADR 0016).
+(ADR 0017).
 
 **Aviso**: o schema é a referência de *forma*. Ele não prova aceitação pela SEFIN —
 isso depende de regra de negócio, cadastro do município e do emissor. Validação

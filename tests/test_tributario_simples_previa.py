@@ -383,14 +383,22 @@ class TestRecusas:
             calcular_previa(anexo="I", competencia=competencia, rbt12="1", receita_mes="1")
         assert erro.value.codigo == "SIMPLES_COMPETENCIA_INVALIDA"
 
-    def test_competencia_da_reforma_recusa(self) -> None:
-        """2027-01: LC 214/2025 art. 519 c/c art. 544, III troca os Anexos I a V. A tabela velha não serve."""
-        with pytest.raises(SemTabelaVigente) as erro:
-            calcular_previa(anexo="I", competencia="2027-01", rbt12="300000", receita_mes="1000")
-        assert erro.value.codigo == "SIMPLES_COMPETENCIA_SEM_TABELA"
-        assert "LC 214/2025" in str(erro.value)
-        assert erro.value.fonte_faltante is not None
-        assert "XVIII a XXII" in erro.value.fonte_faltante
+    def test_competencia_da_reforma_usa_a_tabela_da_lc_214(self) -> None:
+        """2027-01: LC 214/2025 art. 519 c/c art. 544, III troca os Anexos I a V. A tabela velha não serve: a
+        prévia passa à redação do Anexo XVIII, com CBS e IBS na partilha e sem PIS e Cofins."""
+        previa = calcular_previa(
+            anexo="I", competencia="2027-01", rbt12="300000", receita_mes="1000"
+        )
+        assert previa.versao_regra == "LC214-ANEXOS-XVIII-XXII-2027-2028"
+        assert [parte.tributo for parte in previa.partilha] == [
+            "IRPJ",
+            "CSLL",
+            "CBS",
+            "CPP",
+            "ICMS",
+            "IBS",
+        ]
+        assert previa.fontes[0].arquivo == "sources/oficiais/insumos-2026-12-03/lc-214-2025.htm"
 
     def test_competencia_anterior_a_vigencia_recusa(self) -> None:
         with pytest.raises(SemTabelaVigente) as erro:

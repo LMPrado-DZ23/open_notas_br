@@ -10,14 +10,14 @@ Ela declara `CST`, `cClassTrib`, `cIndOp` e `indDest`; a SEFIN calcula e devolve
 os valores em `infNFSe/IBSCBS`. Por isso o motor tributário alimenta a simulação
 e a conferência, não o XML enviado.
 
-**Versão do leiaute** (ADR 0016): `DpsInput.versao_leiaute` fixa a versão; sem ela, vale
+**Versão do leiaute** (ADR 0017): `DpsInput.versao_leiaute` fixa a versão; sem ela, vale
 `app.nfse.leiaute.versao_para_emissao`. A versão muda o atributo `versao`, o limite de `gAjusteBCLocImoveis` e a
 ordem de `condominios/gDesconto` (NT 009 v1.02, item 2.19).
 
 Grupos da NT 009 montados aqui, com o item da NT v1.02 que os define: `vAjusteBC` (2.3 e 2.13), `atvEvento/cMun`
 (2.14), `IBSCBS/imovel` (2.6, fato gerador 99.03), `IBSCBS/bensMoveis` (2.7, 99.04) e `IBSCBS/condominios`
 (2.15 e 2.19, 99.05). Eles existem na biblioteca; a rota `/v1/emissoes` ainda não os recebe (pendência de
-contrato registrada no ADR 0016).
+contrato registrada no ADR 0017).
 """
 
 from __future__ import annotations
@@ -408,7 +408,7 @@ class DpsInput:
     c_pais_prestacao: str | None = None
     comercio_exterior: ComercioExterior | None = None
     #: Versão do leiaute desta DPS. `None` = `versao_para_emissao(ambiente, dh_emi)`, que lê
-    #: `NFSE_VERSAO_LEIAUTE_PRODUCAO` — a mesma chave que o serviço de emissão usa para escolher o endpoint (ADR 0016).
+    #: `NFSE_VERSAO_LEIAUTE_PRODUCAO` — a mesma chave que o serviço de emissão usa para escolher o endpoint (ADR 0017).
     versao_leiaute: VersaoLeiaute | None = None
     ajuste_bc: AjusteBC | None = None
     atv_evento: AtividadeEvento | None = None
@@ -1098,7 +1098,7 @@ def _ibscbs(pai: ET.Element, entrada: DpsInput, nt009: bool, versao: VersaoLeiau
 # Construção
 # ---------------------------------------------------------------------------
 def construir_dps(entrada: DpsInput) -> ET.Element:
-    """Monta o elemento `DPS` completo, não assinado, na versão de leiaute da entrada (ADR 0016)."""
+    """Monta o elemento `DPS` completo, não assinado, na versão de leiaute da entrada (ADR 0017)."""
     _validar(entrada)
     versao = versao_da_dps(entrada)
     # O 1.02 nasceu do XSD 1.01 da NT 009: a estrutura é a da NT 009 em qualquer data.

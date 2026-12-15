@@ -318,7 +318,7 @@ def construir_evento(
     """Monta o `pedRegEvento` genérico, validando os campos do catálogo.
 
     `dh_evento` já vem formatada (`AAAA-MM-DDTHH:MM:SS+00:00`) — quem converte é o
-    chamador, que sabe o fuso do fato. `versao` é a da NFS-e a que o evento se refere (ADR 0016).
+    chamador, que sabe o fuso do fato. `versao` é a da NFS-e a que o evento se refere (ADR 0017).
     """
     tipo = obter_tipo(codigo)
     if ambiente not in ("1", "2"):

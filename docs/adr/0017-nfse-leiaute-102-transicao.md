@@ -1,4 +1,4 @@
-# ADR 0016 — NFS-e nacional: leiaute 1.02 por envio e transição do 1.01
+# ADR 0017 — NFS-e nacional: leiaute 1.02 por envio e transição do 1.01
 
 - **Estado:** aceito
 - **Escopo:** `app/nfse/constants.py` (registro de endpoints por versão), `app/nfse/leiaute.py` (decisão e perfis),

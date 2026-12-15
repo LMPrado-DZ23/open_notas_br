@@ -18,7 +18,7 @@ município (`app/nfse/emissao_municipal.py`), com as mesmas garantias e na mesma
 município é resolvido antes do certificado e do número; sem registro utilizável a emissão falha com
 código estável, nunca pelo nacional nem pelo dublê.
 
-Leiaute nacional (ADR 0016): a versão da DPS (1.01 ou 1.02) é decidida uma vez, na emissão, por
+Leiaute nacional (ADR 0017): a versão da DPS (1.01 ou 1.02) é decidida uma vez, na emissão, por
 `versao_para_emissao` com `NFSE_VERSAO_LEIAUTE_PRODUCAO`, e a mesma versão escolhe o endpoint do cliente. A
 reconciliação usa a versão guardada com a tentativa; a NFS-e autorizada é lida (`app.nfse.leitura`) para
 registrar versão, representação (`emitRepres`) e a conferência da série da DPS na chave 1.02.
@@ -498,7 +498,7 @@ async def emitir(
     # a DPS. Só a rota nacional leva o grupo IBS/CBS; o RPS ABRASF não tem cIndOp.
     agora = datetime.now(FUSO_BR)
     # A versão do leiaute nacional só existe na rota nacional: a ABRASF não depende desta escolha nem recebe um valor
-    # dela (ADR 0016). `None` na rota municipal, que retorna antes de qualquer uso.
+    # dela (ADR 0017). `None` na rota municipal, que retorna antes de qualquer uso.
     versao: VersaoLeiaute | None = None
     if emissor is None:
         versao = versao_para_emissao(

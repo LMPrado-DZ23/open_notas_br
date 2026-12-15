@@ -28,7 +28,7 @@ contador — o código não escolhe motivo por você.
 O evento é assinado como o resto: XMLDSig enveloped, SHA-256, C14N exclusiva,
 `Signature` sem prefixo.
 
-**Versão do leiaute** (ADR 0016): o pedido sai na versão da NFS-e a que se refere — a do endpoint que a
+**Versão do leiaute** (ADR 0017): o pedido sai na versão da NFS-e a que se refere — a do endpoint que a
 autorizou. Na 1.02 a chave traz a série da DPS e um código alfanumérico de 4 posições (NT 009 v1.02, item
 2.17), e o `Id` do pedido acompanha.
 """
@@ -119,7 +119,7 @@ class PedidoCancelamento:
     sequencia: int = 1
     dh_evento: datetime | None = None
     ver_aplic: str = "notasbr-1.0"
-    #: Versão do leiaute do pedido: a da NFS-e cancelada (ADR 0016).
+    #: Versão do leiaute do pedido: a da NFS-e cancelada (ADR 0017).
     versao: VersaoLeiaute = VersaoLeiaute.V1_01
 
     def validar(self) -> None:

@@ -676,6 +676,10 @@ _OPERACOES = [
     "GET /v2/recebidos/{chave}/xml",
     "GET /v2/recebidos/{chave}/pdf",
     "POST /v2/recebidos/{chave}/manifestacao",
+    "POST /v2/vendas",
+    "GET /v2/vendas/{referencia}",
+    "POST /v2/vendas/{referencia}/pagamento-confirmado",
+    "GET /v2/preflight",
 ]
 
 #: Chave, cofre (A1, CSC, credencial municipal, OAuth de frete e a situação dela), webhook, configuração fiscal,
@@ -714,6 +718,12 @@ _ADMINISTRACAO = [
     "POST /v2/webhooks/entregas/{entrega_id}/reprocessar",
     "PUT /v2/nfce/credenciais/csc",
     "GET /v2/nfce/credenciais/csc",
+    "PUT /v1/me/responsavel-tecnico",
+    "GET /v1/me/responsavel-tecnico",
+    "PUT /v1/me/responsavel-tecnico/csrt",
+    "DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}",
+    "PUT /v1/me/regras-documento",
+    "GET /v1/me/regras-documento",
 ]
 
 CLASSIFICACAO_DO_VINCULADO: dict[str, str] = {

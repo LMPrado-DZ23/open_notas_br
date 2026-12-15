@@ -1,4 +1,4 @@
-"""Versão do leiaute da NFS-e nacional por envio, e o que muda com ela (ADR 0016).
+"""Versão do leiaute da NFS-e nacional por envio, e o que muda com ela (ADR 0017).
 
 **Por que por envio.** Desde 08/12/2026 a produção tem dois leiautes no ar: o 1.01 nos endpoints antigos
 (`/SefinNacional`, `/contribuintes`) e o 1.02 nos v2 (`sefin.nfse.gov.br/v2`, `adn.nfse.gov.br/v2`), que aceitam
@@ -43,7 +43,7 @@ _XS = "{http://www.w3.org/2001/XMLSchema}"
 #: versão atualizada em 08/12/2026 (`F-ADN-APIS-ENDERECOS-20261213`), lista os endpoints v2 em produção; o
 #: cronograma oficial (`F-NFSE-CRONOGRAMA-NT009`) planejava 07/12/2026. Antes desta data não havia endpoint v2.
 INICIO_V2_PRODUCAO = datetime(2026, 12, 8, tzinfo=FUSO_BR)
-# A data de desligamento dos endpoints 1.01 em produção **não foi publicada**: pendência nomeada no ADR 0016. Não
+# A data de desligamento dos endpoints 1.01 em produção **não foi publicada**: pendência nomeada no ADR 0017. Não
 # há constante para ela de propósito — inventar uma data desligaria o 1.01 sozinho.
 
 
@@ -123,7 +123,7 @@ def versao_para_emissao(
     *,
     preferencia_producao: VersaoLeiaute | str | None = None,
 ) -> VersaoLeiaute:
-    """Versão do leiaute de uma DPS nova (ADR 0016).
+    """Versão do leiaute de uma DPS nova (ADR 0017).
 
     - Produção Restrita (homologação): 1.01 — é o único leiaute com endpoint publicado para ela.
     - Produção antes de `INICIO_V2_PRODUCAO`: 1.01 — não havia endpoint v2.

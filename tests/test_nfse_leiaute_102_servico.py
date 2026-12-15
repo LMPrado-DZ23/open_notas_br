@@ -1,4 +1,4 @@
-"""Serviço de emissão, reconciliação, cancelamento e eventos com o leiaute por envio (ADR 0016).
+"""Serviço de emissão, reconciliação, cancelamento e eventos com o leiaute por envio (ADR 0017).
 
 PostgreSQL real e dublê da SEFIN: nada sai da máquina. A configuração fiscal é de **produção** (é onde o 1.02
 existe); a rota é confirmada direto no banco para o preflight deixar seguir.

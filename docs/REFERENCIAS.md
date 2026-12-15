@@ -108,7 +108,7 @@ de template, não reescrita. Precisa de validação humana qual versão vale.
 (02/12/2026). Conferida contra o gerador e o oráculo: (a) o cabeçalho passa a "DANFSe v2.1" (item 2.4.3) —
 ajustado em `app/danfse/render.py`; (b) os campos novos do DANFSe Padrão são os do Simples Nacional
 (`regApIBSCBSSN`, `cAtvSN`, bloco 2.1.11 com `vReceitaBrutaSN` e `gTribSN`), ausentes do XSD v1.02 — dependem da
-Release 4 (ADR 0016); (c) o DANFSe Especial (seção 3, fatos geradores 99.02 a 99.05) é layout novo que o gerador
+Release 4 (ADR 0017); (c) o DANFSe Especial (seção 3, fatos geradores 99.02 a 99.05) é layout novo que o gerador
 oficial fixado no oráculo (`calculadora-rtc-gerador-danfse` tag 1.0.0, 22/10/2026, única tag em 14/12/2026) não
 implementa: sem oráculo, fica pendente. Nota 99.0x continua saindo no DANFSe Padrão.
 
