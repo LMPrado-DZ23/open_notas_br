@@ -48,6 +48,7 @@ from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
+from app.nfe.reconciliacao import cstat_da_prova
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 
 router = APIRouter(prefix="/contingencia", tags=["contingencia"])
@@ -163,7 +164,7 @@ def _ja_autorizada(
 ) -> TransmissaoContingenciaOut:
     return TransmissaoContingenciaOut(
         contingencia=contingencia.para_saida(linha),
-        cstat=documento.codigo_status or linha.ultimo_cstat or "",
+        cstat=cstat_da_prova(documento),
         motivo=linha.ultimo_motivo,
         protocolo=documento.protocolo,
         autorizado=True,

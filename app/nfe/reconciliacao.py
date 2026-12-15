@@ -105,12 +105,17 @@ def tem_autorizacao(documento: FiscalDocument) -> bool:
 
 
 def cstat_da_prova(documento: FiscalDocument) -> str:
-    """`cStat` do `protNFe` gravado; sem ele no XML, o `codigo_status` da linha."""
-    cstat = None
+    """`cStat` do protocolo gravado (`protNFe`, `protMDFe`...); sem ele no XML, o `codigo_status` da linha.
+
+    O rótulo interno (`AUTORIZADA`, `CANCELADA`) nunca sai daqui: não é `cStat`. Sem código, devolve vazio.
+    """
     if documento.xml_autorizado:
-        raiz = _parse_xml(documento.xml_autorizado.encode("utf-8"), contexto="nfeProc gravado")
-        cstat = raiz.findtext(f".//{{{NS}}}infProt/{{{NS}}}cStat")
-    return cstat or documento.codigo_status or ""
+        raiz = _parse_xml(documento.xml_autorizado.encode("utf-8"), contexto="proc gravado")
+        cstat = raiz.findtext(".//{*}infProt/{*}cStat")
+        if cstat:
+            return cstat
+    codigo = documento.codigo_status or ""
+    return codigo if codigo.isdigit() else ""
 
 
 async def _documento(
