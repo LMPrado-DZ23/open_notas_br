@@ -730,11 +730,7 @@ async def concluir(
         documento,
         vinculo,
         evento_xml,
-        confirmado_por=(
-            f"evento {EVENTO_CANCELAMENTO_POR_SUBSTITUICAO}"
-            if evento_xml
-            else "subst/chSubstda da substituta"
-        ),
+        sem_evento="subst/chSubstda da substituta",
     )
 
 
@@ -746,9 +742,15 @@ async def _cancelar_substituida(
     vinculo: dict[str, Any],
     evento_xml: bytes | None,
     *,
-    confirmado_por: str,
+    sem_evento: str,
 ) -> None:
-    """A substituída, relida com trava, vira `CANCELADA` com o evento `substituicao` e o webhook."""
+    """A substituída, relida com trava, vira `CANCELADA` com o evento `substituicao` e o webhook.
+
+    O 105102 só é gravado e citado como prova se for o desta troca; senão, quem prova é `sem_evento`.
+    """
+    chaves = (vinculo["chave"], vinculo["chave_substituta"])
+    if _evento_da_troca(evento_xml, *chaves) is not True:
+        evento_xml = None
     original.status = StatusFatura.CANCELADA
     original.erro = None
     documento.cancelado_em = documento.cancelado_em or datetime.now(UTC)
@@ -767,7 +769,11 @@ async def _cancelar_substituida(
             if evento_xml is None
             else evento_xml.decode("utf-8", errors="replace")[:20000],
             requisicao=vinculo,
-            resposta={"confirmado_por": confirmado_por},
+            resposta={
+                "confirmado_por": f"evento {EVENTO_CANCELAMENTO_POR_SUBSTITUICAO}"
+                if evento_xml
+                else sem_evento
+            },
         )
     )
     await sessao.flush()
@@ -932,10 +938,6 @@ async def reconciliar_confirmacao(
         documento,
         vinculo_aberto,
         evento_xml,
-        confirmado_por=(
-            f"evento {EVENTO_CANCELAMENTO_POR_SUBSTITUICAO}"
-            if evento_xml
-            else "subst/chSubstda da substituta (reconciliação)"
-        ),
+        sem_evento="subst/chSubstda da substituta (reconciliação)",
     )
     return substituta
