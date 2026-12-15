@@ -412,6 +412,23 @@ def exigir_cancelavel(fiscal: SituacaoFiscal) -> None:
             raise ErroDeCliente(CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO, detalhe=regra)
 
 
+def finalidade(documento: FiscalDocument) -> str:
+    """`ide/finNFCom` do XML gravado (0 normal, 3 substituição, 4 ajuste)."""
+    raiz = etree.fromstring((documento.xml_assinado or "").encode("utf-8"), parser_endurecido())
+    return raiz.findtext(f".//{{{NS}}}ide/{{{NS}}}finNFCom") or ""
+
+
+async def conferir_cancelamento(db: AsyncSession, documento: FiscalDocument) -> None:
+    """Recusas do cancelamento que se conferem sem ir à rede: L07 (a NFCom de substituição não se cancela, 524) e
+    as do Fisco gravadas (L06, L08, L09)."""
+    if finalidade(documento) == "3":
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+            detalhe="a NFCom de substituição não pode ser cancelada (L07, 524)",
+        )
+    exigir_cancelavel(await situacao_fiscal(db, documento))
+
+
 async def _prova_do_cancelamento(
     db: AsyncSession, documento: FiscalDocument, situacao: consulta.Situacao
 ) -> None:
@@ -630,7 +647,7 @@ async def cancelar(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe="cancelamento pede NFCom autorizada e não cancelada",
         )
-    exigir_cancelavel(await situacao_fiscal(db, documento))
+    await conferir_cancelamento(db, documento)
     ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
     if registro is not None and registro.cstat is None and registro.xml_evento:
         # Tentativa sem desfecho: reenvia o mesmo evento assinado (mesmo `dhEvento`), não um novo. Outra
@@ -973,10 +990,12 @@ __all__ = [
     "cancelar",
     "certificado_do_emitente",
     "circuito",
+    "conferir_cancelamento",
     "consultar",
     "encerrada_sem_prova",
     "exigir_cancelavel",
     "fechado",
+    "finalidade",
     "gerar_documento",
     "recusa_de_leiaute",
     "registrar_de_pagamento",

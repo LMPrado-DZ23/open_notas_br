@@ -8,8 +8,11 @@ Conferências, todas juntas antes de recusar (o cliente corrige tudo de uma vez)
 
 1. `PEDIDO_INVALIDO` — esquema (Pydantic, campo desconhecido recusado) e escolhas do leiaute (um destinatário,
    um grupo de ICMS);
-2. `CAPACIDADE_INDISPONIVEL` — `finNFCom` diferente de 0 e `tpFat` diferente de 0 (fora desta entrega);
-3. `REGRA_LEIAUTE` — regras do Anexo I conferíveis sem o autorizador, cada uma com a regra e a rejeição;
+2. `CAPACIDADE_INDISPONIVEL` — `tpFat` diferente de 0 (cofaturamento e faturamento centralizado, fora desta entrega);
+3. `REGRA_LEIAUTE` — regras do Anexo I conferíveis sem o autorizador, cada uma com a regra e a rejeição. Da NFCom
+   de substituição e de ajuste (G43 a G66): G43, G44, G45, G46, G47, G53, G58, G59, G64 e G80 conferem aqui; as que
+   dependem de o autorizador conhecer a nota anterior (G48 a G52, G54 a G56, G60 a G63, G66 e o tpFat da anterior
+   na G65) ficam com ele (`docs/adr/0018-nfcom-substituicao-e-ajuste.md`);
 4. `TRIBUTO_INCONSISTENTE` — `valor == arredonda_par(base x alíquota)` (ABNT NBR 5891, empate para o par) onde o
    leiaute define a fórmula (G99 a G104 e o grupo IBSCBS); o Anexo tolera R$ 0,10, o contrato exige o exato;
 5. `TOTAL_DIVERGENTE` — cada total informado é a soma dos itens com o sinal do `cClass` (§7.7 do MOC: código que
@@ -20,7 +23,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -29,8 +32,10 @@ from pydantic import AfterValidator, Field, model_validator
 from app.contrato_v2.grupos import Centavos, Estrito, Ppm
 from app.contrato_v2.pedido import arredonda_par
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
-from app.core.ufs import UfDesconhecida, codigo_de
+from app.core.ufs import UfDesconhecida, codigo_de, sigla_de
 from app.danfse.localidades import municipio
+from notasbr.cadastros import cnpj_valido
+from notasbr.chave import calcular_dv
 
 MILHAO = Decimal(1_000_000)
 QUANTIDADE = r"^[0-9]{1,11}(\.[0-9]{1,4})?$"
@@ -89,7 +94,8 @@ class IdeNFComIn(Estrito):
 
     mod: Literal["62"] = "62"
     cMunFG: str = Field(pattern=r"^[0-9]{7}$")
-    finNFCom: str = Field(pattern=r"^[0-9]$")
+    #: `TFinNFCom` do XSD: 0 normal, 3 substituição, 4 ajuste.
+    finNFCom: Literal["0", "3", "4"]
     tpFat: str = Field(pattern=r"^[0-9]$")
     indPrePago: Literal["1"] | None = None
     indCessaoMeiosRede: Literal["1"] | None = None
@@ -305,6 +311,9 @@ class ImpostoNFComIn(Estrito):
 
 
 class DetNFComIn(Estrito):
+    #: Atributos `chNFComAnt` e `nItemAnt` do `det`: a NFCom anterior e o item dela que este item ajusta (G58).
+    chNFComAnt: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
+    nItemAnt: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,3}$")
     prod: ProdNFComIn
     imposto: ImpostoNFComIn
     infAdProd: str | None = Field(default=None, min_length=1, max_length=500)
@@ -387,12 +396,39 @@ class InfAdicIn(Estrito):
     )
 
 
+class NFPapelIn(Estrito):
+    """`gSub/gNF`: a NF modelo 21 ou 22 em papel que a NFCom de substituição troca (Anexo I, campos 77 a 83)."""
+
+    CNPJ: str = Field(pattern=r"^[0-9]{14}$")
+    mod: Literal["21", "22"]
+    #: `serie` do `gNF`: 3 posições (TString: sem espaço nas pontas).
+    serie: str = Field(pattern=r"^\S.\S$")
+    nNF: str = Field(pattern=r"^[0-9]{1,9}$")
+    CompetEmis: str = Field(pattern=r"^[0-9]{4}(0[1-9]|1[0-2])$", description="AAAAMM")
+    hash115: str | None = Field(default=None, pattern=r"^[A-Za-z0-9+/]{32}$")
+
+
+class SubstituicaoIn(Estrito):
+    """Grupo `gSub`: a NFCom (`chNFCom`) **ou** a NF em papel (`gNF`) que esta nota substitui, e o motivo."""
+
+    chNFCom: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
+    gNF: NFPapelIn | None = None
+    motSub: Literal["01", "02", "03", "04", "05", "06"]
+
+    @model_validator(mode="after")
+    def _uma_origem(self) -> SubstituicaoIn:
+        if (self.chNFCom is None) == (self.gNF is None):
+            raise ValueError("gSub: informe exatamente um de chNFCom e gNF")
+        return self
+
+
 class DocumentoNFComIn(Estrito):
     """Corpo do modelo 62 (ONB-012): as tags do leiaute, na mesma árvore do XML."""
 
     ide: IdeNFComIn
     dest: DestNFComIn
     assinante: AssinanteIn
+    gSub: SubstituicaoIn | None = None
     det: list[DetNFComIn] = Field(min_length=1, max_length=990)
     total: TotalNFComIn
     gFat: FaturaIn | None = None
@@ -495,17 +531,125 @@ def _conferir_endereco(erros: _Coletor, onde: str, endereco: EnderecoIn, regras:
         )
 
 
+def _motivo_da_chave(chave: str, *, ano_atual: int) -> str | None:
+    """Motivo de uma chave de NFCom inválida, na ordem do G47 (rejeição 414): CNPJ zerado ou inválido, ano antes de
+    2021 ou depois do atual, mês inválido, modelo diferente de 62, número zerado, tipo de emissão inválido, UF
+    inválida, DV inválido. Layout da chave: MOC NFCom 1.00a, Visão Geral, §2.1.3."""
+    ano, mes = 2000 + int(chave[2:4]), int(chave[4:6])
+    if not cnpj_valido(chave[6:20]):
+        return "CNPJ zerado ou inválido"
+    if not 2021 <= ano <= ano_atual:
+        return "ano anterior a 2021 ou posterior ao atual"
+    if not 1 <= mes <= 12:
+        return "mês inválido"
+    if chave[20:22] != "62":
+        return "modelo diferente de 62"
+    if int(chave[25:34]) == 0:
+        return "número zerado"
+    if chave[34] not in ("1", "2"):
+        return "tipo de emissão inválido"
+    try:
+        sigla_de(chave[:2])
+    except UfDesconhecida:
+        return "UF inválida"
+    if calcular_dv(chave[:43]) != chave[43]:
+        return "dígito verificador inválido"
+    return None
+
+
+def _fim_do_mes(ano: int, mes: int) -> date:
+    return (date(ano + (mes == 12), mes % 12 + 1, 1)) - timedelta(days=1)
+
+
+def _anterior_a_cinco_anos(ano: int, mes: int, *, hoje: date) -> bool:
+    """O mês inteiro termina antes do limite (hoje menos 5 anos): só então a recusa é certa sem o dia da emissão."""
+    try:
+        limite = hoje.replace(year=hoje.year - 5)
+    except ValueError:  # 29/02
+        limite = hoje.replace(year=hoje.year - 5, day=28)
+    return _fim_do_mes(ano, mes) < limite
+
+
+def _conferir_chave_referenciada(
+    erros: _Coletor,
+    *,
+    campo: str,
+    chave: str,
+    emitente: EmitenteNFComIn,
+    ano_atual: int,
+    regra_chave: str,
+    regra_cnpj: str,
+) -> bool:
+    """Confere a chave referenciada e devolve se ela é válida (a G45 só olha a data de chave válida)."""
+    motivo = _motivo_da_chave(chave, ano_atual=ano_atual)
+    if motivo is not None:
+        erros.add(CodigoErro.REGRA_LEIAUTE, campo=campo, regra=f"{regra_chave} [Motivo: {motivo}]")
+    elif chave[6:20] != emitente.CNPJ:
+        erros.add(CodigoErro.REGRA_LEIAUTE, campo=campo, regra=regra_cnpj)
+    return motivo is None
+
+
+def _conferir_substituicao(
+    erros: _Coletor, emitente: EmitenteNFComIn, documento: DocumentoNFComIn, *, hoje: date
+) -> None:
+    """G43 a G47 e G53 (substituição) e G58, G59, G64 e G80 (ajuste); o resto é do autorizador."""
+    ide, grupo = documento.ide, documento.gSub
+    if ide.finNFCom == "3" and grupo is None:
+        erros.add(CodigoErro.REGRA_LEIAUTE, campo="gSub", regra="G43 (rejeição 411)")
+    if ide.finNFCom != "3" and grupo is not None:
+        erros.add(CodigoErro.REGRA_LEIAUTE, campo="gSub", regra="G44 (rejeição 412)")
+    if grupo is not None and ide.finNFCom == "3":
+        data_conferivel = True
+        if grupo.chNFCom is not None:
+            data_conferivel = _conferir_chave_referenciada(
+                erros,
+                campo="gSub.chNFCom",
+                chave=grupo.chNFCom,
+                emitente=emitente,
+                ano_atual=hoje.year,
+                regra_chave="G47 (rejeição 414)",
+                regra_cnpj="G53 (rejeição 221): CNPJ do emitente da NFCom substituta difere do da substituída",
+            )
+            aamm = (2000 + int(grupo.chNFCom[2:4]), int(grupo.chNFCom[4:6]))
+        else:
+            assert grupo.gNF is not None  # exatamente um dos dois (`SubstituicaoIn`)
+            if grupo.gNF.CNPJ != emitente.CNPJ:
+                erros.add(
+                    CodigoErro.REGRA_LEIAUTE, campo="gSub.gNF.CNPJ", regra="G46 (rejeição 496)"
+                )
+            aamm = (int(grupo.gNF.CompetEmis[:4]), int(grupo.gNF.CompetEmis[4:]))
+        if data_conferivel and _anterior_a_cinco_anos(*aamm, hoje=hoje):
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                campo="gSub",
+                regra="G45 (rejeição 413): NFCom ou NF substituída com emissão anterior a 5 anos",
+            )
+    for n, det in enumerate(documento.det, start=1):
+        if ide.finNFCom == "4" and (det.chNFComAnt is None or det.nItemAnt is None):
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="det.chNFComAnt/nItemAnt",
+                regra="G58 (rejeição 238)",
+            )
+        if det.chNFComAnt is not None:
+            _conferir_chave_referenciada(
+                erros,
+                campo=f"det[{n}].chNFComAnt",
+                chave=det.chNFComAnt,
+                emitente=emitente,
+                ano_atual=hoje.year,
+                regra_chave="G59 (rejeição 242)",
+                regra_cnpj="G64 (rejeição 255): CNPJ do emitente da NFCom anterior difere do da NFCom de ajuste",
+            )
+    if ide.finNFCom == "4" and documento.gFat is not None:
+        erros.add(CodigoErro.REGRA_LEIAUTE, campo="gFat", regra="G80 (rejeição 273)")
+
+
 def _conferir_cabecalho(
-    erros: _Coletor, emitente: EmitenteNFComIn, documento: DocumentoNFComIn
+    erros: _Coletor, emitente: EmitenteNFComIn, documento: DocumentoNFComIn, *, hoje: date
 ) -> None:
     ide, dest, assinante = documento.ide, documento.dest, documento.assinante
-    if ide.finNFCom != "0":
-        erros.add(
-            CodigoErro.CAPACIDADE_INDISPONIVEL,
-            campo="ide.finNFCom",
-            capacidade=f"finNFCom={ide.finNFCom}",
-            motivo="só a NFCom normal (0) é montada; substituição (3) e ajuste (4) ainda não",
-        )
     if ide.tpFat != "0":
         erros.add(
             CodigoErro.CAPACIDADE_INDISPONIVEL,
@@ -558,8 +702,14 @@ def _conferir_cabecalho(
             erros.add(
                 CodigoErro.REGRA_LEIAUTE, campo="assinante.cUFPrinc", regra="G36a (rejeição 535)"
             )
-    # G78 (rejeição 270): faturamento normal exige gFat, salvo pré-pago ou cessão de meios de rede.
-    if documento.gFat is None and not (ide.indPrePago or ide.indCessaoMeiosRede):
+    _conferir_substituicao(erros, emitente, documento, hoje=hoje)
+    # G78 (rejeição 270): faturamento normal exige gFat, salvo pré-pago ou cessão de meios de rede. A NFCom de ajuste
+    # não leva fatura (G80, rejeição 273): ver o ADR 0018 sobre a contradição entre as duas.
+    if (
+        documento.gFat is None
+        and ide.finNFCom != "4"
+        and not (ide.indPrePago or ide.indCessaoMeiosRede)
+    ):
         erros.add(CodigoErro.REGRA_LEIAUTE, campo="gFat", regra="G78 (rejeição 270)")
 
 
@@ -777,7 +927,7 @@ def conferir(
 ) -> Totais:
     """Confere o pedido inteiro e devolve os totais do motor; qualquer divergência recusa (nunca corrige)."""
     erros = _Coletor()
-    _conferir_cabecalho(erros, emitente, documento)
+    _conferir_cabecalho(erros, emitente, documento, hoje=dh_emissao.date())
     for n, det in enumerate(documento.det, start=1):
         _conferir_item(erros, n, det)
     totais = calcular_totais(documento, ano_emissao=dh_emissao.year)
@@ -790,6 +940,8 @@ __all__ = [
     "CFOP_NFCOM",
     "DocumentoNFComIn",
     "EmitenteNFComIn",
+    "NFPapelIn",
+    "SubstituicaoIn",
     "Totais",
     "TotaisIbsCbs",
     "calcular_totais",

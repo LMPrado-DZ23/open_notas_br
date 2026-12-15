@@ -38,6 +38,14 @@ def _texto_pdf(nome: str) -> str:
     return " ".join(" ".join((pagina.extract_text() or "").split()) for pagina in leitor.pages)
 
 
+@cache
+def _texto_pdf_nts(nome: str) -> str:
+    leitor = PdfReader(
+        BytesIO((RAIZ / "sources" / "oficiais" / "nfcom-nts-2026-12-15" / nome).read_bytes())
+    )
+    return " ".join(" ".join((pagina.extract_text() or "").split()) for pagina in leitor.pages)
+
+
 def test_cada_arquivo_da_pasta_tem_entrada_com_o_sha256_dos_bytes() -> None:
     entradas = {
         f["arquivo"]: f
@@ -252,3 +260,33 @@ def test_linhas_extraidas_passam_no_importador_do_catalogo() -> None:
     validas, erros = validar_lote(json.loads(NFCOM.destino_endpoints.read_text(encoding="utf-8")))
 
     assert erros == [] and len(validas) == 32
+
+
+def test_evento_de_tributacao_do_simples_nacional_e_da_administracao_tributaria() -> None:
+    """NT 2026.005 v1.01 §8 e §9: o 412140 e o 412141 têm a Administração Tributária como autor; o emitente não os
+    registra, e a matriz marca `NOT_APPLICABLE` (a frase vem dos bytes versionados da NT)."""
+    texto = _texto_pdf("NT-2026.005-v1.01.pdf")
+
+    assert "Evento de Tributação do Simples Nacional" in texto
+    assert re.search(
+        r"Autor do Evento: Administração Tributária\s+Código do Tipo de Evento: 412140", texto
+    )
+    assert re.search(
+        r"Autor do Evento: Administração Tributária\s+Código do Tipo de Evento: 412141", texto
+    )
+    assert "gerado automaticamente pela Administração Tributária" in texto
+    assert "Autor do Evento: Emitente" not in texto
+
+
+def test_g65_diz_tpfat_1_mas_o_xsd_chama_o_faturamento_normal_de_0() -> None:
+    """A divergência que o ADR 0018 registra: vale o XSD (`TFatNFCom`), e o motor só emite tpFat 0."""
+    anexo = _texto_pdf("MOC_NFCOM_Anexo-I_Leiaute-e-Regras-de-Validacao_v1.00a.pdf")
+    xsd = (SCHEMAS / "nfcomTiposBasico_v1.00.xsd").read_text(encoding="utf-8")
+
+    assert re.search(r"G65.{0,400}Normal \(tag: tpFat=1\)", anexo)
+    assert "0- Faturamento Normal; 1 - Faturamento centralizado; 2 - Cofaturamento" in xsd
+    # motSub 06 (Regime Especial) é da NT 2026.002 e está no XSD do pacote.
+    assert '<xs:enumeration value="06"/>' in xsd
+    assert "06 - Regime Especial" in xsd
+    nt = _texto_pdf_nts("NFCom_Nota_Tecnica_2026_002-v1.01a.pdf")
+    assert "6 - Regime Especial" in nt

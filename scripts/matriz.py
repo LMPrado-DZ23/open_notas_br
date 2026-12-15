@@ -110,7 +110,11 @@ CAPACIDADES: tuple[str, ...] = (
 )
 
 #: Eventos próprios de um documento, fora da grade comum a todos (uma linha só onde a fonte os define).
-CAPACIDADES_EVENTOS: tuple[str, ...] = ("vinculação de pagamento",)
+CAPACIDADES_EVENTOS: tuple[str, ...] = (
+    "vinculação de pagamento",
+    "substituição e ajuste",
+    "evento de tributação do Simples Nacional",
+)
 
 CAPACIDADES_UNIVERSAIS: tuple[str, ...] = (
     "emissão municipal por padrão",
@@ -1625,7 +1629,7 @@ _CELULAS_NFCOM = (
             "sufixo de unidade, ONB-011/012), chave do MOC §2.1.3 (cNF de 7, nSiteAutoriz 0), xMun do IBGE, totais "
             "somados com o sinal do cClass (§7.7) e conferidos (TOTAL_DIVERGENTE), base x alíquota NBR 5891 "
             "(TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar "
-            "(tests/test_nfcom_pedido.py, tests/test_nfcom_gerador.py). Fora: tpEmis 2, finNFCom 3/4, tpFat 1/2, "
+            "(tests/test_nfcom_pedido.py, tests/test_nfcom_gerador.py). Fora: tpEmis 2, tpFat 1/2, "
             "ICMSUFDest, retTrib e gDif/gDevTrib/gRed (409 CAPACIDADE_INDISPONIVEL)"
             + _NOTA_UFS_NFCOM
         ),
@@ -1687,14 +1691,18 @@ _CELULAS_NFCOM = (
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
             "POST /v1/nfcom/{chave}/consultar e /v2 reconsultar: consSitNFCom no XSD, retConsSitNFCom completa a "
-            "prova de NFCom sem confirmação e marca o cancelamento (101, `cancelado` no /v2, nunca `autorizado`); "
+            "prova de NFCom sem confirmação; o 101 sozinho NÃO marca o cancelamento: só o procEventoNFCom do 110111 "
+            "(sequência 1, vinculado 135, com chave, tipo, sequência e ambiente desta nota no pedido e no retorno) o "
+            "prova (cria o registro se o cancelamento foi feito por outro meio); sem ele a nota fica `situacao_incerta` "
+            "(v1) / `estado: situacao_incerta` (v2), não vale como autorizada e o cancelamento novo é recusado até a "
+            "reconsulta trazer o evento (tests/test_nfcom_cancelamento_prova.py); "
             "217 depois da emissão vira erro_envio no /v2, salvo autorização gravada durante a consulta; eventos do "
             "fisco lidos do procEventoNFCom (tests/test_nfcom_soap.py, tests/test_nfcom_corrida.py); rejeição com "
             "a orientação do catálogo do Anexo I da NFCom; retorno incompleto (protNFCom sem infProt) não autoriza "
             "nem derruba; consulta v1 exige escopo de transmissão e grava trilha; status do serviço em GET "
             "/v1/nfcom/status (NFComStatusServico, §4.4; tests/test_nfcom_contraprova.py); eventos de marcação do "
             "Fisco (240140, 240150/240151, 240160 a 240162, 240170; §3.6.2, ONB-191) gravados só com prova desta "
-            "chave e ambiente, lidos também na reconsulta da autorizada pelo /v2 (GET .../eventos-fisco): 240140 marca "
+            "chave e ambiente e vinculados (135; o 136 não vincula, §5.1.7), lidos também na reconsulta da autorizada pelo /v2 (GET .../eventos-fisco): 240140 marca "
             "a NFCom substituída e ajuste/cofaturamento ativos recusam o cancelamento aqui (L06, L08, L09; "
             "tests/test_nfcom_eventos_fisco.py); retorno sintético"
         ),
@@ -1707,8 +1715,32 @@ _CELULAS_NFCOM = (
             "134/136 registram sem cancelar (§5.1.7), 631 não é aceite: a consulta traz o procEventoNFCom vinculado "
             "desta chave e ambiente ou o estado fica incerto (a repetição consulta, não reenvia), rejeição permite nova "
             "tentativa, pedido concorrente (ou a consulta) não troca a prova, retorno de outra chave/tipo/sequência/ambiente "
-            "não é gravado; intenção gravada antes do envio e reenviada igual; outra justificativa é 409; /v2 "
+            "ou sem chave, tipo ou sequência não é prova (fica pendente e a consulta fecha); NFCom de substituição "
+            "(finNFCom 3) não se cancela (L07, 524); intenção gravada antes do envio e reenviada igual; outra justificativa é 409; /v2 "
             "ONB-040/041/052 (tests/test_nfcom_v2.py, tests/test_nfcom_cancelamento_repeticao.py)"
+        ),
+    ),
+    _nfcom(
+        "substituição e ajuste",
+        dependencia=Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_nfcom_substituicao_ajuste.py",
+        nota=(
+            "finNFCom 3 (gSub com chNFCom ou gNF, motSub 01 a 06 pela NT 2026.002) e 4 (chNFComAnt/nItemAnt em cada "
+            "item), /v1 e /v2, idempotência e DANFE-COM com a referência. Conferidas aqui: G43 a G47, G53, G58, G59, "
+            "G64, G80 e L07; G65 vale pelo XSD (tpFat 0 é o faturamento normal; o texto da regra diz 1) e só o "
+            "tpFat 0 é emitido. Ficam com o autorizador, que conhece a nota anterior: G48 a G52, G54, G55, G60 a "
+            "G63, G66, G56 e G57 (esta facultativa da UF). Pendência de interpretação: G78 (ajuste normal exige "
+            "gFat) contradiz G80 (ajuste não leva gFat); vale a G80 (ADR 0018)"
+        ),
+    ),
+    _nfcom(
+        "evento de tributação do Simples Nacional",
+        Implementacao.NOT_APPLICABLE,
+        Validacao.NONE,
+        evidencia=_EVIDENCIA_NFCOM_FONTES,
+        fonte=(
+            "NT NFCom 2026.005 v1.01 §8 e §9: o evento 412140 (Tributação do Simples Nacional) e o 412141 "
+            "(Cancelamento da Tributação) têm 'Autor do Evento: Administração Tributária'; o emitente não os registra"
         ),
     ),
     _nfcom(

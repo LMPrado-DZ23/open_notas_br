@@ -97,7 +97,7 @@ class TestEsquema:
 
 
 class TestCapacidade:
-    @pytest.mark.parametrize(("campo", "valor"), [("finNFCom", "3"), ("tpFat", "1")])
+    @pytest.mark.parametrize(("campo", "valor"), [("tpFat", "1"), ("tpFat", "2")])
     def test_fora_desta_entrega_e_409(self, campo: str, valor: str) -> None:
         documento = c.documento()
         documento["ide"][campo] = valor

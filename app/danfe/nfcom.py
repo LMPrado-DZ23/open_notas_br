@@ -16,6 +16,10 @@ de cima para baixo:
 - Divisão VI (§2.1.6): `infAdFisco` e, em homologação, "EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO, travessão, SEM VALOR FISCAL";
 - Divisão VII (§2.1.7): `infCpl`.
 
+Referências a outros documentos (`gSub` da NFCom de substituição e `chNFComAnt`/`nItemAnt` do item de ajuste): o
+Anexo II não prevê campo para elas. Saem em um quadro próprio, "REFERÊNCIA A OUTRO DOCUMENTO", logo depois da
+identificação, só quando o XML as traz: acréscimo do motor, sem posição regulada pela fonte (ADR 0018).
+
 A Divisão VIII é livre do emitente (boleto, detalhamento de chamadas) e não sai do XML: não é impressa.
 """
 
@@ -39,6 +43,7 @@ from app.danfe.comum import (
     qr_para_imagem,
 )
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
+from app.nfcom import MOTIVOS_DE_SUBSTITUICAO
 from notasbr.xml_util import filhos, local, parse_seguro, primeiro, texto, texto_em
 
 #: `uMed` (Anexo I, campo 97): 1 minuto, 2 MB, 3 GB, 4 unidade.
@@ -83,6 +88,8 @@ class DadosDanfeCom:
     total: str = ""
     itens: list[ItemDanfeCom] = field(default_factory=list)
     impostos: list[tuple[str, str]] = field(default_factory=list)
+    #: (rótulo, texto) das referências do `gSub` e dos itens com `chNFComAnt`.
+    referencias: list[tuple[str, str]] = field(default_factory=list)
     mensagem_fiscal: str = ""
     mensagem_contribuinte: str = ""
     qr_code: str = ""
@@ -164,6 +171,40 @@ def _item(det) -> tuple[ItemDanfeCom, dict[str, Decimal]]:
     return item, somas
 
 
+def _referencias(inf) -> list[tuple[str, str]]:
+    """Substituição (`gSub`) e itens que referenciam NFCom anterior; vazio quando o XML não traz nenhum."""
+    achadas: list[tuple[str, str]] = []
+    grupo = primeiro(inf, "gSub")
+    if grupo is not None:
+        chave = _valor(grupo, "chNFCom")
+        if chave:
+            achadas.append(("NFCOM SUBSTITUÍDA", chave_em_blocos(chave)))
+        else:
+            papel = primeiro(grupo, "gNF")
+            achadas.append(
+                (
+                    "NF EM PAPEL SUBSTITUÍDA",
+                    f"modelo {_valor(papel, 'mod')} série {_valor(papel, 'serie')} "
+                    f"nº {_valor(papel, 'nNF')} competência {_valor(papel, 'CompetEmis')} "
+                    f"CNPJ {_cnpj_cpf(_valor(papel, 'CNPJ'))}",
+                )
+            )
+        codigo = _valor(grupo, "motSub")
+        achadas.append(
+            ("MOTIVO DA SUBSTITUIÇÃO", f"{codigo} - {MOTIVOS_DE_SUBSTITUICAO.get(codigo, codigo)}")
+        )
+    for det in filhos(inf, "det"):
+        anterior = det.get("chNFComAnt")
+        if anterior:
+            achadas.append(
+                (
+                    f"ITEM {det.get('nItem')} - NFCOM ANTERIOR",
+                    f"{chave_em_blocos(anterior)} item {det.get('nItemAnt') or '-'}",
+                )
+            )
+    return achadas
+
+
 def extrair_danfecom(xml: bytes) -> DadosDanfeCom:
     """Campos do DANFE-COM a partir do `nfcomProc` ou da `NFCom` assinada."""
     raiz = parse_seguro(xml)
@@ -197,6 +238,7 @@ def extrair_danfecom(xml: bytes) -> DadosDanfeCom:
         vencimento=_data(_valor(inf, "gFat/dVencFat")),
         referencia=_valor(inf, "gFat/CompetFat"),
         total=moeda(_valor(inf, "total/vNF")),
+        referencias=_referencias(inf),
         mensagem_fiscal=_valor(inf, "infAdic/infAdFisco"),
         mensagem_contribuinte=" ".join(
             texto(no) or "" for no in filhos(primeiro(inf, "infAdic"), "infCpl")
@@ -313,6 +355,8 @@ def _quadros(f: Folhas, dados: DadosDanfeCom) -> None:
             ("CHAVE DE ACESSO", chave_em_blocos(dados.chave)),
         ],
     )
+    if dados.referencias:
+        f.bloco("REFERÊNCIA A OUTRO DOCUMENTO", dados.referencias)
     f.bloco(
         "ITENS DA FATURA (UNID. / QUANT. / PREÇO UNIT. R$ / VALOR R$ / PIS/COFINS R$ / BASE CALC. ICMS / "
         "ALÍQUOTA / ICMS)",

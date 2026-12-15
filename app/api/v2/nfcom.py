@@ -775,6 +775,9 @@ async def pedir_evento(
         )
     documento = await _documento(db, registro)
     assert documento is not None  # `autorizado` (ou evento já pedido) só existe com documento
+    if item is None and pedido.tipo == "cancelamento":
+        # Antes de gravar a intenção: a recusa conferível aqui (L06 a L09) não deixa evento incerto na linha do tempo.
+        await servico.conferir_cancelamento(db, documento)
     vinculo = (
         await _protocolo_da_vinculacao(db, registro, pedido.dados["idempotencia_vinculacao"])
         if pedido.tipo == "cancelamento_vinculacao"

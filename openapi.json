@@ -20975,6 +20975,30 @@
       },
       "DetNFComIn": {
         "properties": {
+          "chNFComAnt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{44}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chnfcomant"
+          },
+          "nItemAnt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,3}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nitemant"
+          },
           "prod": {
             "$ref": "#/components/schemas/ProdNFComIn"
           },
@@ -21698,6 +21722,16 @@
           },
           "assinante": {
             "$ref": "#/components/schemas/AssinanteIn"
+          },
+          "gSub": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubstituicaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "det": {
             "items": {
@@ -25988,7 +26022,11 @@
           },
           "finNFCom": {
             "type": "string",
-            "pattern": "^[0-9]$",
+            "enum": [
+              "0",
+              "3",
+              "4"
+            ],
             "title": "Finnfcom"
           },
           "tpFat": {
@@ -30064,6 +30102,13 @@
           "cancelado": {
             "type": "boolean",
             "title": "Cancelado",
+            "description": "true só com o procEventoNFCom do cancelamento (110111, vinculado) desta NFCom gravado",
+            "default": false
+          },
+          "situacao_incerta": {
+            "type": "boolean",
+            "title": "Situacao Incerta",
+            "description": "a consulta deu a NFCom por cancelada (cStat 101), mas sem o procEventoNFCom que prova o cancelamento: nem autorizada nem cancelada até a reconsulta trazer o evento",
             "default": false
           },
           "sem_confirmacao": {
@@ -30096,6 +30141,62 @@
           "autorizado"
         ],
         "title": "NFComOut"
+      },
+      "NFPapelIn": {
+        "properties": {
+          "CNPJ": {
+            "type": "string",
+            "pattern": "^[0-9]{14}$",
+            "title": "Cnpj"
+          },
+          "mod": {
+            "type": "string",
+            "enum": [
+              "21",
+              "22"
+            ],
+            "title": "Mod"
+          },
+          "serie": {
+            "type": "string",
+            "pattern": "^\\S.\\S$",
+            "title": "Serie"
+          },
+          "nNF": {
+            "type": "string",
+            "pattern": "^[0-9]{1,9}$",
+            "title": "Nnf"
+          },
+          "CompetEmis": {
+            "type": "string",
+            "pattern": "^[0-9]{4}(0[1-9]|1[0-2])$",
+            "title": "Competemis",
+            "description": "AAAAMM"
+          },
+          "hash115": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9+/]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hash115"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CNPJ",
+          "mod",
+          "serie",
+          "nNF",
+          "CompetEmis"
+        ],
+        "title": "NFPapelIn",
+        "description": "`gSub/gNF`: a NF modelo 21 ou 22 em papel que a NFCom de substituição troca (Anexo I, campos 77 a 83)."
       },
       "NaoEncerradosOut": {
         "properties": {
@@ -35318,6 +35419,51 @@
           "suspended"
         ],
         "title": "StatusTenant"
+      },
+      "SubstituicaoIn": {
+        "properties": {
+          "chNFCom": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{44}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chnfcom"
+          },
+          "gNF": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NFPapelIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "motSub": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "05",
+              "06"
+            ],
+            "title": "Motsub"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "motSub"
+        ],
+        "title": "SubstituicaoIn",
+        "description": "Grupo `gSub`: a NFCom (`chNFCom`) **ou** a NF em papel (`gNF`) que esta nota substitui, e o motivo."
       },
       "TenantCreate": {
         "properties": {
