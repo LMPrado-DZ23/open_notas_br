@@ -72,3 +72,84 @@ async def test_carga_curta_com_duas_instancias_e_dois_workers(banco_limpo: str) 
         assert resultado["latencia"][operacao]["n"] >= 10, operacao
     relatorio = carga.relatorio_markdown(resultado)
     assert "| emissao | " in relatorio and "Números duplicados: 0" in relatorio
+
+
+# ---------------------------------------------------------------------------------------------
+# A conferência da numeração: só conta como autorizado o que tem estado e prova; cada lacuna precisa de um dono.
+# ---------------------------------------------------------------------------------------------
+D = carga.DocumentoDaCarga
+E = carga.EventoDaCarga
+
+
+def test_so_conta_como_autorizado_o_documento_com_estado_e_prova() -> None:
+    documentos = [
+        D(numero=1, situacao="authorized", prova=True),
+        D(numero=2, situacao="processing", prova=False),  # assinado, mas ninguém autorizou
+        D(numero=3, situacao="authorized", prova=False),  # estado sem prova
+        D(numero=4, situacao="error", prova=True),  # prova sem o estado
+    ]
+    resultado = carga.conferir_numeracao(documentos, [], proximo=5)
+    assert resultado["autorizadas"] == 1
+    assert resultado["nao_autorizados"] == [
+        {"nDPS": 2, "situacao": "processing", "prova": False},
+        {"nDPS": 3, "situacao": "authorized", "prova": False},
+        {"nDPS": 4, "situacao": "error", "prova": True},
+    ]
+
+
+def test_documento_assinado_nao_autorizado_explica_o_proprio_numero_com_a_situacao_real() -> None:
+    resultado = carga.conferir_numeracao(
+        [
+            D(numero=1, situacao="authorized", prova=True),
+            D(numero=2, situacao="processing", prova=False),
+        ],
+        [],
+        proximo=3,
+    )
+    assert resultado["lacunas_sem_explicacao"] == []
+    assert resultado["lacunas_explicadas"] == [{"nDPS": 2, "por": "documento processing"}]
+
+
+def test_lacuna_so_e_explicada_por_evento_do_mesmo_numero() -> None:
+    documentos = [D(numero=1, situacao="authorized", prova=True)]
+    eventos = [E(tipo="erro_local", numero=7), E(tipo="rejeitada", numero=None)]
+    resultado = carga.conferir_numeracao(documentos, eventos, proximo=4)
+    # 2 e 3 estão vazios; o evento é do 7 e o outro nem tem número: nenhum explica
+    assert [x["nDPS"] for x in resultado["lacunas_sem_explicacao"]] == [2, 3]
+    assert resultado["lacunas_explicadas"] == []
+
+
+def test_evento_do_numero_explica_so_aquela_lacuna() -> None:
+    documentos = [D(numero=1, situacao="authorized", prova=True)]
+    eventos = [E(tipo="timeout_ambiguo", numero=2), E(tipo="erro_local", numero=4)]
+    resultado = carga.conferir_numeracao(documentos, eventos, proximo=5)
+    assert resultado["lacunas_explicadas"] == [
+        {"nDPS": 2, "por": "evento timeout_ambiguo"},
+        {"nDPS": 4, "por": "evento erro_local"},
+    ]
+    assert [x["nDPS"] for x in resultado["lacunas_sem_explicacao"]] == [3]
+
+
+def test_numero_duplicado_entre_documentos_aparece_mesmo_sem_autorizacao() -> None:
+    documentos = [
+        D(numero=1, situacao="authorized", prova=True),
+        D(numero=1, situacao="processing", prova=False),
+    ]
+    resultado = carga.conferir_numeracao(documentos, [], proximo=2)
+    assert resultado["duplicados"] == [{"nDPS": 1}]
+
+
+def test_serie_completa_nao_tem_lacuna_nem_duplicado() -> None:
+    documentos = [D(numero=n, situacao="authorized", prova=True) for n in (1, 2, 3)]
+    resultado = carga.conferir_numeracao(documentos, [], proximo=4)
+    assert resultado["autorizadas"] == 3 and resultado["ultimo_reservado"] == 3
+    assert resultado["duplicados"] == resultado["lacunas_sem_explicacao"] == []
+    assert resultado["nao_autorizados"] == [] and resultado["lacunas_explicadas"] == []
+
+
+def test_numero_do_evento_vem_de_numero_dps_ou_do_rps_da_rota_municipal() -> None:
+    assert carga.numero_do_evento({"numero_dps": 5}) == 5
+    assert carga.numero_do_evento({"rps": {"numero": "6", "serie": "A"}}) == 6
+    assert carga.numero_do_evento({"id_dps": "x"}) is None
+    assert carga.numero_do_evento({"numero_dps": "abc"}) is None
+    assert carga.numero_do_evento(None) is None

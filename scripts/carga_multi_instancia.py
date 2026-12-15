@@ -11,9 +11,11 @@ repartidas entre as instâncias. Mede p50, p95 e p99 de:
 
 E prova, no banco, depois da carga:
 
-- **zero número duplicado**: o `nDPS` de cada NFS-e autorizada é único por empresa;
-- **zero lacuna sem explicação**: todo número de `1` até o último reservado tem NFS-e autorizada ou um evento que
-  explica o consumo (erro local, timeout ambíguo); qualquer outro buraco reprova;
+- **zero número duplicado**: o `nDPS` de cada documento assinado é único por empresa;
+- **autorizada é a que tem estado e prova**: fatura `authorized` com protocolo ou XML autorizado gravado; XML assinado
+  sozinho não conta, e o documento assim aparece em `nao_autorizados` com a situação real;
+- **zero lacuna sem explicação**: todo número de `1` até o último reservado tem NFS-e autorizada, documento ou evento
+  (erro local, timeout ambíguo, rejeição) **daquele número**; qualquer outro buraco reprova;
 - **idempotência entre instâncias**: uma parte dos pedidos é repetida com a mesma `Idempotency-Key` em outra
   instância ao mesmo tempo; cada chave tem um documento só;
 - **cada aviso entregue uma vez** ao receptor.
@@ -308,10 +310,83 @@ async def _disparar(
     await asyncio.gather(*(trabalhador(n) for n in range(parametros.concorrencia)))
 
 
+@dataclass(frozen=True, slots=True)
+class DocumentoDaCarga:
+    """Documento com XML assinado: o número da DPS, a situação da fatura e se há prova de autorização gravada."""
+
+    numero: int
+    situacao: str
+    prova: bool
+
+
+@dataclass(frozen=True, slots=True)
+class EventoDaCarga:
+    """Evento que gasta número sem autorizar (erro local, timeout ambíguo, rejeição) e o número a que se refere."""
+
+    tipo: str
+    numero: int | None
+
+
+def numero_do_evento(requisicao: dict[str, Any] | None) -> int | None:
+    """Número da DPS de um evento: `numero_dps` (rota nacional) ou o número do RPS (rota municipal). Sem ele, `None`."""
+    if not requisicao:
+        return None
+    bruto: Any = requisicao.get("numero_dps")
+    if bruto is None:
+        bruto = (requisicao.get("rps") or {}).get("numero")
+    try:
+        return int(bruto)
+    except (TypeError, ValueError):
+        return None
+
+
+def conferir_numeracao(
+    documentos: list[DocumentoDaCarga], eventos: list[EventoDaCarga], *, proximo: int
+) -> dict[str, Any]:
+    """Duplicados, autorizadas, não autorizadas e a explicação de cada lacuna da série `1 .. proximo - 1`.
+
+    Autorizada é a fatura em `authorized` **com** prova de autorização gravada; XML assinado sozinho não conta. O resto
+    aparece em `nao_autorizados` com a situação real. Lacuna é número sem autorizada; só tem explicação se um documento
+    ou um evento **daquele número** a dá. Evento sem número (ou de outro) não explica nada.
+    """
+    contagem = Counter(d.numero for d in documentos)
+    autorizadas = {d.numero for d in documentos if d.situacao == "authorized" and d.prova}
+    nao_autorizados = [
+        {"nDPS": d.numero, "situacao": d.situacao, "prova": d.prova}
+        for d in sorted(documentos, key=lambda d: d.numero)
+        if not (d.situacao == "authorized" and d.prova)
+    ]
+    por_documento = {d.numero: f"documento {d.situacao}" for d in documentos}
+    por_evento: dict[int, str] = {}
+    for evento in eventos:
+        if evento.numero is not None:
+            por_evento.setdefault(evento.numero, f"evento {evento.tipo}")
+    explicadas: list[dict[str, Any]] = []
+    sem_explicacao: list[dict[str, Any]] = []
+    for numero in range(1, proximo):
+        if numero in autorizadas:
+            continue
+        dono = por_documento.get(numero) or por_evento.get(numero)
+        if dono is None:
+            sem_explicacao.append({"nDPS": numero})
+        else:
+            explicadas.append({"nDPS": numero, "por": dono})
+    return {
+        "duplicados": [{"nDPS": n} for n, vezes in sorted(contagem.items()) if vezes > 1],
+        "autorizadas": len(autorizadas),
+        "ultimo_reservado": proximo - 1,
+        "nao_autorizados": nao_autorizados,
+        "lacunas_explicadas": explicadas,
+        "lacunas_sem_explicacao": sem_explicacao,
+    }
+
+
 async def _conferir_banco(empresas: list[dict[str, str]]) -> dict[str, Any]:
-    """Números de DPS por empresa: duplicados, lacunas e a explicação de cada lacuna."""
-    from sqlalchemy import text
-    from sqlalchemy.ext.asyncio import create_async_engine
+    """Números de DPS por empresa: duplicados, autorizadas de verdade, lacunas e o dono de cada lacuna."""
+    from app.db.models import FiscalDocument, Invoice, InvoiceEvent
+    from app.nfe.reconciliacao import tem_autorizacao
+    from sqlalchemy import select, text
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
     from tests import suporte
 
     motor = create_async_engine(suporte.url_teste())
@@ -319,56 +394,65 @@ async def _conferir_banco(empresas: list[dict[str, str]]) -> dict[str, Any]:
         "duplicados": [],
         "lacunas_sem_explicacao": [],
         "lacunas_explicadas": [],
+        "nao_autorizados": [],
+        "numeros": {},
     }
     try:
-        async with motor.connect() as conexao:
+        async with AsyncSession(motor) as sessao:
             for empresa in empresas:
-                xmls = (
-                    await conexao.execute(
-                        text(
-                            "select xml_assinado from fiscal_documents "
-                            "where tenant_id = :t and xml_assinado is not null"
-                        ),
-                        {"t": empresa["id"]},
+                linhas = (
+                    await sessao.execute(
+                        select(FiscalDocument, Invoice.status)
+                        .join(Invoice, Invoice.id == FiscalDocument.invoice_id)
+                        .where(
+                            FiscalDocument.tenant_id == empresa["id"],
+                            FiscalDocument.xml_assinado.is_not(None),
+                        )
                     )
-                ).scalars()
-                numeros = [
-                    int(m.group(1)) for x in xmls if (m := re.search(r"<nDPS>(\d+)</nDPS>", x))
+                ).all()
+                documentos = [
+                    DocumentoDaCarga(
+                        numero=int(m.group(1)),
+                        situacao=str(status.value),
+                        prova=tem_autorizacao(documento),
+                    )
+                    for documento, status in linhas
+                    if (m := re.search(r"<nDPS>(\d+)</nDPS>", documento.xml_assinado or ""))
                 ]
                 proximo = (
-                    await conexao.execute(
+                    await sessao.execute(
                         text(
                             "select proximo_numero_dps from tenant_fiscal_configs where tenant_id = :t"
                         ),
                         {"t": empresa["id"]},
                     )
                 ).scalar_one()
-                eventos = (
-                    await conexao.execute(
-                        text(
-                            "select e.tipo, e.requisicao from invoice_events e join invoices i "
-                            "on i.id = e.invoice_id where i.tenant_id = :t "
-                            "and e.tipo in ('erro_local', 'timeout_ambiguo', 'rejeitada')"
-                        ),
-                        {"t": empresa["id"]},
-                    )
-                ).all()
-                contagem = Counter(numeros)
-                resultado["duplicados"] += [
-                    {"empresa": empresa["id"], "nDPS": n}
-                    for n, vezes in contagem.items()
-                    if vezes > 1
+                eventos = [
+                    EventoDaCarga(tipo=tipo, numero=numero_do_evento(requisicao))
+                    for tipo, requisicao in (
+                        await sessao.execute(
+                            select(InvoiceEvent.tipo, InvoiceEvent.requisicao).where(
+                                InvoiceEvent.tenant_id == empresa["id"],
+                                InvoiceEvent.tipo.in_(
+                                    ("erro_local", "timeout_ambiguo", "rejeitada")
+                                ),
+                            )
+                        )
+                    ).all()
                 ]
-                explicados = len(eventos)
-                for numero in range(1, int(proximo)):
-                    if numero in contagem:
-                        continue
-                    alvo = "lacunas_explicadas" if explicados > 0 else "lacunas_sem_explicacao"
-                    explicados -= 1
-                    resultado[alvo].append({"empresa": empresa["id"], "nDPS": numero})
-                resultado.setdefault("numeros", {})[empresa["id"]] = {
-                    "autorizadas": len(numeros),
-                    "ultimo_reservado": int(proximo) - 1,
+                conferido = conferir_numeracao(documentos, eventos, proximo=int(proximo))
+                for chave in (
+                    "duplicados",
+                    "lacunas_sem_explicacao",
+                    "lacunas_explicadas",
+                    "nao_autorizados",
+                ):
+                    resultado[chave] += [
+                        {"empresa": empresa["id"], **item} for item in conferido[chave]
+                    ]
+                resultado["numeros"][empresa["id"]] = {
+                    "autorizadas": conferido["autorizadas"],
+                    "ultimo_reservado": conferido["ultimo_reservado"],
                 }
     finally:
         await motor.dispose()
@@ -523,7 +607,13 @@ def relatorio_markdown(resultado: dict[str, Any]) -> str:
     linhas += [
         "",
         f"- Números duplicados: {len(resultado['duplicados'])}. Lacunas sem explicação: "
-        f"{len(resultado['lacunas_sem_explicacao'])} (explicadas por evento: {len(resultado['lacunas_explicadas'])}).",
+        f"{len(resultado['lacunas_sem_explicacao'])} (explicadas por documento ou evento do número: "
+        f"{len(resultado['lacunas_explicadas'])}).",
+        f"- Documentos assinados sem autorização: {len(resultado['nao_autorizados'])}"
+        + "".join(
+            f" (nDPS {x['nDPS']}: {x['situacao']})" for x in resultado["nao_autorizados"][:10]
+        )
+        + ".",
         f"- Chaves de idempotência com mais de um documento: {resultado['chaves_com_mais_de_um_documento']}.",
         f"- Avisos que não chegaram: {len(resultado['avisos_sem_chegar'])}. Entregas repetidas: "
         f"{resultado['entregas_repetidas']}. Erros: {resultado['erros'] or 'nenhum'}.",
