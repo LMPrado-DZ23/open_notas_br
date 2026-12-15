@@ -32,7 +32,9 @@ ambiente, e conferência das demais linhas vindas do ACBr; endereços da NFC-e (
   Por isso só AM, GO, MS, MT, PR, RS e SP têm linha oficial de NFC-e. As outras 20 UF (AC AL AP BA CE DF ES MA MG PA PB PE PI
   RJ RN RO RR SC SE TO) ficam com a linha de terceiro (ACBr), e a fonte que falta é a relação UF -> autorizador da NFC-e (Portal
   da NFC-e / ENCAT). O endereço do 65 não é presumido igual ao do 55 (GO é o único em que coincidem).
-- As listas de UF por SVC **diferem entre produção e homologação** (PI: SVC-AN em produção, SVC-RS em homologação).
+- As listas de UF por SVC **diferem entre produção e homologação** (PI: SVC-AN em produção, SVC-RS em homologação), e as
+  tabelas SVC-AN e SVC-RS de cada página (autorização, consulta, evento e status) são a fonte das linhas `*SVC` do catálogo,
+  por UF e ambiente, cada ambiente com a lista da própria página.
   `data/contingencia_uf.json` vem da página de produção de 2026-12-03 (mesmo conteúdo da de 2026-12-15).
 - O Ambiente Nacional de homologação é `hom1.nfe.fazenda.gov.br` (não `hom.nfe.fazenda.gov.br`, que era o valor informado
   antes pelo dono).
