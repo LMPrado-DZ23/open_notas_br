@@ -12171,8 +12171,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "producao",
-                    "homologacao"
+                    "homologacao",
+                    "producao"
                   ],
                   "type": "string"
                 },
@@ -13904,8 +13904,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "producao",
-                    "homologacao"
+                    "homologacao",
+                    "producao"
                   ],
                   "type": "string"
                 },
@@ -14127,8 +14127,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "producao",
-                    "homologacao"
+                    "homologacao",
+                    "producao"
                   ],
                   "type": "string"
                 },
@@ -14227,8 +14227,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "producao",
-                    "homologacao"
+                    "homologacao",
+                    "producao"
                   ],
                   "type": "string"
                 },
@@ -14331,8 +14331,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "producao",
-                    "homologacao"
+                    "homologacao",
+                    "producao"
                   ],
                   "type": "string"
                 },
@@ -14453,8 +14453,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "producao",
-                    "homologacao"
+                    "homologacao",
+                    "producao"
                   ],
                   "type": "string"
                 },
@@ -14591,8 +14591,8 @@
               "anyOf": [
                 {
                   "enum": [
-                    "producao",
-                    "homologacao"
+                    "homologacao",
+                    "producao"
                   ],
                   "type": "string"
                 },
