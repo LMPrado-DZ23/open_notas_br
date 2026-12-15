@@ -567,17 +567,11 @@ class TestOpcoesDeConexaoDaUrl:
             await br.fazer_backup(f"{banco_limpo}?ssl=require", tmp_path, pg=pg)
         assert not list(tmp_path.rglob(br.ARQUIVO_DUMP))
 
-    def test_migracao_recebe_o_tls_pelo_ambiente(self, monkeypatch) -> None:
-        recebido: dict[str, str] = {}
-
-        def rodar(*_a, env, **_k):
-            recebido.update(env)
-            return subprocess.CompletedProcess([], 0, "", "")
-
-        monkeypatch.setattr(br.subprocess, "run", rodar)
-        br._migrar(br.alvo_de_url(f"{self.URL}?ssl=require"))
-        assert recebido["DATABASE_URL"] == self.URL
-        assert recebido["PGSSLMODE"] == "require"
+    def test_tls_exigido_vale_para_o_alembic_do_ensaio(self) -> None:
+        """Efeito, não só ambiente: o Alembic de verdade recusa o servidor sem TLS."""
+        alvo = br.alvo_de_url(f"{suporte.url_teste()}?ssl=require")
+        with pytest.raises(br.ErroOperacao, match="rejected SSL upgrade"):
+            br._migrar(alvo)
 
 
 class TestEntradasDoScript:
