@@ -5,8 +5,8 @@ assina e valida. O MDF-e só é válido assinado.
 
 Escopo: modal rodoviário (`rodo`), emissão normal, os três tipos de emitente (`tpEmit` informado pelo cliente:
 1 prestador de serviço de transporte, 2 transportador de carga própria, 3 prestador que emitirá CT-e
-globalizado). Contingência e outros modais ficam para quando houver caso real: chave de contingência é recusada
-pelo QR Code (`app.mdfe.qrcode`), antes de assinar.
+globalizado). Emissão normal (tpEmis 1) e contingência off-line (tpEmis 2, MOC 3.00b §11: mesmo leiaute, `tpEmis`
+na chave e `sign` no QR Code). Outros modais ficam para quando houver caso real.
 
 Os grupos do documento fora do modal (`tpTransp`, `infPercurso`, `infCTe`, `seg`, `prodPred`) e as regras do MOC que
 os ligam ao tipo de emitente estão em `app.mdfe.documento`. Os totalizadores `qCTe`/`qNFe` saem contados dos
@@ -29,12 +29,13 @@ nela; o `ide` e o QR Code saem do mesmo valor.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
 
 from lxml import etree
 
+from app.contingencia.assinatura import assinar_chave
 from app.core.fiscal import dh_emi
 from app.mdfe import documento, qrcode, rodoviario, validar
 from notasbr.chave import ChaveAcesso
@@ -110,6 +111,10 @@ class DadosMDFe:
     ufs_percurso: tuple[str, ...] = ()
     seguros: tuple[documento.Seguro, ...] = ()
     produto_predominante: documento.ProdutoPredominante | None = None
+    #: `tpEmis`: 1 normal, 2 contingência off-line (MOC 3.00b §11). Tem de ser o mesmo da chave de acesso.
+    tipo_emissao: str = "1"
+    #: `sign` do QR Code em contingência (RSA-SHA1 da chave); `gerar_assinado` o produz com o certificado.
+    sign_qrcode: str | None = None
 
 
 def _conferir_documento(dados: DadosMDFe) -> None:
@@ -179,6 +184,11 @@ def gerar(dados: DadosMDFe) -> etree._Element:
         raise ValueError("série/número do MDF-e divergem da chave de acesso")
     if chave.cnpj != dados.emitente.cnpj:
         raise ValueError("CNPJ do emitente diverge da chave de acesso")
+    if chave.tp_emis != dados.tipo_emissao:
+        raise ValueError(
+            f"tpEmis da chave ({chave.tp_emis}) diverge da forma de emissão ({dados.tipo_emissao}): "
+            "o tpEmis faz parte da chave (MOC 3.00b §11.2)"
+        )
     if not dados.descargas:
         raise ValueError("MDF-e exige ao menos um município de descarga (infMunDescarga)")
     sem_documento = [d.nome for d in dados.descargas if not d.chaves_cte and not d.chaves_nfe]
@@ -210,7 +220,7 @@ def gerar(dados: DadosMDFe) -> etree._Element:
     _sub(ide, "cDV", dados.chave[-1])
     _sub(ide, "modal", "1")  # 1 = rodoviário
     _sub(ide, "dhEmi", dh_emi(dados.data_emissao))
-    _sub(ide, "tpEmis", "1")
+    _sub(ide, "tpEmis", dados.tipo_emissao)
     _sub(ide, "procEmi", "0")
     _sub(ide, "verProc", "open-notas-br")
     _sub(ide, "UFIni", dados.uf_inicio)
@@ -272,7 +282,11 @@ def gerar(dados: DadosMDFe) -> etree._Element:
     # Regra F114 (rejeição 480): `infMDFeSupl` depois de `infMDFe`, antes da assinatura (MOC §9.2.1 e §9.4).
     # O mesmo `tpAmb` do `ide`.
     supl = _sub(raiz, "infMDFeSupl")
-    _sub(supl, "qrCodMDFe", qrcode.montar(chave=dados.chave, ambiente=dados.ambiente))
+    _sub(
+        supl,
+        "qrCodMDFe",
+        qrcode.montar(chave=dados.chave, ambiente=dados.ambiente, sign=dados.sign_qrcode),
+    )
 
     return raiz
 
@@ -281,6 +295,9 @@ def gerar_assinado(dados: DadosMDFe, certificado) -> bytes:
     """Gera, assina e **valida**. Caminho a usar em produção."""
     from app.nfe.assinatura import assinar_nfe
 
+    if dados.tipo_emissao == qrcode.EMISSAO_CONTINGENCIA:
+        # O `sign` é do mesmo certificado que assina o MDF-e (MOC 3.00b §9.2.2).
+        dados = replace(dados, sign_qrcode=assinar_chave(dados.chave, certificado))
     xml = b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(gerar(dados))
     assinado = assinar_nfe(xml, certificado)
     validar(assinado)

@@ -25,11 +25,14 @@ from app.api.v1.nfe_consulta import (
 from app.api.v1.nfe_emissao import (
     NfeEmitidaOut,
     _ambiente_do_pedido,
-    _exigir_escopo_de_transmissao,
+    desfecho_da_emissao,
     obter_cota,
     obter_transporte,
+    status_da_fatura,
 )
 from app.certificates import service as certificados
+from app.contingencia import nfe as contingencia_nfe
+from app.contingencia import servico as contingencia
 from app.core import auditoria, servicos_soap
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -39,6 +42,7 @@ from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorI
 from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.transmissao import exigir_escopo_de_transmissao
 from app.db.models.enums import (
     AmbienteFiscal,
     StatusCancelamentoNfce,
@@ -48,7 +52,7 @@ from app.db.models.enums import (
     TipoDocumento,
 )
 from app.db.models.invoice import FiscalDocument, Invoice
-from app.db.models.tenant import Tenant
+from app.db.models.tenant import Tenant, TenantCertificate
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe import (
@@ -67,6 +71,8 @@ from app.nfe.validacao import ErroValidacaoNFe
 router = APIRouter(prefix="/nfce", tags=["nfce"])
 
 MODELO_NFCE = "65"
+#: Contingência off-line da NFC-e (MOC 7.0 Anexo IV §3).
+TPEMIS_OFFLINE = "9"
 
 
 def exigir_simulacao_fiscal_habilitada(settings: Settings = Depends(get_settings)) -> None:
@@ -225,8 +231,9 @@ async def _url_do_autorizador_nfce(db: AsyncSession, *, uf: str, ambiente: Ambie
     return url
 
 
-def _resposta_nfce_existente(documento: FiscalDocument) -> NfeEmitidaOut:
+async def _resposta_nfce_existente(db: AsyncSession, documento: FiscalDocument) -> NfeEmitidaOut:
     """Converte um documento já associado à chave de idempotência em resposta estável."""
+    linha = await contingencia.obter(db, tenant_id=documento.tenant_id, chave=documento.chave or "")
     return NfeEmitidaOut(
         chave=documento.chave or "",
         numero=int(documento.numero or 0),
@@ -236,6 +243,7 @@ def _resposta_nfce_existente(documento: FiscalDocument) -> NfeEmitidaOut:
         protocolo=documento.protocolo,
         xml_autorizado=documento.xml_autorizado,
         ja_existia=True,
+        contingencia=contingencia.para_saida(linha) if linha is not None else None,
     )
 
 
@@ -261,7 +269,7 @@ async def emitir_nfce(
     cota: EmissaoCota = Depends(obter_cota),
 ) -> NfeEmitidaOut:
     """Emite NFC-e com contrato próprio, sem permitir que NF-e 55 atravesse o caminho."""
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     await travar(db, tenant.id, idempotency_key)
     fatura_existente = await db.scalar(
         select(Invoice).where(
@@ -287,7 +295,7 @@ async def emitir_nfce(
                     CodigoErro.PEDIDO_INVALIDO,
                     detalhe="Idempotency-Key já está vinculada a outro modelo fiscal",
                 )
-            return _resposta_nfce_existente(existente)
+            return await _resposta_nfce_existente(db, existente)
 
     try:
         await cota.verificar(str(tenant.id))
@@ -313,6 +321,16 @@ async def emitir_nfce(
         )
 
     ambiente = _ambiente_do_pedido(pedido.ambiente)
+    if pedido.tipo_emissao == TPEMIS_OFFLINE:
+        return await _emitir_offline(
+            db,
+            tenant=tenant,
+            pedido=pedido,
+            registro=registro,
+            ambiente=ambiente,
+            idempotency_key=idempotency_key,
+            fatura=fatura_existente,
+        )
     url = await _url_do_autorizador_nfce(db, uf=pedido.emitente.uf, ambiente=ambiente)
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
 
@@ -398,7 +416,7 @@ async def emitir_nfce(
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
         recurso_id=resultado.chave,
-        resultado="autorizada" if resultado.autorizada else "rejeitada",
+        resultado=desfecho_da_emissao(resultado),
         detalhe={
             "chave": resultado.chave,
             "cstat": resultado.cstat,
@@ -410,23 +428,23 @@ async def emitir_nfce(
             "idempotency_key": idempotency_key,
         },
     )
-    metricas.registrar_emissao(
-        autorizador=pedido.emitente.uf.upper(),
-        resultado="autorizada" if resultado.autorizada else "rejeitada",
-    )
+    if not resultado.cancelada:
+        metricas.registrar_emissao(
+            autorizador=pedido.emitente.uf.upper(),
+            resultado="autorizada" if resultado.autorizada else "rejeitada",
+        )
     await db.execute(
         update(FiscalDocument)
         .where(FiscalDocument.id == resultado.documento_id)
         .values(invoice_id=fatura.id)
     )
-    fatura.status = (
-        StatusFatura.AUTORIZADA
-        if resultado.autorizada
-        else (
+    fatura.status = status_da_fatura(
+        resultado,
+        sem_autorizacao=(
             StatusFatura.PROCESSANDO
             if resultado.cstat in {"103", "105"}
             else StatusFatura.REJEITADA
-        )
+        ),
     )
     await db.commit()
 
@@ -441,9 +459,80 @@ async def emitir_nfce(
         motivo=resultado.motivo,
         xml_autorizado=(
             resultado.xml_autorizado.decode("utf-8", errors="replace")
-            if resultado.xml_autorizado
+            if resultado.xml_autorizado and resultado.autorizada
             else None
         ),
+    )
+
+
+async def _emitir_offline(
+    db: AsyncSession,
+    *,
+    tenant: Tenant,
+    pedido: PedidoNfceIn,
+    registro: TenantCertificate,
+    ambiente: AmbienteFiscal,
+    idempotency_key: str,
+    fatura: Invoice | None,
+) -> NfeEmitidaOut:
+    """NFC-e em contingência off-line (tpEmis 9): emitida e assinada sem autorização prévia, sem transmitir.
+
+    Número novo da sequência (Anexo IV §5: é vedado reutilizar número transmitido em emissão normal), `dhCont` e
+    `xJust` no XML (Anexo IV §3), prazo de transmissão até o fim do primeiro dia útil seguinte. A transmissão é
+    `POST /v1/contingencia/{chave}/transmitir`, com a mesma chave.
+    """
+    certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+    if fatura is None:
+        fatura = Invoice(
+            tenant_id=tenant.id,
+            idempotency_key=idempotency_key,
+            status=StatusFatura.PENDENTE,
+            tipo_documento=TipoDocumento.NFCE,
+            ambiente=ambiente,
+            valor_servico="0",
+            descricao_servico="NFC-e emitida em contingência off-line por /v1/nfce/emitir",
+            competencia=None,
+        )
+        db.add(fatura)
+        await db.flush()
+    try:
+        emitido = await contingencia_nfe.emitir_sem_autorizacao(
+            db,
+            tenant_id=tenant.id,
+            invoice_id=fatura.id,
+            pedido=pedido,
+            certificado=certificado,
+            ambiente=ambiente,
+            ator=tenant.api_key_prefix,
+        )
+    except ErroValidacaoNFe as exc:
+        raise erro_de_leiaute(exc) from exc
+    fatura.status = StatusFatura.PROCESSANDO
+    await auditoria.registrar(
+        db,
+        acao="nfce.emitir",
+        recurso_tipo="fiscal_document",
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        recurso_id=emitido.documento.chave,
+        resultado="contingencia_offline",
+        detalhe={
+            "chave": emitido.documento.chave,
+            "uf": pedido.emitente.uf.upper(),
+            "serie": pedido.serie,
+            "numero": emitido.numero,
+            "idempotency_key": idempotency_key,
+        },
+    )
+    await db.commit()
+    return NfeEmitidaOut(
+        chave=emitido.documento.chave or "",
+        numero=emitido.numero,
+        serie=pedido.serie,
+        cstat="",
+        autorizada=False,
+        motivo="emitida em contingência off-line: transmita até o prazo",
+        contingencia=contingencia.para_saida(emitido.linha),
     )
 
 
@@ -472,6 +561,28 @@ async def gerar_nfce_assinada(
             detalhe="nenhum certificado A1 ativo: a NFC-e precisa ser assinada pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+    if pedido.tipo_emissao == TPEMIS_OFFLINE:
+        # Off-line: além de gerar, registra a contingência (prazo) para a transmissão posterior.
+        try:
+            emitido = await contingencia_nfe.emitir_sem_autorizacao(
+                db,
+                tenant_id=tenant.id,
+                invoice_id=None,
+                pedido=pedido,
+                certificado=certificado,
+                ambiente=ambiente,
+                ator=tenant.api_key_prefix,
+            )
+        except ErroValidacaoNFe as exc:
+            raise erro_de_leiaute(exc) from exc
+        await db.commit()
+        return NfeGeradaOut(
+            chave=emitido.documento.chave or "",
+            xml=emitido.assinada.decode("utf-8"),
+            assinado=True,
+            transmitido=False,
+            contingencia=contingencia.para_saida(emitido.linha),
+        )
     numero = await numeracao.reservar(db, tenant.id, serie=pedido.serie, modelo=65)
     chave, xml = gerar_nfce_assinado(pedido, certificado, numero=numero, serie=pedido.serie)
     documento = FiscalDocument(
@@ -503,7 +614,7 @@ async def enfileirar_regularizacao_nfce(
     db: AsyncSession = Depends(get_session),
 ) -> RegularizacaoOut:
     """Registra a intenção de regularização, sem abrir transporte ou certificado."""
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     try:
         linha = await regularizacao_offline.enfileirar(db, tenant_id=tenant.id, chave=chave, uf=uf)
@@ -551,7 +662,7 @@ async def simular_regularizacao_nfce(
 ) -> RegularizacaoOut:
     """Endpoint de teste de integração: nunca grava protocolo no documento."""
     _exigir_simulacao_fiscal_habilitada()
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     try:
         await regularizacao_offline.simular_retorno(
@@ -583,7 +694,7 @@ async def enfileirar_cancelamento_nfce(
     db: AsyncSession = Depends(get_session),
 ) -> CancelamentoNfceOut:
     """Registra a intenção sobre uma NFC-e já autorizada, sem abrir transporte."""
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     try:
         linha = await cancelamento_nfce_offline.enfileirar(
@@ -636,7 +747,7 @@ async def preparar_cancelamento_nfce(
     db: AsyncSession = Depends(get_session),
 ) -> CancelamentoNfceOut:
     """Gera o artefato assinado localmente; não chama SEFAZ nem altera o estado fiscal."""
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
@@ -676,7 +787,7 @@ async def simular_cancelamento_nfce(
 ) -> CancelamentoNfceOut:
     """Endpoint de teste: nunca grava protocolo nem marca FiscalDocument como cancelado."""
     _exigir_simulacao_fiscal_habilitada()
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     try:
         linha = await cancelamento_nfce_offline.simular_retorno(
@@ -705,7 +816,7 @@ async def enfileirar_consulta_recibo_nfce(
     db: AsyncSession = Depends(get_session),
 ) -> ConsultaReciboNfceOut:
     """Vincula o `nRec` persistido à NFC-e sem abrir o webservice."""
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     try:
         linha = await consulta_recibo_nfce_offline.enfileirar(
@@ -757,7 +868,7 @@ async def simular_recibo_nfce(
 ) -> ConsultaReciboNfceOut:
     """Aplica cStat localmente sem gravar protocolo ou XML autorizado."""
     _exigir_simulacao_fiscal_habilitada()
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     try:
         resultado = await consulta_recibo_nfce_offline.simular_retorno(
@@ -845,7 +956,7 @@ async def reconciliar_nfce(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> ReconciliacaoOut:
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     try:
         # O ambiente é o do documento gravado: NFC-e de produção consulta produção.
@@ -870,10 +981,11 @@ async def reconciliar_nfce(
     except ValueError as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 
-    metricas.registrar_emissao(
-        autorizador=uf.upper(),
-        resultado="autorizada" if resultado.autorizada else "rejeitada",
-    )
+    if not resultado.cancelada:
+        metricas.registrar_emissao(
+            autorizador=uf.upper(),
+            resultado="autorizada" if resultado.autorizada else "rejeitada",
+        )
     await auditoria.registrar(
         db,
         acao="nfce.reconciliar",
@@ -881,7 +993,11 @@ async def reconciliar_nfce(
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
         recurso_id=chave,
-        resultado="autorizada" if resultado.autorizada else "sem_autorizacao",
+        resultado=(
+            "cancelada"
+            if resultado.cancelada
+            else ("autorizada" if resultado.autorizada else "sem_autorizacao")
+        ),
         detalhe={"chave": chave, "cstat": resultado.cstat, "uf": uf.upper()},
     )
     await db.commit()

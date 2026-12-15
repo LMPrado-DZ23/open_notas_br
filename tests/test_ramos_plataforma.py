@@ -26,7 +26,7 @@ from app.main import lifespan
 from app.nfse.drivers_abrasf import interpretar
 from app.nfse.transport import criar_cliente
 from app.worker import dlq as dlq_service
-from app.worker.dlq import listar
+from app.worker.dlq import QUALQUER_CONSUMIDOR, listar
 from fastapi import FastAPI
 
 from tests.test_dlq import criar_tenant
@@ -96,11 +96,15 @@ class TestListagemDlq:
             sessao_db, tenant_id=tenant.id, fila="emissao", payload={"n": 1}
         )
         await sessao_db.commit()
-        await dlq_service.preparar_replay(sessao_db, tenant_id=tenant.id, item_id=item.id)
+        await dlq_service.preparar_replay(
+            sessao_db, tenant_id=tenant.id, item_id=item.id, consumidor_id=QUALQUER_CONSUMIDOR
+        )
         await sessao_db.commit()
 
-        assert await listar(sessao_db, tenant_id=tenant.id) == []
-        todos = await listar(sessao_db, tenant_id=tenant.id, status=None)
+        assert await listar(sessao_db, tenant_id=tenant.id, consumidor_id=QUALQUER_CONSUMIDOR) == []
+        todos = await listar(
+            sessao_db, tenant_id=tenant.id, status=None, consumidor_id=QUALQUER_CONSUMIDOR
+        )
 
         assert [registro.id for registro in todos] == [item.id]
         assert todos[0].status.value == "reprocessado"

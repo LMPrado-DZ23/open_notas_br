@@ -160,7 +160,7 @@ async def autenticar(sessao: AsyncSession, chave: str) -> AcessoConsumidor:
         raise CredencialInvalida("revogada")
     if credencial.expira_em is not None and credencial.expira_em <= datetime.now(UTC):
         raise CredencialInvalida("expirada")
-    if consumidor.status != StatusConsumidor.ATIVO.value:
+    if consumidor.status != StatusConsumidor.ATIVO:
         raise CredencialInvalida("consumidor_suspenso")
     return AcessoConsumidor(consumidor=consumidor, credencial=credencial)
 

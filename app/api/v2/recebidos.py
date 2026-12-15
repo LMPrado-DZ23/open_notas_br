@@ -47,6 +47,7 @@ from app.certificates import service as certificados
 from app.contrato_v2.modelos import ModeloV2
 from app.core.ambiente import ambiente_fiscal, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.rejeicoes import orientacao_de
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.danfe.nfe import registrar_todas as registrar_representacoes
@@ -928,6 +929,7 @@ async def manifestar(
             detalhe=f"o Ambiente Nacional recusou a manifestação: {exc.cstat} {exc.motivo or ''}".strip(),
             cstat=exc.cstat,
             motivo=exc.motivo,
+            orientacao=orientacao_de("55", exc.cstat),
         ) from exc
     except ErroSefazDefinitivo as exc:
         raise _recusou("manifestação", exc) from exc

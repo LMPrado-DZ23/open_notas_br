@@ -1,7 +1,7 @@
 """Pedido de registro de evento da NFS-e — cancelamento.
 
-Estrutura tirada do **XSD oficial**, não de memória (`tiposEventos_v1.01.xsd`,
-versionado em `src/notasbr/schemas/nfse-1.01/`):
+Estrutura tirada do **XSD oficial**, não de memória (`tiposEventos_v1.01.xsd` e
+`tiposEventos_v1.02.xsd`, versionados em `src/notasbr/schemas/nfse-1.01/` e `nfse-1.02/`):
 
 `pedRegEvento` → `infPedReg` (atributo `Id`) com
 
@@ -17,7 +17,7 @@ Restrições **lidas do schema**:
 | `evento/@Id` (retorno) | `EVT` + chave (50) + tipo (6) + nPedReg (3) = 62 |
 | `tpAmb` | `1` (produção) ou `2` (homologação) |
 | `verAplic` | 1 a 20 caracteres |
-| `chNFSe` | 50 caracteres: `[0-9]{6}[0-9A-Z]{14}[0-9]{30}` |
+| `chNFSe` | 50 caracteres; 1.01: `[0-9]{6}[0-9A-Z]{14}[0-9]{30}`; 1.02: `[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]` |
 | `cMotivo` | `1`, `2` ou `9` |
 | `xMotivo` | 15 a 255 caracteres |
 
@@ -27,6 +27,10 @@ contador — o código não escolhe motivo por você.
 
 O evento é assinado como o resto: XMLDSig enveloped, SHA-256, C14N exclusiva,
 `Signature` sem prefixo.
+
+**Versão do leiaute** (ADR 0017): o pedido sai na versão da NFS-e a que se refere — a do endpoint que a
+autorizou. Na 1.02 a chave traz a série da DPS e um código alfanumérico de 4 posições (NT 009 v1.02, item
+2.17), e o `Id` do pedido acompanha.
 """
 
 from __future__ import annotations
@@ -35,7 +39,8 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
-from app.nfse.constants import NS_NFSE, VERSAO_LEIAUTE
+from app.nfse.constants import NS_NFSE, VersaoLeiaute
+from app.nfse.leiaute import perfil
 
 #: Código do evento de cancelamento no leiaute 1.01.
 TIPO_CANCELAMENTO = "101101"
@@ -59,11 +64,11 @@ class ErroDeEvento(Exception):
     """Pedido de evento inválido segundo o leiaute."""
 
 
-def id_pedido_evento(chave: str, tipo: str) -> str:
+def id_pedido_evento(chave: str, tipo: str, versao: VersaoLeiaute = VersaoLeiaute.V1_01) -> str:
     """`Id` do **pedido** de registro: `PRE` + chave (50) + tipo do evento (6) = 59.
 
-    Confirmado no XSD pelo pattern `PRE[0-9]{8}(1[0-9]{14}|2[0-9A-Z]{14})[0-9]{33}`
-    e `maxLength` 59.
+    Confirmado no XSD pelo pattern `PRE[0-9]{8}(1[0-9]{14}|2[0-9A-Z]{14})[0-9]{33}` (1.01) ou
+    `PRE[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9][0-9]{6}` (1.02), e `maxLength` 59.
 
     Cuidado que o schema revelou: existe **outro** identificador, com prefixo
     `EVT` e 62 caracteres (`TSIdEvento`), que carrega também o `nPedRegEvento` de
@@ -71,28 +76,31 @@ def id_pedido_evento(chave: str, tipo: str) -> str:
     aqui faz o pedido ser recusado por `maxLength` — erro que só aparece na
     validação, não na leitura do nome do campo.
     """
-    _validar_chave_e_tipo(chave, tipo)
+    _validar_chave_e_tipo(chave, tipo, versao)
     return f"PRE{chave}{tipo}"
 
 
-def id_evento_registrado(chave: str, tipo: str, sequencia: int) -> str:
+def id_evento_registrado(
+    chave: str, tipo: str, sequencia: int, versao: VersaoLeiaute = VersaoLeiaute.V1_01
+) -> str:
     """`Id` do evento **registrado**: `EVT` + chave (50) + tipo (6) + nPedReg (3).
 
     É o identificador que volta no XML autorizado do evento (tipo `TSIdEvento`,
     62 caracteres). Serve para conferir o retorno, não para montar o pedido.
     """
-    _validar_chave_e_tipo(chave, tipo)
+    _validar_chave_e_tipo(chave, tipo, versao)
     if not 1 <= sequencia <= 999:
         raise ErroDeEvento(f"sequência do evento deve ficar entre 1 e 999; recebeu {sequencia}")
     return f"EVT{chave}{tipo}{sequencia:03d}"
 
 
-def _validar_chave_e_tipo(chave: str, tipo: str) -> None:
+def _validar_chave_e_tipo(chave: str, tipo: str, versao: VersaoLeiaute) -> None:
     if len(chave) != CHAVE_TAMANHO:
         raise ErroDeEvento(f"chave da NFS-e deve ter {CHAVE_TAMANHO} caracteres; tem {len(chave)}")
-    if not re.fullmatch(r"[0-9]{6}[0-9A-Z]{14}[0-9]{30}", chave):
+    regra = perfil(versao)
+    if not regra.chave_valida(chave):
         raise ErroDeEvento(
-            "chave fora do padrão do leiaute: 6 dígitos + 14 alfanuméricos (CNPJ) + 30 dígitos"
+            f"chave fora do padrão do leiaute {regra.versao.value} (TSChaveNFSe): {regra.padrao_chave}"
         )
     if not re.fullmatch(r"\d{6}", tipo):
         raise ErroDeEvento(f"tipo de evento deve ter 6 dígitos; recebeu {tipo!r}")
@@ -111,10 +119,12 @@ class PedidoCancelamento:
     sequencia: int = 1
     dh_evento: datetime | None = None
     ver_aplic: str = "notasbr-1.0"
+    #: Versão do leiaute do pedido: a da NFS-e cancelada (ADR 0017).
+    versao: VersaoLeiaute = VersaoLeiaute.V1_01
 
     def validar(self) -> None:
         """Valida contra as regras do schema, com mensagem melhor que a da SEFIN."""
-        id_pedido_evento(self.chave, TIPO_CANCELAMENTO)
+        id_pedido_evento(self.chave, TIPO_CANCELAMENTO, self.versao)
 
         if self.ambiente not in ("1", "2"):
             raise ErroDeEvento(
@@ -161,11 +171,11 @@ def construir_pedido_evento(pedido: PedidoCancelamento) -> bytes:
     # `Z` é recusado pelo schema — descoberto validando, não lendo o nome do tipo.
     dh_evento = momento.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00")
 
-    identificador = id_pedido_evento(pedido.chave, TIPO_CANCELAMENTO)
+    identificador = id_pedido_evento(pedido.chave, TIPO_CANCELAMENTO, pedido.versao)
 
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
-        f'<pedRegEvento xmlns="{NS_NFSE}" versao="{VERSAO_LEIAUTE}">'
+        f'<pedRegEvento xmlns="{NS_NFSE}" versao="{pedido.versao.value}">'
         f'<infPedReg Id="{identificador}">'
         f"<tpAmb>{pedido.ambiente}</tpAmb>"
         f"<verAplic>{_escapar(pedido.ver_aplic)}</verAplic>"

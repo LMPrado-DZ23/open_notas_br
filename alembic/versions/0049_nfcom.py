@@ -1,7 +1,7 @@
 """NFCom (modelo 62): endpoints, protocolo de 16 dígitos e numeração por identidade e ambiente
 
 Revision ID: 0049
-Revises: 0043
+Revises: 0047
 Create Date: 2026-12-13
 
 Três mudanças, todas aditivas para os documentos que já existem:
@@ -26,7 +26,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0049"
-down_revision: str | None = "0043"
+down_revision: str | None = "0047"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

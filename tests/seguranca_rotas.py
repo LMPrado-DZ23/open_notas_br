@@ -15,9 +15,11 @@ from __future__ import annotations
 import re
 import uuid
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.enums import (
@@ -34,6 +36,8 @@ from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
 from app.db.models.nfce_regularizacao import NfceRegularizacao
 from app.db.models.ops import WebhookDelivery
+from app.db.models.responsavel_tecnico import CsrtTenant
+from app.db.models.vendas import Venda
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 
 from notasbr.chave import montar_chave
@@ -152,6 +156,11 @@ CASOS: dict[str, Caso] = {
     "GET /v1/nfce/{chave}/recibo": Caso("nfce"),
     "POST /v1/nfce/{chave}/recibo/simular": Caso("nfce", json=_SIMULADO),
     "GET /v1/nfce/{chave}/situacao": Caso("nfce", espera_404=False, params={"uf": "GO"}),
+    # Contingência: a linha de A (NFC-e off-line) é buscada por tenant + chave.
+    "GET /v1/contingencia/{chave}": Caso("nfce"),
+    "POST /v1/contingencia/{chave}/transmitir": Caso("nfce"),
+    "POST /v1/contingencia/{chave}/epec": Caso("nfce"),
+    "GET /v1/contingencia/{chave}/representacao": Caso("nfce"),
     "POST /v1/nfce/{chave}/reconciliar": Caso("nfce", params={"uf": "GO"}),
     # CT-e
     "POST /v1/transportes/cte/{chave}/cancelar": Caso(
@@ -244,6 +253,14 @@ CASOS.update(
         "GET /v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
             "referencia_nfcom", fixos={"tipo": "cancelamento", "sequencia": "1"}
         ),
+        # Venda → documento (ADR 0016): a referência é da venda do tenant; a de A é igual a inexistente para B.
+        "GET /v2/vendas/{referencia}": Caso("venda"),
+        "POST /v2/vendas/{referencia}/pagamento-confirmado": Caso("venda"),
+        # Apagar CSRT é idempotente (204 com ou sem o registro): B apaga no próprio espaço, e a foto prova
+        # que o CSRT PR/01 de A continua lá.
+        "DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}": Caso(
+            "csrt", espera_404=False, fixos={"uf": "PR"}
+        ),
     }
 )
 
@@ -309,6 +326,20 @@ async def cenario(cliente, app_teste, sessao_db):
                     fonte_url="https://www.nfe.fazenda.gov.br/portal/",
                 )
             )
+    # Eventos da reforma (NT 2026.011, 2.1): autorizados na SVRS, não na UF da chave.
+    sessao_db.add(
+        WebserviceSefaz(
+            uf="RS",
+            ambiente="2",
+            modelo="55",
+            servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+            url="https://homologacao.svrs.invalida/ws",
+            versao_soap="1.2",
+            versao_layout="1.00",
+            fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+            autorizador="SVRS",
+        )
+    )
     sessao_db.add(
         MunicipioNFSe(
             codigo_ibge="5200258",
@@ -397,6 +428,18 @@ async def cenario(cliente, app_teste, sessao_db):
     await sessao_db.flush()
     sessao_db.add_all(
         [
+            DocumentoContingencia(
+                tenant_id=tenant_a,
+                fiscal_document_id=nfce.id,
+                modelo="65",
+                chave=chave_nfce,
+                tp_emis="9",
+                uf="GO",
+                ambiente="2",
+                autorizador="normal",
+                emitido_em=datetime(2026, 12, 1, 10, 0, tzinfo=UTC),
+                status="pendente",
+            ),
             NfceRegularizacao(
                 tenant_id=tenant_a,
                 fiscal_document_id=nfce.id,
@@ -483,7 +526,16 @@ async def cenario(cliente, app_teste, sessao_db):
         calculo={},
         sequencia_aviso=0,
     )
-    sessao_db.add_all([documento_v2, nfcom_v2, nfe_evento, entrega_a, recebido_a])
+    referencia_venda = uuid.uuid4().hex
+    venda_a = Venda(
+        tenant_id=tenant_a,
+        referencia=referencia_venda,
+        hash_pedido="0" * 64,
+        estado="aguardando_gatilho",
+        corpo={},
+    )
+    csrt_a = CsrtTenant(tenant_id=tenant_a, uf="PR", id_csrt="01", csrt_selado=b"\x00")
+    sessao_db.add_all([documento_v2, nfcom_v2, nfe_evento, entrega_a, recebido_a, venda_a, csrt_a])
     await sessao_db.flush()
     sessao_db.add(
         EventoV2(
@@ -524,6 +576,8 @@ async def cenario(cliente, app_teste, sessao_db):
             "entrega_v2": (str(entrega_a.id), str(uuid.uuid4())),
             "aliquota_ano": ("2027", "2028"),
             "recebido": (chave_recebida, _chave("55", 96)),
+            "venda": (referencia_venda, uuid.uuid4().hex),
+            "csrt": ("01", "99"),
         },
     }
     registro_padrao.resetar()

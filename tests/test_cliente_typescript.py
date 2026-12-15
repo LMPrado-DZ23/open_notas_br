@@ -227,6 +227,13 @@ ROTAS_COM_METODO = {
         "manifestarRecebido",
         "/v2/recebidos/${encodeURIComponent(chave)}/manifestacao",
     ),
+    "/v2/vendas": ("registrarVenda", "/v2/vendas"),
+    "/v2/vendas/{referencia}": ("venda", "/v2/vendas/${encodeURIComponent(referencia)}"),
+    "/v2/vendas/{referencia}/pagamento-confirmado": (
+        "confirmarPagamento",
+        "/v2/vendas/${encodeURIComponent(referencia)}/pagamento-confirmado",
+    ),
+    "/v2/preflight": ("preflight", "/v2/preflight?"),
 }
 
 #: Famílias cujas rotas o cliente tipado precisa cobrir. NF-e era a única verificada.

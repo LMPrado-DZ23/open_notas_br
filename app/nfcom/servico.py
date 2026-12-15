@@ -32,6 +32,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.ufs import codigo_de, sigla_de
+from app.core.xml_seguro import parser_endurecido
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
@@ -45,21 +46,6 @@ from app.nfe.transporte import ErroTransporte, TransporteSOAP
 #: Valor do modelo em `tenants.producao_modelos` (o mesmo slug do `/v2`).
 SLUG = "nfcom"
 SEM_CONFIRMACAO = "SEM_CONF"
-
-
-def exigir_producao(tenant: Tenant) -> None:
-    """Produção exige o modelo habilitado pelo operador **e** o escopo `producao` na chave (desligada por padrão)."""
-    if SLUG not in (tenant.producao_modelos or []):
-        raise ErroDeCliente(
-            CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO,
-            detalhe="produção da NFCom não está habilitada para este tenant",
-        )
-    if "producao" not in (tenant.api_key_escopos or []):
-        raise ErroDeCliente(
-            CodigoErro.ESCOPO_INSUFICIENTE,
-            detalhe="ambiente de produção exige o escopo `producao` na chave de API",
-            escopo_exigido="producao",
-        )
 
 
 def recusa_de_leiaute(exc: ErroNFCom) -> ErroDeCliente:
@@ -281,7 +267,7 @@ def _cancelamento_vinculado(
 ) -> evento.ResultadoEvento | None:
     if item.tipo != evento.TIPO_CANCELAMENTO:
         return None
-    proc = etree.fromstring(item.xml, xsd.PARSER)
+    proc = etree.fromstring(item.xml, parser_endurecido())
     try:
         xsd.validar(proc, "procEventoNFCom_v1.00.xsd")
     except ErroNFCom:
@@ -306,7 +292,7 @@ class Cancelamento:
 
 
 def _cnpj_emitente(documento: FiscalDocument) -> str:
-    raiz = etree.fromstring((documento.xml_assinado or "").encode("utf-8"), xsd.PARSER)
+    raiz = etree.fromstring((documento.xml_assinado or "").encode("utf-8"), parser_endurecido())
     return raiz.findtext(f".//{{{NS}}}emit/{{{NS}}}CNPJ") or ""
 
 
@@ -452,7 +438,6 @@ __all__ = [
     "certificado_do_emitente",
     "circuito",
     "consultar",
-    "exigir_producao",
     "gerar_documento",
     "recusa_de_leiaute",
     "sem_fonte",

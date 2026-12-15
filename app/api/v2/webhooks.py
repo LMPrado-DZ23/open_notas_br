@@ -53,7 +53,12 @@ async def reprocessar_entrega(
 ) -> EntregaV2Out:
     entrega = await db.scalar(
         select(WebhookDelivery)
-        .where(WebhookDelivery.id == entrega_id, WebhookDelivery.tenant_id == tenant.id)
+        .where(
+            WebhookDelivery.id == entrega_id,
+            WebhookDelivery.tenant_id == tenant.id,
+            # A entrega para o webhook de um consumidor vinculado não é do tenant (ADR 0015).
+            WebhookDelivery.consumidor_id.is_(None),
+        )
         .with_for_update()
     )
     if entrega is None:

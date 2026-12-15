@@ -14,11 +14,13 @@ Pontos de projeto que importam em produção:
 from __future__ import annotations
 
 import logging
+import re
 import time
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -28,24 +30,37 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.api.v1 import health
+from app.api import documentacao, mcp
+from app.api.v1 import capacidades, health, rejeicoes
 from app.api.v1.router import router as v1_router
 from app.api.v2 import router as v2_router
 from app.certificates.cofre import ErroCertificado
 from app.certificates.service import CertificadoAmbiguo
+from app.consumidores.cota import LimiteDoConsumidor
+from app.core import trace
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, problema
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings, validar_ambiente_de_execucao
 from app.core.crypto import ErroDeCriptografia
 from app.core.errors import de_http_exception, validacao
 from app.core.logging import configurar_logging
+from app.core.metrics import ROTA_DESCONHECIDA
+from app.core.middleware_ratelimit import resposta_de_limite
 from app.core.redis import fechar_redis
 from app.db.session import dispose_engine
 from app.nfse.abrasf204.roteamento import ErroRotaMunicipal
 from app.versao import APP_VERSION
 
-#: Rotas cujo corpo carrega segredo: o erro de validação delas sai sem `input`/`ctx` (ONB-073).
-ROTAS_COM_SEGREDO_NO_CORPO = frozenset({"/v2/nfce/credenciais/csc"})
+#: Rotas cujo corpo carrega segredo (campo `SecretStr`): o erro de validação delas sai sem `input`/`ctx` (ONB-073).
+#: Em campo faltando, o `input` do Pydantic é o corpo inteiro, e o `SecretStr` não mascara esse dicionário.
+#: `tests/test_redacao_de_segredo.py` obriga toda rota com `SecretStr` no corpo a estar aqui.
+ROTAS_COM_SEGREDO_NO_CORPO = frozenset(
+    {
+        "/v1/credenciais-municipais",
+        "/v1/me/responsavel-tecnico/csrt",
+        "/v2/nfce/credenciais/csc",
+    }
+)
 
 logger = logging.getLogger(__name__)
 
@@ -94,51 +109,114 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
         request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
-        inicio = time.perf_counter()
+        contexto = trace.iniciar(request.headers.get("traceparent"), request_id=request_id)
+        token = trace.definir(contexto)
+        # O 500 de exceção não tratada sai do `ServerErrorMiddleware`, fora deste: o handler de `Exception`
+        # (em `criar_app`) lê estes dois valores do estado da requisição para não perder os cabeçalhos.
+        request.state.request_id = request_id
+        request.state.traceparent = contexto.traceparent()
         try:
-            resposta = await call_next(request)
-        except Exception:
+            inicio = time.perf_counter()
+            try:
+                resposta = await call_next(request)
+            except Exception:
+                duracao = (time.perf_counter() - inicio) * 1000
+                logger.exception(
+                    "requisicao_falhou",
+                    extra={
+                        "request_id": request_id,
+                        "metodo": request.method,
+                        "rota": _rota(request),
+                        "duracao_ms": round(duracao, 2),
+                        **_quem_agiu(request),
+                    },
+                )
+                # Exceção não tratada vira 500 lá fora: sem esta linha o erro mais grave ficava fora da métrica.
+                _observar_metrica(request, HTTP_500, duracao / 1000)
+                raise
             duracao = (time.perf_counter() - inicio) * 1000
-            logger.exception(
-                "requisicao_falhou",
+            resposta.headers["X-Request-ID"] = request_id
+            resposta.headers["traceparent"] = contexto.traceparent()
+            logger.info(
+                "requisicao",
                 extra={
                     "request_id": request_id,
                     "metodo": request.method,
-                    "rota": request.url.path,
+                    "rota": _rota(request),
+                    "status": resposta.status_code,
                     "duracao_ms": round(duracao, 2),
+                    **_quem_agiu(request),
                 },
             )
-            raise
-        duracao = (time.perf_counter() - inicio) * 1000
-        resposta.headers["X-Request-ID"] = request_id
-        logger.info(
-            "requisicao",
-            extra={
-                "request_id": request_id,
-                "metodo": request.method,
-                "rota": request.url.path,
-                "status": resposta.status_code,
-                "duracao_ms": round(duracao, 2),
-            },
-        )
-        _observar_metrica(request, resposta.status_code, duracao / 1000)
-        return resposta
+            _observar_metrica(request, resposta.status_code, duracao / 1000)
+            return resposta
+        finally:
+            trace.restaurar(token)
+
+
+#: Rótulo de log **e** de métrica quando nenhuma rota casou (404 do roteador, `/painel`): nunca o caminho cru.
+ROTA_NAO_CASADA = ROTA_DESCONHECIDA
+
+
+def _rota(request: Request) -> str:
+    """Molde da rota (`/v1/emissoes/{invoice_id}`), não o caminho cru. Serve ao log e à métrica.
+
+    O caminho cru carrega o identificador que o cliente mandou — inclusive o de recurso **de outro consumidor**
+    quando ele sonda, e a chave de acesso (com o CNPJ do emitente) nas rotas de documento (ADR 0015, isolamento em
+    logs). No log seria dado de cliente; na métrica, cardinalidade sem limite. O `request_id` correlaciona a linha
+    com a requisição; o identificador em si não precisa ir para lugar nenhum.
+
+    O molde é o da rota que o roteador casou (`scope["route"]`), não uma troca de texto no caminho: trocar o valor do
+    parâmetro no caminho corrompia a rota quando o valor era curto ou igual a um segmento fixo. O FastAPI (0.16x /
+    Starlette 1.x) monta o router em vez de copiar as rotas, então a rota guarda o molde **relativo** ao
+    `include_router` (`/emissoes/{invoice_id}`, sem o `/v1`) e `/v1/x` e `/v2/x` saíam ambos como `/x`. O prefixo é
+    recomposto tirando do caminho da requisição o trecho que o regex da rota casou. Caminho que não casou com rota
+    nenhuma sai como `ROTA_NAO_CASADA`.
+    """
+    rota: Any = request.scope.get("route")
+    molde = getattr(rota, "path_format", None)
+    if not isinstance(molde, str) or not molde:
+        return ROTA_NAO_CASADA
+    caminho = request.scope["path"]
+    # Trecho local concreto: o molde com os valores que a rota casou. O que vem antes dele no caminho é o prefixo
+    # de inclusão. Vale também para a rota que **começa** por parâmetro que atravessa `/` (`/{p:path}` sob `/v1`),
+    # onde um regex sem âncora casaria já na primeira `/` e engoliria o prefixo.
+    local = molde.format_map({k: str(v) for k, v in request.scope.get("path_params", {}).items()})
+    if caminho.endswith(local):
+        prefixo = caminho[: len(caminho) - len(local)]
+    else:
+        # Conversor que muda o texto (`{n:int}` com `007` vira 7): o valor não reconstrói o caminho. Aí o regex da
+        # rota, sem o `^`, casa o trecho local (a rota começa por segmento fixo) e o que sobra é o prefixo.
+        prefixo = re.sub(rota.path_regex.pattern.removeprefix("^"), "", caminho, count=1)
+    return prefixo + molde
+
+
+def _quem_agiu(request: Request) -> dict[str, str]:
+    """Consumidor e tenant que a autenticação resolveu, para a linha de log da requisição.
+
+    O contexto da autenticação vive na tarefa da rota; este middleware fica por fora dela e não o enxerga. O estado da
+    requisição é o mesmo dos dois lados — e a linha de resumo é a que mais importa separar por consumidor.
+    """
+    quem: dict[str, str] = {}
+    consumidor = getattr(request.state, "consumidor_id", None)
+    if consumidor is not None:
+        quem["consumidor_id"] = str(consumidor)
+    tenant = getattr(request.state, "tenant_id", None)
+    if tenant is not None:
+        quem["tenant_id"] = str(tenant)
+    return quem
 
 
 def _observar_metrica(request: Request, status: int, segundos: float) -> None:
-    """Contabiliza a requisição **sem** abrir cardinalidade.
+    """Contabiliza a requisição **sem** abrir cardinalidade (rótulo de rota: ver `_rota`).
 
-    O rótulo é o template da rota (`/v1/emissoes/{invoice_id}`), nunca o caminho cru: um label
-    por UUID cresce sem limite e derruba o scraper. Sem template, o rótulo é `desconhecida`.
     O próprio `/metrics` fica fora da conta, senão cada scrape polui a série.
     """
-    from app.core.metrics import ROTA_DESCONHECIDA, registro
+    from app.core.metrics import registro
 
-    caminho = request.url.path
-    if caminho == "/metrics":
+    if request.url.path == "/metrics":
         return
-    rota = getattr(request.scope.get("route"), "path", None) or ROTA_DESCONHECIDA
-    registro.observar(metodo=request.method, rota=rota, status=status, segundos=segundos)
+    registro.observar(metodo=request.method, rota=_rota(request), status=status, segundos=segundos)
 
 
 @asynccontextmanager
@@ -211,6 +289,10 @@ def criar_app() -> FastAPI:
     # Health no root (usado pelo healthcheck do container) e também sob /v1.
     app.include_router(health.router)
     app.include_router(v1_router, prefix="/v1")
+    app.include_router(capacidades.router, prefix="/v1")
+    app.include_router(rejeicoes.router, prefix="/v1")
+    app.include_router(documentacao.router)
+    app.include_router(mcp.router)
     # Contrato v2 (ONB-002): aditivo; o v1 continua funcionando para quem o usa.
     app.include_router(v2_router, prefix="/v2")
 
@@ -312,6 +394,11 @@ def criar_app() -> FastAPI:
             media_type="application/problem+json",
         )
 
+    @app.exception_handler(LimiteDoConsumidor)
+    async def _limite_do_consumidor(request: Request, exc: LimiteDoConsumidor) -> JSONResponse:
+        """Cota do consumidor (contada depois da autenticação): o mesmo 429/503 do middleware de rate limit."""
+        return resposta_de_limite(exc.resultado, alcance=exc.alcance)
+
     @app.exception_handler(ErroRotaMunicipal)
     async def _rota_municipal(request: Request, exc: ErroRotaMunicipal) -> JSONResponse:
         """NFS-e de rota municipal sem emissor utilizável: código estável do catálogo, com a pendência.
@@ -411,7 +498,7 @@ def criar_app() -> FastAPI:
         """
         logger.error(
             "envelope_ilegivel",
-            extra={"rota": request.url.path, "tipo": type(exc).__name__},
+            extra={"rota": _rota(request), "tipo": type(exc).__name__},
         )
         return JSONResponse(
             status_code=422,
@@ -454,6 +541,29 @@ def criar_app() -> FastAPI:
         return JSONResponse(
             status_code=422,
             content=problema,
+            media_type="application/problem+json",
+        )
+
+    @app.exception_handler(Exception)
+    async def _erro_interno(request: Request, exc: Exception) -> JSONResponse:
+        """500 de exceção não tratada, no formato do catálogo e **com** `X-Request-ID` e `traceparent`.
+
+        O middleware de requisição mede, loga e relança; a resposta sai do `ServerErrorMiddleware`, que fica
+        por fora dele e não passa pelo trecho que põe os cabeçalhos. Sem este handler o 500 era um texto puro
+        sem como correlacionar com o log. O texto da exceção nunca vai para o corpo.
+        """
+        cabecalhos = {
+            nome: valor
+            for nome, valor in (
+                ("X-Request-ID", getattr(request.state, "request_id", None)),
+                ("traceparent", getattr(request.state, "traceparent", None)),
+            )
+            if valor
+        }
+        return JSONResponse(
+            status_code=HTTP_500,
+            content=de_http_exception(HTTP_500, "Erro interno do servidor").para_dict(),
+            headers=cabecalhos,
             media_type="application/problem+json",
         )
 

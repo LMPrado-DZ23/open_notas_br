@@ -21,13 +21,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
-from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
+from app.api.v1.nfe_emissao import obter_transporte
 from app.contrato_v2.grupos import Estrito
 from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.fiscal import FUSO_BRASILIA
+from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.danfe import gerar as gerar_representacao
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
@@ -181,10 +182,9 @@ async def emitir_nfcom(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> NFComOut:
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     ambiente = AmbienteFiscal(pedido.ambiente)
-    if ambiente is AmbienteFiscal.PRODUCAO:
-        servico.exigir_producao(tenant)
+    exigir_producao_habilitada(tenant, modelo=servico.SLUG, ambiente=ambiente)
     uf = pedido.emitente.enderEmit.UF
     url = await servico.url_servico(
         db, uf=uf, ambiente=tp_amb(ambiente), servico=ServicoSefaz.NFCOM_RECEPCAO
@@ -333,7 +333,7 @@ async def cancelar_nfcom(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> EventoNFComOut:
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     documento = await _documento(db, tenant, chave)
     url = await servico.url_servico(
         db,

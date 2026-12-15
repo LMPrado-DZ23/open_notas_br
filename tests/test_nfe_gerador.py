@@ -204,6 +204,8 @@ class TestVariantes:
                 url_consulta="https://nfce.exemplo.gov.br/nfce/consulta",
                 tipo_emissao="9",
                 assinatura_qrcode="assinatura-sintetica",
+                dh_contingencia=datetime(2026, 12, 4, 21, 0, tzinfo=UTC),
+                justificativa_contingencia="SEFAZ sem resposta no PDV",
                 dh_emissao=datetime(2026, 12, 5, 1, 0, tzinfo=UTC),
             )
         )

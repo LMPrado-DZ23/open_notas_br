@@ -21,6 +21,7 @@ from typing import Final
 
 from lxml import etree
 
+from app.core import xml_seguro
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
 
@@ -164,10 +165,10 @@ class ResultadoInutilizacao:
 def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoInutilizacao:
     """Lê o `retInutNFe` (bytes crus ou elemento já desenvelopado)."""
     if isinstance(dados, bytes):
-        if b"<!DOCTYPE" in dados.upper():
-            raise ErroValidacaoNFe("resposta com DOCTYPE: recusada (ADR-005)")
         try:
-            raiz = etree.fromstring(dados)
+            raiz = xml_seguro.ler_xml_externo(dados)
+        except xml_seguro.XmlComDtd as exc:
+            raise ErroValidacaoNFe("resposta com DOCTYPE: recusada (ADR 0013)") from exc
         except etree.XMLSyntaxError as exc:
             raise ErroValidacaoNFe(f"resposta mal formada: {exc}") from exc
     else:

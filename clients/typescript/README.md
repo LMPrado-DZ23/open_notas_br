@@ -17,9 +17,9 @@ Ainda sem método: `/v1/admin/*`, `/v1/apuracoes/*`, `/v1/fretes/*`, `/v1/tenant
 ## Honestidade de contrato
 
 Nenhum método aqui "sempre lança erro". Se a rota existe, o método existe e faz a chamada; se não
-existe, não há método — quem integra descobre lendo o contrato, não em runtime. O modo de contingência
-que ainda não tem transmissão (`tpEmis=9` para NFC-e) aparece como limite explícito na docstring do
-método que o recebe, não como stub.
+existe, não há método — quem integra descobre lendo o contrato, não em runtime. A contingência (NF-e SVC/EPEC,
+NFC-e, MDF-e, CT-e e CT-e OS off-line, CT-e e CT-e OS na SVC) é regularizada pelos métodos de `/v1/contingencia` (`transmitirContingencia`,
+`reenviarEpec`, `representacaoContingencia`).
 
 ## Uso
 
@@ -100,7 +100,8 @@ if (nota.autorizada) {
 ## NFC-e (modelo 65)
 
 A NFC-e transmite de verdade. Ela exige duas URLs públicas no pedido (`url_qrcode`, `url_consulta`) e
-`tipo_emissao: "9"` pede `assinatura_qrcode` (contingência offline, ainda **sem** transmissão).
+`tipo_emissao: "9"` pede `assinatura_qrcode` e `contingencia` (`dh_cont`, `justificativa`): a NFC-e sai off-line,
+sem transmitir, e vai depois por `transmitirContingencia(chave)` (prazo: fim do 1º dia útil seguinte).
 
 ```ts
 const nfce = await cliente.emitirNfce(pedidoNfce, "pdv-8842");

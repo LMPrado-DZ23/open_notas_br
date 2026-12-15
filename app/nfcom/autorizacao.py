@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 from lxml import etree
 
+from app.core.xml_seguro import parser_endurecido
 from app.nfcom import NS, VERSAO, xsd
 
 CSTAT_AUTORIZADA = frozenset({"100", "150"})
@@ -73,8 +74,8 @@ def interpretar_retorno(raiz: etree._Element) -> ResultadoNFCom:
 def montar_proc(nfcom_assinada: bytes, protocolo_xml: bytes) -> bytes:
     """`nfcomProc` = NFCom assinada + `protNFCom` (`procNFCom_v1.00.xsd`), validado antes de sair."""
     raiz = etree.Element(f"{{{NS}}}nfcomProc", nsmap={None: NS}, versao=VERSAO)
-    raiz.append(etree.fromstring(nfcom_assinada))
-    raiz.append(etree.fromstring(protocolo_xml))
+    raiz.append(etree.fromstring(nfcom_assinada, parser_endurecido()))
+    raiz.append(etree.fromstring(protocolo_xml, parser_endurecido()))
     proc = etree.tostring(raiz, encoding="utf-8", xml_declaration=True)
     xsd.validar(proc, "procNFCom_v1.00.xsd")
     return proc

@@ -204,16 +204,20 @@ async def test_nfce_em_simulacao_autoriza_com_modelo_65_na_chave(cliente, tenant
 
 
 @pytest.mark.parametrize(
-    ("cenario", "estado", "cstat"),
-    [("rejeitar", "rejeitado", "999"), ("denegar", "denegado", "302")],
+    ("cenario", "estado", "cstat", "classe"),
+    [
+        ("rejeitar", "rejeitado", "999", "NAO_CATALOGADO"),
+        ("denegar", "denegado", "302", "DENEGADO"),
+    ],
 )
 async def test_rejeicao_e_denegacao_sao_estado_nao_erro_http(
-    cliente, tenant_pronto, cenario, estado, cstat
+    cliente, tenant_pronto, cenario, estado, cstat, classe
 ):
     """ONB-033: a recusa da autoridade é estado do documento com cStat/xMotivo literais."""
     _, doc = await _emitido(cliente, tenant_pronto, cenario_simulacao=cenario)
     assert doc["estado"] == estado
     assert doc["rejeicao"]["cStat"] == cstat and doc["rejeicao"]["xMotivo"].startswith("SIMULACAO")
+    assert doc["rejeicao"]["orientacao"]["classe"] == classe
     assert doc["prova"]["nProt"] is None
 
 
@@ -251,6 +255,36 @@ async def test_cabecalho_diferente_da_referencia_e_recusado(cliente, tenant_pron
     )
     assert resposta.status_code == 422
     assert resposta.json()["codigo"] == "IDEMPOTENCIA_CABECALHO_DIVERGENTE"
+
+
+async def test_orientacao_de_espera_bate_com_o_que_a_rota_faz(
+    cliente, tenant_pronto, transporte_falso
+):
+    """108 manda esperar e tentar de novo; na emissão, a mesma referência só devolve o gravado."""
+    enviados = []
+
+    async def paralisado(*, url, corpo, timeout_s):
+        enviados.append(corpo)
+        return _resposta_homologacao(corpo, cstat="108")
+
+    transporte_falso["impl"] = paralisado
+    corpo = pedido(ambiente="homologacao")
+    primeira = await _emitir(cliente, tenant_pronto, corpo)
+    assert primeira.status_code == 201, primeira.text
+    rejeicao = primeira.json()["rejeicao"]
+    orientacao = rejeicao["orientacao"]
+    assert primeira.json()["estado"] == "rejeitado" and rejeicao["cStat"] == "108"
+    assert orientacao["classe"] == "ESPERAR" and orientacao["retentavel"] is True
+    assert "referência nova" in orientacao["acao"] and "substitui_referencia" in orientacao["acao"]
+
+    repetida = await _emitir(cliente, tenant_pronto, corpo)
+    assert repetida.status_code == 200 and repetida.json()["ja_existia"] is True
+    assert len(enviados) == 1, "a mesma referência não pode falar com o autorizador de novo"
+
+    nova = pedido(ambiente="homologacao", substitui_referencia=corpo["referencia"])
+    tentativa = await _emitir(cliente, tenant_pronto, nova)
+    assert tentativa.status_code == 201 and len(enviados) == 2
+    assert tentativa.json()["substitui_referencia"] == corpo["referencia"]
 
 
 async def test_tentativa_nova_de_rejeitado_usa_substitui_referencia(cliente, tenant_pronto):
@@ -909,6 +943,8 @@ async def test_evento_rejeitado_pela_autoridade(cliente, tenant_pronto, transpor
     assert resposta.status_code == 201
     evento = resposta.json()
     assert evento["estado"] == "rejeitado" and evento["rejeicao"]["cStat"] == "580"
+    assert evento["rejeicao"]["orientacao"]["causa"] == "O evento exige uma NF-e autorizada"
+    assert evento["rejeicao"]["orientacao"]["retentavel"] is False
     assert evento["sequencia"] is None and evento["prova_evento"]["nProt"] is None
     sem_xml = await cliente.get(
         f"/v2/nfe/documentos/{corpo['referencia']}/eventos/cancelamento/1/xml",

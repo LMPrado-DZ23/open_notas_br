@@ -1,6 +1,6 @@
 """Geração local mínima da NFC-e, sem transmissão."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
@@ -105,6 +105,8 @@ def test_gerador_nfce_offline_monta_tpemis_chave_e_qrcode_assinado() -> None:
             tipo_emissao="9",
             assinatura_qrcode="assinatura-local-de-teste",
             dh_emissao=datetime(2026, 12, 4, 12, 0, 0),
+            dh_contingencia=datetime(2026, 12, 1, 8, 0, tzinfo=UTC),
+            justificativa_contingencia="SEFAZ sem resposta no PDV",
         )
     )
     raiz = etree.fromstring(xml)
@@ -119,7 +121,11 @@ def test_gerador_nfce_offline_monta_tpemis_chave_e_qrcode_assinado() -> None:
 
 def test_nfce_offline_sem_assinatura_recusa_antes_de_gerar() -> None:
     with pytest.raises(ErroDeNFe, match="assinatura"):
-        _nota(tipo_emissao="9").validar()
+        _nota(
+            tipo_emissao="9",
+            dh_contingencia=datetime(2026, 12, 1, 8, 0, tzinfo=UTC),
+            justificativa_contingencia="SEFAZ sem resposta no PDV",
+        ).validar()
 
 
 def test_nfce_modelo_invalido_recusa() -> None:

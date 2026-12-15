@@ -14,7 +14,10 @@ Três coisas, nesta ordem: **séries existem**, **alertas disparam**, **alguém 
 | `opennotas_dlq_itens{status}` | gauge | banco (fila morta) |
 | `opennotas_emissao_pendentes` | gauge | banco (faturas em `processing`) |
 
-Rótulo de rota é **template** e não existe rótulo de tenant — cardinalidade e dado de cliente.
+Rótulo de rota é **template completo, com o prefixo** (`/v1/emissoes/{invoice_id}`, não `/emissoes/...`):
+`/v1/x` e `/v2/x` são séries distintas. Não existe rótulo de tenant — cardinalidade e dado de cliente.
+Exceção não tratada entra como `status="500"`. O histograma é cumulativo uma vez só (`le="+Inf"` = `_count`).
+Os logs saem com `trace_id`/`span_id`/`request_id` (ver `docs/adr/0003-traces.md`, adendo de 2026-12-14).
 
 ## Como validar (é o que prova que funciona)
 

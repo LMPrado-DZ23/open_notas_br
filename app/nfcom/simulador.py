@@ -22,6 +22,7 @@ from lxml import etree
 
 from app.core.ambiente import tp_amb
 from app.core.fiscal import FUSO_BRASILIA
+from app.core.xml_seguro import parser_endurecido
 from app.db.models.enums import AmbienteFiscal
 from app.nfcom import NS
 
@@ -60,14 +61,16 @@ class SefazSimuladaNFCom:
         self.cenario = cenario
 
     async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
-        dados = etree.fromstring(corpo).find(".//{*}NFComDadosMsg")
+        dados = etree.fromstring(corpo, parser_endurecido()).find(".//{*}NFComDadosMsg")
         assert dados is not None  # todo envelope da NFCom sai do registro com NFComDadosMsg
         if len(dados):
             pedido = dados[0]
             if pedido.tag == f"{{{NS}}}eventoNFCom":
                 return self._evento(pedido)
             return self._consulta(pedido)
-        nfcom = etree.fromstring(gzip.decompress(base64.b64decode(dados.text or "")))
+        nfcom = etree.fromstring(
+            gzip.decompress(base64.b64decode(dados.text or "")), parser_endurecido()
+        )
         return self._autorizar(nfcom)
 
     def _autorizar(self, nfcom: etree._Element) -> bytes:

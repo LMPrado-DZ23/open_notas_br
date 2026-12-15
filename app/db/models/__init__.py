@@ -15,6 +15,7 @@ from app.db.models.consumidor import (
     UsoConsumidor,
     VinculoConsumidor,
 )
+from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.credencial_municipal import CredencialMunicipalTenant
 from app.db.models.distribuicao_dfe import DistribuicaoDfeControle, DistribuicaoDfeDocumento
@@ -57,8 +58,10 @@ from app.db.models.rbac import (
     Usuario,
     UsuarioPapel,
 )
+from app.db.models.responsavel_tecnico import CsrtTenant, ResponsavelTecnicoTenant
 from app.db.models.tax import CalculoAudit, TenantAliquotaIbsCbs
 from app.db.models.tenant import Tenant, TenantCertificate, TenantFiscalConfig
+from app.db.models.vendas import RegrasDocumento, Venda
 from app.db.models.webservice_sefaz import WebserviceSefaz
 
 __all__ = [
@@ -71,8 +74,10 @@ __all__ = [
     "CredencialConsumidor",
     "CredencialMunicipalTenant",
     "CredencialServico",
+    "CsrtTenant",
     "DistribuicaoDfeControle",
     "DistribuicaoDfeDocumento",
+    "DocumentoContingencia",
     "DocumentoRecebido",
     "DocumentoV2",
     "Empresa",
@@ -97,6 +102,8 @@ __all__ = [
     "Procuracao",
     "ProvedorFiscal",
     "ProvedorGuia",
+    "RegrasDocumento",
+    "ResponsavelTecnicoTenant",
     "StatusApuracao",
     "StatusCancelamentoNfce",
     "StatusConsultaReciboNfce",
@@ -114,6 +121,7 @@ __all__ = [
     "UsoConsumidor",
     "Usuario",
     "UsuarioPapel",
+    "Venda",
     "VinculoConsumidor",
     "WebhookDelivery",
     "WebserviceSefaz",

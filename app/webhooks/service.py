@@ -10,6 +10,13 @@ Regras que o código garante:
   erro — não desaparece, para o operador poder reprocessar.
 - **2xx é sucesso**; qualquer outro status é falha, inclusive 3xx (o cliente HTTP
   não segue redirecionamento, para não entregar payload assinado a outro host).
+
+Webhook por consumidor (ADR 0015, 2ª fatia): o **titular** de um endpoint é o tenant (o de sempre) ou um
+consumidor. O webhook do tenant recebe todo aviso do tenant, inclusive dos documentos que um vinculado criou — o dono
+dos dados não perde a visão do que acontece nele. O webhook do consumidor vinculado recebe, **além** disso, só os
+avisos dos documentos que **ele** criou pelo vínculo (`consumidor_id` do documento), enquanto o vínculo estiver
+ativo: nunca o aviso de documento do dono, nem aviso do tenant (certificado vencendo, documento recebido). Cada
+titular assina com o próprio segredo, selado com AAD próprio.
 """
 
 from __future__ import annotations
@@ -19,6 +26,7 @@ import ipaddress
 import logging
 import re
 import socket
+import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -30,6 +38,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crypto import Cofre, ErroDeCriptografia, aad_do_tenant
+from app.db.models.consumidor import Consumidor, VinculoConsumidor
+from app.db.models.dlq import ItemDLQ
 from app.db.models.enums import StatusWebhook
 from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant
@@ -176,6 +186,10 @@ def _cofre() -> Cofre:
     return Cofre(get_settings().master_key())
 
 
+#: Quem tem endpoint de webhook: o tenant ou o consumidor. Os dois têm os mesmos campos de URL e segredo.
+Titular = Tenant | Consumidor
+
+
 def _aad(tenant_id: object) -> bytes:
     """Contexto de selagem do segredo de webhook.
 
@@ -184,6 +198,14 @@ def _aad(tenant_id: object) -> bytes:
     webhook no banco: os dois abririam no mesmo contexto.
     """
     return aad_do_tenant(tenant_id) + b":webhook"
+
+
+def _aad_do_titular(titular: Titular) -> bytes:
+    """AAD do segredo do titular. O do consumidor tem prefixo próprio: o envelope de um tenant e o de um consumidor
+    com o mesmo id (impossível na prática, mas não por construção) nunca abrem um no lugar do outro."""
+    if isinstance(titular, Consumidor):
+        return f"consumidor:{titular.id}:webhook".encode()
+    return _aad(titular.id)
 
 
 def proxima_tentativa(tentativas: int, *, agora: datetime | None = None) -> datetime | None:
@@ -195,7 +217,7 @@ def proxima_tentativa(tentativas: int, *, agora: datetime | None = None) -> date
 
 
 async def configurar_endpoint(
-    sessao: AsyncSession, tenant: Tenant, url: str, *, rotacionar: bool = False
+    sessao: AsyncSession, tenant: Titular, url: str, *, rotacionar: bool = False
 ) -> str | None:
     """Define a URL de webhook e, se necessário, gera o segredo.
 
@@ -219,13 +241,13 @@ async def configurar_endpoint(
             tenant.webhook_secret_rotacionado_em = _agora()
         segredo_novo = gerar_segredo()
         tenant.webhook_secret_selado = cofre.selar(
-            segredo_novo.encode("utf-8"), aad=_aad(tenant.id)
+            segredo_novo.encode("utf-8"), aad=_aad_do_titular(tenant)
         )
     await sessao.flush()
     return segredo_novo
 
 
-def obter_segredos(tenant: Tenant, *, agora: datetime | None = None) -> tuple[bytes, ...]:
+def obter_segredos(tenant: Titular, *, agora: datetime | None = None) -> tuple[bytes, ...]:
     """Segredos válidos para assinar agora, o anterior antes do atual.
 
     O anterior só entra dentro da janela de rotação (`standard.JANELA_ROTACAO`, 72 h) contada da rotação.
@@ -239,15 +261,15 @@ def obter_segredos(tenant: Tenant, *, agora: datetime | None = None) -> tuple[by
     if anterior is None or rotacionado is None or momento - rotacionado >= standard.JANELA_ROTACAO:
         return (atual,)
     try:
-        segredo_anterior = _cofre().abrir(anterior, aad=_aad(tenant.id))
+        segredo_anterior = _cofre().abrir(anterior, aad=_aad_do_titular(tenant))
     except ErroDeCriptografia:
         # O anterior ilegível não derruba a entrega: o atual assina, e o problema fica no log (sem o segredo).
-        logger.warning("webhook_segredo_anterior_ilegivel", extra={"tenant_id": str(tenant.id)})
+        logger.warning("webhook_segredo_anterior_ilegivel", extra={"titular_id": str(tenant.id)})
         return (atual,)
     return (segredo_anterior, atual)
 
 
-def confirmar_rotacao(tenant: Tenant) -> bool:
+def confirmar_rotacao(tenant: Titular) -> bool:
     """O tenant já usa o segredo novo: o anterior deixa de valer antes do fim da janela."""
     tinha = tenant.webhook_secret_anterior_selado is not None
     tenant.webhook_secret_anterior_selado = None
@@ -255,11 +277,11 @@ def confirmar_rotacao(tenant: Tenant) -> bool:
     return tinha
 
 
-def obter_segredo(tenant: Tenant) -> bytes | None:
+def obter_segredo(tenant: Titular) -> bytes | None:
     """Segredo em claro, apenas em memória, para assinar a entrega."""
     if tenant.webhook_secret_selado is None:
         return None
-    return _cofre().abrir(tenant.webhook_secret_selado, aad=_aad(tenant.id))
+    return _cofre().abrir(tenant.webhook_secret_selado, aad=_aad_do_titular(tenant))
 
 
 async def enfileirar(
@@ -270,28 +292,224 @@ async def enfileirar(
     payload: dict[str, Any],
     url: str | None = None,
     chave_evento: str | None = None,
+    consumidor_origem: uuid.UUID | None = None,
 ) -> WebhookDelivery | None:
-    """Registra uma entrega pendente. Sem URL configurada, não cria nada.
+    """Registra a entrega pendente para o tenant e, se for o caso, para o consumidor vinculado que originou o fato.
 
-    Devolver ``None`` em vez de levantar é deliberado: a emissão da nota não pode
-    falhar porque o cliente não configurou webhook.
+    Devolve a entrega **do tenant** (o contrato de sempre), ou ``None`` quando o tenant não tem URL configurada —
+    mesmo que o vinculado tenha recebido a dele. Devolver ``None`` em vez de levantar é deliberado: a emissão da
+    nota não pode falhar porque o cliente não configurou webhook.
 
     `chave_evento` é a identidade do fato quando a chave fiscal do payload não basta para ele (a mesma chave
     recebida por dois interessados são dois fatos); omitida, sai do payload (`_chave_do_evento`).
-    """
-    destino = url or tenant.webhook_url
-    if not destino:
-        logger.info("webhook_sem_endpoint", extra={"tenant_id": str(tenant.id)})
-        return None
 
+    `consumidor_origem` é o consumidor que criou o documento do aviso (`Invoice`/`DocumentoV2.consumidor_id`). Quando
+    é um vinculado com vínculo ativo e webhook próprio, ele recebe uma entrega **a mais**, assinada com o segredo
+    dele (`_enfileirar_para_vinculado`, isolada em savepoint). Aviso sem documento (do tenant) não passa
+    `consumidor_origem` e só vai para o tenant.
+    """
     chave_evento = chave_evento or _chave_do_evento(tipo_evento, payload)
+    destino = url or tenant.webhook_url
+    entrega_do_tenant: WebhookDelivery | None = None
+    if destino:
+        entrega_do_tenant = await _registrar(
+            sessao,
+            tenant_id=tenant.id,
+            consumidor_id=None,
+            tipo_evento=tipo_evento,
+            payload=payload,
+            destino=destino,
+            chave_evento=chave_evento,
+        )
+    else:
+        # `titular`: quem não tem endpoint é o tenant; a entrega do vinculado, se houver, tem log próprio abaixo.
+        logger.info(
+            "webhook_sem_endpoint", extra={"tenant_id": str(tenant.id), "titular": "tenant"}
+        )
+    if consumidor_origem is not None:
+        await _enfileirar_para_vinculado(
+            sessao,
+            tenant,
+            consumidor_origem,
+            tipo_evento=tipo_evento,
+            payload=payload,
+            chave_evento=chave_evento,
+        )
+    return entrega_do_tenant
+
+
+async def _enfileirar_para_vinculado(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    consumidor_origem: uuid.UUID,
+    *,
+    tipo_evento: str,
+    payload: dict[str, Any],
+    chave_evento: str | None,
+) -> None:
+    """A entrega a mais do vinculado, em savepoint: uma falha aqui **nunca** derruba a transação de quem avisa.
+
+    É caminho novo (ADR 0015, 2ª fatia) dentro da transação da emissão. Sem o savepoint, um erro de banco aqui
+    deixava a transação abortada: a NFS-e engole a exceção do aviso, mas o `commit` seguinte falhava e a nota
+    autorizada não era gravada; no `/v2` a exceção subia e derrubava a requisição. O aviso do tenant (já registrado
+    antes) e o documento ficam.
+
+    O aviso do vinculado que falhou **não some**: vai para a DLQ (`FILA_AVISO_VINCULADO`, com o consumidor e o
+    necessário para refazê-lo), e o replay da administração o reenfileira (`reenfileirar_aviso_do_vinculado`). Se até
+    a DLQ falhar, sobra o log `webhook_vinculado_perdido` — a emissão continua não caindo.
+    """
+    try:
+        async with sessao.begin_nested():
+            await _registrar_para_vinculado(
+                sessao,
+                tenant,
+                consumidor_origem,
+                tipo_evento=tipo_evento,
+                payload=payload,
+                chave_evento=chave_evento,
+            )
+    except Exception as exc:
+        logger.warning(
+            "webhook_vinculado_nao_enfileirado",
+            extra={"consumidor_id": str(consumidor_origem), "erro": type(exc).__name__},
+        )
+        await _guardar_aviso_do_vinculado_na_dlq(
+            sessao,
+            tenant,
+            consumidor_origem,
+            tipo_evento=tipo_evento,
+            payload=payload,
+            chave_evento=chave_evento,
+            erro=exc,
+        )
+
+
+async def _registrar_para_vinculado(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    consumidor_origem: uuid.UUID | None,
+    *,
+    tipo_evento: str,
+    payload: dict[str, Any],
+    chave_evento: str | None,
+) -> WebhookDelivery | None:
+    """A entrega do vinculado, se ele ainda tem vínculo ativo e webhook próprio; senão `None` (também quando o
+    consumidor foi apagado e a DLQ ficou sem ele). Sem tratar erro."""
+    vinculado = await _consumidor_vinculado(sessao, tenant, consumidor_origem)
+    if vinculado is None or not vinculado.webhook_url:
+        return None
+    return await _registrar(
+        sessao,
+        tenant_id=tenant.id,
+        consumidor_id=vinculado.id,
+        tipo_evento=tipo_evento,
+        payload=payload,
+        destino=vinculado.webhook_url,
+        chave_evento=chave_evento,
+    )
+
+
+#: Fila da DLQ para o aviso do vinculado que nem chegou a virar entrega (falha ao enfileirar).
+FILA_AVISO_VINCULADO = "webhook_vinculado"
+
+
+async def _guardar_aviso_do_vinculado_na_dlq(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    consumidor_origem: uuid.UUID,
+    *,
+    tipo_evento: str,
+    payload: dict[str, Any],
+    chave_evento: str | None,
+    erro: Exception,
+) -> None:
+    """Item de DLQ do consumidor com o aviso inteiro, em savepoint próprio.
+
+    Diferente da entrega esgotada (`_guardar_na_dlq`, que guarda só o id da entrega), aqui não existe entrega: o
+    item precisa levar o corpo do aviso para o replay refazê-la. O corpo é o mínimo de sempre (ONB-060), o mesmo que
+    já está na entrega do tenant.
+    """
+    from app.worker import dlq as dlq_service
+
+    try:
+        async with sessao.begin_nested():
+            await dlq_service.enfileirar(
+                sessao,
+                tenant_id=tenant.id,
+                consumidor_id=consumidor_origem,
+                fila=FILA_AVISO_VINCULADO,
+                payload={
+                    "tipo_evento": tipo_evento,
+                    "chave_evento": chave_evento,
+                    "aviso": payload,
+                },
+                erro=f"aviso ao vinculado não enfileirado ({type(erro).__name__})",
+            )
+    except Exception as exc:
+        logger.error(
+            "webhook_vinculado_perdido",
+            extra={"consumidor_id": str(consumidor_origem), "erro": type(exc).__name__},
+        )
+
+
+async def reenfileirar_aviso_do_vinculado(sessao: AsyncSession, item: ItemDLQ) -> WebhookDelivery:
+    """Replay de um item de `FILA_AVISO_VINCULADO`: refaz a entrega do vinculado (que o worker de webhook entrega).
+
+    O vínculo é conferido de novo: revogado, ou consumidor sem webhook, recusa com `ErroWebhook` e nada é criado.
+    """
+    tenant = await sessao.get(Tenant, item.tenant_id)
+    assert tenant is not None, "o item de DLQ pertence a um tenant que existe (FK)"
+    dados = item.payload
+    entrega = await _registrar_para_vinculado(
+        sessao,
+        tenant,
+        item.consumidor_id,
+        tipo_evento=str(dados["tipo_evento"]),
+        payload=dict(dados["aviso"]),
+        chave_evento=dados.get("chave_evento"),
+    )
+    if entrega is None:
+        raise ErroWebhook("o consumidor não tem mais vínculo ativo com o tenant ou não tem webhook")
+    return entrega
+
+
+async def _consumidor_vinculado(
+    sessao: AsyncSession, tenant: Tenant, consumidor_id: uuid.UUID | None
+) -> Consumidor | None:
+    """O consumidor que originou o fato, **se** ele não é o dono e tem vínculo ativo com o tenant."""
+    if consumidor_id is None or consumidor_id == tenant.consumidor_id:
+        return None
+    return await sessao.scalar(
+        select(Consumidor)
+        .join(VinculoConsumidor, VinculoConsumidor.consumidor_id == Consumidor.id)
+        .where(
+            Consumidor.id == consumidor_id,
+            VinculoConsumidor.tenant_id == tenant.id,
+            VinculoConsumidor.revogado_em.is_(None),
+        )
+    )
+
+
+async def _registrar(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    consumidor_id: uuid.UUID | None,
+    tipo_evento: str,
+    payload: dict[str, Any],
+    destino: str,
+    chave_evento: str | None,
+) -> WebhookDelivery:
+    """Uma entrega para um destino (tenant ou consumidor), deduplicada pelo fato **naquele** destino."""
     if chave_evento is not None:
-        # `ON CONFLICT DO NOTHING`: o mesmo fato não vira duas entregas. Se já existe, devolve a
-        # linha existente — o chamador continua tendo o objeto, e o cliente não recebe duplicata.
+        # `ON CONFLICT DO NOTHING`: o mesmo fato não vira duas entregas para o mesmo destino. Se já existe, devolve
+        # a linha existente — o chamador continua tendo o objeto, e o cliente não recebe duplicata.
+        para_tenant = consumidor_id is None
         await sessao.execute(
             insert(WebhookDelivery)
             .values(
-                tenant_id=tenant.id,
+                tenant_id=tenant_id,
+                consumidor_id=consumidor_id,
                 tipo_evento=tipo_evento,
                 chave_evento=chave_evento,
                 url_destino=destino,
@@ -300,19 +518,34 @@ async def enfileirar(
                 tentativas=0,
                 proxima_tentativa=_agora(),
             )
-            .on_conflict_do_nothing(index_elements=["tenant_id", "chave_evento"])
+            .on_conflict_do_nothing(
+                index_elements=(
+                    ["tenant_id", "chave_evento"]
+                    if para_tenant
+                    else ["tenant_id", "consumidor_id", "chave_evento"]
+                ),
+                index_where=(
+                    WebhookDelivery.consumidor_id.is_(None)
+                    if para_tenant
+                    else WebhookDelivery.consumidor_id.is_not(None)
+                ),
+            )
         )
         existente = await sessao.scalar(
             select(WebhookDelivery).where(
-                WebhookDelivery.tenant_id == tenant.id,
+                WebhookDelivery.tenant_id == tenant_id,
                 WebhookDelivery.chave_evento == chave_evento,
+                WebhookDelivery.consumidor_id.is_(None)
+                if para_tenant
+                else WebhookDelivery.consumidor_id == consumidor_id,
             )
         )
         assert existente is not None, "entrega deveria existir depois do conflito"
         return existente
 
     entrega = WebhookDelivery(
-        tenant_id=tenant.id,
+        tenant_id=tenant_id,
+        consumidor_id=consumidor_id,
         tipo_evento=tipo_evento,
         chave_evento=chave_evento,
         url_destino=destino,
@@ -355,6 +588,24 @@ async def entregar(
         await sessao.flush()
         return entrega
 
+    titular: Titular = tenant
+    rota_do_segredo = "POST /v1/me/webhook"
+    if entrega.consumidor_id is not None:
+        # Entrega para o vinculado só sai com o vínculo **ainda** ativo: revogar o vínculo corta também os avisos
+        # que já estavam na fila — o documento continua do tenant, o consumidor é que deixou de ter acesso.
+        vinculado = await _consumidor_vinculado(sessao, tenant, entrega.consumidor_id)
+        if vinculado is None:
+            entrega.status = StatusWebhook.FALHOU
+            entrega.ultimo_erro = (
+                "vínculo do consumidor revogado: o aviso não é mais entregue a ele"
+            )
+            entrega.proxima_tentativa = None
+            await sessao.flush()
+            logger.warning("webhook_vinculo_revogado", extra={"entrega_id": str(entrega.id)})
+            return entrega
+        titular = vinculado
+        rota_do_segredo = "POST /v1/consumidor/webhook"
+
     # Revalida na entrega: linha antiga (gravada antes desta regra) não pode virar SSRF por replay.
     try:
         await validar_destino_resolvido(entrega.url_destino)
@@ -367,7 +618,7 @@ async def entregar(
         return entrega
 
     try:
-        segredos = obter_segredos(tenant)
+        segredos = obter_segredos(titular)
     except Exception as exc:
         # Segredo selado com outra chave-mestra (ex.: chave trocada, backup
         # restaurado em outro ambiente). Não há como recuperar: o caminho é
@@ -375,7 +626,7 @@ async def entregar(
         entrega.status = StatusWebhook.FALHOU
         entrega.ultimo_erro = (
             f"segredo de webhook ilegível ({type(exc).__name__}): "
-            "rotacione o segredo em POST /v1/me/webhook"
+            f"rotacione o segredo em {rota_do_segredo}"
         )
         await sessao.flush()
         logger.error("webhook_segredo_ilegivel", extra={"entrega_id": str(entrega.id)})
@@ -383,7 +634,11 @@ async def entregar(
 
     if not segredos:
         entrega.status = StatusWebhook.FALHOU
-        entrega.ultimo_erro = "tenant sem segredo de webhook configurado"
+        entrega.ultimo_erro = (
+            "tenant sem segredo de webhook configurado"
+            if entrega.consumidor_id is None
+            else "consumidor sem segredo de webhook configurado"
+        )
         await sessao.flush()
         return entrega
 
@@ -433,7 +688,7 @@ async def entregar(
     # fazer. Antes disto, a entrega ficava só como `FALHOU` na tabela — dado presente, ninguém
     # avisado, nenhum caminho de replay.
     if entrega.status is StatusWebhook.FALHOU:
-        await _guardar_na_dlq(sessao, entrega)
+        await _guardar_na_dlq(sessao, entrega, tenant)
 
     await sessao.flush()
     logger.info(
@@ -486,7 +741,7 @@ def _registrar_falha(entrega: WebhookDelivery, motivo: str) -> None:
 FILA_DLQ = "webhook"
 
 
-async def _guardar_na_dlq(sessao: AsyncSession, entrega: WebhookDelivery) -> None:
+async def _guardar_na_dlq(sessao: AsyncSession, entrega: WebhookDelivery, tenant: Tenant) -> None:
     """Ao esgotar as tentativas, deixa o trabalho na fila morta.
 
     Sem isto, uma entrega que falhou N vezes ficava só como `FALHOU` na tabela: o dado estava
@@ -496,6 +751,9 @@ async def _guardar_na_dlq(sessao: AsyncSession, entrega: WebhookDelivery) -> Non
 
     Idempotente: se já existe item pendente para esta entrega, não cria outro. Um reprocessamento
     manual de `entregar` não deve encher a fila morta de duplicatas.
+
+    O item é do consumidor **dono do endpoint**: o vinculado, quando a entrega é dele; o dono do tenant, quando é do
+    tenant. É o que a rota de replay da plataforma confere ao reprocessar por consumidor.
     """
     from app.db.models.dlq import ItemDLQ, StatusDLQ
     from app.worker import dlq as dlq_service
@@ -514,6 +772,7 @@ async def _guardar_na_dlq(sessao: AsyncSession, entrega: WebhookDelivery) -> Non
     await dlq_service.enfileirar(
         sessao,
         tenant_id=entrega.tenant_id,
+        consumidor_id=entrega.consumidor_id or tenant.consumidor_id,
         fila=FILA_DLQ,
         payload={
             "entrega_id": str(entrega.id),

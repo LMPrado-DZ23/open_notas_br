@@ -27,6 +27,7 @@ from app.tributario.simples import (
     ANEXOS,
     ExcedeTeto,
     NaoSuportado,
+    SemTabelaVigente,
     SimplesInvalido,
     aliquota_efetiva,
     anexos,
@@ -184,6 +185,13 @@ class TestTeto:
 
     def test_faixa_de_no_teto(self) -> None:
         assert faixa_de("I", "4800000.00").numero == 6
+
+    def test_tabela_vazia_e_recusa_e_nao_cai_na_da_lc_123(self) -> None:
+        """Tupla vazia é dado de vigência sem faixas: recusa com código, nunca a tabela da LC 123 calada."""
+        with pytest.raises(SemTabelaVigente) as erro:
+            faixa_de("I", "300000.00", ())
+        assert erro.value.codigo == "SIMPLES_TABELA_VAZIA"
+        assert erro.value.fonte_faltante
 
 
 class TestValorDevido:

@@ -17,6 +17,7 @@ O `detEvento` é validado no `evCancNFCom_v1.00.xsd` e o pedido inteiro no `even
 
 from __future__ import annotations
 
+import copy
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -25,6 +26,7 @@ from lxml import etree
 
 from app.core import servicos_soap
 from app.core.fiscal import dh_emi
+from app.core.xml_seguro import parser_endurecido
 from app.nfcom import NS, VERSAO, xsd
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 
@@ -82,7 +84,7 @@ def montar_cancelamento(
     etree.SubElement(cancelamento, f"{{{NS}}}descEvento").text = "Cancelamento"
     etree.SubElement(cancelamento, f"{{{NS}}}nProt").text = protocolo
     etree.SubElement(cancelamento, f"{{{NS}}}xJust").text = justificativa
-    xsd.validar(etree.fromstring(etree.tostring(cancelamento)), "evCancNFCom_v1.00.xsd")
+    xsd.validar(etree.tostring(cancelamento), "evCancNFCom_v1.00.xsd")
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
 
 
@@ -115,8 +117,8 @@ def interpretar_retorno(raiz: etree._Element) -> ResultadoEvento:
 def montar_proc(evento_assinado: bytes, retorno: etree._Element) -> bytes:
     """`procEventoNFCom` = evento assinado + `retEventoNFCom`, validado no XSD."""
     raiz = etree.Element(f"{{{NS}}}procEventoNFCom", nsmap={None: NS}, versao=VERSAO)
-    raiz.append(etree.fromstring(evento_assinado))
-    raiz.append(etree.fromstring(etree.tostring(retorno)))
+    raiz.append(etree.fromstring(evento_assinado, parser_endurecido()))
+    raiz.append(copy.deepcopy(retorno))
     proc = etree.tostring(raiz, encoding="utf-8", xml_declaration=True)
     xsd.validar(proc, "procEventoNFCom_v1.00.xsd")
     return proc

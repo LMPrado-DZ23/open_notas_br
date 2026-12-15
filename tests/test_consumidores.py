@@ -69,7 +69,13 @@ class TestPlataforma:
         assert consumidor["chave"] not in repr(
             [getattr(credencial, c.key) for c in CredencialConsumidor.__table__.columns]
         )
-        assert sorted(credencial.escopos) == ["credenciais", "leitura", "tenants", "vinculos"]
+        assert sorted(credencial.escopos) == [
+            "credenciais",
+            "leitura",
+            "tenants",
+            "vinculos",
+            "webhooks",
+        ]
         evento = (
             await sessao_db.execute(
                 select(AuditoriaEvento).where(AuditoriaEvento.acao == "consumidor.criar")

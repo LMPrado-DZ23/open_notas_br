@@ -1,0 +1,2724 @@
+# open_notas_br — referência da API 0.7.0
+
+> Gerado do OpenAPI por `python -m scripts.gerar_llms`; não edite à mão.
+
+Toda rota autenticada exige o header `X-API-Key` com a credencial do tenant ou do consumidor; o escopo da credencial vale em cada rota. Esquemas completos em `/openapi.json`.
+
+## admin
+
+### `POST /v1/admin/dlq/{item_id}/replay`
+
+Reprocessar Dlq
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `item_id` | path | sim | string |  |
+| `tenant_id` | query | sim | string |  |
+| `consumidor_id` | query | não | string | Consumidor em nome de quem o replay é feito (ADR 0015). Informado, o item precisa ser dele: num tenant com vínculo, o item de um consumidor não é reprocessado em nome de outro |
+| `X-Admin-Key` | header | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/admin/tenants/{tenant_id}/revogar-chave`
+
+Revoga a API key de um tenant (operação de plataforma)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+- `204`: Successful Response
+- `422`: Validation Error
+
+### `PUT /v1/admin/tenants/{tenant_id}/producao`
+
+Habilita (ou desliga) a produção por modelo para um tenant (operador): contrato v2 e NFS-e
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: ProducaoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## apuracao
+
+### `POST /v1/apuracoes`
+
+Consolida a competência (só documentos autorizados)
+
+Corpo: `application/json`: ApuracaoIn
+
+- `200`: Successful Response
+- `422`: Competência inválida
+
+### `GET /v1/apuracoes`
+
+Lista as apurações do tenant
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `limite` | query | não | integer |  |
+| `deslocamento` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/apuracoes/{apuracao_id}`
+
+Detalhe da apuração, com avisos e alíquota usada
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `apuracao_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/apuracoes/{apuracao_id}/guia`
+
+Gera a guia da apuração com o provedor configurado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `apuracao_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: APURACAO_PENDENTE: apuração pendente não gera guia (`pendencias` no corpo)
+- `422`: Provedor não conseguiu gerar (ex.: municipal sem layout)
+
+## auditoria
+
+### `GET /v1/tax/audit/{registro_id}`
+
+Obter Laudo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `registro_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/tax/audit`
+
+Listar Por Trace
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `trace_id` | query | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/tax/audit/{registro_id}/integridade`
+
+Verificar Laudo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `registro_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## cadastro
+
+### `GET /v1/cadastro/credenciamento`
+
+Lista as UFs com roteiro próprio e o estado de cada uma
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/cadastro/credenciamento/{uf}`
+
+Passo a passo de credenciamento da UF para um documento
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | path | sim | string |  |
+| `documento` | query | não | string | 55, 65, 57 ou 58 |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/cadastro/nfse/cobertura`
+
+Cobertura da NFS-e nacional: quantos municípios o padrão atende
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/cadastro/nfse/municipios`
+
+Municípios de uma UF, priorizados por adesão ao padrão nacional e população
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | sim | string |  |
+| `limite` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## capacidades
+
+### `GET /v1/capacidades`
+
+Operações que o motor oferece por documento, UF e ambiente, com o estado de cada uma
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | query | não | string | 55, 65, 57, 67, 58, nfse-nacional, nfse-municipal |
+| `uf` | query | não | string | sigla da UF |
+| `ambiente` | query | não | producao\|homologacao |  |
+
+- `200`: Successful Response
+- `422`: PEDIDO_INVALIDO: modelo, UF ou ambiente fora do catálogo
+
+## certificados
+
+### `POST /v1/me/certificados`
+
+Envia o certificado A1 (.pfx/.p12) e sela no cofre
+
+Corpo: `multipart/form-data`: Body_enviar_certificado_v1_me_certificados_post
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/me/certificados`
+
+Lista os certificados do tenant
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/me/certificados/saude`
+
+Diagnóstico do certificado ativo
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/me/certificados/{certificado_id}/ativar`
+
+Ativa um certificado (desativa os demais)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `certificado_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `DELETE /v1/me/certificados/{certificado_id}`
+
+Remove o certificado do cofre
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `certificado_id` | path | sim | string |  |
+
+- `204`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/me/certificados/{certificado_id}/usos`
+
+Histórico de uso do certificado (auditoria)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `certificado_id` | path | sim | string |  |
+| `limite` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## cnpj
+
+### `GET /v1/cnpj/{cnpj}`
+
+Consulta e enriquece um CNPJ (cache + fontes públicas)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `cnpj` | path | sim | string |  |
+| `usar_cache` | query | não | boolean | Permite ignorar o cache |
+
+- `200`: Successful Response
+- `404`: CNPJ válido não encontrado nas fontes
+- `422`: CNPJ inválido
+- `503`: Fontes indisponíveis
+
+## consulta
+
+### `GET /v1/cep/{cep}`
+
+Autopreenche endereço a partir do CEP
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `cep` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: CEP com formato inválido
+- `404`: CEP não encontrado nas fontes públicas
+- `503`: Fontes públicas indisponíveis — preencha manualmente
+
+## consumidores
+
+### `GET /v1/consumidor`
+
+Consumidor da credencial
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/consumidor/credenciais`
+
+Credenciais do consumidor
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/consumidor/credenciais`
+
+Emite outra credencial do consumidor (rotação sem janela), com escopos que a atual já tem
+
+Corpo: `application/json`: CredencialConsumidorIn
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `DELETE /v1/consumidor/credenciais/{credencial_id}`
+
+Revoga uma credencial do consumidor
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `credencial_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/consumidor/webhook`
+
+Configura o webhook do consumidor e devolve o segredo uma única vez
+
+Corpo: `application/json`: WebhookConfigIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/consumidor/webhook`
+
+Mostra o webhook do consumidor (sem expor o segredo)
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/consumidor/webhook/confirmar-rotacao`
+
+Confirma que o receptor já usa o segredo novo: o anterior deixa de valer
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/consumidor/webhook/entregas`
+
+Entregas de webhook destinadas a este consumidor
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `limite` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/consumidor/tenants`
+
+Cria tenant deste consumidor e devolve a chave do tenant (uma única vez)
+
+Corpo: `application/json`: TenantCreate
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/consumidor/tenants`
+
+Tenants que o consumidor alcança (dono ou vinculado)
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/consumidor/tenants/{tenant_id}`
+
+Um tenant alcançável
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/consumidor/tenants/{tenant_id}/empresas`
+
+Cria empresa (CNPJ raiz) no tenant — só o consumidor dono
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+
+Corpo: `application/json`: EmpresaIn
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/consumidor/tenants/{tenant_id}/empresas`
+
+Empresas do tenant
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}`
+
+Uma empresa
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+| `empresa_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos`
+
+Cria estabelecimento (CNPJ completo da raiz da empresa) — só o consumidor dono
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+| `empresa_id` | path | sim | string |  |
+
+Corpo: `application/json`: EstabelecimentoIn
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos`
+
+Estabelecimentos da empresa
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+| `empresa_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/consumidor/tenants/{tenant_id}/empresas/{empresa_id}/estabelecimentos/{estabelecimento_id}`
+
+Um estabelecimento
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_id` | path | sim | string |  |
+| `empresa_id` | path | sim | string |  |
+| `estabelecimento_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/consumidor/vinculos`
+
+Vínculos que tenants autorizaram para este consumidor
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/consumidor/vinculos/{vinculo_id}/credencial`
+
+Emite a credencial deste consumidor para o tenant do vínculo (uma única vez)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `vinculo_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/consumidor/uso`
+
+Requisições autenticadas por dia, tenant e operação (leitura/escrita)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `inicio` | query | não | string | Primeiro dia (UTC); padrão: 30 dias atrás |
+| `fim` | query | não | string | Último dia (UTC), inclusive; padrão: hoje |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/consumidor/auditoria`
+
+Trilha de auditoria das ações deste consumidor (mais novas primeiro)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `limite` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/admin/consumidores`
+
+Cria um consumidor e a primeira credencial (operação de plataforma)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: ConsumidorCreate
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/admin/consumidores/{consumidor_id}/credenciais`
+
+Emite credencial para um consumidor existente, inclusive o padrão (operação de plataforma)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `consumidor_id` | path | sim | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: CredencialConsumidorIn
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `PATCH /v1/admin/consumidores/{consumidor_id}`
+
+Suspende/reativa o consumidor e define a cota dele (operação de plataforma)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `consumidor_id` | path | sim | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+Corpo: `application/json`: ConsumidorAjusteIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/me/vinculos`
+
+Autoriza outro consumidor a operar este tenant (sem duplicar certificado nem numeração)
+
+Corpo: `application/json`: VinculoIn
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/me/vinculos`
+
+Vínculos deste tenant
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `DELETE /v1/me/vinculos/{vinculo_id}`
+
+Revoga o vínculo; a credencial do consumidor vinculado deixa de valer na hora
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `vinculo_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## contingencia
+
+### `GET /v1/contingencia`
+
+Documentos emitidos em contingência, com prazo de transmissão e situação
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `status` | query | não | pendente\|autorizada\|rejeitada\|sem_confirmacao\|epec_recusado |  |
+| `modelo` | query | não | 55\|57\|58\|65\|67 |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/contingencia/{chave}`
+
+Situação da contingência de um documento
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/contingencia/{chave}/transmitir`
+
+Transmite ao autorizador normal o documento emitido em contingência (mesma chave)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+
+- `200`: Successful Response
+- `409`: Documento autorizado na SVC: não se retransmite
+- `502`: SOAP Fault: o autorizador recusou o envelope; nada gravado
+- `504`: Autorizador inacessível; a linha fica em sem_confirmacao
+- `422`: Validation Error
+
+### `POST /v1/contingencia/{chave}/epec`
+
+(Re)envia o EPEC da NF-e ao Ambiente Nacional
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+
+- `200`: Successful Response
+- `502`: SOAP Fault no AN; nada gravado
+- `504`: AN inacessível; repetir é seguro (573 = já registrado)
+- `422`: Validation Error
+
+### `GET /v1/contingencia/{chave}/representacao`
+
+DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `via` | query | não | consumidor\|estabelecimento | NFC-e off-line: `estabelecimento` imprime a 2ª via (MOC 7.0 Anexo IV §4) |
+
+- `200`: PDF
+- `409`: Contingência sem direito a impresso (EPEC não registrado, SVC sem autorização)
+- `422`: Validation Error
+
+## contrato-v2
+
+### `POST /v2/nfcom/documentos`
+
+Emite a NFCom: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: PedidoNFComV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, capacidade fora desta entrega
+- `422`: Pedido inválido, regra do leiaute, tributo ou total divergente
+- `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/nfcom/documentos/{referencia}`
+
+Estado da NFCom com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfcom/documentos/{referencia}/reconsultar`
+
+Consulta a autoridade agora e grava o veredito (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfcom/documentos/{referencia}/xml`
+
+XML autorizado com o protocolo (nfcomProc)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/nfcom/documentos/{referencia}/pdf`
+
+DANFE-COM gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `formato` | query | não | string | só danfecom |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: PDF
+- `304`: If-None-Match igual ao ETag: o PDF não mudou
+- `409`: Documento sem XML gerado
+- `422`: Validation Error
+
+### `POST /v2/nfcom/documentos/{referencia}/eventos`
+
+Cancela a NFCom (110111) com prova; idempotente por `idempotencia` (ONB-040/041)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoV2In
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfcom/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos da NFCom com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoNFCom, ONB-052)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/version`
+
+Versão da API e do contrato
+
+- `200`: Successful Response
+
+### `GET /v2/capacidades`
+
+O que cada modelo faz no contrato v2
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/{modelo}/documentos`
+
+Emite o documento: valida, monta, assina, valida no XSD e transmite
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | ModeloV2 |  |
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: PedidoV2NumeradoIn
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, ou tentativa anterior não final
+- `422`: Pedido inválido, total ou tributo divergente
+- `501`: Modelo sem motor no contrato v2
+- `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/{modelo}/documentos/{referencia}`
+
+Estado do documento com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | ModeloV2 |  |
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/{modelo}/documentos/{referencia}/reconsultar`
+
+Consulta a autoridade agora e grava o veredito (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | ModeloV2 |  |
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/{modelo}/documentos/{referencia}/xml`
+
+XML autorizado com o protocolo (nfeProc)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | ModeloV2 |  |
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `POST /v2/{modelo}/documentos/{referencia}/eventos`
+
+Pede um evento (cancelamento, carta de correção) com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | ModeloV2 |  |
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoV2In
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/{modelo}/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | ModeloV2 |  |
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar`
+
+Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | ModeloV2 |  |
+| `referencia` | path | sim | string |  |
+| `idempotencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Referência ou evento inexistente para este tenant
+- `422`: Validation Error
+
+### `GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoNFe)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | ModeloV2 |  |
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/{modelo}/inutilizacoes`
+
+Inutiliza uma faixa de numeração, idempotente por referência, com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | ModeloV2 |  |
+
+Corpo: `application/json`: InutilizacaoV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo resultado, sem retransmitir
+- `409`: Referência com outro corpo
+- `504`: Autorizador sem resposta: repita a mesma referência
+- `422`: Validation Error
+
+### `GET /v2/{modelo}/series/{serie}`
+
+Próximo número, último autorizado e lacunas conhecidas da série
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | ModeloV2 |  |
+| `serie` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/{modelo}/status-servico`
+
+Status do autorizador da UF (consStatServ); nunca emite
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | ModeloV2 |  |
+| `uf` | query | sim | string |  |
+| `ambiente` | query | não | simulacao\|homologacao\|producao |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/{modelo}/contingencia`
+
+Modalidades de contingência do modelo e o que o motor faz em cada uma
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | ModeloV2 |  |
+| `uf` | query | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/{modelo}/documentos/{referencia}/pdf`
+
+Representação impressa (DANFE/DANFCe) gerada do XML; sem prova, com a marca de sem valor fiscal
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | ModeloV2 |  |
+| `referencia` | path | sim | string |  |
+| `formato` | query | não | a4\|simplificado\|cupom | NF-e: a4 (padrão) ou simplificado; NFC-e: cupom |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: PDF
+- `304`: If-None-Match igual ao ETag: o PDF não mudou
+- `409`: Documento sem XML gerado
+- `422`: Validation Error
+
+### `POST /v2/webhooks/entregas/{entrega_id}/reprocessar`
+
+Recoloca na fila uma entrega de webhook que falhou (mesma entrega, sem duplicar aviso)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `entrega_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Entrega inexistente para este tenant
+- `422`: Validation Error
+
+### `PUT /v2/nfce/credenciais/csc`
+
+Grava (ou troca) o CSC e o idToken da NFC-e de uma UF e ambiente; o CSC nunca volta
+
+Corpo: `application/json`: CscIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfce/credenciais/csc`
+
+CSC configurados da NFC-e: só metadados (existe, idToken, datas)
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/recebidos/sincronizar`
+
+Busca um lote na distribuição DF-e (distNSU contínuo ou consNSU de lacuna) e grava o que veio
+
+Corpo: `application/json`: SincronizarRecebidosIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/recebidos`
+
+Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | query | não | ModeloV2 |  |
+| `cursor` | query | não | string |  |
+| `limite` | query | não | integer |  |
+| `ambiente` | query | não | producao\|homologacao |  |
+| `interessado` | query | não | string |  |
+| `emitente` | query | não | string | CNPJ ou CPF |
+| `situacao` | query | não | autorizada\|denegada\|cancelada |  |
+| `manifestacao` | query | não | ciencia\|confirmacao\|desconhecimento\|nao_realizada ou string | `nenhuma` = ainda sem manifestação |
+| `tipo` | query | não | resumo\|completo |  |
+| `emitido_de` | query | não | string | emissão a partir de |
+| `emitido_ate` | query | não | string | emissão até |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/recebidos/controle`
+
+Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | query | não | ModeloV2 |  |
+| `ambiente` | query | não | producao\|homologacao |  |
+| `interessado` | query | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/recebidos/{chave}`
+
+Detalhe estruturado do documento recebido, com os eventos distribuídos para a chave
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/recebidos/{chave}/xml`
+
+XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha256; só resumo é 409
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: o XML como veio no docZip
+- `304`: If-None-Match igual ao ETag: o XML não mudou
+- `409`: Só o resumo chegou: manifeste ciência e sincronize de novo
+- `422`: Validation Error
+
+### `GET /v2/recebidos/{chave}/pdf`
+
+DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; só resumo é 409 (nunca PDF em branco)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
+| `formato` | query | não | a4\|simplificado | simplificado = DANFE simplificado, só NF-e |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: PDF
+- `304`: If-None-Match igual ao ETag: o PDF não mudou
+- `409`: Só o resumo chegou: manifeste ciência e sincronize de novo
+- `422`: Validation Error
+
+### `POST /v2/recebidos/{chave}/manifestacao`
+
+Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, desconhecimento, não realizada)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
+
+Corpo: `application/json`: ManifestacaoRecebidoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## credenciais
+
+### `GET /v1/credenciais-municipais`
+
+Listar
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/credenciais-municipais`
+
+Salvar
+
+Corpo: `application/json`: CredencialIn
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `DELETE /v1/credenciais-municipais/{codigo_ibge}`
+
+Desativar
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `codigo_ibge` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## emissao
+
+### `POST /v1/emissoes`
+
+Emite a NFS-e de um serviço (idempotente por idempotency_key)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | Chave idempotente por tenant. Precede o campo do body. |
+
+Corpo: `application/json`: EmissaoIn
+
+- `201`: Successful Response
+- `200`: A idempotency_key já havia sido processada
+- `403`: AMBIENTE_PRODUCAO_NAO_HABILITADO (produção da NFS-e nacional/municipal não habilitada para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio
+- `422`: Configuração fiscal ou certificado ausente, ou NFSE_CINDOP_INVALIDO (`c_ind_op` fora do catálogo do Anexo VII ou fora de vigência na data da DPS)
+- `502`: A SEFIN recusou ou está indisponível
+
+### `GET /v1/emissoes`
+
+Lista as emissões do tenant
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `limite` | query | não | integer |  |
+| `deslocamento` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/emissoes/{invoice_id}`
+
+Consulta uma emissão, com o XML autorizado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `invoice_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/emissoes/{invoice_id}/reconciliar`
+
+Consulta a DPS persistida e conclui a emissão travada em PROCESSANDO
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `invoice_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Fatura em outro estado ou sem o identificador da DPS
+- `422`: Sem certificado ativo ou configuração fiscal para o ambiente
+
+### `GET /v1/emissoes/{invoice_id}/danfse`
+
+Gera o DANFSe (PDF) localmente a partir do XML autorizado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `invoice_id` | path | sim | string |  |
+
+- `200`: PDF do DANFSe
+- `404`: Emissão não encontrada
+- `422`: Emissão sem XML autorizado
+
+### `GET /v1/emissoes/{invoice_id}/representacao`
+
+Representação impressa do documento (DANFE simplificado, DANFSe)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `invoice_id` | path | sim | string |  |
+| `formato` | query | não | string | danfe_simplificado (NF-e) ou danfse (NFS-e) |
+
+- `200`: PDF da representação
+- `404`: Emissão não encontrada
+- `422`: Representação não existe para este documento
+
+### `GET /v1/emissoes/cancelamento/motivos`
+
+Motivos de cancelamento aceitos pelo leiaute
+
+- `200`: Successful Response
+
+### `POST /v1/emissoes/{invoice_id}/cancelamento`
+
+Cancela a NFS-e autorizada
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `invoice_id` | path | sim | string |  |
+
+Corpo: `application/json`: app__api__v1__emissoes__CancelamentoIn
+
+- `200`: Successful Response
+- `403`: AMBIENTE_PRODUCAO_NAO_HABILITADO (produção da NFS-e nacional/municipal não habilitada para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio
+- `404`: Emissão não encontrada
+- `409`: Emissão não está autorizada ou já está cancelada
+- `422`: Motivo inválido
+
+### `GET /v1/emissoes/eventos/tipos`
+
+Catálogo dos 16 tipos de evento da NFS-e (do XSD oficial)
+
+- `200`: Successful Response
+
+### `GET /v1/emissoes/eventos/disponiveis`
+
+Tipos de evento que o contribuinte pode registrar
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `incluir_oficio` | query | não | boolean |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/emissoes/{invoice_id}/eventos`
+
+Registra um evento do catálogo na NFS-e
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `invoice_id` | path | sim | string |  |
+
+Corpo: `application/json`: EventoIn
+
+- `200`: Successful Response
+- `403`: AMBIENTE_PRODUCAO_NAO_HABILITADO (produção da NFS-e nacional/municipal não habilitada para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio
+- `404`: Emissão não encontrada
+- `409`: Emissão sem documento autorizado
+- `422`: Tipo reservado, de ofício ou campo inválido
+
+## erros
+
+### `GET /v1/erros`
+
+Lista o catálogo de erros com causa e ação
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `origem` | query | não | string | SEFAZ, MUNICIPIO, VALIDACAO ou INTERNO |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/erros/{codigo}`
+
+Detalha um código de erro do catálogo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `codigo` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## frete
+
+### `GET /v1/fretes/oauth/iniciar`
+
+URL para o lojista autorizar o Melhor Envio
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/fretes/oauth/callback`
+
+Callback do OAuth: troca o código e guarda o token cifrado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `code` | query | não | string |  |
+| `state` | query | não | string |  |
+| `error` | query | não | string |  |
+
+- `200`: Successful Response
+- `400`: state inválido ou expirado
+- `502`: Melhor Envio recusou
+- `422`: Validation Error
+
+### `GET /v1/fretes/status`
+
+Situação da autorização
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `DELETE /v1/fretes/credencial`
+
+Revoga a autorização do Melhor Envio neste tenant
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/fretes/cotacao`
+
+Calcula o frete do carrinho pelo CEP do cliente
+
+Corpo: `application/json`: CotacaoIn
+
+- `200`: Successful Response
+- `409`: Melhor Envio não autorizado para este tenant
+- `502`: Falha na cotação junto ao Melhor Envio
+- `422`: Validation Error
+
+## health
+
+### `GET /v1/health/circuitos`
+
+Circuitos
+
+- `200`: Successful Response
+
+## identidade
+
+### `GET /v1/eu`
+
+Quem sou eu, com papéis e permissões
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Authorization` | header | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/admin/permissoes`
+
+Catálogo de permissões e papéis (para os painéis master)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Authorization` | header | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/admin/tenants-alvo`
+
+Confere se a identidade pode agir sobre outro tenant (só SUPER_ADMIN)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tenant_alvo` | query | sim | string |  |
+| `Authorization` | header | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## integracoes
+
+### `POST /v1/integracoes/dz23/vendas`
+
+DZ23: venda/fatura paga vira NFS-e
+
+Corpo: `application/json`: object
+
+- `201`: Successful Response
+- `200`: Evento já processado (idempotente)
+- `422`: Payload inválido
+
+### `POST /v1/integracoes/brizu/atendimentos`
+
+Brizu: atendimento pago vira NFS-e
+
+Corpo: `application/json`: object
+
+- `201`: Successful Response
+- `200`: Evento já processado (idempotente)
+- `422`: Payload inválido
+
+## lotes
+
+### `POST /v1/lotes`
+
+Importa CSV de emissões e cria o lote
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `processar_agora` | query | não | boolean | Processa na requisição em vez de enfileirar |
+
+Corpo: `multipart/form-data`: Body_criar_lote_v1_lotes_post
+
+- `200`: Successful Response
+- `413`: Arquivo maior que 5 MB
+- `422`: CSV inválido (sem cabeçalho ou sem linhas)
+
+### `GET /v1/lotes`
+
+Lista os lotes do tenant
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `limite` | query | não | integer |  |
+| `deslocamento` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/lotes/{lote_id}`
+
+Detalhe do lote com relatório linha a linha
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `lote_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/me/webhook`
+
+Configura a URL de webhook e devolve o segredo uma única vez
+
+Corpo: `application/json`: WebhookConfigIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/me/webhook`
+
+Mostra a URL configurada (sem expor o segredo)
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/me/webhook/confirmar-rotacao`
+
+Confirma que o receptor já usa o segredo novo: o anterior deixa de valer (ONB-060)
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/me/webhook/entregas`
+
+Lista as entregas de webhook do tenant
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `limite` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## mcp
+
+### `POST /mcp`
+
+Servidor MCP: ferramentas de consulta e, com confirmação explícita, de escrita
+
+- `200`: Successful Response
+- `202`: Notificação aceita, sem corpo
+- `400`: JSON-RPC inválido
+- `401`: Credencial ausente ou inválida
+- `403`: A credencial não tem o escopo de leitura
+- `422`: Validation Error
+
+## meta
+
+### `GET /health/live`
+
+Liveness: o processo está de pé
+
+- `200`: Successful Response
+
+### `GET /health`
+
+Readiness: banco e Redis respondem
+
+- `200`: Successful Response
+- `503`: Dependência indisponível
+
+### `GET /version`
+
+Versão do serviço e do contrato
+
+- `200`: Successful Response
+
+### `GET /v1/health/live`
+
+Liveness: o processo está de pé
+
+- `200`: Successful Response
+
+### `GET /v1/health`
+
+Readiness: banco e Redis respondem
+
+- `200`: Successful Response
+- `503`: Dependência indisponível
+
+### `GET /v1/version`
+
+Versão do serviço e do contrato
+
+- `200`: Successful Response
+
+### `GET /llms.txt`
+
+Índice da API para agentes (llms.txt), gerado do OpenAPI
+
+- `200`: Successful Response
+
+### `GET /api.md`
+
+Referência completa da API em Markdown, gerada do OpenAPI
+
+- `200`: Referência em Markdown
+
+## municipios
+
+### `GET /v1/municipios`
+
+Listar
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | não | string |  |
+| `nome` | query | não | string |  |
+| `provedor` | query | não | ProvedorNFSe |  |
+| `homologado` | query | não | boolean |  |
+| `limite` | query | não | integer |  |
+| `deslocamento` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/municipios/{codigo_ibge}`
+
+Obter
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `codigo_ibge` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## nfce
+
+### `POST /v1/nfce/emitir`
+
+Emite NFC-e modelo 65 usando transporte injetável
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: PedidoNfceIn
+
+- `201`: Successful Response
+- `200`: Requisição repetida com a mesma Idempotency-Key
+- `403`: Chave sem escopo explícito de emissão
+- `422`: Pedido inválido ou certificado ausente
+- `501`: Sem endpoint de autorização para a UF/ambiente
+- `504`: Autorizador inacessível — repetir a mesma chave
+
+### `POST /v1/nfce/gerar`
+
+Gera e assina NFC-e (não transmite)
+
+Corpo: `application/json`: PedidoNfceIn
+
+- `201`: Successful Response
+- `422`: Pedido NFC-e inválido
+- `409`: Pré-requisito do tenant (certificado)
+
+### `POST /v1/nfce/{chave}/regularizacao`
+
+Enfileira NFC-e offline para regularização local, sem transmissão
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+| `uf` | query | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/nfce/{chave}/regularizacao`
+
+Consulta o estado local da regularização NFC-e
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfce/{chave}/regularizacao/simular`
+
+Registra retorno sintético da regularização, sem autorização fiscal
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: RegularizacaoSimuladaIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfce/{chave}/cancelamento`
+
+Enfileira intenção local de cancelamento NFC-e, sem transmissão
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: CancelamentoNfceIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/nfce/{chave}/cancelamento`
+
+Consulta a intenção local de cancelamento NFC-e
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfce/{chave}/cancelamento/preparar`
+
+Prepara e assina localmente o evento de cancelamento NFC-e, sem transmissão
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfce/{chave}/cancelamento/simular`
+
+Registra retorno sintético do cancelamento NFC-e, sem autorização fiscal
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: CancelamentoNfceSimuladaIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfce/{chave}/recibo`
+
+Enfileira consulta local do recibo NFC-e, sem transmissão
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: ConsultaReciboNfceIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/nfce/{chave}/recibo`
+
+Consulta o estado local do recibo NFC-e
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfce/{chave}/recibo/simular`
+
+Registra retorno sintético do recibo NFC-e, sem autorização fiscal
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: ConsultaReciboNfceSimuladaIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/nfce/{chave}/situacao`
+
+Consulta a situação da NFC-e modelo 65 na SEFAZ (não altera nada)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+| `uf` | query | sim | string |  |
+| `ambiente` | query | não | 1\|2 | tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422 |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfce/{chave}/reconciliar`
+
+Reconcilia NFC-e sem confirmação: consulta a chave e grava o veredito
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+| `uf` | query | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## nfcom
+
+### `POST /v1/nfcom`
+
+Gera e assina uma NFCom em homologação (não transmite)
+
+Corpo: `application/json`: NFComIn
+
+- `200`: NFCom assinada e validada no XSD oficial
+- `409`: Capacidade fora desta entrega ou UF sem autorizador publicado
+- `422`: Pedido, regra do leiaute, tributo ou total divergente
+
+### `POST /v1/nfcom/emitir`
+
+Emite NFCom: confere, numera, gera, assina, valida, transmite e grava o protocolo
+
+Corpo: `application/json`: NFComEmitirIn
+
+- `200`: Successful Response
+- `409`: Produção não habilitada, capacidade fora desta entrega
+- `502`: O autorizador recusou o envelope (SOAP Fault)
+- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+- `422`: Validation Error
+
+### `GET /v1/nfcom/{chave}`
+
+Situação gravada da NFCom (sem ir ao autorizador)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfcom/{chave}/consultar`
+
+Consulta a situação no autorizador e completa a prova (protocolo, cancelamento)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/nfcom/{chave}/xml`
+
+XML autorizado com o protocolo (nfcomProc)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem protocolo
+- `422`: Validation Error
+
+### `GET /v1/nfcom/{chave}/danfecom`
+
+DANFE-COM em PDF; sem protocolo, com a marca de sem valor fiscal
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfcom/{chave}/cancelar`
+
+Cancela a NFCom (evento 110111, sequência 1) e grava o procEventoNFCom
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: app__api__v1__nfcom__CancelamentoIn
+
+- `200`: Successful Response
+- `409`: NFCom sem protocolo ou já cancelada
+- `502`: O autorizador recusou o envelope (SOAP Fault)
+- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `422`: Validation Error
+
+## nfe
+
+### `POST /v1/nfe/gerar`
+
+Gera e assina a NF-e (não transmite)
+
+Corpo: `application/json`: PedidoNfeIn
+
+- `201`: Successful Response
+- `422`: Pedido inválido, modelo 65, frete ou IBS/CBS pedidos
+- `409`: Pré-requisito do tenant (certificado)
+
+### `GET /v1/nfe/{chave}/situacao`
+
+Consulta a situação da NF-e na SEFAZ (não altera nada)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+| `uf` | query | sim | string |  |
+| `ambiente` | query | não | 1\|2 | tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422 |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfe/{chave}/reconciliar`
+
+Reconcilia documento sem confirmação: consulta a chave e grava o veredito
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+| `uf` | query | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/nfe/{chave}/danfe`
+
+Gera o DANFE (PDF) de uma NF-e autorizada
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: PDF do DANFE
+- `404`: Chave não pertence a documento deste tenant
+- `409`: Documento existe mas não está autorizado
+- `422`: Validation Error
+
+### `POST /v1/nfe/dfe/consultar`
+
+Consulta a distribuição DF-e no Ambiente Nacional e grava o que voltou
+
+Corpo: `application/json`: ConsultaIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/nfe/dfe/recebidos`
+
+Documentos fiscais recebidos por distribuição DF-e, do NSU mais recente
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `limite` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/nfe/dfe/controle`
+
+Último NSU conhecido e lacunas a fechar antes de dizer que a lista está completa
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfe/{chave}/manifestar`
+
+Manifesta ao autorizador uma NF-e recebida (ciência, confirmação, desconhecimento, não realizada)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+
+Corpo: `application/json`: ManifestacaoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/nfe/{chave}/manifestacoes`
+
+Histórico de manifestações registradas do tenant para a chave
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfe/{chave}/eventos-rtc`
+
+Registra um evento da reforma (IBS/CBS) na NF-e já emitida
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+
+Corpo: `application/json`: EventoRTCIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/nfe/{chave}/eventos-rtc`
+
+Histórico de eventos da reforma registrados do tenant para a chave
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/nfe/documentos`
+
+Lista as NF-e emitidas por este tenant (mais recentes primeiro)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `limite` | query | não | integer |  |
+| `cursor` | query | não | string |  |
+| `apenas_autorizados` | query | não | boolean |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfe/{chave}/cancelar`
+
+Cancela a NF-e (evento 110111) — transmite ao autorizador
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+
+Corpo: `application/json`: app__api__v1__nfe_eventos__CancelamentoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfe/{chave}/carta-correcao`
+
+Registra carta de correção (evento 110110) — transmite ao autorizador
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
+
+Corpo: `application/json`: app__api__v1__nfe_eventos__CartaCorrecaoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfe/inutilizacao`
+
+Inutiliza faixa de numeração de NF-e ou NFC-e (transmite ao autorizador)
+
+Corpo: `application/json`: InutilizacaoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfe/recibos/{recibo}`
+
+Consulta o recibo do lote assíncrono e aplica o desfecho nos documentos
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `recibo` | path | sim | string |  |
+| `uf` | query | sim | string |  |
+| `ambiente` | query | não | 1\|2 | tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422 |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfe/emitir`
+
+Emite a NF-e: reserva número, assina, valida e transmite
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: PedidoNfeIn
+
+- `201`: Successful Response
+- `200`: Requisição repetida com a mesma Idempotency-Key
+- `403`: Chave sem escopo explícito de emissão
+- `422`: Pedido inválido ou certificado ausente
+- `501`: Sem endpoint de autorização para a UF/ambiente
+- `504`: Autorizador inacessível — repetir a mesma chave
+
+### `GET /v1/nfe/status`
+
+Consulta o status do serviço de autorização de NF-e (não emite)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | sim | string |  |
+| `ambiente` | query | não | 1\|2 |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## preflight
+
+### `GET /v2/preflight`
+
+O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, série, ambiente
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | query | sim | nfe\|nfce\|nfse |  |
+| `ambiente` | query | sim | simulacao\|homologacao\|producao |  |
+| `cnpj` | query | sim | string | CNPJ do emitente, 14 posições sem pontuação (alfanumérico aceito); tem de ser do tenant |
+| `uf` | query | não | string | UF do emitente: obrigatória na NF-e/NFC-e; na NFS-e, se vier, tem de ser a do município |
+| `municipio` | query | não | string | código IBGE: obrigatório na NFS-e |
+| `serie` | query | não | integer | série da NF-e/NFC-e; na NFS-e a série é a da configuração fiscal do município |
+
+- `200`: Successful Response
+- `422`: CNPJ, UF ou município inválido para o modelo
+
+## rejeicoes
+
+### `GET /v1/rejeicoes`
+
+Lista as rejeições do autorizador com causa, ação e se repetir adianta
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | query | não | string | modelo: 55, 65, 57, 67, 58 ou nfse-nacional |
+| `tipo` | query | não | string | rejeicao, resultado ou denegacao |
+| `retentavel` | query | não | boolean |  |
+| `limite` | query | não | integer |  |
+| `deslocamento` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/rejeicoes/{modelo}/{codigo}`
+
+Detalha um código de rejeição do modelo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `modelo` | path | sim | string |  |
+| `codigo` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## representacao
+
+### `GET /v1/representacoes`
+
+Lista as representações impressas disponíveis
+
+- `200`: Successful Response
+
+### `POST /v1/representacoes`
+
+Gera DANFE ou etiquetas a partir do XML autorizado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `formato` | query | não | string | danfe, danfe_simplificado, etiquetas (NF-e), danfse (NFS-e) ou outro formato de GET /v1/representacoes (dacte, dacte_os, damdfe, cupom) |
+| `volumes` | query | não | integer | Quantidade de etiquetas. Sem isso, usa o transp/vol do XML. |
+
+Corpo: `multipart/form-data`: Body_gerar_representacao_v1_representacoes_post
+
+- `200`: PDF da representação
+- `413`: XML maior que 5 MB
+- `422`: XML inválido ou representação inexistente
+
+## responsavel-tecnico
+
+### `PUT /v1/me/responsavel-tecnico`
+
+Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e/NFC-e do tenant
+
+Corpo: `application/json`: ResponsavelTecnicoIn
+
+- `200`: Successful Response
+- `422`: Campo fora do tipo do XSD ou CNPJ com dígito inválido
+
+### `GET /v1/me/responsavel-tecnico`
+
+Responsável técnico do tenant e os CSRT gravados (só metadados)
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `PUT /v1/me/responsavel-tecnico/csrt`
+
+Grava (ou troca) um CSRT da UF; o CSRT nunca volta
+
+Corpo: `application/json`: CsrtIn
+
+- `200`: Successful Response
+- `409`: CSRT_LIMITE_DA_UF: a UF já tem 5 CSRT
+- `422`: UF, idCSRT ou CSRT fora do formato (o valor recebido não é ecoado)
+
+### `DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}`
+
+Apaga um CSRT (revogado na SEFAZ); idempotente
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | path | sim | string |  |
+| `id_csrt` | path | sim | string |  |
+
+- `204`: Successful Response
+- `422`: Validation Error
+
+## tabelas
+
+### `GET /v1/tabelas/ncm`
+
+Busca NCM por código ou descrição
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `q` | query | não | string | Código ou trecho da descrição |
+| `limite` | query | não | integer | Máximo de itens na resposta |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/tabelas/ncm/{codigo}`
+
+Consulta um NCM por código (com vigência)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `codigo` | path | sim | string |  |
+| `quando` | query | não | string | Data da operação (padrão: hoje) |
+
+- `200`: Successful Response
+- `404`: Código não existe na tabela oficial
+- `422`: Validation Error
+
+### `GET /v1/tabelas/nbs`
+
+Busca NBS por código ou descrição
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `q` | query | não | string | Código ou trecho da descrição |
+| `limite` | query | não | integer | Máximo de itens na resposta |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/tabelas/nbs/{codigo}`
+
+Consulta uma NBS por código
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `codigo` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/tabelas/cest`
+
+Busca CEST por código, NCM ou descrição (só vigente)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `q` | query | não | string | Código ou trecho da descrição |
+| `limite` | query | não | integer | Máximo de itens na resposta |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/tabelas/cest/{codigo}`
+
+Consulta um CEST por código (inclui revogado, com a flag)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `codigo` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## tenants
+
+### `POST /v1/tenants`
+
+Cria um tenant e devolve a API key (uma única vez)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `X-Admin-Token` | header | não | string | Token administrativo |
+
+Corpo: `application/json`: TenantCreate
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/tenants`
+
+Lista tenants (administrativo)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `limite` | query | não | integer |  |
+| `deslocamento` | query | não | integer |  |
+| `X-Admin-Token` | header | não | string | Token administrativo |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/me`
+
+Dados do tenant autenticado
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/me/rotacionar-chave`
+
+Gera nova API key e invalida a anterior
+
+Corpo: `application/json`: RotacionarChaveIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `PUT /v1/me/config-fiscal`
+
+Cria ou atualiza a configuração fiscal de um município
+
+Corpo: `application/json`: TenantFiscalConfigIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/me/config-fiscal`
+
+Lista as configurações fiscais do tenant
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/me/exportacao`
+
+Exporta os dados do tenant (portabilidade)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `incluir_xml` | query | não | boolean | Inclui o XML dos documentos |
+| `limite` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## transporte
+
+### `POST /v1/transportes/cte`
+
+Gera e assina um CT-e (não transmite)
+
+Corpo: `application/json`: CTeIn
+
+- `200`: XML do CT-e assinado e validado
+- `422`: Dados inválidos, certificado ausente ou CT-e fora do leiaute (`REGRA_LEIAUTE`: XSD do documento ou do modal rodoviário)
+
+### `POST /v1/transportes/mdfe`
+
+Gera e assina um MDF-e (não transmite)
+
+Corpo: `application/json`: MDFeIn
+
+- `200`: XML do MDF-e assinado e validado
+- `422`: Dados inválidos, certificado ausente ou MDF-e fora do leiaute (`REGRA_LEIAUTE`: XSD do documento, XSD do modal rodoviário ou regra do MOC)
+
+### `POST /v1/transportes/cte/{chave}/cancelar`
+
+Cancela um CT-e autorizado (evento 110111)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+
+Corpo: `application/json`: app__api__v1__transportes_eventos__CancelamentoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/{chave}/carta-correcao`
+
+Registra carta de correção de um CT-e autorizado (evento 110110)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+
+Corpo: `application/json`: app__api__v1__transportes_eventos__CartaCorrecaoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/mdfe/{chave}/cancelar`
+
+Cancela um MDF-e autorizado (evento 110111)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do MDF-e (44 posições) |
+
+Corpo: `application/json`: CancelamentoMDFeIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/mdfe/{chave}/encerrar`
+
+Encerra um MDF-e autorizado (evento 110112)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do MDF-e (44 posições) |
+
+Corpo: `application/json`: EncerramentoMDFeIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/mdfe/{chave}/condutores`
+
+Inclui condutor em um MDF-e autorizado (evento 110114)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do MDF-e (44 posições) |
+
+Corpo: `application/json`: CondutorMDFeIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/mdfe/{chave}/dfe`
+
+Inclui DF-e em um MDF-e com carregamento posterior (evento 110115)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do MDF-e (44 posições) |
+
+Corpo: `application/json`: InclusaoDFeMDFeIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/emitir`
+
+Emite CT-e: gera, assina, valida, transmite e persiste o protocolo
+
+Corpo: `application/json`: CTeTransmissaoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/mdfe/emitir`
+
+Emite MDF-e: gera, assina, valida, transmite e persiste o protocolo
+
+Corpo: `application/json`: MDFeTransmissaoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte-os`
+
+Gera e assina um CT-e OS (modelo 67; não transmite)
+
+Corpo: `application/json`: CTeOSIn
+
+- `200`: XML do CT-e OS assinado e validado
+- `422`: Dados inválidos, certificado ausente ou CT-e OS fora do leiaute (`REGRA_LEIAUTE`: XSD do documento ou do modal rodoviário)
+
+### `POST /v1/transportes/cte-os/emitir`
+
+Emite CT-e OS: gera, assina, valida, transmite (CTeRecepcaoOSV4) e persiste o protocolo
+
+Corpo: `application/json`: CTeOSTransmissaoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte-os/{chave}/cancelar`
+
+Cancela um CT-e OS autorizado (evento 110111)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e OS (44 dígitos) |
+
+Corpo: `application/json`: app__api__v1__transportes_eventos__CancelamentoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte-os/{chave}/carta-correcao`
+
+Registra carta de correção de um CT-e OS autorizado (evento 110110)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e OS (44 dígitos) |
+
+Corpo: `application/json`: app__api__v1__transportes_eventos__CartaCorrecaoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/transportes/cte-os/{chave}`
+
+Situação do CT-e OS gravado neste tenant, com os eventos
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e OS (44 dígitos) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/transportes/cte-os/{chave}/xml`
+
+XML do CT-e OS gravado neste tenant (cteOSProc quando autorizado)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e OS (44 dígitos) |
+
+- `200`: cteOSProc (CT-e OS assinado + protCTe) quando autorizado; senão, o CT-e OS assinado
+- `404`: chave sem CT-e OS neste tenant (`DOCUMENTO_NAO_ENCONTRADO`)
+- `409`: CT-e OS gravado sem XML nenhum (`DOCUMENTO_SEM_XML_AUTORIZADO`)
+- `422`: Validation Error
+
+### `GET /v1/transportes/status`
+
+Consulta o status do serviço de CT-e ou MDF-e (não emite)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `documento` | query | sim | cte\|mdfe | Documento |
+| `uf` | query | sim | string | UF do autorizador |
+| `ambiente` | query | não | 1\|2 | 1 produção, 2 homologação |
+
+- `200`: Retorno do autorizador, com cStat e motivo
+- `422`: Certificado ausente ou parâmetro inválido
+- `503`: Sem endpoint de status no catálogo para a UF
+- `504`: Autorizador inacessível ou recusou de forma definitiva
+
+### `GET /v1/transportes/consulta`
+
+Consulta por chave de CT-e, CT-e OS ou MDF-e e reconcilia o documento
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `documento` | query | sim | cte\|cteos\|mdfe | Documento |
+| `chave` | query | sim | string |  |
+| `uf` | query | sim | string |  |
+| `ambiente` | query | sim | 1\|2 | 1 produção, 2 homologação |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/transportes/mdfe/nao-encerrados`
+
+Consulta os MDF-e não encerrados do emitente no autorizador (MDFeConsNaoEnc)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | sim | string | UF do emitente |
+| `ambiente` | query | não | 1\|2 | 1 produção, 2 homologação |
+| `cnpj` | query | não | string | omitido, vale o CNPJ do certificado ativo |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/mdfe/distribuicao/consultar`
+
+Consulta a distribuição DF-e do MDF-e (MDFeDistribuicaoDFe) e grava o que voltou
+
+Corpo: `application/json`: ConsultaDistribuicaoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/transportes/mdfe/distribuicao/recebidos`
+
+MDF-e e eventos recebidos por distribuição DF-e, do NSU mais recente
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ambiente` | query | não | 1\|2 |  |
+| `cnpj` | query | não | string |  |
+| `limite` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/transportes/mdfe/distribuicao/controle`
+
+Último NSU, lacunas e espera da distribuição DF-e do MDF-e, por interessado e ambiente
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ambiente` | query | não | 1\|2 |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## tributacao
+
+### `GET /v1/tax/aliquotas`
+
+Alíquotas de referência de IBS/CBS por ano
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/tax/simular`
+
+Simula CBS e IBS de uma NFS-e com parâmetros explícitos
+
+Corpo: `application/json`: app__tax__schemas__SimulacaoIn
+
+- `200`: Successful Response
+- `422`: Parâmetro inválido, base negativa ou ALIQUOTA_REFERENCIA_AUSENTE (ano sem alíquota de referência e sem `aliquota_cbs`/`aliquota_ibs` informadas)
+
+### `GET /v1/tax/aliquotas/{ano}`
+
+Alíquota de referência de um ano específico
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ano` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/tax/classificacoes`
+
+Catálogo de classificação tributária do IBS/CBS (cClassTrib)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ano` | query | não | integer | Filtra pela vigência do ano |
+| `busca` | query | não | string | Trecho da descrição ou o código |
+| `limite` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/tax/classificacoes/catalogo`
+
+Procedência e tamanho do catálogo de classificações
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/tax/classificacoes/{codigo}`
+
+Consulta uma classificação pelo código
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `codigo` | path | sim | string |  |
+| `ano` | query | não | integer | Ano de vigência desejado |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `PUT /v1/me/aliquotas-ibscbs/{ano}`
+
+Grava as alíquotas de IBS/CBS de um ano sem referência oficial (idempotente)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ano` | path | sim | integer | Ano do fato gerador. Antes de 2026 não há IBS/CBS (LC 214/2025, art. 346). |
+
+Corpo: `application/json`: AliquotaIbsCbsIn
+
+- `200`: Successful Response
+- `409`: ALIQUOTA_REFERENCIA_OFICIAL_VIGENTE: o ano tem referência oficial
+- `422`: Ano fora de 2026..2100, alíquota fora de 0..1 ou `fonte_ato` vazio
+
+### `GET /v1/me/aliquotas-ibscbs/{ano}`
+
+Alíquotas de IBS/CBS informadas pelo tenant para o ano
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ano` | path | sim | integer | Ano do fato gerador. Antes de 2026 não há IBS/CBS (LC 214/2025, art. 346). |
+
+- `200`: Successful Response
+- `404`: ALIQUOTA_INFORMADA_NAO_ENCONTRADA
+- `422`: Validation Error
+
+### `DELETE /v1/me/aliquotas-ibscbs/{ano}`
+
+Apaga as alíquotas de IBS/CBS informadas para o ano
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ano` | path | sim | integer | Ano do fato gerador. Antes de 2026 não há IBS/CBS (LC 214/2025, art. 346). |
+
+- `204`: Successful Response
+- `404`: ALIQUOTA_INFORMADA_NAO_ENCONTRADA
+- `422`: Validation Error
+
+## tributario
+
+### `POST /v1/tributario/regime/calcular`
+
+Tributos do item por regime (Presumido, Real, Simples e MEI), com memória, fundamento e fontes
+
+Corpo: `application/json`: CalculoRegimeIn
+
+- `200`: Successful Response
+- `422`: PEDIDO_INVALIDO (entrada ou combinação recusada, com `motivo`) ou TRIBUTO_NAO_SUPORTADO (tributo que o Simples ou o MEI recolhe no DAS, ou que a lei afasta do MEI, com `motivo` e `fonte_faltante`)
+
+### `POST /v1/tributario/simples/previa`
+
+Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória e fontes
+
+Corpo: `application/json`: PreviaSimplesIn
+
+- `200`: Successful Response
+- `422`: PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO ou SIMPLES_SEM_TABELA_VIGENTE, com `motivo` e `fonte_faltante` no corpo
+
+### `POST /v1/tributario/calcular`
+
+Calcula um tributo a partir de base e alíquota informadas
+
+Corpo: `application/json`: app__api__v1__tributario__CalculoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/tributario/simular`
+
+Pré-visualiza o documento: valores e tributos por item, com memória, antes de emitir
+
+Corpo: `application/json`: app__api__v1__tributario__SimulacaoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/tributario/codigos/{grupo}`
+
+Lista os códigos fiscais oficiais de um grupo (ex.: ICMS40, PISNT, ICMSSN101)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `grupo` | path | sim | string |  |
+| `tag` | query | não | string | CST ou CSOSN |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/tributario/grupos`
+
+Lista os grupos de código disponíveis para uma tag
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `tag` | query | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## vendas
+
+### `PUT /v1/me/regras-documento`
+
+Grava a lista de regras gatilho → condição → ação (substitui a anterior)
+
+Corpo: `application/json`: RegrasIn
+
+- `200`: Successful Response
+- `422`: Regra com campo, operador ou valor incoerente
+
+### `GET /v1/me/regras-documento`
+
+Regras de documento do tenant, em ordem
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/vendas`
+
+Registra a venda/pedido; a regra da empresa decide NF-e, NFC-e ou NFS-e e quando emitir
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: VendaIn
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: a mesma venda, sem emitir de novo
+- `409`: Referência com outro corpo, ou outra requisição da mesma venda em andamento
+- `422`: Venda inválida, ou a regra decidiu um modelo cujo corpo não veio
+
+### `POST /v2/vendas/{referencia}/pagamento-confirmado`
+
+Gatilho: pagamento confirmado → emitir pela regra da empresa (idempotente)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: VENDA_NAO_ENCONTRADA
+- `422`: A regra decidiu um modelo cujo corpo não veio na venda
+
+### `GET /v2/vendas/{referencia}`
+
+A venda, a regra que decidiu e o estado do documento
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: VENDA_NAO_ENCONTRADA
+- `422`: Validation Error
