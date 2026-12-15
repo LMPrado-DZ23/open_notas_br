@@ -504,7 +504,9 @@ async def emitir(
 
     if _local(resultado):
         mensagem = resultado.mensagem or "falha local ao montar ou assinar o RPS"
-        await _registrar_evento(sessao, invoice, "erro_local", mensagem=mensagem)
+        await _registrar_evento(
+            sessao, invoice, "erro_local", mensagem=mensagem, requisicao={"numero_dps": numero_rps}
+        )
         invoice.status = StatusFatura.ERRO
         invoice.erro = mensagem
         await sessao.flush()
@@ -512,7 +514,7 @@ async def emitir(
 
     if _rejeitado(resultado):
         erro = _rejeicao(resultado, "o município recusou o RPS", config.ambiente.value)
-        await _registrar_falha(sessao, invoice, erro)
+        await _registrar_falha(sessao, invoice, erro, numero_dps=numero_rps)
         raise erro
 
     # Desfecho ambíguo: o RPS pode ter virado nota. Consultar antes de concluir.
@@ -542,7 +544,11 @@ async def emitir(
         status=erro.tipo.value,
         mensagem=str(erro),
         resposta=erro.as_dict(),
-        requisicao={**referencia.como_dict(), "ambiente": config.ambiente.value},
+        requisicao={
+            **referencia.como_dict(),
+            "numero_dps": numero_rps,
+            "ambiente": config.ambiente.value,
+        },
     )
     raise erro
 

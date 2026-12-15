@@ -435,6 +435,8 @@ class TestDesfechoDoMunicipio:
         assert transporte.operacoes() == ["GerarNfse"]
         fatura = (await sessao_db.execute(select(Invoice))).scalar_one()
         assert fatura.status is StatusFatura.REJEITADA
+        (evento,) = [e for e in await _eventos(sessao_db, str(fatura.id)) if e.tipo == "rejeitada"]
+        assert evento.requisicao == {"numero_dps": 1}, "o evento diz qual número gastou"
 
     async def test_transporte_falhou_e_a_consulta_achou_a_nota(
         self, cliente, sessao_db, prestador, transporte
@@ -474,6 +476,7 @@ class TestDesfechoDoMunicipio:
         assert evento.tipo == "timeout_ambiguo"
         assert evento.requisicao["rota"] == "abrasf_2_04"
         assert evento.requisicao["rps"] == {"numero": 1, "serie": SERIE, "tipo": 1}
+        assert evento.requisicao["numero_dps"] == 1
 
         # Reconciliação ainda sem nota: continua PROCESSANDO, sem erro.
         inconclusiva = await cliente.post(

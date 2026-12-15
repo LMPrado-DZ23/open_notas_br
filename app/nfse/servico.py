@@ -610,7 +610,9 @@ async def emitir(
         dps_xml = dps_para_bytes(entrada)
         dps_assinada = assinar_dps(dps_xml, certificado)
     except (ErroDps, ErroAssinatura) as exc:
-        await _registrar_evento(sessao, invoice, "erro_local", mensagem=str(exc))
+        await _registrar_evento(
+            sessao, invoice, "erro_local", mensagem=str(exc), requisicao={"numero_dps": numero_dps}
+        )
         invoice.status = StatusFatura.ERRO
         invoice.erro = str(exc)
         await sessao.flush()
@@ -666,7 +668,7 @@ async def emitir(
                 extra={"invoice_id": str(invoice.id), "chave": resposta.chave_acesso},
             )
         else:
-            await _registrar_falha(sessao, invoice, erro)
+            await _registrar_falha(sessao, invoice, erro, numero_dps=numero_dps)
             raise
     finally:
         if proprio:
@@ -775,7 +777,10 @@ def _leitura_da_autorizacao(resposta: RespostaEmissao) -> dict[str, Any] | None:
     return dados
 
 
-async def _registrar_falha(sessao: AsyncSession, invoice: Invoice, erro: ErroSefin) -> None:
+async def _registrar_falha(
+    sessao: AsyncSession, invoice: Invoice, erro: ErroSefin, *, numero_dps: int | None = None
+) -> None:
+    """Grava a falha da emissão; `numero_dps` liga o evento ao número reservado (é o que explica a lacuna na série)."""
     invoice.status = (
         StatusFatura.REJEITADA if erro.tipo is TipoErroFiscal.REJEICAO else StatusFatura.ERRO
     )
@@ -788,6 +793,7 @@ async def _registrar_falha(sessao: AsyncSession, invoice: Invoice, erro: ErroSef
         status=erro.tipo.value,
         mensagem=str(erro),
         resposta=erro.as_dict(),
+        requisicao=None if numero_dps is None else {"numero_dps": numero_dps},
     )
 
 

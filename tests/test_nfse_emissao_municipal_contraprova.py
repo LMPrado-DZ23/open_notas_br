@@ -238,9 +238,9 @@ class TestItem03NumeroNaoConsumido:
         assert transporte.envios == []
         fatura = (await sessao_db.execute(select(Invoice))).scalar_one()
         assert fatura.status is StatusFatura.ERRO
-        assert [e.tipo for e in await _eventos(sessao_db, str(fatura.id), "erro_local")] == [
-            "erro_local"
-        ]
+        eventos = await _eventos(sessao_db, str(fatura.id), "erro_local")
+        assert [e.tipo for e in eventos] == ["erro_local"]
+        assert eventos[0].requisicao == {"numero_dps": 1}, "o evento diz qual número gastou"
 
 
 async def _autorizada(cliente, prestador) -> str:
