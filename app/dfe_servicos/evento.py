@@ -64,6 +64,9 @@ class ResultadoEvento:
 TIPO_VINCULACAO = "110300"
 TIPO_CANCELAMENTO_VINCULACAO = "110301"
 SEQUENCIA_MAXIMA = 999
+#: `pgto/@nPag` do `TPagamentoRTC` (DFeTiposBasicos_v1.00.xsd dos três pacotes): 1 a 990; a NT 2026.001 v1.01 §3
+#: o dá como N de tamanho 3.
+NPAG_MAXIMO = 990
 
 
 @dataclass(frozen=True, slots=True)
@@ -260,6 +263,7 @@ __all__ = [
     "CSTAT_VINCULADO",
     "MAX_JUSTIFICATIVA",
     "MIN_JUSTIFICATIVA",
+    "NPAG_MAXIMO",
     "SEQUENCIA_CANCELAMENTO",
     "SEQUENCIA_MAXIMA",
     "TIPO_CANCELAMENTO",

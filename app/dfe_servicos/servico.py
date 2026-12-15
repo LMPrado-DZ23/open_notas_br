@@ -632,6 +632,8 @@ async def cancelar(
     chave = documento.chave or ""
     trava = trava_evento(perfil, documento, evento.TIPO_CANCELAMENTO)
     await travar(db, tenant.id, trava)
+    # O estado que vale é o de depois da trava (evento, depois documento, a ordem de todo o fluxo).
+    await reler(perfil, db, documento)
     registro = await db.scalar(
         select(NfeEvento).where(
             NfeEvento.fiscal_document_id == documento.id,
@@ -781,6 +783,8 @@ async def _provar_duplicidade(
 ) -> Cancelamento:
     """Depois de um 631: a consulta da situação traz o `procEvento*` do cancelamento, se for deste documento e
     deste ambiente e estiver vinculado (`_prova_do_cancelamento`). Sem ele, nada é marcado cancelado."""
+    # Nada fica travado durante a rede: a trava do evento (e a do pedido do v2) cai aqui.
+    await db.commit()
     await consultar(perfil, db, documento, transporte=transporte, url=url)
     comprovado = registro.proc_evento is not None
     await db.commit()

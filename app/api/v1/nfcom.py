@@ -27,7 +27,7 @@ from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.dfe_servicos import v1
-from app.dfe_servicos.v1 import MEDIA_XML, EmissaoV1
+from app.dfe_servicos.v1 import MEDIA_XML, CancelamentoVinculacaoIn, EmissaoV1, VinculacaoIn
 from app.nfcom import evento, servico
 from app.nfcom.pedido import DocumentoNFComIn, EmitenteNFComIn, conferir
 from app.nfcom.perfil import PERFIL
@@ -265,6 +265,49 @@ async def cancelar_nfcom(
 ) -> EventoNFComOut:
     resultado = await v1.cancelar(
         MOTOR, chave, pedido.justificativa, tenant=tenant, db=db, transporte=transporte
+    )
+    return EventoNFComOut(**v1.campos_evento(chave, resultado))
+
+
+@router.post(
+    "/{chave}/vincular-pagamento",
+    response_model=EventoNFComOut,
+    summary="Vincula pagamentos à NFCom autorizada (evento 110300, NT NFCom 2026.001 v1.01 §3)",
+    responses={
+        409: {"description": "NFCom não autorizada ou cancelada (L04, 218)"},
+        422: {"description": "CNPJ do recebedor inválido (L11, 1001) ou antes da vigência da NT"},
+        504: {"description": "Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)"},
+    },
+)
+async def vincular_pagamento_nfcom(
+    chave: str,
+    pedido: VinculacaoIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> EventoNFComOut:
+    resultado = await v1.vincular(MOTOR, chave, pedido, tenant=tenant, db=db, transporte=transporte)
+    return EventoNFComOut(**v1.campos_evento(chave, resultado))
+
+
+@router.post(
+    "/{chave}/cancelar-vinculacao",
+    response_model=EventoNFComOut,
+    summary="Cancela uma vinculação de pagamento registrada (evento 110301, NT NFCom 2026.001 v1.01 §4)",
+    responses={
+        409: {"description": "Sem vinculação registrada com esse protocolo (Q05)"},
+        504: {"description": "Sem resposta: repita o mesmo pedido"},
+    },
+)
+async def cancelar_vinculacao_nfcom(
+    chave: str,
+    pedido: CancelamentoVinculacaoIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> EventoNFComOut:
+    resultado = await v1.cancelar_vinculacao(
+        MOTOR, chave, pedido, tenant=tenant, db=db, transporte=transporte
     )
     return EventoNFComOut(**v1.campos_evento(chave, resultado))
 

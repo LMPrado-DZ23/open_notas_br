@@ -638,19 +638,31 @@ DADOS_EVENTO: dict[str, frozenset[str]] = {
 def _conferir_dados(codigo: str, dados: dict[str, str]) -> None:
     aceitos = DADOS_EVENTO[codigo]
     sobra = sorted(set(dados) - aceitos)
-    faltam = sorted(aceitos - {"nPag"} - set(dados))
-    if sobra or (codigo != evento.TIPO_CANCELAMENTO and faltam):
+    if sobra:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
-            detalhe=f"`dados` do evento {codigo}: aceita {sorted(aceitos)}; sobra {sobra}, falta {faltam}",
+            detalhe=f"`dados` do evento {codigo} não aceita {sobra} (aceita {sorted(aceitos)})",
         )
+    if codigo == evento.TIPO_CANCELAMENTO:
+        return
+    faltam = sorted(aceitos - {"nPag"} - set(dados))
+    if faltam:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO, detalhe=f"`dados` do evento {codigo} sem {faltam}"
+        )
+    if codigo == evento.TIPO_VINCULACAO:
+        # L11 (rejeição 1001) antes de tudo: o pedido recusado não deixa evento na linha do tempo.
+        vinculacao.conferir_pagamentos([_pagamento(dados)])
 
 
 def _pagamento(dados: dict[str, str]) -> evento.Pagamento:
     """O `pgto` da vinculação pelo v2 (1-1 no `evVincPgto`, NT 2026.001 §3)."""
     n_pag = dados.get("nPag", "1")
-    if not re.fullmatch(r"[1-9][0-9]{0,2}", n_pag):
-        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe="`dados.nPag` vai de 1 a 990")
+    if not re.fullmatch(r"[1-9][0-9]{0,2}", n_pag) or int(n_pag) > evento.NPAG_MAXIMO:
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"`dados.nPag` vai de 1 a {evento.NPAG_MAXIMO} (TPagamentoRTC, NT 2026.001 v1.01 §3)",
+        )
     return evento.Pagamento(
         nPag=int(n_pag),
         idTransacao=dados["idTransacao"],
@@ -725,7 +737,7 @@ async def pedir_evento(
         if item.estado != "situacao_incerta":
             response.status_code = HTTP_200
             return await _saida_evento(perfil, db, item, ja_existia=True)
-        # Sem desfecho: o mesmo pedido reenvia a mesma intenção (um 631 depois dela vale como aceite).
+        # Sem desfecho: o mesmo pedido reenvia a mesma intenção, ou consulta depois de um 631.
     elif registro.estado != "autorizado":
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
@@ -742,6 +754,9 @@ async def pedir_evento(
         if codigo == evento.TIPO_CANCELAMENTO_VINCULACAO
         else ""
     )
+    if item is None and codigo in servico.EVENTOS_DE_PAGAMENTO:
+        # Antes de gravar o pedido: o evento antes da vigência não deixa evento incerto na linha do tempo.
+        vinculacao.exigir_vigente(perfil, _tp(registro))
     documento = await documento_do_registro(db, registro)
     assert documento is not None  # `autorizado` (ou evento já pedido) só existe com documento
     uf = servico.uf_do_documento(documento)
@@ -796,6 +811,7 @@ async def pedir_evento(
                     pagamentos=[pagamento],
                     transporte=transporte,
                     url=url,
+                    url_consulta=url_consulta,
                     ao_registrar_intencao=ligar,
                 )
             else:
@@ -807,10 +823,11 @@ async def pedir_evento(
                     protocolo_vinculacao=protocolo_vinculacao,
                     transporte=transporte,
                     url=url,
+                    url_consulta=url_consulta,
                     ao_registrar_intencao=ligar,
                 )
             aceito, gravado, cancelou = desfecho.aceito, desfecho.registro, False
-            incerto = False
+            incerto = desfecho.incerto
     except CircuitoAberto as exc:
         await db.commit()
         raise ErroDeCliente(

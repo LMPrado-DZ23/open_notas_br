@@ -20,7 +20,10 @@ from app.dfe_servicos.evento import (
     MAX_JUSTIFICATIVA,
     MIN_JUSTIFICATIVA,
     SEQUENCIA_CANCELAMENTO,
+    SEQUENCIA_MAXIMA,
     TIPO_CANCELAMENTO,
+    TIPO_CANCELAMENTO_VINCULACAO,
+    TIPO_VINCULACAO,
     ResultadoEvento,
 )
 from app.nfcom.perfil import PERFIL
@@ -67,8 +70,11 @@ __all__ = [
     "MAX_JUSTIFICATIVA",
     "MIN_JUSTIFICATIVA",
     "SEQUENCIA_CANCELAMENTO",
+    "SEQUENCIA_MAXIMA",
     "SERVICO",
     "TIPO_CANCELAMENTO",
+    "TIPO_CANCELAMENTO_VINCULACAO",
+    "TIPO_VINCULACAO",
     "ResultadoEvento",
     "assinar",
     "enviar",

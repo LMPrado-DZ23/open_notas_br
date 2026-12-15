@@ -260,8 +260,8 @@ async def cancelar_nfag(
     response_model=EventoNFAgOut,
     summary="Vincula pagamentos à NFAg autorizada (evento 110300, NT 2026.001 v1.01 §3)",
     responses={
-        409: {"description": "NFAg não autorizada, cancelada, ou antes da vigência da NT"},
-        422: {"description": "CNPJ do recebedor inválido (L11, 1001) ou pagamento repetido"},
+        409: {"description": "NFAg não autorizada ou cancelada (L04, 218)"},
+        422: {"description": "CNPJ do recebedor inválido (L11, 1001) ou antes da vigência da NT"},
         504: {"description": "Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)"},
     },
 )

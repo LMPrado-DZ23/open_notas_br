@@ -450,7 +450,9 @@ async def cancelar(
 class PagamentoIn(Estrito):
     """Um `pgto` do `TPagamentoRTC` (NT 2026.001 v1.01 §3)."""
 
-    nPag: int = Field(ge=1, le=990, description="numerador único do pagamento no evento")
+    nPag: int = Field(
+        ge=1, le=evento.NPAG_MAXIMO, description="numerador único do pagamento no evento (1 a 990)"
+    )
     idTransacao: str = Field(min_length=2, max_length=35, pattern=r"^[!-ÿ]([ -ÿ]*[!-ÿ])?$")
     tpMeioPgto: str = Field(
         pattern=r"^[0-9]{2}$", description="código do meio de pagamento (IT 2026.001)"
@@ -496,7 +498,7 @@ async def vincular(
     db: AsyncSession,
     transporte: TransporteSOAP,
 ) -> vinculacao.Registro:
-    gravado, url, _ = await _evento_por_chave(motor, chave, tenant=tenant, db=db)
+    gravado, url, url_consulta = await _evento_por_chave(motor, chave, tenant=tenant, db=db)
     pagamentos = [evento.Pagamento(**pedido.pgto.model_dump())]
     return await _no_autorizador(
         vinculacao.vincular(
@@ -507,6 +509,7 @@ async def vincular(
             pagamentos=pagamentos,
             transporte=transporte,
             url=url,
+            url_consulta=url_consulta,
         )
     )
 
@@ -520,7 +523,7 @@ async def cancelar_vinculacao(
     db: AsyncSession,
     transporte: TransporteSOAP,
 ) -> vinculacao.Registro:
-    gravado, url, _ = await _evento_por_chave(motor, chave, tenant=tenant, db=db)
+    gravado, url, url_consulta = await _evento_por_chave(motor, chave, tenant=tenant, db=db)
     return await _no_autorizador(
         vinculacao.cancelar_vinculacao(
             motor.perfil,
@@ -530,6 +533,7 @@ async def cancelar_vinculacao(
             protocolo_vinculacao=pedido.protocolo_vinculacao,
             transporte=transporte,
             url=url,
+            url_consulta=url_consulta,
         )
     )
 

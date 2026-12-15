@@ -15,7 +15,8 @@ from app.core import servicos_soap
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.session import obter_sessionmaker
-from app.nfcom import evento, servico
+from app.dfe_servicos import vinculacao
+from app.nfcom import evento
 from app.nfe.soap import desenvelopar
 from lxml import etree
 from sqlalchemy import select
@@ -149,25 +150,31 @@ class TestSimulacao:
         assert await _eventos_gravados(evento.TIPO_CANCELAMENTO_VINCULACAO) == []
 
     @pytest.mark.parametrize(
-        ("tipo", "dados", "trecho"),
+        ("tipo", "dados", "trecho", "codigo"),
         [
-            ("vinculacao_pagamento", {**PAGAMENTO, "extra": "x"}, "não aceita"),
-            ("vinculacao_pagamento", {"idTransacao": "X1"}, "sem"),
-            ("vinculacao_pagamento", {**PAGAMENTO, "CNPJReceb": "11222333000180"}, "1001"),
-            ("cancelamento_vinculacao", {}, "sem"),
-            ("cancelamento", {"justificativa": "curta"}, "justificativa"),
+            ("vinculacao_pagamento", {**PAGAMENTO, "extra": "x"}, "não aceita", "PEDIDO_INVALIDO"),
+            ("vinculacao_pagamento", {"idTransacao": "X1"}, "sem", "PEDIDO_INVALIDO"),
+            # L11 (1001) é regra da NT: REGRA_LEIAUTE, como na v1 e na NFAg e na NFGás.
+            (
+                "vinculacao_pagamento",
+                {**PAGAMENTO, "CNPJReceb": "11222333000180"},
+                "1001",
+                "REGRA_LEIAUTE",
+            ),
+            ("cancelamento_vinculacao", {}, "sem", "PEDIDO_INVALIDO"),
+            ("cancelamento", {"justificativa": "curta"}, "justificativa", "PEDIDO_INVALIDO"),
         ],
         ids=["chave-a-mais", "faltando", "cnpj-invalido", "sem-elo", "cancelamento-curto"],
     )
     async def test_dados_do_evento_conferidos_antes_de_tudo(
-        self, cliente, tenant, tipo, dados, trecho
+        self, cliente, tenant, tipo, dados, trecho, codigo
     ) -> None:
         rota = await _autorizada(cliente, tenant)
 
         resposta = await _evento(cliente, tenant, rota, tipo, "y" * 32, dados)
 
         assert resposta.status_code == 422, resposta.text
-        assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+        assert resposta.json()["codigo"] == codigo
         assert trecho in resposta.json()["detail"]
 
     async def test_antes_da_vigencia_e_recusado_sem_ir_a_rede(
@@ -180,7 +187,7 @@ class TestSimulacao:
             def now(cls, tz=None):
                 return datetime(2026, 4, 5, 12, 0, tzinfo=UTC)
 
-        monkeypatch.setattr(servico, "datetime", Antes)
+        monkeypatch.setattr(vinculacao, "datetime", Antes)
         resposta = await _evento(cliente, tenant, rota, "vinculacao_pagamento", "v" * 32, PAGAMENTO)
 
         assert resposta.status_code == 422, resposta.text

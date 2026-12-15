@@ -1,20 +1,22 @@
-"""Vinculação de pagamento (110300) e o cancelamento dela (110301): NT 2026.001 v1.01 da NFAg e da NFGás.
+"""Vinculação de pagamento (110300) e o cancelamento dela (110301): NT 2026.001 v1.01 da NFCom, da NFAg e da NFGás.
 
 O que a NT diz, e o que o motor faz com isso:
 
 - autor é o emitente, com o certificado do CNPJ-base (§3 e §4); o documento tem de estar autorizado e não
-  cancelado (L03/L04, Q03); sequência de 1 a 999 por tipo (L02/Q02, rejeições 636/1002);
+  cancelado (L03/L04, Q03, rejeição 218); sequência de 1 a 999 por tipo (L02/Q02, rejeições 636/1002);
 - 110300 leva o `nProt` do documento e um `pgto` (`TPagamentoRTC`, 1-1 no `evVincPgto`); o CNPJ do recebedor é
   conferido pelo dígito antes da rede (L11, rejeição 1001);
 - 110301 leva o `nProt` do documento e o `nProtVincPgto` da vinculação **registrada** que cancela (Q05);
 - vigência pelo cronograma da NT (p. 3): homologação a partir de 06/04/2026 e produção a partir de 04/05/2026,
-  pela data do `dhEvento` em Brasília; antes disso, `409 CAPACIDADE_INDISPONIVEL`. A NT avisa que o uso efetivo
-  (split payment) é de 2027, mas o serviço já aceita os eventos (ADR 0035).
+  pela data do `dhEvento` em Brasília; antes disso, `422 REGRA_LEIAUTE` sem ir à rede. A NT avisa que o uso
+  efetivo (split payment) é de 2027, mas o serviço já aceita os eventos (ADR 0035).
 
 O transporte do evento é o do cancelamento (`app.dfe_servicos.servico`): intenção gravada **antes** do envio,
 trava retomada e documento e evento relidos com trava depois da rede; 135/134/136 com protocolo de 16 dígitos e
-`procEvento*` válido no XSD é registro; 631 é aceite (o evento já existe naquela sequência). A intenção sem desfecho
-é reaproveitada quando o mesmo pedido se repete, com a mesma sequência e o mesmo XML assinado.
+`procEvento*` válido no XSD, com o retorno deste evento (`servico.confere`), é registro. O 631 diz que **um** evento
+existe naquela sequência, não que é este: não é aceite, e o pedido repetido consulta a situação, que prova o
+registro só com o `procEvento*` do evento assinado aqui (`servico.prova_listada`). O mesmo pedido (mesmo conteúdo)
+nunca vira evento novo: com prova, volta sem rede; sem resposta, reenvia o mesmo XML assinado; com 631, consulta.
 """
 
 from __future__ import annotations
@@ -37,13 +39,13 @@ from app.core.xml_seguro import parser_endurecido
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
-from app.dfe_servicos import ErroLeiaute, Perfil, evento, servico
+from app.dfe_servicos import Perfil, evento, servico
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
 from notasbr.cadastros import cnpj_valido
 
 #: Cronograma da NT 2026.001 v1.01 (p. 3), por `tpAmb`: "06 abril 2026" em homologação, "04 maio 2026" em produção.
 VIGENCIA = {"2": date(2026, 4, 6), "1": date(2026, 5, 4)}
-FONTE_VIGENCIA = "NT 2026.001 v1.01, Histórico de Alterações / Cronograma"
+FONTE_VIGENCIA = "NT 2026.001 v1.01, Histórico de Alterações / Cronograma (p. 3)"
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,19 +54,30 @@ class Registro:
     aceito: bool
     duplicado: bool
 
+    @property
+    def incerto(self) -> bool:
+        """631 sem a prova que a consulta traria, ou intenção sem resposta: nem aceito nem rejeitado."""
+        return not self.aceito and self.registro.cstat in (None, evento.CSTAT_DUPLICADO)
+
 
 def exigir_vigencia(perfil: Perfil, tp: str, momento: datetime) -> None:
     """O evento só existe a partir da data do cronograma no ambiente (pela data de Brasília)."""
     inicio = VIGENCIA[tp]
-    if momento.astimezone(FUSO_BRASILIA).date() < inicio:
+    dia = momento.astimezone(FUSO_BRASILIA).date()
+    if dia < inicio:
         raise ErroDeCliente(
-            CodigoErro.CAPACIDADE_INDISPONIVEL,
+            CodigoErro.REGRA_LEIAUTE,
             detalhe=(
-                f"a vinculação de pagamento da {perfil.rotulo} vale a partir de {inicio:%d/%m/%Y} no tpAmb {tp} "
-                f"({FONTE_VIGENCIA})"
+                f"evento de vinculação de pagamento da {perfil.rotulo} em {dia:%d/%m/%Y}: implantado em "
+                f"{inicio:%d/%m/%Y} no tpAmb {tp} ({FONTE_VIGENCIA})"
             ),
-            capacidade=f"{perfil.slug}:110300",
+            detalhes=[{"campo": "dhEvento", "regra": FONTE_VIGENCIA}],
         )
+
+
+def exigir_vigente(perfil: Perfil, tp: str) -> None:
+    """`exigir_vigencia` agora (o `dhEvento` que a intenção levaria)."""
+    exigir_vigencia(perfil, tp, datetime.now(UTC))
 
 
 def conferir_pagamentos(pagamentos: list[evento.Pagamento]) -> None:
@@ -73,7 +86,10 @@ def conferir_pagamentos(pagamentos: list[evento.Pagamento]) -> None:
     if invalidos:
         raise ErroDeCliente(
             CodigoErro.REGRA_LEIAUTE,
-            detalhe=f"CNPJ do recebedor do pagamento inválido [nPag: {invalidos[0]:03d}]",
+            detalhe=(
+                f"CNPJ do recebedor do pagamento inválido [nPag: {invalidos[0]:03d}] "
+                "(NT 2026.001 v1.01 §3, L11, rejeição 1001)"
+            ),
             detalhes=[
                 {"campo": "pgto.CNPJReceb", "regra": "L11 (rejeição 1001)", "nPag": n}
                 for n in invalidos
@@ -82,7 +98,7 @@ def conferir_pagamentos(pagamentos: list[evento.Pagamento]) -> None:
 
 
 def pagamentos_do_xml(perfil: Perfil, xml: str | None) -> list[evento.Pagamento]:
-    """Os `pgto` gravados numa intenção de 110300 (para reaproveitá-la quando o mesmo pedido se repete)."""
+    """Os `pgto` gravados num evento 110300 (para reconhecer o mesmo pedido quando ele se repete)."""
     raiz = etree.fromstring((xml or "").encode("utf-8"), parser_endurecido())
     ns = perfil.ns
     return [
@@ -117,6 +133,8 @@ async def _eventos(db: AsyncSession, documento: FiscalDocument, tipo: str) -> li
 async def _proxima_sequencia(
     perfil: Perfil, db: AsyncSession, documento: FiscalDocument, tipo: str
 ) -> int:
+    """Rejeição também ocupa a sequência: a próxima tentativa sai na seguinte, e o autorizador nunca vê a mesma
+    sequência com outro conteúdo."""
     ultima = await db.scalar(
         select(func.max(NfeEvento.sequencia)).where(
             NfeEvento.fiscal_document_id == documento.id, NfeEvento.tipo_evento == tipo
@@ -126,21 +144,33 @@ async def _proxima_sequencia(
     if proxima > evento.SEQUENCIA_MAXIMA:
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
-            detalhe=f"a {perfil.rotulo} já tem {evento.SEQUENCIA_MAXIMA} eventos {tipo} (L02/Q02: 1 a 999)",
+            detalhe=f"a {perfil.rotulo} já tem {evento.SEQUENCIA_MAXIMA} eventos {tipo} (L02/Q02: 1 a 999, 636)",
         )
     return proxima
 
 
 def _exigir_viva(perfil: Perfil, documento: FiscalDocument) -> None:
-    if not documento.protocolo or documento.cancelado_em is not None:
+    if (
+        not documento.protocolo
+        or documento.cancelado_em is not None
+        or servico.encerrado_sem_prova(documento)
+    ):
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=f"o evento pede {perfil.rotulo} autorizada e não cancelada (L03/L04, rejeição 218)",
         )
 
 
-def _pendente(registro: NfeEvento) -> bool:
-    return registro.proc_evento is None and registro.cstat is None
+async def _do_mesmo_pedido(
+    db: AsyncSession, documento: FiscalDocument, tipo: str, mesmo: Callable[[NfeEvento], bool]
+) -> NfeEvento | None:
+    """O evento que o mesmo pedido já gravou e que ainda vale: com prova, sem resposta ou com 631 sem prova.
+    Rejeitado não conta (o pedido de novo sai na sequência seguinte)."""
+    for registro in await _eventos(db, documento, tipo):
+        vale = registro.proc_evento is not None or registro.cstat in (None, evento.CSTAT_DUPLICADO)
+        if vale and mesmo(registro):
+            return registro
+    return None
 
 
 async def _transmitir(
@@ -170,29 +200,15 @@ async def _transmitir(
         erros_transitorios=(ErroTransporte,),
     )
     resultado = evento.interpretar_retorno(perfil, resposta.elemento)
-    duplicado = resultado.cstat == evento.CSTAT_DUPLICADO
-    aceito = resultado.registrado or duplicado
-    proc = None
-    try:
-        if aceito and not servico.confere(
-            resultado, chave=chave, ambiente=ambiente, tipo=tipo, sequencia=registro.sequencia
-        ):
-            raise perfil.erro(
-                "o retorno não corresponde ao evento enviado (ambiente, chave, tipo ou sequência ausente ou "
-                "divergente) e não o prova; consulte o documento para gravar o desfecho",
-                regra=perfil.regra_xsd,
-            )
-        if resultado.registrado:
-            proc = evento.montar_proc(perfil, assinado, resposta.elemento).decode("utf-8")
-    except ErroLeiaute as exc:
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"{exc}; o desfecho não foi gravado. Repita o mesmo pedido",
-        ) from exc
+    servico.exigir_prova_do_retorno(
+        perfil, resultado, chave=chave, ambiente=ambiente, tipo=tipo, sequencia=registro.sequencia
+    )
+    proc = servico.proc_do_evento(perfil, assinado, resposta.elemento, resultado)
     await travar(db, tenant.id, trava)
     await servico.reler(perfil, db, documento)
     await db.refresh(registro, with_for_update=True)
     if registro.proc_evento is not None:
+        await db.commit()
         return Registro(registro, aceito=True, duplicado=True)
     registro.cstat = resultado.cstat
     registro.motivo = resultado.motivo
@@ -210,52 +226,94 @@ async def _transmitir(
             "chave": chave,
             "tipo_evento": tipo,
             "sequencia": registro.sequencia,
-            "aceito": aceito,
+            "aceito": proc is not None,
         },
     )
     await db.commit()
-    return Registro(registro, aceito=aceito, duplicado=duplicado)
+    return Registro(
+        registro, aceito=proc is not None, duplicado=resultado.cstat == evento.CSTAT_DUPLICADO
+    )
 
 
-async def _intencao(
+async def _provar_pela_consulta(
+    perfil: Perfil,
+    db: AsyncSession,
+    documento: FiscalDocument,
+    registro: NfeEvento,
+    *,
+    transporte: TransporteSOAP,
+    url: str,
+) -> Registro:
+    """631 numa vinculação: só a consulta, com o evento assinado aqui, prova o registro (sem trocar prova)."""
+    # Nada fica travado durante a rede: a trava do evento (e a do pedido do v2) cai aqui.
+    await db.commit()
+    await servico.consultar(perfil, db, documento, transporte=transporte, url=url)
+    await db.commit()
+    return Registro(registro, aceito=registro.proc_evento is not None, duplicado=True)
+
+
+async def _registrar(
     perfil: Perfil,
     db: AsyncSession,
     *,
     tenant: Tenant,
     documento: FiscalDocument,
     tipo: str,
-    reaproveitavel: Callable[[NfeEvento], bool],
+    trava: str,
+    anterior: NfeEvento | None,
     montar: Callable[[int, str, str, datetime], bytes],
+    transporte: TransporteSOAP,
+    url: str,
+    url_consulta: str,
     ao_registrar_intencao: Callable[[NfeEvento], None] | None,
-) -> NfeEvento:
-    """A intenção pendente que o mesmo pedido já gravou, ou uma nova, assinada e confirmada antes da rede."""
-    for registro in await _eventos(db, documento, tipo):
-        if _pendente(registro) and reaproveitavel(registro):
-            if ao_registrar_intencao is not None:
-                ao_registrar_intencao(registro)
-            return registro
-    momento = datetime.now(UTC)
-    ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
-    exigir_vigencia(perfil, ambiente, momento)
-    cnpj = servico.cnpj_emitente(perfil, documento)
-    certificado = await servico.certificado_do_emitente(perfil, db, tenant, cnpj)
-    sequencia = await _proxima_sequencia(perfil, db, documento, tipo)
-    # O corpo do pedido (`PagamentoIn`, `CancelamentoVinculacaoIn`) tem os padrões do XSD do evento: o que passou
-    # por ele monta e assina sem recusa do leiaute.
-    assinado = evento.assinar(perfil, montar(sequencia, cnpj, ambiente, momento), certificado)
-    registro = NfeEvento(
-        tenant_id=tenant.id,
-        fiscal_document_id=documento.id,
-        tipo_evento=tipo,
-        sequencia=sequencia,
-        xml_evento=assinado.decode("utf-8"),
+) -> Registro:
+    """O evento do pedido: o gravado (prova, reenvio ou consulta) ou uma intenção nova, confirmada antes da rede."""
+    if anterior is not None:
+        if ao_registrar_intencao is not None:
+            ao_registrar_intencao(anterior)
+        if anterior.proc_evento is not None:
+            return Registro(anterior, aceito=True, duplicado=True)
+        if anterior.cstat == evento.CSTAT_DUPLICADO:
+            return await _provar_pela_consulta(
+                perfil, db, documento, anterior, transporte=transporte, url=url_consulta
+            )
+        registro = anterior
+        # O reenvio da mesma intenção vai à rede sem trava (a do evento e a do pedido do v2 caem no commit).
+        await db.commit()
+    else:
+        _exigir_viva(perfil, documento)
+        momento = datetime.now(UTC)
+        ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
+        exigir_vigencia(perfil, ambiente, momento)
+        cnpj = servico.cnpj_emitente(perfil, documento)
+        certificado = await servico.certificado_do_emitente(perfil, db, tenant, cnpj)
+        sequencia = await _proxima_sequencia(perfil, db, documento, tipo)
+        # O corpo do pedido (`PagamentoIn`, `CancelamentoVinculacaoIn`, `dados` do v2) tem os padrões do XSD do
+        # evento: o que passou por ele monta e assina sem recusa do leiaute.
+        assinado = evento.assinar(perfil, montar(sequencia, cnpj, ambiente, momento), certificado)
+        registro = NfeEvento(
+            tenant_id=tenant.id,
+            fiscal_document_id=documento.id,
+            tipo_evento=tipo,
+            sequencia=sequencia,
+            xml_evento=assinado.decode("utf-8"),
+        )
+        db.add(registro)
+        await db.flush()
+        if ao_registrar_intencao is not None:
+            ao_registrar_intencao(registro)
+        await db.commit()
+    return await _transmitir(
+        perfil,
+        db,
+        tenant=tenant,
+        documento=documento,
+        registro=registro,
+        tipo=tipo,
+        trava=trava,
+        transporte=transporte,
+        url=url,
     )
-    db.add(registro)
-    await db.flush()
-    if ao_registrar_intencao is not None:
-        ao_registrar_intencao(registro)
-    await db.commit()
-    return registro
 
 
 async def vincular(
@@ -267,12 +325,14 @@ async def vincular(
     pagamentos: list[evento.Pagamento],
     transporte: TransporteSOAP,
     url: str,
+    url_consulta: str,
     ao_registrar_intencao: Callable[[NfeEvento], None] | None = None,
 ) -> Registro:
-    """Evento 110300. Commit próprio; a repetição do mesmo pedido sem desfecho reenvia a mesma intenção."""
-    trava = f"evento:{perfil.slug}:{documento.chave}:{evento.TIPO_VINCULACAO}"
+    """Evento 110300. Commit próprio; o mesmo pedido não vira evento novo (prova, reenvio ou consulta)."""
+    trava = servico.trava_evento(perfil, documento, evento.TIPO_VINCULACAO)
     await travar(db, tenant.id, trava)
-    _exigir_viva(perfil, documento)
+    # O estado que vale é o de depois da trava: outro pedido pode ter cancelado o documento enquanto este esperava.
+    await servico.reler(perfil, db, documento)
     conferir_pagamentos(pagamentos)
     protocolo = documento.protocolo or ""
 
@@ -288,26 +348,25 @@ async def vincular(
             momento=momento,
         )
 
-    registro = await _intencao(
-        perfil,
+    anterior = await _do_mesmo_pedido(
         db,
-        tenant=tenant,
-        documento=documento,
-        tipo=evento.TIPO_VINCULACAO,
-        reaproveitavel=lambda gravado: pagamentos_do_xml(perfil, gravado.xml_evento) == pagamentos,
-        montar=montar,
-        ao_registrar_intencao=ao_registrar_intencao,
+        documento,
+        evento.TIPO_VINCULACAO,
+        lambda gravado: pagamentos_do_xml(perfil, gravado.xml_evento) == pagamentos,
     )
-    return await _transmitir(
+    return await _registrar(
         perfil,
         db,
         tenant=tenant,
         documento=documento,
-        registro=registro,
         tipo=evento.TIPO_VINCULACAO,
         trava=trava,
+        anterior=anterior,
+        montar=montar,
         transporte=transporte,
         url=url,
+        url_consulta=url_consulta,
+        ao_registrar_intencao=ao_registrar_intencao,
     )
 
 
@@ -320,12 +379,13 @@ async def cancelar_vinculacao(
     protocolo_vinculacao: str,
     transporte: TransporteSOAP,
     url: str,
+    url_consulta: str,
     ao_registrar_intencao: Callable[[NfeEvento], None] | None = None,
 ) -> Registro:
     """Evento 110301: só de vinculação registrada (com prova) desta nota (Q05); já cancelada, devolve a gravada."""
-    trava = f"evento:{perfil.slug}:{documento.chave}:{evento.TIPO_CANCELAMENTO_VINCULACAO}"
+    trava = servico.trava_evento(perfil, documento, evento.TIPO_CANCELAMENTO_VINCULACAO)
     await travar(db, tenant.id, trava)
-    _exigir_viva(perfil, documento)
+    await servico.reler(perfil, db, documento)
     vinculacoes = await _eventos(db, documento, evento.TIPO_VINCULACAO)
     if not any(
         v.proc_evento is not None and v.protocolo_evento == protocolo_vinculacao
@@ -335,16 +395,9 @@ async def cancelar_vinculacao(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=(
                 f"não há vinculação de pagamento registrada com o protocolo {protocolo_vinculacao} nesta "
-                f"{perfil.rotulo} (Q05)"
+                f"{perfil.rotulo} (NT 2026.001 v1.01 §4, Q05)"
             ),
         )
-    for gravado in await _eventos(db, documento, evento.TIPO_CANCELAMENTO_VINCULACAO):
-        if gravado.proc_evento is not None and (
-            protocolo_vinculado_do_xml(perfil, gravado.xml_evento) == protocolo_vinculacao
-        ):
-            if ao_registrar_intencao is not None:
-                ao_registrar_intencao(gravado)
-            return Registro(gravado, aceito=True, duplicado=True)
     protocolo = documento.protocolo or ""
 
     def montar(sequencia: int, cnpj: str, ambiente: str, momento: datetime) -> bytes:
@@ -359,28 +412,27 @@ async def cancelar_vinculacao(
             momento=momento,
         )
 
-    registro = await _intencao(
-        perfil,
+    anterior = await _do_mesmo_pedido(
         db,
-        tenant=tenant,
-        documento=documento,
-        tipo=evento.TIPO_CANCELAMENTO_VINCULACAO,
-        reaproveitavel=lambda gravado: (
+        documento,
+        evento.TIPO_CANCELAMENTO_VINCULACAO,
+        lambda gravado: (
             protocolo_vinculado_do_xml(perfil, gravado.xml_evento) == protocolo_vinculacao
         ),
-        montar=montar,
-        ao_registrar_intencao=ao_registrar_intencao,
     )
-    return await _transmitir(
+    return await _registrar(
         perfil,
         db,
         tenant=tenant,
         documento=documento,
-        registro=registro,
         tipo=evento.TIPO_CANCELAMENTO_VINCULACAO,
         trava=trava,
+        anterior=anterior,
+        montar=montar,
         transporte=transporte,
         url=url,
+        url_consulta=url_consulta,
+        ao_registrar_intencao=ao_registrar_intencao,
     )
 
 
@@ -391,6 +443,7 @@ __all__ = [
     "cancelar_vinculacao",
     "conferir_pagamentos",
     "exigir_vigencia",
+    "exigir_vigente",
     "pagamentos_do_xml",
     "protocolo_vinculado_do_xml",
     "vincular",

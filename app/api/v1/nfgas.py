@@ -263,8 +263,8 @@ async def cancelar_nfgas(
     response_model=EventoNFGasOut,
     summary="Vincula pagamentos à NFGás autorizada (evento 110300, NT 2026.001 v1.01 §3)",
     responses={
-        409: {"description": "NFGás não autorizada, cancelada, ou antes da vigência da NT"},
-        422: {"description": "CNPJ do recebedor inválido (L11, 1001) ou pagamento repetido"},
+        409: {"description": "NFGás não autorizada ou cancelada (L04, 218)"},
+        422: {"description": "CNPJ do recebedor inválido (L11, 1001) ou antes da vigência da NT"},
         504: {"description": "Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)"},
     },
 )

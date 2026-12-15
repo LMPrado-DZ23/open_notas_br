@@ -244,6 +244,21 @@ CASOS.update(
         "GET /v1/nfcom/{chave}/danfecom": Caso("nfcom"),
         "POST /v1/nfcom/{chave}/consultar": Caso("nfcom"),
         "POST /v1/nfcom/{chave}/cancelar": Caso("nfcom", json={"justificativa": _JUSTIFICATIVA}),
+        "POST /v1/nfcom/{chave}/vincular-pagamento": Caso(
+            "nfcom",
+            json={
+                "pgto": {
+                    "nPag": 1,
+                    "idTransacao": "PIX-0001",
+                    "tpMeioPgto": "17",
+                    "CNPJReceb": "11222333000181",
+                    "CNPJBasePSP": "00000000",
+                }
+            },
+        ),
+        "POST /v1/nfcom/{chave}/cancelar-vinculacao": Caso(
+            "nfcom", json={"protocolo_vinculacao": "3432600000000456"}
+        ),
         "GET /v1/nfag/{chave}": Caso("nfag"),
         "GET /v1/nfag/{chave}/xml": Caso("nfag"),
         "GET /v1/nfag/{chave}/danfag": Caso("nfag"),
