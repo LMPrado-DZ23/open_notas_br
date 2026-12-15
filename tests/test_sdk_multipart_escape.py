@@ -11,6 +11,7 @@ from email.message import Message
 from typing import Any
 
 import pytest
+
 from notasbr.cliente import _multipart
 
 
@@ -57,4 +58,6 @@ def test_cr_e_lf_sao_recusados_em_qualquer_cabecalho(quebra: str, onde: str) -> 
 
 def test_nome_comum_continua_igual() -> None:
     corpo, _ = _multipart({"arquivo": ("c.pfx", b"\x00", "application/x-pkcs12")})
-    assert b'name="arquivo"; filename="c.pfx"\r\nContent-Type: application/x-pkcs12\r\n\r\n' in corpo
+    assert (
+        b'name="arquivo"; filename="c.pfx"\r\nContent-Type: application/x-pkcs12\r\n\r\n' in corpo
+    )
