@@ -210,7 +210,7 @@ def _como_consultar(linha: DocumentoContingencia) -> str:
 )
 async def listar(
     status: StatusContingencia | None = None,
-    modelo: Literal["55", "57", "58", "62", "65", "67"] | None = None,
+    modelo: Literal["55", "57", "58", "62", "65", "67", "75"] | None = None,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> list[contingencia.ContingenciaOut]:

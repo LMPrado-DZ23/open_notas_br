@@ -96,6 +96,8 @@ class TipoDocumento(enum.StrEnum):
     CTE_OS = "cteos"
     #: NFCom (modelo 62), Nota Fiscal Fatura de Serviço de Comunicação Eletrônica.
     NFCOM = "nfcom"
+    #: NFAg (modelo 75), Nota Fiscal de Água e Saneamento Eletrônica.
+    NFAG = "nfag"
 
 
 class AmbienteFiscal(enum.StrEnum):

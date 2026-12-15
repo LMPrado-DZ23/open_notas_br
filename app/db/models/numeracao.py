@@ -73,9 +73,9 @@ class NumeracaoIdentidade(Base, MixinId, MixinTimestamps):
             name="uq_numeracao_identidade_chave",
         ),
         CheckConstraint("ambiente IN ('1','2')", name="ambiente"),
-        # Só modelos com motor próprio que numeram por identidade (NFCom 62; NF3e 66 a seguir) e CNPJ no `TCnpj`
+        # Só modelos com motor próprio que numeram por identidade (NFCom 62, NF3e 66, NFAg 75) e CNPJ no `TCnpj`
         # do leiaute (`[A-Z0-9]{12}[0-9]{2}`, alfanumérico incluso).
-        CheckConstraint("modelo IN (62, 66)", name="modelo"),
+        CheckConstraint("modelo IN (62, 66, 75)", name="modelo"),
         CheckConstraint("cnpj_emitente ~ '^[A-Z0-9]{12}[0-9]{2}$'", name="cnpj_emitente"),
     )
 

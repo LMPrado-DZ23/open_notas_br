@@ -40,7 +40,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import nfcom
+from app import nfag, nfcom
 from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.certificates import service as certificados
@@ -188,11 +188,16 @@ class MotorProprio:
 
     leiaute: dict[str, str]
     conteudo_fiscal: dict[str, Any]
+    #: O router próprio responde `GET /v2/<modelo>/status-servico`.
+    status_servico: bool = False
 
 
 #: Registro único dos modelos com motor próprio; um modelo novo (NF3e) entra aqui e no seu router.
 MOTORES_PROPRIOS: dict[ModeloV2, MotorProprio] = {
     ModeloV2.NFCOM: MotorProprio(leiaute=nfcom.LEIAUTE, conteudo_fiscal=nfcom.CAPACIDADES),
+    ModeloV2.NFAG: MotorProprio(
+        leiaute=nfag.LEIAUTE, conteudo_fiscal=nfag.CAPACIDADES, status_servico=True
+    ),
 }
 
 
@@ -464,7 +469,8 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                 "servicos": {
                     "inutilizacao": _motor_nfe(cfg),
                     "series": _motor_nfe(cfg),
-                    "status_servico": _motor_nfe(cfg),
+                    "status_servico": _motor_nfe(cfg)
+                    or (cfg.slug in MOTORES_PROPRIOS and MOTORES_PROPRIOS[cfg.slug].status_servico),
                     "contingencia_transmitida": False,
                 },
                 "conteudo_fiscal": (

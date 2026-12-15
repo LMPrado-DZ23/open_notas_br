@@ -65,6 +65,14 @@ EXCECOES: dict[tuple[str, str], str] = {
         "padrão público da emissão v1 da NFCom, da NFAg e da NFGás; produção exige pedido explícito, tenant "
         "habilitado e escopo"
     ),
+    (
+        "app/api/v1/nfag.py",
+        "ambiente: Literal['homologacao', 'producao'] = Query(default='homologacao')",
+    ): ("padrão público do status do serviço da NFAg; só leitura, sem emissão"),
+    (
+        "app/api/v2/nfag.py",
+        "ambiente: Literal['simulacao', 'homologacao', 'producao'] = Query(default='homologacao')",
+    ): "padrão público do status do serviço da NFAg no /v2; só leitura, produção passa pela trava do ambiente",
     ("app/api/v1/nfe_inutilizacao.py", "ambiente: str = Field(default='homologacao'"): (
         "padrão público da inutilização v1; produção exige pedido explícito (A6)"
     ),

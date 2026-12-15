@@ -872,6 +872,139 @@ NFCOM_RECEPCAO_EVENTO = _nfcom(
     "nfcom.recepcao_evento", "NFComRecepcaoEvento", "nfcomRecepcaoEvento", "retEventoNFCom", "§5"
 )
 
+# ------------------------------------------------------------------------------------------ NFAg e NFGás
+#: MOC NFAg 1.00l e MOC NFGas 1.00g, Visão Geral (`sources/oficiais/insumos-2026-12-03/{nfag,nfgas}/manuais/`):
+#: §3.2.2 ("SOAP versão 1.2", "Document/Literal", mensagem "através do campo nfagDadosMsg"/"nfgasDadosMsg" e
+#: resposta "através do campo nfagResultMsg"/"nfgasResultMsg") e §3.4.1 (recepção em GZip + Base64; consulta,
+#: eventos e status em XML puro; sem SOAP Header). Diferente da NFCom, o elemento de dados começa em minúsculo e o
+#: namespace dos exemplos do §3.4.1 usa o nome do documento com maiúsculas (".../NFAg/wsdl/NFAgRecepcao"). Os
+#: métodos são os de "Nome Serviço"/"Método" de §4.2 a §4.4 e §5 de cada MOC.
+_SEM_WSDL_SVRS = (
+    "o WSDL fica no host da SVRS, atrás de TLS com certificado de cliente, e este lote não contata o autorizador "
+    "(sources/manifest.yaml, nao_encontrado)"
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _DocumentoSvrs:
+    documento: str
+    radical: str
+    ns: str
+    moc: str
+    rotulo_moc: str
+    pasta: str
+
+
+def _svrs(
+    doc: _DocumentoSvrs,
+    *,
+    nome: str,
+    servico_ws: str,
+    metodo: str,
+    retorno: str,
+    secao: str,
+    recepcao: bool = False,
+) -> ServicoSoap:
+    """Entrada do registro de um serviço da NFAg ou da NFGás (o mesmo desenho, com o radical do documento)."""
+    documento, radical, ns, moc, rotulo_moc, pasta = (
+        doc.documento,
+        doc.radical,
+        doc.ns,
+        doc.moc,
+        doc.rotulo_moc,
+        doc.pasta,
+    )
+    wsdl = f"http://www.portalfiscal.inf.br/{radical}/wsdl"
+    minusculo = radical.lower()
+    envelope = Fonte(
+        Procedencia.OFICIAL,
+        f"{rotulo_moc}, Visão Geral, §3.2.2 (SOAP 1.2, document/literal, {minusculo}DadosMsg) e §3.4.1 "
+        + (
+            "(recepção 'compactada no padrão GZip [...] convertido para Base64', sem SOAP Header)"
+            if recepcao
+            else "(XML sem compactação na consulta, nos eventos e no status; sem SOAP Header)"
+        ),
+        arquivo=moc,
+    )
+    exemplo = servico_ws in (f"{radical}Recepcao", f"{radical}RecepcaoEvento")
+    servico = Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        f"{rotulo_moc} {secao}: 'Nome Serviço: {servico_ws}', 'Método: {metodo}' (oficial); "
+        + (
+            f'o namespace é o do exemplo <{minusculo}DadosMsg xmlns="{wsdl}/{servico_ws}"> do §3.4.1'
+            if exemplo
+            else f"o namespace {wsdl}/{servico_ws} segue a forma que o §3.4.1 escreve para a recepção e os eventos"
+        )
+        + "; a action <namespace>/<método> segue a forma dos demais DF-e, sem WSDL lido",
+        arquivo=moc,
+        pendencia=f"WSDL do {servico_ws} — {_SEM_WSDL_SVRS}",
+    )
+    return ServicoSoap(
+        nome=nome,
+        documento=documento,
+        servico_ws=servico_ws,
+        metodo=metodo,
+        soap_versao="1.2",
+        ns_servico=f"{wsdl}/{servico_ws}",
+        elemento_dados=f"{minusculo}DadosMsg",
+        compactado=recepcao,
+        acao=f"{wsdl}/{servico_ws}/{metodo}",
+        retorno_fiscal=f"{{{ns}}}{retorno}",
+        retornos_envelope=((f"{minusculo}ResultMsg",), (f"{metodo}Result",)),
+        fonte_envelope=envelope,
+        fonte_servico=servico,
+        fonte_retorno=Fonte(
+            Procedencia.OFICIAL,
+            f"{rotulo_moc}, Visão Geral, §3.2.2: a resposta vem 'através do campo {minusculo}ResultMsg'",
+            arquivo=moc,
+        ),
+        fonte_retorno_fiscal=_xsd(f"src/notasbr/schemas/{pasta}/{retorno}_v1.00.xsd", retorno),
+    )
+
+
+NS_NFAG = "http://www.portalfiscal.inf.br/nfag"
+_NFAG = _DocumentoSvrs(
+    documento="NFAg",
+    radical="NFAg",
+    ns=NS_NFAG,
+    moc="sources/oficiais/insumos-2026-12-03/nfag/manuais/MOC-da-NFAg-Viso-Geral-v.1.00l.pdf",
+    rotulo_moc="MOC NFAg 1.00l",
+    pasta="nfag-1.00",
+)
+NFAG_RECEPCAO = _svrs(
+    _NFAG,
+    nome="nfag.recepcao",
+    servico_ws="NFAgRecepcao",
+    metodo="NFAgRecepcao",
+    retorno="retNFAg",
+    secao="§4.2",
+    recepcao=True,
+)
+NFAG_CONSULTA = _svrs(
+    _NFAG,
+    nome="nfag.consulta",
+    servico_ws="NFAgConsulta",
+    metodo="NFAgConsultaNF",
+    retorno="retConsSitNFAg",
+    secao="§4.3",
+)
+NFAG_STATUS = _svrs(
+    _NFAG,
+    nome="nfag.status",
+    servico_ws="NFAgStatusServico",
+    metodo="NFAgStatusServicoNF",
+    retorno="retConsStatServNFAg",
+    secao="§4.4",
+)
+NFAG_RECEPCAO_EVENTO = _svrs(
+    _NFAG,
+    nome="nfag.recepcao_evento",
+    servico_ws="NFAgRecepcaoEvento",
+    metodo="NFAgRecepcaoEvento",
+    retorno="retEventoNFAg",
+    secao="§5",
+)
+
 #: Todas as entradas, na ordem do relatório. O inventário confere que cada uma tem fonte declarada.
 SERVICOS: tuple[ServicoSoap, ...] = (
     NFE_AUTORIZACAO,
@@ -896,6 +1029,10 @@ SERVICOS: tuple[ServicoSoap, ...] = (
     NFCOM_RECEPCAO,
     NFCOM_CONSULTA,
     NFCOM_RECEPCAO_EVENTO,
+    NFAG_RECEPCAO,
+    NFAG_CONSULTA,
+    NFAG_STATUS,
+    NFAG_RECEPCAO_EVENTO,
 )
 
 __all__ = [

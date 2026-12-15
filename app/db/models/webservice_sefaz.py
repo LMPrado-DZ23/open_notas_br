@@ -57,6 +57,12 @@ class ServicoSefaz(enum.StrEnum):
     NFCOM_CONSULTA = "NFComConsulta"
     NFCOM_RECEPCAO_EVENTO = "NFComRecepcaoEvento"
     NFCOM_STATUS = "NFComStatusServico"
+    #: NFAg (modelo 75), MOC NFAg 1.00l §4.2 a §4.4 e §5. Linhas com `modelo='75'` (CHECK ampliado na migration
+    #: 0053).
+    NFAG_RECEPCAO = "NFAgRecepcao"
+    NFAG_CONSULTA = "NFAgConsulta"
+    NFAG_RECEPCAO_EVENTO = "NFAgRecepcaoEvento"
+    NFAG_STATUS = "NFAgStatusServico"
 
 
 class VersaoSOAP(enum.StrEnum):
@@ -104,7 +110,7 @@ class WebserviceSefaz(Base, MixinTimestamps):
         ),
         CheckConstraint("ambiente IN ('1','2')", name="ck_webservices_sefaz_ambiente"),
         CheckConstraint(
-            "modelo IN ('55','65','57','58','67','62')", name="ck_webservices_sefaz_modelo"
+            "modelo IN ('55','65','57','58','67','62','75')", name="ck_webservices_sefaz_modelo"
         ),
         CheckConstraint("url LIKE 'https://%'", name="ck_webservices_sefaz_url_https"),
         CheckConstraint("fonte_url LIKE 'https://%'", name="ck_webservices_sefaz_fonte_https"),

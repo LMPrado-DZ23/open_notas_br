@@ -1,0 +1,535 @@
+"""Pedido da NFAg com tributos e totais **já calculados pelo cliente** (ONB-010 a ONB-013, ONB-190).
+
+Os nomes de campo são as tags do leiaute (MOC NFAg 1.00l Anexo I, `nfagTiposBasico_v1.00.xsd` do PL NT2026.004 RTC
+1.02) com o sufixo da unidade (ONB-011/012): `_cents` centavos, `_ppm` partes por milhão (1 % = 10 000), `_dec`
+texto decimal. O mesmo corpo serve à rota v1 e ao `/v2/nfag/documentos`: o serviço **confere e monta, nunca
+corrige**.
+
+Conferências, todas juntas antes de recusar (o cliente corrige tudo de uma vez), na ordem dos códigos:
+
+1. `PEDIDO_INVALIDO` — esquema (Pydantic, campo desconhecido recusado) e escolhas do leiaute;
+2. `CAPACIDADE_INDISPONIVEL` — `finNFAg` diferente de 0 e `tpFat` diferente de 1 (fora desta entrega);
+3. `REGRA_LEIAUTE` — regras do Anexo I e da NT 2026.004 conferíveis sem o autorizador, com a regra e a rejeição;
+4. `TRIBUTO_INCONSISTENTE` — `valor == arredonda_par(base x alíquota)` (ABNT NBR 5891, empate para o par) no PIS,
+   COFINS, TFS, TFU e no IBS/CBS; o Anexo tolera centavos, o contrato exige o exato;
+5. `TOTAL_DIVERGENTE` — cada total informado é a soma dos itens com o sinal do `cClass` (§7.6 do MOC: código que
+   começa com 5 deduz); total aplicável não informado também diverge (ausência não vira zero).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import Field, model_validator
+
+from app.contrato_v2.grupos import Centavos, Estrito, Ppm
+from app.contrato_v2.pedido import arredonda_par
+from app.core.catalogo_erros import CodigoErro
+from app.core.ufs import UfDesconhecida, codigo_de
+from app.dfe_servicos import ibscbs
+from app.dfe_servicos.ibscbs import Coletor, IbsCbsIn, IbsCbsTotIn, TotaisIbsCbs
+from app.dfe_servicos.leiaute import (
+    AutXmlIn,
+    Data,
+    DestIn,
+    EnderecoIn,
+    InfAdicIn,
+    PixIn,
+    conferir_endereco,
+    conferir_municipio,
+)
+
+QUANTIDADE = r"^[0-9]{1,11}(\.[0-9]{1,4})?$"
+VALOR_UNITARIO = r"^[0-9]{1,13}(\.[0-9]{1,10})?$"
+MEDIDA = r"^[0-9]{1,13}(\.[0-9]{1,4})?$"
+#: G70 (rejeição 435): vItem x qFaturada x fatorPoluicao, tolerância de R$ 0,05 para mais ou para menos.
+TOLERANCIA_G70 = 5
+REGRA_IBSCBS = "MOC NFAg 1.00l Anexo I, G90, G100 e G112"
+
+
+class EmitenteNFAgIn(Estrito):
+    """Grupo `emit` (IE opcional no `TNFAg`). CNPJ numérico: a chave deste motor não monta CNPJ alfanumérico."""
+
+    CNPJ: str = Field(pattern=r"^[0-9]{14}$")
+    IE: str | None = Field(default=None, pattern=r"^[0-9]{2,14}$")
+    xNome: str = Field(min_length=2, max_length=60)
+    xFant: str | None = Field(default=None, min_length=1, max_length=60)
+    enderEmit: EnderecoIn
+    ISUFEmit: str | None = Field(default=None, pattern=r"^[0-9]{8,9}$")
+
+
+class IdeNFAgIn(Estrito):
+    """O que o cliente informa do `ide`; série, número, cNF, cDV, tpAmb e tpEmis são do emissor (ONB-023)."""
+
+    mod: Literal["75"] = "75"
+    cMunFG: str = Field(pattern=r"^[0-9]{7}$")
+    finNFAg: str = Field(pattern=r"^[0-9]$")
+    tpFat: str = Field(pattern=r"^[0-9]$")
+
+
+class LigacaoIn(Estrito):
+    idLigacao: str = Field(min_length=1, max_length=20)
+    idCodCliente: str | None = Field(default=None, min_length=2, max_length=20)
+    tpLigacao: Literal["1", "2", "3"]
+    latGPS: str = Field(pattern=r"^-?([0-9]|[1-8][0-9]|90)\.[0-9]{6}$")
+    longGPS: str = Field(pattern=r"^-?([0-9]|[1-9][0-9]|1[0-7][0-9]|180)\.[0-9]{6}$")
+    codRoteiroLeitura: str | None = Field(default=None, min_length=2, max_length=100)
+
+
+class MedidorIn(Estrito):
+    """`gMed`: um medidor, com o número da medição (`nMed`, atributo) e as datas das leituras."""
+
+    nMed: str = Field(pattern=r"^(0[1-9]|[1-9][0-9])$")
+    idMedidor: str = Field(min_length=2, max_length=20)
+    dMedAnt: Data
+    dMedAtu: Data
+
+
+class TarifaIn(Estrito):
+    dIniTarif: Data
+    dFimTarif: Data | None = None
+    nAto: str = Field(min_length=4, max_length=4)
+    anoAto: str = Field(pattern=r"^[0-9]{4}$")
+    tpFaixaCons: Literal["1", "2", "3"] | None = None
+
+
+class MedidaIn(Estrito):
+    """`gMedida` (`TMedidaAG`): leituras e consumo medido."""
+
+    tpGrMed: Literal["01", "02", "03", "04", "05", "06", "07", "08", "99"]
+    nUnidConsumo: str | None = Field(default=None, pattern=r"^.{15}$")
+    vUnidConsumo_dec: str | None = Field(default=None, pattern=MEDIDA)
+    uMed: Literal["1", "2", "5", "6"]
+    vMedAnt_dec: str = Field(pattern=MEDIDA)
+    vMedAtu_dec: str = Field(pattern=MEDIDA)
+    vConst_dec: str | None = Field(default=None, pattern=r"^[0-9]{1,13}(\.[0-9]{1,6})?$")
+    vMed_dec: str = Field(pattern=MEDIDA)
+
+
+class MedicaoIn(Estrito):
+    """`gMedicao`: a medição (`nMed`) e a medida, ou o motivo da não leitura (escolha do XSD)."""
+
+    nMed: str = Field(pattern=r"^(0[1-9]|[1-9][0-9])$")
+    gMedida: MedidaIn | None = None
+    tpMotNaoLeitura: Literal["1", "2", "3"] | None = None
+
+    @model_validator(mode="after")
+    def _uma_escolha(self) -> MedicaoIn:
+        if (self.gMedida is None) == (self.tpMotNaoLeitura is None):
+            raise ValueError("gMedicao: informe exatamente um de gMedida e tpMotNaoLeitura")
+        return self
+
+
+class ProdNFAgIn(Estrito):
+    indOrigemQtd: Literal["1", "2", "3", "4", "5", "6", "7", "8"]
+    gMedicao: MedicaoIn | None = None
+    cProd: str = Field(min_length=1, max_length=60)
+    xProd: str = Field(min_length=1, max_length=120)
+    cClass: str = Field(pattern=r"^[0-9]{7}$")
+    tpCategoria: (
+        Literal["01", "02", "04", "06", "07", "08", "09", "10", "11", "12", "99"] | None
+    ) = None
+    xCategoria: str | None = Field(default=None, min_length=1, max_length=200)
+    qEconomias: str | None = Field(default=None, min_length=1, max_length=5)
+    uMed: Literal["1", "2", "5", "6"]
+    qFaturada_dec: str = Field(pattern=QUANTIDADE)
+    vItem_dec: str = Field(pattern=VALOR_UNITARIO)
+    fatorPoluicao_dec: str | None = Field(default=None, pattern=QUANTIDADE)
+    vProd_cents: Centavos
+    vItemLiq_dec: str | None = Field(default=None, pattern=VALOR_UNITARIO)
+    vProdLiq_cents: Centavos | None = None
+
+    @model_validator(mode="after")
+    def _pares(self) -> ProdNFAgIn:
+        if (self.vItemLiq_dec is None) != (self.vProdLiq_cents is None):
+            raise ValueError("prod: vItemLiq_dec e vProdLiq_cents vão juntos (NT 2026.004 §2)")
+        if self.tpCategoria is None and (self.xCategoria or self.qEconomias):
+            raise ValueError("prod: xCategoria e qEconomias pedem tpCategoria")
+        return self
+
+
+class PisIn(Estrito):
+    CST: Literal["01", "02", "06", "07", "08", "09", "49"]
+    vBC_cents: Centavos
+    pPIS_ppm: Ppm
+    vPIS_cents: Centavos
+
+
+class CofinsIn(Estrito):
+    CST: Literal["01", "02", "06", "07", "08", "09", "49"]
+    vBC_cents: Centavos
+    pCOFINS_ppm: Ppm
+    vCOFINS_cents: Centavos
+
+
+class TfsIn(Estrito):
+    vBCTFS_cents: Centavos
+    pTFS_ppm: Ppm
+    vTFS_cents: Centavos
+
+
+class TfuIn(Estrito):
+    vBCTFU_cents: Centavos
+    pTFU_ppm: Ppm
+    vTFU_cents: Centavos
+
+
+class ImpostoNFAgIn(Estrito):
+    """`imposto` do item: `IBSCBS` obrigatório (NT 2026.002); PIS, COFINS, TFS e TFU opcionais."""
+
+    IBSCBS: IbsCbsIn
+    PIS: PisIn | None = None
+    COFINS: CofinsIn | None = None
+    TFS: TfsIn | None = None
+    TFU: TfuIn | None = None
+
+
+class DetNFAgIn(Estrito):
+    gTarif: list[TarifaIn] | None = Field(default=None, max_length=6)
+    prod: ProdNFAgIn
+    imposto: ImpostoNFAgIn
+    infAdProd: str | None = Field(default=None, min_length=1, max_length=500)
+
+
+class TotalNFAgIn(Estrito):
+    """Totais **informados**; o motor soma os itens e confere cada um (nunca corrige)."""
+
+    vProd_cents: Centavos
+    vProdLiq_cents: Centavos | None = None
+    vCOFINS_cents: Centavos
+    vPIS_cents: Centavos
+    vTFS_cents: Centavos
+    vTFU_cents: Centavos
+    vNF_cents: Centavos
+    IBSCBSTot: IbsCbsTotIn
+    vTotDFe_cents: Centavos | None = None
+
+
+class FaturaIn(Estrito):
+    """Grupo `gFat` (obrigatório no faturamento normal, G67): débito automático ou banco e agência."""
+
+    CompetFat: str = Field(pattern=r"^[0-9]{6}$")
+    dVencFat: Data
+    dApresFat: Data | None = None
+    dProxLeitura: Data
+    nFat: str | None = Field(default=None, pattern=r"^[0-9]{1,20}$")
+    codBarras: str = Field(pattern=r"^[0-9]{1,48}$")
+    codDebAuto: str | None = Field(default=None, pattern=r"^[0-9]{1,20}$")
+    codBanco: str | None = Field(default=None, min_length=3, max_length=5)
+    codAgencia: str | None = Field(default=None, min_length=1, max_length=10)
+    enderCorresp: EnderecoIn | None = None
+    gPIX: PixIn | None = None
+
+    @model_validator(mode="after")
+    def _debito(self) -> FaturaIn:
+        banco = self.codBanco is not None or self.codAgencia is not None
+        if (self.codDebAuto is not None) == banco or (
+            banco and (self.codBanco is None or self.codAgencia is None)
+        ):
+            raise ValueError("gFat: informe codDebAuto ou o par codBanco e codAgencia")
+        return self
+
+
+class ConsumoIn(Estrito):
+    CompetFat: str = Field(pattern=r"^[0-9]{6}$")
+    uMed: Literal["1", "2"]
+    qtdDias: str = Field(pattern=r"^[0-9]{5}$")
+    medDiaria_dec: str | None = Field(default=None, pattern=MEDIDA)
+    consumo_cents: Centavos | None = None
+    volFat_cents: Centavos
+
+
+class HistoricoIn(Estrito):
+    xHistorico: str = Field(min_length=2, max_length=60)
+    gCons: list[ConsumoIn] = Field(min_length=1, max_length=13)
+    medMensal_dec: str = Field(pattern=MEDIDA)
+
+
+class AgenciaIn(Estrito):
+    """`gAgencia` (obrigatório fora do faturamento agregador, NT 2026.004 regra 09, rejeição 1068)."""
+
+    econ: str | None = Field(default=None, min_length=2, max_length=10)
+    econAcumulada: str | None = Field(default=None, min_length=2, max_length=10)
+    sPrestador: str | None = Field(default=None, min_length=2, max_length=10)
+    dEmissSelo: Data | None = None
+    sRegulador: str | None = Field(default=None, min_length=2, max_length=10)
+    nAgenciaAtend: str = Field(min_length=2, max_length=20)
+    enderAgenciaAtend: str = Field(min_length=2, max_length=200)
+    gHistCons: list[HistoricoIn] = Field(min_length=1, max_length=5)
+
+
+class AnaliseIn(Estrito):
+    xItemAnalisado: str = Field(min_length=2, max_length=60)
+    nAmostraMinima: str | None = Field(default=None, pattern=r"^[0-9]{4}$")
+    nAmostraAnalisada: str | None = Field(default=None, pattern=r"^[0-9]{4}$")
+    nAmostraFPadrao: str | None = Field(default=None, pattern=r"^[0-9]{4}$")
+    nAmostraDPadrao: str | None = Field(default=None, pattern=r"^[0-9]{4}$")
+    nMediaMensal: str | None = Field(default=None, min_length=2, max_length=60)
+    xValorReferencia: str | None = Field(default=None, min_length=2, max_length=60)
+
+
+class QualidadeAguaIn(Estrito):
+    CompetAnalise: str = Field(pattern=r"^[0-9]{6}$")
+    gAnalise: list[AnaliseIn] = Field(min_length=1, max_length=10)
+    Conclusao: str | None = Field(default=None, min_length=2, max_length=50)
+    cProcesso: str | None = Field(default=None, min_length=2, max_length=50)
+    SistemaAbast: str | None = Field(default=None, min_length=2, max_length=50)
+
+
+class DocumentoNFAgIn(Estrito):
+    """Corpo do modelo 75 (ONB-012): as tags do leiaute, na mesma árvore do XML."""
+
+    ide: IdeNFAgIn
+    dest: DestIn
+    ligacao: LigacaoIn | None = None
+    gMed: list[MedidorIn] | None = Field(default=None, max_length=99)
+    det: list[DetNFAgIn] = Field(min_length=1, max_length=990)
+    total: TotalNFAgIn
+    gFat: FaturaIn | None = None
+    gAgencia: AgenciaIn | None = None
+    gQualiAgua: QualidadeAguaIn | None = None
+    autXML: list[AutXmlIn] | None = Field(default=None, max_length=10)
+    infAdic: InfAdicIn | None = None
+
+
+# ----------------------------------------------------------------------------------- conferência
+
+
+@dataclass(frozen=True, slots=True)
+class Totais:
+    """Totais calculados pelo motor, em centavos, já conferidos contra os informados."""
+
+    vProd: int
+    vProdLiq: int | None
+    vPIS: int
+    vCOFINS: int
+    vTFS: int
+    vTFU: int
+    vNF: int
+    vTotDFe: int
+    ibscbs: TotaisIbsCbs
+
+
+def sinal(det: DetNFAgIn) -> int:
+    """MOC NFAg 1.00l, Visão Geral, §7.6: `cClass` que começa com 5 deduz do total."""
+    return -1 if det.prod.cClass.startswith("5") else 1
+
+
+def _conferir_cabecalho(
+    erros: Coletor, emitente: EmitenteNFAgIn, documento: DocumentoNFAgIn
+) -> None:
+    ide = documento.ide
+    if ide.finNFAg != "0":
+        erros.add(
+            CodigoErro.CAPACIDADE_INDISPONIVEL,
+            campo="ide.finNFAg",
+            capacidade=f"finNFAg={ide.finNFAg}",
+            motivo="só a NFAg normal (0) é montada; a de substituição (3) ainda não",
+        )
+    if ide.tpFat != "1":
+        erros.add(
+            CodigoErro.CAPACIDADE_INDISPONIVEL,
+            campo="ide.tpFat",
+            capacidade=f"tpFat={ide.tpFat}",
+            motivo="só o faturamento normal (1) é montado; terceiro, conjunto, agregado e agregador ainda não",
+        )
+    conferir_endereco(
+        erros, "emitente.enderEmit", emitente.enderEmit, "G18/G21 (rejeições 407/408)"
+    )
+    conferir_endereco(
+        erros, "dest.enderDest", documento.dest.enderDest, "G25/G26 (rejeições 405/406)"
+    )
+    conferir_municipio(erros, "ide.cMunFG", ide.cMunFG)
+    if documento.dest.idOutros is not None and documento.dest.IE is not None:
+        erros.add(CodigoErro.REGRA_LEIAUTE, campo="dest.IE", regra="G24 (rejeição 424)")
+    try:
+        codigo_de(emitente.enderEmit.UF)
+    except UfDesconhecida:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            campo="emitente.enderEmit.UF",
+            regra="UF fora da tabela do IBGE",
+        )
+    # G67 (rejeição 270): faturamento normal exige gFat; NT 2026.004 regra 09 (rejeição 1068): e gAgencia.
+    if documento.gFat is None:
+        erros.add(CodigoErro.REGRA_LEIAUTE, campo="gFat", regra="G67 (rejeição 270)")
+    if documento.gAgencia is None:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            campo="gAgencia",
+            regra="NT 2026.004 v1.02, regra 09 (rejeição 1068)",
+        )
+    medicoes = {medidor.nMed for medidor in documento.gMed or ()}
+    if len(medicoes) != len(documento.gMed or ()):
+        erros.add(CodigoErro.REGRA_LEIAUTE, campo="gMed.nMed", regra="nMed repetido (chave do XSD)")
+    for n, det in enumerate(documento.det, start=1):
+        medicao = det.prod.gMedicao
+        if medicao is not None and medicao.nMed not in medicoes:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="prod.gMedicao.nMed",
+                regra="a medição referenciada no item tem de existir em gMed (keyref do XSD)",
+            )
+
+
+def _decimal(texto: str | None, padrao: str = "1") -> Decimal:
+    return Decimal(texto if texto is not None else padrao)
+
+
+def _conferir_item(erros: Coletor, n: int, det: DetNFAgIn) -> None:
+    prod, imposto = det.prod, det.imposto
+    bruto = (
+        _decimal(prod.vItem_dec)
+        * _decimal(prod.qFaturada_dec)
+        * _decimal(prod.fatorPoluicao_dec)
+        * 100
+    )
+    if abs(prod.vProd_cents - bruto) > TOLERANCIA_G70:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            item=n,
+            campo="prod.vProd_cents",
+            regra="G70 (rejeição 435): vItem x qFaturada x fatorPoluicao, tolerância de R$ 0,05",
+            esperado=str(bruto.quantize(Decimal(1))),
+            recebido=prod.vProd_cents,
+        )
+    if prod.vItemLiq_dec is not None and prod.vProdLiq_cents is not None:
+        if sinal(det) < 0:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="prod.vItemLiq_dec",
+                regra="NT 2026.004 v1.02 §2: valor líquido não vai em item de dedução",
+            )
+        liquido = arredonda_par(_decimal(prod.vItemLiq_dec) * _decimal(prod.qFaturada_dec) * 100)
+        if prod.vProdLiq_cents != liquido:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="prod.vProdLiq_cents",
+                regra="NT 2026.004 v1.02 §2 (rejeição 1050): vProdLiq = vItemLiq x qFaturada",
+                esperado=liquido,
+                recebido=prod.vProdLiq_cents,
+            )
+    regra = "MOC NFAg 1.00l Anexo I"
+    if imposto.PIS is not None:
+        ibscbs.aritmetica(
+            erros,
+            n,
+            "PIS",
+            imposto.PIS.vBC_cents,
+            imposto.PIS.pPIS_ppm,
+            imposto.PIS.vPIS_cents,
+            regra=regra,
+        )
+    if imposto.COFINS is not None:
+        c = imposto.COFINS
+        ibscbs.aritmetica(
+            erros, n, "COFINS", c.vBC_cents, c.pCOFINS_ppm, c.vCOFINS_cents, regra=regra
+        )
+    if imposto.TFS is not None:
+        t = imposto.TFS
+        ibscbs.aritmetica(erros, n, "TFS", t.vBCTFS_cents, t.pTFS_ppm, t.vTFS_cents, regra=regra)
+    if imposto.TFU is not None:
+        u = imposto.TFU
+        ibscbs.aritmetica(erros, n, "TFU", u.vBCTFU_cents, u.pTFU_ppm, u.vTFU_cents, regra=regra)
+    ibscbs.conferir_item(erros, n, imposto.IBSCBS, regra=REGRA_IBSCBS)
+
+
+def _somar(documento: DocumentoNFAgIn, valor: Callable[[DetNFAgIn], int | None]) -> int:
+    return sum(sinal(det) * (valor(det) or 0) for det in documento.det)
+
+
+def calcular_totais(documento: DocumentoNFAgIn, *, ano_emissao: int) -> Totais:
+    """Totais do grupo `total` pela soma dos itens, com o sinal do `cClass` (G155 a G178)."""
+    tributos = ibscbs.somar((sinal(det), det.imposto.IBSCBS) for det in documento.det)
+    v_prod = _somar(documento, lambda d: d.prod.vProd_cents)
+    com_liquido = [det for det in documento.det if det.prod.vProdLiq_cents is not None]
+    # G177 (rejeição 460): vNF = vProd - retenções; retenção (retTrib) não é montada, então vNF = vProd.
+    v_nf = v_prod
+    # NT 2026.004 v1.02 §4 (rejeição 365): em 2026 vTotDFe = vNF; a partir de 2027 soma IBS e CBS.
+    v_tot = v_nf + (tributos.vIBS + tributos.vCBS if ano_emissao >= 2027 else 0)
+    return Totais(
+        vProd=v_prod,
+        vProdLiq=(
+            sum(sinal(det) * (det.prod.vProdLiq_cents or 0) for det in com_liquido)
+            if com_liquido
+            else None
+        ),
+        vPIS=_somar(documento, lambda d: d.imposto.PIS.vPIS_cents if d.imposto.PIS else None),
+        vCOFINS=_somar(
+            documento, lambda d: d.imposto.COFINS.vCOFINS_cents if d.imposto.COFINS else None
+        ),
+        vTFS=_somar(documento, lambda d: d.imposto.TFS.vTFS_cents if d.imposto.TFS else None),
+        vTFU=_somar(documento, lambda d: d.imposto.TFU.vTFU_cents if d.imposto.TFU else None),
+        vNF=v_nf,
+        vTotDFe=v_tot,
+        ibscbs=tributos,
+    )
+
+
+def _conferir_totais(erros: Coletor, informado: TotalNFAgIn, totais: Totais) -> None:
+    pares: list[tuple[str, int | None, int]] = [
+        ("vProd_cents", informado.vProd_cents, totais.vProd),
+        ("vCOFINS_cents", informado.vCOFINS_cents, totais.vCOFINS),
+        ("vPIS_cents", informado.vPIS_cents, totais.vPIS),
+        ("vTFS_cents", informado.vTFS_cents, totais.vTFS),
+        ("vTFU_cents", informado.vTFU_cents, totais.vTFU),
+        ("vNF_cents", informado.vNF_cents, totais.vNF),
+        *ibscbs.pares_total(informado.IBSCBSTot, totais.ibscbs),
+    ]
+    # NT 2026.004 (rejeição 1054): o total líquido, quando há item com valor líquido, é a soma deles.
+    if totais.vProdLiq is not None or informado.vProdLiq_cents is not None:
+        pares.append(("vProdLiq_cents", informado.vProdLiq_cents, totais.vProdLiq or 0))
+    # `vTotDFe` é fórmula do vNF (NT 2026.004 §4), não soma de itens: confere só quando informado.
+    if informado.vTotDFe_cents is not None:
+        pares.append(("vTotDFe_cents", informado.vTotDFe_cents, totais.vTotDFe))
+    for tag, recebido, esperado in pares:
+        if recebido != esperado:
+            erros.add(
+                CodigoErro.TOTAL_DIVERGENTE,
+                tag=f"total.{tag}",
+                esperado=esperado,
+                recebido=recebido,
+            )
+    negativos = (
+        ("vProd", totais.vProd, "G167"),
+        ("vPIS", totais.vPIS, "G168 (rejeição 504)"),
+        ("vCOFINS", totais.vCOFINS, "G169 (rejeição 505)"),
+        ("vTFU", totais.vTFU, "G170 (rejeição 506)"),
+        ("vTFS", totais.vTFS, "G171 (rejeição 507)"),
+    )
+    for nome, valor, regra in negativos:
+        if valor < 0:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE, campo=f"total.{nome}", regra=f"{regra}: soma negativa"
+            )
+
+
+def conferir(
+    emitente: EmitenteNFAgIn, documento: DocumentoNFAgIn, *, dh_emissao: datetime
+) -> Totais:
+    """Confere o pedido inteiro e devolve os totais do motor; qualquer divergência recusa (nunca corrige)."""
+    erros = Coletor()
+    _conferir_cabecalho(erros, emitente, documento)
+    for n, det in enumerate(documento.det, start=1):
+        _conferir_item(erros, n, det)
+    totais = calcular_totais(documento, ano_emissao=dh_emissao.year)
+    _conferir_totais(erros, documento.total, totais)
+    erros.levantar()
+    return totais
+
+
+__all__ = [
+    "DocumentoNFAgIn",
+    "EmitenteNFAgIn",
+    "Totais",
+    "calcular_totais",
+    "conferir",
+    "sinal",
+]

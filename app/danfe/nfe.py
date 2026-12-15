@@ -411,6 +411,17 @@ class DanfeCom:
         return gerar_danfecom(extrair_danfecom(xml))
 
 
+class Danfag:
+    """Representação `nfag/danfag` — DANFAG (MOC NFAg, Anexo II v1.02)."""
+
+    tipo = TipoRepresentacao(documento="nfag", formato="danfag")
+
+    def gerar(self, xml: bytes) -> bytes:
+        from app.danfe.nfag import extrair_danfag, gerar_danfag
+
+        return gerar_danfag(extrair_danfag(xml))
+
+
 class Damdfe:
     """Representação `mdfe/damdfe` — DAMDFE em A4 paisagem."""
 
@@ -447,6 +458,7 @@ def registrar_todas() -> None:
     registrar(Damdfe())
     registrar(Danfse())
     registrar(DanfeCom())
+    registrar(Danfag())
 
 
 __all__ = [

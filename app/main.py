@@ -61,6 +61,9 @@ ROTAS_COM_SEGREDO_NO_CORPO = frozenset(
         "/v2/nfce/credenciais/csc",
     }
 )
+#: Rotas cujo corpo traz dado do consumidor final (nome, CPF, endereço, consumo): o 422 de validação não ecoa o
+#: valor recebido (`input`/`ctx`), só o caminho e a regra do campo.
+PREFIXOS_COM_DADO_DO_CONSUMIDOR = ("/v1/nfag", "/v2/nfag/")
 
 logger = logging.getLogger(__name__)
 
@@ -532,7 +535,9 @@ def criar_app() -> FastAPI:
         from fastapi.encoders import jsonable_encoder
 
         erros = jsonable_encoder(exc.errors())
-        if request.url.path in ROTAS_COM_SEGREDO_NO_CORPO:
+        if request.url.path in ROTAS_COM_SEGREDO_NO_CORPO or request.url.path.startswith(
+            PREFIXOS_COM_DADO_DO_CONSUMIDOR
+        ):
             # O `input` do erro ecoaria o corpo (ou o valor do campo) — com o segredo dentro (ONB-073).
             erros = [{k: v for k, v in erro.items() if k not in {"input", "ctx"}} for erro in erros]
         problema = validacao("requisição inválida: confira os campos enviados").para_dict()

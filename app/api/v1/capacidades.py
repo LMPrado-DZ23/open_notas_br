@@ -106,7 +106,7 @@ def _credenciamento(modelo: str, uf: str | None) -> CredenciamentoOut | None:
 )
 async def listar_capacidades(
     modelo: Annotated[
-        str | None, Query(description="55, 65, 57, 67, 58, 62, nfse-nacional, nfse-municipal")
+        str | None, Query(description="55, 65, 57, 67, 58, 62, 75, nfse-nacional, nfse-municipal")
     ] = None,
     uf: Annotated[str | None, Query(min_length=2, max_length=2, description="sigla da UF")] = None,
     ambiente: Annotated[Literal["producao", "homologacao"] | None, Query()] = None,

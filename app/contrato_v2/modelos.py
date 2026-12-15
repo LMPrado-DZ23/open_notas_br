@@ -122,7 +122,19 @@ MODELOS: dict[ModeloV2, Modelo] = {
     ),
     ModeloV2.NFGAS: Modelo(ModeloV2.NFGAS, "76", False, False),
     ModeloV2.NF3E: Modelo(ModeloV2.NF3E, None, False, False),
-    ModeloV2.NFAG: Modelo(ModeloV2.NFAG, None, False, False),
+    # MOC NFAg 1.00l §3.6.1: o evento do emitente é o cancelamento (110111); a NT 2026.001 v1.01 §3 e §4 cria a
+    # vinculação de pagamento (110300) e o cancelamento dela (110301), também do emitente.
+    ModeloV2.NFAG: Modelo(
+        ModeloV2.NFAG,
+        "75",
+        True,
+        True,
+        (
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
+        ),
+    ),
     ModeloV2.BPE: Modelo(ModeloV2.BPE, None, False, False),
     ModeloV2.GTVE: Modelo(ModeloV2.GTVE, "64", False, False),
 }

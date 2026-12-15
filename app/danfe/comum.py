@@ -13,6 +13,8 @@ Fontes dos textos (manuais em `projects/open_notas_br/`):
 * CT-e: MOC CT-e 4.00 Anexo II, item 2.20 — o mesmo texto no masculino ("EMITIDO EM AMBIENTE...").
 * MDF-e: MOC MDF-e 3.00b Anexo II, item 2.5 — o mesmo texto do CT-e.
 * NFCom: MOC NFCom Anexo II v1.00, item 2.1.6 — o mesmo texto do CT-e.
+* NFAg e NFGás: os Anexos II (DANFAG v1.02, DANFGas v1.00a) não trazem texto de homologação. A regra do produto é
+  a frase da NFC-e no feminino (a NFAg e a NFGás são "notas"), para o impresso de homologação nunca parecer válido.
 
 Os manuais não definem texto para documento sem protocolo. A regra do produto é a mesma frase
 "SEM VALOR FISCAL" com o motivo, porque documento sem protocolo de autorização de uso não foi
@@ -52,6 +54,7 @@ TEXTO_HOMOLOGACAO = {
     "cte": f"EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
     "mdfe": f"EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
     "nfcom": f"EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
+    "nfag": f"EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
 }
 TEXTO_AMBIENTE_DESCONHECIDO = (
     f"SEM VALOR FISCAL {TRAVESSAO} AMBIENTE (tpAmb) NÃO IDENTIFICADO NO XML"
@@ -112,18 +115,22 @@ TIPO_EMISSAO_CTE_OFFLINE = "2"
 TEXTO_CTE_CONTINGENCIA = "DACTE em Contingência - impresso em decorrência de problemas técnicos"
 
 
-#: NFCom off-line (`tpEmis` 2), ainda sem protocolo: "imprimir em destaque o texto em duas linhas: 'EMITIDO EM
-#: CONTINGÊNCIA Pendente de autorização'", "na Divisão III no lugar do protocolo de autorização" (MOC NFCom Anexo II
-#: v1.00 §2.1.3; Visão Geral §11.1).
+#: Off-line (`tpEmis` 2) dos DF-e do núcleo comum, ainda sem protocolo, no lugar do protocolo de autorização:
+#: NFCom "imprimir em destaque o texto em duas linhas: 'EMITIDO EM CONTINGÊNCIA Pendente de autorização'", "na
+#: Divisão III" (MOC NFCom Anexo II v1.00 §2.1.3); NFAg e NFGás "a informação impressa 'EMITIDA EM CONTINGÊNCIA'"
+#: (MOC NFAg 1.00l e MOC NFGas 1.00g, Visão Geral §11.1), e o protocolo "será suprimido" (Anexos II, §2.4).
 TIPO_EMISSAO_FATURA_OFFLINE = "2"
-TEXTO_CONTINGENCIA_FATURA = ("EMITIDO EM CONTINGÊNCIA", "Pendente de autorização")
-DOCUMENTOS_FATURA = frozenset({"nfcom"})
+TEXTOS_CONTINGENCIA_FATURA: dict[str, tuple[str, ...]] = {
+    "nfcom": ("EMITIDO EM CONTINGÊNCIA", "Pendente de autorização"),
+    "nfag": ("EMITIDA EM CONTINGÊNCIA",),
+}
+TEXTO_CONTINGENCIA_FATURA = TEXTOS_CONTINGENCIA_FATURA["nfcom"]
 
 
 def fatura_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bool:
-    """NFCom emitida off-line e ainda sem protocolo de autorização."""
+    """DF-e do núcleo comum emitido off-line e ainda sem protocolo de autorização."""
     return (
-        documento in DOCUMENTOS_FATURA
+        documento in TEXTOS_CONTINGENCIA_FATURA
         and tipo_emissao == TIPO_EMISSAO_FATURA_OFFLINE
         and not protocolo
     )
@@ -246,7 +253,7 @@ def avisos_sem_valor_fiscal(
     elif cte_em_contingencia(documento, tipo_emissao, protocolo):
         avisos.append(TEXTO_CTE_CONTINGENCIA)
     elif fatura_em_contingencia(documento, tipo_emissao, protocolo):
-        avisos.extend(TEXTO_CONTINGENCIA_FATURA)
+        avisos.extend(TEXTOS_CONTINGENCIA_FATURA[documento])
     elif not protocolo:
         prefixo = "" if avisos else f"SEM VALOR FISCAL {TRAVESSAO} "
         avisos.append(prefixo + TEXTO_SEM_PROTOCOLO)

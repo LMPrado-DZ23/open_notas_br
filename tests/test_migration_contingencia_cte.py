@@ -141,15 +141,14 @@ def test_migration_0047_le_o_check_atual_e_e_reversivel() -> None:
         assert _modelos() == antes | {"59"}
 
         _check(_lista(antes))
-        assert _alembic("upgrade", "head").returncode == 0
-        # Na cabeça entram também os modelos das migrations seguintes (62 da 0058, por exemplo).
-        cabeca = _modelos()
-        assert {"57", "67"} <= cabeca
+        # Até a 0047, não até o head: migration posterior que também amplie o CHECK (a 0059 da NF3e) desce
+        # junto na mesma transação recusada e mudaria a conta abaixo.
+        assert _alembic("upgrade", "0047").returncode == 0
         _rodar(_semear_cte())
         recusada = _alembic("downgrade", anterior)
         assert recusada.returncode != 0
         assert "documento(s) de CT-e/CT-e OS em contingência" in recusada.stderr
-        assert _modelos() == cabeca, "downgrade recusado não desfaz nada"
+        assert _modelos() == antes | {"57", "67"}, "downgrade recusado não desfaz nada"
     finally:
         _rodar(_limpar())
         final = _alembic("upgrade", "head")

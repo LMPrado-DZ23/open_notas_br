@@ -32,6 +32,7 @@ from app.dfe_servicos import ErroLeiaute, Perfil
 from app.dfe_servicos import autorizacao as nucleo_autorizacao
 from app.mdfe import autorizacao as mdfe_autorizacao
 from app.mdfe.transmissao import enviar as enviar_mdfe
+from app.nfag.perfil import PERFIL as PERFIL_NFAG
 from app.nfcom.perfil import PERFIL as PERFIL_NFCOM
 from app.nfe.lote import montar_enviNFe
 from app.nfe.servico import interpretar_autorizacao
@@ -231,7 +232,7 @@ def _do_nucleo(perfil: Perfil) -> PerfilTransmissao:
 
 
 #: DF-e do núcleo comum com transmissão posterior (off-line), por modelo.
-NUCLEO: dict[str, Perfil] = {PERFIL_NFCOM.modelo: PERFIL_NFCOM}
+NUCLEO: dict[str, Perfil] = {perfil.modelo: perfil for perfil in (PERFIL_NFCOM, PERFIL_NFAG)}
 
 
 PERFIS: dict[str, PerfilTransmissao] = {
@@ -295,7 +296,7 @@ CSTAT_DUPLICIDADE = frozenset({"204"})
 
 
 def perfil_de(modelo: str) -> PerfilTransmissao:
-    """Perfil do modelo, ou erro de domínio: 55, 57, 58, 62, 65 e 67 têm transmissão posterior aqui."""
+    """Perfil do modelo, ou erro de domínio: 55, 57, 58, 62, 65, 67 e 75 têm transmissão posterior aqui."""
     perfil = PERFIS.get(modelo)
     if perfil is None:
         raise ErroDeCliente(
