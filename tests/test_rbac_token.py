@@ -16,12 +16,12 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
+from app.rbac.autorizacao import ContextoAcesso, exige_mfa_recente
 from app.rbac.token import (
     ALGORITMOS,
     ConfiguracaoProvedor,
     Identidade,
     TokenInvalido,
-    mfa_recente,
     validar_token,
 )
 from cryptography.hazmat.primitives import serialization
@@ -182,39 +182,11 @@ class TestClaims:
         with pytest.raises(TokenInvalido, match="mal formado"):
             validar_token("", config(), agora=agora())
 
-    def test_jwks_e_usado_quando_nao_ha_chave_estatica(self, monkeypatch) -> None:
-        """Com JWKS configurado, a chave vem do provedor — e o cliente é acionado, não ignorado."""
-        import jwt as pyjwt
-
-        chamadas: list[str] = []
-
-        class ClienteFalso:
-            def __init__(self, url: str) -> None:
-                chamadas.append(url)
-
-            def get_signing_key_from_jwt(self, token: str):
-                class Chave:
-                    key = PUBLICA
-
-                return Chave()
-
-        monkeypatch.setattr(pyjwt, "PyJWKClient", ClienteFalso)
-        token_gerado = token()
-        identidade = validar_token(
-            token_gerado,
-            config(chave_publica=None, jwks_url="https://sso.dz23.test/jwks"),
-            agora=agora(),
-        )
-        assert identidade.tenant == TENANT
-        assert chamadas == ["https://sso.dz23.test/jwks"]
-
     def test_mfa_sem_marca_temporal(self) -> None:
-        """`amr` sem `auth_time`/`iat` numérico: registra a evidência, mas sem hora — e sem hora não conta como recente."""
-        from app.rbac.token import _extrair_mfa
-
-        momento, contexto = _extrair_mfa({"amr": ["otp"], "iat": "nao-numerico"})
-        assert momento is None
-        assert contexto == {"amr": "otp"}
+        """Sem `auth_time` numérico o contexto fica registrado, mas sem hora, e sem hora não conta como recente."""
+        identidade = validar_token(token(claims={"amr": ["pwd", "otp"]}), config())
+        assert identidade.mfa_em is None
+        assert identidade.mfa_contexto == {"amr": "pwd,otp"}
 
     def test_sem_chave_configurada_recusa(self) -> None:
         with pytest.raises(TokenInvalido, match="sem chave pública"):
@@ -236,14 +208,54 @@ class TestMFA:
         assert identidade.mfa_em is not None
         assert identidade.mfa_contexto == {"amr": "pwd,otp"}
 
-    def test_com_acr_passa(self) -> None:
-        identidade = validar_token(
-            token(claims={"acr": "urn:mace:incommon:iap:silver", "iat": int(agora().timestamp())}),
-            config(),
-            agora=agora(),
-            exigir_mfa=True,
-        )
-        assert identidade.mfa_contexto == {"acr": "urn:mace:incommon:iap:silver"}
+    @pytest.mark.parametrize(
+        "amr",
+        [["mfa"], ["pwd", "otp"], ["pin", "hwk"], ["pwd", "fpt"], ["swk", "face"], "mfa"],
+    )
+    def test_amr_que_prova_dois_fatores(self, amr: list[str] | str) -> None:
+        claims = {"amr": amr, "auth_time": int(agora().timestamp())}
+        assert validar_token(token(claims=claims), config(), exigir_mfa=True).mfa_em is not None
+
+    @pytest.mark.parametrize(
+        "amr",
+        [
+            [],
+            ["pwd"],
+            ["otp"],
+            # Dois métodos do mesmo tipo continuam um fator só (RFC 8176 §2).
+            ["pwd", "pin"],
+            ["sms", "otp"],
+            # Sinais de contexto e rótulos que não são fator.
+            ["pwd", "geo", "rba"],
+            ["pwd", "wia"],
+            ["pwd", "inventado"],
+            # Formato de outro provedor: sem texto, não se adivinha.
+            [{"method": "totp"}, {"method": "password"}],
+            "pwd",
+            None,
+        ],
+    )
+    def test_amr_sem_dois_fatores_nao_e_mfa(self, amr: object) -> None:
+        claims = {"amr": amr, "auth_time": int(agora().timestamp())}
+        assert validar_token(token(claims=claims), config()).mfa_em is None
+        with pytest.raises(TokenInvalido, match="evidência de MFA"):
+            validar_token(token(claims=claims), config(), exigir_mfa=True)
+
+    def test_acr_so_vale_se_o_operador_o_cadastrou(self) -> None:
+        """O valor de `acr` é de cada provedor: sem cadastro, `0` (nenhuma garantia) passaria por MFA."""
+        claims = {"acr": "https://idp.exemplo/mfa", "auth_time": int(agora().timestamp())}
+        assert validar_token(token(claims=claims), config()).mfa_em is None
+        aceito = config(acr_mfa=frozenset({"https://idp.exemplo/mfa"}))
+        identidade = validar_token(token(claims=claims), aceito, exigir_mfa=True)
+        assert identidade.mfa_contexto == {"acr": "https://idp.exemplo/mfa"}
+        for outro in ("0", ["https://idp.exemplo/mfa"], {"nivel": 2}):
+            assert validar_token(token(claims={**claims, "acr": outro}), aceito).mfa_em is None
+
+    @pytest.mark.parametrize("auth_time", [None, "ontem", True])
+    def test_sem_hora_da_autenticacao_nao_ha_mfa_recente(self, auth_time: object) -> None:
+        """`iat` é a emissão: token renovado em silêncio teria hora nova com um MFA antigo."""
+        claims = {"amr": ["mfa"], "iat": int(agora().timestamp()), "auth_time": auth_time}
+        assert validar_token(token(claims=claims), config()).mfa_em is None
 
     def test_servico_nao_exige_mfa(self) -> None:
         identidade = validar_token(
@@ -255,25 +267,18 @@ class TestMFA:
         identidade = validar_token(token(claims={"token_use": "service"}), config(), agora=agora())
         assert identidade.mfa_em is None
 
-    def test_mfa_recente(self) -> None:
-        """Referência única por teste: `AGORA` é do import e envelhece na suíte longa (aqui, 5 min de janela)."""
+    @pytest.mark.parametrize(
+        ("minutos", "janela", "recente"),
+        # A última linha é hora no futuro: não prova que o MFA aconteceu.
+        [(5, 15, True), (5, 1, False), (-10, 15, False)],
+    )
+    def test_hora_do_token_contra_a_janela(self, minutos: int, janela: int, recente: bool) -> None:
         instante = agora()
-        identidade = Identidade(
-            provedor=ISSUER,
-            sujeito="u",
-            tenant=TENANT,
-            mfa_em=instante - timedelta(minutes=5),
-        )
-        assert mfa_recente(identidade, janela_minutos=15, agora=instante) is True
-        assert mfa_recente(identidade, janela_minutos=1, agora=instante) is False
-
-    def test_mfa_ausente_nao_e_recente(self) -> None:
-        identidade = Identidade(provedor=ISSUER, sujeito="u", tenant=TENANT)
-        assert mfa_recente(identidade, janela_minutos=15, agora=agora()) is False
-
-    def test_servico_e_sempre_recente(self) -> None:
-        identidade = Identidade(provedor=ISSUER, sujeito="s", tenant=TENANT, servico=True)
-        assert mfa_recente(identidade, janela_minutos=1, agora=agora()) is True
+        autenticado = int((instante - timedelta(minutes=minutos)).timestamp())
+        claims = {"amr": ["mfa"], "auth_time": autenticado}
+        identidade = validar_token(token(claims=claims), config())
+        contexto = ContextoAcesso(usuario_id="u", tenant_id=TENANT, mfa_em=identidade.mfa_em)
+        assert exige_mfa_recente(contexto, janela_minutos=janela, agora=instante) is recente
 
 
 class TestOutrosCampos:
@@ -287,3 +292,95 @@ class TestOutrosCampos:
         assert identidade.nome == "Ana"
         assert identidade.papeis_do_token == ("FISCAL_OPERATOR",)
         assert identidade.expira_em is not None
+
+
+# ------------------------------------------------------------------------------------- JWKS: cache e rotação
+def _jwk(chave, kid: str) -> dict[str, object]:
+    from jwt.algorithms import RSAAlgorithm
+
+    jwk = RSAAlgorithm.to_jwk(chave.public_key(), as_dict=True)
+    return {**jwk, "kid": kid, "use": "sig", "alg": "RS256"}
+
+
+def _token_kid(chave, kid: str) -> str:
+    claims = jwt.decode(token(chave=chave), options={"verify_signature": False})
+    return jwt.encode(claims, chave, algorithm="RS256", headers={"kid": kid})
+
+
+class _Provedor:
+    """Provedor em memória: conta as buscas e publica o JWKS do momento; o relógio monotônico é do teste."""
+
+    def __init__(self, url: str) -> None:
+        self.chaves: list[dict[str, object]] = []
+        self.buscas = 0
+        self.agora = 1000.0
+        self.config = config(chave_publica=None, jwks_url=url)
+
+    def buscar(self, cliente) -> dict[str, object]:
+        self.buscas += 1
+        dados = {"keys": list(self.chaves)}
+        cliente.jwk_set_cache.put(dados)
+        cliente._last_successful_fetch = self.agora
+        return dados
+
+
+class TestJwks:
+    """`kid` novo do provedor é absorvido; `kid` inventado não vira uma busca por token. Nada vai à rede."""
+
+    @pytest.fixture
+    def provedor(self, monkeypatch):
+        import time as relogio
+        import uuid
+
+        from app.rbac import token as modulo
+
+        url = f"https://sso.dz23.test/{uuid.uuid4().hex}/jwks"
+        falso = _Provedor(url)
+        monkeypatch.setattr(jwt.PyJWKClient, "fetch_data", lambda cliente: falso.buscar(cliente))
+        monkeypatch.setattr(relogio, "monotonic", lambda: falso.agora)
+        yield falso
+        modulo._clientes_jwks.pop(url, None)
+
+    def test_um_cliente_por_url_e_o_cache_dura_entre_validacoes(self, provedor) -> None:
+        from app.rbac.token import cliente_jwks
+
+        provedor.chaves = [_jwk(CHAVE, "a")]
+        for _ in range(3):
+            assert validar_token(_token_kid(CHAVE, "a"), provedor.config).tenant == TENANT
+        assert provedor.buscas == 1
+        url = provedor.config.jwks_url
+        assert cliente_jwks(url) is cliente_jwks(url)
+
+    def test_rotacao_do_provedor_e_absorvida_sem_virar_alvo_de_repeticao(self, provedor) -> None:
+        cfg = provedor.config
+        provedor.chaves = [_jwk(CHAVE, "a")]
+        validar_token(_token_kid(CHAVE, "a"), cfg)
+        assert provedor.buscas == 1
+
+        # O provedor rotaciona: a chave "b" passa a assinar. Dentro do intervalo mínimo, `kid` novo não busca.
+        provedor.chaves = [_jwk(CHAVE, "a"), _jwk(OUTRA_CHAVE, "b")]
+        with pytest.raises(TokenInvalido, match="JWKS"):
+            validar_token(_token_kid(OUTRA_CHAVE, "b"), cfg)
+        assert provedor.buscas == 1
+
+        # Passado o intervalo, o `kid` desconhecido renova uma vez e a chave nova vale.
+        provedor.agora += 31
+        assert validar_token(_token_kid(OUTRA_CHAVE, "b"), cfg).tenant == TENANT
+        assert provedor.buscas == 2
+
+        # `kid` inventado em rajada: no máximo uma busca por intervalo, e o token é recusado.
+        for _ in range(20):
+            with pytest.raises(TokenInvalido, match="JWKS"):
+                validar_token(_token_kid(OUTRA_CHAVE, "inventado"), cfg)
+        assert provedor.buscas == 2
+        provedor.agora += 31
+        with pytest.raises(TokenInvalido, match="JWKS"):
+            validar_token(_token_kid(OUTRA_CHAVE, "inventado"), cfg)
+        assert provedor.buscas == 3
+
+    def test_jwks_vencido_e_buscado_de_novo(self, provedor) -> None:
+        provedor.chaves = [_jwk(CHAVE, "a")]
+        validar_token(_token_kid(CHAVE, "a"), provedor.config)
+        provedor.agora += 301
+        validar_token(_token_kid(CHAVE, "a"), provedor.config)
+        assert provedor.buscas == 2

@@ -59,6 +59,7 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.resiliencia import chave_sefaz, registro_padrao
+from app.core.transmissao import exigir_producao_habilitada, modelo_do_codigo
 from app.core.ufs import sigla_de
 from app.cte import NS
 from app.cte import evento as construtor
@@ -419,6 +420,10 @@ async def registrar(
     if gravado is not None:
         # Já existe no autorizador: devolve o que está gravado, sem transmitir de novo.
         return _resposta(gravado, chave=chave, aceito=True, duplicado=True)
+    # Produção (E9) depois da repetição, que só devolve o gravado, e antes do certificado e da rede.
+    exigir_producao_habilitada(
+        tenant, modelo=modelo_do_codigo(perfil.modelo), ambiente=ambiente_fiscal
+    )
     _exigir_vivo(documento, perfil=perfil, tipo=tipo, anteriores=anteriores)
 
     registro_cert = await certificados.ativo(db, tenant_id)

@@ -21,6 +21,8 @@ leiaute é que decide, e a decisão não é nossa.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from lxml import etree
 from signxml import (
     CanonicalizationMethod,
@@ -32,6 +34,9 @@ from signxml import (
 from app.certificates.cofre import CertificadoA1
 from app.nfse.constants import NS_DSIG
 from app.nfse.signer import ErroAssinatura
+
+if TYPE_CHECKING:
+    from app.nfe.base import NotaFiscal
 
 
 class _AssinadorNFe(XMLSigner):
@@ -86,3 +91,18 @@ def assinar_nfe(xml: bytes, certificado: CertificadoA1) -> bytes:
 
     corpo = etree.tostring(etree.fromstring(etree.tostring(assinado)))
     return b'<?xml version="1.0" encoding="UTF-8"?>' + corpo
+
+
+def gerar_e_assinar_nfe(nota: NotaFiscal, certificado: CertificadoA1) -> bytes:
+    """Gera e assina a NF-e/NFC-e com o mesmo A1: o XML (`Signature`) e, na NFC-e off-line, o QR Code v3.
+
+    Ponto único de quem gera e assina (`app.nfe.pedido`, `app.nfe.servico`, `app.contingencia.nfe`): a assinatura do
+    QR Code sai do cofre aqui, nunca do pedido do cliente (NT 2025.001; DANFE NFC-e v6.0 §4.4.2, Tabela 7).
+    """
+    from app.contingencia.assinatura import assinar_texto
+    from app.nfe.gerador import gerar_nfe
+
+    def assinar_qrcode(conteudo: str) -> str:
+        return assinar_texto(conteudo, certificado)
+
+    return assinar_nfe(gerar_nfe(nota, assinar_qrcode=assinar_qrcode), certificado)

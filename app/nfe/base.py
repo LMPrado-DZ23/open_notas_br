@@ -153,8 +153,6 @@ class NotaFiscal:
     #: Anexo IV §3: "Nos casos de contingências 4 e 9 o contribuinte deverá preencher, obrigatoriamente").
     dh_contingencia: datetime | None = None
     justificativa_contingencia: str | None = None
-    #: Assinatura já produzida pela camada de cofre para o QR Code offline. Nunca é chave privada.
-    assinatura_qrcode: str | None = None
     #: Presencial=1, internet=2, teleatendimento=3, outros=9.
     modalidade_frete: str = "9"
     cnpj_transportadora: str | None = None
@@ -190,10 +188,6 @@ class NotaFiscal:
             raise ErroDeNFe("NFC-e exige URL pública de consulta pela chave")
         if self.modelo == "65" and self.tipo_emissao not in {"1", "9"}:
             raise ErroDeNFe("NFC-e aceita tpEmis 1 (normal) ou 9 (contingência offline)")
-        if self.modelo == "65" and self.tipo_emissao == "9" and not self.assinatura_qrcode:
-            raise ErroDeNFe("NFC-e offline exige assinatura do QR Code")
-        if self.modelo == "65" and self.tipo_emissao != "9" and self.assinatura_qrcode:
-            raise ErroDeNFe("assinatura do QR Code só pode ser informada em NFC-e offline")
         if self.modelo == "55" and self.tipo_emissao not in TPEMIS_NFE:
             # Anexo IV §2: a off-line (9) é só da NFC-e; FS/FS-DA (2/5) não são emitidas por este motor.
             raise ErroDeNFe("NF-e aceita tpEmis 1 (normal), 4 (EPEC), 6 (SVC-AN) ou 7 (SVC-RS)")
