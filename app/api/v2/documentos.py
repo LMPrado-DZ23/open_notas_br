@@ -70,7 +70,12 @@ from app.nfe import evento as eventos_nfe
 from app.nfe import evento_servico
 from app.nfe import servico as emissao
 from app.nfe.base import NotaFiscal
-from app.nfe.pedido import exigir_emitente_assinavel
+from app.nfe.identidade import (
+    Identidade,
+    do_xml,
+    exigir_certificado_do_emitente,
+    exigir_emitente_pf,
+)
 from app.nfe.reconciliacao import DocumentoNaoEncontrado as DocumentoFiscalRemovido
 from app.nfe.reconciliacao import foi_cancelada, reconciliar
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
@@ -345,7 +350,8 @@ def _saida(
     )
 
 
-async def _certificado_do_emitente(db: AsyncSession, tenant: Tenant, cnpj_emitente: str):
+async def _certificado_do_emitente(db: AsyncSession, tenant: Tenant, emitente: Identidade):
+    """A1 ativo do titular do emitente: CNPJ-base para o CNPJ (MOC 7.0, regra 213), CPF inteiro para o CPF (F03A)."""
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
         raise ErroDeCliente(
@@ -353,16 +359,7 @@ async def _certificado_do_emitente(db: AsyncSession, tenant: Tenant, cnpj_emiten
             detalhe="nenhum certificado A1 ativo: o documento precisa ser assinado pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
-    cnpj_certificado = re.sub(r"\D", "", getattr(certificado, "cnpj", None) or "")
-    # Regra 213 do MOC 7.0, Anexo I: o CNPJ-base (8 primeiras posições) do emitente é o do certificado.
-    if cnpj_certificado[:8] != cnpj_emitente[:8]:
-        raise ErroDeCliente(
-            CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
-            detalhe=(
-                f"CNPJ-base do certificado {cnpj_certificado[:8] or 'ausente'} "
-                f"≠ CNPJ-base do emitente {cnpj_emitente[:8]}"
-            ),
-        )
+    exigir_certificado_do_emitente(certificado, emitente)
     return certificado
 
 
@@ -466,7 +463,15 @@ async def emitir_documento(
         raise ErroDeCliente(CodigoErro.IDEMPOTENCIA_CABECALHO_DIVERGENTE)
     _exigir_ambiente(pedido.ambiente, settings, tenant, modelo)
     exigir_escopo_de_transmissao(tenant)
-    exigir_emitente_assinavel(pedido.emitente)
+    await exigir_emitente_pf(
+        db,
+        tenant.id,
+        cpf=pedido.emitente.cpf,
+        uf=pedido.emitente.uf,
+        ie=pedido.emitente.ie,
+        serie=pedido.serie,
+        tipo_emissao="1",  # o contrato v2 só emite em tpEmis 1,
+    )
 
     dados = pedido.model_dump(mode="json")
     hash_pedido = hash_canonico(numeracao_v2.representacao_canonica(dados))
@@ -512,7 +517,13 @@ async def emitir_documento(
             descartados = await numeracao_v2.documentos_descartados_da_cadeia(db, anterior)
 
     await _verificar_cota(cota, tenant)
-    certificado = await _certificado_do_emitente(db, tenant, pedido.emitente.identificador)
+    certificado = await _certificado_do_emitente(
+        db,
+        tenant,
+        Identidade("CPF", pedido.emitente.cpf)
+        if pedido.emitente.cpf is not None
+        else Identidade("CNPJ", pedido.emitente.cnpj or ""),
+    )
     uf = pedido.emitente.uf.upper()
     url = await _url(
         db,
@@ -1071,7 +1082,7 @@ async def pedir_evento(
     texto = _texto_do_evento(pedido.tipo, pedido.dados)
 
     xml = etree.fromstring((documento.xml_assinado or "").encode("utf-8"))
-    cnpj = xml.findtext(f".//{{{NS}}}emit/{{{NS}}}CNPJ") or ""
+    emitente = do_xml(xml) or Identidade("CNPJ", "")
     uf = xml.findtext(f".//{{{NS}}}enderEmit/{{{NS}}}UF") or ""
     url = await _url(
         db,
@@ -1080,7 +1091,7 @@ async def pedir_evento(
         uf=uf,
         servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
     )
-    certificado = await _certificado_do_emitente(db, tenant, cnpj)
+    certificado = await _certificado_do_emitente(db, tenant, emitente)
     transporte = SefazSimulada() if registro.ambiente == "simulacao" else transporte_real
     if existente is None:
         evento = EventoV2(
@@ -1111,7 +1122,7 @@ async def pedir_evento(
                 chave=documento.chave or "",
                 tipo=str(definicao.codigo),
                 texto=texto,
-                cnpj=cnpj,
+                cnpj=emitente.documento,
                 url=url,
                 id_lote=str(int(registro.id.int % 10**15)),
                 certificado=certificado,

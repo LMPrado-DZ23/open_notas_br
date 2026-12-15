@@ -64,11 +64,11 @@ from app.nfe import (
 )
 from app.nfe import servico as emissao
 from app.nfe.consulta import montar_consSitNFe, validar_pedido
+from app.nfe.identidade import exigir_certificado_do_cpf, exigir_emitente_pf
 from app.nfe.pedido import (
     NfeGeradaOut,
     PedidoNfceIn,
     erro_de_leiaute,
-    exigir_emitente_assinavel,
     gerar_nfce_assinado,
 )
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
@@ -276,7 +276,15 @@ async def emitir_nfce(
 ) -> NfeEmitidaOut:
     """Emite NFC-e com contrato próprio, sem permitir que NF-e 55 atravesse o caminho."""
     exigir_escopo_de_transmissao(tenant)
-    exigir_emitente_assinavel(pedido.emitente)
+    await exigir_emitente_pf(
+        db,
+        tenant.id,
+        cpf=pedido.emitente.cpf,
+        uf=pedido.emitente.uf,
+        ie=pedido.emitente.ie,
+        serie=pedido.serie,
+        tipo_emissao=pedido.tipo_emissao,
+    )
     await travar(db, tenant.id, idempotency_key)
     fatura_existente = await db.scalar(
         select(Invoice).where(
@@ -340,6 +348,7 @@ async def emitir_nfce(
         )
     url = await _url_do_autorizador_nfce(db, uf=pedido.emitente.uf, ambiente=ambiente)
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+    exigir_certificado_do_cpf(certificado, pedido.emitente.cpf)
 
     if fatura_existente is None:
         fatura = Invoice(
@@ -489,6 +498,7 @@ async def _emitir_offline(
     `POST /v1/contingencia/{chave}/transmitir`, com a mesma chave.
     """
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+    exigir_certificado_do_cpf(certificado, pedido.emitente.cpf)
     if fatura is None:
         fatura = Invoice(
             tenant_id=tenant.id,
@@ -561,7 +571,15 @@ async def gerar_nfce_assinada(
     """Devolve o XML NFC-e assinado; não há chamada a autorizador."""
     # Antes de reservar número: ambiente fora do leiaute é 422, sem queimar a sequência.
     ambiente = _ambiente_do_pedido(pedido.ambiente)
-    exigir_emitente_assinavel(pedido.emitente)
+    await exigir_emitente_pf(
+        db,
+        tenant.id,
+        cpf=pedido.emitente.cpf,
+        uf=pedido.emitente.uf,
+        ie=pedido.emitente.ie,
+        serie=pedido.serie,
+        tipo_emissao=pedido.tipo_emissao,
+    )
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
         raise ErroDeCliente(
@@ -569,6 +587,7 @@ async def gerar_nfce_assinada(
             detalhe="nenhum certificado A1 ativo: a NFC-e precisa ser assinada pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+    exigir_certificado_do_cpf(certificado, pedido.emitente.cpf)
     if pedido.tipo_emissao == TPEMIS_OFFLINE:
         # Off-line: além de gerar, registra a contingência (prazo) para a transmissão posterior.
         try:

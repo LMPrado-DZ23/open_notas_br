@@ -1,0 +1,188 @@
+"""Quem emite a NF-e/NFC-e: CNPJ (pessoa jurídica) ou CPF (pessoa física, produtor rural), sem confundir os dois.
+
+Fontes: NT 2018.001 v1.10 (emitente CPF na NF-e) e NT 2023.002 v1.00 da NFC-e ("Emitente Pessoa Física (CPF) com
+Inscrição Estadual - NFC-e").
+
+- **Tipo nunca sai só dos dígitos.** Na chave, o CPF vai precedido de zeros até 14 posições (NT 2018.001, 2.1), e um
+  CNPJ que comece por `000` tem as mesmas 14 posições. O que separa é a série (G04e/J02e: 0-909 é CNPJ, 910-969 é
+  CPF) e, no XML, a tag (`emit/CNPJ` ou `emit/CPF`). `da_chave` e `do_xml` devolvem o tipo junto.
+- **Certificado:** e-CNPJ confere pelo CNPJ (regra 213 do MOC, CNPJ-base); e-CPF confere pelo CPF inteiro (regra F03A,
+  rejeição 227). Um e-CNPJ nunca assina por um CPF, e o contrário também não.
+- **Privacidade:** nenhuma mensagem daqui leva o número do CPF; dizem o campo e o motivo.
+"""
+
+from __future__ import annotations
+
+import re
+import uuid
+from dataclasses import dataclass
+from typing import Final, Literal
+
+from lxml import etree
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.db.models.produtor_rural import ProdutorRural
+
+NS: Final = "http://www.portalfiscal.inf.br/nfe"
+#: Faixa de série que identifica o emitente CPF na chave (NT 2018.001 v1.10, G04e, J02e e BA02-30).
+SERIES_CHAVE_CPF: Final = range(910, 970)
+FONTE_CERTIFICADO_CPF: Final = "NT 2018.001 v1.10, 4.2.3 (regra F03A, rejeição 227)"
+
+
+@dataclass(frozen=True)
+class Identidade:
+    tipo: Literal["CNPJ", "CPF"]
+    documento: str
+
+    def __repr__(self) -> str:
+        """Sem o documento: o objeto pode cair num log de exceção."""
+        return f"Identidade(tipo={self.tipo!r})"
+
+
+def da_chave(chave: str) -> Identidade:
+    """Emitente pela chave: série 910-969 é CPF (posições 10 a 20), as demais são CNPJ (7 a 20)."""
+    serie = int(chave[22:25])
+    if serie in SERIES_CHAVE_CPF:
+        return Identidade("CPF", chave[9:20])
+    return Identidade("CNPJ", chave[6:20])
+
+
+def do_xml(raiz: etree._Element) -> Identidade | None:
+    """Emitente pelo XML assinado (`emit/CNPJ` ou `emit/CPF`); `None` sem nenhum dos dois."""
+    cnpj = raiz.findtext(f".//{{{NS}}}emit/{{{NS}}}CNPJ")
+    if cnpj:
+        return Identidade("CNPJ", cnpj.strip())
+    cpf = raiz.findtext(f".//{{{NS}}}emit/{{{NS}}}CPF")
+    return Identidade("CPF", cpf.strip()) if cpf else None
+
+
+def do_certificado(certificado: object) -> Identidade | None:
+    """Titular do certificado aberto (`CertificadoA1.cpf` no e-CPF, `.cnpj` no e-CNPJ)."""
+    cpf = getattr(certificado, "cpf", None)
+    if cpf:
+        return Identidade("CPF", cpf)
+    cnpj = re.sub(r"[^0-9A-Z]", "", (getattr(certificado, "cnpj", None) or "").upper())
+    return Identidade("CNPJ", cnpj) if cnpj else None
+
+
+def exigir_certificado_do_emitente(certificado: object, emitente: Identidade) -> None:
+    """Recusa assinar pelo emitente com certificado de outro titular (213 para CNPJ-base, 227 para CPF)."""
+    titular = do_certificado(certificado)
+    if emitente.tipo == "CPF":
+        if titular != emitente:
+            raise ErroDeCliente(
+                CodigoErro.CERTIFICADO_CPF_DIVERGENTE,
+                detalhe=(
+                    "o certificado ativo não é o e-CPF do emitente (emitente.cpf): "
+                    + (
+                        "o titular é pessoa jurídica"
+                        if titular and titular.tipo == "CNPJ"
+                        else "outro CPF ou sem CPF"
+                    )
+                    + f" ({FONTE_CERTIFICADO_CPF})"
+                ),
+            )
+        return
+    base = titular.documento[:8] if titular is not None and titular.tipo == "CNPJ" else ""
+    if base != emitente.documento[:8]:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
+            detalhe=(
+                "o certificado é de pessoa física e o emitente é CNPJ"
+                if titular is not None and titular.tipo == "CPF"
+                else f"CNPJ-base do certificado {base or 'ausente'} ≠ CNPJ-base do emitente {emitente.documento[:8]}"
+            ),
+        )
+
+
+FONTE_EPEC_CPF: Final = (
+    "NT 2018.001 v1.10, 13.1 (o EPEC não é disponibilizado ao emitente pessoa física) e P12-32 (EPEC só na série 0-889, "
+    "rejeição 266)"
+)
+FONTE_SVC_CPF: Final = (
+    "NT 2018.001 v1.10, 2.4.4: o uso da SVC e do EPEC pelo emitente pessoa física depende das mudanças no CCC, e "
+    "nenhuma fonte do repositório diz que elas valem"
+)
+
+
+async def exigir_emitente_pf(
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    cpf: str | None,
+    uf: str,
+    ie: str,
+    serie: int,
+    tipo_emissao: str,
+) -> None:
+    """Antes de numerar: o emitente CPF só emite em tpEmis normal (ou off-line da NFC-e) e na série que o tenant
+    amarrou àquele CPF, UF e IE (`/v1/me/produtores-rurais`). Emitente CNPJ passa direto."""
+    if cpf is None:
+        return
+    if tipo_emissao == "4":
+        raise ErroDeCliente(
+            CodigoErro.EMITENTE_CPF_NAO_SUPORTADO,
+            detalhe="EPEC para emitente pessoa física",
+            fonte=FONTE_EPEC_CPF,
+        )
+    if tipo_emissao in {"6", "7"}:
+        raise ErroDeCliente(
+            CodigoErro.EMITENTE_CPF_NAO_SUPORTADO,
+            detalhe="SVC para emitente pessoa física",
+            fonte=FONTE_SVC_CPF,
+        )
+    registro = await db.scalar(
+        select(ProdutorRural).where(
+            ProdutorRural.tenant_id == tenant_id, ProdutorRural.serie == serie
+        )
+    )
+    if registro is None or (registro.cpf, registro.uf, registro.ie) != (cpf, uf.upper(), ie):
+        raise ErroDeCliente(
+            CodigoErro.EMITENTE_CPF_NAO_CADASTRADO,
+            detalhe=(
+                f"série {serie} sem cadastro de emitente pessoa física"
+                if registro is None
+                else f"série {serie} cadastrada para outro emitente.cpf, UF ou IE"
+            ),
+        )
+
+
+def exigir_certificado_do_cpf(certificado: object, cpf: str | None) -> None:
+    """Só para o emitente CPF: o e-CPF ativo tem de ser do mesmo CPF (F03A, 227). O CNPJ segue a regra de cada rota."""
+    if cpf is not None:
+        exigir_certificado_do_emitente(certificado, Identidade("CPF", cpf))
+
+
+FONTE_INUTILIZACAO_CPF: Final = (
+    "NT 2018.001 v1.10, 6.1 (o controle de inutilização não se aplica ao emitente pessoa física; o leiaute do pedido "
+    "não prevê CPF) e I02a (série 910-969 recusada, rejeição 266)"
+)
+
+
+def recusar_inutilizacao_de_cpf(certificado: object, serie: int) -> None:
+    """A inutilização não existe para o emitente pessoa física: nem série de CPF, nem assinatura por e-CPF."""
+    if serie in SERIES_CHAVE_CPF or getattr(certificado, "cpf", None):
+        raise ErroDeCliente(
+            CodigoErro.EMITENTE_CPF_NAO_SUPORTADO,
+            detalhe="inutilização de numeração para emitente pessoa física",
+            fonte=FONTE_INUTILIZACAO_CPF,
+        )
+
+
+__all__ = [
+    "FONTE_CERTIFICADO_CPF",
+    "FONTE_EPEC_CPF",
+    "FONTE_INUTILIZACAO_CPF",
+    "FONTE_SVC_CPF",
+    "SERIES_CHAVE_CPF",
+    "Identidade",
+    "da_chave",
+    "do_certificado",
+    "do_xml",
+    "exigir_certificado_do_cpf",
+    "exigir_certificado_do_emitente",
+    "exigir_emitente_pf",
+    "recusar_inutilizacao_de_cpf",
+]

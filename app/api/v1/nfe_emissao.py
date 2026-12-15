@@ -51,7 +51,8 @@ from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe import servico as emissao
-from app.nfe.pedido import PedidoNfeIn, erro_de_leiaute, exigir_emitente_assinavel
+from app.nfe.identidade import exigir_certificado_do_cpf, exigir_emitente_pf
+from app.nfe.pedido import PedidoNfeIn, erro_de_leiaute
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
@@ -193,7 +194,15 @@ async def emitir_nfe(
     cota: EmissaoCota = Depends(obter_cota),
 ) -> NfeEmitidaOut:
     exigir_escopo_de_transmissao(tenant)
-    exigir_emitente_assinavel(pedido.emitente)
+    await exigir_emitente_pf(
+        db,
+        tenant.id,
+        cpf=pedido.emitente.cpf,
+        uf=pedido.emitente.uf,
+        ie=pedido.emitente.ie,
+        serie=pedido.serie,
+        tipo_emissao=pedido.tipo_emissao,
+    )
     # Cota **antes** da trava e de qualquer trabalho: o pedido repetido com a mesma chave de idempotência sai
     # pelo caminho de "já existia" abaixo, então a cota não pune retry legítimo — mas um laço novo, sim.
     try:
@@ -294,9 +303,10 @@ async def emitir_nfe(
     # Assinar com certificado de outro CNPJ produz XML que a SEFAZ recusa (e, em produção, queima
     # número). A NFS-e já compara titular e prestador (com procuração como caminho alternativo); a
     # NF-e não tem representação, então a divergência é erro de pedido, não de transporte.
+    exigir_certificado_do_cpf(certificado, pedido.emitente.cpf)
     cnpj_certificado = re.sub(r"\D", "", getattr(certificado, "cnpj", None) or "")
     cnpj_emitente = re.sub(r"\D", "", pedido.emitente.cnpj or "")
-    if cnpj_certificado != cnpj_emitente:
+    if pedido.emitente.cpf is None and cnpj_certificado != cnpj_emitente:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=(

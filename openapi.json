@@ -5372,6 +5372,183 @@
         }
       }
     },
+    "/v1/me/produtores-rurais/{serie}": {
+      "put": {
+        "tags": [
+          "produtores-rurais"
+        ],
+        "summary": "Amarra a série 920-969 do tenant a um emitente pessoa física (CPF, UF e IE de produtor)",
+        "operationId": "gravar_produtor_v1_me_produtores_rurais__serie__put",
+        "parameters": [
+          {
+            "name": "serie",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 969,
+              "minimum": 920,
+              "description": "série do estabelecimento rural: 920 a 969 (NT 2018.001 v1.10, 3.2)",
+              "title": "Serie"
+            },
+            "description": "série do estabelecimento rural: 920 a 969 (NT 2018.001 v1.10, 3.2)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProdutorRuralIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProdutorRuralOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "CPF, UF ou IE fora do leiaute (o valor recebido não é ecoado)"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "produtores-rurais"
+        ],
+        "summary": "Desfaz o vínculo da série com o emitente pessoa física; idempotente",
+        "operationId": "apagar_produtor_v1_me_produtores_rurais__serie__delete",
+        "parameters": [
+          {
+            "name": "serie",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 969,
+              "minimum": 920,
+              "description": "série do estabelecimento rural: 920 a 969 (NT 2018.001 v1.10, 3.2)",
+              "title": "Serie"
+            },
+            "description": "série do estabelecimento rural: 920 a 969 (NT 2018.001 v1.10, 3.2)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/produtores-rurais": {
+      "get": {
+        "tags": [
+          "produtores-rurais"
+        ],
+        "summary": "Séries de emitente pessoa física do tenant",
+        "operationId": "listar_produtores_v1_me_produtores_rurais_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProdutorRuralOut"
+                  },
+                  "title": "Response Listar Produtores V1 Me Produtores Rurais Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me/responsavel-tecnico": {
       "put": {
         "tags": [
@@ -30636,6 +30813,78 @@
         ],
         "title": "ProdutoPredominanteIn",
         "description": "`prodPred`: obrigatório para `tipo_emitente` 1 e 3 (F54); com NCM e lotação na carga lotação (F55, F55a)."
+      },
+      "ProdutorRuralIn": {
+        "properties": {
+          "cpf": {
+            "type": "string",
+            "format": "password",
+            "title": "Cpf",
+            "description": "CPF do produtor (11 dígitos); nunca é devolvido inteiro",
+            "writeOnly": true
+          },
+          "uf": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Uf",
+            "description": "UF da inscrição estadual de produtor"
+          },
+          "ie": {
+            "type": "string",
+            "title": "Ie",
+            "description": "inscrição estadual de produtor (2 a 14 dígitos; ISENTO não vale, regra C17-30)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cpf",
+          "uf",
+          "ie"
+        ],
+        "title": "ProdutorRuralIn"
+      },
+      "ProdutorRuralOut": {
+        "properties": {
+          "serie": {
+            "type": "integer",
+            "title": "Serie"
+          },
+          "cpf_mascarado": {
+            "type": "string",
+            "title": "Cpf Mascarado",
+            "description": "só os 6 dígitos do meio, como `***.444.777-**`"
+          },
+          "uf": {
+            "type": "string",
+            "title": "Uf"
+          },
+          "ie": {
+            "type": "string",
+            "title": "Ie"
+          },
+          "criado_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Criado Em"
+          },
+          "atualizado_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Atualizado Em"
+          }
+        },
+        "type": "object",
+        "required": [
+          "serie",
+          "cpf_mascarado",
+          "uf",
+          "ie",
+          "criado_em",
+          "atualizado_em"
+        ],
+        "title": "ProdutorRuralOut"
       },
       "ProprietarioIn": {
         "properties": {

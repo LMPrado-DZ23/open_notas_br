@@ -11,8 +11,8 @@ O que se prova:
   (B26-10, rejeição 244; C02-30, rejeição 503); CPF com DV inválido (C02a-20, 401); IE "ISENTO" (C17-30, 554);
 - `emit/CPF` no XML, validado no XSD e assinado (os goldens `produtor_rural` e `nfce_produtor_rural`);
 - a regra B25-50 (269) compara o emitente da NF complementar pelo CPF com zeros, como está na chave;
-- as rotas v1 e v2 recusam o emitente CPF com `EMITENTE_CPF_NAO_SUPORTADO` antes de numerar: o CPF do e-CPF
-  (otherName 2.16.76.1.3.1) não tem leiaute versionado, e sem ele a regra F03A (227) não pode ser conferida.
+- as rotas v1 e v2 recusam o emitente CPF sem cadastro da série (`EMITENTE_CPF_NAO_CADASTRADO`) antes de numerar e
+  sem repetir o CPF; a emissão com cadastro e e-CPF está em `tests/test_produtor_rural_rotas.py`.
 """
 
 from __future__ import annotations
@@ -32,8 +32,10 @@ from app.db.models.invoice import FiscalDocument, Invoice
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.base import ErroDeNFe
 from app.nfe.gerador import gerar_nfe
-from app.nfe.pedido import EmitenteIn, PedidoNfeIn, exigir_emitente_assinavel, montar_nota
+from app.nfe.identidade import Identidade, do_xml, exigir_certificado_do_cpf
+from app.nfe.pedido import EmitenteIn, PedidoNfeIn, montar_nota
 from app.nfe.validacao import validar_xsd
+from lxml import etree
 from pydantic import ValidationError
 from sqlalchemy import func, select
 
@@ -170,10 +172,6 @@ def test_contrato_v1_gera_e_assina_o_emitente_cpf_no_xsd() -> None:
     assert f"<emit><CPF>{CPF}</CPF>".encode() in assinado
 
 
-def test_emitente_cnpj_passa_pela_guarda_da_rota() -> None:
-    assert exigir_emitente_assinavel(EmitenteIn.model_validate(c.EMITENTE)) is None
-
-
 @pytest.mark.parametrize(
     "identificador",
     ["F-NFCE-NT-2023-002-V1-00-EMITENTE-CPF", "F-INS-nfe-nt-2018-001-v-1-10"],
@@ -198,9 +196,7 @@ def _emitente_cpf(base: dict) -> dict:
 def _recusa(resposta) -> None:
     assert resposta.status_code == 422, resposta.text
     corpo = resposta.json()
-    assert corpo["codigo"] == "EMITENTE_CPF_NAO_SUPORTADO"
-    assert "2.16.76.1.3.1" in corpo["fonte_faltante"]
-    assert "DOC-ICP-04" in corpo["fonte_faltante"]
+    assert corpo["codigo"] == "EMITENTE_CPF_NAO_CADASTRADO"
     assert corpo["retryable"] is False
 
 
@@ -287,8 +283,7 @@ async def test_recusa_v1_nao_repete_o_cpf(
     if idempotente:
         cab["Idempotency-Key"] = "emitente-cpf-log"
     emitente = await cliente.post(rota, json=_emitente_cpf(base), headers=cab)
-    assert emitente.json()["codigo"] == "EMITENTE_CPF_NAO_SUPORTADO"
-    assert "emitente.cpf" in emitente.json()["detail"]
+    assert emitente.json()["codigo"] == "EMITENTE_CPF_NAO_CADASTRADO"
     _sem_documento(emitente, caplog, CPF)
     if idempotente:
         cab["Idempotency-Key"] = "destinatario-cpf-log"
@@ -310,7 +305,7 @@ async def test_recusa_v2_nao_repete_o_cpf(cliente, tenant_pronto, caplog, modelo
     emitente = await cliente.post(
         f"/v2/{modelo}/documentos", json=corpo, headers=cabecalho(tenant_pronto["cabecalho"], corpo)
     )
-    assert emitente.json()["codigo"] == "EMITENTE_CPF_NAO_SUPORTADO"
+    assert emitente.json()["codigo"] == "EMITENTE_CPF_NAO_CADASTRADO"
     _sem_documento(emitente, caplog, CPF)
     corpo = pedido(**extra)
     corpo["destinatario"]["documento"] = CPF_INVALIDO
@@ -325,3 +320,45 @@ def test_motor_nao_repete_o_cpf_do_emitente() -> None:
         _xml(920, cpf=CPF_INVALIDO)
     assert CPF_INVALIDO not in str(erro.value)
     assert "emitente.cpf" in str(erro.value)
+
+
+def test_identidade_nao_mostra_o_documento_no_repr() -> None:
+    assert CPF not in repr(Identidade("CPF", CPF))
+    assert repr(Identidade("CPF", CPF)) == "Identidade(tipo='CPF')"
+
+
+def test_xml_sem_emitente_nao_tem_identidade() -> None:
+    assert (
+        do_xml(etree.fromstring(b'<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><emit/></NFe>'))
+        is None
+    )
+    assert do_xml(etree.fromstring(_xml(920))) == Identidade("CPF", CPF)
+    assert do_xml(etree.fromstring(c.gerar(c.venda_interna(), "55"))) == Identidade(
+        "CNPJ", c.EMITENTE["cnpj"]
+    )
+
+
+def test_inutilizacao_do_cnpj_passa_pela_guarda_do_cpf() -> None:
+    from app.nfe.identidade import recusar_inutilizacao_de_cpf
+
+    assert recusar_inutilizacao_de_cpf(object(), 1) is None
+
+
+def test_guarda_do_e_cpf_nao_se_aplica_ao_cnpj() -> None:
+    assert exigir_certificado_do_cpf(object(), None) is None
+
+
+def test_evento_com_cpf_de_autor_invalido_nao_repete_o_cpf() -> None:
+    from app.nfe import evento
+    from app.nfe.validacao import ErroValidacaoNFe
+
+    chave = _chave(_xml(920))
+    with pytest.raises(ErroValidacaoNFe) as erro:
+        evento.cancelamento(
+            chave=chave, cnpj=CPF_INVALIDO, protocolo="1", justificativa="x" * 20, tp_amb="2"
+        )
+    assert str(erro.value) == "CPF do autor do evento inválido"
+    valido = evento.cancelamento(
+        chave=chave, cnpj=CPF, protocolo="1", justificativa="x" * 20, tp_amb="2"
+    )
+    assert f"<CPF>{CPF}</CPF>".encode() in evento.montar_evento(valido)

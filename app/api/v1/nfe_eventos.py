@@ -42,10 +42,10 @@ from app.nfe.evento_servico import (
     EventoRecusado,
     registrar,
 )
+from app.nfe.identidade import Identidade, do_xml, exigir_certificado_do_emitente
 from app.nfe.transporte import (
     ErroTransporte,
     TransporteSOAP,
-    extrair_emitente,
     extrair_uf_emitente,
 )
 from app.rbac.deps import Sujeito, exigir_permissao, sujeito_atual
@@ -124,8 +124,8 @@ async def _documento(db: AsyncSession, *, tenant_id: uuid.UUID, chave: str) -> F
     return documento
 
 
-def _emitente(documento: FiscalDocument) -> tuple[str, str]:
-    """CNPJ e UF do emitente, lidos do XML assinado (não do pedido)."""
+def _emitente(documento: FiscalDocument) -> tuple[Identidade, str]:
+    """Emitente (CNPJ ou CPF) e UF, lidos do XML assinado (não do pedido)."""
     if not documento.xml_assinado:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA,
@@ -137,14 +137,14 @@ def _emitente(documento: FiscalDocument) -> tuple[str, str]:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"XML do documento inválido: {exc}"
         ) from exc
-    cnpj = extrair_emitente(raiz)
+    emitente = do_xml(raiz)
     uf = extrair_uf_emitente(raiz)
-    if not cnpj or not uf:
+    if emitente is None or not uf:
         raise ErroDeCliente(
             CodigoErro.REPRESENTACAO_BLOQUEADA,
-            detalhe="XML do documento sem emit/CNPJ ou emit/enderEmit/UF",
+            detalhe="XML do documento sem emit/CNPJ (ou emit/CPF) ou emit/enderEmit/UF",
         )
-    return cnpj, uf
+    return emitente, uf
 
 
 async def _registrar(
@@ -159,7 +159,7 @@ async def _registrar(
     exigir_escopo_de_transmissao(tenant)
     _uf_da_chave(chave)  # valida formato; o cOrgao do evento sai da chave
     documento = await _documento(db, tenant_id=tenant.id, chave=chave)
-    cnpj, uf = _emitente(documento)
+    emitente, uf = _emitente(documento)
     url = await _url_evento(db, uf=uf, ambiente=documento.ambiente)
 
     registro = await certificados.ativo(db, tenant.id)
@@ -169,6 +169,9 @@ async def _registrar(
             detalhe="nenhum certificado A1 ativo: o evento precisa ser assinado pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+    if emitente.tipo == "CPF":
+        # O evento do emitente pessoa física é assinado pelo e-CPF dele (NT 2018.001 v1.10, 10.1 e 11.1).
+        exigir_certificado_do_emitente(certificado, emitente)
 
     async def chamada():
         return await registrar(
@@ -177,7 +180,7 @@ async def _registrar(
             chave=chave,
             tipo=tipo,
             texto=texto,
-            cnpj=cnpj,
+            cnpj=emitente.documento,
             url=url,
             id_lote=str(int(uuid.uuid4().int % 10**15)),
             certificado=certificado,

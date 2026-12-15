@@ -359,7 +359,9 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `NFCE_NAO_SUPORTADA` | 422 | pedido de modelo 65 |
 | `NFE_REFORMA_SEM_FONTE` | 422 | NF-e com `incluir_ibscbs` (falta PL oficial) |
 | `PEDIDO_INVALIDO` | 422 | dado inválido no pedido de NF-e |
-| `EMITENTE_CPF_NAO_SUPORTADO` | 422 | NF-e/NFC-e com `emitente.cpf` (produtor rural pessoa física): o motor gera e valida, mas as rotas não assinam sem o leiaute do CPF no e-CPF (DOC-ICP-04, em `fonte_faltante`); nada é numerado |
+| `EMITENTE_CPF_NAO_SUPORTADO` | 422 | operação que a NT 2018.001 v1.10 não prevê para o emitente pessoa física: inutilização (6.1), EPEC (13.1) e SVC (2.4.4); `fonte` no corpo |
+| `EMITENTE_CPF_NAO_CADASTRADO` | 422 | `emitente.cpf` numa série sem cadastro em `PUT /v1/me/produtores-rurais/{serie}` (920 a 969) ou cadastrada para outro CPF, UF ou IE; nada é numerado |
+| `CERTIFICADO_CPF_DIVERGENTE` | 422 | o certificado ativo não é o e-CPF do emitente pessoa física (NT 2018.001 v1.10, F03A, rejeição 227) |
 | `SIMULACAO_FISCAL_DESABILITADA` | 403 | retorno fiscal sintético desabilitado no ambiente |
 | `TRANSMISSAO_NAO_DISPONIVEL` | 501 | pedido de transmissão (não há rota) |
 | `REPRESENTACAO_BLOQUEADA` | 409 | procuração / certificado de terceiro (ADR 0005) |

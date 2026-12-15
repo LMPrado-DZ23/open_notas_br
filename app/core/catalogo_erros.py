@@ -73,9 +73,12 @@ class CodigoErro(StrEnum):
     #: Prévia do Simples com combinação sem regra implementada (teto, fator R, sublimite, sublimite excedido, ST,
     #: monofásico, 6ª faixa e ISS > teto de 2027 em diante). O campo `motivo` diz qual; `fonte_faltante`, o que falta.
     SIMPLES_NAO_SUPORTADO = "SIMPLES_NAO_SUPORTADO"
-    #: NF-e/NFC-e de emitente pessoa física (CPF): o motor gera e valida, mas a rota não assina porque o CPF do
-    #: e-CPF (otherName OID 2.16.76.1.3.1) não tem leiaute versionado; `fonte_faltante` nomeia o documento.
+    #: Operação que a NT não prevê para emitente pessoa física (inutilização, EPEC, SVC); `fonte` cita o item.
     EMITENTE_CPF_NAO_SUPORTADO = "EMITENTE_CPF_NAO_SUPORTADO"
+    #: Emitente CPF sem cadastro no tenant para a série (`PUT /v1/me/produtores-rurais/{serie}`).
+    EMITENTE_CPF_NAO_CADASTRADO = "EMITENTE_CPF_NAO_CADASTRADO"
+    #: Certificado ativo que não é o e-CPF do emitente (NT 2018.001 v1.10, F03A, rejeição 227).
+    CERTIFICADO_CPF_DIVERGENTE = "CERTIFICADO_CPF_DIVERGENTE"
     #: Prévia do Simples para competência sem tabela carregada (antes de 2018-01 ou a partir da LC 214/2025).
     SIMPLES_SEM_TABELA_VIGENTE = "SIMPLES_SEM_TABELA_VIGENTE"
     #: Cálculo por regime pedido para um regime que ele não cobre (Simples Nacional: prévia do DAS; MEI: valor
@@ -360,12 +363,23 @@ CATALOGO: dict[CodigoErro, Definicao] = {
     CodigoErro.EMITENTE_CPF_NAO_SUPORTADO: Definicao(
         origem=OrigemErro.VALIDACAO,
         status=422,
-        titulo="Emitente pessoa física ainda não emite pela API",
-        mensagem="NF-e/NFC-e de emitente CPF não é assinada: falta o leiaute do CPF no certificado e-CPF",
-        proxima_acao=(
-            "leia `fonte_faltante`; nada foi numerado. Emita pelo CNPJ ou aguarde a fonte do e-CPF no "
-            "sources/manifest.yaml"
-        ),
+        titulo="Operação não prevista para emitente pessoa física",
+        mensagem="a NT do emitente CPF não prevê esta operação para pessoa física",
+        proxima_acao="leia `fonte`; nada foi numerado nem transmitido. Use a operação que a NT prevê para o CPF",
+    ),
+    CodigoErro.EMITENTE_CPF_NAO_CADASTRADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Emitente pessoa física sem cadastro para a série",
+        mensagem="o CPF, a UF e a IE do emitente não estão cadastrados no tenant para a série pedida",
+        proxima_acao="cadastre em PUT /v1/me/produtores-rurais/{serie} (série 920 a 969) e repita o pedido",
+    ),
+    CodigoErro.CERTIFICADO_CPF_DIVERGENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Certificado não é o e-CPF do emitente",
+        mensagem="o certificado ativo não tem o CPF do emitente (NT 2018.001 v1.10, F03A, rejeição 227)",
+        proxima_acao="ative o e-CPF do produtor em POST /v1/me/certificados",
     ),
     CodigoErro.SIMPLES_SEM_TABELA_VIGENTE: Definicao(
         origem=OrigemErro.VALIDACAO,

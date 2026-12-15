@@ -20,12 +20,74 @@
           "escopo": {
             "identidade": "emitente CPF (produtor rural)"
           },
-          "implementacao": "IMPLEMENTATION_PENDING",
-          "validacao": "TESTED_LOCAL",
-          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
-          "evidencia": "tests/test_nfe_emitente_cpf.py",
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_produtor_rural_rotas.py",
           "fonte": "",
-          "nota": "motor: chave com o CPF precedido de zeros, série 920-969, emit/CPF, IE de produtor e refNFP, validados no XSD, assinados e em golden com DANFE (NT 2018.001 v1.10); rotas v1 e v2 recusam com 422 EMITENTE_CPF_NAO_SUPORTADO antes de numerar: o CPF do certificado e-CPF (otherName 2.16.76.1.3.1) não tem leiaute versionado (DOC-ICP-04 do ITI), e sem ele a regra F03A (227) não é conferida"
+          "nota": "/v1/nfe/gerar e /v1/nfe/emitir e /v2: série 920-969 amarrada ao CPF, UF e IE em PUT /v1/me/produtores-rurais/{serie} (migration 0071), CPF com zeros na chave, emit/CPF, e-CPF conferido pelo CPF do DOC-ICP-04 (F03A, 227), contador por (tenant, série); transporte falso, queda, repetição, outro tenant e CPF/CNPJ de mesmas 14 posições testados (NT 2018.001 v1.10). Motor e golden em tests/test_nfe_emitente_cpf.py"
+        },
+        {
+          "capacidade": "cancelamento",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_produtor_rural_rotas.py",
+          "fonte": "",
+          "nota": "autor CPF no evento (leiauteEvento_v1.00, CNPJ ou CPF), assinado pelo e-CPF do emitente (NT 2018.001 v1.10, 10.1); e-CPF de outro CPF recusado com CERTIFICADO_CPF_DIVERGENTE"
+        },
+        {
+          "capacidade": "inutilização",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)"
+          },
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_produtor_rural_rotas.py",
+          "fonte": "NT 2018.001 v1.10, 6.1: 'O controle de Inutilização de Numeração não será aplicado para o emitente pessoa física' (o leiaute do pedido não prevê CPF); I02a recusa a série 910-969 (266)",
+          "nota": "POST /v1/nfe/inutilizacao e /v2/{modelo}/inutilizacoes recusam com 422 EMITENTE_CPF_NAO_SUPORTADO"
+        },
+        {
+          "capacidade": "carta de correção",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_produtor_rural_rotas.py",
+          "fonte": "",
+          "nota": "autor CPF no evento 110110, assinado pelo e-CPF (NT 2018.001 v1.10, 11.1)"
+        },
+        {
+          "capacidade": "contingência",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)",
+            "operacao": "EPEC (tpEmis 4)"
+          },
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_produtor_rural_rotas.py",
+          "fonte": "NT 2018.001 v1.10, 13.1: 'o ambiente de contingência do EPEC não será disponibilizado para este tipo de emitente'; P12-32 (EPEC só na série 0-889, 266)",
+          "nota": "tpEmis 4 com emitente CPF recusado com 422 EMITENTE_CPF_NAO_SUPORTADO"
+        },
+        {
+          "capacidade": "contingência",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)",
+            "operacao": "SVC (tpEmis 6 e 7)"
+          },
+          "implementacao": "IMPLEMENTATION_PENDING",
+          "validacao": "NONE",
+          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
+          "evidencia": "tests/test_produtor_rural_rotas.py",
+          "fonte": "",
+          "nota": "tpEmis 6/7 com emitente CPF recusado com 422 EMITENTE_CPF_NAO_SUPORTADO: NT 2018.001 v1.10, 2.4.4, condiciona a SVC do emitente pessoa física às mudanças no CCC, e nenhuma fonte do repositório diz que valem. Pesquisa de 2026-12-15: a NT 2023.002 da NFC-e e o MOC 7.0 não tratam da SVC para CPF; decisão fiscal pendente com o dono"
         },
         {
           "capacidade": "validação XSD",
@@ -207,12 +269,36 @@
           "escopo": {
             "identidade": "emitente CPF (produtor rural)"
           },
-          "implementacao": "IMPLEMENTATION_PENDING",
-          "validacao": "TESTED_LOCAL",
-          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
-          "evidencia": "tests/test_nfe_emitente_cpf.py",
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_produtor_rural_rotas.py",
           "fonte": "",
-          "nota": "motor: chave com o CPF precedido de zeros, série 920-969, emit/CPF, IE de produtor e refNFP, validados no XSD, assinados e em golden com DANFE (NT 2023.002 v1.00 da NFC-e); rotas v1 e v2 recusam com 422 EMITENTE_CPF_NAO_SUPORTADO antes de numerar: o CPF do certificado e-CPF (otherName 2.16.76.1.3.1) não tem leiaute versionado (DOC-ICP-04 do ITI), e sem ele a regra F03A (227) não é conferida"
+          "nota": "/v1/nfce/gerar e /v1/nfce/emitir e /v2: série 920-969 amarrada ao CPF, UF e IE em PUT /v1/me/produtores-rurais/{serie} (migration 0071), CPF com zeros na chave, emit/CPF, e-CPF conferido pelo CPF do DOC-ICP-04 (F03A, 227), contador por (tenant, série); transporte falso, queda, repetição, outro tenant e CPF/CNPJ de mesmas 14 posições testados (NT 2023.002 v1.00 da NFC-e). Motor e golden em tests/test_nfe_emitente_cpf.py"
+        },
+        {
+          "capacidade": "cancelamento",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_produtor_rural_rotas.py",
+          "fonte": "",
+          "nota": "autor CPF no evento (leiauteEvento_v1.00, CNPJ ou CPF), assinado pelo e-CPF do emitente (NT 2018.001 v1.10, 10.1); e-CPF de outro CPF recusado com CERTIFICADO_CPF_DIVERGENTE"
+        },
+        {
+          "capacidade": "inutilização",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)"
+          },
+          "implementacao": "NOT_APPLICABLE",
+          "validacao": "NONE",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_produtor_rural_rotas.py",
+          "fonte": "NT 2018.001 v1.10, 6.1: 'O controle de Inutilização de Numeração não será aplicado para o emitente pessoa física' (o leiaute do pedido não prevê CPF); I02a recusa a série 910-969 (266)",
+          "nota": "POST /v1/nfe/inutilizacao e /v2/{modelo}/inutilizacoes recusam com 422 EMITENTE_CPF_NAO_SUPORTADO"
         },
         {
           "capacidade": "validação XSD",

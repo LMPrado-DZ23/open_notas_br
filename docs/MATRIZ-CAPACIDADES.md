@@ -4,8 +4,8 @@
 > O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
 > ou se um caminho de teste/evidência citado não existir.
 
-**227 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 155/198 células concluídas** (78.28%); 29 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 227/227 células: esse recorte é prova de homologação e não multiplica o denominador.
+**234 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
+**Cobertura funcional V7: 160/202 células concluídas** (79.21%); 32 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 234/234 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -15,23 +15,23 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 
 | Dimensão | Valor | Células |
 |---|---|---|
-| implementacao | `IMPLEMENTATION_PENDING` | 6 |
-| implementacao | `IMPLEMENTED` | 165 |
+| implementacao | `IMPLEMENTATION_PENDING` | 5 |
+| implementacao | `IMPLEMENTED` | 170 |
 | implementacao | `IN_PROGRESS` | 7 |
-| implementacao | `NOT_APPLICABLE` | 29 |
+| implementacao | `NOT_APPLICABLE` | 32 |
 | implementacao | `NOT_STARTED` | 20 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 53 |
-| validacao | `TESTED_INTEGRATION` | 154 |
-| validacao | `TESTED_LOCAL` | 14 |
+| validacao | `NONE` | 57 |
+| validacao | `TESTED_INTEGRATION` | 159 |
+| validacao | `TESTED_LOCAL` | 12 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 6 |
 | dependencia | `CERTIFICADO_A1` | 8 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
 | dependencia | `CREDENCIAMENTO` | 33 |
 | dependencia | `CSC` | 1 |
 | dependencia | `CSRT` | 1 |
-| dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 11 |
-| dependencia | `NONE` | 153 |
+| dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 10 |
+| dependencia | `NONE` | 161 |
 
 ## 2. Células
 
@@ -93,7 +93,12 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
 |---|---|---|---|---|---|---|---|
 | geração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_nfe_nfce.py`](../tests/test_integracao_nfe_nfce.py) | POST /v1/nfe/gerar e /v1/nfe/emitir: XML conferido campo a campo contra o pedido (ide, emit, dest, itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; NT 2025.002-RTC v1.61 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, 211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py |
-| geração | identidade=emitente CPF (produtor rural) | `PENDENTE` | `IMPLEMENTATION_PENDING` | `TESTED_LOCAL` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_nfe_emitente_cpf.py`](../tests/test_nfe_emitente_cpf.py) | motor: chave com o CPF precedido de zeros, série 920-969, emit/CPF, IE de produtor e refNFP, validados no XSD, assinados e em golden com DANFE (NT 2018.001 v1.10); rotas v1 e v2 recusam com 422 EMITENTE_CPF_NAO_SUPORTADO antes de numerar: o CPF do certificado e-CPF (otherName 2.16.76.1.3.1) não tem leiaute versionado (DOC-ICP-04 do ITI), e sem ele a regra F03A (227) não é conferida |
+| geração | identidade=emitente CPF (produtor rural) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_produtor_rural_rotas.py`](../tests/test_produtor_rural_rotas.py) | /v1/nfe/gerar e /v1/nfe/emitir e /v2: série 920-969 amarrada ao CPF, UF e IE em PUT /v1/me/produtores-rurais/{serie} (migration 0071), CPF com zeros na chave, emit/CPF, e-CPF conferido pelo CPF do DOC-ICP-04 (F03A, 227), contador por (tenant, série); transporte falso, queda, repetição, outro tenant e CPF/CNPJ de mesmas 14 posições testados (NT 2018.001 v1.10). Motor e golden em tests/test_nfe_emitente_cpf.py |
+| cancelamento | identidade=emitente CPF (produtor rural) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_produtor_rural_rotas.py`](../tests/test_produtor_rural_rotas.py) | autor CPF no evento (leiauteEvento_v1.00, CNPJ ou CPF), assinado pelo e-CPF do emitente (NT 2018.001 v1.10, 10.1); e-CPF de outro CPF recusado com CERTIFICADO_CPF_DIVERGENTE |
+| inutilização | identidade=emitente CPF (produtor rural) | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_produtor_rural_rotas.py`](../tests/test_produtor_rural_rotas.py) | POST /v1/nfe/inutilizacao e /v2/{modelo}/inutilizacoes recusam com 422 EMITENTE_CPF_NAO_SUPORTADO |
+| carta de correção | identidade=emitente CPF (produtor rural) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_produtor_rural_rotas.py`](../tests/test_produtor_rural_rotas.py) | autor CPF no evento 110110, assinado pelo e-CPF (NT 2018.001 v1.10, 11.1) |
+| contingência | identidade=emitente CPF (produtor rural); operacao=EPEC (tpEmis 4) | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_produtor_rural_rotas.py`](../tests/test_produtor_rural_rotas.py) | tpEmis 4 com emitente CPF recusado com 422 EMITENTE_CPF_NAO_SUPORTADO |
+| contingência | identidade=emitente CPF (produtor rural); operacao=SVC (tpEmis 6 e 7) | `PENDENTE` | `IMPLEMENTATION_PENDING` | `NONE` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_produtor_rural_rotas.py`](../tests/test_produtor_rural_rotas.py) | tpEmis 6/7 com emitente CPF recusado com 422 EMITENTE_CPF_NAO_SUPORTADO: NT 2018.001 v1.10, 2.4.4, condiciona a SVC do emitente pessoa física às mudanças no CCC, e nenhuma fonte do repositório diz que valem. Pesquisa de 2026-12-15: a NT 2023.002 da NFC-e e o MOC 7.0 não tratam da SVC para CPF; decisão fiscal pendente com o dono |
 | validação XSD | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_nfe_nfce.py`](../tests/test_integracao_nfe_nfce.py) | XML da rota e envelope enviado validados no nfe_v4.00.xsd/enviNFe_v4.00.xsd oficiais (leiaute do PL 010i v1.02, NT 2025.002 v1.60) carregados pelo teste; XML fora do leiaute recusado com REGRA_LEIAUTE, sem envio, sem gravar e sem consumir número (tests/test_nfe_rotas_v1_leiaute.py) |
 | assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_nfe_nfce.py`](../tests/test_integracao_nfe_nfce.py) | DigestValue e SignatureValue recalculados sem signxml com a chave pública do A1 de teste do tenant, no XML da rota e no gravado; um byte adulterado ou outro certificado invalida |
 | transmissão | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emitir_rota.py`](../tests/test_nfe_emitir_rota.py) | POST /v1/nfe/emitir: idempotencia, escopo explicito, URL so da tabela oficial e concorrencia de dois clientes sem numero repetido; HOMOLOGATED so com protocolo real (D2) |
@@ -116,7 +121,9 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Capacidade | Escopo | Mapa do escopo | Implementação | Validação | Dependência | Evidência | Nota |
 |---|---|---|---|---|---|---|---|
 | geração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_nfe_nfce.py`](../tests/test_integracao_nfe_nfce.py) | POST /v1/nfce/gerar: mod=65 conferido campo a campo contra o pedido, número reservado na chave, QR Code v3 (?p=chave|3|tpAmb) e urlChave; sem transmissão |
-| geração | identidade=emitente CPF (produtor rural) | `PENDENTE` | `IMPLEMENTATION_PENDING` | `TESTED_LOCAL` | `FONTE_OFICIAL_INDISPONIVEL` | [`tests/test_nfe_emitente_cpf.py`](../tests/test_nfe_emitente_cpf.py) | motor: chave com o CPF precedido de zeros, série 920-969, emit/CPF, IE de produtor e refNFP, validados no XSD, assinados e em golden com DANFE (NT 2023.002 v1.00 da NFC-e); rotas v1 e v2 recusam com 422 EMITENTE_CPF_NAO_SUPORTADO antes de numerar: o CPF do certificado e-CPF (otherName 2.16.76.1.3.1) não tem leiaute versionado (DOC-ICP-04 do ITI), e sem ele a regra F03A (227) não é conferida |
+| geração | identidade=emitente CPF (produtor rural) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_produtor_rural_rotas.py`](../tests/test_produtor_rural_rotas.py) | /v1/nfce/gerar e /v1/nfce/emitir e /v2: série 920-969 amarrada ao CPF, UF e IE em PUT /v1/me/produtores-rurais/{serie} (migration 0071), CPF com zeros na chave, emit/CPF, e-CPF conferido pelo CPF do DOC-ICP-04 (F03A, 227), contador por (tenant, série); transporte falso, queda, repetição, outro tenant e CPF/CNPJ de mesmas 14 posições testados (NT 2023.002 v1.00 da NFC-e). Motor e golden em tests/test_nfe_emitente_cpf.py |
+| cancelamento | identidade=emitente CPF (produtor rural) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_produtor_rural_rotas.py`](../tests/test_produtor_rural_rotas.py) | autor CPF no evento (leiauteEvento_v1.00, CNPJ ou CPF), assinado pelo e-CPF do emitente (NT 2018.001 v1.10, 10.1); e-CPF de outro CPF recusado com CERTIFICADO_CPF_DIVERGENTE |
+| inutilização | identidade=emitente CPF (produtor rural) | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_produtor_rural_rotas.py`](../tests/test_produtor_rural_rotas.py) | POST /v1/nfe/inutilizacao e /v2/{modelo}/inutilizacoes recusam com 422 EMITENTE_CPF_NAO_SUPORTADO |
 | validação XSD | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_nfe_nfce.py`](../tests/test_integracao_nfe_nfce.py) | XML da rota validado no nfe_v4.00.xsd oficial carregado pelo teste; XML fora do leiaute recusado com REGRA_LEIAUTE, sem gravar e sem consumir número (tests/test_nfe_rotas_v1_leiaute.py) |
 | assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_nfe_nfce.py`](../tests/test_integracao_nfe_nfce.py) | DigestValue e SignatureValue recalculados sem signxml com a chave pública do A1 de teste do tenant; um byte adulterado ou outro certificado invalida |
 | transmissão | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CERTIFICADO_A1` | [`tests/test_nfce_emitir_rota.py`](../tests/test_nfce_emitir_rota.py) | POST /v1/nfce/emitir usa endpoint modelo65 da tabela por UF/ambiente, escopo, cota, idempotência e transporte simulado; sem envio oficial |

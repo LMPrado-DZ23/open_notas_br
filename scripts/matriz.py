@@ -726,26 +726,101 @@ _CELULAS_NFSE_MUNICIPAL = (
     ),
 )
 
-#: Emitente pessoa física (produtor rural com IE): o motor gera, mas as rotas recusam até haver o leiaute do e-CPF.
-_EMITENTE_CPF = (
-    "motor: chave com o CPF precedido de zeros, série 920-969, emit/CPF, IE de produtor e refNFP, validados no XSD, "
-    "assinados e em golden com DANFE ({nt}); rotas v1 e v2 recusam com 422 EMITENTE_CPF_NAO_SUPORTADO antes de "
-    "numerar: o CPF do certificado e-CPF (otherName 2.16.76.1.3.1) não tem leiaute versionado (DOC-ICP-04 do ITI), "
-    "e sem ele a regra F03A (227) não é conferida"
-)
+_EVIDENCIA_PRODUTOR = "tests/test_produtor_rural_rotas.py"
+_ESCOPO_PRODUTOR = Escopo(identidade="emitente CPF (produtor rural)")
+_NT_2018_001 = "NT 2018.001 v1.10"
 
 
-def _celula_emitente_cpf(documento: str, nt: str) -> Celula:
-    return _c(
-        documento,
-        "geração",
-        Implementacao.IMPLEMENTATION_PENDING,
-        Validacao.TESTED_LOCAL,
-        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
-        evidencia="tests/test_nfe_emitente_cpf.py",
-        nota=_EMITENTE_CPF.format(nt=nt),
-        escopo=Escopo(identidade="emitente CPF (produtor rural)"),
+def _celulas_emitente_cpf(documento: str, nt: str) -> tuple[Celula, ...]:
+    """Produtor rural pessoa física: o que a NT permite sai pelas rotas; o que ela não prevê é N/A com o item."""
+    rotas = (
+        "/v1/nfe/gerar e /v1/nfe/emitir"
+        if documento.startswith("NF-e")
+        else "/v1/nfce/gerar e /v1/nfce/emitir"
     )
+    celulas = [
+        _c(
+            documento,
+            "geração",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            evidencia=_EVIDENCIA_PRODUTOR,
+            nota=(
+                f"{rotas} e /v2: série 920-969 amarrada ao CPF, UF e IE em PUT /v1/me/produtores-rurais/{{serie}} "
+                f"(migration 0071), CPF com zeros na chave, emit/CPF, e-CPF conferido pelo CPF do DOC-ICP-04 (F03A, "
+                f"227), contador por (tenant, série); transporte falso, queda, repetição, outro tenant e CPF/CNPJ de "
+                f"mesmas 14 posições testados ({nt}). Motor e golden em tests/test_nfe_emitente_cpf.py"
+            ),
+            escopo=_ESCOPO_PRODUTOR,
+        ),
+        _c(
+            documento,
+            "cancelamento",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            evidencia=_EVIDENCIA_PRODUTOR,
+            nota=(
+                "autor CPF no evento (leiauteEvento_v1.00, CNPJ ou CPF), assinado pelo e-CPF do emitente "
+                f"({_NT_2018_001}, 10.1); e-CPF de outro CPF recusado com CERTIFICADO_CPF_DIVERGENTE"
+            ),
+            escopo=_ESCOPO_PRODUTOR,
+        ),
+        _c(
+            documento,
+            "inutilização",
+            Implementacao.NOT_APPLICABLE,
+            evidencia=_EVIDENCIA_PRODUTOR,
+            fonte=(
+                f"{_NT_2018_001}, 6.1: 'O controle de Inutilização de Numeração não será aplicado para o emitente "
+                "pessoa física' (o leiaute do pedido não prevê CPF); I02a recusa a série 910-969 (266)"
+            ),
+            nota="POST /v1/nfe/inutilizacao e /v2/{modelo}/inutilizacoes recusam com 422 EMITENTE_CPF_NAO_SUPORTADO",
+            escopo=_ESCOPO_PRODUTOR,
+        ),
+    ]
+    if documento.startswith("NF-e"):
+        celulas += [
+            _c(
+                documento,
+                "carta de correção",
+                Implementacao.IMPLEMENTED,
+                Validacao.TESTED_INTEGRATION,
+                evidencia=_EVIDENCIA_PRODUTOR,
+                nota=f"autor CPF no evento 110110, assinado pelo e-CPF ({_NT_2018_001}, 11.1)",
+                escopo=_ESCOPO_PRODUTOR,
+            ),
+            _c(
+                documento,
+                "contingência",
+                Implementacao.NOT_APPLICABLE,
+                evidencia=_EVIDENCIA_PRODUTOR,
+                fonte=(
+                    f"{_NT_2018_001}, 13.1: 'o ambiente de contingência do EPEC não será disponibilizado para este "
+                    "tipo de emitente'; P12-32 (EPEC só na série 0-889, 266)"
+                ),
+                nota="tpEmis 4 com emitente CPF recusado com 422 EMITENTE_CPF_NAO_SUPORTADO",
+                escopo=Escopo(
+                    identidade="emitente CPF (produtor rural)", operacao="EPEC (tpEmis 4)"
+                ),
+            ),
+            _c(
+                documento,
+                "contingência",
+                Implementacao.IMPLEMENTATION_PENDING,
+                dependencia=Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+                evidencia=_EVIDENCIA_PRODUTOR,
+                nota=(
+                    f"tpEmis 6/7 com emitente CPF recusado com 422 EMITENTE_CPF_NAO_SUPORTADO: {_NT_2018_001}, 2.4.4, "
+                    "condiciona a SVC do emitente pessoa física às mudanças no CCC, e nenhuma fonte do repositório "
+                    "diz que valem. Pesquisa de 2026-12-15: a NT 2023.002 da NFC-e e o MOC 7.0 não tratam da SVC "
+                    "para CPF; decisão fiscal pendente com o dono"
+                ),
+                escopo=Escopo(
+                    identidade="emitente CPF (produtor rural)", operacao="SVC (tpEmis 6 e 7)"
+                ),
+            ),
+        ]
+    return tuple(celulas)
 
 
 _CELULAS_NFE = (
@@ -763,7 +838,7 @@ _CELULAS_NFE = (
             "211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py"
         ),
     ),
-    _celula_emitente_cpf("NF-e (55)", "NT 2018.001 v1.10"),
+    *_celulas_emitente_cpf("NF-e (55)", "NT 2018.001 v1.10"),
     _c(
         "NF-e (55)",
         "validação XSD",
@@ -959,7 +1034,7 @@ _CELULAS_NFCE = (
             "QR Code v3 (?p=chave|3|tpAmb) e urlChave; sem transmissão"
         ),
     ),
-    _celula_emitente_cpf("NFC-e (65)", "NT 2023.002 v1.00 da NFC-e"),
+    *_celulas_emitente_cpf("NFC-e (65)", "NT 2023.002 v1.00 da NFC-e"),
     _c(
         "NFC-e (65)",
         "validação XSD",

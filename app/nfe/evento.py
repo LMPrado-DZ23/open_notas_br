@@ -24,6 +24,7 @@ from lxml import etree
 from app.core import xml_seguro
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
+from notasbr.cadastros import cpf_valido
 
 NS: Final = "http://www.portalfiscal.inf.br/nfe"
 VERSAO_EVENTO: Final = "1.00"
@@ -55,6 +56,7 @@ class Evento:
     """Dados comuns aos dois eventos do emitente."""
 
     chave: str
+    #: Autor do evento: CNPJ (14) ou, para o emitente pessoa física, CPF (11), que sai na tag `CPF`.
     cnpj: str
     tp_amb: str
     tp_evento: str
@@ -81,7 +83,12 @@ class Evento:
 def _validar_comum(chave: str, cnpj: str, sequencia: int, tp_amb: str) -> None:
     if len(chave) != 44 or not chave.isdigit():
         raise ErroValidacaoNFe(f"chave da NF-e inválida: {chave!r}")
-    if len(cnpj) != 14 or not cnpj.isdigit():
+    if len(cnpj) == 11:
+        # Emitente pessoa física: o autor do evento é o CPF (leiauteEvento_v1.00: CNPJ ou CPF; NT 2018.001 v1.10,
+        # 10.1 e 11.1). O valor não entra na mensagem.
+        if not cpf_valido(cnpj):
+            raise ErroValidacaoNFe("CPF do autor do evento inválido")
+    elif len(cnpj) != 14 or not cnpj.isdigit():
         raise ErroValidacaoNFe(f"CNPJ do autor do evento inválido: {cnpj!r}")
     if not 1 <= sequencia <= MAX_SEQUENCIA:
         raise ErroValidacaoNFe(f"sequência do evento fora de 1..{MAX_SEQUENCIA}: {sequencia}")
@@ -167,7 +174,9 @@ def montar_evento(evento: Evento) -> bytes:
     info = etree.SubElement(raiz, f"{{{NS}}}infEvento", Id=evento.id)
     etree.SubElement(info, f"{{{NS}}}cOrgao").text = evento.c_orgao
     etree.SubElement(info, f"{{{NS}}}tpAmb").text = evento.tp_amb
-    etree.SubElement(info, f"{{{NS}}}CNPJ").text = evento.cnpj
+    etree.SubElement(
+        info, f"{{{NS}}}{'CPF' if len(evento.cnpj) == 11 else 'CNPJ'}"
+    ).text = evento.cnpj
     etree.SubElement(info, f"{{{NS}}}chNFe").text = evento.chave
     etree.SubElement(info, f"{{{NS}}}dhEvento").text = _data_hora(evento.quando)
     etree.SubElement(info, f"{{{NS}}}tpEvento").text = evento.tp_evento
