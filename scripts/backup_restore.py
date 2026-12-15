@@ -52,7 +52,7 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import IO, Any
 
 import asyncpg
@@ -330,7 +330,11 @@ def _dentro_de(base: Path, relativo: str) -> Path:
     O caminho relativo vem do manifesto, que é arquivo de entrada: manifesto adulterado não pode fazer o
     restore ler nem escrever fora das pastas do backup e do destino.
     """
-    if not relativo or Path(relativo).is_absolute() or ".." in Path(relativo).parts:
+    # O manifesto pode ter sido escrito em outro sistema: absoluto e `..` valem nos dois jeitos de
+    # escrever caminho (`C:/x` não é absoluto para o Linux, `\` não separa pasta no POSIX).
+    windows = PureWindowsPath(relativo)
+    absoluto = PurePosixPath(relativo).is_absolute() or windows.is_absolute() or bool(windows.drive)
+    if not relativo or absoluto or ".." in windows.parts:
         raise ErroOperacao(f"caminho da guarda fora da pasta: {relativo!r}")
     raiz = base.resolve()
     alvo = (base / relativo).resolve()

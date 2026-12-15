@@ -532,7 +532,17 @@ class TestGuardaConfinada:
     """O caminho relativo do manifesto é entrada: não pode levar leitura ou escrita para fora das pastas."""
 
     @pytest.mark.parametrize(
-        "relativo", ["../fora.txt", "a/../../fora.txt", "/etc/passwd", "C:/Windows/x", ""]
+        "relativo",
+        [
+            "../fora.txt",
+            "a/../../fora.txt",
+            "/etc/passwd",
+            "C:/Windows/x",
+            "C:x",
+            "..\\fora.txt",
+            "\\\\servidor\\c$\\x",
+            "",
+        ],
     )
     def test_caminho_que_escapa_e_recusado(self, relativo, tmp_path) -> None:
         with pytest.raises(br.ErroOperacao, match="fora da pasta"):
