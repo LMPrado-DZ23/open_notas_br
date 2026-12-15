@@ -103,11 +103,11 @@ _CAMPOS_DA_FAIXA = (
 )
 
 
-def _conferir_faixa(elemento: etree._Element, pedido: Inutilizacao) -> None:
-    """Todo campo de faixa que o retorno traz tem de ser o do pedido.
+def _conferir_faixa(elemento: etree._Element, pedido: Inutilizacao, *, homologada: bool) -> None:
+    """Todo campo de faixa que o retorno traz tem de ser o do pedido, e na homologação (102) todos têm de vir.
 
-    No XSD esses campos são opcionais (`minOccurs=0`): o que não veio não é conferido aqui, e a falta do
-    protocolo continua sendo tratada por quem lê o resultado (102 sem `nProt` não é prova completa).
+    No XSD esses campos são opcionais (`minOccurs=0`), mas 102 que não diz a faixa não prova que foi esta. O 256 (já
+    inutilizada) pode vir sem eles. A falta do protocolo continua com quem lê o resultado.
     O `infInut` existe: quem chama só chega aqui com cStat 102/256, e `interpretar_retorno` lê esse cStat
     de `retInutNFe/infInut/cStat` do mesmo `retInutNFe` (o próprio elemento, ou o primeiro descendente)
     que o caminho abaixo escolhe.
@@ -118,6 +118,8 @@ def _conferir_faixa(elemento: etree._Element, pedido: Inutilizacao) -> None:
     for campo, atributo, numerico in _CAMPOS_DA_FAIXA:
         valor = inf.findtext(f"{{{NS}}}{campo}")
         if valor is None:
+            if homologada:
+                raise RetornoDeOutraFaixa(f"homologação sem {campo}: não identifica a faixa")
             continue
         valor = valor.strip()
         esperado = getattr(pedido, atributo)
@@ -215,7 +217,7 @@ async def inutilizar(
     )
     resultado = interpretar_retorno(resposta.elemento)
     if resultado.cstat in {CSTAT_HOMOLOGADA, CSTAT_JA_INUTILIZADO}:
-        _conferir_faixa(resposta.elemento, pedido)
+        _conferir_faixa(resposta.elemento, pedido, homologada=resultado.cstat == CSTAT_HOMOLOGADA)
 
     registro = NfeInutilizacao(
         tenant_id=tenant_id,
