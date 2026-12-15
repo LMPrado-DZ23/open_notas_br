@@ -182,7 +182,7 @@ async def simular_retorno(
 ) -> NfceCancelamento:
     """Registra retorno sintético sem alterar a prova fiscal do documento."""
     chave = _validar_chave(chave)
-    if not re.fullmatch(r"\d{3}", cstat):
+    if not re.fullmatch(r"[0-9]{3}", cstat):
         raise CancelamentoNfceInvalido("cStat simulado deve ter três dígitos")
     linha = await sessao.scalar(
         select(NfceCancelamento)

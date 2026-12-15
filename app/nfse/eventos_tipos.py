@@ -330,7 +330,9 @@ def construir_evento(
         raise ErroDeEventoCatalogo(
             f"chave da NFS-e fora do padrão do leiaute {regra.versao.value}: {regra.padrao_chave}"
         )
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}([-+]\d{2}:\d{2})", dh_evento):
+    if not re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([-+][0-9]{2}:[0-9]{2})", dh_evento
+    ):
         raise ErroDeEventoCatalogo(
             "dhEvento deve ser AAAA-MM-DDTHH:MM:SS±HH:MM "
             "(o leiaute não aceita 'Z', apesar do tipo se chamar TSDateTimeUTC)"

@@ -61,7 +61,7 @@ class ResumoPersistencia:
 
 def _normalizar(nsu: str) -> str:
     """NSU sempre com 15 dígitos, como o leiaute exige; vazio/ inválido vira o inicial."""
-    if not nsu.isdigit():
+    if not (nsu.isascii() and nsu.isdigit()):
         return NSU_INICIAL
     return nsu.zfill(15)
 

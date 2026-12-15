@@ -369,7 +369,7 @@ class EmitenteIn(BaseModel):
     cnpj: str = Field(min_length=14, max_length=14)
     nome: str = Field(min_length=1, max_length=60)
     ie: str = Field(min_length=2, max_length=14)
-    municipio_ibge: str = Field(min_length=7, max_length=7, pattern=r"^\d{7}$")
+    municipio_ibge: str = Field(min_length=7, max_length=7, pattern=r"^[0-9]{7}$")
     municipio: str = Field(min_length=1, max_length=60)
     uf: str = Field(min_length=2, max_length=2)
     logradouro: str = Field(default="RUA A", max_length=60)
@@ -391,7 +391,7 @@ class EmitenteIn(BaseModel):
 
 
 class MunicipioCarregamentoIn(BaseModel):
-    codigo_ibge: str = Field(min_length=7, max_length=7, pattern=r"^\d{7}$")
+    codigo_ibge: str = Field(min_length=7, max_length=7, pattern=r"^[0-9]{7}$")
     nome: str = Field(min_length=1, max_length=60)
 
     def para_dominio(self) -> MunicipioCarregamento:
@@ -402,7 +402,7 @@ class DescargaIn(BaseModel):
     """`infMunDescarga`. CT-e (`infCTe`) para o prestador de serviço de transporte; NF-e (`infNFe`) para o carga
     própria e para quem emitirá CT-e globalizado (MOC, F14 a F16). Ao menos uma chave por município (F26)."""
 
-    codigo_ibge: str = Field(min_length=7, max_length=7, pattern=r"^\d{7}$")
+    codigo_ibge: str = Field(min_length=7, max_length=7, pattern=r"^[0-9]{7}$")
     nome: str = Field(min_length=1, max_length=60)
     chaves_nfe: tuple[str, ...] = Field(default=(), max_length=20_000)
     chaves_cte: tuple[str, ...] = Field(

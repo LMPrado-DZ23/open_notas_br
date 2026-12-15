@@ -32,7 +32,7 @@ def montar_cons_stat_serv_cte(*, cuf: str, ambiente: str) -> bytes:
     O leiaute exige `cUF` (ao contrário do `consStatServ` de NF-e, que usa `xServ` sozinho) —
     descoberto pelo XSD, não por tentativa.
     """
-    if len(cuf) != 2 or not cuf.isdigit():
+    if len(cuf) != 2 or not (cuf.isascii() and cuf.isdigit()):
         raise ValueError(f"cUF precisa ter 2 dígitos: {cuf!r}")
     if ambiente not in ("1", "2"):
         raise ValueError(f"ambiente precisa ser '1' (produção) ou '2' (homologação): {ambiente!r}")

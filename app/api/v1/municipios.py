@@ -84,7 +84,7 @@ async def listar(
 @router.get("/{codigo_ibge}")
 async def obter(codigo_ibge: str, db: AsyncSession = Depends(get_session)) -> dict:
     """Requisitos de emissão do município, para o cliente se preparar."""
-    if len(codigo_ibge) != 7 or not codigo_ibge.isdigit():
+    if len(codigo_ibge) != 7 or not (codigo_ibge.isascii() and codigo_ibge.isdigit()):
         raise HTTPException(
             status_code=422,
             detail="código IBGE deve ter 7 dígitos",

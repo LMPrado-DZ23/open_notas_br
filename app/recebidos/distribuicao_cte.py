@@ -63,7 +63,7 @@ class PedidoForaDoLeiaute(ValueError):
 
 def nsu_15(valor: str, *, rotulo: str) -> str:
     """NSU no formato `TNSU` (`[0-9]{15}`): até 15 dígitos, completado com zeros à esquerda."""
-    if not valor.isdigit() or len(valor) > 15:
+    if not (valor.isascii() and valor.isdigit()) or len(valor) > 15:
         raise PedidoForaDoLeiaute(f"{rotulo} precisa ter até 15 dígitos: {valor!r}")
     return valor.zfill(15)
 

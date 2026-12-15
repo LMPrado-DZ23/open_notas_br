@@ -28,7 +28,7 @@ class ParteIn(BaseModel):
     cnpj: str | None = Field(default=None, min_length=TAMANHO_CNPJ, max_length=TAMANHO_CNPJ)
     cpf: str | None = Field(default=None, min_length=TAMANHO_CPF, max_length=TAMANHO_CPF)
     ie: str | None = Field(default=None, min_length=2, max_length=14)
-    municipio_ibge: str = Field(min_length=7, max_length=7, pattern=r"^\d{7}$")
+    municipio_ibge: str = Field(min_length=7, max_length=7, pattern=r"^[0-9]{7}$")
     municipio: str = Field(min_length=1, max_length=60)
     uf: str = Field(min_length=2, max_length=2)
     logradouro: str = Field(default="RUA A", max_length=60)
@@ -71,7 +71,7 @@ class CTeIn(BaseModel):
     peso: Decimal = Field(gt=0)
     produto: str = Field(min_length=1, max_length=120)
     data_emissao: datetime
-    rntrc: str = Field(min_length=8, max_length=8, pattern=r"^\d{8}$")
+    rntrc: str = Field(min_length=8, max_length=8, pattern=r"^[0-9]{8}$")
     chaves_documentos: tuple[str, ...] = Field(min_length=1)
 
     @field_validator("chaves_documentos")

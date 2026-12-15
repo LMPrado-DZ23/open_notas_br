@@ -105,7 +105,7 @@ def _procurar(raiz, *caminhos: str) -> str:
 
 
 def _formatar_cep(valor: str) -> str:
-    digitos = re.sub(r"\D", "", valor)
+    digitos = re.sub(r"[^0-9]", "", valor)
     if len(digitos) == 8:
         return f"{digitos[:5]}-{digitos[5:]}"
     return valor
@@ -124,7 +124,7 @@ def _formatar_endereco(raiz, prefixo: str) -> str:
 
 
 def _formatar_data_hora(valor: str) -> str:
-    achado = re.match(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})", valor)
+    achado = re.match(r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2})", valor)
     if not achado:
         return valor
     ano, mes, dia, hora, minuto = achado.groups()
@@ -242,7 +242,7 @@ def codigo_do_volume(dados: DadosEtiqueta, volume: Volume) -> str:
     reimpressão produza o mesmo código.
     """
     prefixo = _prefixo_codigo(dados.emitente_nome)
-    numero = re.sub(r"\D", "", dados.numero_nota).rjust(7, "0")
+    numero = re.sub(r"[^0-9]", "", dados.numero_nota).rjust(7, "0")
     return f"{prefixo}{numero}V{volume.indice}"
 
 

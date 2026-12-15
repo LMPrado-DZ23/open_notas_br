@@ -122,7 +122,7 @@ def cstat_da_prova(documento: FiscalDocument) -> str:
         if cstat:
             return cstat
     codigo = documento.codigo_status or ""
-    return codigo if codigo.isdigit() else ""
+    return codigo if (codigo.isascii() and codigo.isdigit()) else ""
 
 
 async def _documento(

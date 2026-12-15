@@ -43,11 +43,11 @@ from notasbr.cadastros import apenas_digitos, normalizar_cnpj
 
 ET.register_namespace("", NS_NFSE)
 
-_RE_MUNICIPIO = re.compile(r"^\d{7}$")
-_RE_CTRIBNAC = re.compile(r"^\d{6}$")
-_RE_CINDOP = re.compile(r"^\d{6}$")
-_RE_CCLASSTRIB = re.compile(r"^\d{6}$")
-_RE_NBS = re.compile(r"^\d{9}$")
+_RE_MUNICIPIO = re.compile(r"^[0-9]{7}$")
+_RE_CTRIBNAC = re.compile(r"^[0-9]{6}$")
+_RE_CINDOP = re.compile(r"^[0-9]{6}$")
+_RE_CCLASSTRIB = re.compile(r"^[0-9]{6}$")
+_RE_NBS = re.compile(r"^[0-9]{9}$")
 _RE_PAIS_ISO = re.compile(r"^[A-Z]{2}$")
 
 #: `opSimpNac`: 1 = não optante, 2 = MEI, 3 = ME/EPP.
@@ -503,7 +503,7 @@ def _validar(entrada: DpsInput) -> None:
 
     if not _RE_CTRIBNAC.match(entrada.c_trib_nac or ""):
         raise ErroDps(f"cTribNac inválido: {entrada.c_trib_nac!r} (6 dígitos)")
-    if entrada.c_trib_mun and not entrada.c_trib_mun.isdigit():
+    if entrada.c_trib_mun and not (entrada.c_trib_mun.isascii() and entrada.c_trib_mun.isdigit()):
         raise ErroDps(f"cTribMun inválido: {entrada.c_trib_mun!r}")
 
     prest = entrada.prestador
@@ -618,7 +618,7 @@ def _validar_grupos_nt009(entrada: DpsInput, versao: VersaoLeiaute, nt009: bool)
             f"bensMoveis aceita até {MAX_BENS_MOVEIS} ocorrências (NT 009 v1.02 item 2.7)"
         )
     for bem in ibs.bens_moveis:
-        if not re.fullmatch(r"\d{8}", bem.ncm or ""):
+        if not re.fullmatch(r"[0-9]{8}", bem.ncm or ""):
             raise ErroDps(f"cNCMBemMovel inválido: {bem.ncm!r} (8 dígitos)")
         if not (bem.descricao or "").strip():
             raise ErroDps("xNCMBemMovel é obrigatório em bensMoveis")

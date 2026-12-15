@@ -57,7 +57,7 @@ class EventoConsultado:
     def com_prova(self) -> bool:
         return (
             self.cstat in CSTAT_EVENTO_REGISTRADO
-            and bool(re.fullmatch(r"\d{15}", self.protocolo or ""))
+            and bool(re.fullmatch(r"[0-9]{15}", self.protocolo or ""))
             and instante(self.dh_registro) is not None
         )
 

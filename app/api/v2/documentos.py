@@ -1232,7 +1232,7 @@ async def _registro_local_orfao(
 def _com_prova_local(gravado: NfeEvento) -> bool:
     """Registrado (135/136/155) com protocolo de 15 dígitos; o 573 (duplicidade) não traz prova própria."""
     return gravado.cstat in reconsulta.CSTAT_EVENTO_REGISTRADO and bool(
-        re.fullmatch(r"\d{15}", gravado.protocolo_evento or "")
+        re.fullmatch(r"[0-9]{15}", gravado.protocolo_evento or "")
     )
 
 

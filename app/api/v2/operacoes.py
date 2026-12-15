@@ -104,7 +104,7 @@ class InutilizacaoV2In(BaseModel):
     justificativa: str = Field(min_length=MIN_JUSTIFICATIVA, max_length=MAX_JUSTIFICATIVA)
     ano: str | None = Field(
         default=None,
-        pattern=r"^\d{2}$",
+        pattern=r"^[0-9]{2}$",
         description="ano da numeração (AA); padrão: o ano corrente",
     )
 
@@ -166,10 +166,11 @@ async def _saida_inutilizacao(
 def _estado_da_linha(linha: NfeInutilizacao) -> str:
     """Homologada só com prova: cStat 102/256 e protocolo de 15 dígitos."""
     prova = _prova_inutilizacao(linha)
+    protocolo = prova.nProt or ""
     completa = (
         prova.cStat in CSTAT_INUTILIZADA
-        and len(prova.nProt or "") == 15
-        and (prova.nProt or "").isdigit()
+        and len(protocolo) == 15
+        and (protocolo.isascii() and protocolo.isdigit())
     )
     return "homologada" if completa else "situacao_incerta"
 

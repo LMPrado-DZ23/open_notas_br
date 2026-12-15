@@ -280,7 +280,7 @@ def chave_em_blocos(chave: str) -> str:
     return " ".join(chave[i : i + 4] for i in range(0, len(chave), 4))
 
 
-_DATA_HORA = re.compile(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})")
+_DATA_HORA = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})")
 
 
 def data_hora_completa(valor: str) -> str:

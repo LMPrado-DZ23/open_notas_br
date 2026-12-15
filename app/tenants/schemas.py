@@ -118,7 +118,7 @@ class TenantKeyRotacionadaOut(BaseModel):
 class TenantFiscalConfigIn(BaseModel):
     """Configuração fiscal de um município para o tenant."""
 
-    municipio_ibge: str = Field(..., min_length=7, max_length=7, pattern=r"^\d{7}$")
+    municipio_ibge: str = Field(..., min_length=7, max_length=7, pattern=r"^[0-9]{7}$")
     municipio_nome: str | None = Field(default=None, max_length=120)
     uf: str | None = Field(default=None, min_length=2, max_length=2)
     aderente_emissor_nacional: bool = False

@@ -68,7 +68,7 @@ def extrair_prova(xml_autorizado: str | None) -> dict[str, str | None]:
 def prova_completa(prova: dict[str, str | None], *, modelo: str, tp_amb: str) -> bool:
     return (
         prova["cStat"] in CSTAT_AUTORIZADA
-        and bool(re.fullmatch(r"\d{15}", prova["nProt"] or ""))
+        and bool(re.fullmatch(r"[0-9]{15}", prova["nProt"] or ""))
         and chave_valida(prova["chave"], modelo)
         and prova["tpAmb"] == tp_amb
         and instante(prova["dhRecbto"]) is not None

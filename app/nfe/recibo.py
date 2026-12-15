@@ -70,7 +70,7 @@ class ResultadoRecibo:
 
 def montar_consReciNFe(*, recibo: str, ambiente: str) -> bytes:
     """`consReciNFe`: pergunta o desfecho do lote cujo recibo foi devolvido."""
-    if not recibo.isdigit() or not (1 <= len(recibo) <= 15):
+    if not (recibo.isascii() and recibo.isdigit()) or not (1 <= len(recibo) <= 15):
         # O leiaute define `nRec` como 1..15 dígitos; validar aqui evita gastar chamada com erro nosso.
         raise ErroValidacaoNFe(
             f"número do recibo inválido: esperado 1 a 15 dígitos, recebido {recibo!r}"

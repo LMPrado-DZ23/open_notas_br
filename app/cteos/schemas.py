@@ -52,7 +52,7 @@ Percentual = Annotated[Decimal, Field(ge=0, max_digits=5, decimal_places=2)]
 #: `TDec_1104`: até 11 inteiros e 4 decimais.
 Quantidade = Annotated[Decimal, Field(ge=0, max_digits=15, decimal_places=4)]
 Texto60 = Annotated[str, Field(min_length=2, max_length=60)]
-Municipio = Annotated[str, Field(pattern=r"^\d{7}$")]
+Municipio = Annotated[str, Field(pattern=r"^[0-9]{7}$")]
 
 
 class EnderecoIn(BaseModel):
@@ -63,7 +63,7 @@ class EnderecoIn(BaseModel):
     municipio_ibge: Municipio
     municipio: Texto60
     uf: UF
-    cep: str | None = Field(default=None, pattern=r"^\d{8}$")
+    cep: str | None = Field(default=None, pattern=r"^[0-9]{8}$")
 
     def para_dominio(self) -> Endereco:
         return Endereco(
@@ -81,12 +81,12 @@ class EnderecoIn(BaseModel):
 class EmitenteOSIn(BaseModel):
     #: CNPJ numérico: a chave de acesso deste projeto é composta só de dígitos.
     cnpj: str = Field(pattern=r"^\d{14}$")
-    ie: str = Field(pattern=r"^\d{2,14}$")
+    ie: str = Field(pattern=r"^[0-9]{2,14}$")
     nome: Texto60
     nome_fantasia: Texto60 | None = None
     crt: Literal["1", "2", "3", "4"]
     endereco: EnderecoIn
-    fone: str | None = Field(default=None, pattern=r"^\d{6,14}$")
+    fone: str | None = Field(default=None, pattern=r"^[0-9]{6,14}$")
 
     @property
     def uf(self) -> str:
@@ -108,10 +108,10 @@ class EmitenteOSIn(BaseModel):
 class TomadorIn(BaseModel):
     cnpj: str | None = Field(default=None, pattern=r"^\d{14}$")
     cpf: str | None = Field(default=None, pattern=r"^\d{11}$")
-    ie: str | None = Field(default=None, pattern=r"^(\d{0,14}|ISENTO)$")
+    ie: str | None = Field(default=None, pattern=r"^([0-9]{0,14}|ISENTO)$")
     nome: Texto60
     nome_fantasia: Texto60 | None = None
-    fone: str | None = Field(default=None, pattern=r"^\d{6,14}$")
+    fone: str | None = Field(default=None, pattern=r"^[0-9]{6,14}$")
     endereco: EnderecoIn
     email: str | None = Field(default=None, max_length=60, pattern=r"^[^@]+@[^\.]+\..+$")
 
@@ -288,8 +288,8 @@ class FretamentoIn(BaseModel):
 
 
 class ModalRodoviarioOSIn(BaseModel):
-    taf: str | None = Field(default=None, pattern=r"^\d{12}$")
-    nro_reg_estadual: str | None = Field(default=None, pattern=r"^\d{25}$")
+    taf: str | None = Field(default=None, pattern=r"^[0-9]{12}$")
+    nro_reg_estadual: str | None = Field(default=None, pattern=r"^[0-9]{25}$")
     veiculo: VeiculoIn | None = None
     fretamento: FretamentoIn | None = None
 

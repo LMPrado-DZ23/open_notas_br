@@ -232,7 +232,9 @@ def _confere_com_o_enviado(
         resultado.ambiente in (None, ambiente)
         and resultado.chave in (None, chave)
         and resultado.tipo_evento in (None, tipo)
-        and (numero is None or (numero.isdigit() and int(numero) == sequencia))
+        and (
+            numero is None or ((numero.isascii() and numero.isdigit()) and int(numero) == sequencia)
+        )
     )
 
 

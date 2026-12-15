@@ -533,7 +533,7 @@ def _nfe_item(ctx: Contexto, n: int, det: Arvore, registrar: Registrar) -> None:
     if ipi_nt in FAIXA_CENQ:
         inicio, fim = FAIXA_CENQ[_texto(ipi_nt)]
         c_enq = _texto(caminho(imposto, "IPI", "cEnq"))
-        if not (c_enq.isdigit() and inicio <= int(c_enq) <= fim):
+        if not ((c_enq.isascii() and c_enq.isdigit()) and inicio <= int(c_enq) <= fim):
             _regra(
                 registrar,
                 f"{MOC}, O09-10 (388): CST do IPI incompatível com o código de enquadramento",

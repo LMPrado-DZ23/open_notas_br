@@ -67,7 +67,9 @@ class MunicipioParaDriver:
     fonte_url: str | None = None
 
     def __post_init__(self) -> None:
-        if len(self.codigo_ibge) != 7 or not self.codigo_ibge.isdigit():
+        if len(self.codigo_ibge) != 7 or not (
+            self.codigo_ibge.isascii() and self.codigo_ibge.isdigit()
+        ):
             raise ValueError(f"código IBGE inválido: {self.codigo_ibge!r}")
 
 

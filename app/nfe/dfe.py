@@ -136,7 +136,7 @@ def _nsu(valor: str, *, rotulo: str) -> str:
     `TNSU` tem `pattern="[0-9]{15}"`. Mandar `"0"` é recusado pelo próprio XSD — foi o que a validação mostrou
     na primeira tentativa; o valor precisa ser `000000000000000`.
     """
-    if not valor.isdigit() or len(valor) > 15:
+    if not (valor.isascii() and valor.isdigit()) or len(valor) > 15:
         raise ErroValidacaoNFe(f"{rotulo} precisa ter até 15 dígitos: {valor!r}")
     return valor.zfill(15)
 

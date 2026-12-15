@@ -178,7 +178,7 @@ async def simular_retorno(
 ) -> ResultadoRegularizacao:
     """Registra um retorno sintético sem tocar na prova fiscal do documento."""
     chave = _validar_chave(chave)
-    if not re.fullmatch(r"\d{3}", cstat):
+    if not re.fullmatch(r"[0-9]{3}", cstat):
         raise RegularizacaoInvalida("cStat simulado deve ter três dígitos")
     linha = await _obter_para_atualizacao(sessao, tenant_id=tenant_id, chave=chave)
     if linha is None:
@@ -218,9 +218,9 @@ async def registrar_retorno_epec(
         raise RegularizacaoInvalida("retorno EPEC não corresponde à chave informada")
     if retorno.tp_evento != TIPO_EVENTO:
         raise RegularizacaoInvalida("retorno não é um evento EPEC")
-    if not re.fullmatch(r"\d{3}", retorno.cstat_lote):
+    if not re.fullmatch(r"[0-9]{3}", retorno.cstat_lote):
         raise RegularizacaoInvalida("cStat do lote EPEC deve ter três dígitos")
-    if retorno.cstat_evento is not None and not re.fullmatch(r"\d{3}", retorno.cstat_evento):
+    if retorno.cstat_evento is not None and not re.fullmatch(r"[0-9]{3}", retorno.cstat_evento):
         raise RegularizacaoInvalida("cStat do evento EPEC deve ter três dígitos")
 
     linha = await _obter_para_atualizacao(sessao, tenant_id=tenant_id, chave=chave)

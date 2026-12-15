@@ -92,8 +92,10 @@ REGRA_ARREDONDAMENTO: Final = (
 )
 FONTE_FORMULA: Final = "LC 123/2006, art. 18 §1º-A"
 
-_RE_COMPETENCIA: Final = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
-_RE_TETO: Final = re.compile(r"percentual efetivo máximo devido ao (\w+) será de (\d+(?:,\d+)?)%")
+_RE_COMPETENCIA: Final = re.compile(r"^([0-9]{4})-(0[1-9]|1[0-2])$")
+_RE_TETO: Final = re.compile(
+    r"percentual efetivo máximo devido ao (\w+) será de ([0-9]+(?:,[0-9]+)?)%"
+)
 _MARCA_NOTA: Final = "(*)"
 
 FONTE_FATOR_R: Final = "LC 123/2006, art. 18 §§5º-J e 5º-M (fator R): regra de escolha entre Anexo III e V não extraída"

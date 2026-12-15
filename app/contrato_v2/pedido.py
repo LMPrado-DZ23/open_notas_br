@@ -67,7 +67,7 @@ from app.nfe.pedido import EmitenteIn, ItemIn, PedidoNfceProntoIn, PedidoNfeIn, 
 from app.nfe.totais import calcular, valor_item
 
 REFERENCIA = r"^[A-Za-z0-9]{32}$"
-FORMATO_DEC = re.compile(r"\d{1,15}(\.\d{1,10})?")
+FORMATO_DEC = re.compile(r"[0-9]{1,15}(\.[0-9]{1,10})?")
 CENTAVO = Decimal("0.01")
 
 #: Grupos do leiaute 4.00 que o motor **não** monta: o pedido que os traz recebe `409 CAPACIDADE_INDISPONIVEL`
@@ -166,12 +166,12 @@ class DestinatarioV2In(Estrito):
     numero: str | None = Field(default=None, min_length=1, max_length=60)
     bairro: str | None = Field(default=None, min_length=1, max_length=60)
     municipio: str | None = Field(default=None, min_length=1, max_length=60)
-    codigo_municipio: str | None = Field(default=None, pattern=r"^\d{7}$")
+    codigo_municipio: str | None = Field(default=None, pattern=r"^[0-9]{7}$")
     uf: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
-    cep: str | None = Field(default=None, pattern=r"^\d{8}$")
-    cPais: str | None = Field(default=None, pattern=r"^\d{1,4}$")
+    cep: str | None = Field(default=None, pattern=r"^[0-9]{8}$")
+    cPais: str | None = Field(default=None, pattern=r"^[0-9]{1,4}$")
     xPais: str | None = Field(default=None, min_length=1, max_length=60)
-    indIEDest: str | None = Field(default=None, pattern=r"^\d$")
+    indIEDest: str | None = Field(default=None, pattern=r"^[0-9]$")
     IE: str | None = Field(default=None, min_length=2, max_length=14)
     email: str | None = Field(default=None, min_length=1, max_length=60)
 
@@ -179,11 +179,11 @@ class DestinatarioV2In(Estrito):
 class ItemV2In(Estrito):
     cProd: str = Field(min_length=1, max_length=60)
     xProd: str = Field(min_length=1, max_length=120)
-    NCM: str = Field(pattern=r"^\d{8}$")
-    CEST: str | None = Field(default=None, pattern=r"^\d{7}$")
+    NCM: str = Field(pattern=r"^[0-9]{8}$")
+    CEST: str | None = Field(default=None, pattern=r"^[0-9]{7}$")
     nDPI: str | None = Field(
         default=None,
-        pattern=r"^20\d{13}$",
+        pattern=r"^20[0-9]{13}$",
         description="número do DPI na internação (NT 2025.002-RTC v1.61, I07); só NF-e, com grupo II",
     )
     indBemMovelUsado: str | None = Field(
@@ -194,21 +194,21 @@ class ItemV2In(Estrito):
     indEscala: str | None = Field(default=None, pattern=r"^[SN]$")
     CNPJFab: str | None = Field(default=None, pattern=r"^[0-9A-Z]{12}\d{2}$")
     cBenef: str | None = Field(default=None, min_length=8, max_length=10)
-    EXTIPI: str | None = Field(default=None, pattern=r"^\d{2,3}$")
-    CFOP: str = Field(pattern=r"^\d{4}$")
+    EXTIPI: str | None = Field(default=None, pattern=r"^[0-9]{2,3}$")
+    CFOP: str = Field(pattern=r"^[0-9]{4}$")
     uCom: str = Field(min_length=1, max_length=6)
-    qCom_dec: str = Field(pattern=r"^\d{1,11}(\.\d{1,4})?$")
+    qCom_dec: str = Field(pattern=r"^[0-9]{1,11}(\.[0-9]{1,4})?$")
     vUnCom_cents: Centavos | None = None
-    vUnCom_dec: str | None = Field(default=None, pattern=r"^\d{1,11}(\.\d{1,10})?$")
+    vUnCom_dec: str | None = Field(default=None, pattern=r"^[0-9]{1,11}(\.[0-9]{1,10})?$")
     vProd_cents: Centavos
     vFrete_cents: Centavos | None = None
     vSeg_cents: Centavos | None = None
     vDesc_cents: Centavos = 0
     vOutro_cents: Centavos | None = None
-    indTot: str = Field(default="1", pattern=r"^\d$")
+    indTot: str = Field(default="1", pattern=r"^[0-9]$")
     DI: list[DiIn] | None = Field(default=None, max_length=100)
     xPed: str | None = Field(default=None, min_length=1, max_length=15)
-    nItemPed: str | None = Field(default=None, pattern=r"^\d{1,6}$")
+    nItemPed: str | None = Field(default=None, pattern=r"^[0-9]{1,6}$")
     vTotTrib_cents: Centavos | None = None
     ICMS: IcmsIn | None = None
     IPI: IpiIn | None = None
@@ -249,13 +249,13 @@ class IssqnTotIn(Estrito):
     vISS_cents: Centavos | None = None
     vPIS_cents: Centavos | None = None
     vCOFINS_cents: Centavos | None = None
-    dCompet: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    dCompet: str = Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
     vDeducao_cents: Centavos | None = None
     vOutro_cents: Centavos | None = None
     vDescIncond_cents: Centavos | None = None
     vDescCond_cents: Centavos | None = None
     vISSRet_cents: Centavos | None = None
-    cRegTrib: str | None = Field(default=None, pattern=r"^\d$")
+    cRegTrib: str | None = Field(default=None, pattern=r"^[0-9]$")
 
 
 class IsTotIn(Estrito):
@@ -334,16 +334,16 @@ class PedidoV2In(Estrito):
     dhEmi: AwareDatetime | None = Field(default=None, description="ISO 8601 com fuso")
     natOp: str = Field(default="VENDA DE MERCADORIA", min_length=1, max_length=60)
     serie: int = Field(default=1, ge=1, le=999)
-    tpNF: str = Field(default="1", pattern=r"^\d$")
+    tpNF: str = Field(default="1", pattern=r"^[0-9]$")
     idDest: str | None = Field(
         default=None,
-        pattern=r"^\d$",
+        pattern=r"^[0-9]$",
         description="sem valor: 1 quando a UF do destinatário é a do emitente, senão 2 (contrato anterior)",
     )
-    finNFe: str = Field(default="1", pattern=r"^\d$")
-    indFinal: str = Field(default="1", pattern=r"^\d$")
-    indPres: str = Field(default="1", pattern=r"^\d$")
-    indIntermed: str | None = Field(default=None, pattern=r"^\d$")
+    finNFe: str = Field(default="1", pattern=r"^[0-9]$")
+    indFinal: str = Field(default="1", pattern=r"^[0-9]$")
+    indPres: str = Field(default="1", pattern=r"^[0-9]$")
+    indIntermed: str | None = Field(default=None, pattern=r"^[0-9]$")
     NFref: list[NfRefIn] | None = Field(default=None, max_length=999)
     emitente: EmitenteIn
     destinatario: DestinatarioV2In | None = None

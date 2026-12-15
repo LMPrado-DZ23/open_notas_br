@@ -181,7 +181,7 @@ def _moeda(valor: str) -> str:
 
 
 def _data(valor: str) -> str:
-    achado = re.match(r"(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})", valor)
+    achado = re.match(r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2})", valor)
     if not achado:
         return valor
     ano, mes, dia, hora, minuto = achado.groups()
@@ -207,8 +207,8 @@ def _endereco(raiz, prefixo: str) -> tuple[str, str, str]:
     uf = _procurar(raiz, f"{prefixo}/UF")
     municipio_uf = f"{municipio}/{uf}" if municipio or uf else ""
     cep = _procurar(raiz, f"{prefixo}/CEP")
-    if len(re.sub(r"\D", "", cep)) == 8:
-        digitos = re.sub(r"\D", "", cep)
+    if len(re.sub(r"[^0-9]", "", cep)) == 8:
+        digitos = re.sub(r"[^0-9]", "", cep)
         cep = f"{digitos[:5]}-{digitos[5:]}"
     return ", ".join(partes), municipio_uf, cep
 
@@ -275,7 +275,7 @@ def _duplicatas(raiz) -> list[str]:
         if local(elemento.tag) != "dup":
             continue
         vencimento = _procurar(elemento, "dVenc")
-        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", vencimento):
+        if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", vencimento):
             vencimento = f"{vencimento[8:]}/{vencimento[5:7]}/{vencimento[:4]}"
         duplicatas.append(
             " ".join(

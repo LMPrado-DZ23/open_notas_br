@@ -99,7 +99,7 @@ def _formatar_documento(valor: str) -> str:
 
 def _formatar_data(valor: str) -> str:
     """ISO (AAAA-MM-DD...) para DD/MM/AAAA."""
-    achado = re.match(r"(\d{4})-(\d{2})-(\d{2})", valor)
+    achado = re.match(r"([0-9]{4})-([0-9]{2})-([0-9]{2})", valor)
     if not achado:
         return valor
     ano, mes, dia = achado.groups()

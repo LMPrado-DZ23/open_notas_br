@@ -29,7 +29,7 @@ router = APIRouter(prefix="/credenciais-municipais", tags=["credenciais"])
 class CredencialIn(BaseModel):
     """Dados de entrada. Segredo só entra, nunca sai."""
 
-    codigo_ibge: str = Field(min_length=7, max_length=7, pattern=r"^\d{7}$")
+    codigo_ibge: str = Field(min_length=7, max_length=7, pattern=r"^[0-9]{7}$")
     inscricao_municipal: str | None = Field(default=None, max_length=20)
     usuario_ws: str | None = Field(default=None, max_length=200)
     #: `SecretStr`: o valor não aparece em `repr` nem em log; a rota está em `ROTAS_COM_SEGREDO_NO_CORPO`.

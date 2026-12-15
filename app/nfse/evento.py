@@ -102,7 +102,7 @@ def _validar_chave_e_tipo(chave: str, tipo: str, versao: VersaoLeiaute) -> None:
         raise ErroDeEvento(
             f"chave fora do padrão do leiaute {regra.versao.value} (TSChaveNFSe): {regra.padrao_chave}"
         )
-    if not re.fullmatch(r"\d{6}", tipo):
+    if not re.fullmatch(r"[0-9]{6}", tipo):
         raise ErroDeEvento(f"tipo de evento deve ter 6 dígitos; recebeu {tipo!r}")
 
 
