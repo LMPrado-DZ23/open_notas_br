@@ -53,6 +53,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
+from app.contingencia import cte as contingencia_cte
 from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -436,7 +437,19 @@ async def registrar(
 
     # A chave começa pelo cUF (código IBGE); a tabela de endpoints é por sigla.
     uf = sigla_de(chave[:2])
-    url = await url_evento(db, perfil=perfil, uf=uf, ambiente=ambiente_fiscal)
+    # O cancelamento do que a SVC autorizou vai à SVC; os outros eventos ela recusa (MOC CT-e 4.00, N09, 530).
+    svc = contingencia_cte.svc_da_chave(chave) if tipo == construtor.TIPO_CANCELAMENTO else None
+    autorizador = svc or uf
+    if svc is None:
+        url = await url_evento(db, perfil=perfil, uf=uf, ambiente=ambiente_fiscal)
+    else:
+        url = await contingencia_cte.url_da_svc(
+            db,
+            svc=svc,
+            modelo=perfil.modelo,
+            ambiente=tp_amb(ambiente_fiscal),
+            servico=ServicoSefaz.CTE_RECEPCAO_EVENTO,
+        )
 
     # Intenção antes do envio. Linha pendente que já existe não é tocada: o XML dela é o da tentativa que pode
     # estar no autorizador, e só um desfecho conhecido a substitui. Linha recusada é reaproveitada.
@@ -476,14 +489,14 @@ async def registrar(
     try:
         resposta = await executar(
             registro_padrao,
-            chave_sefaz(uf, perfil.circuito),
+            chave_sefaz(autorizador, perfil.circuito),
             chamada,
             erros_transitorios=(ErroTransporte,),
         )
     except CircuitoAberto as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"circuito aberto para {uf}; tente em {exc.retry_after_s:.0f}s",
+            detalhe=f"circuito aberto para {autorizador}; tente em {exc.retry_after_s:.0f}s",
         ) from exc
     except ErroSefazDefinitivo as exc:
         # SOAP Fault: o autorizador respondeu e recusou o pedido. Não é falha de transporte, e repetir o
