@@ -15,17 +15,17 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from lxml import etree
 from pydantic import AfterValidator, Field, model_validator
 
-from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.tipos import Estrito, Ppm
 from app.core.catalogo_erros import CodigoErro
 from app.danfse.localidades import municipio
 from app.dfe_servicos import Perfil, qrcode, xsd
 from app.dfe_servicos.ibscbs import Coletor
-from notasbr.chave import calcular_dv
+from notasbr.chave import calcular_dv, chave_valida
 
 VERSAO_PROCESSO = "open-notas-br"
 TP_EMIS_NORMAL = "1"
@@ -107,6 +107,21 @@ class InfAdicIn(Estrito):
 
 class PixIn(Estrito):
     urlQRCodePIX: str = Field(min_length=2, max_length=2000)
+
+
+#: `TChDFeRTC`: chave de DF-e com CNPJ que pode ser alfanumérico.
+CHAVE_DFE = r"^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$"
+
+
+class CompraGovIn(Estrito):
+    """`ide/gCompraGov` (`TCompraGovReduzido` do `DFeTiposBasicos`): ente, redutor, operação e DF-e anteriores."""
+
+    tpEnteGov: Literal["1", "2", "3", "4", "5", "6"]
+    pRedutor_ppm: Ppm
+    tpOperGov: Literal["1", "2", "3", "4"]
+    refDFeAnt: list[Annotated[str, Field(pattern=CHAVE_DFE)]] | None = Field(
+        default=None, min_length=1, max_length=99
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -291,12 +306,64 @@ def conferir_endereco(erros: Coletor, onde: str, endereco: EnderecoIn, regras: s
         )
 
 
+def conferir_compra_gov(erros: Coletor, compra: CompraGovIn, *, cnpj_emit: str, fonte: str) -> None:
+    """Referências da compra governamental pelo tipo da operação e as chaves (Anexo I, rejeições 1004 a 1008 e 1012).
+
+    Ficam com o autorizador as que dependem da base dele: DF-e referenciado inexistente, com outra chave, em situação
+    inválida ou com outro `tpOperGov` (1009 a 1011, 1013 e 1014).
+    """
+    refs = compra.refDFeAnt or []
+    for operacao, permitido, regra in (
+        ("1", len(refs) == 0, "rejeição 1004: fornecimento com pagamento posterior sem refDFeAnt"),
+        ("2", len(refs) == 1, "rejeição 1005: recebimento do pagamento pede uma refDFeAnt"),
+        ("3", len(refs) >= 1, "rejeição 1006: fornecimento já pago pede refDFeAnt"),
+        ("4", len(refs) == 0, "rejeição 1007: pagamento com fornecimento posterior sem refDFeAnt"),
+    ):
+        if compra.tpOperGov == operacao and not permitido:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                campo="ide.gCompraGov.refDFeAnt",
+                regra=f"{fonte}, {regra}",
+                recebido=len(refs),
+            )
+    for indice, chave in enumerate(refs):
+        if not chave_valida(chave):
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                campo=f"ide.gCompraGov.refDFeAnt[{indice}]",
+                regra=f"{fonte}, rejeição 1008: chave com DV inválido",
+                recebido=chave,
+            )
+        if chave[6:14] != cnpj_emit[:8]:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                campo=f"ide.gCompraGov.refDFeAnt[{indice}]",
+                regra=f"{fonte}, rejeição 1012: DF-e de outro CNPJ-base",
+                recebido=chave[6:14],
+            )
+
+
+def escrever_compra_gov(ide: etree._Element, compra: CompraGovIn | None) -> None:
+    """`gCompraGov` depois de `dhCont`/`xJust` e antes de `tpPagAnt`, na ordem do `TCompraGovReduzido`."""
+    from app.dfe_servicos.ibscbs import percentual
+
+    if compra is None:
+        return
+    grupo = sub(ide, "gCompraGov")
+    sub(grupo, "tpEnteGov", compra.tpEnteGov)
+    sub(grupo, "pRedutor", percentual(compra.pRedutor_ppm))
+    sub(grupo, "tpOperGov", compra.tpOperGov)
+    for chave in compra.refDFeAnt or ():
+        sub(grupo, "refDFeAnt", chave)
+
+
 def conferir_municipio(erros: Coletor, campo: str, cmun: str) -> None:
     if municipio(cmun) is None:
         erros.add(CodigoErro.REGRA_LEIAUTE, campo=campo, regra="município inexistente (IBGE)")
 
 
 __all__ = [
+    "CHAVE_DFE",
     "DATA",
     "EMAIL",
     "NUMERO_MAXIMO",
@@ -306,6 +373,7 @@ __all__ = [
     "TP_EMIS_OFFLINE",
     "VERSAO_PROCESSO",
     "AutXmlIn",
+    "CompraGovIn",
     "Data",
     "DestIn",
     "EnderecoIn",
@@ -314,10 +382,12 @@ __all__ = [
     "PixIn",
     "assinar_e_validar",
     "cnf_aleatorio",
+    "conferir_compra_gov",
     "conferir_endereco",
     "conferir_municipio",
     "decimal_leiaute",
     "escrever_autxml",
+    "escrever_compra_gov",
     "escrever_contingencia",
     "escrever_dest",
     "escrever_endereco",

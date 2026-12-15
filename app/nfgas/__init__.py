@@ -33,7 +33,8 @@ LEIAUTE = {"versao": VERSAO, "pacote": "PL_NFGas NT2026.004 RTC 1.02"}
 #: O que o motor monta e o que recusa (`/v2/capacidades`, ONB-210).
 CAPACIDADES = {
     "grupos": [
-        "ide (tpEmis 1, e 2 com dhCont/xJust na rota v1; finNFGas 0, tpFat 1; tpPagAnt 1 ou 2)",
+        "ide (tpEmis 1, e 2 com dhCont/xJust na rota v1; finNFGas 0, tpFat 1; tpPagAnt 1 ou 2; gCompraGov com "
+        "refDFeAnt conferida pelo tpOperGov, rejeições 1004 a 1008 e 1012 do Anexo I)",
         "emit, dest (CNPJ, CPF ou idOutros; cNIS ou NB), instalacao, gMed",
         "det/gNormal com gTarif, prod (gMedicao, CFOP da NFGás, fatores PCS/PTZ/P/T, vItemLiq/vProdLiq) e sinal de "
         "dedução (cClass 5xxxxxx)",
@@ -49,7 +50,6 @@ CAPACIDADES = {
         },
         {"capacidade": "finNFGas=3", "motivo": "NFGás de substituição (gSub) ainda não"},
         {"capacidade": "tpFat=2/3", "motivo": "faturamento agregado e agregador ainda não"},
-        {"capacidade": "gCompraGov", "motivo": "compra governamental (ide/gCompraGov) ainda não"},
         {
             "capacidade": "tpPagAnt=3",
             "motivo": "fornecimento de pagamento antecipado (gPagAntecipado/chDFePagAnt, NT 2026.002 p. 11) ainda não",

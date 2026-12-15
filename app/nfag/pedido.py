@@ -34,15 +34,17 @@ from app.dfe_servicos import ibscbs
 from app.dfe_servicos.ibscbs import Coletor, IbsCbsComSnIn, IbsCbsTotIn, TotaisIbsCbs
 from app.dfe_servicos.leiaute import (
     AutXmlIn,
+    CompraGovIn,
     Data,
     DestIn,
     EnderecoIn,
     InfAdicIn,
     PixIn,
+    conferir_compra_gov,
     conferir_endereco,
     conferir_municipio,
 )
-from app.rtc.regras import Contexto, Rotulos
+from app.rtc.regras import CompraGov, Contexto, Rotulos
 from app.rtc.regras import conferir_documento as conferir_rtc_documento
 from notasbr.chave import chave_valida
 
@@ -124,6 +126,8 @@ class IdeNFAgIn(Estrito):
     cMunFG: str = Field(pattern=r"^[0-9]{7}$")
     finNFAg: str = Field(pattern=r"^[0-9]$")
     tpFat: str = Field(pattern=r"^[0-9]$")
+    #: Compra governamental (Anexo I, "Validações de Compras Governamentais"): redutor e operação com o ente.
+    gCompraGov: CompraGovIn | None = None
 
 
 class LigacaoIn(Estrito):
@@ -671,8 +675,15 @@ def conferir(
         isuf_emit=emitente.ISUFEmit,
         cnpj_emit=emitente.CNPJ,
         cnpj_dest=documento.dest.CNPJ,
+        compra_gov=(
+            CompraGov(tpEnteGov=compra.tpEnteGov, pRedutor_ppm=compra.pRedutor_ppm)
+            if (compra := documento.ide.gCompraGov) is not None
+            else None
+        ),
     )
     conferir_rtc_documento(erros.add, contexto, ROTULOS_IBSCBS)
+    if compra is not None:
+        conferir_compra_gov(erros, compra, cnpj_emit=emitente.CNPJ, fonte=f"{ANEXO} (pp. 20-21)")
     for n, det in enumerate(documento.det, start=1):
         _conferir_item(erros, n, det, contexto)
     totais = calcular_totais(documento, ano_emissao=dh_emissao.year)

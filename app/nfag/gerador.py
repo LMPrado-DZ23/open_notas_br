@@ -20,6 +20,7 @@ from app.dfe_servicos.leiaute import (
     assinar_e_validar,
     decimal_leiaute,
     escrever_autxml,
+    escrever_compra_gov,
     escrever_contingencia,
     escrever_dest,
     escrever_endereco,
@@ -238,6 +239,7 @@ def gerar(
     ):
         sub(ide, tag, valor)
     escrever_contingencia(ide, identificacao)
+    escrever_compra_gov(ide, documento.ide.gCompraGov)
 
     emit = sub(inf, "emit")
     sub(emit, "CNPJ", emitente.CNPJ)

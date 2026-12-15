@@ -1823,11 +1823,12 @@ _CELULAS_NFAG = (
             "ente, gALCZFMCBS, gTribRegular, gTribCompraGov, gTribSN e gEstornoCred, cClassTrib na tabela vigente e CST "
             "compatível, alíquota do ano (G81, G91, G103 e NT 2026.004 §3), contas G84-G119 e NT 2026.002 §3-§5 "
             "(1015, 1021, 1022, 1024, 1040-1045, 1055); o que pede a tabela de indicadores do CST/cClassTrib fica com o "
-            "autorizador; PIS, COFINS, retTrib (G172-G175, vNF = vProd - retenções pela G177), "
+            "autorizador; gCompraGov (G82/G92/G104, G136-G138, rejeições 1004-1008 e 1012; 1009-1011, 1013 e 1014 "
+            "com o autorizador); PIS, COFINS, retTrib (G172-G175, vNF = vProd - retenções pela G177), "
             "indDevolucao (G47, G48, G53), TFS, TFU, gFat, gAgencia com gHistCons, "
             "gQualiAgua, autXML; totais com o sinal do cClass (§7.6), NBR 5891 nos tributos e regras G18-G26, G67, "
             "G70, G102, G167-G171 e NT 2026.004 (1050, 1054, 1068) antes de montar; vTotDFe = vNF em 2026. Fora: "
-            "finNFAg 3, tpFat 2 a 5, gCompraGov, tpPagAnt, pgtoVinc, gProcRef e gRespTec (409 "
+            "finNFAg 3, tpFat 2 a 5, tpPagAnt, pgtoVinc, gProcRef e gRespTec (409 "
             "CAPACIDADE_INDISPONIVEL); SVRS para as 27 UFs (ADR 0035)"
         ),
     ),
@@ -2032,12 +2033,14 @@ _CELULAS_NFGAS = (
             "gALCZFMCBS, gTribRegular, gTribCompraGov e gEstornoCred, cClassTrib na tabela vigente e CST compatível, "
             "alíquota do ano (G74, G85, G97 e NT 2026.004 §3), contas G75-G118 e NT 2026.002 §6-§8 (1015, 1021, 1022, "
             "1024, 1040-1045, 1055); o que pede a tabela de indicadores do CST/cClassTrib fica com o autorizador; "
+            "gCompraGov (G76/G87/G99, rejeições 398-400, 1004-1008 e 1012; 1009-1011, 1013 e 1014 com o autorizador; "
+            "ICMS previsto também com tpOperGov 4); "
             "PIS, COFINS, retTrib (G140-G147, vNF = vProd - retenções pela G150), indDevolucao (G48, G56; sinal pela "
             "p. 23), gVolContrat e gProcRef (só estrutura: o Anexo não tem regra G de cálculo), TxReg, total com ICMSTot (vBCST, vST e vFCPST somados dos "
             "itens), gFat, gAgencia com gHistCons, "
             "autXML; totais com o sinal do cClass (§7.6), NBR 5891 nos tributos e regras G19-G25, G58, G66-G67, "
             "G84, G94, G96, G107, G125-G150, G167 e G169 antes de montar; vTotDFe = vNF em 2026. Fora: finNFGas 3, tpFat 2 e 3, "
-            "tpPagAnt=3, gCompraGov, pgtoVinc e gRespTec (409 CAPACIDADE_INDISPONIVEL); SVRS para as "
+            "tpPagAnt=3, pgtoVinc e gRespTec (409 CAPACIDADE_INDISPONIVEL); SVRS para as "
             "27 UFs (ADR 0035); códigos das rejeições G125 a G138 lidos por coordenadas na linha da regra (p. 21 do Anexo I)"
         ),
     ),

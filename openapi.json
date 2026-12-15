@@ -21528,6 +21528,64 @@
         ],
         "title": "ComponentePagamentoIn"
       },
+      "CompraGovIn": {
+        "properties": {
+          "tpEnteGov": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4",
+              "5",
+              "6"
+            ],
+            "title": "Tpentegov"
+          },
+          "pRedutor_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Predutor Ppm"
+          },
+          "tpOperGov": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "title": "Tpopergov"
+          },
+          "refDFeAnt": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$"
+                },
+                "type": "array",
+                "maxItems": 99,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refdfeant"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tpEnteGov",
+          "pRedutor_ppm",
+          "tpOperGov"
+        ],
+        "title": "CompraGovIn",
+        "description": "`ide/gCompraGov` (`TCompraGovReduzido` do `DFeTiposBasicos`): ente, redutor, operação e DF-e anteriores."
+      },
       "CondicaoIn": {
         "properties": {
           "campo": {
@@ -29841,6 +29899,16 @@
             "type": "string",
             "pattern": "^[0-9]$",
             "title": "Tpfat"
+          },
+          "gCompraGov": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompraGovIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -29933,6 +30001,16 @@
             "type": "string",
             "pattern": "^[0-9]$",
             "title": "Tpfat"
+          },
+          "gCompraGov": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompraGovIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "tpPagAnt": {
             "anyOf": [
