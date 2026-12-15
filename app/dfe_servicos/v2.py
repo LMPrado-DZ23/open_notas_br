@@ -137,14 +137,16 @@ def _tp(registro: DocumentoV2) -> str:
 def estado(perfil: Perfil, documento: FiscalDocument, registro: DocumentoV2) -> str:
     """Desfecho da transmissão no vocabulário da ONB-030 (a família não tem denegação nem lote em processamento).
 
-    Com prova completa, o documento cancelado (`cancelado_em`, gravado pelo evento ou pela consulta 101) é
-    `cancelado`: o protocolo de autorização que ele guarda não o faz autorizado.
+    Com prova completa, o documento cancelado (`cancelado_em`, gravado só com o `procEvento*` do cancelamento) é
+    `cancelado`: o protocolo de autorização que ele guarda não o faz autorizado. O 101 da consulta sem esse evento
+    deixa a situação incerta.
     """
     if documento.xml_autorizado:
         prova = extrair_prova(perfil, documento.xml_autorizado)
         return estado_com_prova(
             cancelada=documento.cancelado_em is not None,
-            prova_ok=prova_completa(prova, tp_amb=_tp(registro), chave=documento.chave),
+            prova_ok=prova_completa(prova, tp_amb=_tp(registro), chave=documento.chave)
+            and not servico.encerrado_sem_prova(documento),
         )
     if documento.codigo_status in CSTAT_INCERTA | {servico.SEM_CONFIRMACAO}:
         return "situacao_incerta"
@@ -431,7 +433,9 @@ async def reconsultar(
     await travar(db, tenant.id, f"v2:{modelo}:{referencia}")
     registro = await registro_obrigatorio(db, tenant, modelo, referencia)
     documento = await documento_do_registro(db, registro)
-    if registro.estado not in A_RECONSULTAR or documento is None:
+    # Autorizado também é consultado: a consulta traz o cancelamento com prova (ou o 101 sem ela) e os eventos de
+    # marcação do Fisco (§3.6.2, ONB-191).
+    if (registro.estado not in A_RECONSULTAR | {"autorizado"}) or documento is None:
         return saida(motor, registro, documento)
     uf = servico.uf_do_documento(documento)
     url = await _url(perfil, db, registro, uf, perfil.ws_consulta)
@@ -458,7 +462,8 @@ async def reconsultar(
     # `servico.consultar` já releu o documento com trava; agora o registro.
     fechado = await fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
-    if not fechado and documento.xml_autorizado:
+    if documento.xml_autorizado and registro.estado in A_RECONSULTAR | {"autorizado"}:
+        # Também o autorizado: a consulta pode ter trazido o cancelamento com prova, ou o 101 sem ela.
         registro.estado = estado(perfil, documento, registro)
         registro.rejeicao = None
     elif not fechado and situacao.cstat == CSTAT_NAO_CONSTA and not emissao_ativa:
@@ -741,6 +746,7 @@ async def pedir_evento(
     assert documento is not None  # `autorizado` (ou evento já pedido) só existe com documento
     uf = servico.uf_do_documento(documento)
     url = await _url(perfil, db, registro, uf, perfil.ws_evento)
+    url_consulta = await _url(perfil, db, registro, uf, perfil.ws_consulta)
     #: Primeira tentativa deste pedido: nenhuma transmissão anterior pode ter registrado o evento.
     primeira = item is None
     if item is None:
@@ -772,12 +778,14 @@ async def pedir_evento(
                 justificativa=justificativa,
                 transporte=transporte,
                 url=url,
+                url_consulta=url_consulta,
             )
             aceito, gravado, cancelou = (
                 cancelamento.aceito,
                 cancelamento.registro,
                 cancelamento.cancelou,
             )
+            incerto = cancelamento.duplicado and not aceito
         else:
             if pagamento is not None:
                 desfecho = await vinculacao.vincular(
@@ -802,6 +810,7 @@ async def pedir_evento(
                     ao_registrar_intencao=ligar,
                 )
             aceito, gravado, cancelou = desfecho.aceito, desfecho.registro, False
+            incerto = False
     except CircuitoAberto as exc:
         await db.commit()
         raise ErroDeCliente(
@@ -837,12 +846,13 @@ async def pedir_evento(
     if aceito:
         item.estado = "registrado"
         item.nfe_evento_id = gravado.id
+        await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
         if cancelou:
             registro.estado = "cancelado"
-        await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
-        if codigo == evento.TIPO_CANCELAMENTO:
             await avisar(db, tenant, registro)
-    else:
+    elif not incerto:
+        # Rejeição. O 631 sem a prova que a consulta traria (incerto) deixa o evento em `situacao_incerta`: o mesmo
+        # pedido volta a consultar, nunca reenvia.
         item.estado = "rejeitado"
         item.rejeicao = {"cStat": gravado.cstat, "xMotivo": gravado.motivo}
         await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)

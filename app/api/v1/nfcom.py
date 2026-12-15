@@ -68,7 +68,15 @@ class NFComOut(BaseModel):
     autorizado: bool = Field(
         description="true só com cStat 100/150 e protocolo de 16 dígitos gravado"
     )
-    cancelado: bool = False
+    cancelado: bool = Field(
+        default=False,
+        description="true só com o procEventoNFCom do cancelamento (110111, vinculado) gravado",
+    )
+    situacao_incerta: bool = Field(
+        default=False,
+        description="a consulta deu o documento por cancelado (cStat 101), mas sem o procEventoNFCom que prova o "
+        "cancelamento: nem autorizado nem cancelado até a reconsulta trazer o evento",
+    )
     sem_confirmacao: bool = Field(
         default=False,
         description="o envio ficou sem desfecho comprovado (sem resposta ou autorização sem protocolo válido): "

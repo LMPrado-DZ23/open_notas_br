@@ -698,7 +698,7 @@ class TestEmissao:
 
 
 class TestConsultaEStatus:
-    async def test_consulta_completa_a_prova_e_marca_cancelamento(
+    async def test_consulta_completa_a_prova_e_o_101_sem_o_evento_deixa_incerta(
         self, cliente, tenant, transporte_falso
     ) -> None:
         def sem_resposta(corpo):
@@ -715,7 +715,9 @@ class TestConsultaEStatus:
         cancelada = (
             await cliente.post(f"/v1/nfgas/{chave}/consultar", headers=tenant["cabecalho"])
         ).json()
-        assert cancelada["cancelado"] is True and cancelada["cstat"] == "100"
+        # 101 sozinho não prova o cancelamento (tests/test_dfe_servicos_prova.py): fica incerta.
+        assert cancelada["cancelado"] is False and cancelada["cstat"] == "100"
+        assert (cancelada["situacao_incerta"], cancelada["autorizado"]) == (True, False)
 
     async def test_status_do_servico(self, cliente, tenant, transporte_falso) -> None:
         enviados: list = []

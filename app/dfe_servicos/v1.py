@@ -112,7 +112,12 @@ class Motor:
 
 
 def campos_saida(perfil: Perfil, documento: FiscalDocument) -> dict[str, Any]:
-    """Campos da resposta v1. `cstat` é o do autorizador (o da prova); o rótulo interno nunca sai."""
+    """Campos da resposta v1. `cstat` é o do autorizador (o da prova); o rótulo interno nunca sai.
+
+    `situacao_incerta`: a consulta deu o documento por cancelado (101) sem o `procEvento*` que prova o
+    cancelamento: nem autorizado nem cancelado até a reconsulta trazer o evento.
+    """
+    incerta = servico.encerrado_sem_prova(documento)
     return {
         "chave": documento.chave or "",
         "numero": int(documento.numero or 0),
@@ -121,8 +126,9 @@ def campos_saida(perfil: Perfil, documento: FiscalDocument) -> dict[str, Any]:
         "cstat": cstat_da_prova(documento) or None,
         "motivo": documento.mensagem_status,
         "protocolo": documento.protocolo,
-        "autorizado": bool(documento.xml_autorizado),
+        "autorizado": bool(documento.xml_autorizado) and not incerta,
         "cancelado": documento.cancelado_em is not None,
+        "situacao_incerta": incerta,
         "sem_confirmacao": documento.codigo_status == servico.SEM_CONFIRMACAO,
     }
 
@@ -426,41 +432,19 @@ async def cancelar(
     db: AsyncSession,
     transporte: TransporteSOAP,
 ) -> servico.Cancelamento:
-    perfil = motor.perfil
-    exigir_escopo_de_transmissao(tenant)
-    gravado = await documento(perfil, db, tenant, chave)
-    url = await servico.url_servico(
-        perfil,
-        db,
-        uf=servico.uf_do_documento(gravado),
-        ambiente=tp_amb(AmbienteFiscal(gravado.ambiente)),
-        servico=perfil.ws_evento,
-    )
-    try:
-        return await servico.cancelar(
-            perfil,
+    gravado, url, url_consulta = await _evento_por_chave(motor, chave, tenant=tenant, db=db)
+    return await _no_autorizador(
+        servico.cancelar(
+            motor.perfil,
             db,
             tenant=tenant,
             documento=gravado,
             justificativa=justificativa,
             transporte=transporte,
             url=url,
+            url_consulta=url_consulta,
         )
-    except CircuitoAberto as exc:
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
-        ) from exc
-    except ErroSefazDefinitivo as exc:
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o envelope do evento ({exc})",
-        ) from exc
-    except ErroTransporte as exc:
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe="o autorizador não respondeu; a tentativa ficou gravada. Repita o MESMO pedido",
-        ) from exc
+    )
 
 
 class PagamentoIn(Estrito):
@@ -489,18 +473,18 @@ class CancelamentoVinculacaoIn(Estrito):
 
 async def _evento_por_chave(
     motor: Motor, chave: str, *, tenant: Tenant, db: AsyncSession
-) -> tuple[FiscalDocument, str]:
+) -> tuple[FiscalDocument, str, str]:
+    """O documento e as URLs do evento e da consulta (o 631 só se prova pela consulta da situação)."""
     perfil = motor.perfil
     exigir_escopo_de_transmissao(tenant)
     gravado = await documento(perfil, db, tenant, chave)
-    url = await servico.url_servico(
-        perfil,
-        db,
-        uf=servico.uf_do_documento(gravado),
-        ambiente=tp_amb(AmbienteFiscal(gravado.ambiente)),
-        servico=perfil.ws_evento,
+    uf = servico.uf_do_documento(gravado)
+    ambiente = tp_amb(AmbienteFiscal(gravado.ambiente))
+    url = await servico.url_servico(perfil, db, uf=uf, ambiente=ambiente, servico=perfil.ws_evento)
+    url_consulta = await servico.url_servico(
+        perfil, db, uf=uf, ambiente=ambiente, servico=perfil.ws_consulta
     )
-    return gravado, url
+    return gravado, url, url_consulta
 
 
 async def vincular(
@@ -512,7 +496,7 @@ async def vincular(
     db: AsyncSession,
     transporte: TransporteSOAP,
 ) -> vinculacao.Registro:
-    gravado, url = await _evento_por_chave(motor, chave, tenant=tenant, db=db)
+    gravado, url, _ = await _evento_por_chave(motor, chave, tenant=tenant, db=db)
     pagamentos = [evento.Pagamento(**pedido.pgto.model_dump())]
     return await _no_autorizador(
         vinculacao.vincular(
@@ -536,7 +520,7 @@ async def cancelar_vinculacao(
     db: AsyncSession,
     transporte: TransporteSOAP,
 ) -> vinculacao.Registro:
-    gravado, url = await _evento_por_chave(motor, chave, tenant=tenant, db=db)
+    gravado, url, _ = await _evento_por_chave(motor, chave, tenant=tenant, db=db)
     return await _no_autorizador(
         vinculacao.cancelar_vinculacao(
             motor.perfil,
@@ -550,7 +534,7 @@ async def cancelar_vinculacao(
     )
 
 
-async def _no_autorizador(chamada: Awaitable[vinculacao.Registro]) -> vinculacao.Registro:
+async def _no_autorizador[R](chamada: Awaitable[R]) -> R:
     """Os erros de rede do evento no vocabulário do catálogo (a intenção fica gravada)."""
     try:
         return await chamada

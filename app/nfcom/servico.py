@@ -158,8 +158,9 @@ async def cancelar(
     justificativa: str,
     transporte: TransporteSOAP,
     url: str,
+    url_consulta: str,
 ) -> Cancelamento:
-    """Registra o cancelamento (110111, sequência 1) e grava a prova. Commit próprio."""
+    """Registra o cancelamento (110111, sequência 1) e grava a prova; o 631 só vale com a prova da consulta."""
     return await _nucleo.cancelar(
         PERFIL,
         db,
@@ -168,6 +169,7 @@ async def cancelar(
         justificativa=justificativa,
         transporte=transporte,
         url=url,
+        url_consulta=url_consulta,
     )
 
 

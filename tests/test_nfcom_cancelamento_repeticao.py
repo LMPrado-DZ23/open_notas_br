@@ -17,7 +17,8 @@ from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contrato_v2 import DocumentoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.session import obter_sessionmaker
-from app.nfcom import evento, servico
+from app.dfe_servicos import servico as nucleo
+from app.nfcom import evento
 from app.nfe.soap import desenvelopar
 from lxml import etree
 from sqlalchemy import select
@@ -56,7 +57,7 @@ def relogio_que_anda(monkeypatch):
             cls.atual += timedelta(minutes=1)
             return cls.atual
 
-    monkeypatch.setattr(servico, "datetime", Relogio)
+    monkeypatch.setattr(nucleo, "datetime", Relogio)
 
 
 async def _autorizada(cliente, tenant, transporte_falso) -> str:
