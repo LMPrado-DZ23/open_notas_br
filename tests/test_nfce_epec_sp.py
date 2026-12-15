@@ -417,8 +417,8 @@ def test_estrangeiro_vai_como_ex_e_sem_destinatario_nao_ha_dest() -> None:
 @pytest.mark.parametrize(
     ("resultado", "status"),
     [
-        (epec.ResultadoEPEC("128", None, "136", "ok", "535", chave="1" * 44), "epec_recusado"),
-        (epec.ResultadoEPEC("128", None, "136", "ok", "535", tp_evento="110111"), "epec_recusado"),
+        (epec.ResultadoEPEC("128", None, "136", "ok", "535", chave="1" * 44), "pendente"),
+        (epec.ResultadoEPEC("128", None, "136", "ok", "535", tp_evento="110111"), "pendente"),
         (epec.ResultadoEPEC("215", "Falha Schema", None, None, None), "epec_recusado"),
     ],
 )

@@ -174,17 +174,24 @@ async def registrar_epec(
         url=url, xml_fiscal=pedido, servico=servicos_soap.NFE_RECEPCAO_EVENTO
     )
     resultado = epec.interpretar_retorno(resposta.elemento)
-    # `chNFe` e `tpEvento` são opcionais no retorno (leiauteEPEC_v1.00.xsd, `retEvento/infEvento`, minOccurs=0):
-    # ausente quer dizer "não veio", não divergência. Chave presente e diferente é recusa.
-    aceito = resultado.aceito and resultado.chave in (None, linha.chave)
-    contingencia.anotar_epec(
-        linha,
-        aceito=aceito,
-        cstat=resultado.cstat_evento or resultado.cstat_lote,
-        motivo=resultado.motivo_evento or resultado.motivo_lote,
-        protocolo=resultado.protocolo,
-        registrado_em=contingencia.instante_do_registro(resultado.dh_registro),
-    )
+    cstat = resultado.cstat_evento or resultado.cstat_lote
+    motivo = resultado.motivo_evento or resultado.motivo_lote
+    if resultado.cstat_evento in epec.CSTAT_EPEC_ACEITO:
+        # 136/573 só valem com lote processado e chave, tipo, sequência e ambiente vindos e iguais ao enviado.
+        falta = resultado.divergencia(chave=linha.chave, ambiente=linha.ambiente)
+        if falta is not None:
+            contingencia.anotar_epec_a_confirmar(linha, cstat=cstat, motivo=motivo, falta=falta)
+            return resultado
+        contingencia.anotar_epec(
+            linha,
+            aceito=True,
+            cstat=cstat,
+            motivo=motivo,
+            protocolo=resultado.protocolo,
+            registrado_em=contingencia.instante_do_registro(resultado.dh_registro),
+        )
+        return resultado
+    contingencia.anotar_epec(linha, aceito=False, cstat=cstat, motivo=motivo, protocolo=None)
     return resultado
 
 

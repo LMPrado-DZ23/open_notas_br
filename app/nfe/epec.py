@@ -84,6 +84,34 @@ class ResultadoEPEC:
     dh_registro: str | None = None
     #: `chNFePend`: chaves de EPEC pendentes de conciliação, que vêm com a rejeição 142.
     pendentes: tuple[str, ...] = ()
+    #: `nSeqEvento` e `tpAmb` de `retEvento/infEvento`: com chave e tipo, identificam a qual EPEC o retorno se refere.
+    sequencia: str | None = None
+    tp_amb: str | None = None
+
+    def divergencia(self, *, chave: str, ambiente: str, sequencia: int = 1) -> str | None:
+        """Por que o retorno não prova o desfecho **deste** EPEC; `None` = lote processado e identificação completa.
+
+        `chNFe`, `tpEvento` e `nSeqEvento` são `minOccurs=0` em `retEvento/infEvento` (leiauteEPEC_v1.00.xsd e
+        retEventoEPEC_v0.01.xsd): o schema deixa de fora, mas sem eles o retorno pode ser de outra nota. Para valer
+        como registro ou duplicidade, os quatro campos têm de vir e bater com o enviado; faltando ou divergindo, o
+        desfecho fica a confirmar pela consulta. Nenhum dos dois XSD diz que o campo não vem num código específico.
+        """
+        if self.cstat_lote != "128":
+            return f"lote não processado (cStat do lote {self.cstat_lote or 'ausente'})"
+        recebida = self.sequencia
+        if recebida is not None and recebida.isdigit():
+            recebida = str(int(recebida))
+        for rotulo, valor, esperado in (
+            ("chNFe", self.chave, chave),
+            ("tpEvento", self.tp_evento, TIPO_EVENTO),
+            ("nSeqEvento", recebida, str(sequencia)),
+            ("tpAmb", self.tp_amb, ambiente),
+        ):
+            if valor is None:
+                return f"{rotulo} ausente no retorno"
+            if valor != esperado:
+                return f"{rotulo} do retorno ({valor}) difere do enviado ({esperado})"
+        return None
 
     @property
     def aceito(self) -> bool:
@@ -377,6 +405,8 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoEPEC:
         chave=texto("./nfe:retEvento/nfe:infEvento/nfe:chNFe"),
         tp_evento=texto("./nfe:retEvento/nfe:infEvento/nfe:tpEvento"),
         dh_registro=texto("./nfe:retEvento/nfe:infEvento/nfe:dhRegEvento"),
+        sequencia=texto("./nfe:retEvento/nfe:infEvento/nfe:nSeqEvento"),
+        tp_amb=texto("./nfe:retEvento/nfe:infEvento/nfe:tpAmb"),
         pendentes=tuple(
             str(valor).strip()
             for valor in raiz.xpath(

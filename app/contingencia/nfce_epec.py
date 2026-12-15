@@ -198,13 +198,16 @@ def anotar(linha: DocumentoContingencia, resultado: epec.ResultadoEPEC) -> None:
     """
     cstat = resultado.cstat_evento or resultado.cstat_lote
     motivo = resultado.motivo_evento or resultado.motivo_lote
-    aceito = (
-        resultado.cstat_lote == "128"
-        and resultado.cstat_evento in epec.CSTAT_EPEC_NFCE_ACEITO
-        and resultado.tp_evento in (None, epec.TIPO_EVENTO)
-        and resultado.chave in (None, linha.chave)
-    )
-    if aceito:
+    if (
+        resultado.cstat_evento in epec.CSTAT_EPEC_NFCE_ACEITO
+        or resultado.cstat_evento == epec.CSTAT_EPEC_NFCE_DUPLICIDADE
+    ):
+        # 136 e 485 só valem com lote processado e chave, tipo, sequência e ambiente vindos e iguais ao enviado.
+        falta = resultado.divergencia(chave=linha.chave, ambiente=linha.ambiente)
+        if falta is not None:
+            contingencia.anotar_epec_a_confirmar(linha, cstat=cstat, motivo=motivo, falta=falta)
+            return
+    if resultado.cstat_evento in epec.CSTAT_EPEC_NFCE_ACEITO:
         contingencia.anotar_epec(
             linha,
             aceito=True,
