@@ -1251,3 +1251,118 @@ class TestTrocaAConfirmar:
         assert reconciliada.status_code == 200, reconciliada.text
         assert abertos == ["aberto", "fechado"]
         assert (await _fatura(sessao_db, original)).status is StatusFatura.CANCELADA
+
+
+class TestNegativaSoComProva:
+    """Só NFS-e válida da substituta sem `subst` **e** consulta de eventos sem o 105102 liberam a antiga."""
+
+    async def _negacao_sem_prova(
+        self, cliente, sessao_db, tenant, sefin, monkeypatch, *, nfse, evento
+    ):
+        original, substituta, chave_antiga = await _a_confirmar(
+            cliente, sessao_db, tenant, sefin, monkeypatch
+        )
+        sefin._substituidas.discard(chave_antiga)
+        sefin._eventos.pop((chave_antiga, "105102", 1))
+        if nfse is not None:
+            chave_substituta = (await _documentos(sessao_db, substituta))[0].chave
+            real = sefin.consultar_nfse(chave_substituta)
+            xml = nfse(real.nfse_xml.decode(), chave_substituta)
+            monkeypatch.setattr(
+                sefin,
+                "consultar_nfse",
+                lambda _c: RespostaEmissao(chave_acesso=chave_substituta, nfse_xml=xml),
+            )
+        if evento is not None:
+            monkeypatch.setattr(sefin, "consultar_evento", lambda *_a, **_k: evento)
+
+        reconciliada = await cliente.post(
+            f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(tenant)
+        )
+
+        assert reconciliada.status_code == 200, reconciliada.text
+        assert reconciliada.json()["substituicao"]["situacao"] == "a_confirmar"
+        assert (await _eventos(sessao_db, original))[-1].tipo == "substituicao_a_confirmar"
+        bloqueada = await _substituir(cliente, tenant, original, chave="subst-0009-zzzz")
+        assert bloqueada.status_code == 409
+
+    @pytest.mark.parametrize(
+        "nfse",
+        [
+            pytest.param(lambda _xml, _c: b"<NFSe", id="xml-ilegivel"),
+            pytest.param(lambda _xml, _c: b"", id="vazio"),
+            pytest.param(lambda xml, c: xml.replace(c, "9" * 50).encode(), id="outra-chave"),
+            pytest.param(
+                lambda xml, _c: xml[: xml.index("<DPS>")].encode() + b"</infNFSe></NFSe>",
+                id="sem-a-dps",
+            ),
+        ],
+    )
+    async def test_nfse_que_nao_prova_nada_nao_libera(
+        self, cliente, sessao_db, tenant, sefin, monkeypatch, nfse
+    ) -> None:
+        await self._negacao_sem_prova(
+            cliente, sessao_db, tenant, sefin, monkeypatch, nfse=nfse, evento=None
+        )
+
+    @pytest.mark.parametrize(
+        "evento",
+        [
+            pytest.param(b"<evento", id="ilegivel"),
+            pytest.param(
+                b'<evento xmlns="http://www.sped.fazenda.gov.br/nfse"><infEvento/></evento>',
+                id="sem-o-105102",
+            ),
+        ],
+    )
+    async def test_evento_que_nao_prova_nada_nao_libera(
+        self, cliente, sessao_db, tenant, sefin, monkeypatch, evento
+    ) -> None:
+        await self._negacao_sem_prova(
+            cliente, sessao_db, tenant, sefin, monkeypatch, nfse=None, evento=evento
+        )
+
+    async def test_troca_confirmada_fecha_o_vinculo(
+        self, cliente, sessao_db, tenant, sefin, monkeypatch
+    ) -> None:
+        original, substituta, _ = await _a_confirmar(cliente, sessao_db, tenant, sefin, monkeypatch)
+        primeira = await cliente.post(
+            f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(tenant)
+        )
+        assert primeira.status_code == 200
+        consultas = len(sefin.chamadas)
+
+        segunda = await cliente.post(
+            f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(tenant)
+        )
+
+        assert segunda.status_code == 409
+        assert len(sefin.chamadas) == consultas, (
+            "reconciliar a troca já confirmada perguntou à SEFIN de novo"
+        )
+        tipos = [e.tipo for e in await _eventos(sessao_db, original)]
+        assert tipos.count("substituicao") == 1
+
+    async def test_antiga_ja_cancelada_tambem_fecha_o_vinculo(
+        self, cliente, sessao_db, tenant, sefin, monkeypatch
+    ) -> None:
+        original, substituta, _ = await _a_confirmar(cliente, sessao_db, tenant, sefin, monkeypatch)
+        await sessao_db.execute(
+            update(Invoice)
+            .where(Invoice.id == uuid.UUID(original))
+            .values(status=StatusFatura.CANCELADA)
+        )
+        await sessao_db.commit()
+
+        primeira = await cliente.post(
+            f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(tenant)
+        )
+        segunda = await cliente.post(
+            f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(tenant)
+        )
+
+        assert primeira.status_code == 200, primeira.text
+        assert primeira.json()["substituicao"]["situacao"] == "substituida"
+        assert segunda.status_code == 409
+        tipos = [e.tipo for e in await _eventos(sessao_db, original)]
+        assert tipos.count("substituicao") == 1
