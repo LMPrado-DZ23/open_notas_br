@@ -512,6 +512,13 @@ class _Contexto:
         return _consulta(ambiente, servico, await integra.ler(chamada, servico, dados))
 
 
+def _exigir_escrita_habilitada(contexto: _Contexto, ambiente: str) -> None:
+    """Em produção, `/Declarar` e `/Emitir` gastam (e geram documento ou ato na Receita): só com a chave do
+    operador ligada (D38), antes de credencial, preflight de procuração e orçamento."""
+    if ambiente == "producao" and not contexto.settings.integra_contador_transmissao_habilitada:
+        raise ErroDeCliente(CodigoErro.INTEGRA_CONTADOR_TRANSMISSAO_DESLIGADA)
+
+
 _AMBIENTE = Query(description="simulacao (simulador em processo) ou producao (gateway do Serpro)")
 _CONTRIBUINTE = Query(pattern=r"^[0-9A-Z]{12}[0-9]{2}$", description="CNPJ do contribuinte")
 
@@ -682,11 +689,7 @@ async def declarar(
         or confirmacao.periodo_apuracao != pedido.periodo_apuracao
     ):
         raise ErroDeCliente(CodigoErro.INTEGRA_CONTADOR_CONFIRMACAO_AUSENTE)
-    if (
-        pedido.ambiente == "producao"
-        and not contexto.settings.integra_contador_transmissao_habilitada
-    ):
-        raise ErroDeCliente(CodigoErro.INTEGRA_CONTADOR_TRANSMISSAO_DESLIGADA)
+    _exigir_escrita_habilitada(contexto, pedido.ambiente)
     valores = _valores(pedido)
     chamada = await contexto.chamada(pedido.ambiente, pedido.contribuinte)
     operacao = await integra.escrever(
@@ -743,6 +746,7 @@ def _dados_do_das(pedido: DasIn) -> dict[str, Any]:
     response_model=IntegraOperacaoOut,
     summary="Gera o DAS (mensal, cobrança, processo ou avulso) com idempotência e prova",
     responses={
+        403: {"description": "Emissão em produção desligada ou sem habilitação"},
         409: {"description": "Chave com outro corpo ou operação em aberto no período"},
         422: {"description": "Recusa da Receita"},
         504: {"description": "Resultado indeterminado: reconciliar, nunca gerar outro às cegas"},
@@ -754,6 +758,7 @@ async def gerar_das(
     contexto: _Contexto = Depends(),
 ) -> IntegraOperacaoOut:
     servico = _SERVICO_DO_DAS[pedido.tipo]
+    _exigir_escrita_habilitada(contexto, pedido.ambiente)
     chamada = await contexto.chamada(pedido.ambiente, pedido.contribuinte)
     operacao = await integra.escrever(
         contexto.db,
@@ -1162,11 +1167,7 @@ async def transmitir(
         or confirmacao.referencia != referencia
     ):
         raise ErroDeCliente(CodigoErro.INTEGRA_CONTADOR_CONFIRMACAO_AUSENTE)
-    if (
-        corpo.ambiente == "producao"
-        and not contexto.settings.integra_contador_transmissao_habilitada
-    ):
-        raise ErroDeCliente(CodigoErro.INTEGRA_CONTADOR_TRANSMISSAO_DESLIGADA)
+    _exigir_escrita_habilitada(contexto, corpo.ambiente)
     chamada = await contexto.chamada(corpo.ambiente, corpo.contribuinte, corpo.autor)
     operacao = await integra.escrever(
         contexto.db,
@@ -1204,6 +1205,7 @@ class EmissaoIn(BaseModel):
     response_model=IntegraOperacaoOut,
     summary="Gera guia ou documento (DAS do MEI, CCMEI, DAS de excesso) com idempotência e prova",
     responses={
+        403: {"description": "Emissão em produção desligada ou sem habilitação"},
         409: {"description": "Chave com outro corpo ou operação em aberto no período"},
         422: {"description": "Recusa da Receita"},
         504: {"description": "Resultado indeterminado: reconciliar, nunca gerar outro às cegas"},
@@ -1215,6 +1217,7 @@ async def emitir(
     contexto: _Contexto = Depends(),
 ) -> IntegraOperacaoOut:
     pedido = corpo.pedido
+    _exigir_escrita_habilitada(contexto, corpo.ambiente)
     chamada = await contexto.chamada(corpo.ambiente, corpo.contribuinte, corpo.autor)
     operacao = await integra.escrever(
         contexto.db,

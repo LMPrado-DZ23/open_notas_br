@@ -6230,6 +6230,9 @@
               }
             }
           },
+          "403": {
+            "description": "Emissão em produção desligada ou sem habilitação"
+          },
           "409": {
             "description": "Chave com outro corpo ou operação em aberto no período"
           },
@@ -6789,6 +6792,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Emissão em produção desligada ou sem habilitação"
           },
           "409": {
             "description": "Chave com outro corpo ou operação em aberto no período"

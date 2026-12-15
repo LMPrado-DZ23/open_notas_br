@@ -720,7 +720,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         origem=OrigemErro.VALIDACAO,
         status=403,
         titulo="Transmissão ao Integra Contador desligada",
-        mensagem="a transmissão de declaração em produção está desligada nesta instalação (padrão)",
+        mensagem="a transmissão de declaração e a emissão de guia ou documento em produção estão desligadas nesta instalação (padrão)",
         proxima_acao=(
             "o operador liga INTEGRA_CONTADOR_TRANSMISSAO_HABILITADA só com a autorização escrita do dono para o "
             "CNPJ (D38); use ambiente=simulacao para testar o fluxo"
