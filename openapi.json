@@ -23030,6 +23030,12 @@
             "type": "string",
             "pattern": "^[0-9]{1,10}$",
             "title": "Isn"
+          },
+          "confirmar_ciencia": {
+            "type": "boolean",
+            "title": "Confirmar Ciencia",
+            "description": "EFEITO LEGAL: executar este serviço registra a ciência da intimação do contribuinte na Receita (art. 23, § 2º, III, do Decreto 70.235/1972) e abre prazo. Tem de ser `true`; sem isso o pedido é recusado antes de qualquer chamada. Não vai à Receita.",
+            "default": false
           }
         },
         "additionalProperties": false,

@@ -16,7 +16,7 @@ import pytest
 from app.core.catalogo_erros import CodigoErro
 from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.integra_contador import OperacaoIntegraContador
-from app.integra_contador import catalogo
+from app.integra_contador import catalogo, contratos
 from app.integra_contador.simulador import SimuladorIntegraContador
 from app.integra_contador.simulador_base import Recusa
 from sqlalchemy import func, select
@@ -133,7 +133,9 @@ async def test_detalhe_registra_ciencia_com_trilha_e_destrava_os_anexos(
     assert "obtenção de URL" in url_sem_ciencia.json()["mensagens"][0]["texto"]
 
     detalhe = await _consultar(
-        cliente, tenant, {"servico": "MSGDETALHAMENTO62", "isn": "0000000007"}
+        cliente,
+        tenant,
+        {"servico": "MSGDETALHAMENTO62", "isn": "0000000007", "confirmar_ciencia": True},
     )
     assert detalhe.status_code == 200, detalhe.text
     mensagem = detalhe.json()["dados"]["conteudo"][0]
@@ -174,19 +176,99 @@ async def test_ciencia_da_mensagem_de_outro_contribuinte_e_inexistente_ou_expira
     estado.mensagens["22333444000181"] = [_mensagem(9)]
     estado.mensagens[CONTRIBUINTE] = [_mensagem(10, dataValidade="20261201")]
     alheia = await _consultar(
-        cliente, tenant, {"servico": "MSGDETALHAMENTO62", "isn": "0000000009"}
+        cliente,
+        tenant,
+        {"servico": "MSGDETALHAMENTO62", "isn": "0000000009", "confirmar_ciencia": True},
     )
     assert alheia.json()["codigo"] == CodigoErro.INTEGRA_CONTADOR_ACESSO_NEGADO.value
     assert alheia.json()["mensagens"][0]["codigo"] == "AcessoNegado-CAIXAPOSTAL-13"
     inexistente = await _consultar(
-        cliente, tenant, {"servico": "MSGDETALHAMENTO62", "isn": "0000000099"}
+        cliente,
+        tenant,
+        {"servico": "MSGDETALHAMENTO62", "isn": "0000000099", "confirmar_ciencia": True},
     )
     assert inexistente.json()["mensagens"][0]["codigo"] == "Erro-CAIXAPOSTAL-02"
     expirada = await _consultar(
-        cliente, tenant, {"servico": "MSGDETALHAMENTO62", "isn": "0000000010"}
+        cliente,
+        tenant,
+        {"servico": "MSGDETALHAMENTO62", "isn": "0000000010", "confirmar_ciencia": True},
     )
     assert expirada.json()["mensagens"][0]["codigo"] == "Erro-CAIXAPOSTAL-03"
     assert estado.ciencias == set()
+
+
+async def test_ciencia_sem_confirmacao_explicita_nao_sai_nem_gasta(
+    cliente, configuracao, sessao_db
+) -> None:
+    tenant = await _pronto(cliente)
+    simulador = _simulador(tenant)
+    simulador.servicos.caixa_postal.mensagens[CONTRIBUINTE] = [_mensagem(7)]
+    for corpo in (
+        {"servico": "MSGDETALHAMENTO62", "isn": "0000000007"},
+        {"servico": "MSGDETALHAMENTO62", "isn": "0000000007", "confirmar_ciencia": False},
+    ):
+        recusada = await _consultar(cliente, tenant, corpo)
+        assert recusada.status_code == 422
+        assert recusada.json()["codigo"] == "INTEGRA_CONTADOR_CIENCIA_NAO_CONFIRMADA"
+        assert "registra a ciência da intimação" in recusada.json()["detail"]
+    assert simulador.chamadas == []
+    assert simulador.autenticacoes == 0
+    assert simulador.servicos.caixa_postal.ciencias == set()
+    assert (
+        await sessao_db.scalar(
+            select(func.count())
+            .select_from(AuditoriaEvento)
+            .where(AuditoriaEvento.acao == "integra_contador.caixapostal.ciencia")
+        )
+        == 0
+    )
+    # Antes até da credencial: o motor recusa primeiro.
+    sem_credencial = await _tenant(cliente)
+    antes = await _consultar(
+        cliente, sem_credencial, {"servico": "MSGDETALHAMENTO62", "isn": "0000000007"}
+    )
+    assert antes.json()["codigo"] == "INTEGRA_CONTADOR_CIENCIA_NAO_CONFIRMADA"
+    # O campo é do motor: a Receita recebe só o `isn`.
+    assert contratos.DetalharMensagem(
+        servico="MSGDETALHAMENTO62", isn="0000000007", confirmar_ciencia=True
+    ).dados() == {"isn": "0000000007"}
+    ok = await _consultar(
+        cliente,
+        tenant,
+        {"servico": "MSGDETALHAMENTO62", "isn": "0000000007", "confirmar_ciencia": True},
+    )
+    assert ok.status_code == 200
+    eventos = list(
+        await sessao_db.scalars(
+            select(AuditoriaEvento).where(
+                AuditoriaEvento.acao == "integra_contador.caixapostal.ciencia"
+            )
+        )
+    )
+    assert len(eventos) == 2
+    assert all("confirmar_ciencia=true por" in e.detalhe["motivo"] for e in eventos)
+
+
+async def test_servico_fora_do_catalogo_so_no_simulador(cliente, configuracao) -> None:
+    tenant = await _pronto(cliente)
+    simulador = _simulador(tenant)
+    sem_credencial = await _tenant(cliente)
+    for pedido in (
+        {"servico": "QTQMSG64"},
+        {"servico": "ANEXOSMSG65", "isn": "0000000001"},
+        URL_ANEXO,
+    ):
+        for quem in (tenant, sem_credencial):
+            recusada = await _consultar(cliente, quem, pedido, ambiente="producao")
+            assert recusada.status_code == 422
+            assert recusada.json()["codigo"] == "INTEGRA_CONTADOR_SERVICO_SEM_CATALOGO"
+            assert "Catálogo de Serviços" in recusada.json()["detail"]
+    assert simulador.chamadas == []
+    assert simulador.autenticacoes == 0
+    # No simulador continuam funcionando; os do catálogo oficial seguem o caminho normal em produção.
+    assert (await _consultar(cliente, tenant, {"servico": "QTQMSG64"})).status_code == 200
+    producao = await _consultar(cliente, tenant, {"servico": "INNOVAMSG63"}, ambiente="producao")
+    assert producao.json()["codigo"] != "INTEGRA_CONTADOR_SERVICO_SEM_CATALOGO"
 
 
 async def test_url_de_anexo_que_o_contribuinte_nao_tem(cliente, configuracao) -> None:
@@ -257,8 +339,8 @@ async def test_dte_so_de_pessoa_juridica(cliente, configuracao) -> None:
         _lista(ponteiroPagina="1" * 25),
         _lista(cnpjReferencia="123"),
         {"servico": "MSGCONTRIBUINTE61", "indicadorPagina": 0},
-        {"servico": "MSGDETALHAMENTO62", "isn": "12345678901"},
-        {"servico": "MSGDETALHAMENTO62", "isn": "abc"},
+        {"servico": "MSGDETALHAMENTO62", "isn": "12345678901", "confirmar_ciencia": True},
+        {"servico": "MSGDETALHAMENTO62", "isn": "abc", "confirmar_ciencia": True},
         {"servico": "ANEXOSMSG65"},
         {"servico": "URLANEXOMSG66", "chave": "x"},
         {"servico": "URLANEXOMSG66", "chave": "x" * 501, "idVersao": "v"},
@@ -294,7 +376,7 @@ async def test_outro_tenant_nao_enxerga_mensagem_nem_ciencia_nem_trilha(
 ) -> None:
     tenant_a = await _pronto(cliente)
     _simulador(tenant_a).servicos.caixa_postal.mensagens[CONTRIBUINTE] = [_mensagem(5)]
-    pedido = {"servico": "MSGDETALHAMENTO62", "isn": "0000000005"}
+    pedido = {"servico": "MSGDETALHAMENTO62", "isn": "0000000005", "confirmar_ciencia": True}
     assert (await _consultar(cliente, tenant_a, pedido)).status_code == 200
     sem_credencial = await _tenant(cliente)
     recusa = await _consultar(cliente, sem_credencial, pedido)

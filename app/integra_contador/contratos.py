@@ -703,6 +703,17 @@ class DetalharMensagem(_Pedido):
     SERVICO = catalogo.DETALHAR_MENSAGEM
     servico: Literal["MSGDETALHAMENTO62"]
     isn: Isn
+    confirmar_ciencia: bool = Field(
+        default=False,
+        description=(
+            "EFEITO LEGAL: executar este serviço registra a ciência da intimação do contribuinte na Receita "
+            "(art. 23, § 2º, III, do Decreto 70.235/1972) e abre prazo. Tem de ser `true`; sem isso o pedido é "
+            "recusado antes de qualquer chamada. Não vai à Receita."
+        ),
+    )
+
+    def dados(self) -> dict[str, Any]:
+        return {"isn": self.isn}
 
 
 class IndicadorNovasMensagens(_Pedido):

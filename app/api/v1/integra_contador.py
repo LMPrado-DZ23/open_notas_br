@@ -1059,6 +1059,17 @@ async def consultar_servico(
     corpo: ConsultaIn, contexto: _Contexto = Depends()
 ) -> IntegraConsultaOut:
     pedido = corpo.pedido
+    # Recusas do próprio motor, antes de credencial, preflight de procuração ou orçamento.
+    if isinstance(pedido, contratos.DetalharMensagem) and not pedido.confirmar_ciencia:
+        raise ErroDeCliente(CodigoErro.INTEGRA_CONTADOR_CIENCIA_NAO_CONFIRMADA)
+    if corpo.ambiente == "producao" and pedido.SERVICO.id_servico in catalogo.FORA_DO_CATALOGO:
+        raise ErroDeCliente(
+            CodigoErro.INTEGRA_CONTADOR_SERVICO_SEM_CATALOGO,
+            detalhe=(
+                f"{pedido.SERVICO.id_servico}: falta o Catálogo de Serviços oficial que o liste (tipo de caminho "
+                "e procuração); só o simulador o atende"
+            ),
+        )
     dados = pedido.dados_para(corpo.contribuinte)
     if isinstance(pedido, contratos.DetalharMensagem):
         return await _detalhar_com_trilha(contexto, corpo, pedido, dados)
@@ -1078,7 +1089,10 @@ async def _trilha_ciencia(
         tenant_id=contexto.tenant.id,
         recurso_id=pedido.isn,
         resultado=resultado,
-        detalhe={"ambiente": corpo.ambiente},
+        detalhe={
+            "ambiente": corpo.ambiente,
+            "motivo": f"confirmar_ciencia=true por {contexto.tenant.api_key_prefix}",
+        },
     )
     await contexto.db.commit()
 

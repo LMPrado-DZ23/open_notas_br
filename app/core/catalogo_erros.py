@@ -162,6 +162,10 @@ class CodigoErro(StrEnum):
     INTEGRA_CONTADOR_TRANSMISSAO_DESLIGADA = "INTEGRA_CONTADOR_TRANSMISSAO_DESLIGADA"
     #: Declaração sem a confirmação explícita do ato perante a Receita.
     INTEGRA_CONTADOR_CONFIRMACAO_AUSENTE = "INTEGRA_CONTADOR_CONFIRMACAO_AUSENTE"
+    #: Leitura de mensagem da Caixa Postal sem a confirmação da ciência da intimação (efeito legal).
+    INTEGRA_CONTADOR_CIENCIA_NAO_CONFIRMADA = "INTEGRA_CONTADOR_CIENCIA_NAO_CONFIRMADA"
+    #: Serviço com página de especificação que o Catálogo oficial baixado não lista: só no simulador.
+    INTEGRA_CONTADOR_SERVICO_SEM_CATALOGO = "INTEGRA_CONTADOR_SERVICO_SEM_CATALOGO"
     #: Há operação do mesmo contribuinte e período ainda sem desfecho: reconciliar antes de outra.
     INTEGRA_CONTADOR_OPERACAO_EM_ABERTO = "INTEGRA_CONTADOR_OPERACAO_EM_ABERTO"
     #: A operação pedida não existe para este tenant.
@@ -728,6 +732,29 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Confirmação da declaração ausente",
         mensagem="declarar é ato oficial perante a Receita e exige confirmação explícita; nada foi enviado",
         proxima_acao="envie `confirmacao` com o CNPJ do contribuinte e o período de apuração do próprio pedido",
+    ),
+    CodigoErro.INTEGRA_CONTADOR_CIENCIA_NAO_CONFIRMADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Ciência da intimação não confirmada",
+        mensagem=(
+            "abrir uma mensagem da Caixa Postal registra a ciência da intimação na Receita (art. 23, § 2º, III, do "
+            "Decreto 70.235/1972) e abre prazo para o contribuinte; nada foi enviado"
+        ),
+        proxima_acao=(
+            "se o efeito é desejado, envie `confirmar_ciencia: true` no pedido de MSGDETALHAMENTO62; para só ver a "
+            "lista, use MSGCONTRIBUINTE61, que não registra ciência"
+        ),
+    ),
+    CodigoErro.INTEGRA_CONTADOR_SERVICO_SEM_CATALOGO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Serviço do Integra Contador sem catálogo oficial",
+        mensagem=(
+            "o serviço tem página de especificação, mas o Catálogo de Serviços oficial baixado não o lista: tipo de "
+            "caminho e procuração não são confirmados e o motor não os deduz; nada foi enviado"
+        ),
+        proxima_acao="use ambiente=simulacao; em produção o serviço só abre quando o catálogo oficial o listar",
     ),
     CodigoErro.INTEGRA_CONTADOR_OPERACAO_EM_ABERTO: Definicao(
         origem=OrigemErro.VALIDACAO,
