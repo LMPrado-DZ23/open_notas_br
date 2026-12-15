@@ -181,13 +181,14 @@ async def cancelar_por_substituicao(
     if anterior is not None:
         response.status_code = 200
         return anterior
+    # Produção (E9): depois de devolver o evento já registrado e antes das regras, do certificado e da rede.
+    exigir_producao_habilitada(tenant, modelo=SLUG_NFCE, ambiente=par.cancelada.ambiente)
     try:
         substituicao.conferir(par, agora=datetime.now(UTC))
     except substituicao.SubstituicaoRecusada as exc:
         raise substituicao.erro_de_cliente(exc) from exc
 
     documento = par.cancelada
-    exigir_producao_habilitada(tenant, modelo=SLUG_NFCE, ambiente=documento.ambiente)
     cnpj, uf = _emitente(documento)
     url = await url_do_servico(
         db,

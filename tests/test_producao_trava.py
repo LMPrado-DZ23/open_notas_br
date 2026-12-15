@@ -39,6 +39,7 @@ from app.core.transmissao import MODELOS_HABILITAVEIS, modelo_do_codigo
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
+from app.db.models.nfce_cancelamento import NfceCancelamento
 from sqlalchemy import func, select
 
 from notasbr.chave import montar_chave
@@ -64,6 +65,8 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "nfe_emissao.emitir_nfe": ("nfe", AQUI),
     "nfce.emitir_nfce": ("nfce", AQUI),
     "nfce.gerar_nfce_assinada": ("nfce", AQUI),
+    "nfce.cancelar_nfce": ("nfce", AQUI),
+    "nfce_substituicao.cancelar_por_substituicao": ("nfce", AQUI),
     "nfe_eventos.cancelar_nfe": ("nfe", AQUI),
     "nfe_eventos.carta_correcao_nfe": ("nfe", AQUI),
     "nfe_inutilizacao.inutilizar_numeracao": ("nfe/nfce", AQUI),
@@ -344,6 +347,7 @@ CHAVES = {
     "mdfe": _chave("58", 4),
     "nfce_offline": _chave("65", 5, "9"),
     "nfe_epec": _chave("55", 6, "4"),
+    "nfce": _chave("65", 7),
 }
 
 _NFCE = {
@@ -363,6 +367,16 @@ PEDIDOS: dict[str, tuple[str, str, dict[str, Any]]] = {
         "POST",
         f"/v1/nfe/{CHAVES['nfe']}/cancelar",
         {"justificativa": JUSTIFICATIVA},
+    ),
+    "nfce.cancelar_nfce": (
+        "POST",
+        f"/v1/nfce/{CHAVES['nfce']}/cancelamento",
+        {"justificativa": JUSTIFICATIVA},
+    ),
+    "nfce_substituicao.cancelar_por_substituicao": (
+        "POST",
+        f"/v1/nfce/{CHAVES['nfce']}/cancelamento-substituicao",
+        {"justificativa": JUSTIFICATIVA, "chave_substituta": CHAVES["nfce_offline"]},
     ),
     "nfe_eventos.carta_correcao_nfe": (
         "POST",
@@ -506,13 +520,15 @@ def _documento(
     )
 
 
-async def _contar(sessao) -> tuple[int, int, int, int]:
+async def _contar(sessao) -> tuple[int, int, int, int, int]:
     sessao.expire_all()
     return (
         await sessao.scalar(select(func.count()).select_from(FiscalDocument)),
         await sessao.scalar(select(func.count()).select_from(NfeEvento)),
         await sessao.scalar(select(func.count()).select_from(Invoice)),
         await sessao.scalar(select(func.count()).select_from(DocumentoContingencia)),
+        # Nem a intenção do cancelamento da NFC-e é gravada antes da trava.
+        await sessao.scalar(select(func.count()).select_from(NfceCancelamento)),
     )
 
 
@@ -569,6 +585,7 @@ async def tenant_de_producao(cliente, app_teste, sessao_db, monkeypatch):
     sessao_db.add_all(
         [
             _documento(tenant_id, TipoDocumento.NFE, CHAVES["nfe"]),
+            _documento(tenant_id, TipoDocumento.NFCE, CHAVES["nfce"]),
             _documento(tenant_id, TipoDocumento.CTE, CHAVES["cte"]),
             _documento(tenant_id, TipoDocumento.CTE_OS, CHAVES["cteos"]),
             _documento(tenant_id, TipoDocumento.MDFE, CHAVES["mdfe"]),

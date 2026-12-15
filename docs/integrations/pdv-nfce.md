@@ -52,6 +52,17 @@ repositório, e a URL do pedido é usada como veio.
     "uf": "GO",
     "cep": "74000000"
   },
+  "destinatario": {
+    "documento": "11144477735",
+    "nome": "Consumidor",
+    "logradouro": "Rua B",
+    "numero": "2",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
   "itens": [
     {
       "descricao": "Produto",
@@ -110,6 +121,17 @@ O mesmo corpo do passo 1, com `tipo_emissao` `"9"` e o grupo `contingencia` (`dh
     "crt": "3",
     "logradouro": "Rua A",
     "numero": "1",
+    "bairro": "Centro",
+    "municipio": "Goiania",
+    "codigo_municipio": "5208707",
+    "uf": "GO",
+    "cep": "74000000"
+  },
+  "destinatario": {
+    "documento": "11144477735",
+    "nome": "Consumidor",
+    "logradouro": "Rua B",
+    "numero": "2",
     "bairro": "Centro",
     "municipio": "Goiania",
     "codigo_municipio": "5208707",

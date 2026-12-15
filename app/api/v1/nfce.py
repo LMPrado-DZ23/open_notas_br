@@ -916,6 +916,8 @@ async def cancelar_nfce(
                 ja_estava_registrado=True,
             ),
         )
+    # Produção (E9): depois da repetição (que não transmite) e antes de gravar a intenção e de qualquer rede.
+    exigir_producao_habilitada(tenant, modelo=SLUG_NFCE, ambiente=documento.ambiente)
     try:
         linha = await cancelamento_nfce_offline.enfileirar(
             db,
