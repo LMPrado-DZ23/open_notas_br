@@ -289,3 +289,7 @@ def validar_ambiente_de_execucao(conf: Settings) -> None:
         )
     if conf.is_production and conf.sefin_permitir_host_nao_oficial:
         raise ValueError("SEFIN_PERMITIR_HOST_NAO_OFICIAL=true não é permitido em produção.")
+    if conf.is_production and conf.certificado_raizes_sinteticas_pem.strip():
+        raise ValueError(
+            "CERTIFICADO_RAIZES_SINTETICAS_PEM não é permitida em produção (ADR 0040)."
+        )

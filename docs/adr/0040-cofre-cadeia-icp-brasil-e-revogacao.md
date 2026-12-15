@@ -118,6 +118,5 @@ rotas é do lote `claude/nfe-conteudo-2`.
 - **Atualização do pacote**: o ITI republica o `ACcompactado.zip` quando credencia ou descredencia AC; a raiz v5 vence
   em 2029-03-02. Trocar o pacote exige trocar `CERTIFICADO_ICP_PACOTE_SHA512` junto (o SHA-512 é o do
   `hashsha512.txt` da mesma página). Sem rotina automática: baixar da rede em runtime ampliaria a superfície.
-- **Recusa no arranque**: a raiz sintética em produção é recusada na primeira conferência, não no boot. A checagem de
-  boot (`validar_ambiente_de_execucao`) é de outro lote em andamento.
+- **Recusa no arranque**: feita em `validar_ambiente_de_execucao` (além da recusa na conferência).
 - **OCSP**: entra se uma AC credenciada passar a publicá-lo e o pacote oficial mostrar isso.

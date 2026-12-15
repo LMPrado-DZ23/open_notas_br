@@ -955,3 +955,26 @@ def test_pacote_oficial_confere_com_o_hash_oficial_publicado() -> None:
     oficial = (pasta / "hashsha512.txt").read_text(encoding="ascii").split()[0].lower()
     assert oficial == Settings().certificado_icp_pacote_sha512
     assert hashlib.sha512((pasta / "ACcompactado.zip").read_bytes()).hexdigest() == oficial
+
+
+def test_raiz_sintetica_em_producao_recusa_o_arranque() -> None:
+    """A recusa vem antes da primeira conferência: o processo não sobe (`validar_ambiente_de_execucao`)."""
+    from app.core.config import validar_ambiente_de_execucao
+
+    with pytest.raises(ValueError, match="CERTIFICADO_RAIZES_SINTETICAS_PEM"):
+        validar_ambiente_de_execucao(
+            Settings(
+                environment="production",
+                nfse_adapter="sefin",
+                simulacao_fiscal_habilitada=False,
+                certificado_raizes_sinteticas_pem=PADRAO.raiz_pem,
+            )
+        )
+    validar_ambiente_de_execucao(
+        Settings(
+            environment="production",
+            nfse_adapter="sefin",
+            simulacao_fiscal_habilitada=False,
+            certificado_raizes_sinteticas_pem="",
+        )
+    )
