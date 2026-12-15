@@ -305,10 +305,10 @@
           "escopo": {},
           "implementacao": "NOT_STARTED",
           "validacao": "NONE",
-          "dependencia": "CSC",
+          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
           "evidencia": "",
           "fonte": "",
-          "nota": ""
+          "nota": "pesquisa: o MOC 7.0 §5.7 e a NT 2014.002 v1.40 descrevem o NFeDistribuicaoDFe para os 'atores da NF-e', e o MOC avisa (§2, p. 16) que o acrônimo NF-e vale para os modelos 55 e 65; a única regra que separa o modelo é a H122 (618, 'modelo diferente de 55'), só no consChNFe. Nenhum trecho diz se o distNSU/consNSU entrega NFC-e, então nem N/A nem implementação. Falta: NT ou FAQ do Portal Nacional da NF-e que diga se o Ambiente Nacional distribui a NFC-e (modelo 65). A dependência antiga (CSC) não tinha relação com a distribuição"
         },
         {
           "capacidade": "contingência",
@@ -694,7 +694,7 @@
           "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
           "evidencia": "tests/test_recebidos_cte_rotas.py",
           "fonte": "",
-          "nota": "o cteOSProc que vier no CTeDistribuicaoDFe é lido (procCTeOS_v4.00.xsd), gravado como modelo=cte e sai em DACTE OS em GET /v2/recebidos/{chave}/pdf (rota HTTP, PostgreSQL e transporte falso); a NT CT-e 2015.002 v1.00a (2015/2016, anterior ao modelo 67) não cita o CT-e OS: falta fonte oficial de que o Ambiente Nacional o distribui"
+          "nota": "o cteOSProc que vier no CTeDistribuicaoDFe é lido (procCTeOS_v4.00.xsd), gravado como modelo=cte e sai em DACTE OS em GET /v2/recebidos/{chave}/pdf (rota HTTP, PostgreSQL e transporte falso); a NT CT-e 2015.002 v1.00a (2015/2016, anterior ao modelo 67) não cita o CT-e OS. Pesquisa conferida em 15/12/2026: nem o PL_CTeDistDFe_100, nem o MOC CT-e 4.00, nem a Relação de Serviços Web do Portal CT-e (que lista o CTeDistribuicaoDFe 1.00 do AN sem modelo) dizem se o modelo 67 entra. Falta: NT de distribuição do CT-e posterior à 2015.002, ou FAQ do Portal CT-e, que inclua (ou exclua) o modelo 67"
         },
         {
           "capacidade": "contingência",
@@ -830,21 +830,21 @@
         {
           "capacidade": "autorização assíncrona",
           "escopo": {},
-          "implementacao": "NOT_STARTED",
+          "implementacao": "NOT_APPLICABLE",
           "validacao": "NONE",
-          "dependencia": "CREDENCIAMENTO",
-          "evidencia": "",
-          "fonte": "",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_mdfe_nao_aplicavel.py",
+          "fonte": "NT MDF-e 2024.001 v1.02, 'Desativação do Serviço Assíncrono' (p. 5): 'Data de Desativação dos Serviços MDFeRecepcao e MDFeRetornoRecepcao: 30/06/2024'; o MOC MDF-e 3.00b §3.1 e §3.3 só documenta a recepção síncrona (MDFeRecepcaoSinc), a única que a página de serviços da SVRS publica",
           "nota": ""
         },
         {
           "capacidade": "consulta de recibo",
           "escopo": {},
-          "implementacao": "NOT_STARTED",
+          "implementacao": "NOT_APPLICABLE",
           "validacao": "NONE",
-          "dependencia": "CREDENCIAMENTO",
-          "evidencia": "",
-          "fonte": "",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_mdfe_nao_aplicavel.py",
+          "fonte": "NT MDF-e 2024.001 v1.02, 'Desativação do Serviço Assíncrono' (p. 5): 'Data de Desativação dos Serviços MDFeRecepcao e MDFeRetornoRecepcao: 30/06/2024'; o MOC MDF-e 3.00b §3.1 e §3.3 só documenta a recepção síncrona (MDFeRecepcaoSinc), a única que a página de serviços da SVRS publica; o recibo só existia no lote assíncrono (MDFeRetornoRecepcao, desativado na mesma data)",
           "nota": ""
         },
         {
@@ -880,11 +880,11 @@
         {
           "capacidade": "inutilização",
           "escopo": {},
-          "implementacao": "NOT_STARTED",
+          "implementacao": "NOT_APPLICABLE",
           "validacao": "NONE",
-          "dependencia": "CREDENCIAMENTO",
-          "evidencia": "",
-          "fonte": "",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_mdfe_nao_aplicavel.py",
+          "fonte": "Ajuste SINIEF 21/2010, cláusula décima quarta: o Pedido de Inutilização de Número do MDF-e é a 'Redação original, efeitos até 30.11.12'; desde 01.12.12 a cláusula trata do encerramento. O MOC MDF-e 3.00b §3.1 (Modelo Conceitual) lista os serviços sem inutilização, o PL 3.00b não tem inutMDFe e a página de serviços da SVRS não o publica",
           "nota": ""
         },
         {
@@ -1075,22 +1075,22 @@
         {
           "capacidade": "distribuição DF-e",
           "escopo": {},
-          "implementacao": "IMPLEMENTED",
+          "implementacao": "IN_PROGRESS",
           "validacao": "TESTED_LOCAL",
-          "dependencia": "NONE",
-          "evidencia": "tests/test_nfse_roteamento.py",
+          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
+          "evidencia": "tests/test_adapter_descodificacao.py",
           "fonte": "",
-          "nota": "ADN implementado; sem chamada real; 1.02 usa /v2 no lugar de /contribuintes (inferido)"
+          "nota": "só o cliente do ADN (GET /contribuintes/DFe/{NSU}?lote=true, cnpjConsulta) com o corpo da implementação de referência; sem rota, sem controle de NSU nem visão em /v2/recebidos (que responde 501 MODELO_SEM_MOTOR). Bloqueado pela D31 (docs/DEPENDENCIAS-DO-DONO.md): o Manual dos Contribuintes da API do ADN v1.1 não traz o corpo da resposta e o Swagger exige certificado ICP-Brasil; pesquisa no REQ-19 do manifesto. Rebaixado de IMPLEMENTED: a capacidade nos outros documentos inclui o controle de NSU, que aqui não existe"
         },
         {
           "capacidade": "contingência",
           "escopo": {},
-          "implementacao": "NOT_STARTED",
+          "implementacao": "NOT_APPLICABLE",
           "validacao": "NONE",
           "dependencia": "NONE",
-          "evidencia": "",
-          "fonte": "",
-          "nota": "padrão nacional não define contingência; falta decisão/fonte"
+          "evidencia": "tests/test_nfse_contingencia_nao_aplicavel.py",
+          "fonte": "XSD oficial da NFS-e nacional 1.01 e 1.02 (sources/oficiais, pacotes do manifesto): TSTipoEmissao só tem '1 - Emissão normal no modelo da NFS-e Nacional' e '2 - Emissão original em leiaute próprio do município com transcrição', e o TCInfDPS não tem tpEmis, dhCont nem xJust; FAQ NFS-e v1.5, 18.5: na falha de transmissão, 'simplesmente tente uma nova transmissão'",
+          "nota": ""
         },
         {
           "capacidade": "representação (PDF)",

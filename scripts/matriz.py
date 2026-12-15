@@ -435,16 +435,30 @@ _CELULAS_NFSE_NACIONAL = (
     _c(
         "NFS-e nacional",
         "distribuição DF-e",
-        Implementacao.IMPLEMENTED,
+        Implementacao.IN_PROGRESS,
         Validacao.TESTED_LOCAL,
-        evidencia="tests/test_nfse_roteamento.py",
-        nota="ADN implementado; sem chamada real; 1.02 usa /v2 no lugar de /contribuintes (inferido)",
+        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        evidencia="tests/test_adapter_descodificacao.py",
+        nota=(
+            "só o cliente do ADN (GET /contribuintes/DFe/{NSU}?lote=true, cnpjConsulta) com o corpo da "
+            "implementação de referência; sem rota, sem controle de NSU nem visão em /v2/recebidos (que "
+            "responde 501 MODELO_SEM_MOTOR). Bloqueado pela D31 (docs/DEPENDENCIAS-DO-DONO.md): o Manual dos "
+            "Contribuintes da API do ADN v1.1 não traz o corpo da resposta e o Swagger exige certificado "
+            "ICP-Brasil; pesquisa no REQ-19 do manifesto. Rebaixado de IMPLEMENTED: a capacidade nos outros "
+            "documentos inclui o controle de NSU, que aqui não existe"
+        ),
     ),
     _c(
         "NFS-e nacional",
         "contingência",
-        Implementacao.NOT_STARTED,
-        nota="padrão nacional não define contingência; falta decisão/fonte",
+        Implementacao.NOT_APPLICABLE,
+        evidencia="tests/test_nfse_contingencia_nao_aplicavel.py",
+        fonte=(
+            "XSD oficial da NFS-e nacional 1.01 e 1.02 (sources/oficiais, pacotes do manifesto): TSTipoEmissao "
+            "só tem '1 - Emissão normal no modelo da NFS-e Nacional' e '2 - Emissão original em leiaute próprio "
+            "do município com transcrição', e o TCInfDPS não tem tpEmis, dhCont nem xJust; FAQ NFS-e v1.5, "
+            "18.5: na falha de transmissão, 'simplesmente tente uma nova transmissão'"
+        ),
     ),
     _c(
         "NFS-e nacional",
@@ -1056,7 +1070,15 @@ _CELULAS_NFCE = (
         "distribuição DF-e",
         Implementacao.NOT_STARTED,
         Validacao.NONE,
-        Dependencia.CSC,
+        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        nota=(
+            "pesquisa: o MOC 7.0 §5.7 e a NT 2014.002 v1.40 descrevem o NFeDistribuicaoDFe para os 'atores da "
+            "NF-e', e o MOC avisa (§2, p. 16) que o acrônimo NF-e vale para os modelos 55 e 65; a única regra "
+            "que separa o modelo é a H122 (618, 'modelo diferente de 55'), só no consChNFe. Nenhum trecho diz "
+            "se o distNSU/consNSU entrega NFC-e, então nem N/A nem implementação. Falta: NT ou FAQ do Portal "
+            "Nacional da NF-e que diga se o Ambiente Nacional distribui a NFC-e (modelo 65). A dependência "
+            "antiga (CSC) não tinha relação com a distribuição"
+        ),
     ),
     _c(
         "NFC-e (65)",
@@ -1700,8 +1722,10 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         "tests/test_recebidos_cte_rotas.py",
         "o cteOSProc que vier no CTeDistribuicaoDFe é lido (procCTeOS_v4.00.xsd), gravado como modelo=cte e "
         "sai em DACTE OS em GET /v2/recebidos/{chave}/pdf (rota HTTP, PostgreSQL e transporte falso); a NT "
-        "CT-e 2015.002 v1.00a (2015/2016, anterior ao modelo 67) não cita o CT-e OS: falta fonte oficial de "
-        "que o Ambiente Nacional o distribui",
+        "CT-e 2015.002 v1.00a (2015/2016, anterior ao modelo 67) não cita o CT-e OS. Pesquisa conferida em "
+        "15/12/2026: nem o PL_CTeDistDFe_100, nem o MOC CT-e 4.00, nem a Relação de Serviços Web do Portal "
+        "CT-e (que lista o CTeDistribuicaoDFe 1.00 do AN sem modelo) dizem se o modelo 67 entra. Falta: NT de "
+        "distribuição do CT-e posterior à 2015.002, ou FAQ do Portal CT-e, que inclua (ou exclua) o modelo 67",
     ),
     "contingência": (
         Implementacao.IMPLEMENTED,
@@ -2126,13 +2150,18 @@ def _celulas_universais() -> tuple[Celula, ...]:
         CAPACIDADES_UNIVERSAIS[7]: (
             Implementacao.IN_PROGRESS,
             Validacao.TESTED_INTEGRATION,
-            Dependencia.NONE,
-            "tests/test_recebidos_mdfe.py",
+            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+            "tests/test_nfe_recebidos_integracao.py",
             "NF-e, MDF-e e CT-e (v2, regra comum em app.recebidos.distribuicao): NSU por tenant + interessado + "
             "ambiente, só para frente, lacunas por consNSU (docZip ilegível ou fora do XSD vira lacuna, sem "
             "travar o lote), espera de 1 h gravada (137 ou ultNSU=maxNSU; 656 na NF-e e no CT-e, 678 no MDF-e) "
-            "que sobrevive a reinício e barra sem tocar o transporte, duas sincronizações concorrentes sem "
-            "duplicata (tests/test_recebidos_cte.py para o CT-e); falta a NFS-e via ADN",
+            "que sobrevive a reinício e barra sem tocar o transporte. Na NF-e, pela rota POST "
+            "/v2/recebidos/sincronizar: NSU 0 → 2 → 4 sem voltar, retomada após queda no meio do lote sem "
+            "deixar nada, 137 e 656 barrando sem transporte e duas instâncias da aplicação ao mesmo tempo sem "
+            "duplicata nem regresso; MDF-e e CT-e no serviço (tests/test_recebidos_mdfe.py, "
+            "tests/test_recebidos_cte.py). Falta a NFS-e tomada via ADN, bloqueada pela D31 "
+            "(docs/DEPENDENCIAS-DO-DONO.md): sem o corpo oficial de GET /contribuintes/DFe/{NSU} não há regra "
+            "de NSU nem de espera para a NFS-e",
         ),
         CAPACIDADES_UNIVERSAIS[8]: (
             Implementacao.IMPLEMENTED,
@@ -2147,11 +2176,24 @@ def _celulas_universais() -> tuple[Celula, ...]:
         CAPACIDADES_UNIVERSAIS[9]: (
             Implementacao.IN_PROGRESS,
             Validacao.TESTED_INTEGRATION,
-            Dependencia.NONE,
+            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
             "tests/test_recebidos_rotas.py",
             "NF-e, MDF-e e CT-e: GET /v2/recebidos por cursor com filtros (período, emitente, situação, "
             "manifestação), detalhe com eventos, XML com ETag e DANFE/DAMDFE/DACTE/DACTE OS do recebido completo; "
-            "resumo é 409 RECEBIDO_SEM_XML_COMPLETO; falta a NFS-e tomada",
+            "resumo é 409 RECEBIDO_SEM_XML_COMPLETO. Falta a NFS-e tomada (modelo=nfse-nacional responde 501 "
+            "MODELO_SEM_MOTOR), bloqueada pela D31 (docs/DEPENDENCIAS-DO-DONO.md): corpo oficial da distribuição "
+            "do ADN",
+        ),
+        CAPACIDADES_UNIVERSAIS[6]: (
+            Implementacao.NOT_STARTED,
+            Validacao.NONE,
+            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+            "tests/test_recebidos_rotas.py",
+            "D31 (docs/DEPENDENCIAS-DO-DONO.md), do dono: Swagger oficial da API de contribuintes do ADN (o /docs "
+            "exige certificado ICP-Brasil) ou documento oficial com o corpo de GET /contribuintes/DFe/{NSU}; o "
+            "Manual dos Contribuintes v1.1 (sources/oficiais) só descreve parâmetros. Até lá /v2/recebidos "
+            "responde 501 MODELO_SEM_MOTOR para modelo=nfse-nacional em toda rota (testes citados) e o cliente "
+            "do ADN fica só no adapter. Pesquisa no REQ-19 do manifesto",
         ),
     }
     celulas.extend(
