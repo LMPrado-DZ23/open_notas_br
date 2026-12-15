@@ -436,3 +436,66 @@ async def test_escrita_que_nao_cabe_fica_nao_enviada_e_a_chave_segue(
     feita = await cliente.post("/v1/integra-contador/transmissoes", json=corpo, headers=cabecalhos)
     assert feita.json()["situacao"] == "concluida"
     assert _envios(real, "EFETUAROPCAOREGIME101") == 1
+
+
+async def test_queda_depois_do_envio_mantem_o_custo_contado(
+    cliente, configuracao, app_teste
+) -> None:
+    """Leitura que cai no meio (`ReadError`) pode ter chegado ao Serpro e ser bilhetada: o custo só volta quando é
+    certo que o pedido não saiu."""
+    tenant, real = await _producao(cliente, app_teste)
+    await _limites(cliente, tenant)
+    for _ in range(3):
+        real.falhar("CONSULTAROPCAOREGIME103", None)  # `ReadError` nas 3 tentativas da leitura
+    assert (await _consultar(cliente, tenant)).status_code == 503
+    atual = (await cliente.get("/v1/integra-contador/consumo", headers=_cab(tenant))).json()
+    # preflight + 3 tentativas, todas cobradas (nenhuma é prova de que nada saiu).
+    assert (atual["requisicoes"], atual["custo_centavos"]) == (4, 96)
+
+
+class _Medidor:
+    def __init__(self) -> None:
+        self.reservas = 0
+        self.devolucoes = 0
+
+    async def reservar(self, servico: catalogo.Servico) -> None:
+        self.reservas += 1
+
+    async def devolver(self, servico: catalogo.Servico) -> None:
+        self.devolucoes += 1
+
+
+@pytest.mark.parametrize(
+    ("erro", "devolve"),
+    [
+        (httpx.ConnectError("x"), True),
+        (httpx.ConnectTimeout("x"), True),
+        (httpx.PoolTimeout("x"), True),
+        (httpx.ReadTimeout("x"), False),
+        (httpx.ReadError("x"), False),
+        (httpx.WriteError("x"), False),
+        (httpx.WriteTimeout("x"), False),
+        (httpx.RemoteProtocolError("x"), False),
+    ],
+)
+async def test_estorno_so_quando_e_certo_que_o_pedido_nao_saiu(
+    erro: Exception, devolve: bool
+) -> None:
+    simulador = _simulador()
+    interno = simulador.transporte()
+
+    async def cai(pedido: httpx.Request) -> httpx.Response:
+        if pedido.url == catalogo.URL_AUTENTICACAO:
+            return await interno.handle_async_request(pedido)
+        raise erro
+
+    medidor = _Medidor()
+    cliente_ic = _cliente(httpx.MockTransport(cai), medidor=medidor, tentativas_leitura=1)
+    with pytest.raises(Exception, match="x|Inacessivel|conexão|falha"):
+        await cliente_ic.chamar(
+            catalogo.CONSULTAR_OPCAO_REGIME,
+            contribuinte=Identificacao(CONTRIBUINTE),
+            dados={"anoCalendario": 2027},
+        )
+    assert medidor.reservas == 1
+    assert medidor.devolucoes == (1 if devolve else 0)

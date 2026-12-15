@@ -371,7 +371,12 @@ class ClienteIntegraContador:
                         http, servico, corpo, token, token_procurador, tag
                     )
                 except httpx.TransportError as exc:
-                    await self._devolver(servico)
+                    # Só é certo que o pedido não saiu quando a conexão nem abriu (ou não houve conexão no pool);
+                    # `ReadTimeout`, `WriteError`, `RemoteProtocolError` etc. podem ter chegado ao Serpro.
+                    if isinstance(
+                        exc, httpx.ConnectError | httpx.ConnectTimeout | httpx.PoolTimeout
+                    ):
+                        await self._devolver(servico)
                     if isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout):
                         motivo = f"conexão com o Integra Contador não abriu ({type(exc).__name__})"
                         if servico.tipo.muda_estado:
