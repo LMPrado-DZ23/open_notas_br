@@ -670,6 +670,7 @@ _OPERACOES = [
     "GET /v2/nfcom/documentos/{referencia}/pdf",
     "POST /v2/nfcom/documentos/{referencia}/eventos",
     "GET /v2/nfcom/documentos/{referencia}/eventos",
+    "GET /v2/nfcom/documentos/{referencia}/eventos-fisco",
     "GET /v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
     "GET /v2/capacidades",
     "POST /v2/{modelo}/documentos",

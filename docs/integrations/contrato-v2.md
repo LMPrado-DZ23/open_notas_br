@@ -14,6 +14,7 @@
 | `GET` | `/v2/nfcom/documentos/{referencia}` | Estado da NFCom com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfcom/documentos/{referencia}/eventos` | Linha do tempo de eventos da NFCom com prova | `referencia` (path, obrigatório) |
 | `POST` | `/v2/nfcom/documentos/{referencia}/eventos` | Eventos do emitente da NFCom com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfcom/documentos/{referencia}/eventos-fisco` | Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFCom §3.6.2) | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNFCom, ONB-052) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
 | `GET` | `/v2/nfcom/documentos/{referencia}/pdf` | DANFE-COM gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051) | `referencia` (path, obrigatório), `formato` (query), `If-None-Match` (header) |
 | `POST` | `/v2/nfcom/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |

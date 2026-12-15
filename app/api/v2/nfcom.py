@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import nfcom
 from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
+from app.api.v1.nfcom import EventoFiscoOut, eventos_fisco
 from app.api.v2.documentos import (
     A_RECONSULTAR,
     COM_XML,
@@ -449,7 +450,10 @@ async def reconsultar(
     await travar(db, tenant.id, f"v2:{MODELO}:{referencia}")
     registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     documento = await _documento(db, registro)
-    if registro.estado not in A_RECONSULTAR or documento is None:
+    # Autorizada também é consultada: a consulta traz os eventos de marcação do Fisco (MOC §3.6.2, ONB-191).
+    if (
+        registro.estado not in A_RECONSULTAR and registro.estado != "autorizado"
+    ) or documento is None:
         return _saida(registro, documento)
     uf = servico.uf_do_documento(documento)
     url = await _url(db, registro, uf, ServicoSefaz.NFCOM_CONSULTA)
@@ -497,6 +501,21 @@ async def reconsultar(
     )
     await db.commit()
     return _saida(registro, documento)
+
+
+@router.get(
+    "/documentos/{referencia}/eventos-fisco",
+    response_model=list[EventoFiscoOut],
+    summary="Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFCom §3.6.2)",
+)
+async def listar_eventos_fisco(
+    referencia: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
+) -> list[EventoFiscoOut]:
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
+    documento = await _documento(db, registro)
+    if documento is None:
+        return []
+    return eventos_fisco(await servico.situacao_fiscal(db, documento))
 
 
 @router.get(

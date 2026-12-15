@@ -279,8 +279,110 @@ async def consultar(
     if situacao.cstat == consulta.CSTAT_CANCELADA and documento.cancelado_em is None:
         documento.cancelado_em = datetime.now(UTC)
     await _prova_do_cancelamento(db, documento, situacao)
+    await _registrar_eventos_do_fisco(db, documento, situacao)
     await db.flush()
     return situacao
+
+
+async def _registrar_eventos_do_fisco(
+    db: AsyncSession, documento: FiscalDocument, situacao: consulta.Situacao
+) -> None:
+    """Eventos de marcação do Fisco (MOC §3.6.2) listados pela consulta: grava o `procEventoNFCom` de cada um que
+    passa no XSD, está registrado e é desta chave, tipo, sequência e ambiente. O que já está gravado fica."""
+    chave = documento.chave or ""
+    ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
+    gravados = {
+        (tipo, sequencia)
+        for tipo, sequencia in await db.execute(
+            select(NfeEvento.tipo_evento, NfeEvento.sequencia).where(
+                NfeEvento.fiscal_document_id == documento.id
+            )
+        )
+    }
+    for item in situacao.eventos:
+        if item.tipo not in evento.EVENTOS_DO_FISCO or (item.tipo, item.sequencia) in gravados:
+            continue
+        proc = etree.fromstring(item.xml, parser_endurecido())
+        try:
+            xsd.validar(proc, "procEventoNFCom_v1.00.xsd")
+        except ErroNFCom:
+            continue
+        resultado = evento.interpretar_retorno(proc.find(f"{{{NS}}}retEventoNFCom"))
+        if not resultado.registrado or not _confere(
+            resultado, chave=chave, ambiente=ambiente, tipo=item.tipo, sequencia=item.sequencia
+        ):
+            continue
+        pedido = proc.find(f"{{{NS}}}eventoNFCom")
+        db.add(
+            NfeEvento(
+                tenant_id=documento.tenant_id,
+                fiscal_document_id=documento.id,
+                tipo_evento=item.tipo,
+                sequencia=item.sequencia,
+                cstat=resultado.cstat,
+                motivo=resultado.motivo,
+                protocolo_evento=resultado.protocolo,
+                xml_evento=etree.tostring(pedido).decode("utf-8"),
+                proc_evento=item.xml.decode("utf-8"),
+            )
+        )
+        gravados.add((item.tipo, item.sequencia))
+
+
+@dataclass(frozen=True, slots=True)
+class SituacaoFiscal:
+    """Efeito dos eventos do Fisco gravados na situação da NFCom (MOC §6.1.1 e §6.1.2)."""
+
+    eventos: tuple[NfeEvento, ...]
+
+    def _quantos(self, *tipos: str) -> int:
+        return sum(item.tipo_evento in tipos for item in self.eventos)
+
+    @property
+    def substituida(self) -> bool:
+        """240140: outra NFCom a substituiu (situação 102); não pode mais ser cancelada (L06, 224)."""
+        return self._quantos(evento.FISCO_SUBSTITUICAO) > 0
+
+    @property
+    def ajuste_ativo(self) -> bool:
+        """240150 sem o 240151 correspondente: referenciada por NFCom de Ajuste autorizada (L08, 525)."""
+        return self._quantos(evento.FISCO_AJUSTE) > self._quantos(evento.FISCO_AJUSTE_CANCELADO)
+
+    @property
+    def cofaturamento_ativo(self) -> bool:
+        """240160 sem o 240161/240162: referenciada por NFCom de cofaturamento autorizada (L09, 526)."""
+        return self._quantos(evento.FISCO_COFATURAMENTO) > self._quantos(
+            *evento.FISCO_COFATURAMENTO_LIBERADO
+        )
+
+
+async def situacao_fiscal(db: AsyncSession, documento: FiscalDocument) -> SituacaoFiscal:
+    eventos = await db.scalars(
+        select(NfeEvento)
+        .where(
+            NfeEvento.fiscal_document_id == documento.id,
+            NfeEvento.tipo_evento.in_(tuple(evento.EVENTOS_DO_FISCO)),
+        )
+        .order_by(NfeEvento.tipo_evento, NfeEvento.sequencia)
+    )
+    return SituacaoFiscal(tuple(eventos))
+
+
+def exigir_cancelavel(fiscal: SituacaoFiscal) -> None:
+    """Recusas do cancelamento que os eventos do Fisco gravados permitem conferir aqui (MOC §6.1.1)."""
+    for bloqueia, regra in (
+        (fiscal.substituida, "a NFCom foi substituída (L06, 224)"),
+        (
+            fiscal.ajuste_ativo,
+            "a NFCom está referenciada por NFCom de Ajuste autorizada (L08, 525)",
+        ),
+        (
+            fiscal.cofaturamento_ativo,
+            "a NFCom está referenciada por NFCom de Cofaturamento autorizada (L09, 526)",
+        ),
+    ):
+        if bloqueia:
+            raise ErroDeCliente(CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO, detalhe=regra)
 
 
 async def _prova_do_cancelamento(
@@ -442,6 +544,7 @@ async def cancelar(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe="cancelamento pede NFCom autorizada e não cancelada",
         )
+    exigir_cancelavel(await situacao_fiscal(db, documento))
     ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
     if registro is not None and registro.cstat is None and registro.xml_evento:
         # Tentativa sem desfecho: reenvia o mesmo evento assinado (mesmo `dhEvento`), não um novo. Outra
@@ -777,17 +880,20 @@ __all__ = [
     "Cancelamento",
     "Montador",
     "RegistroEvento",
+    "SituacaoFiscal",
     "anotar_falha",
     "cancelar",
     "certificado_do_emitente",
     "circuito",
     "consultar",
+    "exigir_cancelavel",
     "fechado",
     "gerar_documento",
     "recusa_de_leiaute",
     "registrar_de_pagamento",
     "reler",
     "sem_fonte",
+    "situacao_fiscal",
     "transmitir",
     "uf_do_documento",
     "url_servico",

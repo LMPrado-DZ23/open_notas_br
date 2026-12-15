@@ -99,6 +99,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v2/nfcom/documentos`: Emite a NFCom: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
 - `GET /v2/nfcom/documentos/{referencia}`: Estado da NFCom com prova, sem ir à autoridade
 - `POST /v2/nfcom/documentos/{referencia}/reconsultar`: Consulta a autoridade agora e grava o veredito (nunca reenvia)
+- `GET /v2/nfcom/documentos/{referencia}/eventos-fisco`: Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFCom §3.6.2)
 - `GET /v2/nfcom/documentos/{referencia}/xml`: XML autorizado com o protocolo (nfcomProc)
 - `GET /v2/nfcom/documentos/{referencia}/pdf`: DANFE-COM gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
 - `POST /v2/nfcom/documentos/{referencia}/eventos`: Eventos do emitente da NFCom com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)

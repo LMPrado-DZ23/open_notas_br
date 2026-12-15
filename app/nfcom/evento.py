@@ -57,6 +57,21 @@ REGRA_VIGENCIA = "NT NFCom 2026.001 v1.01, Histórico de Alterações / Cronogra
 CSTAT_REGISTRADO = frozenset({"134", "135", "136"})
 CSTAT_VINCULADO = "135"
 CSTAT_DUPLICADO = "631"
+#: MOC NFCom 1.00a, Visão Geral §3.6.1 (Relação dos Tipos de Evento) e §3.6.2: eventos de marcação do **Fisco**,
+#: gerados na autorização (ou no cancelamento) de outro documento que referencia esta NFCom e listados pela consulta.
+EVENTOS_DO_FISCO = {
+    "240140": "Autorizada NFCom de Substituição",
+    "240150": "Autorizada NFCom de Ajuste",
+    "240151": "Cancelada NFCom de Ajuste",
+    "240160": "Autorizada NFCom de Cofaturamento",
+    "240161": "Cancelada NFCom de Cofaturamento",
+    "240162": "Substituída NFCom de Cofaturamento",
+    "240170": "Liberação Prazo Cancelamento",
+}
+FISCO_SUBSTITUICAO = "240140"
+FISCO_AJUSTE, FISCO_AJUSTE_CANCELADO = "240150", "240151"
+FISCO_COFATURAMENTO = "240160"
+FISCO_COFATURAMENTO_LIBERADO = frozenset({"240161", "240162"})
 MIN_JUSTIFICATIVA = 15
 MAX_JUSTIFICATIVA = 255
 _NS = {"n": NS}
@@ -282,6 +297,12 @@ __all__ = [
     "CSTAT_DUPLICADO",
     "CSTAT_REGISTRADO",
     "CSTAT_VINCULADO",
+    "EVENTOS_DO_FISCO",
+    "FISCO_AJUSTE",
+    "FISCO_AJUSTE_CANCELADO",
+    "FISCO_COFATURAMENTO",
+    "FISCO_COFATURAMENTO_LIBERADO",
+    "FISCO_SUBSTITUICAO",
     "MAX_JUSTIFICATIVA",
     "MIN_JUSTIFICATIVA",
     "SEQUENCIA_MAXIMA",

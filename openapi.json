@@ -13104,6 +13104,70 @@
         }
       }
     },
+    "/v2/nfcom/documentos/{referencia}/eventos-fisco": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFCom §3.6.2)",
+        "operationId": "listar_eventos_fisco_v2_nfcom_documentos__referencia__eventos_fisco_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoFiscoOut"
+                  },
+                  "title": "Response Listar Eventos Fisco V2 Nfcom Documentos  Referencia  Eventos Fisco Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/nfcom/documentos/{referencia}/xml": {
       "get": {
         "tags": [
@@ -23006,6 +23070,53 @@
         ],
         "title": "EventoCTeOSOut"
       },
+      "EventoFiscoOut": {
+        "properties": {
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "descricao": {
+            "type": "string",
+            "title": "Descricao"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "cstat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tipo_evento",
+          "descricao",
+          "sequencia",
+          "cstat",
+          "protocolo"
+        ],
+        "title": "EventoFiscoOut"
+      },
       "EventoGravadoOut": {
         "properties": {
           "tipo_evento": {
@@ -29960,6 +30071,20 @@
             "title": "Sem Confirmacao",
             "description": "o envio ficou sem desfecho comprovado (sem resposta ou autorização sem protocolo válido): consulte a chave antes de qualquer reenvio",
             "default": false
+          },
+          "substituida": {
+            "type": "boolean",
+            "title": "Substituida",
+            "description": "o Fisco registrou 240140 (Autorizada NFCom de Substituição): outra NFCom a substitui",
+            "default": false
+          },
+          "eventos_fisco": {
+            "items": {
+              "$ref": "#/components/schemas/EventoFiscoOut"
+            },
+            "type": "array",
+            "title": "Eventos Fisco",
+            "description": "eventos de marcação do Fisco (MOC NFCom §3.6.2) gravados com prova pela consulta"
           }
         },
         "type": "object",

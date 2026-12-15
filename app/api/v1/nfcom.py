@@ -62,6 +62,14 @@ class NFComEmitirIn(NFComIn):
     )
 
 
+class EventoFiscoOut(BaseModel):
+    tipo_evento: str
+    descricao: str
+    sequencia: int
+    cstat: str | None
+    protocolo: str | None
+
+
 class NFComOut(BaseModel):
     chave: str
     numero: int
@@ -81,6 +89,14 @@ class NFComOut(BaseModel):
         default=False,
         description="o envio ficou sem desfecho comprovado (sem resposta ou autorização sem protocolo válido): "
         "consulte a chave antes de qualquer reenvio",
+    )
+    substituida: bool = Field(
+        default=False,
+        description="o Fisco registrou 240140 (Autorizada NFCom de Substituição): outra NFCom a substitui",
+    )
+    eventos_fisco: list[EventoFiscoOut] = Field(
+        default_factory=list,
+        description="eventos de marcação do Fisco (MOC NFCom §3.6.2) gravados com prova pela consulta",
     )
 
 
@@ -104,7 +120,21 @@ class EventoNFComOut(BaseModel):
     comprovado: bool = Field(description="há procEventoNFCom gravado; o aceite por 631 não tem")
 
 
-def _saida(documento: FiscalDocument) -> NFComOut:
+def eventos_fisco(fiscal: servico.SituacaoFiscal) -> list[EventoFiscoOut]:
+    return [
+        EventoFiscoOut(
+            tipo_evento=item.tipo_evento,
+            descricao=evento.EVENTOS_DO_FISCO[item.tipo_evento],
+            sequencia=item.sequencia,
+            cstat=item.cstat,
+            protocolo=item.protocolo_evento,
+        )
+        for item in fiscal.eventos
+    ]
+
+
+async def _saida(db: AsyncSession, documento: FiscalDocument) -> NFComOut:
+    fiscal = await servico.situacao_fiscal(db, documento)
     return NFComOut(
         chave=documento.chave or "",
         numero=int(documento.numero or 0),
@@ -116,6 +146,8 @@ def _saida(documento: FiscalDocument) -> NFComOut:
         autorizado=bool(documento.xml_autorizado),
         cancelado=documento.cancelado_em is not None,
         sem_confirmacao=documento.codigo_status == servico.SEM_CONFIRMACAO,
+        substituida=fiscal.substituida,
+        eventos_fisco=eventos_fisco(fiscal),
     )
 
 
@@ -243,7 +275,7 @@ async def emitir_nfcom(
         detalhe={"chave": documento.chave, "cstat": documento.codigo_status, "uf": uf},
     )
     await db.commit()
-    return _saida(documento)
+    return await _saida(db, documento)
 
 
 class StatusNFComOut(BaseModel):
@@ -323,7 +355,7 @@ async def status_nfcom(
 async def situacao_nfcom(
     chave: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
 ) -> NFComOut:
-    return _saida(await _documento(db, tenant, chave))
+    return await _saida(db, await _documento(db, tenant, chave))
 
 
 @router.post(
@@ -371,7 +403,7 @@ async def consultar_nfcom(
         detalhe={"chave": chave, "cstat": situacao.cstat},
     )
     await db.commit()
-    return _saida(documento)
+    return await _saida(db, documento)
 
 
 @router.get(

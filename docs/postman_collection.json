@@ -2047,6 +2047,37 @@
           }
         },
         {
+          "name": "Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFCom §3.6.2)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v2/nfcom/documentos/{referencia}/eventos-fisco",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v2",
+                "nfcom",
+                "documentos",
+                "{referencia}",
+                "eventos-fisco"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "XML do evento com o protocolo (procEventoNFCom, ONB-052)",
           "request": {
             "method": "GET",

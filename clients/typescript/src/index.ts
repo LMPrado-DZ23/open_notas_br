@@ -800,6 +800,19 @@ export interface NFComOut {
   cancelado: boolean;
   /** Envio sem desfecho comprovado (sem resposta, ou autorização sem protocolo válido): `cstat` vem nulo. */
   sem_confirmacao?: boolean;
+  /** O Fisco registrou 240140 (Autorizada NFCom de Substituição). */
+  substituida?: boolean;
+  /** Eventos de marcação do Fisco (MOC NFCom §3.6.2) gravados com prova pela consulta. */
+  eventos_fisco?: EventoFiscoNFCom[];
+}
+
+/** Evento de marcação do Fisco na NFCom (240140, 240150/240151, 240160 a 240162, 240170). */
+export interface EventoFiscoNFCom {
+  tipo_evento: string;
+  descricao: string;
+  sequencia: number;
+  cstat?: string | null;
+  protocolo?: string | null;
 }
 
 /** `StatusNFComOut` — status do serviço da NFCom: 107 em operação, 108/109 paralisado. */

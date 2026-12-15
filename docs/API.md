@@ -658,6 +658,17 @@ Consulta a autoridade agora e grava o veredito (nunca reenvia)
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `GET /v2/nfcom/documentos/{referencia}/eventos-fisco`
+
+Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFCom §3.6.2)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `GET /v2/nfcom/documentos/{referencia}/xml`
 
 XML autorizado com o protocolo (nfcomProc)
