@@ -765,3 +765,30 @@ republicado com a expressão do off-line.
 - Célula do DACTE do off-line com a pendência nomeada: confirmar a expressão quando o Anexo II for republicado.
 - `tipo_emissao` do pedido de CT-e só aceita 1, 2, 7 e 8: 4 ou 5 voltam 422 de validação antes de qualquer envio, e
   a descrição do campo no OpenAPI cita a NT.
+
+## ADR-022 — XSD do CT-e no pacote NT 2026.005 RTC SN 1.01 (2026-12-15)
+
+Status: aceita. Fonte: `sources/oficiais/cte-nts-2026-12-15/` (pacotes `PL_CTe_400_NT2026.004-RTC_1.02.zip` e
+`PL_CTe_400_NT2026.005-RTC-SN_1.01.zip`, NTs 2026.004 v1.02 e 2026.005 SN v1.01; SHA-256 em `ORIGEM.md` da pasta e
+em `sources/manifest.yaml`).
+
+### Contexto
+
+O repositório validava o CT-e, o CT-e OS e os eventos com os XSD do pacote NT 2026.005 RTC SN 1.00. O portal SVRS
+publicou a 1.01 desse pacote e a 1.02 do pacote da NT 2026.004. A NT 2026.005 SN v1.01 dá os campos e as regras do
+Simples como implantados em produção em 14/12/2026 (o evento de tributação do SN segue com implantação futura).
+
+### Decisão
+
+1. O pacote 2026.005 SN 1.01 é cumulativo (traz tudo do 2026.004 1.02) e passa a ser o instalado em
+   `src/notasbr/schemas/cte-4.00/`. Mudam `cteTiposBasico` (padrão do `TEmail`), `cteModalDutoviario` (`dRefPgto`),
+   `evTributacaoSN` (raiz `evTribSN`) e entra `evEstornoApropCredPres`; o resto é idêntico.
+2. A contingência do CT-e (ADR-021) não muda: o `tpEmis` 2 e o `dhCont`/`xJust` são os mesmos nas duas versões.
+3. Nenhum código usava `evTributacaoSN` nem o estorno da apropriação; os dois eventos continuam não emitidos.
+
+### Consequências
+
+- E-mail com espaço, ou com domínio de uma letra, passa a ser recusado pelo XSD (antes passava). As bordas do CT-e e
+  do CT-e OS alinham o padrão do campo de e-mail no lote do conteúdo do CT-e.
+- O manifesto `data/xsd_manifest.json` foi regenerado; `ORIGEM.md` do diretório registra a troca.
+

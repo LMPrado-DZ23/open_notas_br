@@ -701,6 +701,110 @@ fontes:
     tipo: "PDF document, version 1.7, 19 page(s)"
     status_coleta: coletado
     resultado: "§6 (p. 10-11): tpEmis 5 (FS-DA) deixa de ser aceito; o evento EPEC (110113) deixa de ser aceito (629), o CT-e tpEmis 4 segue recepcionado para conciliar EPEC já registrado; Contingência OffLine (tpEmis 2) aceita de forma imediata, com dhCont/xJust (G008/G009, H004/H005), sign no QR Code (G215/G217, H131/H133) e autorização fora de prazo (150) depois de 168 h (G103/H077)."
+  - id: F-PL-CTE-NT2026-005-SN-V1-01
+    requisito: [REQ-2]
+    titulo: "Pacote de schemas CT-e 4.00 NT 2026.005 RTC SN 1.01"
+    arquivo: sources/oficiais/cte-nts-2026-12-15/PL_CTe_400_NT2026.005-RTC-SN_1.01.zip
+    bytes: 99894
+    sha256: e2a29a7123e4eaf45b0409a1b6b6a74463579e646a78665eaccf0443dfd3a21e
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/CTE/DownloadArquivoEstatico/?sistema=CTE&tipoArquivo=2&nomeArquivo=PL_CTe_400_NT2026.005%20RTC%20SN_1.01.zip"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/CTe/Documentos"
+    data_acesso: "2026-12-15"
+    versao_declarada: "pacote 1.01 (dez/2026)"
+    tipo: "Zip archive"
+    status_coleta: coletado
+    resultado: "Cumulativo; instalado em src/notasbr/schemas/cte-4.00/ (ADR-022): muda TEmail, dRefPgto no dutoviário, raiz evTribSN e entra evEstornoApropCredPres."
+  - id: F-PL-CTE-NT2026-004-RTC-V1-02
+    requisito: [REQ-2]
+    titulo: "Pacote de schemas CT-e 4.00 NT 2026.004 RTC 1.02"
+    arquivo: sources/oficiais/cte-nts-2026-12-15/PL_CTe_400_NT2026.004-RTC_1.02.zip
+    bytes: 97186
+    sha256: 0dff57ecbf1ca586a2402dec5572bf849b0007d29b4d73ab9d4fbac7c05a68b3
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/CTE/DownloadArquivoEstatico/?sistema=CTE&tipoArquivo=2&nomeArquivo=PL_CTe_400_NT2026.004%20RTC_1.02.zip"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/CTe/Documentos"
+    data_acesso: "2026-12-15"
+    versao_declarada: "pacote 1.02 (dez/2026)"
+    tipo: "Zip archive"
+    status_coleta: coletado
+    resultado: "Contido no pacote 2026.005 SN 1.01 (cteTiposBasico só difere pelo grupo do SN); não instalado à parte (ADR-022)."
+  - id: F-PL-CTE-NT2024-002-V1-05
+    requisito: [REQ-2]
+    titulo: "Pacote de schemas CT-e 4.00 NT 2024.002 1.05 (CT-e Simplificado)"
+    arquivo: sources/oficiais/cte-nts-2026-12-15/PL_CTe_400_NT2024.002_1.05.zip
+    bytes: 81893
+    sha256: 9c0b6c39afa2023d87c3a8abde8f1324faa2e2c148943126b9e628e86772ee8e
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/CTE/DownloadArquivoEstatico/?sistema=CTE&tipoArquivo=2&nomeArquivo=PL_CTe_400_NT2024.002_1.05.zip"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/CTe/Documentos"
+    data_acesso: "2026-12-15"
+    versao_declarada: "pacote 1.05"
+    tipo: "Zip archive"
+    status_coleta: coletado
+    resultado: "Anterior à reforma: cteSimp_v4.00.xsd idêntico ao instalado; demais arquivos são versões sem IBS/CBS (não instalados)."
+  - id: F-NT-CTE-2026-005-SN-V1-01
+    requisito: [REQ-2]
+    titulo: "Nota Técnica CT-e 2026.005 SN v1.01 — Simples Nacional"
+    arquivo: sources/oficiais/cte-nts-2026-12-15/CTe_Nota_Tecnica_2026_005_SN_v1.01.pdf
+    bytes: 942717
+    sha256: 38da0893a740784df85e21e4b939ab151ce93b6da3a0b75a371b431d6b16b7f6
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/CTE/DownloadArquivoEstatico/?sistema=CTE&tipoArquivo=3&nomeArquivo=CTe_Nota_Tecnica_2026_005_SN_v1.01.pdf"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/CTe/Documentos"
+    data_acesso: "2026-12-15"
+    versao_declarada: "NT 2026.005 v1.01; campos e regras em produção 14/12/2026"
+    tipo: "PDF document, version 1.7, 12 page(s)"
+    status_coleta: coletado
+    resultado: "Texto do CT-e (o PDF da v1.00 em insumos-2026-12-03 é o do BP-e)."
+  - id: F-NT-CTE-2026-004-V1-02-SVRS
+    requisito: [REQ-2]
+    titulo: "Nota Técnica CT-e 2026.004 v1.02 (cópia do portal SVRS)"
+    arquivo: sources/oficiais/cte-nts-2026-12-15/CTe_Nota_Tecnica_2026_004_v1.02.pdf
+    bytes: 1200907
+    sha256: 15202ce8fce854cb1bc0b5d23e97268ab51844b34a89e06fb74c9294eb7ffc84
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/CTE/DownloadArquivoEstatico/?sistema=CTE&tipoArquivo=3&nomeArquivo=CTe_Nota_Tecnica_2026_004_v1.02.pdf"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/CTe/Documentos"
+    data_acesso: "2026-12-15"
+    versao_declarada: "NT 2026.004 v1.02"
+    tipo: "PDF document, version 1.7, 19 page(s)"
+    status_coleta: coletado
+    resultado: "Mesma versão de F-NT-CTE-2026-004-V1-02, baixada do portal SVRS (bytes diferentes do arquivo do portal nacional)."
+  - id: F-NT-CTE-2024-002-V1-05-SVRS
+    requisito: [REQ-2]
+    titulo: "Nota Técnica CT-e 2024.002 v1.05 — CT-e Simplificado"
+    arquivo: sources/oficiais/cte-nts-2026-12-15/CTe_Nota_Tecnica_2024_002_CTeSimplificado_v1.05.pdf
+    bytes: 1439634
+    sha256: 872f3290f1796b49be9a35224aac853290c48ef79975817ae60df807ea0e8b09
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/CTE/DownloadArquivoEstatico/?sistema=CTE&tipoArquivo=3&nomeArquivo=CTe_Nota_Tecnica_2024_002_CTeSimplificado_v1.05.pdf"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/CTe/Documentos"
+    data_acesso: "2026-12-15"
+    versao_declarada: "NT 2024.002 v1.05"
+    tipo: "PDF document, version 1.7, 37 page(s)"
+    status_coleta: coletado
+    resultado: "Leiaute e regras do CT-e Simplificado (tpCTe 5/6)."
+  - id: F-NT-CTE-2023-002-V1-01
+    requisito: [REQ-2]
+    titulo: "Nota Técnica CT-e 2023.002 v1.01 — Evento de Insucesso da Entrega"
+    arquivo: sources/oficiais/cte-nts-2026-12-15/CTe_Nota_Tecnica_2023_002_v1.01-Evento-de-Insucesso-da-Entrega.pdf
+    bytes: 692740
+    sha256: c247c1397dab4b19154a5982c9887b2238d4dfbd9ab6b7226d91fa72c0c76179
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/CTE/DownloadArquivoEstatico/?sistema=CTE&tipoArquivo=3&nomeArquivo=CTe_Nota_Tecnica_2023_002_v1.01%20Evento%20de%20Insucesso%20da%20Entrega.pdf"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/CTe/Documentos"
+    data_acesso: "2026-12-15"
+    versao_declarada: "NT 2023.002 v1.01"
+    tipo: "PDF document, version 1.7, 8 page(s)"
+    status_coleta: coletado
+    resultado: "Eventos 110190 (insucesso na entrega) e 110191 (cancelamento); XSD evIECTe e evCancIECTe já instalados."
+  - id: F-NT-CTE-2024-001-V1-04
+    requisito: [REQ-2]
+    titulo: "Nota Técnica CT-e 2024.001 v1.04"
+    arquivo: sources/oficiais/cte-nts-2026-12-15/CTe_Nota_Tecnica_2024_001_v1.04.pdf
+    bytes: 714396
+    sha256: 26b3a34e54cddad5e96c700029e86723067615fc2881aaddd2b13bdf9800231d
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/CTE/DownloadArquivoEstatico/?sistema=CTE&tipoArquivo=3&nomeArquivo=CTe_Nota_Tecnica_2024_001_v1.04.pdf"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/CTe/Documentos"
+    data_acesso: "2026-12-15"
+    versao_declarada: "NT 2024.001 v1.04"
+    tipo: "PDF document, version 1.7, 9 page(s)"
+    status_coleta: coletado
+    resultado: "Registrada; não usada por este lote."
   - id: F-INS-nfe-anexo-i-leiaute-e-regra-de-validao-nf-e-e-nfc-e
     requisito: [REQ-2]
     titulo: "Anexo I - Leiaute e Regra de Validação - NF-e e NFC-e"
