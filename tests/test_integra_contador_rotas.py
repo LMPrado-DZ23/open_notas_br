@@ -570,24 +570,63 @@ async def test_resposta_perdida_consulta_e_nunca_declara_de_novo(
     assert _envios(simulador, "CONSDECREC15") == 1
 
 
-async def test_falha_antes_do_efeito_reconcilia_como_nao_enviada_e_a_chave_reenvia(
-    cliente, configuracao
-) -> None:
+async def test_consulta_sem_numero_novo_nao_libera_o_reenvio_sozinha(cliente, configuracao) -> None:
+    """Ausência no índice não prova que a Receita não recebeu (F-IC-TIMEOUT: persistência tardia).
+
+    A operação continua indeterminada, a mesma chave não reenvia, e só a decisão explícita de quem opera
+    (`liberar_reenvio`) a torna reenviável.
+    """
     tenant = await _tenant(cliente)
     await _configurar(cliente, tenant)
     simulador = _simulador(tenant)
     simulador.falhar("TRANSDECLARACAO11", None)  # queda antes de gravar
     perdida = await _declarar(cliente, tenant, "n-1")
     operacao_id = perdida.json()["operacao_id"]
-    reconciliada = await cliente.post(
-        f"/v1/integra-contador/operacoes/{operacao_id}/reconciliar", headers=_cab(tenant)
-    )
-    assert reconciliada.json()["situacao"] == "nao_enviada"
+    url = f"/v1/integra-contador/operacoes/{operacao_id}/reconciliar"
+    reconciliada = await cliente.post(url, headers=_cab(tenant))
+    assert reconciliada.status_code == 200, reconciliada.text
+    assert reconciliada.json()["situacao"] == "indeterminada"
+    assert "não prova" in reconciliada.json()["aviso"]
+    assert (await _declarar(cliente, tenant, "n-1")).status_code == 504
+    assert _envios(simulador, "TRANSDECLARACAO11") == 1
+
+    liberada = await cliente.post(url, json={"liberar_reenvio": True}, headers=_cab(tenant))
+    assert liberada.json()["situacao"] == "nao_enviada"
+    assert liberada.json()["aviso"] is None
     reenviada = await _declarar(cliente, tenant, "n-1")
     assert reenviada.status_code == 200, reenviada.text
     assert reenviada.json()["operacao_id"] == operacao_id
     assert _envios(simulador, "TRANSDECLARACAO11") == 2
     assert len(simulador.declaracoes[(CONTRIBUINTE, PA)]) == 1
+
+
+async def test_operacao_ainda_enviando_nunca_e_liberada(cliente, configuracao, sessao_db) -> None:
+    """`enviando` pode ser a chamada original em andamento: nem a decisão de quem opera a libera."""
+    tenant = await _tenant(cliente)
+    await _configurar(cliente, tenant)
+    operacao = OperacaoIntegraContador(
+        tenant_id=uuid.UUID(tenant["id"]),
+        chave_idempotencia="em-voo",
+        hash_pedido="0" * 64,
+        ambiente="simulacao",
+        id_servico="TRANSDECLARACAO11",
+        contribuinte=CONTRIBUINTE,
+        periodo_apuracao=PA,
+        situacao="enviando",
+        pedido={},
+        antes={"declaracoes": [], "das": []},
+    )
+    sessao_db.add(operacao)
+    await sessao_db.commit()
+    url = f"/v1/integra-contador/operacoes/{operacao.id}/reconciliar"
+    consultada = await cliente.post(url, headers=_cab(tenant))
+    assert consultada.json()["situacao"] == "enviando"
+    assert consultada.json()["aviso"]
+    recusada = await cliente.post(url, json={"liberar_reenvio": True}, headers=_cab(tenant))
+    assert recusada.status_code == 409
+    assert recusada.json()["codigo"] == "INTEGRA_CONTADOR_OPERACAO_EM_ABERTO"
+    lida = await cliente.get(f"/v1/integra-contador/operacoes/{operacao.id}", headers=_cab(tenant))
+    assert lida.json()["situacao"] == "enviando"
 
 
 async def test_retificadora_perdida_antes_nao_confunde_a_original_com_a_nova(
@@ -605,7 +644,7 @@ async def test_retificadora_perdida_antes_nao_confunde_a_original_com_a_nova(
         f"/v1/integra-contador/operacoes/{perdida.json()['operacao_id']}/reconciliar",
         headers=_cab(tenant),
     )
-    assert reconciliada.json()["situacao"] == "nao_enviada"
+    assert reconciliada.json()["situacao"] == "indeterminada"
     assert reconciliada.json()["numero_declaracao"] is None
 
 

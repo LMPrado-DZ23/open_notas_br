@@ -226,6 +226,10 @@ class IntegraOperacaoOut(BaseModel):
     confirmado_em: datetime | None
     concluido_em: datetime | None
     prova: IntegraProvaOut | None
+    aviso: str | None = Field(
+        default=None,
+        description="presente quando a operação continua sem desfecho depois da consulta",
+    )
 
 
 class IntegraCalculoOut(BaseModel):
@@ -721,17 +725,49 @@ async def ler_operacao(
     return _operacao(await integra.operacao_do_tenant(db, tenant, operacao_id))
 
 
+class ReconciliarIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    liberar_reenvio: bool = Field(
+        default=False,
+        description=(
+            "decisão de quem opera, auditada: se a consulta não achar declaração ou DAS novo, a operação "
+            "indeterminada passa a `nao_enviada` e a mesma Idempotency-Key volta a enviar. Ausência na consulta "
+            "não prova que a Receita não recebeu: confira no portal antes"
+        ),
+    )
+
+
+AVISO_SEM_DESFECHO = (
+    "a consulta ao índice do período não mostrou declaração ou DAS novo, o que não prova que a Receita não "
+    "recebeu (persistência tardia, F-IC-TIMEOUT); consulte de novo mais tarde. Só confirme no Portal do Simples "
+    "e chame de novo com liberar_reenvio=true se tiver certeza de que nada foi transmitido"
+)
+
+
 @router.post(
     f"{PREFIXO}/operacoes/{{operacao_id}}/reconciliar",
     response_model=IntegraOperacaoOut,
     summary="Decide a operação sem desfecho consultando a Receita; nunca reenvia",
 )
 async def reconciliar_operacao(
-    operacao_id: uuid.UUID, contexto: _Contexto = Depends()
+    operacao_id: uuid.UUID,
+    corpo: ReconciliarIn | None = None,
+    contexto: _Contexto = Depends(),
 ) -> IntegraOperacaoOut:
     operacao = await integra.operacao_do_tenant(contexto.db, contexto.tenant, operacao_id)
     cliente = await contexto.cliente(operacao.ambiente)
-    return _operacao(await integra.reconciliar(contexto.db, contexto.tenant, cliente, operacao))
+    resultado = await integra.reconciliar(
+        contexto.db,
+        contexto.tenant,
+        cliente,
+        operacao,
+        liberar_reenvio=corpo is not None and corpo.liberar_reenvio,
+    )
+    saida = _operacao(resultado)
+    if resultado.situacao in integra.ABERTAS:
+        saida.aviso = AVISO_SEM_DESFECHO
+    return saida
 
 
 __all__ = ["obter_fabrica_transporte", "router"]

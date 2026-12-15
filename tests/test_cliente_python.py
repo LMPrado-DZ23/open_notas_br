@@ -790,3 +790,6 @@ class TestIntegraContador:
         cliente.reconciliar_operacao_integra("abc")
         assert transporte.ultima["metodo"] == "POST"
         assert transporte.ultima["url"].endswith("/v1/integra-contador/operacoes/abc/reconciliar")
+        assert json.loads(transporte.ultima["corpo"]) == {"liberar_reenvio": False}
+        cliente.reconciliar_operacao_integra("abc", liberar_reenvio=True)
+        assert json.loads(transporte.ultima["corpo"]) == {"liberar_reenvio": True}

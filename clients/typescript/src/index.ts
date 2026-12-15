@@ -418,6 +418,7 @@ export interface OperacaoIntegra {
   confirmado_em: string | null;
   concluido_em: string | null;
   prova: { sha256: string; corpo: string } | null;
+  aviso: string | null;
 }
 
 /**
@@ -1102,11 +1103,19 @@ export class ClienteNotas {
     );
   }
 
-  /** `POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar` — consulta, nunca reenvia. */
-  reconciliarOperacaoIntegra(operacao_id: string): Promise<OperacaoIntegra> {
+  /**
+   * `POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar` — consulta, nunca reenvia. Sem número
+   * novo no índice a operação continua aberta (`aviso`): ausência não prova que a Receita não recebeu.
+   * `liberarReenvio` é a decisão explícita de quem opera e só vale para operação `indeterminada`.
+   */
+  reconciliarOperacaoIntegra(operacao_id: string, liberarReenvio = false): Promise<OperacaoIntegra> {
     return this.pedir<OperacaoIntegra>(
       `/v1/integra-contador/operacoes/${encodeURIComponent(operacao_id)}/reconciliar`,
-      { method: "POST" },
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ liberar_reenvio: liberarReenvio }),
+      },
     );
   }
 

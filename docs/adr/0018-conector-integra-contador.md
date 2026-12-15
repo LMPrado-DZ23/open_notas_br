@@ -159,8 +159,13 @@ Onde a implementação difere do plano, e por quê:
   chave. O hash do pedido continua guardado e chave repetida com outro corpo é `IDEMPOTENCIA_CONFLITO`.
 - **Reconciliação**: antes de enviar, o motor lê o índice do período (`CONSDECLARACAO13`) e guarda os números de
   declaração e DAS que a Receita já tinha; depois de resposta perdida, número novo no índice = concluída (com a
-  prova lida por `CONSDECREC15` ou `CONSEXTRATO16`), nenhum = não enviada, e a mesma chave pode enviar de novo. O
-  DAS de processo (`GERARDASPROCESSO18`) não tem período e fica indeterminado para conferência manual.
+  prova lida por `CONSDECREC15` ou `CONSEXTRATO16`). Nenhum número novo **não** prova que nada foi transmitido
+  (`F-IC-TIMEOUT`: "Pode haver persistência tardia de dados na RFB"; "Reenvie apenas se for confirmado que a
+  solicitação não foi recebida"): a operação continua aberta e a resposta traz `aviso`. Só a decisão explícita de
+  quem opera (`liberar_reenvio=true`, auditada como `integra_contador.liberar_reenvio`) passa uma operação
+  `indeterminada` a `nao_enviada`, e então a mesma chave envia de novo; `enviando` nunca é liberada, porque pode
+  ser a chamada original em andamento. O DAS de processo (`GERARDASPROCESSO18`) não tem período e fica
+  indeterminado para conferência manual.
 - **Ambiente**: `simulacao` (simulador) ou `producao` (gateway). Produção exige o modelo `integra-contador`
   habilitado pelo operador e o escopo `producao`; a entrega da declaração em produção exige ainda
   `INTEGRA_CONTADOR_TRANSMISSAO_HABILITADA=true`, desligada por padrão.

@@ -393,8 +393,17 @@ async def reconciliar(
     tenant: Tenant,
     cliente: ClienteIntegraContador,
     operacao: OperacaoIntegraContador,
+    *,
+    liberar_reenvio: bool = False,
 ) -> OperacaoIntegraContador:
-    """Decide a operação sem desfecho pela consulta à Receita; nunca reenvia."""
+    """Decide a operação sem desfecho pela consulta à Receita; nunca reenvia.
+
+    Número novo no índice do período prova o envio: a operação conclui com a prova lida da Receita. A
+    **ausência** não prova o contrário — a política de timeout (`F-IC-TIMEOUT`) avisa que "pode haver persistência
+    tardia de dados na RFB" e manda reenviar "apenas se for confirmado que a solicitação não foi recebida". Sem
+    número novo a operação continua aberta; só `liberar_reenvio=True`, decisão explícita de quem opera e auditada,
+    a passa a `nao_enviada`, e só a partir de `indeterminada`: `enviando` pode ser a chamada original em andamento.
+    """
     if operacao.situacao not in ABERTAS:
         return operacao
     if operacao.periodo_apuracao is None:
@@ -422,9 +431,14 @@ async def reconciliar(
     except ErroIntegra as erro:
         raise erro_de_cliente(erro, operacao_id=str(operacao.id)) from erro
 
+    enviando: list[bool] = []
+
     def decidir(linha: OperacaoIntegraContador) -> None:
         if prova is None:
-            linha.situacao = "nao_enviada"
+            if liberar_reenvio and linha.situacao == "indeterminada":
+                linha.situacao = "nao_enviada"
+            elif liberar_reenvio:
+                enviando.append(True)
             return
         linha.situacao = "concluida"
         linha.resposta = prova.corpo
@@ -436,9 +450,19 @@ async def reconciliar(
             linha.numero_das = novos[-1]
 
     resultado = await _gravar(db, tenant, operacao.id, decidir)
+    if enviando:
+        raise ErroDeCliente(
+            CodigoErro.INTEGRA_CONTADOR_OPERACAO_EM_ABERTO,
+            detalhe=(
+                "a operação ainda está enviando (a chamada original pode estar em andamento): o reenvio não "
+                "pode ser liberado"
+            ),
+            operacao_id=str(operacao.id),
+        )
+    liberada = liberar_reenvio and resultado.situacao == "nao_enviada"
     await auditoria.registrar(
         db,
-        acao="integra_contador.reconciliar",
+        acao="integra_contador.liberar_reenvio" if liberada else "integra_contador.reconciliar",
         recurso_tipo="integra_contador_operacao",
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,

@@ -6340,6 +6340,23 @@
             "description": "API key do tenant"
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReconciliarIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Corpo"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -26394,6 +26411,18 @@
                 "type": "null"
               }
             ]
+          },
+          "aviso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aviso",
+            "description": "presente quando a operação continua sem desfecho depois da consulta"
           }
         },
         "type": "object",
@@ -33480,6 +33509,19 @@
           "cstat"
         ],
         "title": "ReconciliacaoOut"
+      },
+      "ReconciliarIn": {
+        "properties": {
+          "liberar_reenvio": {
+            "type": "boolean",
+            "title": "Liberar Reenvio",
+            "description": "decisão de quem opera, auditada: se a consulta não achar declaração ou DAS novo, a operação indeterminada passa a `nao_enviada` e a mesma Idempotency-Key volta a enviar. Ausência na consulta não prova que a Receita não recebeu: confira no portal antes",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ReconciliarIn"
       },
       "RedBcIn": {
         "properties": {

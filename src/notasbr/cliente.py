@@ -916,10 +916,21 @@ class Cliente:
         """`GET /v1/integra-contador/operacoes/{operacao_id}` — situação e prova."""
         return self._json(self._pedir("GET", f"/v1/integra-contador/operacoes/{operacao_id}"))
 
-    def reconciliar_operacao_integra(self, operacao_id: str) -> dict[str, Any]:
-        """`POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar` — consulta, nunca reenvia."""
+    def reconciliar_operacao_integra(
+        self, operacao_id: str, *, liberar_reenvio: bool = False
+    ) -> dict[str, Any]:
+        """`POST /v1/integra-contador/operacoes/{operacao_id}/reconciliar` — consulta, nunca reenvia.
+
+        Sem declaração ou DAS novo no índice a operação continua aberta (com `aviso`): ausência na consulta não
+        prova que a Receita não recebeu. `liberar_reenvio=True` é a decisão explícita de quem opera, depois de
+        conferir no portal, e só vale para operação `indeterminada`.
+        """
         return self._json(
-            self._pedir("POST", f"/v1/integra-contador/operacoes/{operacao_id}/reconciliar")
+            self._pedir(
+                "POST",
+                f"/v1/integra-contador/operacoes/{operacao_id}/reconciliar",
+                corpo={"liberar_reenvio": liberar_reenvio},
+            )
         )
 
 

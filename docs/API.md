@@ -1359,6 +1359,8 @@ Decide a operação sem desfecho consultando a Receita; nunca reenvia
 |---|---|---|---|---|
 | `operacao_id` | path | sim | string |  |
 
+Corpo: `application/json`: ReconciliarIn
+
 - `200`: Successful Response
 - `422`: Validation Error
 
