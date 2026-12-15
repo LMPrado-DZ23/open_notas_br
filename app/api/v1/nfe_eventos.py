@@ -169,9 +169,8 @@ async def _registrar(
             detalhe="nenhum certificado A1 ativo: o evento precisa ser assinado pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
-    if emitente.tipo == "CPF":
-        # O evento do emitente pessoa física é assinado pelo e-CPF dele (NT 2018.001 v1.10, 10.1 e 11.1).
-        exigir_certificado_do_emitente(certificado, emitente)
+    # Como na /v2, no CT-e e no MDF-e: CNPJ-base do emitente (213) ou o e-CPF dele (NT 2018.001 v1.10, 10.1 e 11.1).
+    exigir_certificado_do_emitente(certificado, emitente)
 
     async def chamada():
         return await registrar(
