@@ -9,7 +9,12 @@ divisão, e é isso que sai aqui, de cima para baixo:
 - Divisão II (§2.2.2): CNPJ com máscara, razão social e endereço do emitente e o texto "Documento Auxiliar do Bilhete
   de Passagem Eletrônico";
 - Divisão III (§2.2.3): origem e destino (município e UF; "EX" no exterior), data e hora do embarque, poltrona,
-  plataforma, prefixo, linha (percurso) e tipo de serviço — uma vez por trecho, com "CONEXÃO" entre travessões a partir do segundo;
+  plataforma, prefixo, linha (percurso) e tipo de serviço — uma vez por trecho, com "CONEXÃO" entre travessões a partir
+  do segundo. O XML só tem os municípios de início e fim **da viagem** (`ide`, Anexo I campos 19 e 21); o `infViagem`
+  não tem município por trecho (campos 99 a 111). Com um trecho, ele é a viagem; com conexão, a origem e o destino da
+  viagem saem uma vez, antes dos trechos, e cada trecho sai com a linha (percurso), sem dizer que vai da origem ao
+  destino finais. A data e a hora do primeiro trecho são as do embarque (`dhEmb`, campo 88); as da conexão, `dhConexao`
+  (campo 107);
 - Divisão IV (§2.2.4): componentes, valor total, desconto, valor a pagar (só com desconto), formas de pagamento,
   valor pago e troco, com vírgula decimal e ponto de milhar;
 - Divisão V (§2.2.5): "Consulte pela Chave de Acesso em" e a chave em 11 blocos de quatro dígitos;
@@ -122,6 +127,9 @@ class DadosDabpe:
     agencia_nome: str = ""
     agencia_cnpj: str = ""
     agencia_endereco: str = ""
+    #: Município e UF de início e fim da viagem (`ide`).
+    origem: str = ""
+    destino: str = ""
     trechos: list[TrechoDabpe] = field(default_factory=list)
     componentes: list[tuple[str, str]] = field(default_factory=list)
     valor_total: str = ""
@@ -254,14 +262,18 @@ def extrair_dabpe(xml: bytes) -> DadosDabpe:
         mensagem_contribuinte=_valor(inf, "infAdic/infCpl"),
         qr_code=_valor(bpe, "infBPeSupl/qrCodBPe"),
     )
-    for n, viagem in enumerate(filhos(inf, "infViagem")):
+    dados.origem = _local(_valor(ide, "cMunIni"), _valor(ide, "UFIni"))
+    dados.destino = _local(_valor(ide, "cMunFim"), _valor(ide, "UFFim"))
+    viagens = filhos(inf, "infViagem")
+    um_trecho = len(viagens) == 1
+    for n, viagem in enumerate(viagens):
         data, horario = _data_e_hora(
             _valor(passagem, "dhEmb") if n == 0 else _valor(viagem, "dhConexao")
         )
         dados.trechos.append(
             TrechoDabpe(
-                origem=_local(_valor(ide, "cMunIni"), _valor(ide, "UFIni")),
-                destino=_local(_valor(ide, "cMunFim"), _valor(ide, "UFFim")),
+                origem=dados.origem if um_trecho else "",
+                destino=dados.destino if um_trecho else "",
                 data=data,
                 horario=horario,
                 poltrona=_valor(viagem, "poltrona"),
@@ -321,7 +333,8 @@ def _rodape(f: Folhas, _dados: DadosDabpe) -> None:
 
 def _identificacao(dados: DadosDabpe) -> list[tuple[str, str]]:
     emissao = dados.emissao
-    if contingencia_atual().via_estabelecimento:
+    # A 2ª via é da contingência ainda sem autorização (§2.2.7: "até que tenha sido transmitido e autorizado").
+    if _em_contingencia(dados) and contingencia_atual().via_estabelecimento:
         emissao = f"{emissao}  {TEXTO_VIA_ESTABELECIMENTO}"
     linhas = [
         ("NÚMERO / SÉRIE", f"{dados.numero} / {dados.serie}"),
@@ -361,6 +374,8 @@ def _quadros(f: Folhas, dados: DadosDabpe) -> None:
             ("DOCUMENTO", TITULO),
         ],
     )
+    if len(dados.trechos) > 1:
+        f.bloco("VIAGEM", [("ORIGEM", dados.origem), ("DESTINO", dados.destino)])
     for trecho in dados.trechos:
         linhas = [
             ("ORIGEM", trecho.origem),
@@ -374,7 +389,9 @@ def _quadros(f: Folhas, dados: DadosDabpe) -> None:
             ("TIPO", trecho.tipo),
         ]
         f.bloco(
-            f"{TRAVESSAO} CONEXÃO {TRAVESSAO}" if trecho.conexao else "VIAGEM",
+            f"{TRAVESSAO} CONEXÃO {TRAVESSAO}"
+            if trecho.conexao
+            else ("VIAGEM" if len(dados.trechos) == 1 else "TRECHO"),
             [(rotulo, valor) for rotulo, valor in linhas if valor],
         )
     valores = [

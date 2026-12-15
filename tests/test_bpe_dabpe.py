@@ -109,7 +109,10 @@ def test_campos_das_divisoes(certificado) -> None:
     )
     assert dados.protocolo == c.PROTOCOLO and dados.data_autorizacao == "15/12/2026 10:00:05"
     primeiro, conexao_trecho = dados.trechos
-    assert (primeiro.origem, primeiro.destino) == ("Porto Alegre / RS", "Caxias do Sul / RS")
+    # O XML não tem município por trecho (Anexo I, campos 99 a 111): a origem e o destino são os da viagem
+    # (`ide`), impressos uma vez, e nenhum trecho diz ir da origem ao destino finais.
+    assert (dados.origem, dados.destino) == ("Porto Alegre / RS", "Caxias do Sul / RS")
+    assert (primeiro.origem, primeiro.destino, conexao_trecho.origem) == ("", "", "")
     assert (primeiro.data, primeiro.horario, primeiro.poltrona) == ("16/12/2026", "10:00", "12")
     assert primeiro.tipo == "CONVENCIONAL COM SANITÁRIO" and not primeiro.conexao
     assert (
@@ -130,6 +133,18 @@ def test_campos_das_divisoes(certificado) -> None:
     )
     for trecho in ("DABPE", "CONEXÃO", "TIPO DE DESCONTO:", "AGÊNCIA", "Boa viagem", "4326 1211"):
         assert trecho in texto, trecho
+    # Destino da viagem uma vez só (antes, uma por trecho); Porto Alegre também é o endereço do emitente.
+    assert texto.count("Caxias do Sul / RS") == 1
+
+
+def test_viagem_de_um_trecho_traz_origem_e_destino_no_trecho(certificado) -> None:
+    """Trecho normal (`tpTrecho` 1): a viagem é o trecho; a data e a hora são as do embarque (`dhEmb`, Anexo I
+    campo 88 "Data e hora de embarque"; Anexo II §2.2.3 "Data: Data do embarque")."""
+    documento = c.documento()
+    documento["infPassagem"]["dhEmb"] = (c.EMBARQUE + timedelta(minutes=30)).isoformat()
+    (trecho,) = extrair_dabpe(_xml(certificado, documento)).trechos
+    assert (trecho.origem, trecho.destino) == ("Porto Alegre / RS", "Caxias do Sul / RS")
+    assert (trecho.data, trecho.horario) == ("16/12/2026", "10:30")
 
 
 def test_homologacao_marca_e_producao_autorizada_sem_aviso(certificado) -> None:
@@ -181,6 +196,24 @@ def test_contingencia_suprime_o_protocolo_e_marca_duas_vezes(certificado) -> Non
     # Autorizado depois, o protocolo volta e a marca de contingência sai.
     autorizado = _texto(gerar_representacao("bpe", _com_protocolo(assinado), formato="dabpe"))
     assert "Pendente de autorização" not in autorizado and "PROTOCOLO DE AUTORIZAÇÃO" in autorizado
+
+
+@pytest.mark.parametrize("autorizado", [True, False])
+def test_via_do_estabelecimento_so_na_contingencia_pendente(certificado, autorizado) -> None:
+    """Anexo II §2.2.7: a 2ª via é da contingência, "até que tenha sido transmitido e autorizado"; o pedido da
+    via não marca um bilhete normal nem um da contingência já autorizado."""
+    contingencia = {"dhCont": c.MOMENTO.isoformat(), "xJust": "falha de comunicacao com a sefaz"}
+    xml = (
+        _com_protocolo(_xml(certificado, contingencia=contingencia))
+        if autorizado
+        else _xml(certificado)
+    )
+    texto = _texto(
+        gerar_representacao(
+            "bpe", xml, formato="dabpe", contingencia=InfoContingencia(via_estabelecimento=True)
+        )
+    )
+    assert "Via do Estabelecimento" not in texto
 
 
 def test_exterior_codigos_sem_descricao_e_valores() -> None:
