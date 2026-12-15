@@ -200,7 +200,7 @@ leitura. O que não tem página fica pendente na matriz com o documento que falt
 | SICALC | 51 a 53 | sim (versão 2.9; os exemplos mandam códigos e valores como texto) | implementado; 54 sem página |
 | PAGTOWEB | 71 a 73 | sim | implementado |
 | SITFIS | 91 e 92 | sim (páginas de tempo de espera e cache) | implementado |
-| CAIXAPOSTAL, DTE | 61 a 66, 111 | sim (64 a 66 fora do catálogo) | pendente de código |
+| CAIXAPOSTAL, DTE | 61 a 66, 111 | sim (64 a 66 fora do catálogo: sem `sequencial`, caminho e procuração inferidos dos serviços irmãos; a tabela de 61 diz `Number`, o exemplo manda texto; a tabela de saída de 61 não tem `conteudo`, o exemplo tem) | implementado |
 | DCTFWEB, MIT | 31 a 33, 38, 310, 313, 314 a 317 | sim | pendente de código; 34 a 37, 39, 311 e 312 sem página |
 | PARCSN, PARCSN-ESP, PERTSN, RELPSN, PARCMEI, PARCMEI-ESP, PERTMEI, RELPMEI | 161 a 235 | sim | pendente de código |
 | PARC-PAEX, PARC-SIPADE | 171 a 173, 181 a 183 | não há página | pendente: `FONTE_OFICIAL_INDISPONIVEL` |
@@ -226,6 +226,12 @@ leitura. O que não tem página fica pendente na matriz com o documento que falt
   quem opera). O relatório do SITFIS vai pela consulta: protocolo no `/Apoiar` (304 em cache, protocolo no `etag`)
   e relatório com 202/204 enquanto processa; não muda a Receita, então resposta perdida é falha de rede. A consulta
   devolve `http_status` e os cabeçalhos `etag`, `expires` e `cache-control`.
+- **Caixa Postal e DTE** (todas consultas, `POST /v1/integra-contador/consultas`): `MSGDETALHAMENTO62` **registra a
+  ciência da intimação** na Receita (aviso da página, art. 23, § 2º, III, do Decreto 70.235/1972), então a rota grava
+  na trilha `integra_contador.caixapostal.ciencia` o pedido (`solicitada`) antes de enviar e o desfecho (`registrada`)
+  depois, só com o `isn`; anexos só de mensagem com ciência; a URL pré-assinada (5 minutos, sem autenticação) volta ao
+  chamador e não é gravada pelo motor; `INNOVAMSG63` é `/Monitorar`, não bilhetado. O DTE e o MIT aceitam só CNPJ; o
+  Caixa Postal, CPF ou CNPJ.
 - **Procuração antes de gastar**: em toda chamada a serviço com código de procuração, se o autor não é o contribuinte,
   o motor lê `OBTERPROCURACAO41` (outorgante = contribuinte, outorgado = autor) e confere o nome do sistema da tabela
   Serviços x Procuração e a `dtexpiracao`. Sem procuração vigente, o serviço não é chamado. A confirmação fica em

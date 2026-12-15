@@ -2661,7 +2661,9 @@ _SERVICOS_INTEGRA: tuple[_ServicoIntegra, ...] = (
         obs=(
             "INNOVAMSG63 (indicador de novas mensagens) é do tipo Monitorar, não bilhetado: é o gatilho para o "
             "webhook do motor por consulta periódica, porque a plataforma não empurra aviso; 64, 65 e 66 têm "
-            "página de especificação mas não constam do catálogo nem da tabela de procurações"
+            "página de especificação (liberação em 31/10/2026) mas não constam do catálogo nem da tabela de "
+            "procurações: o caminho /Consultar e a procuração do sistema vão inferidos dos serviços irmãos e o "
+            "`sequencial` do X-Request-Tag fica de fora, até um catálogo novo confirmar"
         ),
     ),
     _ServicoIntegra(
@@ -2952,6 +2954,21 @@ _IMPLEMENTADOS_INTEGRA: dict[tuple[str, str], str] = {
         "`http_status` e a espera; o relatório não muda a Receita, então a resposta perdida é falha de rede "
         "(INTEGRA_CONTADOR_INACESSIVEL), sem operação a reconciliar"
     ),
+    ("CAIXAPOSTAL", "leitura"): (
+        "POST /v1/integra-contador/consultas com MSGCONTRIBUINTE61 (50 por página pelo ponteiro de 24 dígitos, "
+        "filtros de leitura, favorita e CNPJ; página não-inicial exige o ponteiro), MSGDETALHAMENTO62 (a execução "
+        "registra a ciência da intimação: a trilha grava o pedido antes e o desfecho depois), QTQMSG64, "
+        "ANEXOSMSG65 e URLANEXOMSG66 (anexo só de mensagem com ciência; a URL pré-assinada, de 5 minutos, volta ao "
+        "chamador e o motor não a grava); contribuinte CPF ou CNPJ"
+    ),
+    ("CAIXAPOSTAL", "apoio"): (
+        "POST /v1/integra-contador/consultas com INNOVAMSG63 (/Monitorar, dados vazio, não bilhetado): "
+        "indicadorMensagensNovas 0, 1 ou 2"
+    ),
+    ("DTE", "leitura"): (
+        "POST /v1/integra-contador/consultas com CONSULTASITUACAODTE111 (dados vazio; só contribuinte CNPJ, como "
+        "diz a página do sistema, embora o exemplo traga tipo 1): indicadorEnquadramento de -2 a 2"
+    ),
     ("AUTENTICAPROCURADOR", "apoio"): (
         "POST /v1/integra-contador/procuradores/termo: o termo XML assinado vai como veio, depois de conferido "
         "como base64 de XML com raiz termoDeAutorizacao (parser endurecido, sem DTD); o token (200 em `dados`, "
@@ -2964,6 +2981,7 @@ _EVIDENCIA_POR_SISTEMA: dict[str, str] = {
     "PGDASD": _EVIDENCIA_INTEGRA_ROTAS,
     **dict.fromkeys(("PGMEI", "CCMEI", "DASNSIMEI"), "tests/test_integra_contador_mei.py"),
     **dict.fromkeys(("PAGTOWEB", "SICALC", "SITFIS"), "tests/test_integra_contador_pagamentos.py"),
+    **dict.fromkeys(("CAIXAPOSTAL", "DTE"), "tests/test_integra_contador_caixapostal.py"),
 }
 
 

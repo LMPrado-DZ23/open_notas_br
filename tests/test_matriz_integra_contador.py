@@ -604,6 +604,9 @@ def test_servico_sem_codigo_continua_not_started_e_so_o_implementado_aparece() -
         ("SICALC", "apoio"),
         ("SITFIS", "apoio"),
         ("SITFIS", "geração de guia"),
+        ("CAIXAPOSTAL", "leitura"),
+        ("CAIXAPOSTAL", "apoio"),
+        ("DTE", "leitura"),
     }
     for celula in _celulas_de_servico():
         if (celula.escopo.identidade, celula.capacidade) not in implementadas:

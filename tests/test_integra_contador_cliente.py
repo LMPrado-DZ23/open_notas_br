@@ -132,8 +132,15 @@ CONTRIB = Identificacao(CONTRIBUINTE)
 
 def test_servicos_do_conector_estao_no_catalogo_oficial_com_o_mesmo_tipo() -> None:
     linhas = {(linha[2], linha[3]): linha[5] for linha in _linhas_do_catalogo()}
+    sequenciais = {(linha[2], linha[3]): int(linha[0]) for linha in _linhas_do_catalogo()}
     for servico in catalogo.SERVICOS:
+        if servico.id_servico in catalogo.FORA_DO_CATALOGO:
+            # Página de especificação sem linha no catálogo baixado: tipo inferido dos serviços irmãos.
+            assert (servico.id_sistema, servico.id_servico) not in linhas, servico
+            continue
         assert linhas[(servico.id_sistema, servico.id_servico)] == servico.tipo.value, servico
+        # O `sequencial` vai no `X-Request-Tag`: tem de ser o da coluna "Sequencial" do catálogo.
+        assert sequenciais[(servico.id_sistema, servico.id_servico)] == servico.sequencial, servico
 
 
 def test_cada_servico_aponta_a_pagina_oficial_com_id_e_versao() -> None:
@@ -608,3 +615,25 @@ async def test_dados_que_nao_sao_string_passam_como_vieram() -> None:
     )
     assert resposta.dados == {"ja": "objeto"}
     assert resposta.mensagens == ()
+
+
+def test_procuracao_de_cada_servico_esta_na_tabela_servicos_x_procuracao() -> None:
+    """O nome conferido no `OBTERPROCURACAO41` é o da tabela oficial para o sistema. Serviço sem linha própria na
+    tabela (os DAS 17 a 19 do PGDAS-D, `FORA_DO_CATALOGO`) herda o nome do sistema."""
+    html = (DIR / "doc-servicos-x-procuracoes.html").read_text(encoding="utf-8")
+    linhas = {
+        (linha[2], linha[3]): " ".join(linha[4:])
+        for _, tabela in _estrutura(html).tabelas
+        for linha in tabela
+        if len(linha) >= 6
+    }
+    por_sistema: dict[str, str] = {}
+    for (sistema, _), texto in linhas.items():
+        por_sistema[sistema] = por_sistema.get(sistema, "") + " " + texto
+    for servico in catalogo.SERVICOS:
+        chave = (servico.id_sistema, servico.id_servico)
+        propria = linhas.get(chave)
+        for nome in servico.procuracao:
+            assert nome in (propria or por_sistema.get(servico.id_sistema, "")), servico
+        if propria is not None and not servico.procuracao:
+            assert "n/a" in propria, servico

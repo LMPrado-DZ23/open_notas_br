@@ -16442,6 +16442,28 @@
         ],
         "title": "AmbienteFiscal"
       },
+      "AnexosMensagem": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "ANEXOSMSG65",
+            "title": "Servico"
+          },
+          "isn": {
+            "type": "string",
+            "pattern": "^[0-9]{1,10}$",
+            "title": "Isn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "isn"
+        ],
+        "title": "AnexosMensagem",
+        "description": "`ANEXOSMSG65`: só para mensagem com ciência registrada (`EntradaIncorreta-CAIXAPOSTAL-0E`)."
+      },
       "AnttIn": {
         "properties": {
           "rntrc": {
@@ -19854,6 +19876,22 @@
         "title": "ConsultarDividaAtivaMei",
         "description": "`DIVIDAATIVA24`: a tabela e o exemplo mandam `anoCalendario` como texto."
       },
+      "ConsultarDte": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "CONSULTASITUACAODTE111",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "ConsultarDte",
+        "description": "`CONSULTASITUACAODTE111`: `dados` vazio; só contribuinte PJ (a página do sistema)."
+      },
       "ConsultarOpcaoRegime": {
         "properties": {
           "servico": {
@@ -22081,6 +22119,28 @@
           "vPag_cents"
         ],
         "title": "DetPagIn"
+      },
+      "DetalharMensagem": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "MSGDETALHAMENTO62",
+            "title": "Servico"
+          },
+          "isn": {
+            "type": "string",
+            "pattern": "^[0-9]{1,10}$",
+            "title": "Isn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "isn"
+        ],
+        "title": "DetalharMensagem",
+        "description": "`MSGDETALHAMENTO62`: a execução **registra a ciência da intimação** (art. 23, § 2º, III, do Decreto\n70.235/1972, aviso da página): a rota grava na trilha quem a pediu."
       },
       "DevTribIn": {
         "properties": {
@@ -27941,6 +28001,22 @@
         ],
         "title": "InclusaoDFeMDFeIn"
       },
+      "IndicadorNovasMensagens": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "INNOVAMSG63",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "IndicadorNovasMensagens",
+        "description": "`INNOVAMSG63` (`/Monitorar`, não bilhetado): `dados` vazio."
+      },
       "InfIntermedIn": {
         "properties": {
           "CNPJ": {
@@ -30945,6 +31021,84 @@
           "itens"
         ],
         "title": "ListaRejeicoesOut"
+      },
+      "ListarMensagens": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "MSGCONTRIBUINTE61",
+            "title": "Servico"
+          },
+          "cnpjReferencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpjreferencia",
+            "description": "filtro; só para contribuinte pessoa jurídica"
+          },
+          "statusLeitura": {
+            "type": "integer",
+            "enum": [
+              0,
+              1,
+              2
+            ],
+            "title": "Statusleitura",
+            "description": "0 = não se aplica, 1 = lida, 2 = não lida"
+          },
+          "indicadorFavorito": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  0,
+                  1
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indicadorfavorito",
+            "description": "0 = não favorita, 1 = favorita"
+          },
+          "indicadorPagina": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "title": "Indicadorpagina",
+            "description": "0 = página inicial, 1 = não-inicial"
+          },
+          "ponteiroPagina": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,24}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ponteiropagina"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "statusLeitura",
+          "indicadorPagina"
+        ],
+        "title": "ListarMensagens",
+        "description": "`MSGCONTRIBUINTE61`: página de até 50 mensagens da Caixa Postal.\n\nA tabela dá `statusLeitura`, `indicadorPagina` e `indicadorFavorito` como `Number` (os exemplos mandam texto): vão\ncomo número. O `cnpjReferencia` e o ponteiro mantêm os zeros como texto. Página não-inicial exige o ponteiro\n(regra da tabela)."
       },
       "LocalIn": {
         "properties": {
@@ -35152,6 +35306,22 @@
           "id"
         ],
         "title": "QualificacaoTributaria"
+      },
+      "QuantidadeMensagens": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "QTQMSG64",
+            "title": "Servico"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico"
+        ],
+        "title": "QuantidadeMensagens",
+        "description": "`QTQMSG64`: `dados` vazio; a consulta é do contribuinte do envelope."
       },
       "RateioDecisaoJudicial": {
         "properties": {
@@ -39917,6 +40087,36 @@
         ],
         "title": "UfResumoOut"
       },
+      "UrlAnexo": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "const": "URLANEXOMSG66",
+            "title": "Servico"
+          },
+          "chave": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Chave"
+          },
+          "idVersao": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Idversao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "servico",
+          "chave",
+          "idVersao"
+        ],
+        "title": "UrlAnexo",
+        "description": "`URLANEXOMSG66`: a URL devolvida vale 5 minutos e dá acesso sem autenticação: é dado sensível, devolvida ao\nchamador e nunca gravada pelo motor."
+      },
       "UsoCertificadoOut": {
         "properties": {
           "id": {
@@ -41107,6 +41307,27 @@
               },
               {
                 "$ref": "#/components/schemas/EmitirRelatorioSitfis"
+              },
+              {
+                "$ref": "#/components/schemas/ListarMensagens"
+              },
+              {
+                "$ref": "#/components/schemas/DetalharMensagem"
+              },
+              {
+                "$ref": "#/components/schemas/IndicadorNovasMensagens"
+              },
+              {
+                "$ref": "#/components/schemas/QuantidadeMensagens"
+              },
+              {
+                "$ref": "#/components/schemas/AnexosMensagem"
+              },
+              {
+                "$ref": "#/components/schemas/UrlAnexo"
+              },
+              {
+                "$ref": "#/components/schemas/ConsultarDte"
               }
             ],
             "title": "Pedido",
@@ -41114,6 +41335,7 @@
             "discriminator": {
               "propertyName": "servico",
               "mapping": {
+                "ANEXOSMSG65": "#/components/schemas/AnexosMensagem",
                 "CCMEISITCADASTRAL123": "#/components/schemas/ConsultarSituacaoCcmei",
                 "CONSDECLARACAO142": "#/components/schemas/ConsultarDeclaracoesDefis",
                 "CONSDECREC144": "#/components/schemas/ConsultarDefis",
@@ -41121,15 +41343,21 @@
                 "CONSULTARANOSCALENDARIOS102": "#/components/schemas/ConsultarAnosRegime",
                 "CONSULTAROPCAOREGIME103": "#/components/schemas/ConsultarOpcaoRegime",
                 "CONSULTARRESOLUCAO104": "#/components/schemas/ConsultarResolucaoRegime",
+                "CONSULTASITUACAODTE111": "#/components/schemas/ConsultarDte",
                 "CONSULTIMADECREC143": "#/components/schemas/ConsultarUltimaDefis",
                 "CONSULTIMADECREC152": "#/components/schemas/ConsultarDasnSimei",
                 "CONTACONSDOCARRPG73": "#/components/schemas/ContarPagamentos",
                 "DADOSCCMEI122": "#/components/schemas/ConsultarDadosCcmei",
                 "DIVIDAATIVA24": "#/components/schemas/ConsultarDividaAtivaMei",
+                "INNOVAMSG63": "#/components/schemas/IndicadorNovasMensagens",
+                "MSGCONTRIBUINTE61": "#/components/schemas/ListarMensagens",
+                "MSGDETALHAMENTO62": "#/components/schemas/DetalharMensagem",
                 "OBTERPROCURACAO41": "#/components/schemas/ObterProcuracao",
                 "PAGAMENTOS71": "#/components/schemas/ConsultarPagamentos",
+                "QTQMSG64": "#/components/schemas/QuantidadeMensagens",
                 "RELATORIOSITFIS92": "#/components/schemas/EmitirRelatorioSitfis",
-                "SOLICITARPROTOCOLO91": "#/components/schemas/SolicitarProtocoloSitfis"
+                "SOLICITARPROTOCOLO91": "#/components/schemas/SolicitarProtocoloSitfis",
+                "URLANEXOMSG66": "#/components/schemas/UrlAnexo"
               }
             }
           }

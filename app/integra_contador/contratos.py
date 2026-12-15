@@ -649,6 +649,90 @@ class EmitirRelatorioSitfis(_Pedido):
     protocoloRelatorio: Annotated[str, StringConstraints(min_length=1, max_length=4000)]
 
 
+# -- Caixa Postal e DTE -----------------------------------------------------------------------------------------
+
+#: Ponteiro de página: `Number(14)` na tabela, `Number(24)` desde 05/09/2026 (changelog 1.0.3); o exemplo o manda como
+#: texto de 24 zeros, e zero à esquerda é parte do ponteiro.
+PonteiroPagina = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,24}$")]
+#: `isn`: `Number(10)` na tabela, texto com zeros à esquerda nos exemplos (`"0000082838"`).
+Isn = Annotated[str, StringConstraints(pattern=r"^[0-9]{1,10}$")]
+
+
+class ListarMensagens(_Pedido):
+    """`MSGCONTRIBUINTE61`: página de até 50 mensagens da Caixa Postal.
+
+    A tabela dá `statusLeitura`, `indicadorPagina` e `indicadorFavorito` como `Number` (os exemplos mandam texto): vão
+    como número. O `cnpjReferencia` e o ponteiro mantêm os zeros como texto. Página não-inicial exige o ponteiro
+    (regra da tabela).
+    """
+
+    SERVICO = catalogo.LISTAR_MENSAGENS
+    servico: Literal["MSGCONTRIBUINTE61"]
+    cnpjReferencia: Cnpj | None = Field(
+        default=None, description="filtro; só para contribuinte pessoa jurídica"
+    )
+    statusLeitura: Literal[0, 1, 2] = Field(description="0 = não se aplica, 1 = lida, 2 = não lida")
+    indicadorFavorito: Literal[0, 1] | None = Field(
+        default=None, description="0 = não favorita, 1 = favorita"
+    )
+    indicadorPagina: Literal[0, 1] = Field(description="0 = página inicial, 1 = não-inicial")
+    ponteiroPagina: PonteiroPagina | None = None
+
+    @model_validator(mode="after")
+    def _ponteiro(self) -> ListarMensagens:
+        if self.indicadorPagina == 1 and self.ponteiroPagina is None:
+            raise ValueError("ponteiroPagina é obrigatório para página não-inicial")
+        return self
+
+
+class DetalharMensagem(_Pedido):
+    """`MSGDETALHAMENTO62`: a execução **registra a ciência da intimação** (art. 23, § 2º, III, do Decreto
+    70.235/1972, aviso da página): a rota grava na trilha quem a pediu."""
+
+    SERVICO = catalogo.DETALHAR_MENSAGEM
+    servico: Literal["MSGDETALHAMENTO62"]
+    isn: Isn
+
+
+class IndicadorNovasMensagens(_Pedido):
+    """`INNOVAMSG63` (`/Monitorar`, não bilhetado): `dados` vazio."""
+
+    SERVICO = catalogo.INDICADOR_NOVAS_MENSAGENS
+    servico: Literal["INNOVAMSG63"]
+
+
+class QuantidadeMensagens(_Pedido):
+    """`QTQMSG64`: `dados` vazio; a consulta é do contribuinte do envelope."""
+
+    SERVICO = catalogo.QUANTIDADE_MENSAGENS
+    servico: Literal["QTQMSG64"]
+
+
+class AnexosMensagem(_Pedido):
+    """`ANEXOSMSG65`: só para mensagem com ciência registrada (`EntradaIncorreta-CAIXAPOSTAL-0E`)."""
+
+    SERVICO = catalogo.ANEXOS_MENSAGEM
+    servico: Literal["ANEXOSMSG65"]
+    isn: Isn
+
+
+class UrlAnexo(_Pedido):
+    """`URLANEXOMSG66`: a URL devolvida vale 5 minutos e dá acesso sem autenticação: é dado sensível, devolvida ao
+    chamador e nunca gravada pelo motor."""
+
+    SERVICO = catalogo.URL_ANEXO
+    servico: Literal["URLANEXOMSG66"]
+    chave: Annotated[str, StringConstraints(min_length=1, max_length=500)]
+    idVersao: Annotated[str, StringConstraints(min_length=1, max_length=64)]
+
+
+class ConsultarDte(_Pedido):
+    """`CONSULTASITUACAODTE111`: `dados` vazio; só contribuinte PJ (a página do sistema)."""
+
+    SERVICO = catalogo.CONSULTAR_DTE
+    servico: Literal["CONSULTASITUACAODTE111"]
+
+
 # -- registro ------------------------------------------------------------------------------------------------------
 
 Consulta = Annotated[
@@ -667,7 +751,14 @@ Consulta = Annotated[
     | ContarPagamentos
     | ConsultarReceitaSicalc
     | SolicitarProtocoloSitfis
-    | EmitirRelatorioSitfis,
+    | EmitirRelatorioSitfis
+    | ListarMensagens
+    | DetalharMensagem
+    | IndicadorNovasMensagens
+    | QuantidadeMensagens
+    | AnexosMensagem
+    | UrlAnexo
+    | ConsultarDte,
     Field(discriminator="servico"),
 ]
 Transmissao = Annotated[

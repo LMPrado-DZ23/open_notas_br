@@ -312,6 +312,58 @@ EMITIR_RELATORIO_SITFIS = _servico(
     sucessos=frozenset({200, 202, 204}),
 )
 
+# -- Caixa Postal e DTE (Integra-CaixaPostal) ----------------------------------------------------------------------
+
+#: Tabela Serviços x Procuração: 00006 (MSGCONTRIBUINTE61 a INNOVAMSG63) e 00050 (CONSULTASITUACAODTE111).
+PROCURACAO_CAIXA_POSTAL: Final = ("Caixa Postal - Mensagens",)
+PROCURACAO_DTE: Final = ("Caixa Postal - Termo de Opção pelo Domicílio Tributário Eletrônico",)
+
+
+def _caixa_postal(id_servico: str, tipo: TipoCaminho, pagina: str, sequencial: int = 0) -> Servico:
+    return _servico(
+        "CAIXAPOSTAL",
+        id_servico,
+        tipo,
+        f"integra-caixapostal__caixapostal__servicos__{pagina}",
+        sequencial,
+        PROCURACAO_CAIXA_POSTAL,
+    )
+
+
+LISTAR_MENSAGENS = _caixa_postal(
+    "MSGCONTRIBUINTE61", TipoCaminho.CONSULTAR, "obter_lista_de_mensagens_por_contribuintes", 50
+)
+#: A execução registra a ciência da intimação (art. 23, § 2º, III, do Decreto 70.235/1972, aviso da página).
+DETALHAR_MENSAGEM = _caixa_postal(
+    "MSGDETALHAMENTO62", TipoCaminho.CONSULTAR, "obter_detalhes_de_uma_mensagem_especifica", 51
+)
+#: Monitorar desde a versão 1.0.1 (changelog): não bilhetado, é o gatilho de aviso de mensagem nova.
+INDICADOR_NOVAS_MENSAGENS = _caixa_postal(
+    "INNOVAMSG63", TipoCaminho.MONITORAR, "obter_indicador_de_novas_mensagens", 52
+)
+#: QTQMSG64, ANEXOSMSG65 e URLANEXOMSG66 têm página de especificação (liberação em 31/10/2026), mas não constam do
+#: Catálogo de Serviços baixado nem da tabela Serviços x Procuração: sem `sequencial` (não vai no `X-Request-Tag`),
+#: o caminho `/Consultar` é o dos serviços irmãos e a procuração é a do sistema (inferidas, ver `FORA_DO_CATALOGO`).
+QUANTIDADE_MENSAGENS = _caixa_postal(
+    "QTQMSG64", TipoCaminho.CONSULTAR, "obter_quantidade_de_mensagens"
+)
+ANEXOS_MENSAGEM = _caixa_postal(
+    "ANEXOSMSG65", TipoCaminho.CONSULTAR, "obter_anexos_de_uma_mensagem"
+)
+URL_ANEXO = _caixa_postal("URLANEXOMSG66", TipoCaminho.CONSULTAR, "obter_url_pre_assinada_de_anexo")
+CONSULTAR_DTE = _servico(
+    "DTE",
+    "CONSULTASITUACAODTE111",
+    TipoCaminho.CONSULTAR,
+    "integra-caixapostal__dte__servicos__obter_indicador_dte",
+    53,
+    PROCURACAO_DTE,
+)
+
+#: Serviços com página de especificação que o Catálogo de Serviços baixado ainda não lista: tipo de caminho e
+#: procuração são inferidos dos serviços do mesmo sistema, e a confirmação depende de um catálogo novo.
+FORA_DO_CATALOGO: Final = frozenset({"QTQMSG64", "ANEXOSMSG65", "URLANEXOMSG66"})
+
 #: Serviços cuja página não mostra `versaoSistema`.
 SEM_VERSAO_NA_PAGINA: Final = frozenset(
     {
@@ -359,6 +411,13 @@ SERVICOS: Final[tuple[Servico, ...]] = (
     GERAR_DARF_CODIGO_BARRAS,
     SOLICITAR_PROTOCOLO_SITFIS,
     EMITIR_RELATORIO_SITFIS,
+    LISTAR_MENSAGENS,
+    DETALHAR_MENSAGEM,
+    INDICADOR_NOVAS_MENSAGENS,
+    QUANTIDADE_MENSAGENS,
+    ANEXOS_MENSAGEM,
+    URL_ANEXO,
+    CONSULTAR_DTE,
 )
 POR_ID: Final[dict[str, Servico]] = {s.id_servico: s for s in SERVICOS}
 

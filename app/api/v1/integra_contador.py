@@ -1060,9 +1060,43 @@ async def consultar_servico(
 ) -> IntegraConsultaOut:
     pedido = corpo.pedido
     dados = pedido.dados_para(corpo.contribuinte)
+    if isinstance(pedido, contratos.DetalharMensagem):
+        return await _detalhar_com_trilha(contexto, corpo, pedido, dados)
     return await contexto.ler(
         corpo.ambiente, pedido.SERVICO, corpo.contribuinte, dados, corpo.autor
     )
+
+
+async def _trilha_ciencia(
+    contexto: _Contexto, corpo: ConsultaIn, pedido: contratos.DetalharMensagem, resultado: str
+) -> None:
+    await auditoria.registrar(
+        contexto.db,
+        acao="integra_contador.caixapostal.ciencia",
+        recurso_tipo="integra_contador_mensagem",
+        ator=contexto.tenant.api_key_prefix,
+        tenant_id=contexto.tenant.id,
+        recurso_id=pedido.isn,
+        resultado=resultado,
+        detalhe={"ambiente": corpo.ambiente},
+    )
+    await contexto.db.commit()
+
+
+async def _detalhar_com_trilha(
+    contexto: _Contexto,
+    corpo: ConsultaIn,
+    pedido: contratos.DetalharMensagem,
+    dados: dict[str, Any],
+) -> IntegraConsultaOut:
+    """`MSGDETALHAMENTO62` registra a ciência da intimação na Receita: a trilha grava o pedido **antes** de enviar
+    e o desfecho depois, para que uma resposta perdida não deixe ciência sem registro de quem a pediu."""
+    await _trilha_ciencia(contexto, corpo, pedido, "solicitada")
+    saida = await contexto.ler(
+        corpo.ambiente, pedido.SERVICO, corpo.contribuinte, dados, corpo.autor
+    )
+    await _trilha_ciencia(contexto, corpo, pedido, "registrada")
+    return saida
 
 
 @router.post(
