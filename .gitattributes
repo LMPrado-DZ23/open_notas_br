@@ -43,3 +43,7 @@ sources/oficiais/motor-tributario-2-2026-12-13/* -text
 sources/oficiais/adn-distribuicao-2026-12-13/* -text
 # Fontes do motor tributário, lote 3 (E11): sha256 em sources/manifest.yaml dos bytes baixados; o JSON extraído é conferido por bytes.
 sources/oficiais/motor-tributario-3-2026-12-14/* -text
+# Fontes oficiais da DC-e (página de serviços do Portal da DC-e): o sha256 em sources/manifest.yaml é dos bytes
+# baixados. Gerado por scripts/extrair_servicos_dce.py: o --check compara bytes.
+sources/oficiais/dce-servicos-2026-12-15/* -text
+data/dce_servicos.json -text
