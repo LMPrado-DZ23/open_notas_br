@@ -98,6 +98,8 @@ class TipoDocumento(enum.StrEnum):
     NFCOM = "nfcom"
     #: NFAg (modelo 75), Nota Fiscal de Água e Saneamento Eletrônica.
     NFAG = "nfag"
+    #: NFGás (modelo 76), Nota Fiscal de Gás Eletrônica.
+    NFGAS = "nfgas"
 
 
 class AmbienteFiscal(enum.StrEnum):

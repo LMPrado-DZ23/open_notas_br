@@ -1005,6 +1005,49 @@ NFAG_RECEPCAO_EVENTO = _svrs(
     secao="§5",
 )
 
+NS_NFGAS = "http://www.portalfiscal.inf.br/nfgas"
+_NFGAS = _DocumentoSvrs(
+    documento="NFGas",
+    radical="NFGas",
+    ns=NS_NFGAS,
+    moc="sources/oficiais/insumos-2026-12-03/nfgas/manuais/MOC-da-NFGas-Viso-Geral-v.1.00g.pdf",
+    rotulo_moc="MOC NFGas 1.00g",
+    pasta="nfgas-1.00",
+)
+NFGAS_RECEPCAO = _svrs(
+    _NFGAS,
+    nome="nfgas.recepcao",
+    servico_ws="NFGasRecepcao",
+    metodo="NFGasRecepcao",
+    retorno="retNFGas",
+    secao="'Serviço de Recepção NFGas' (p. 26)",
+    recepcao=True,
+)
+NFGAS_CONSULTA = _svrs(
+    _NFGAS,
+    nome="nfgas.consulta",
+    servico_ws="NFGasConsulta",
+    metodo="NFGasConsultaNF",
+    retorno="retConsSitNFGas",
+    secao="'Serviço de Consulta Situação da NFGas' (p. 29)",
+)
+NFGAS_STATUS = _svrs(
+    _NFGAS,
+    nome="nfgas.status",
+    servico_ws="NFGasStatusServico",
+    metodo="NFGasStatusServicoNF",
+    retorno="retConsStatServNFGas",
+    secao="'Serviço de Consulta Status do Serviço de Autorização' (p. 32)",
+)
+NFGAS_RECEPCAO_EVENTO = _svrs(
+    _NFGAS,
+    nome="nfgas.recepcao_evento",
+    servico_ws="NFGasRecepcaoEvento",
+    metodo="NFGasRecepcaoEvento",
+    retorno="retEventoNFGas",
+    secao="§5 'Sistema de Registro de Eventos' (p. 34)",
+)
+
 #: Todas as entradas, na ordem do relatório. O inventário confere que cada uma tem fonte declarada.
 SERVICOS: tuple[ServicoSoap, ...] = (
     NFE_AUTORIZACAO,
@@ -1033,6 +1076,10 @@ SERVICOS: tuple[ServicoSoap, ...] = (
     NFAG_CONSULTA,
     NFAG_STATUS,
     NFAG_RECEPCAO_EVENTO,
+    NFGAS_RECEPCAO,
+    NFGAS_CONSULTA,
+    NFGAS_STATUS,
+    NFGAS_RECEPCAO_EVENTO,
 )
 
 __all__ = [

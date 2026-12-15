@@ -64,6 +64,9 @@ NAO_E_LEITURA_DE_RUNTIME = {
     "sources/oficiais/insumos-2026-12-03/nfag/manuais/MOC-da-NFAg-Viso-Geral-v.1.00l.pdf": (
         "app/core/servicos_soap.py: `Fonte.arquivo` dos serviços da NFAg, procedência exibida; só os testes abrem"
     ),
+    "sources/oficiais/insumos-2026-12-03/nfgas/manuais/MOC-da-NFGas-Viso-Geral-v.1.00g.pdf": (
+        "app/core/servicos_soap.py: `Fonte.arquivo` dos serviços da NFGás, procedência exibida; só os testes abrem"
+    ),
     "sources/oficiais/lc123/lcp123.htm": (
         "app/tributario/simples_previa.py: rótulo de procedência de `fontes()`; o hash vem do JSON"
     ),

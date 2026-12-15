@@ -1,7 +1,7 @@
 """Documento emitido em contingência: o que foi emitido fora do fluxo normal e o que falta para regularizar.
 
-Uma linha por chave (tenant + chave), para os modelos com contingência implementada (55, 57, 58, 62, 65, 67 e 75; o
-`CHECK` de 57 e 67 vem da migration 0047, o de 62 da 0058 e o de 75 da 0053):
+Uma linha por chave (tenant + chave), para os modelos com contingência implementada (55, 57, 58, 62, 65, 67, 75 e 76; o
+`CHECK` de 57 e 67 vem da migration 0047, o de 62 da 0058 e o de 75 da 0053 e o de 76 da 0054):
 
 | Modelo | `tpEmis` | O que a linha guarda | Fonte |
 |---|---|---|---|
@@ -102,7 +102,7 @@ class DocumentoContingencia(Base, MixinId, MixinTimestamps):
             ondelete="CASCADE",
         ),
         UniqueConstraint("tenant_id", "chave", name="uq_documentos_contingencia_tenant_chave"),
-        CheckConstraint("modelo IN ('55','57','58','62','65','67','75')", name="modelo"),
+        CheckConstraint("modelo IN ('55','57','58','62','65','67','75','76')", name="modelo"),
         CheckConstraint("tp_emis IN ('2','4','5','6','7','8','9')", name="tp_emis"),
         CheckConstraint("ambiente IN ('1','2')", name="ambiente"),
         CheckConstraint(

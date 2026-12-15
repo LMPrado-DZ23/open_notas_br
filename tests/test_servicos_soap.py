@@ -23,6 +23,7 @@ from app.core.servicos_soap import (
     NS_NFAG,
     NS_NFCOM,
     NS_NFE,
+    NS_NFGAS,
     SERVICOS,
     Procedencia,
     ServicoSoap,
@@ -35,10 +36,17 @@ NS_WSDL_SOAP12 = "http://schemas.xmlsoap.org/wsdl/soap12/"
 NS_XS = "http://www.w3.org/2001/XMLSchema"
 WSDL_STATUS = RAIZ / "tests/fixtures/wsdl/NfeStatusServico4_svrs_homolog.wsdl"
 IDS = [servico.nome for servico in SERVICOS]
-_PREFIXO = {NS_NFE: "nfe", NS_CTE: "cte", NS_MDFE: "mdfe", NS_NFCOM: "NFCom", NS_NFAG: "nfag"}
+_PREFIXO = {
+    NS_NFE: "nfe",
+    NS_CTE: "cte",
+    NS_MDFE: "mdfe",
+    NS_NFCOM: "NFCom",
+    NS_NFAG: "nfag",
+    NS_NFGAS: "nfgas",
+}
 #: Namespace do WSDL quando difere do prefixo do elemento de dados: NFAg e NFGás escrevem `nfagDadosMsg`, mas o
 #: exemplo do §3.4.1 do MOC põe o serviço em `.../NFAg/wsdl/...`.
-_PREFIXO_WSDL = {NS_NFAG: "NFAg"}
+_PREFIXO_WSDL = {NS_NFAG: "NFAg", NS_NFGAS: "NFGas"}
 
 
 def _ns_fiscal(servico: ServicoSoap) -> str:
@@ -90,6 +98,7 @@ def test_compactacao_so_nas_tres_recepcoes() -> None:
         "mdfe.recepcao_sinc",
         "nfcom.recepcao",
         "nfag.recepcao",
+        "nfgas.recepcao",
     }
     assert [s.nome for s in SERVICOS if s.elemento_operacao] == [
         "nfe.distribuicao_dfe",
