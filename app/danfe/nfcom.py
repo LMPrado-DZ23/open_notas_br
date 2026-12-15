@@ -10,8 +10,8 @@ de cima para baixo:
 - Divisão III (§2.1.3): número, série, data de emissão (dd/mm/aaaa), "Protocolo de autorização:" com data e hora,
   "Consulte pela Chave de Acesso em" e a chave em 11 blocos de 4, e o QR Code de `infNFComSupl/qrCodNFCom`;
 - Divisão IV (§2.1.4): itens (descrição, unidade, quantidade, preço unitário, valor, PIS/COFINS, base do ICMS,
-  alíquota pICMS + pFCP e ICMS + FCP), com sinal negativo para `cClass` de dedução e "(Devolução)" quando houver
-  `indDevolucao`, e a linha "TOTAL";
+  alíquota pICMS + pFCP e ICMS + FCP), com o sinal do item (`cClass` de dedução e `indDevolucao` multiplicam por
+  -1, Anexo I, observação geral do grupo de totais) e "(Devolução)" quando houver `indDevolucao`, e a linha "TOTAL";
 - Divisão V (§2.1.5): PIS, COFINS, FUST e FUNTTEL com base, alíquota e valor;
 - Divisão VI (§2.1.6): `infAdFisco` e, em homologação, "EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO, travessão, SEM VALOR FISCAL";
 - Divisão VII (§2.1.7): `infCpl`.
@@ -133,8 +133,10 @@ def _item(det) -> tuple[ItemDanfeCom, dict[str, Decimal]]:
         ),
         imposto,
     )
-    sinal = -1 if _valor(prod, "cClass").startswith("5") else 1
-    descricao = _valor(prod, "xProd") + (" (Devolução)" if _valor(prod, "indDevolucao") else "")
+    devolucao = _valor(prod, "indDevolucao") == "1"
+    # Anexo I, observação geral do grupo de totais: o cClass de dedução e a devolução multiplicam o item por -1.
+    sinal = (-1 if _valor(prod, "cClass").startswith("5") else 1) * (-1 if devolucao else 1)
+    descricao = _valor(prod, "xProd") + (" (Devolução)" if devolucao else "")
 
     def soma(no, tags: tuple[str, ...]) -> Decimal:
         return sum((Decimal(_valor(no, tag) or 0) for tag in tags), Decimal(0))

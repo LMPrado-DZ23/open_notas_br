@@ -138,3 +138,38 @@ def test_sem_qrcode_nem_tributos_e_xml_que_nao_e_nfcom() -> None:
     with pytest.raises(ErroRepresentacao, match="não é uma NFCom"):
         extrair_danfecom(b"<outro/>")
     assert moeda("") == ""
+
+
+@pytest.mark.parametrize(
+    ("cclass", "esperado"), [("0100101", "-100,00"), ("5000101", "100,00")], ids=["soma", "deducao"]
+)
+def test_devolucao_inverte_o_sinal_do_item_e_do_total(cclass: str, esperado: str) -> None:
+    """MOC NFCom Anexo I, observação geral do grupo de totais: `indDevolucao` multiplica o valor do item por -1,
+    além do sinal do `cClass` (test_nfcom_fontes confere a frase no PDF)."""
+    xml = _xml(protocolo=False).replace(
+        b"<cClass>0100101</cClass>", f"<cClass>{cclass}</cClass>".encode()
+    )
+    xml = xml.replace(b"</vProd></prod>", b"</vProd><indDevolucao>1</indDevolucao></prod>")
+
+    dados = extrair_danfecom(xml)
+
+    assert dados.itens[0].descricao.endswith("(Devolução)")
+    assert dados.itens[0].valor == esperado and dados.itens[-1].valor == esperado
+
+
+def test_item_so_com_os_campos_obrigatorios_do_xsd_nao_quebra() -> None:
+    """Ponto 8 da contraprova: `vProd` e os `vBC`/`v<tributo>` dos grupos PIS, COFINS, FUST e FUNTTEL são
+    obrigatórios no `nfcomTiposBasico_v1.00.xsd`; o que é opcional (ICMS sem base, como o ICMS40, e os grupos de
+    tributo inteiros) sai vazio ou zero, nunca `Decimal("")`."""
+    xml = _xml(protocolo=False)
+    inicio, fim = xml.index(b"<imposto>"), xml.index(b"</imposto>") + len(b"</imposto>")
+    xml = xml[:inicio] + b"<imposto><ICMS40><CST>40</CST></ICMS40></imposto>" + xml[fim:]
+
+    item = extrair_danfecom(xml).itens[0]
+
+    assert (item.base_icms, item.aliquota, item.icms, item.pis_cofins) == (
+        "",
+        "0,00",
+        "0,00",
+        "0,00",
+    )
