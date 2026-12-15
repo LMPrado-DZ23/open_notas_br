@@ -1064,6 +1064,68 @@ class TestEventos:
         assert registro.cstat == "135" and registro.protocolo_evento == c.PROTOCOLO_EVENTO
 
 
+class TestUfSemAutorizadorPublicado:
+    """Contraprova do ponto 6: `SemFonteOficial` (QR Code sem autorizador na página oficial) vira 409, nunca 500, em
+    toda rota que gera o bilhete."""
+
+    @staticmethod
+    def _goias() -> dict:
+        endereco = {**c.emitente()["enderEmit"], "UF": "GO", "cMun": "5208707", "CEP": "74000000"}
+        return c.emitente(enderEmit=endereco)
+
+    @staticmethod
+    def _viagem_em_goias() -> dict:
+        documento = c.documento()
+        documento["ide"].update(
+            {"UFIni": "GO", "cMunIni": "5208707", "UFFim": "GO", "cMunFim": "5201108"}
+        )
+        return documento
+
+    async def test_gerar_e_contingencia_pela_v1(self, cliente, tenant, sessao_db) -> None:
+        gerado = await cliente.post(
+            "/v1/bpe",
+            json=_pedido(emitente=self._goias(), documento=self._viagem_em_goias()),
+            headers=tenant["cabecalho"],
+        )
+        contingencia = await _emitir(
+            cliente,
+            tenant,
+            emitente=self._goias(),
+            documento=self._viagem_em_goias(),
+            contingencia={
+                "dhCont": c.MOMENTO.isoformat(),
+                "xJust": "falha de comunicacao com o autorizador",
+            },
+        )
+
+        for resposta in (gerado, contingencia):
+            assert resposta.status_code == 409, resposta.text
+            assert resposta.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
+            assert "GO" in resposta.json()["detail"]
+        assert (await sessao_db.scalars(select(FiscalDocument))).all() == []
+
+    async def test_simulacao_pela_v2(self, cliente, tenant) -> None:
+        corpo = {
+            "referencia": uuid.uuid4().hex,
+            "ambiente": "simulacao",
+            "calculo": {
+                "id": str(uuid.uuid4()),
+                "motor": "fiscal-engine:v1",
+                "arredondamento": "nbr5891-half-even-v1",
+            },
+            "emitente": self._goias(),
+            "documento": self._viagem_em_goias(),
+        }
+        resposta = await cliente.post(
+            "/v2/bpe/documentos",
+            json=corpo,
+            headers={**tenant["cabecalho"], "Idempotency-Key": corpo["referencia"]},
+        )
+
+        assert resposta.status_code == 409, resposta.text
+        assert resposta.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
+
+
 class TestEventoSerializadoPorBilhete:
     """Contraprova: a trava do evento é do bilhete (não do código do evento) e o estado é conferido depois dela."""
 
