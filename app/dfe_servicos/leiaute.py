@@ -241,9 +241,7 @@ def escrever_supl(
     identificacao: Identificacao,
     sign: Callable[[str], str] | None,
 ) -> None:
-    """`inf*Supl/qrCod*`; o `sign` vai no off-line e só nele (§9.2.2)."""
-    if (identificacao.tp_emis == TP_EMIS_OFFLINE) != (sign is not None):
-        raise ValueError("o sign do QR Code vai no off-line e só nele (§9.2.2)")
+    """`inf*Supl/qrCod*`; o `sign` vai no off-line e só nele (§9.2.2): `sign_do_certificado` o dá por `tpEmis`."""
     supl = sub(raiz, perfil.supl)
     sub(
         supl,

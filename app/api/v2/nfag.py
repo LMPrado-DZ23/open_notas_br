@@ -66,14 +66,6 @@ class PedidoNFAgV2In(Estrito):
     cenario_simulacao: Literal["autorizar", "rejeitar", "sem_resposta"] | None = None
 
 
-def extrair_prova(xml_autorizado: str | None) -> dict[str, str | None]:
-    """`infProt` do `nfagProc`; campo ausente vira `None` (ONB-032)."""
-    return v2.extrair_prova(PERFIL, xml_autorizado)
-
-
-prova_completa = v2.prova_completa
-
-
 class StatusV2Out(BaseModel):
     """Status do serviço da NFAg na UF (MOC NFAg 1.00l §4.4): 107 em operação, 108/109 paralisado."""
 
@@ -267,4 +259,4 @@ async def xml_evento(
     return await v2.xml_evento(MOTOR, referencia, tipo, sequencia, tenant=tenant, db=db)
 
 
-__all__ = ["PedidoNFAgV2In", "StatusV2Out", "extrair_prova", "prova_completa", "router"]
+__all__ = ["PedidoNFAgV2In", "StatusV2Out", "router"]

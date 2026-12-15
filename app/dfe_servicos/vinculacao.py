@@ -240,10 +240,9 @@ async def _intencao(
     cnpj = servico.cnpj_emitente(perfil, documento)
     certificado = await servico.certificado_do_emitente(perfil, db, tenant, cnpj)
     sequencia = await _proxima_sequencia(perfil, db, documento, tipo)
-    try:
-        assinado = evento.assinar(perfil, montar(sequencia, cnpj, ambiente, momento), certificado)
-    except ErroLeiaute as exc:
-        raise servico.recusa_de_leiaute(exc) from exc
+    # O corpo do pedido (`PagamentoIn`, `CancelamentoVinculacaoIn`) tem os padrões do XSD do evento: o que passou
+    # por ele monta e assina sem recusa do leiaute.
+    assinado = evento.assinar(perfil, montar(sequencia, cnpj, ambiente, momento), certificado)
     registro = NfeEvento(
         tenant_id=tenant.id,
         fiscal_document_id=documento.id,

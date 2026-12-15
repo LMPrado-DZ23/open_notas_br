@@ -12,7 +12,7 @@ em `sources/oficiais/nfcom-2026-12-13/` e `sources/oficiais/insumos-2026-12-03/{
 - contingência off-line (`tpEmis` 2, §11) com transmissão posterior pela mesma chave.
 
 O que muda de um documento para outro é **nome**: o radical das tags (`NFCom`, `NFAg`, `NFGas`), o namespace, a
-pasta dos XSD, o prefixo do `Id` (o XSD da NFAg e da NFGás pede `NFAG`/`NFGAS` em caixa alta), as entradas do
+pasta dos XSD, o prefixo do `Id` (o XSD da NFAg pede `NFAG` em caixa alta e o da NFGás, `NFGas`), as entradas do
 registro SOAP e os serviços da tabela `webservices_sefaz`. Isso é o `Perfil`; o resto deste pacote recebe o perfil
 e não sabe qual documento está tratando. O que é do leiaute de cada um — o pedido, o gerador, o DANFE — fica no
 pacote do documento.
@@ -59,7 +59,7 @@ class Perfil:
     pasta_xsd: str
     #: Fonte citada quando o XSD recusa o documento montado.
     regra_xsd: str
-    #: Prefixo do atributo `Id` do `inf*` (padrão do XSD: `NFCom`, `NFAG`, `NFGAS`).
+    #: Prefixo do atributo `Id` do `inf*` (padrão do XSD: `NFCom`, `NFAG`, `NFGas`).
     prefixo_id: str
     tipo_documento: TipoDocumento
     #: Formato do documento auxiliar em `app.danfe` (`danfecom`, `danfag`, `danfgas`).
@@ -77,10 +77,6 @@ class Perfil:
     ws_status: ServicoSefaz | None
     #: Página oficial de serviços extraída (`scripts.extrair_servicos_svrs`): autorizador da UF e URL do QR Code.
     arquivo_servicos: Path
-
-    @property
-    def raiz(self) -> str:
-        return self.radical
 
     @property
     def inf(self) -> str:
@@ -103,10 +99,6 @@ class Perfil:
         return f"prot{self.radical}"
 
     @property
-    def ret(self) -> str:
-        return f"ret{self.radical}"
-
-    @property
     def proc(self) -> str:
         """Raiz do documento processado: `nfcomProc`, `nfagProc`, `nfgasProc` (minúsculo, como o XSD)."""
         return f"{self.radical.lower()}Proc"
@@ -116,16 +108,8 @@ class Perfil:
         return f"consSit{self.radical}"
 
     @property
-    def ret_cons_sit(self) -> str:
-        return f"retConsSit{self.radical}"
-
-    @property
     def cons_stat(self) -> str:
         return f"consStatServ{self.radical}"
-
-    @property
-    def ret_cons_stat(self) -> str:
-        return f"retConsStatServ{self.radical}"
 
     @property
     def evento_raiz(self) -> str:

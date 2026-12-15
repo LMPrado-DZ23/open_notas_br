@@ -49,8 +49,19 @@ async def tenant(cliente, sessao_db, transporte_falso):
     return dados
 
 
-def _proc(registro: NfeEvento, chave: str, **campos) -> str:
-    """`procEventoNFAg` completo: o evento que o emitente assinou mais o retorno do autorizador."""
+def _proc(
+    registro: NfeEvento,
+    chave: str,
+    *,
+    tipo_do_pedido: str | None = None,
+    sequencia_do_pedido: str | None = None,
+    **campos,
+) -> str:
+    """`procEventoNFAg` completo: o evento que o emitente assinou mais o retorno do autorizador.
+
+    `tipo_do_pedido` e `sequencia_do_pedido` trocam o `tpEvento` e o `nSeqEvento` do evento assinado (o retorno
+    segue `campos`).
+    """
     retorno = (
         c.ret_evento(chave, **campos)
         .decode()
@@ -59,6 +70,15 @@ def _proc(registro: NfeEvento, chave: str, **campos) -> str:
         .rsplit("</nfagResultMsg>", 1)[0]
     )
     evento = etree.tostring(etree.fromstring(registro.xml_evento.encode())).decode()
+    if tipo_do_pedido is not None:
+        evento = evento.replace(
+            f"<tpEvento>{registro.tipo_evento}</tpEvento>", f"<tpEvento>{tipo_do_pedido}</tpEvento>"
+        )
+    if sequencia_do_pedido is not None:
+        evento = evento.replace(
+            f"<nSeqEvento>{registro.sequencia}</nSeqEvento>",
+            f"<nSeqEvento>{sequencia_do_pedido}</nSeqEvento>",
+        )
     return f'<procEventoNFAg xmlns="{c.NS}" versao="1.00">{evento}{retorno}</procEventoNFAg>'
 
 

@@ -112,3 +112,38 @@ def test_pdf_com_marca_de_homologacao_e_sem_protocolo() -> None:
 def test_xml_que_nao_e_nfag_e_recusado() -> None:
     with pytest.raises(ErroRepresentacao, match="não é uma NFAg"):
         extrair_danfag(b'<NFAg xmlns="http://www.portalfiscal.inf.br/nfag"/>')
+
+
+def test_pdf_traz_qualidade_da_agua_e_informacoes_complementares() -> None:
+    documento = c.documento()
+    documento["gQualiAgua"] = {
+        "CompetAnalise": "202611",
+        "gAnalise": [{"xItemAnalisado": "CLORO", "nAmostraMinima": "0010"}],
+        "Conclusao": "OK",
+    }
+    documento["infAdic"] = {
+        "infAdFisco": "Informação ao Fisco",
+        "infCpl": ["Texto da concessionária"],
+    }
+
+    texto = texto_normalizado(gerar_representacao("nfag", _xml(documento), formato="danfag"))
+
+    assert "QUALIDADE DA ÁGUA" in texto and "CLORO" in texto
+    assert "INFORMAÇÕES COMPLEMENTARES" in texto and "Texto da concessionária" in texto
+    assert "Informação ao Fisco" in texto
+
+
+def test_pdf_de_xml_sem_fatura_leituras_historico_nem_qr_code() -> None:
+    """O DANFAG sai de qualquer NFAg válida (o XSD admite `gFat`, `gMed` e `gAgencia` ausentes em outros `tpFat`)."""
+    raiz = etree.fromstring(_xml())
+    for tag in ("gFat", "gMed", "gAgencia", "infNFAgSupl"):
+        for no in raiz.iter(f"{{{c.NS}}}{tag}"):
+            no.getparent().remove(no)
+
+    dados = extrair_danfag(etree.tostring(raiz))
+    texto = texto_normalizado(gerar_representacao("nfag", etree.tostring(raiz), formato="danfag"))
+
+    assert dados.pagamento == [] and dados.leituras == [] and dados.historico == []
+    assert dados.qr_code == ""
+    assert "INFORMAÇÕES DE PAGAMENTO" not in texto and "HISTÓRICO DE CONSUMO" not in texto
+    assert "QR CODE" not in texto and "DANFAG" in texto

@@ -247,10 +247,10 @@ def gerar(
     for n, det_in in enumerate(documento.det, start=1):
         _det(inf, n, det_in)
     _total(inf, totais)
-    if documento.gFat is not None:
-        _fatura(inf, documento.gFat)
-    if documento.gAgencia is not None:
-        _agencia(inf, documento.gAgencia)
+    # `conferir` exige `gFat` e `gAgencia` no faturamento normal, o único que o pedido aceita (G67, regra 09 da NT).
+    assert documento.gFat is not None and documento.gAgencia is not None
+    _fatura(inf, documento.gFat)
+    _agencia(inf, documento.gAgencia)
     if documento.gQualiAgua is not None:
         _qualidade(inf, documento.gQualiAgua)
     escrever_autxml(inf, documento.autXML)

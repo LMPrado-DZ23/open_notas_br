@@ -164,8 +164,6 @@ async def gerar_documento(
         )
     except ErroLeiaute as exc:
         raise recusa_de_leiaute(exc) from exc
-    except SemFonteOficial as exc:
-        raise sem_fonte(perfil, exc) from exc
     gravado = gravar(
         db,
         perfil,
