@@ -722,6 +722,9 @@ _ADMINISTRACAO = [
     "GET /v1/me/responsavel-tecnico",
     "PUT /v1/me/responsavel-tecnico/csrt",
     "DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}",
+    "PUT /v1/me/produtores-rurais/{serie}",
+    "GET /v1/me/produtores-rurais",
+    "DELETE /v1/me/produtores-rurais/{serie}",
     "PUT /v1/me/regras-documento",
     "GET /v1/me/regras-documento",
 ]

@@ -36,6 +36,7 @@ from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
 from app.db.models.nfce_regularizacao import NfceRegularizacao
 from app.db.models.ops import WebhookDelivery
+from app.db.models.produtor_rural import ProdutorRural
 from app.db.models.responsavel_tecnico import CsrtTenant
 from app.db.models.vendas import Venda
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -245,6 +246,18 @@ CASOS.update(
         # que o CSRT PR/01 de A continua lá.
         "DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}": Caso(
             "csrt", espera_404=False, fixos={"uf": "PR"}
+        ),
+        # Série do produtor rural (`/v1/me`): a série é endereço dentro do tenant de quem chama, não identificador
+        # global. B grava e apaga a 920 no próprio espaço (fixa nas duas chamadas); a foto prova que a série 920 de A
+        # continua amarrada ao CPF de A.
+        "PUT /v1/me/produtores-rurais/{serie}": Caso(
+            "produtor",
+            espera_404=False,
+            json={"cpf": "11144477735", "uf": "GO", "ie": "987654321"},
+            fixos={"serie": "920"},
+        ),
+        "DELETE /v1/me/produtores-rurais/{serie}": Caso(
+            "produtor", espera_404=False, fixos={"serie": "920"}
         ),
     }
 )
@@ -507,7 +520,12 @@ async def cenario(cliente, app_teste, sessao_db):
         corpo={},
     )
     csrt_a = CsrtTenant(tenant_id=tenant_a, uf="PR", id_csrt="01", csrt_selado=b"\x00")
-    sessao_db.add_all([documento_v2, nfe_evento, entrega_a, recebido_a, venda_a, csrt_a])
+    produtor_a = ProdutorRural(
+        tenant_id=tenant_a, serie=920, cpf="52998224725", uf="GO", ie="1234567890"
+    )
+    sessao_db.add_all(
+        [documento_v2, nfe_evento, entrega_a, recebido_a, venda_a, csrt_a, produtor_a]
+    )
     await sessao_db.flush()
     sessao_db.add(
         EventoV2(
@@ -548,6 +566,7 @@ async def cenario(cliente, app_teste, sessao_db):
             "recebido": (chave_recebida, _chave("55", 96)),
             "venda": (referencia_venda, uuid.uuid4().hex),
             "csrt": ("01", "99"),
+            "produtor": ("920", "969"),
         },
     }
     registro_padrao.resetar()

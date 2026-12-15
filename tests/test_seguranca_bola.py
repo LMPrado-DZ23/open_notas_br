@@ -179,7 +179,18 @@ async def _foto_de_a(sessao_db, tenant_id: uuid.UUID) -> dict[str, list[str]]:
 
 
 #: Campos que mudam a cada requisição e não dizem nada sobre o recurso.
-_VOLATEIS = frozenset({"instance", "request_id", "trace_id", "correlation_id", "timestamp"})
+#: `criado_em`/`atualizado_em`: instante da gravação do próprio B (PUT no espaço dele), não do recurso de A.
+_VOLATEIS = frozenset(
+    {
+        "instance",
+        "request_id",
+        "trace_id",
+        "correlation_id",
+        "timestamp",
+        "criado_em",
+        "atualizado_em",
+    }
+)
 
 
 def _normalizar(texto: str, *identificadores: str) -> Any:
