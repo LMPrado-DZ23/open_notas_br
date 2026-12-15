@@ -3,8 +3,11 @@
 Banco dedicado (`notasbr_migracoes`), como o roundtrip geral. O que se prova:
 
 1. depois do upgrade o modelo 62 entra no catálogo, o protocolo de 16 dígitos cabe e a tabela nova existe;
-2. o downgrade **recusa** com número reservado ou com protocolo de 16 posições, e não desfaz nada;
-3. sem esses dados, desce (endpoint 62 removido, CHECK e coluna como antes) e sobe de novo.
+2. o downgrade **recusa** com número reservado, protocolo de 16 posições ou endpoint de modelo 62 no catálogo
+   (dado operacional, como a 0047), e não desfaz nada;
+3. sem esses dados, desce (CHECK e coluna como antes) e sobe de novo;
+4. o CHECK de modelo é **lido do banco**: o que outra migration acrescentou (o '66' da NF3e) sobrevive à subida e
+   à descida da 0049, em qualquer ordem.
 """
 
 from __future__ import annotations
@@ -205,13 +208,63 @@ def test_migration_0049_e_reversivel_e_nao_desce_com_dado_da_nfcom() -> None:
                 "'https://exemplo.invalido/fonte', '62')",
             )
         )
+        com_endpoint = _alembic("downgrade", anterior)
+        assert com_endpoint.returncode != 0
+        assert "endpoint de modelo 62 (1)" in com_endpoint.stderr
+        assert _rodar(_sql("select count(*) from webservices_sefaz where modelo = '62'")) == 1
+
+        _rodar(_sql("delete from webservices_sefaz where modelo = '62'"))
         descida = _alembic("downgrade", anterior)
         assert descida.returncode == 0, descida.stderr
         assert _rodar(_aceita_endpoint_62()) is False
         assert _tamanho_do_protocolo() == 15 and _tabela_existe() == 0
-        assert _rodar(_sql("select count(*) from webservices_sefaz where modelo = '62'")) == 0
     finally:
         _limpar()
         final = _alembic("upgrade", "head")
         assert final.returncode == 0, final.stderr
     assert _rodar(_aceita_endpoint_62()) is True
+
+
+def _check_de_modelo() -> str:
+    return str(
+        _rodar(
+            _sql(
+                "select pg_get_constraintdef(oid) from pg_constraint "
+                "where conrelid = 'webservices_sefaz'::regclass and conname like '%ck_webservices_sefaz_modelo'"
+            )
+        )
+    )
+
+
+#: Nome no banco: a convenção do metadata prefixa o nome dado às operações (o mesmo que `drop_constraint` calcula).
+NOME_CHECK = "ck_webservices_sefaz_ck_webservices_sefaz_modelo"
+
+
+def _trocar_check(lista: str) -> None:
+    _rodar(
+        _sql(
+            f"alter table webservices_sefaz drop constraint {NOME_CHECK}",
+            f"alter table webservices_sefaz add constraint {NOME_CHECK} check (modelo in ({lista}))",
+        )
+    )
+
+
+def test_check_de_modelo_e_lido_do_banco_e_so_ganha_e_perde_o_62() -> None:
+    _preparar()
+    anterior = _anterior_a_0049()
+    assert _alembic("upgrade", "head").returncode == 0
+    assert _alembic("downgrade", anterior).returncode == 0
+    try:
+        # Outra migration (a 0050 da NF3e) pôs o '66' antes desta.
+        _trocar_check("'55','65','57','58','67','66'")
+        subida = _alembic("upgrade", "0049")
+        assert subida.returncode == 0, subida.stderr
+        assert "'66'" in _check_de_modelo() and "'62'" in _check_de_modelo()
+
+        descida = _alembic("downgrade", anterior)
+        assert descida.returncode == 0, descida.stderr
+        assert "'66'" in _check_de_modelo() and "'62'" not in _check_de_modelo()
+    finally:
+        _trocar_check("'55','65','57','58','67'")
+        final = _alembic("upgrade", "head")
+        assert final.returncode == 0, final.stderr
