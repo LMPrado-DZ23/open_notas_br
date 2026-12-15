@@ -93,10 +93,27 @@ def producao(app_teste):
     app_teste.dependency_overrides.pop(get_settings, None)
 
 
-async def _operador(sessao_db, tenant_pronto, papel: str) -> dict[str, str]:
+async def _operador(sessao_db, tenant_pronto, papel: str, *, mfa: bool = True) -> dict[str, str]:
+    """Pessoa com `papel` na empresa de `tenant_pronto`; por padrão com MFA de agora no token."""
     tenant = await _tenant(sessao_db, tenant_pronto)
-    await _vincular(sessao_db, tenant, sujeito=f"operador-{papel}", papel=papel)
-    return {"Authorization": f"Bearer {token(str(tenant.id), sujeito=f'operador-{papel}')}"}
+    sujeito = f"operador-{papel}"
+    await _vincular(sessao_db, tenant, sujeito=sujeito, papel=papel)
+    return {"Authorization": f"Bearer {token(str(tenant.id), sujeito=sujeito, mfa=mfa)}"}
+
+
+def _rotas_de_plataforma() -> list[tuple[str, str]]:
+    """Inventário pelo roteador: toda rota cuja dependência é um portão de plataforma."""
+    from app.api.admin_operador import exigir_bootstrap_ou_operador, exigir_operador_da_plataforma
+
+    from tests.test_transporte_inventario import _dependencias, _rotas_do_app
+
+    portoes = {exigir_operador_da_plataforma, exigir_bootstrap_ou_operador}
+    rotas = []
+    for rota in _rotas_do_app():
+        if portoes & set(_dependencias(rota.dependant)):
+            for metodo in sorted(rota.methods):
+                rotas.append((metodo, rota.path))
+    return rotas
 
 
 async def test_chave_estatica_nao_e_lida_em_producao(cliente, tenant_pronto, producao) -> None:
@@ -118,9 +135,10 @@ async def test_super_admin_habilita_producao(cliente, sessao_db, tenant_pronto, 
     assert resposta.json()["producao_modelos"] == ["mdfe", "nfe"]
 
 
-async def test_quem_nao_e_super_admin_recebe_403(
+async def test_tenant_admin_nao_habilita_o_proprio_modelo(
     cliente, sessao_db, tenant_pronto, producao
 ) -> None:
+    """O alvo é a própria empresa do `TENANT_ADMIN`: administrar a empresa não inclui ligar a produção."""
     cabecalho = await _operador(sessao_db, tenant_pronto, "TENANT_ADMIN")
     resposta = await cliente.put(
         f"/v1/admin/tenants/{tenant_pronto['tenant']['id']}/producao",
@@ -169,3 +187,115 @@ async def test_token_de_bootstrap_ainda_cria_a_primeira_empresa(cliente, produca
         headers={"X-Admin-Token": "t" * 32},
     )
     assert resposta.status_code == 201, resposta.text
+
+
+async def test_tenant_admin_nao_lista_empresas(cliente, sessao_db, tenant_pronto, producao) -> None:
+    cabecalho = await _operador(sessao_db, tenant_pronto, "TENANT_ADMIN")
+    resposta = await cliente.get("/v1/tenants", headers=cabecalho)
+    assert resposta.status_code == 403, resposta.text
+    assert resposta.json()["codigo"] == "ESCOPO_INSUFICIENTE"
+
+
+async def test_token_de_bootstrap_nao_abre_rota_de_plataforma(
+    cliente, tenant_pronto, producao
+) -> None:
+    producao["settings"] = producao["settings"].model_copy(update={"admin_api_token": "t" * 32})
+    resposta = await cliente.put(
+        f"/v1/admin/tenants/{tenant_pronto['tenant']['id']}/producao",
+        json={"modelos": ["nfe"]},
+        headers={"X-Admin-Token": "t" * 32},
+    )
+    assert resposta.status_code == 404, resposta.text
+
+
+def test_inventario_de_rotas_de_plataforma_nao_esta_vazio() -> None:
+    rotas = set(_rotas_de_plataforma())
+    assert ("PUT", "/admin/tenants/{tenant_id}/producao") in rotas
+    assert ("POST", "/tenants") in rotas and ("GET", "/tenants") in rotas
+    assert ("POST", "/admin/dlq/{item_id}/replay") in rotas
+
+
+async def test_admin_desligado_esconde_toda_rota_de_plataforma(
+    cliente, sessao_db, tenant_pronto, producao
+) -> None:
+    """Por inventário: com `ADMIN_HABILITADO=false`, o `SUPER_ADMIN` com MFA recebe 404 em todas, inclusive
+    `/v1/tenants` (o caminho do token de identidade não ignora a chave)."""
+    import re
+
+    cabecalho = await _operador(sessao_db, tenant_pronto, "SUPER_ADMIN")
+    producao["settings"] = producao["settings"].model_copy(update={"admin_habilitado": False})
+    respostas = {}
+    for metodo, molde in _rotas_de_plataforma():
+        caminho = "/v1" + re.sub(r"\{[^}]+\}", str(uuid.uuid4()), molde)
+        resposta = await cliente.request(metodo, caminho, json={}, headers=cabecalho)
+        respostas[f"{metodo} {molde}"] = resposta.status_code
+    assert set(respostas.values()) == {404}, respostas
+
+
+# ------------------------------------------------------------------------------------------------------- MFA
+def _token_com_mfa_de(tenant_id: str, sujeito: str, minutos_atras: int) -> str:
+    from datetime import UTC, datetime, timedelta
+
+    import jwt
+
+    from tests.test_identidade_api import CHAVE
+
+    agora = datetime.now(UTC)
+    autenticado = agora - timedelta(minutes=minutos_atras)
+    claims = {
+        "iss": ISSUER,
+        "aud": AUDIENCE,
+        "sub": sujeito,
+        "tenant": tenant_id,
+        "iat": int(agora.timestamp()),
+        "exp": int((agora + timedelta(minutes=10)).timestamp()),
+        "amr": ["pwd", "otp"],
+        "auth_time": int(autenticado.timestamp()),
+    }
+    return jwt.encode(claims, CHAVE, algorithm="RS256")
+
+
+def test_janela_de_mfa_padrao_e_configuravel() -> None:
+    assert Settings(_env_file=None).admin_mfa_janela_minutos == 15
+    assert Settings(_env_file=None, admin_mfa_janela_minutos=5).admin_mfa_janela_minutos == 5
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, admin_mfa_janela_minutos=0)
+
+
+async def test_super_admin_sem_mfa_e_recusado_em_toda_rota_de_plataforma(
+    cliente, sessao_db, tenant_pronto, producao
+) -> None:
+    """ADR-014: operação humana crítica exige MFA. Toda rota de plataforma grava ou lê outras empresas."""
+    import re
+
+    cabecalho = await _operador(sessao_db, tenant_pronto, "SUPER_ADMIN", mfa=False)
+    respostas = {}
+    for metodo, molde in _rotas_de_plataforma():
+        caminho = "/v1" + re.sub(r"\{[^}]+\}", str(uuid.uuid4()), molde)
+        resposta = await cliente.request(metodo, caminho, json={}, headers=cabecalho)
+        respostas[f"{metodo} {molde}"] = (resposta.status_code, resposta.json().get("codigo"))
+    assert set(respostas.values()) == {(403, "ESCOPO_INSUFICIENTE")}, respostas
+
+
+@pytest.mark.parametrize(
+    ("minutos_atras", "janela", "aceito"), [(20, 15, False), (10, 15, True), (10, 5, False)]
+)
+async def test_mfa_fora_da_janela_e_recusado(
+    minutos_atras, janela, aceito, cliente, sessao_db, tenant_pronto, producao
+) -> None:
+    tenant = await _tenant(sessao_db, tenant_pronto)
+    await _vincular(sessao_db, tenant, sujeito="operador-mfa", papel="SUPER_ADMIN")
+    producao["settings"] = producao["settings"].model_copy(
+        update={"admin_mfa_janela_minutos": janela}
+    )
+    resposta = await cliente.get(
+        "/v1/tenants",
+        headers={
+            "Authorization": f"Bearer {_token_com_mfa_de(str(tenant.id), 'operador-mfa', minutos_atras)}"
+        },
+    )
+    if aceito:
+        assert resposta.status_code == 200, resposta.text
+    else:
+        assert resposta.status_code == 403, resposta.text
+        assert resposta.json()["detail"] == "operação crítica exige autenticação forte recente"

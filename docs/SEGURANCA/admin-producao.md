@@ -26,7 +26,13 @@ Código: `app/core/config.py::validar_ambiente_de_execucao` (arranque), `app/api
    (`app/rbac/autorizacao.py::pode_conceder`).
 4. **Administrar**: chame as rotas de plataforma com `Authorization: Bearer <token>` — replay de DLQ, revogar chave,
    habilitar produção por modelo (`PUT /v1/admin/tenants/{id}/producao`), credenciais e situação de consumidores,
-   criar e listar empresas. Token sem `SUPER_ADMIN` ativo recebe 403 `ESCOPO_INSUFICIENTE`.
+   criar e listar empresas. Token sem `SUPER_ADMIN` ativo recebe 403 `ESCOPO_INSUFICIENTE`; o `TENANT_ADMIN` também,
+   inclusive para ligar a produção da própria empresa.
+   - **MFA recente** (ADR-014, `docs/DECISOES.md`): toda rota de plataforma grava ou lê dado de outras empresas, então
+     o token precisa trazer `amr`/`acr` com `auth_time` dentro de `ADMIN_MFA_JANELA_MINUTOS` (padrão 15). Sem isso,
+     403 `ESCOPO_INSUFICIENTE` com "operação crítica exige autenticação forte recente".
+   - Com `ADMIN_HABILITADO=false`, todas as rotas de plataforma respondem 404, também para o `SUPER_ADMIN` e também
+     em `/v1/tenants`. O `X-Admin-Token` não abre rota `/v1/admin/...` (404).
 5. Com o `SUPER_ADMIN` funcionando, o `ADMIN_API_TOKEN` pode ser apagado do ambiente: `/v1/tenants` passa a aceitar
    só o token de identidade.
 
@@ -36,9 +42,16 @@ Nada muda fora de produção: `X-Admin-Key` com `ADMIN_HABILITADO=true` e `ADMIN
 `ADMIN_BOOTSTRAP_ABERTO=true` (o `tests/conftest.py` liga a flag) continuam valendo. O `SUPER_ADMIN` pelo token
 também vale fora de produção, para ensaiar o caminho de produção.
 
+## Produção desligada depois de emitir
+
+Desligar um modelo em `PUT /v1/admin/tenants/{id}/producao` barra tudo que **transmite** daquele modelo em produção:
+emissão nova, cancelamento, carta de correção, encerramento, demais eventos, inutilização e contingência. É a mesma
+regra da NFS-e, mantida de propósito: com a produção desligada, cancelar ou corrigir uma nota de produção também
+espera o operador religar. O que **não** é barrado é a repetição de um pedido já resolvido (mesma
+`Idempotency-Key`, mesma chave, evento já registrado, contingência já autorizada): devolver o resultado gravado não
+transmite nada (`tests/test_producao_trava.py::test_repeticao_devolve_o_gravado_com_a_producao_desligada`).
+
 ## Limites conhecidos
 
-- A autorização de plataforma não exige MFA recente; a evidência `amr`/`acr` do token é registrada, mas não
-  conferida nessas rotas.
 - O vínculo `SUPER_ADMIN` inicial não tem rota de API (de propósito: quem concede papel de plataforma já precisa
   tê-lo).

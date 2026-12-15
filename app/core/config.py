@@ -129,6 +129,9 @@ class Settings(BaseSettings):
     #: configurada a rota responde 404, não 403. Ver docs/adr/0001-admin-auth.md.
     admin_habilitado: bool = False
     admin_api_key: str | None = None
+    #: Janela da evidência de MFA (`amr`/`acr` + `auth_time` do token) exigida do `SUPER_ADMIN` em toda rota de
+    #: plataforma (ADR-014, `docs/DECISOES.md`: MFA obrigatório para operação humana crítica). Em minutos.
+    admin_mfa_janela_minutos: int = Field(default=15, ge=1, le=1440)
 
     #: Diretório dos XSD usados em tempo de execução para validar antes de transmitir.
     #: Vazio = resolve o pacote instalado (`notasbr/schemas`). Só preencha para apontar outro conjunto.

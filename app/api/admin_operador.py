@@ -10,8 +10,13 @@ Dois portões, ambos dependências de rota:
   identidade, vale a regra de bootstrap de `app.api.admin_auth` (token `X-Admin-Token` para a primeira empresa, ou a
   flag de desenvolvimento, que produção recusa no arranque e na requisição).
 
-`admin_habilitado=false` continua escondendo as rotas de plataforma (404) — inclusive para o `SUPER_ADMIN`: ligar a
-superfície administrativa é decisão de configuração, não de quem chama.
+`admin_habilitado=false` continua escondendo as rotas de plataforma (404) — inclusive para o `SUPER_ADMIN`, também
+em `/v1/tenants`: ligar a superfície administrativa é decisão de configuração, não de quem chama. O `X-Admin-Token`
+da primeira empresa segue a regra de bootstrap, que não depende dessa chave.
+
+Toda rota de plataforma grava ou lê dado de outras empresas: o `SUPER_ADMIN` precisa de **MFA recente**
+(ADR-014), na janela `ADMIN_MFA_JANELA_MINUTOS` (padrão 15). Sem a evidência, 403 `ESCOPO_INSUFICIENTE`, como em
+`app.rbac.deps.exigir_permissao`.
 """
 
 from __future__ import annotations
@@ -27,6 +32,7 @@ from app.api.admin_auth import NAO_ENCONTRADO, exigir_admin_bootstrap, exigir_ch
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.db.session import get_session
+from app.rbac.autorizacao import exige_mfa_recente
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +52,12 @@ async def _exigir_super_admin(
         logger.warning("admin_negado usuario=%s", sujeito.contexto.usuario_id)
         raise ErroDeCliente(
             CodigoErro.ESCOPO_INSUFICIENTE, detalhe="sem permissão para esta operação"
+        )
+    if not exige_mfa_recente(sujeito.contexto, janela_minutos=settings.admin_mfa_janela_minutos):
+        logger.warning("admin_sem_mfa_recente usuario=%s", sujeito.contexto.usuario_id)
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe="operação crítica exige autenticação forte recente",
         )
     logger.info("admin_autorizado caminho=%s usuario=%s", CAMINHO_RBAC, sujeito.contexto.usuario_id)
 
@@ -80,6 +92,8 @@ async def exigir_bootstrap_ou_operador(
 ) -> None:
     """Criar e listar empresas: `SUPER_ADMIN` pelo token, ou a regra de bootstrap (token ou flag fora de produção)."""
     if authorization is not None and authorization.lower().startswith("bearer "):
+        if not settings.admin_habilitado:
+            raise NAO_ENCONTRADO
         await _exigir_super_admin(request, authorization, db, settings)
         return
     exigir_admin_bootstrap(x_admin_token=x_admin_token, settings=settings)
