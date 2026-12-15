@@ -1309,3 +1309,43 @@ def test_protocolo_de_16_digitos_nao_e_prova_nem_antes_do_xsd() -> None:
             desenvelopar(c.ret_bpe(chave, protocolo=protocolo), servicos_soap.BPE_RECEPCAO)
         )
         assert resultado.autorizada is autorizada
+
+
+async def test_catalogo_oficial_carregado_pelo_importador_de_producao_atende_a_emissao(
+    cliente, sessao_db, transporte_falso
+) -> None:
+    """Contraprova do ponto 8: as linhas do modelo 63 entram pelo caminho de produção
+    (`python -m scripts.importar_catalogo data/endpoints_bpe_oficial.json --aplicar`: `carregar`, `validar_lote`,
+    `planejar_endpoints_sefaz` e `aplicar_endpoints_sefaz`), não só pelo `cadastrar_endpoints` dos testes, e a
+    emissão encontra a URL de recepção que a página oficial dá ao RS."""
+    from pathlib import Path
+
+    from app.catalogo import aplicar_endpoints_sefaz, planejar_endpoints_sefaz, validar_lote
+    from scripts.importar_catalogo import carregar
+
+    arquivo = Path(__file__).resolve().parent.parent / "data" / "endpoints_bpe_oficial.json"
+    brutas = carregar(arquivo)
+    validas, erros = validar_lote(brutas)
+    assert erros == [] and len(validas) == len(brutas) == 44
+    plano = await planejar_endpoints_sefaz(sessao_db, validas)
+    await aplicar_endpoints_sefaz(sessao_db, plano, dry_run=False)
+    await sessao_db.commit()
+    esperada = next(
+        r["url"]
+        for r in brutas
+        if (r["uf"], r["ambiente"], r["servico"]) == ("RS", "2", "BPeRecepcao")
+    )
+    dados = await c.tenant_bpe(cliente, sessao_db)
+    enviados: list[dict] = []
+    _autorizador(
+        transporte_falso,
+        recepcao=lambda corpo: c.ret_bpe(c.chave_do_envio(corpo)),
+        enviados=enviados,
+    )
+
+    resposta = await _emitir(cliente, dados)
+
+    assert resposta.status_code == 200 and resposta.json()["autorizado"] is True, resposta.text
+    assert [e["url"] for e in enviados] == [esperada]
+    # Repetir a importação não duplica nem troca nada.
+    assert len((await planejar_endpoints_sefaz(sessao_db, validas)).inalterado) == 44
