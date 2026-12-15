@@ -51,7 +51,13 @@ from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
-from app.nfe.reconciliacao import cstat_da_prova
+from app.nfe.reconciliacao import (
+    autorizacao_vigente,
+    cstat_da_prova,
+    foi_cancelada,
+    motivo_gravado,
+    tem_autorizacao,
+)
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 
 router = APIRouter(prefix="/contingencia", tags=["contingencia"])
@@ -145,13 +151,20 @@ async def _sincronizar(
     db: AsyncSession, tenant: Tenant, linha: DocumentoContingencia, documento: FiscalDocument
 ) -> bool:
     """Documento autorizado por outro caminho (reconciliação/consulta depois de uma duplicidade): a linha
-    acompanha. Devolve `True` se a linha está autorizada."""
+    acompanha. Devolve `True` se a linha está autorizada.
+
+    Vale também para o documento já cancelado: o autorizador o aceitou, e a contingência terminou. Quem fecha como
+    cancelada é a fatura.
+    """
     if linha.status == STATUS_AUTORIZADA:
         return True
-    if not documento.protocolo:
+    if not tem_autorizacao(documento):
         return False
     contingencia.anotar_autorizada_por_consulta(linha)
-    await _atualizar_fatura(db, documento, StatusFatura.AUTORIZADA)
+    cancelada = foi_cancelada(documento)
+    await _atualizar_fatura(
+        db, documento, StatusFatura.CANCELADA if cancelada else StatusFatura.AUTORIZADA
+    )
     await auditoria.registrar(
         db,
         acao="contingencia.sincronizar",
@@ -159,7 +172,7 @@ async def _sincronizar(
         recurso_id=linha.chave,
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
-        resultado="autorizada",
+        resultado="cancelada" if cancelada else "autorizada",
         detalhe={"chave": linha.chave, "modelo": linha.modelo, "protocolo": documento.protocolo},
     )
     await db.commit()
@@ -169,12 +182,13 @@ async def _sincronizar(
 def _ja_autorizada(
     linha: DocumentoContingencia, documento: FiscalDocument
 ) -> TransmissaoContingenciaOut:
+    vigente = autorizacao_vigente(documento)
     return TransmissaoContingenciaOut(
         contingencia=contingencia.para_saida(linha),
         cstat=cstat_da_prova(documento),
-        motivo=linha.ultimo_motivo,
+        motivo=linha.ultimo_motivo if vigente else motivo_gravado(documento),
         protocolo=documento.protocolo,
-        autorizado=True,
+        autorizado=vigente,
         ja_autorizado=True,
     )
 
