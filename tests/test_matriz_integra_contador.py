@@ -216,10 +216,12 @@ def test_pgdasd_tem_exatamente_leitura_guia_transmissao_e_apoio_nenhum() -> None
     celulas = [c for c in _celulas() if c.escopo.identidade == "PGDASD"]
     assert sorted(c.capacidade for c in celulas) == ["geração de guia", "leitura", "transmissão"]
     for celula in celulas:
+        # Lote de 2026-12-15: implementado e testado contra o simulador; a chamada real segue do dono.
         assert celula.dependencia is matriz.Dependencia.CONTRATO_SERPRO
-        assert celula.implementacao is matriz.Implementacao.NOT_STARTED
-        assert celula.validacao is matriz.Validacao.NONE
-        assert "nenhuma chamada foi feita" in celula.nota
+        assert celula.implementacao is matriz.Implementacao.IMPLEMENTED
+        assert celula.validacao is matriz.Validacao.TESTED_INTEGRATION
+        assert celula.evidencia == "tests/test_integra_contador_rotas.py"
+        assert "nenhuma chamada real foi feita" in celula.nota
     transmissao = next(c for c in celulas if c.capacidade == "transmissão")
     leitura = next(c for c in celulas if c.capacidade == "leitura")
     assert _ids(transmissao) == {"TRANSDECLARACAO11"}
@@ -299,10 +301,17 @@ def test_validar_detecta_celula_do_dominio_ausente(monkeypatch: pytest.MonkeyPat
     [
         ({"dependencia": matriz.Dependencia.NONE}, "dependência deve ser CONTRATO_SERPRO"),
         (
-            {"implementacao": matriz.Implementacao.IMPLEMENTED},
-            "só vale NOT_STARTED/NONE",
+            {"dependencia": matriz.Dependencia.FONTE_OFICIAL_INDISPONIVEL},
+            "implementado sem chamada real segue com CONTRATO_SERPRO",
         ),
+        ({"validacao": matriz.Validacao.HOMOLOGATED}, "só vale NOT_STARTED/NONE"),
         ({"validacao": matriz.Validacao.TESTED_LOCAL}, "só vale NOT_STARTED/NONE"),
+        ({"evidencia": ""}, "TESTED_INTEGRATION sem arquivo de evidência"),
+        ({"evidencia": "tests/inexistente.py"}, "TESTED_INTEGRATION sem arquivo de evidência"),
+        (
+            {"implementacao": matriz.Implementacao.NOT_STARTED},
+            "só vale NOT_STARTED/NONE ou IMPLEMENTED/TESTED_INTEGRATION",
+        ),
         ({"fonte": "sources/inexistente.html"}, "fonte oficial baixada não existe"),
     ],
 )
@@ -345,7 +354,8 @@ def test_simples_x_cbs_e_ibs_reavaliadas_com_dependencia_e_nota() -> None:
         assert "PGDAS de 2027" in celula.nota
         assert "domínio de tributos não tem IBS nem CBS" in celula.nota
         assert "FONTE_OFICIAL_INDISPONIVEL" in celula.nota
-        assert celula.nota.startswith("POST /v1/tributario/simples/previa")  # a nota do motor tributário vem na frente
+        # A nota do motor tributário vem na frente.
+        assert celula.nota.startswith("POST /v1/tributario/simples/previa")
     assert matriz.validar() == []
 
 
@@ -550,3 +560,37 @@ def test_adr_so_repete_sozinha_a_leitura_e_trata_falha_de_transmissao_como_indet
     adr = " ".join(ADR.read_text(encoding="utf-8").split())
     assert "Nunca reenvia às cegas" in adr
     assert "mesma que o motor aplica à SEFAZ" in adr
+
+
+def test_servico_sem_codigo_continua_not_started_e_so_o_pgdasd_foi_implementado() -> None:
+    implementadas = {
+        (c.escopo.identidade, c.capacidade)
+        for c in _celulas_de_servico()
+        if c.implementacao is matriz.Implementacao.IMPLEMENTED
+    }
+    assert implementadas == {
+        ("PGDASD", "leitura"),
+        ("PGDASD", "geração de guia"),
+        ("PGDASD", "transmissão"),
+    }
+    for celula in _celulas_de_servico():
+        if (celula.escopo.identidade, celula.capacidade) not in implementadas:
+            assert celula.implementacao is matriz.Implementacao.NOT_STARTED
+            assert "nenhuma chamada foi feita" in celula.nota
+    conector = matriz._CELULA_CONECTOR_INTEGRA
+    assert conector.implementacao is matriz.Implementacao.IMPLEMENTED
+    assert (RAIZ / conector.evidencia).is_file()
+    assert "OBTERPROCURACAO41" in conector.nota  # o que ficou para o lote das procurações
+
+
+def test_ids_do_conector_sao_os_das_celulas_implementadas() -> None:
+    """A matriz não declara implementado um idServico que o conector não tem (e vice-versa)."""
+    from app.integra_contador import catalogo
+
+    ids = {
+        i
+        for c in _celulas_de_servico()
+        if c.implementacao is matriz.Implementacao.IMPLEMENTED
+        for i in _ids(c)
+    }
+    assert ids == {s.id_servico for s in catalogo.SERVICOS}

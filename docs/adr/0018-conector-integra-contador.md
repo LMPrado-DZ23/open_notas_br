@@ -1,7 +1,8 @@
 # ADR 0018 — Conector comum do Integra Contador (Serpro)
 
-- **Estado:** proposto (plano; nenhum código neste lote)
-- **Escopo:** futuro módulo `app/integra_contador/`, rota de configuração do dono, catálogo de erros
+- **Estado:** aceita; conector comum e PGDAS-D implementados em 2026-12-15 (ver "Implementação"); demais serviços
+  pendentes
+- **Escopo:** módulo `app/integra_contador/`, rota de configuração do dono, catálogo de erros
   (`app/core/catalogo_erros.py`), cofre do tenant (`app/core/vault.py`)
 - **Data:** 2026-12-13
 - **Origem:** Emenda 02 da missão V7, §2
@@ -136,3 +137,38 @@ alimenta o webhook do motor, porque a plataforma não empurra aviso) e DTE; DCTF
 - Especificação dos serviços do catálogo sem página: DCTFWeb 3.4 a 3.7, 3.9, 3.11 e 3.12, PARC-PAEX, PARC-SIPADE e
   Sicalc `CONSOLIDAR54`: ficam `FONTE_OFICIAL_INDISPONIVEL` na matriz.
 - Limites de requisições por segundo e `429` por serviço: citados sem número.
+
+## Implementação (2026-12-15)
+
+O que entrou, sem nenhuma chamada real (só simulador em processo e transporte injetado):
+
+- `app/integra_contador/cliente.py`: itens 1, 2, 4 e 5 desta ADR (autenticação, envelope, erros, repetição só em
+  leitura, resultado indeterminado em `/Declarar` e `/Emitir`); `catalogo.py` com os ids conferidos por teste contra
+  o catálogo baixado; `simulador.py` com o gerenciador e o PGDAS-D das páginas oficiais.
+- `app/integra_contador/servico.py` e `app/api/v1/integra_contador.py`: credencial selada no cofre
+  (`PUT /v1/me/integra-contador/credencial`, só do dono), PGDAS-D completo (consultas 13 a 16, DAS 12 e 17 a 19,
+  entrega 11 com confirmação explícita) e reconciliação. Tabelas `integra_contador_credenciais` e
+  `integra_contador_operacoes` (migration 0051).
+- Conferência da prévia (item "Simples ... conferência da prévia"): o motor manda `valoresParaComparacao` com
+  `indicadorComparacao=true`, calculados pela prévia do Simples (partilha por anexo) ou informados.
+
+Onde a implementação difere do plano, e por quê:
+
+- **Idempotência**: a chave é a `Idempotency-Key` do cliente (mesmo contrato das emissões), única por tenant e
+  gravada antes da chamada; além dela, uma operação sem desfecho trava o par (contribuinte, período) para outra
+  chave. O hash do pedido continua guardado e chave repetida com outro corpo é `IDEMPOTENCIA_CONFLITO`.
+- **Reconciliação**: antes de enviar, o motor lê o índice do período (`CONSDECLARACAO13`) e guarda os números de
+  declaração e DAS que a Receita já tinha; depois de resposta perdida, número novo no índice = concluída (com a
+  prova lida por `CONSDECREC15` ou `CONSEXTRATO16`), nenhum = não enviada, e a mesma chave pode enviar de novo. O
+  DAS de processo (`GERARDASPROCESSO18`) não tem período e fica indeterminado para conferência manual.
+- **Ambiente**: `simulacao` (simulador) ou `producao` (gateway). Produção exige o modelo `integra-contador`
+  habilitado pelo operador e o escopo `producao`; a entrega da declaração em produção exige ainda
+  `INTEGRA_CONTADOR_TRANSMISSAO_HABILITADA=true`, desligada por padrão.
+
+O que **não** entrou (pendente, com a dependência):
+
+- teto de requisições e orçamento por tenant (item 5; D37) e contagem do uso bilhetado por consumidor;
+- preflight de procuração (`OBTERPROCURACAO41`) e Autentica Procurador (`ENVIOXMLASSINADO81`): o cliente já manda o
+  `autenticar_procurador_token`, mas as rotas não; ficam para o lote das procurações (D36);
+- cabeçalho `X-Request-Tag`;
+- os demais serviços do catálogo (DEFIS, regime, MEI, DCTFWeb, caixa postal e outros): `NOT_STARTED` na matriz.

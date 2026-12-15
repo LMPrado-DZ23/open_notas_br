@@ -186,10 +186,18 @@ bloqueio de **teste**, não o de **envio**. Relatório e notas seguem dizendo ho
 
 ## 1.2 Integra Contador (Serpro): o que só o dono destrava (Emenda 02, 2026-12-13)
 
-Levantamento só de leitura: nada foi contratado nem chamado. Fontes oficiais em
-`sources/oficiais/integra-contador-2026-12-13/`, registradas no manifesto (`F-IC-*`). Enquanto estes itens não
-saem, as células do domínio "Integra Contador" da matriz ficam `NOT_STARTED` com `CONTRATO_SERPRO`
-(ou `FONTE_OFICIAL_INDISPONIVEL` onde não há especificação).
+Nada foi contratado nem chamado. Fontes oficiais em `sources/oficiais/integra-contador-2026-12-13/`, registradas no
+manifesto (`F-IC-*`). Desde 2026-12-15 o conector e o PGDAS-D existem e passam contra o simulador em processo
+(`ambiente=simulacao`): as células do PGDAS-D e do conector da matriz estão `IMPLEMENTED · TESTED_INTEGRATION`, ainda
+com `CONTRATO_SERPRO`, porque nenhuma chamada real foi feita. Os demais serviços seguem `NOT_STARTED` com
+`CONTRATO_SERPRO` (ou `FONTE_OFICIAL_INDISPONIVEL` onde não há especificação).
+
+Onde o dono entrega, quando tiver (sem mudar código):
+- **D33-D35**: `PUT /v1/me/integra-contador/credencial` com o CNPJ do contratante, consumer key e consumer secret
+  (seladas no cofre, nunca devolvidas) e o e-CNPJ do contratante ativo em `POST /v1/me/certificados`;
+- o operador habilita o modelo `integra-contador` em `PUT /v1/admin/tenants/{id}/producao` e a chave do dono
+  ganha o escopo `producao`;
+- **D38**: só com a autorização escrita, o operador liga `INTEGRA_CONTADOR_TRANSMISSAO_HABILITADA=true`.
 
 | # | Dependência | Fonte oficial | O que destrava | O que fica bloqueado |
 |---|---|---|---|---|

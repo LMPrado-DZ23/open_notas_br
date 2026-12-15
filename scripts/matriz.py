@@ -2780,6 +2780,38 @@ _SERVICOS_INTEGRA: tuple[_ServicoIntegra, ...] = (
 )
 
 
+#: Conector do lote de 2026-12-15 (ADR 0018): (idSistema, capacidade) implementado e testado contra o simulador em
+#: processo (`app/integra_contador/`), com a evidência. Nenhuma chamada real: a dependência segue CONTRATO_SERPRO.
+_EVIDENCIA_INTEGRA_ROTAS = "tests/test_integra_contador_rotas.py"
+_SEM_CHAMADA_REAL = (
+    "nenhuma chamada real foi feita: TESTED_INTEGRATION é contra o simulador em processo "
+    "(app/integra_contador/simulador.py), fiel às páginas oficiais baixadas (F-IC-DOC-PAGINAS-20261213); a "
+    "chamada real exige contrato, credencial, e-CNPJ do contratante e procuração (D33 a D36)"
+)
+_IMPLEMENTADOS_INTEGRA: dict[tuple[str, str], str] = {
+    ("PGDASD", "leitura"): (
+        "GET /v1/integra-contador/pgdasd/declaracoes (índice por ano ou período), /declaracoes/ultima, "
+        "/declaracoes/{numero} e /das/{numero}/extrato, com o `dados` oficial e o sha256 da resposta; leitura "
+        "repete 429/500/503/504 e queda com espera e para"
+    ),
+    ("PGDASD", "geração de guia"): (
+        "POST /v1/integra-contador/pgdasd/das (mensal, cobrança, processo e avulso) com Idempotency-Key, "
+        "operação gravada antes da chamada e prova (corpo e sha256); resposta perdida fica indeterminada e só a "
+        "consulta do índice do período decide (POST /v1/integra-contador/operacoes/{id}/reconciliar); o DAS de "
+        "processo não tem consulta por período e fica indeterminado para conferência manual"
+    ),
+    ("PGDASD", "transmissão"): (
+        "POST /v1/integra-contador/pgdasd/declaracoes (original e retificadora, tipo conferido contra o índice "
+        "do período antes de enviar) com confirmação explícita do CNPJ e do período, Idempotency-Key, "
+        "indicadorComparacao sempre ligado e valoresParaComparacao pela prévia do Simples (partilha por anexo; "
+        "a prévia reproduz os valores calculados do exemplo oficial da MSG_ISN_035) ou informados; resposta "
+        "perdida = indeterminada, reconciliada pela consulta e nunca reenviada às cegas; em produção, desligada "
+        "por padrão (INTEGRA_CONTADOR_TRANSMISSAO_HABILITADA) e só com a autorização escrita do dono (D38); "
+        "POST /declaracoes/calculo devolve os valores da Receita sem transmitir"
+    ),
+}
+
+
 def _ids_integra(servico: _ServicoIntegra, capacidade: str) -> tuple[str, ...]:
     return {
         "leitura": servico.leitura,
@@ -2820,6 +2852,21 @@ def _celula_integra_servico(servico: _ServicoIntegra, capacidade: str) -> Celula
         )
     if servico.obs:
         partes.append(servico.obs)
+    implementado = _IMPLEMENTADOS_INTEGRA.get((servico.sistema, capacidade))
+    if implementado is not None:
+        partes.append(implementado)
+        partes.append(_SEM_CHAMADA_REAL)
+        return _c(
+            DOMINIO_INTEGRA_CONTADOR,
+            capacidade,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            dependencia,
+            evidencia=_EVIDENCIA_INTEGRA_ROTAS,
+            nota="; ".join(partes),
+            fonte=_FONTE_INTEGRA,
+            escopo=escopo,
+        )
     partes.append(_NOTA_INTEGRA_BASE)
     return _c(
         DOMINIO_INTEGRA_CONTADOR,
@@ -2836,16 +2883,21 @@ def _celula_integra_servico(servico: _ServicoIntegra, capacidade: str) -> Celula
 _CELULA_CONECTOR_INTEGRA = _c(
     DOMINIO_INTEGRA_CONTADOR,
     "conector comum",
-    Implementacao.NOT_STARTED,
-    Validacao.NONE,
+    Implementacao.IMPLEMENTED,
+    Validacao.TESTED_INTEGRATION,
     Dependencia.CONTRATO_SERPRO,
+    evidencia="tests/test_integra_contador_cliente.py",
     nota=(
-        "plano em docs/adr/0018-conector-integra-contador.md: autenticação OAuth2 (consumer key e secret mais "
-        "e-CNPJ do contratante em https://autenticacao.sapi.serpro.gov.br/authenticate, Bearer e jwt_token), "
-        "envelope contratante/autorPedidoDados/contribuinte/pedidoDados com `dados` em string JSON, tipos de "
-        "caminho Apoiar, Consultar, Declarar, Emitir e Monitorar, Autentica Procurador (termo XML assinado, token "
-        "de procurador), 504 como estado indeterminado, 403 bilhetado, credenciais no cofre do tenant e rota de "
-        "configuração só do dono; " + _NOTA_INTEGRA_BASE
+        "app/integra_contador/cliente.py conforme docs/adr/0018-conector-integra-contador.md: autenticação "
+        "OAuth2 do guia rápido (Basic com consumer key e secret, Role-Type TERCEIROS, client_credentials), "
+        "token só em memória com folga e renovação única sob trava no 401, envelope "
+        "contratante/autorPedidoDados/contribuinte/pedidoDados com `dados` em string JSON, cabeçalho do token do "
+        "procurador, timeout de 30 s, repetição só em /Consultar, /Monitorar e /Apoiar, resultado indeterminado "
+        "em /Declarar e /Emitir depois do envio, 400/403/404 e EntradaIncorreta como recusa com código e texto "
+        "oficiais; credencial selada no cofre do tenant (PUT /v1/me/integra-contador/credencial, só do dono, "
+        "nunca devolvida) e transporte real com o e-CNPJ do contratante conferido antes de conectar; "
+        "Autentica Procurador (termo XML) e o preflight de procuração (OBTERPROCURACAO41) ficam para o lote das "
+        "procurações; " + _SEM_CHAMADA_REAL
     ),
     fonte=_FONTE_INTEGRA,
     escopo=Escopo(
@@ -3011,7 +3063,7 @@ def _evidencia_existe(celula: Celula) -> bool:
 
 
 def _validar_integra_contador(vistas: set[tuple[str, str, Escopo]]) -> list[str]:
-    """Invariantes do domínio Integra Contador: sem contrato do dono nada passa de `NOT_STARTED`."""
+    """Invariantes do domínio Integra Contador: sem contrato do dono nada passa de TESTED_INTEGRATION (simulador)."""
     erros: list[str] = []
     for esperada in _CELULAS_INTEGRA_CONTADOR:
         if (esperada.documento, esperada.capacidade, esperada.escopo) not in vistas:
@@ -3027,11 +3079,17 @@ def _validar_integra_contador(vistas: set[tuple[str, str, Escopo]]) -> list[str]
             erros.append(
                 f"{rotulo}: dependência deve ser CONTRATO_SERPRO ou FONTE_OFICIAL_INDISPONIVEL"
             )
-        if (
-            celula.implementacao is not Implementacao.NOT_STARTED
-            or celula.validacao is not Validacao.NONE
-        ):
-            erros.append(f"{rotulo}: sem contrato e credencial do dono só vale NOT_STARTED/NONE")
+        estado = (celula.implementacao, celula.validacao)
+        if estado == (Implementacao.IMPLEMENTED, Validacao.TESTED_INTEGRATION):
+            if celula.dependencia is not Dependencia.CONTRATO_SERPRO:
+                erros.append(f"{rotulo}: implementado sem chamada real segue com CONTRATO_SERPRO")
+            if not celula.evidencia or not (RAIZ / celula.evidencia).is_file():
+                erros.append(f"{rotulo}: TESTED_INTEGRATION sem arquivo de evidência")
+        elif estado != (Implementacao.NOT_STARTED, Validacao.NONE):
+            erros.append(
+                f"{rotulo}: sem contrato e credencial do dono só vale NOT_STARTED/NONE ou "
+                "IMPLEMENTED/TESTED_INTEGRATION contra o simulador"
+            )
         if not (RAIZ / celula.fonte).is_file():
             erros.append(f"{rotulo}: fonte oficial baixada não existe: {celula.fonte!r}")
     return erros
