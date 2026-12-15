@@ -22,6 +22,7 @@ from app.core.catalogo_erros import CodigoErro
 from app.nfe.base import digito_verificador
 from app.nfe.totais import caminho, grupo_unico
 from notasbr.cadastros import cnpj_valido, cpf_valido
+from notasbr.chave import cnpj_da_chave
 
 Arvore = Mapping[str, object]
 MOC = "MOC 7.0, Anexo I"
@@ -467,12 +468,12 @@ def _finalidade(ctx: Contexto, registrar: Registrar) -> None:
             _regra(registrar, f"{MOC}, B25 ({texto})", tag="NFref", recebido=len(refs), esperado=1)
         for ref in refs:
             chave = _texto(ref.get("refNFe"))
-            if chave and chave[6:20] != ctx.cnpj_emitente:
+            if chave and cnpj_da_chave(chave) != ctx.cnpj_emitente:
                 _regra(
                     registrar,
                     f"{MOC}, B25 (269): emitente da NF complementar difere do emitente da NF referenciada",
                     tag="NFref/refNFe",
-                    recebido=chave[6:20],
+                    recebido=cnpj_da_chave(chave),
                     esperado=ctx.cnpj_emitente,
                 )
     if (

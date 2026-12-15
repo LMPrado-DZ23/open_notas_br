@@ -14,7 +14,6 @@ Diferente de `/v1/nfe/gerar`, esta rota **transmite**. Por isso ela é mais exig
 
 from __future__ import annotations
 
-import re
 import uuid
 from datetime import UTC, datetime
 from typing import Literal
@@ -41,6 +40,7 @@ from app.core.cota_emissao import (
     LimitadorIndisponivel,
 )
 from app.core.idempotencia import travar
+from app.core.identificadores import cnpj_do_leiaute_numerico
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao
@@ -50,12 +50,14 @@ from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
+from app.nfe import epec
 from app.nfe import servico as emissao
 from app.nfe.pedido import PedidoNfeIn, erro_de_leiaute
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
 from app.nfe.validacao import ErroValidacaoNFe
+from notasbr.cadastros import normalizar_cnpj
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
@@ -293,8 +295,8 @@ async def emitir_nfe(
     # Assinar com certificado de outro CNPJ produz XML que a SEFAZ recusa (e, em produção, queima
     # número). A NFS-e já compara titular e prestador (com procuração como caminho alternativo); a
     # NF-e não tem representação, então a divergência é erro de pedido, não de transporte.
-    cnpj_certificado = re.sub(r"\D", "", getattr(certificado, "cnpj", None) or "")
-    cnpj_emitente = re.sub(r"\D", "", pedido.emitente.cnpj or "")
+    cnpj_certificado = normalizar_cnpj(getattr(certificado, "cnpj", None))
+    cnpj_emitente = normalizar_cnpj(pedido.emitente.cnpj)
     if cnpj_certificado != cnpj_emitente:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
@@ -471,6 +473,9 @@ async def _emitir_com_epec(
     assinar e enviar ao AN; o DANFE sai em papel comum com o protocolo do EPEC; depois a NF-e vai à SEFAZ de origem
     com a **mesma chave** (`POST /v1/contingencia/{chave}/transmitir`), em até 168 h (§3.3.8).
     """
+    # Leiaute do EPEC ainda numérico: CNPJ alfanumérico é recusado antes de gastar número.
+    for documento in (pedido.emitente.cnpj, pedido.destinatario.documento):
+        cnpj_do_leiaute_numerico(documento, leiaute=epec.LEIAUTE)
     # Sem endpoint do AN não há EPEC: recusa antes de gastar número.
     await contingencia.url_do_servico(
         db,

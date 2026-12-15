@@ -26,7 +26,16 @@ if TYPE_CHECKING:  # pragma: no cover - só tipagem
     from app.nfe.reforma import TributoReforma
     from app.nfe.responsavel_tecnico import ResponsavelTecnico
 
-from notasbr.cadastros import cnpj_valido, cpf_valido
+from notasbr.cadastros import (
+    MENSAGEM_CNPJ_INVALIDO,
+    CnpjAlfanumericoNaoAceito,
+    cnpj_valido,
+    cpf_valido,
+    exigir_cnpj_alfa_vigente,
+    forma_cnpj,
+    forma_cnpj_ou_cpf,
+)
+from notasbr.chave import dv_modulo11
 
 NS_NFE = "http://www.portalfiscal.inf.br/nfe"
 VERSAO = "4.00"
@@ -208,8 +217,9 @@ class NotaFiscal:
             raise ErroDeNFe(
                 f"conteúdo pronto com {len(self.conteudo.det)} item(ns) para {len(self.itens)} itens da nota"
             )
-        if not re.fullmatch(r"\d{14}", self.emitente.cnpj):
-            raise ErroDeNFe("CNPJ do emitente deve ter 14 dígitos")
+        if not forma_cnpj(self.emitente.cnpj):
+            raise ErroDeNFe(f"CNPJ do emitente: {MENSAGEM_CNPJ_INVALIDO}")
+        self._validar_vigencia_cnpj_alfa()
         if self.destinatario is None:
             # MOC 7.0, Anexo I, E01-20 (719): a NF-e exige destinatário; a NFC-e aceita consumidor não
             # identificado.
@@ -260,12 +270,27 @@ class NotaFiscal:
         if emissao.tzinfo is not None and self.dh_contingencia > emissao:
             raise ErroDeNFe("dhCont (entrada em contingência) não pode ser posterior à emissão")
 
+    def _validar_vigencia_cnpj_alfa(self) -> None:
+        """NT 2025.001, cronograma e Nota aos Autorizadores do §4: antes da implantação no ambiente, a SEFAZ
+        rejeita CNPJ alfanumérico por falha no DV. Recusar aqui evita gastar número com nota que volta rejeitada."""
+        quando = (self.dh_emissao or datetime.now(UTC)).date()
+        documentos = [self.emitente.cnpj]
+        if self.destinatario is not None and self.destinatario.id_estrangeiro is None:
+            documentos.append(self.destinatario.documento)
+        try:
+            for cnpj in documentos:
+                exigir_cnpj_alfa_vigente(
+                    cnpj, ambiente=self.ambiente, quando=quando, documento="NF-e/NFC-e"
+                )
+        except CnpjAlfanumericoNaoAceito as erro:
+            raise ErroDeNFe(str(erro)) from erro
+
     @staticmethod
     def _validar_destinatario(destinatario: Destinatario) -> None:
         if destinatario.id_estrangeiro is not None:
             return  # formato conferido pelo XSD (`idEstrangeiro`)
-        if not re.fullmatch(r"\d{11}|\d{14}", destinatario.documento):
-            raise ErroDeNFe("destinatário deve ser CPF (11) ou CNPJ (14)")
+        if not forma_cnpj_ou_cpf(destinatario.documento):
+            raise ErroDeNFe("destinatário deve ser CPF (11) ou CNPJ (14, alfanumérico aceito)")
         # Formato não basta: CPF/CNPJ com DV errado é rejeição na SEFAZ. A validação já existe na
         # biblioteca (`notasbr.cadastros`) e não era usada aqui — 11 dígitos passavam como CPF válido.
         if len(destinatario.documento) == 11:
@@ -328,11 +353,8 @@ def _codigo_uf(uf: str) -> str:
 
 
 def digito_verificador(chave43: str) -> str:
-    """Módulo 11 da chave de acesso, pesos 2..9 da direita para a esquerda."""
-    pesos = [2, 3, 4, 5, 6, 7, 8, 9]
-    soma = 0
-    for posicao, caractere in enumerate(reversed(chave43)):
-        soma += int(caractere) * pesos[posicao % 8]
-    resto = soma % 11
-    dv = 11 - resto
-    return "0" if dv >= 10 else str(dv)
+    """Módulo 11 da chave de acesso, pesos 2..9 da direita para a esquerda, letra valendo ``ASCII - 48``.
+
+    A regra mora em `notasbr.chave.dv_modulo11` (NT Conjunta 2025.001 §5); este nome fica para quem já o usa.
+    """
+    return dv_modulo11(chave43)

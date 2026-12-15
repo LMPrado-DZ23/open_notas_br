@@ -20,6 +20,7 @@ from lxml import etree
 
 from app.core import xml_seguro
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 
 NS: Final = "http://www.portalfiscal.inf.br/nfe"
 VERSAO: Final = "4.00"
@@ -33,9 +34,11 @@ CSTAT_EM_PROCESSAMENTO: Final = frozenset({"103", "105"})
 
 
 def modelo_da_chave(chave: str) -> str:
-    """Extrai o modelo fiscal da chave de acesso já validada."""
-    if len(chave) != 44 or not chave.isdigit():
-        raise ErroValidacaoNFe(f"chave de acesso inválida: esperado 44 dígitos, recebido {chave!r}")
+    """Extrai o modelo fiscal da chave de acesso já validada (CNPJ alfanumérico aceito)."""
+    if not forma_chave(chave):
+        raise ErroValidacaoNFe(
+            f"chave de acesso inválida: {MENSAGEM_CHAVE_INVALIDA}, recebido {chave!r}"
+        )
     return chave[20:22]
 
 

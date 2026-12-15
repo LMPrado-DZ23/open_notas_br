@@ -48,6 +48,11 @@ def _chave(valor: Any) -> Any:
     return normalizar_chave(valor) if isinstance(valor, str) else valor
 
 
+#: Só normaliza (máscara, espaço, minúscula); tamanho e forma ficam com o campo ou com o validador de negócio.
+#: Para contratos antigos cujo erro de forma já tem mensagem própria do gerador.
+CnpjNormalizado = Annotated[str, BeforeValidator(_cnpj)]
+ChaveNormalizada = Annotated[str, BeforeValidator(_chave)]
+
 #: CNPJ numérico ou alfanumérico.
 Cnpj = Annotated[
     str,
@@ -137,7 +142,9 @@ __all__ = [
     "REGEX_CNPJ_OU_CPF",
     "REGEX_RAIZ_CNPJ",
     "ChaveDeAcesso",
+    "ChaveNormalizada",
     "Cnpj",
+    "CnpjNormalizado",
     "CnpjOuCpf",
     "RaizCnpj",
     "chave_da_rota",

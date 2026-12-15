@@ -19,6 +19,7 @@ from app.db.models.enums import (
     ProvedorFiscal,
     StatusTenant,
 )
+from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, forma_cnpj, normalizar_cnpj
 
 #: Slug: minúsculas, dígitos e hífen; não começa nem termina com hífen.
 _PADRAO_SLUG = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
@@ -130,7 +131,8 @@ class TenantFiscalConfigIn(BaseModel):
     aliquota_iss: Decimal | None = Field(default=None, ge=0, le=1)
     serie_dps: str = Field(default="1", max_length=5)
     proximo_numero_dps: int = Field(default=1, ge=1)
-    #: CNPJ do prestador quando quem assina é procurador (ADR-016). Só dígitos; vazio = mesmo do certificado.
+    #: CNPJ do prestador quando quem assina é procurador (ADR-016). Alfanumérico aceito, gravado na forma canônica;
+    #: vazio = mesmo do certificado.
     cnpj_prestador: str | None = Field(default=None, min_length=14, max_length=18)
     inscricao_municipal: str | None = Field(default=None, max_length=30)
     cnae_principal: str | None = Field(default=None, max_length=9)
@@ -138,13 +140,13 @@ class TenantFiscalConfigIn(BaseModel):
 
     @field_validator("cnpj_prestador")
     @classmethod
-    def _cnpj_so_digitos(cls, valor: str | None) -> str | None:
+    def _cnpj_canonico(cls, valor: str | None) -> str | None:
         if valor is None:
             return None
-        limpo = "".join(c for c in valor if c.isdigit())
-        if len(limpo) != 14:
-            raise ValueError("cnpj_prestador deve ter 14 dígitos")
-        return limpo
+        canonico = normalizar_cnpj(valor)
+        if not forma_cnpj(canonico):
+            raise ValueError(f"cnpj_prestador: {MENSAGEM_CNPJ_INVALIDO}")
+        return canonico
 
     @field_validator("uf")
     @classmethod

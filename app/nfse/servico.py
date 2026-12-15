@@ -212,10 +212,6 @@ async def _notificar_autorizacao(
         )
 
 
-def _somente_digitos(valor: str) -> str:
-    return "".join(caractere for caractere in valor if caractere.isdigit())
-
-
 def _data_da_emissao(invoice: Invoice) -> date:
     """Data considerada para a vigência da procuração.
 
@@ -239,8 +235,8 @@ async def _decidir_procuracao(
         await sessao.execute(
             select(Procuracao).where(
                 Procuracao.tenant_id == tenant_id,
-                Procuracao.outorgante_cnpj.in_([outorgante, _somente_digitos(outorgante)]),
-                Procuracao.procurador_cnpj.in_([procurador, _somente_digitos(procurador)]),
+                Procuracao.outorgante_cnpj.in_([outorgante, normalizar_cnpj(outorgante)]),
+                Procuracao.procurador_cnpj.in_([procurador, normalizar_cnpj(procurador)]),
                 Procuracao.tipo == "nfse_nacional",
             )
         )

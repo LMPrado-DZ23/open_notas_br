@@ -20,7 +20,8 @@ from lxml import etree
 from app.contingencia.assinatura import assinar_chave
 from app.core.fiscal import dh_emi
 from app.cte import EMISSAO_OFFLINE, PapelTomador, conferir_dhcont_xjust, qrcode, validar
-from notasbr.chave import ChaveAcesso
+from notasbr.cadastros import CnpjAlfanumericoNaoAceito, exigir_cnpj_alfa_vigente
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, ChaveAcesso, forma_chave
 from notasbr.erros import ChaveInvalida
 
 NS = "http://www.portalfiscal.inf.br/cte"
@@ -110,8 +111,8 @@ def gerar(dados: DadosCTe) -> bytes:
             "ambiente do CT-e precisa ser '1' ou '2' (1 produção, 2 homologação): "
             f"{dados.ambiente!r}"
         )
-    if len(dados.chave) != 44 or not dados.chave.isdigit():
-        raise ValueError("chave precisa ter 44 dígitos")
+    if not forma_chave(dados.chave):
+        raise ValueError(MENSAGEM_CHAVE_INVALIDA)
     try:
         chave = ChaveAcesso.parse(dados.chave)
     except ChaveInvalida as exc:
@@ -137,6 +138,16 @@ def gerar(dados: DadosCTe) -> bytes:
         raise ValueError("série/número do CT-e divergem da chave de acesso")
     if dados.emitente.cnpj and chave.cnpj != dados.emitente.cnpj:
         raise ValueError("CNPJ do emitente diverge da chave de acesso")
+    try:
+        for parte in (dados.emitente, dados.destinatario):
+            exigir_cnpj_alfa_vigente(
+                parte.cnpj,
+                ambiente=dados.ambiente,
+                quando=dados.data_emissao.date(),
+                documento="CT-e",
+            )
+    except CnpjAlfanumericoNaoAceito as erro:
+        raise ValueError(str(erro)) from erro
     if not dados.chaves_documentos:
         raise ValueError("CT-e exige ao menos uma chave de documento de carga")
     if not dados.rntrc:
@@ -229,8 +240,10 @@ def gerar(dados: DadosCTe) -> bytes:
 
     inf_doc = _sub(norm, "infDoc")
     for chave_doc in dados.chaves_documentos:
-        if len(chave_doc) != 44 or not chave_doc.isdigit():
-            raise ValueError(f"chave de documento inválida: {chave_doc!r}")
+        if not forma_chave(chave_doc):
+            raise ValueError(
+                f"chave de documento inválida ({MENSAGEM_CHAVE_INVALIDA}): {chave_doc!r}"
+            )
         _sub(_sub(inf_doc, "infNFe"), "chave", chave_doc)
 
     inf_modal = _sub(norm, "infModal")

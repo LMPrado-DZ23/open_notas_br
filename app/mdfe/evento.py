@@ -36,6 +36,8 @@ from lxml import etree
 from app.core import servicos_soap
 from app.core.schemas import raiz_schemas
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
+from notasbr.cadastros import PADRAO_CNPJ
+from notasbr.chave import PADRAO_CHAVE
 
 NS_MDFE = "http://www.portalfiscal.inf.br/mdfe"
 #: Envelope, action e retorno do serviço: entrada do registro único (`app.core.servicos_soap`).
@@ -69,9 +71,8 @@ NOME_MIN = 2
 NOME_MAX = 60
 SEQUENCIA_MAX = 999
 
-#: Padrões copiados de `tiposGeralMDFe_v3.00.xsd` (TChMDFe/TChNFe, TCnpj, TCpf, TProt, TCodMunIBGE).
-PADRAO_CHAVE = r"[0-9]{6}[A-Z0-9]{12}[0-9]{26}"
-PADRAO_CNPJ = r"[A-Z0-9]{12}[0-9]{2}"
+#: Padrões de `tiposGeralMDFe_v3.00.xsd` (TChMDFe/TChNFe, TCnpj, TCpf, TProt, TCodMunIBGE). Chave e CNPJ vêm da função
+#: comum (`notasbr.chave`, `notasbr.cadastros`): mesma expressão do XSD, com o CNPJ alfanumérico.
 PADRAO_CPF = r"[0-9]{11}"
 PADRAO_PROTOCOLO = r"[0-9]{15}"
 PADRAO_MUNICIPIO = r"[0-9]{7}"

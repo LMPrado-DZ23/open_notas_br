@@ -62,6 +62,7 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
+from app.core.identificadores import ChaveDeAcesso
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import EMISSAO_OFFLINE, ErroCTe
@@ -93,7 +94,7 @@ MODELO_MDFE = "58"
 
 class CTeTransmissaoIn(CTeIn):
     numero: int = Field(ge=1, le=999_999_999)
-    chave: str = Field(min_length=44, max_length=44, pattern=r"^[0-9]{44}$")
+    chave: ChaveDeAcesso
     ambiente: str = Field(
         default="homologacao",
         pattern="^(homologacao|producao)$",
@@ -154,7 +155,7 @@ def com_contingencia(dados: Any, tipo_emissao: str, contingencia: ContingenciaIn
 
 class MDFeTransmissaoIn(MDFeIn):
     numero: int = Field(ge=1, le=999_999_999)
-    chave: str = Field(min_length=44, max_length=44, pattern=r"^[0-9]{44}$")
+    chave: ChaveDeAcesso
     ambiente: str = Field(
         default="homologacao",
         pattern="^(homologacao|producao)$",

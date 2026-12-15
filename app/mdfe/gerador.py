@@ -38,7 +38,8 @@ from lxml import etree
 from app.contingencia.assinatura import assinar_chave
 from app.core.fiscal import dh_emi
 from app.mdfe import documento, qrcode, rodoviario, validar
-from notasbr.chave import ChaveAcesso
+from notasbr.cadastros import CnpjAlfanumericoNaoAceito, exigir_cnpj_alfa_vigente
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, ChaveAcesso, forma_chave
 from notasbr.erros import ChaveInvalida
 
 NS = "http://www.portalfiscal.inf.br/mdfe"
@@ -172,8 +173,8 @@ def gerar(dados: DadosMDFe) -> etree._Element:
         raise ValueError(
             f"ambiente do MDF-e precisa ser '1' (produção) ou '2' (homologação): {dados.ambiente!r}"
         )
-    if len(dados.chave) != 44 or not dados.chave.isdigit():
-        raise ValueError("chave precisa ter 44 dígitos")
+    if not forma_chave(dados.chave):
+        raise ValueError(MENSAGEM_CHAVE_INVALIDA)
     try:
         chave = ChaveAcesso.parse(dados.chave)
     except ChaveInvalida as exc:
@@ -184,6 +185,15 @@ def gerar(dados: DadosMDFe) -> etree._Element:
         raise ValueError("série/número do MDF-e divergem da chave de acesso")
     if chave.cnpj != dados.emitente.cnpj:
         raise ValueError("CNPJ do emitente diverge da chave de acesso")
+    try:
+        exigir_cnpj_alfa_vigente(
+            dados.emitente.cnpj,
+            ambiente=dados.ambiente,
+            quando=dados.data_emissao.date(),
+            documento="MDF-e",
+        )
+    except CnpjAlfanumericoNaoAceito as erro:
+        raise ValueError(str(erro)) from erro
     if chave.tp_emis != dados.tipo_emissao:
         raise ValueError(
             f"tpEmis da chave ({chave.tp_emis}) diverge da forma de emissão ({dados.tipo_emissao}): "
@@ -259,8 +269,10 @@ def gerar(dados: DadosMDFe) -> etree._Element:
             ("NF-e", "infNFe", "chNFe", descarga.chaves_nfe),
         ):
             for chave_documento in chaves:
-                if len(chave_documento) != 44 or not chave_documento.isdigit():
-                    raise ValueError(f"chave de {rotulo} inválida: {chave_documento!r}")
+                if not forma_chave(chave_documento):
+                    raise ValueError(
+                        f"chave de {rotulo} inválida ({MENSAGEM_CHAVE_INVALIDA}): {chave_documento!r}"
+                    )
                 _sub(_sub(mun, grupo), tag, chave_documento)
 
     # `seg` e `prodPred` ficam entre `infDoc` e `tot` na `xs:sequence` de `infMDFe`.

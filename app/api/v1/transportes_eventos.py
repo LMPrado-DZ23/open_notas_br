@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
 from app.api.v1.transportes import recusa_de_leiaute
+from app.core.identificadores import ChaveDeAcesso
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as construtor
 from app.cte.evento_registro import EventoRegistrado
@@ -35,10 +36,8 @@ from app.nfe.transporte import TransporteSOAP
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
 
-#: Chave de acesso do CT-e no caminho: 44 dígitos ASCII.
-ChaveCTe = Annotated[
-    str, Path(pattern=r"^[0-9]{44}$", description="chave de acesso do CT-e (44 dígitos)")
-]
+#: Chave de acesso do CT-e no caminho: 44 posições ASCII, letras só no CNPJ alfanumérico.
+ChaveCTe = Annotated[ChaveDeAcesso, Path(description="chave de acesso do CT-e (44 posições)")]
 
 
 def _ambiente() -> str | None:

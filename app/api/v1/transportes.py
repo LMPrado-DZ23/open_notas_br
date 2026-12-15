@@ -11,7 +11,6 @@ assinar em nome de outro CNPJ.
 from __future__ import annotations
 
 import logging
-import re
 import secrets
 from datetime import UTC, datetime
 from typing import Annotated
@@ -36,6 +35,7 @@ from app.mdfe import ErroMDFe
 from app.mdfe.gerador import gerar_assinado as gerar_mdfe
 from app.mdfe.schemas import MDFeIn
 from app.nfe import numeracao
+from notasbr.cadastros import normalizar_cnpj
 from notasbr.chave import ChaveAcesso, codigo_uf, montar_chave
 
 logger = logging.getLogger(__name__)
@@ -103,8 +103,8 @@ def exigir_certificado_do_emitente(certificado: object, cnpj_emitente: str | Non
     certificado de outro titular produz documento que o autorizador recusa, e nas rotas de geração isso
     ainda queimaria número. Chamar **antes** de reservar a numeração.
     """
-    cnpj_certificado = re.sub(r"\D", "", getattr(certificado, "cnpj", None) or "")
-    cnpj_do_emitente = re.sub(r"\D", "", cnpj_emitente or "")
+    cnpj_certificado = normalizar_cnpj(getattr(certificado, "cnpj", None))
+    cnpj_do_emitente = normalizar_cnpj(cnpj_emitente)
     if cnpj_certificado != cnpj_do_emitente:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,

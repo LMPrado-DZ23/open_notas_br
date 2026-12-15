@@ -51,6 +51,7 @@ _SO_DIGITOS = re.compile(r"\D")
 _CNPJ_VALIDO = re.compile(PADRAO_CNPJ)
 _CNPJ_NUMERICO = re.compile(PADRAO_CNPJ_NUMERICO)
 _CNPJ_OU_CPF = re.compile(PADRAO_CNPJ_OU_CPF)
+_CPF = re.compile(PADRAO_CPF)
 #: Candidato a CNPJ dentro de um texto livre (CN do certificado, por exemplo), com ou sem máscara.
 _CANDIDATO_CNPJ = re.compile(
     r"(?<![0-9A-Za-z])[0-9A-Za-z]{2}\.?[0-9A-Za-z]{3}\.?[0-9A-Za-z]{3}/?[0-9A-Za-z]{4}-?[0-9]{2}(?![0-9A-Za-z])"
@@ -209,6 +210,19 @@ def cnpj_alfa_vigente(valor: str | None, *, ambiente: str, quando: date) -> bool
     return quando >= inicio
 
 
+def exigir_cnpj_alfa_vigente(
+    valor: str | None, *, ambiente: str, quando: date, documento: str
+) -> None:
+    """Levanta :class:`CnpjAlfanumericoNaoAceito` para CNPJ alfanumérico antes da implantação no ambiente."""
+    if cnpj_alfa_vigente(valor, ambiente=ambiente, quando=quando):
+        return
+    inicio = VIGENCIA_CNPJ_ALFA_DFE.get(ambiente, VIGENCIA_CNPJ_ALFA_DFE["1"])
+    raise CnpjAlfanumericoNaoAceito(
+        f"CNPJ alfanumérico {normalizar_cnpj(valor)} só é aceito em {documento} emitido a partir de "
+        f"{inicio:%d/%m/%Y} neste ambiente (NT Conjunta 2025.001, cronograma); emissão em {quando:%d/%m/%Y}"
+    )
+
+
 def exigir_cnpj_numerico(valor: str | None, *, leiaute: str) -> str:
     """Devolve o CNPJ canônico quando o leiaute só aceita dígitos; levanta :class:`CnpjAlfanumericoNaoAceito`.
 
@@ -265,6 +279,16 @@ def formatar_cpf(valor: str | None) -> str:
     if len(num) != 11:
         return num
     return f"{num[:3]}.{num[3:6]}.{num[6:9]}-{num[9:]}"
+
+
+def formatar_documento(valor: str | None) -> str:
+    """Formata CNPJ (alfanumérico ou não) ou CPF para impressão; o que não for nenhum dos dois volta como veio."""
+    num = normalizar_cnpj(valor)
+    if _CNPJ_VALIDO.fullmatch(num):
+        return formatar_cnpj(num)
+    if _CPF.fullmatch(num):
+        return formatar_cpf(num)
+    return valor or ""
 
 
 def mascarar(valor: str | None) -> str:

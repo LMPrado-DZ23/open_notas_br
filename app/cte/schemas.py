@@ -15,8 +15,11 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.core.identificadores import ChaveDeAcesso, CnpjNormalizado
 from app.cte import PapelTomador
 from app.cte.gerador import DadosCTe, Parte
+from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, forma_cnpj, forma_cnpj_ou_cpf
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave, normalizar_chave
 
 #: CNPJ tem 14 dígitos; CPF, 11. Validado aqui para o erro sair como 422, não como exceção.
 TAMANHO_CNPJ = 14
@@ -25,7 +28,10 @@ TAMANHO_CPF = 11
 
 class ParteIn(BaseModel):
     nome: str = Field(min_length=1, max_length=60)
-    cnpj: str | None = Field(default=None, min_length=TAMANHO_CNPJ, max_length=TAMANHO_CNPJ)
+    #: CNPJ (alfanumérico aceito); máscara e minúscula viram a forma canônica.
+    cnpj: CnpjNormalizado | None = Field(
+        default=None, min_length=TAMANHO_CNPJ, max_length=TAMANHO_CNPJ
+    )
     cpf: str | None = Field(default=None, min_length=TAMANHO_CPF, max_length=TAMANHO_CPF)
     ie: str | None = Field(default=None, min_length=2, max_length=14)
     municipio_ibge: str = Field(min_length=7, max_length=7, pattern=r"^\d{7}$")
@@ -35,13 +41,18 @@ class ParteIn(BaseModel):
     numero: str = Field(default="S/N", max_length=60)
     bairro: str = Field(default="CENTRO", max_length=60)
 
-    @field_validator("cnpj", "cpf")
+    @field_validator("cnpj")
     @classmethod
-    def _so_digitos(cls, valor: str | None) -> str | None:
-        if valor is None:
-            return None
-        if not valor.isdigit():
-            raise ValueError("documento deve conter apenas dígitos")
+    def _cnpj_na_forma(cls, valor: str | None) -> str | None:
+        if valor is not None and not forma_cnpj(valor):
+            raise ValueError(MENSAGEM_CNPJ_INVALIDO)
+        return valor
+
+    @field_validator("cpf")
+    @classmethod
+    def _cpf_so_digitos(cls, valor: str | None) -> str | None:
+        if valor is not None and not forma_cnpj_ou_cpf(valor):
+            raise ValueError("CPF deve conter apenas dígitos")
         return valor
 
     def para_dominio(self) -> Parte:
@@ -63,7 +74,7 @@ class CTeIn(BaseModel):
     #: Omitidos, o motor reserva a próxima sequência e compõe a chave localmente.
     numero: int | None = Field(default=None, ge=1, le=999_999_999)
     serie: int = Field(ge=0, le=999)
-    chave: str | None = Field(default=None, min_length=44, max_length=44, pattern=r"^[0-9]{44}$")
+    chave: ChaveDeAcesso | None = None
     emitente: ParteIn
     destinatario: ParteIn
     papel_tomador: PapelTomador
@@ -77,10 +88,11 @@ class CTeIn(BaseModel):
     @field_validator("chaves_documentos")
     @classmethod
     def _chaves_validas(cls, valor: tuple[str, ...]) -> tuple[str, ...]:
-        for chave in valor:
-            if len(chave) != 44 or not chave.isdigit():
-                raise ValueError("cada chave de documento deve ter 44 dígitos")
-        return valor
+        canonicas = tuple(normalizar_chave(chave) for chave in valor)
+        for chave in canonicas:
+            if not forma_chave(chave):
+                raise ValueError(f"cada chave de documento: {MENSAGEM_CHAVE_INVALIDA}")
+        return canonicas
 
     def para_dominio(self, *, ambiente: str) -> DadosCTe:
         """Converte para o domínio. `ambiente` é o `tpAmb` ("1"/"2") escolhido pela rota, nunca o corpo."""

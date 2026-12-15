@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_session, tenant_atual
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
+from app.core.identificadores import ChaveDeAcesso
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.cte import autorizacao as cte_autorizacao
 from app.cte import consulta_situacao as cte_consulta
@@ -99,7 +100,7 @@ async def consultar_por_chave(
     sessao: Annotated[AsyncSession, Depends(get_session)],
     transporte: Annotated[TransporteSOAP, Depends(obter_transporte_consulta)],
     documento: Annotated[Literal["cte", "cteos", "mdfe"], Query(description="Documento")],
-    chave: Annotated[str, Query(min_length=44, max_length=44, pattern=r"^[0-9]{44}$")],
+    chave: Annotated[ChaveDeAcesso, Query()],
     uf: Annotated[str, Query(min_length=2, max_length=2)],
     ambiente: Annotated[Literal["1", "2"], Query(description="1 produção, 2 homologação")] = "2",
 ) -> TransporteConsultaOut:

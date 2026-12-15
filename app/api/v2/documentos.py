@@ -77,6 +77,7 @@ from app.nfe.validacao import ErroValidacaoNFe
 from app.versao import APP_VERSION
 from app.webhooks import avisos
 from app.webhooks import service as webhooks
+from notasbr.cadastros import mesma_raiz, raiz_cnpj
 
 router = APIRouter(tags=["contrato-v2"])
 
@@ -352,14 +353,14 @@ async def _certificado_do_emitente(db: AsyncSession, tenant: Tenant, cnpj_emiten
             detalhe="nenhum certificado A1 ativo: o documento precisa ser assinado pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
-    cnpj_certificado = re.sub(r"\D", "", getattr(certificado, "cnpj", None) or "")
-    # Regra 213 do MOC 7.0, Anexo I: o CNPJ-base (8 primeiras posições) do emitente é o do certificado.
-    if cnpj_certificado[:8] != cnpj_emitente[:8]:
+    cnpj_certificado = getattr(certificado, "cnpj", None)
+    # Regra 213 do MOC 7.0, Anexo I: o CNPJ-base (8 primeiras posições, letras aceitas) do emitente é o do certificado.
+    if not mesma_raiz(cnpj_certificado, cnpj_emitente):
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
             detalhe=(
-                f"CNPJ-base do certificado {cnpj_certificado[:8] or 'ausente'} "
-                f"≠ CNPJ-base do emitente {cnpj_emitente[:8]}"
+                f"CNPJ-base do certificado {raiz_cnpj(cnpj_certificado) or 'ausente'} "
+                f"≠ CNPJ-base do emitente {raiz_cnpj(cnpj_emitente)}"
             ),
         )
     return certificado

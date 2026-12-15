@@ -17,18 +17,20 @@ import re
 from decimal import Decimal
 from urllib.parse import urlsplit
 
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
+
 
 class ErroQrCodeNfce(ValueError):
     """Parâmetros insuficientes ou inválidos para o QR Code da NFC-e."""
 
 
-_CHAVE = re.compile(r"^[0-9]{44}$")
 _ID_CSC = re.compile(r"^[1-9][0-9]{0,5}$")
 
 
 def _validar_chave(chave: str) -> str:
-    if not _CHAVE.fullmatch(chave):
-        raise ErroQrCodeNfce("chave de acesso da NFC-e deve ter 44 dígitos")
+    # `TNFe/infNFeSupl/qrCode` (nfe_v4.00.xsd): `p=([0-9]{6}[0-9A-Z]{12}[0-9]{16}...)`, letra só no CNPJ.
+    if not forma_chave(chave):
+        raise ErroQrCodeNfce(f"chave de acesso da NFC-e: {MENSAGEM_CHAVE_INVALIDA}")
     return chave
 
 
