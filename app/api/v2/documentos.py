@@ -73,7 +73,7 @@ from app.nfe.base import NotaFiscal
 from app.nfe.reconciliacao import DocumentoNaoEncontrado as DocumentoFiscalRemovido
 from app.nfe.reconciliacao import foi_cancelada, reconciliar
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
-from app.nfe.validacao import ErroValidacaoNFe
+from app.nfe.validacao import PACOTE_LEIAUTE, VERSAO_LEIAUTE, ErroValidacaoNFe
 from app.versao import APP_VERSION
 from app.webhooks import avisos
 from app.webhooks import service as webhooks
@@ -83,8 +83,8 @@ router = APIRouter(tags=["contrato-v2"])
 HTTP_200 = 200
 HTTP_201 = 201
 NS = "http://www.portalfiscal.inf.br/nfe"
-#: Leiaute que o gerador usa hoje. O `PL_010h` veio da referência `sped-nfe` (ver `app/core/schemas.py`).
-LEIAUTE_NFE = {"versao": "4.00", "pacote": "PL_010h"}
+#: Leiaute cujos XSD validam a NF-e e a NFC-e: sai de `app.nfe.validacao`, a mesma fonte da validação.
+LEIAUTE_NFE = {"versao": VERSAO_LEIAUTE, "pacote": PACOTE_LEIAUTE}
 #: Vocabulário de estado do documento no v2 (ONB-030), na ordem do ciclo de vida. `em_contingencia`,
 #: `cancelamento_pendente` e `encerrado` são da ONB-030 mas nenhum caminho do motor os grava ainda.
 ESTADOS_DOCUMENTO = (

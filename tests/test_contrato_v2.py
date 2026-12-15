@@ -61,7 +61,7 @@ def _abrir(chave: str) -> None:
 async def test_version_declara_contrato_2(cliente):
     corpo = (await cliente.get("/v2/version")).json()
     assert corpo["contrato"] == 2
-    assert {"modelo": "nfe", "versao": "4.00", "pacote": "PL_010h"} in corpo["leiautes"]
+    assert {"modelo": "nfe", "versao": "4.00", "pacote": "PL_010i"} in corpo["leiautes"]
 
 
 async def test_capacidades_lista_todos_os_modelos_e_quem_tem_motor(cliente, tenant_pronto):
