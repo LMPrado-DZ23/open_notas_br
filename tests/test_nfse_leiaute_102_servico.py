@@ -55,6 +55,9 @@ async def producao(cliente, app_teste, sessao_db):
     tenant = (
         await sessao_db.execute(select(Tenant).where(Tenant.slug == "leiaute-102"))
     ).scalar_one()
+    # Produção da NFS-e Nacional habilitada (E9): a trava vem antes do que estes testes exercitam.
+    tenant.producao_modelos = ["nfse-nacional"]
+    tenant.api_key_escopos = ["leitura", "emissao", "eventos", "producao"]
     config = (
         await sessao_db.execute(
             select(TenantFiscalConfig).where(TenantFiscalConfig.tenant_id == tenant.id)
