@@ -82,3 +82,1690 @@
   regra_ativada: false
   acao: avaliar o impacto no leiaute e nas regras; baixar o PDF e registrá-lo no manifesto
     antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: BP-e
+  nt: '2026.002'
+  titulo: Schemas NT 2026.002
+  arquivo_publicado: PL_BPe_100b_NT2026.002 RTC_1.01.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-bpe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos
+  sha256_pagina: 805dfbefe61ffc7915ee8264927443b6d21fdd830dfc3f912fc33742e2e31329
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: BP-e
+  nt: '2025.001'
+  titulo: Schemas NT 2025.001 - RTC v1.14a
+  arquivo_publicado: PL_BPe_100b_NT2025.001 RTC_1.14a_corr.zip
+  categoria: SCHEMAS
+  versao: 1.14a
+  motivo: VERSAO_NOVA
+  versoes_conhecidas:
+  - '1.14'
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-bpe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos
+  sha256_pagina: 805dfbefe61ffc7915ee8264927443b6d21fdd830dfc3f912fc33742e2e31329
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: BP-e
+  nt: '2024.001'
+  titulo: Schemas NT 2024.001
+  arquivo_publicado: PL_BPe_100b_NT012024.zip
+  categoria: SCHEMAS
+  versao: null
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-bpe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos
+  sha256_pagina: 805dfbefe61ffc7915ee8264927443b6d21fdd830dfc3f912fc33742e2e31329
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: BP-e
+  nt: '2021.001'
+  titulo: Schemas NT 2021.001 [v1.01]
+  arquivo_publicado: PL_BPe_100b_NT012021_1.01.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-bpe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos
+  sha256_pagina: 805dfbefe61ffc7915ee8264927443b6d21fdd830dfc3f912fc33742e2e31329
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: BP-e
+  nt: '2020.001'
+  titulo: Schemas NT 2020.001 - Evento Excesso de Bagagem [v1.01]
+  arquivo_publicado: PL_BPe_100b_NT012020_v1.01.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-bpe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos
+  sha256_pagina: 805dfbefe61ffc7915ee8264927443b6d21fdd830dfc3f912fc33742e2e31329
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: BP-e
+  nt: '2020.002'
+  titulo: Schemas da NT 2020.002 - BP-e TM [atualização]
+  arquivo_publicado: PL_BPe_100b_NT022020.zip
+  categoria: SCHEMAS
+  versao: null
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-bpe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos
+  sha256_pagina: 805dfbefe61ffc7915ee8264927443b6d21fdd830dfc3f912fc33742e2e31329
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: BP-e
+  nt: null
+  titulo: Schemas BP-e versão 1.00b
+  arquivo_publicado: PL_BPe_100b.zip
+  categoria: SCHEMAS
+  versao: null
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-bpe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos
+  sha256_pagina: 805dfbefe61ffc7915ee8264927443b6d21fdd830dfc3f912fc33742e2e31329
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: BP-e
+  nt: '2026.006'
+  titulo: Nota Tecnica 2026.006 Evento de Embarque v1.00
+  arquivo_publicado: BPe_Nota_Técnica_2026_006 v1.00.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-bpe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos
+  sha256_pagina: 805dfbefe61ffc7915ee8264927443b6d21fdd830dfc3f912fc33742e2e31329
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: BP-e
+  nt: '2024.001'
+  titulo: Nota Técnica 2024.001
+  arquivo_publicado: BPe_Nota_Tecnica_2024_001_v1.00.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-bpe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos
+  sha256_pagina: 805dfbefe61ffc7915ee8264927443b6d21fdd830dfc3f912fc33742e2e31329
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: BP-e
+  nt: '2022.001'
+  titulo: Nota Técnica 2022.001 V1.01
+  arquivo_publicado: BPe_Nota_Tecnica_2022_001 v1.01.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-bpe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos
+  sha256_pagina: 805dfbefe61ffc7915ee8264927443b6d21fdd830dfc3f912fc33742e2e31329
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: BP-e
+  nt: '2020.002'
+  titulo: Nota Técnica 2020.002 - BP-e Transporte Metropolitano v1.01
+  arquivo_publicado: BPe_NT 2020.002 BPeTM_v1.01.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-bpe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos
+  sha256_pagina: 805dfbefe61ffc7915ee8264927443b6d21fdd830dfc3f912fc33742e2e31329
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: BP-e
+  nt: '2021.001'
+  titulo: Nota Técnica 2021.001
+  arquivo_publicado: BPe_Nota_Tecnica_2021_001.pdf
+  categoria: NOTA_TECNICA
+  versao: null
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-bpe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos
+  sha256_pagina: 805dfbefe61ffc7915ee8264927443b6d21fdd830dfc3f912fc33742e2e31329
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: BP-e
+  nt: '2020.001'
+  titulo: Nota Técnica 2020.001 - Evento Excesso de Bagagem [v1.01]
+  arquivo_publicado: BPe_NT 2020.001 Evento Excesso Bagagem_v1.01.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-bpe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos
+  sha256_pagina: 805dfbefe61ffc7915ee8264927443b6d21fdd830dfc3f912fc33742e2e31329
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: CT-e
+  nt: '2026.005'
+  titulo: Schemas NT 2026.005 SN 1.01
+  arquivo_publicado: PL_CTe_400_NT2026.005 RTC SN_1.01.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: VERSAO_NOVA
+  versoes_conhecidas:
+  - '1.00'
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-cte-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Cte/Documentos
+  sha256_pagina: 398f9f1f4748a771597448b210a104c64e088a86835b0f5a351b1519f5657c71
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: CT-e
+  nt: '2026.004'
+  titulo: Schemas NT 2026.004 RTC v1.02
+  arquivo_publicado: PL_CTe_400_NT2026.004 RTC_1.02.zip
+  categoria: SCHEMAS
+  versao: '1.02'
+  motivo: VERSAO_NOVA
+  versoes_conhecidas:
+  - '1.01'
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-cte-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Cte/Documentos
+  sha256_pagina: 398f9f1f4748a771597448b210a104c64e088a86835b0f5a351b1519f5657c71
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: CT-e
+  nt: '2024.002'
+  titulo: Schemas NT 2024.002 - CTe Simplificado - v1.05
+  arquivo_publicado: PL_CTe_400_NT2024.002_1.05.zip
+  categoria: SCHEMAS
+  versao: '1.05'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-cte-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Cte/Documentos
+  sha256_pagina: 398f9f1f4748a771597448b210a104c64e088a86835b0f5a351b1519f5657c71
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: CT-e
+  nt: '2024.001'
+  titulo: Schemas NT 2024.001
+  arquivo_publicado: PL_CTe_400_NT2024.001.zip
+  categoria: SCHEMAS
+  versao: null
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-cte-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Cte/Documentos
+  sha256_pagina: 398f9f1f4748a771597448b210a104c64e088a86835b0f5a351b1519f5657c71
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: CT-e
+  nt: null
+  titulo: Schemas CTe 4.00
+  arquivo_publicado: PL_CTe_400.zip
+  categoria: SCHEMAS
+  versao: null
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-cte-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Cte/Documentos
+  sha256_pagina: 398f9f1f4748a771597448b210a104c64e088a86835b0f5a351b1519f5657c71
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: CT-e
+  nt: '2026.005'
+  titulo: Nota Técnica 2026.005 - Simples Nacional v1.01
+  arquivo_publicado: CTe_Nota_Tecnica_2026_005_SN_v1.01.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.01'
+  motivo: VERSAO_NOVA
+  versoes_conhecidas:
+  - '1.00'
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-cte-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Cte/Documentos
+  sha256_pagina: 398f9f1f4748a771597448b210a104c64e088a86835b0f5a351b1519f5657c71
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: MDF-e
+  nt: '2024.002'
+  titulo: Schemas NT 2024.002 v1.01
+  arquivo_publicado: PL_MDFe_300b_NT022024_1.02.zip
+  categoria: SCHEMAS
+  versao: '1.02'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-mdfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Mdfe/Documentos
+  sha256_pagina: 0d5d57e72058084a87383283c7529e5a52d8e9e75e241c7c4a7c031093960010
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: MDF-e
+  nt: '2024.001'
+  titulo: Schemas NT 2024.001 v1.02
+  arquivo_publicado: PL_MDFe_300b_NT012024_v1.02.zip
+  categoria: SCHEMAS
+  versao: '1.02'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-mdfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Mdfe/Documentos
+  sha256_pagina: 0d5d57e72058084a87383283c7529e5a52d8e9e75e241c7c4a7c031093960010
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: MDF-e
+  nt: '2023.002'
+  titulo: Schemas NT 2023.002 - Integração InfraSA
+  arquivo_publicado: PL_MDFe_300b_NT022023.zip
+  categoria: SCHEMAS
+  versao: null
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-mdfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Mdfe/Documentos
+  sha256_pagina: 0d5d57e72058084a87383283c7529e5a52d8e9e75e241c7c4a7c031093960010
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: MDF-e
+  nt: null
+  titulo: Schemas da versão 3.00b do MDFe
+  arquivo_publicado: PL_MDFe_300b.zip
+  categoria: SCHEMAS
+  versao: null
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-mdfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Mdfe/Documentos
+  sha256_pagina: 0d5d57e72058084a87383283c7529e5a52d8e9e75e241c7c4a7c031093960010
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: MDF-e
+  nt: '2022.001'
+  titulo: Schemas NT 2022.001 [v1.03]
+  arquivo_publicado: PL_MDFe_300a_NT012022_1.03.zip
+  categoria: SCHEMAS
+  versao: '1.03'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-mdfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Mdfe/Documentos
+  sha256_pagina: 0d5d57e72058084a87383283c7529e5a52d8e9e75e241c7c4a7c031093960010
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: MDF-e
+  nt: '2022.002'
+  titulo: Nota Técnica 2022.002 v1.02 - PAA
+  arquivo_publicado: MDFe_Nota_Tecnica_2022_02_PAA_v1.02.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.02'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-mdfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Mdfe/Documentos
+  sha256_pagina: 0d5d57e72058084a87383283c7529e5a52d8e9e75e241c7c4a7c031093960010
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: MDF-e
+  nt: '2023.002'
+  titulo: Nota Técnica 2023.002 - Integração com InfraSA
+  arquivo_publicado: MDFe_Nota_Tecnica_2023_02_v1.00.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-mdfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Mdfe/Documentos
+  sha256_pagina: 0d5d57e72058084a87383283c7529e5a52d8e9e75e241c7c4a7c031093960010
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: MDF-e
+  nt: '2023.001'
+  titulo: Nota Técnica 2023.001
+  arquivo_publicado: MDFe_Nota_Tecnica_2023_01_v1.00.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-mdfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Mdfe/Documentos
+  sha256_pagina: 0d5d57e72058084a87383283c7529e5a52d8e9e75e241c7c4a7c031093960010
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: MDF-e
+  nt: '2022.001'
+  titulo: Nota Técnica 2022.001 v1.00
+  arquivo_publicado: MDFe_Nota_Tecnica_2022_01_v1.00.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-mdfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Mdfe/Documentos
+  sha256_pagina: 0d5d57e72058084a87383283c7529e5a52d8e9e75e241c7c4a7c031093960010
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: MDF-e
+  nt: '2020.002'
+  titulo: Nota Técnica 2020.002 NFF (Versão 1.05)
+  arquivo_publicado: MDFe_Nota_Tecnica_2020_002_NFF_1.05.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.05'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-mdfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Mdfe/Documentos
+  sha256_pagina: 0d5d57e72058084a87383283c7529e5a52d8e9e75e241c7c4a7c031093960010
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: MDF-e
+  nt: '2021.001'
+  titulo: Nota Técnica 2021.001 [v1.02]
+  arquivo_publicado: MDFe_Nota_Tecnica_2021_001_v1.02.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.02'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-mdfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Mdfe/Documentos
+  sha256_pagina: 0d5d57e72058084a87383283c7529e5a52d8e9e75e241c7c4a7c031093960010
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: MDF-e
+  nt: '2021.002'
+  titulo: Nota Técnica 2021.002 (V1.03)
+  arquivo_publicado: MDFe_Nota_Tecnica_2021_002_v1.03.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.03'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-mdfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Mdfe/Documentos
+  sha256_pagina: 0d5d57e72058084a87383283c7529e5a52d8e9e75e241c7c4a7c031093960010
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: MDF-e
+  nt: '2020.001'
+  titulo: Nota Técnica 2020.001 - MDF-e Integrado (v 1.04)
+  arquivo_publicado: MDFe_Nota_Tecnica_2020_001_MDFe Integrado_v1.04.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.04'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-mdfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Mdfe/Documentos
+  sha256_pagina: 0d5d57e72058084a87383283c7529e5a52d8e9e75e241c7c4a7c031093960010
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF3e
+  nt: '2026.002'
+  titulo: Schemas NT 2026.002 RTC
+  arquivo_publicado: PL_NF3E_1.00a_NT2026.002 RTC_1.01.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nf3e-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+  sha256_pagina: 68167b6a751f44d5f95d5aab25fb74412867575efd2dabe738dce885fd45cb27
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF3e
+  nt: '2026.001'
+  titulo: Schemas NT 2026.001 RTC Vinculação Pagamento v1.01
+  arquivo_publicado: PL_NF3E_1.00a_NT2026_001 - RTC_VincPgto_1.01.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nf3e-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+  sha256_pagina: 68167b6a751f44d5f95d5aab25fb74412867575efd2dabe738dce885fd45cb27
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF3e
+  nt: '2025.001'
+  titulo: Schemas NT 2025.001 RTC 1.14
+  arquivo_publicado: PL_NF3E_1.00a_NT2025_001 - RTC_1.14.zip
+  categoria: SCHEMAS
+  versao: '1.14'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nf3e-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+  sha256_pagina: 68167b6a751f44d5f95d5aab25fb74412867575efd2dabe738dce885fd45cb27
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF3e
+  nt: '2024.001'
+  titulo: Schemas NT 2024.001
+  arquivo_publicado: PL_NF3E_1.00a_NT2024_001.zip
+  categoria: SCHEMAS
+  versao: null
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nf3e-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+  sha256_pagina: 68167b6a751f44d5f95d5aab25fb74412867575efd2dabe738dce885fd45cb27
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF3e
+  nt: '2023.001'
+  titulo: Schemas NT 2023.001 v1.01
+  arquivo_publicado: PL_NF3E_1.00a_NT2023_001_v1.01.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nf3e-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+  sha256_pagina: 68167b6a751f44d5f95d5aab25fb74412867575efd2dabe738dce885fd45cb27
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF3e
+  nt: null
+  titulo: Schemas XML NF3e - Pacote de Liberação 1.00a (revisão)
+  arquivo_publicado: PL_NF3E_1.00a_rev.zip
+  categoria: SCHEMAS
+  versao: 1.00a
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nf3e-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+  sha256_pagina: 68167b6a751f44d5f95d5aab25fb74412867575efd2dabe738dce885fd45cb27
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF3e
+  nt: '2026.002'
+  titulo: Nota Técnica 2026.002 RTC v1.01
+  arquivo_publicado: NF3e_Nota_Tecnica_2026_002 v1.01.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nf3e-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+  sha256_pagina: 68167b6a751f44d5f95d5aab25fb74412867575efd2dabe738dce885fd45cb27
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF3e
+  nt: '2025.001'
+  titulo: Nota Técnica 2025.001 - RTC v1.14a
+  arquivo_publicado: NF3e_Nota_Tecnica_2025_001_RTC_v1.14a.pdf
+  categoria: NOTA_TECNICA
+  versao: 1.14a
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nf3e-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+  sha256_pagina: 68167b6a751f44d5f95d5aab25fb74412867575efd2dabe738dce885fd45cb27
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF3e
+  nt: '2026.001'
+  titulo: Nota Técnica 2026.001 - RTC Vinculação Pagamento v1.01
+  arquivo_publicado: NF3e_Nota_Tecnica_2026_001_RTC_VinculacaoPgto_v1.01.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nf3e-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+  sha256_pagina: 68167b6a751f44d5f95d5aab25fb74412867575efd2dabe738dce885fd45cb27
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF3e
+  nt: '2024.002'
+  titulo: Nota Técnica 2024.002 - Desativação do Serviço Assíncrono - 1.01
+  arquivo_publicado: NF3e_Nota_Tecnica_2024_002_v1.01.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nf3e-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+  sha256_pagina: 68167b6a751f44d5f95d5aab25fb74412867575efd2dabe738dce885fd45cb27
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF3e
+  nt: '2024.001'
+  titulo: Nota Técnica 2024.001
+  arquivo_publicado: NF3e_Nota_Tecnica_2024_001_v1.00.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nf3e-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+  sha256_pagina: 68167b6a751f44d5f95d5aab25fb74412867575efd2dabe738dce885fd45cb27
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF3e
+  nt: '2023.001'
+  titulo: Nota Técnica 2023.001
+  arquivo_publicado: NF3e_Nota_Tecnica_2023_001_v1.01.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nf3e-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+  sha256_pagina: 68167b6a751f44d5f95d5aab25fb74412867575efd2dabe738dce885fd45cb27
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF3e
+  nt: '2022.001'
+  titulo: Nota Técnica 2022.001 v1.01
+  arquivo_publicado: NF3e_Nota_Tecnica_2022_001_v1.01.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nf3e-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+  sha256_pagina: 68167b6a751f44d5f95d5aab25fb74412867575efd2dabe738dce885fd45cb27
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF3e
+  nt: '2025.002'
+  titulo: Informe Técnico 2025.002 - Novos cClass
+  arquivo_publicado: NF3e_Informe Técnico 2025.002 v1.0 - Novos cClass.pdf
+  categoria: INFORME_TECNICO
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nf3e-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+  sha256_pagina: 68167b6a751f44d5f95d5aab25fb74412867575efd2dabe738dce885fd45cb27
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF3e
+  nt: '2025.001'
+  titulo: Informe Técnico 2025.001 - Novos cClass
+  arquivo_publicado: NF3e_Informe Técnico 2025.001 v1.0 - Novos cClass.pdf
+  categoria: INFORME_TECNICO
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nf3e-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos
+  sha256_pagina: 68167b6a751f44d5f95d5aab25fb74412867575efd2dabe738dce885fd45cb27
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFAg
+  nt: '2026.004'
+  titulo: Nota Técnica 2026.004 RTC v1.02
+  arquivo_publicado: PL_NFAg_NT2026.004 RTC_1.02.zip
+  categoria: SCHEMAS
+  versao: '1.02'
+  motivo: VERSAO_NOVA
+  versoes_conhecidas:
+  - '1.01'
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfag-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfag/Documentos
+  sha256_pagina: 82ff1d8b28f415c343611434041b58a8f05f4241fd71df9fef96c90902624872
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFAg
+  nt: '2026.002'
+  titulo: Schema NT 2026.002 RTC
+  arquivo_publicado: PL_NFAg_NT2026.002 RTC_1.01.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfag-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfag/Documentos
+  sha256_pagina: 82ff1d8b28f415c343611434041b58a8f05f4241fd71df9fef96c90902624872
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFAg
+  nt: '2026.001'
+  titulo: Schemas NT 2026.001 RTC Vinculação Pagamento v1.01
+  arquivo_publicado: PL_NFAg_1.00e_NT2026.001 RTC_VincPgto_1.01_Corr.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfag-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfag/Documentos
+  sha256_pagina: 82ff1d8b28f415c343611434041b58a8f05f4241fd71df9fef96c90902624872
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFAg
+  nt: null
+  titulo: Pacote de Schemas NFAG 1.00j
+  arquivo_publicado: PL_NFAg_1.00j.zip
+  categoria: SCHEMAS
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfag-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfag/Documentos
+  sha256_pagina: 82ff1d8b28f415c343611434041b58a8f05f4241fd71df9fef96c90902624872
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFAg
+  nt: '2026.002'
+  titulo: Nota Técnica 2026.002 RTC v1.00
+  arquivo_publicado: NFAg_Nota_Tecnica_2026_002 v1.00.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfag-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfag/Documentos
+  sha256_pagina: 82ff1d8b28f415c343611434041b58a8f05f4241fd71df9fef96c90902624872
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFAg
+  nt: '2026.001'
+  titulo: Nota Técnica 2026.001 - RTC Vinculação Pagamento v1.01
+  arquivo_publicado: NFAg_Nota_Tecnica_2026_001_RTC_VinculacaoPgto_v1.01.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfag-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfag/Documentos
+  sha256_pagina: 82ff1d8b28f415c343611434041b58a8f05f4241fd71df9fef96c90902624872
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFC-e
+  nt: '2023.004'
+  titulo: Schemas da NT 2023.004 v1.11 e NT 2019.001 v1.62
+  arquivo_publicado: PL_009n_NT2023_004_v101_e_NT2019_001_v162.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfce-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfce/Documentos
+  sha256_pagina: a8a39cc3643c7c55442eaf85611939baf43da7c50688dae80dc4274ac86518a0
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFC-e
+  nt: '2023.001'
+  titulo: Schemas PL 9k (NT 2023.001) - Tributação Monofásica de Combustíveis
+  arquivo_publicado: PL_009k_NT2023_001_v120.zip
+  categoria: SCHEMAS
+  versao: '1.20'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfce-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfce/Documentos
+  sha256_pagina: a8a39cc3643c7c55442eaf85611939baf43da7c50688dae80dc4274ac86518a0
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFC-e
+  nt: '2022.003'
+  titulo: Pacote de Schemas PL 009j
+  arquivo_publicado: PL_009j_NT2022_003_v100a.zip
+  categoria: SCHEMAS
+  versao: 1.00a
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfce-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfce/Documentos
+  sha256_pagina: a8a39cc3643c7c55442eaf85611939baf43da7c50688dae80dc4274ac86518a0
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFC-e
+  nt: '2021.004'
+  titulo: Schemas XML NF-e/NFC-e - Pacote de Liberação No. 9 (Versão "i")
+  arquivo_publicado: PL_009i_NT2021_004_v100c.zip
+  categoria: SCHEMAS
+  versao: 1.00c
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfce-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfce/Documentos
+  sha256_pagina: a8a39cc3643c7c55442eaf85611939baf43da7c50688dae80dc4274ac86518a0
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFC-e
+  nt: '2020.005'
+  titulo: Schemas XML NF-e/NFC-e - Pacote de Liberação No. 9 (Versão "g")
+  arquivo_publicado: PL_009g_V4_00_NT_2020_005_v120.zip
+  categoria: SCHEMAS
+  versao: '1.20'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfce-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfce/Documentos
+  sha256_pagina: a8a39cc3643c7c55442eaf85611939baf43da7c50688dae80dc4274ac86518a0
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFC-e
+  nt: '2018.004'
+  titulo: Schemas XML NFC-e - Evento Cancelamento por Substituição
+  arquivo_publicado: Evento_CancSubst_v1.01_NT_2018_004.zip
+  categoria: SCHEMAS
+  versao: null
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfce-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfce/Documentos
+  sha256_pagina: a8a39cc3643c7c55442eaf85611939baf43da7c50688dae80dc4274ac86518a0
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFC-e
+  nt: null
+  titulo: Schemas XML NF-e - Pacote de Liberação Evento Generico v1.01
+  arquivo_publicado: Evento_Generico_PL_v1.01.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfce-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfce/Documentos
+  sha256_pagina: a8a39cc3643c7c55442eaf85611939baf43da7c50688dae80dc4274ac86518a0
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFC-e
+  nt: null
+  titulo: Schemas XML NF-e - Pacote de Liberação Evento EPEC NFCe v1.00
+  arquivo_publicado: Evento_EPEC_NFCe_PL1.00.zip
+  categoria: SCHEMAS
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfce-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfce/Documentos
+  sha256_pagina: a8a39cc3643c7c55442eaf85611939baf43da7c50688dae80dc4274ac86518a0
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFCom
+  nt: '2026.002'
+  titulo: Schemas NT 2026.002 RTC
+  arquivo_publicado: PL_NFCOM_1.00_NT2026.002 RTC_1.01.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfcom-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfcom/Documentos
+  sha256_pagina: 594a7b6757757513ca59c10a0491acfaee639edb6dde83616ce6a1738e0c65dd
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFCom
+  nt: '2025.001'
+  titulo: Schemas NT 2025.001 - RTC 1.14 correção
+  arquivo_publicado: PL_NFCOM_1.00_NT2025.001 RTC_1.14_corr.zip
+  categoria: SCHEMAS
+  versao: '1.14'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfcom-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfcom/Documentos
+  sha256_pagina: 594a7b6757757513ca59c10a0491acfaee639edb6dde83616ce6a1738e0c65dd
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFCom
+  nt: '2026.001'
+  titulo: Schemas NT 2026.001 RTC Vinculação Pagamento v1.01 - correção
+  arquivo_publicado: PL_NFCOM_1.00_NT2026.001 RTC_VincPgto_1.01_corr.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfcom-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfcom/Documentos
+  sha256_pagina: 594a7b6757757513ca59c10a0491acfaee639edb6dde83616ce6a1738e0c65dd
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFCom
+  nt: '2024.002'
+  titulo: Schemas da NT 2024.002 [rev 1.00]
+  arquivo_publicado: PL_NFCOM_1.00_NT2024002_rev1.00.zip
+  categoria: SCHEMAS
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfcom-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfcom/Documentos
+  sha256_pagina: 594a7b6757757513ca59c10a0491acfaee639edb6dde83616ce6a1738e0c65dd
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFCom
+  nt: '2024.001'
+  titulo: Schemas NT 2024.001
+  arquivo_publicado: PL_NFCOM_1.00_NT2024001.zip
+  categoria: SCHEMAS
+  versao: null
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfcom-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfcom/Documentos
+  sha256_pagina: 594a7b6757757513ca59c10a0491acfaee639edb6dde83616ce6a1738e0c65dd
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFCom
+  nt: '2023.002'
+  titulo: Schemas da NT 2023.002 [Revisão 1.01]
+  arquivo_publicado: PL_NFCOM_1.00_NT2023002_Rev1.01.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfcom-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfcom/Documentos
+  sha256_pagina: 594a7b6757757513ca59c10a0491acfaee639edb6dde83616ce6a1738e0c65dd
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFCom
+  nt: '2023.001'
+  titulo: Schemas NFCom 1.00a - NT 2023.001
+  arquivo_publicado: PL_NFCOM_1.00_NT2023001.zip
+  categoria: SCHEMAS
+  versao: null
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfcom-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfcom/Documentos
+  sha256_pagina: 594a7b6757757513ca59c10a0491acfaee639edb6dde83616ce6a1738e0c65dd
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFCom
+  nt: '2026.002'
+  titulo: Nota Técnica 2026.002 RTC v1.01a
+  arquivo_publicado: NFCom_Nota_Tecnica_2026_002 v1.01a.pdf
+  categoria: NOTA_TECNICA
+  versao: 1.01a
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfcom-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfcom/Documentos
+  sha256_pagina: 594a7b6757757513ca59c10a0491acfaee639edb6dde83616ce6a1738e0c65dd
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFCom
+  nt: '2025.001'
+  titulo: Nota Técnica 2025.001 - RTC v1.14a
+  arquivo_publicado: NFCom_Nota_Tecnica_2025_001_RTC_v1.14a.pdf
+  categoria: NOTA_TECNICA
+  versao: 1.14a
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfcom-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfcom/Documentos
+  sha256_pagina: 594a7b6757757513ca59c10a0491acfaee639edb6dde83616ce6a1738e0c65dd
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFCom
+  nt: '2026.001'
+  titulo: Nota Técnica 2026.001 - RTC Vinculação Pagamento v1.01
+  arquivo_publicado: NFCom_Nota_Tecnica_2026_001_RTC_VinculacaoPgto_v1.01.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfcom-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfcom/Documentos
+  sha256_pagina: 594a7b6757757513ca59c10a0491acfaee639edb6dde83616ce6a1738e0c65dd
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFCom
+  nt: '2024.002'
+  titulo: Nota Técnica 2024.002
+  arquivo_publicado: NFCom_Nota_Tecnica_2024_002_v1.00.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfcom-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfcom/Documentos
+  sha256_pagina: 594a7b6757757513ca59c10a0491acfaee639edb6dde83616ce6a1738e0c65dd
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFCom
+  nt: '2024.001'
+  titulo: Nota Técnica 2024.001 v1.01
+  arquivo_publicado: NFCom_Nota_Tecnica_2024_001_v1.01.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfcom-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfcom/Documentos
+  sha256_pagina: 594a7b6757757513ca59c10a0491acfaee639edb6dde83616ce6a1738e0c65dd
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFCom
+  nt: '2023.002'
+  titulo: Nota Técnica 2023.002 v1.00
+  arquivo_publicado: NFCom_Nota_Tecnica_2023_002_v1.00.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfcom-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfcom/Documentos
+  sha256_pagina: 594a7b6757757513ca59c10a0491acfaee639edb6dde83616ce6a1738e0c65dd
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFCom
+  nt: '2023.001'
+  titulo: Nota Técnica 2023.001 v1.01
+  arquivo_publicado: NFCom_Nota_Tecnica_2023_001_v1.01.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfcom-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfcom/Documentos
+  sha256_pagina: 594a7b6757757513ca59c10a0491acfaee639edb6dde83616ce6a1738e0c65dd
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFCom
+  nt: '2025.001'
+  titulo: Informe Técnico 2025.001 - Novos cClass 1.01
+  arquivo_publicado: NFCom_Informe_Tecnico_2025_001_Atualizaçao Tabela cClass_v1.01.pdf
+  categoria: INFORME_TECNICO
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfcom-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfcom/Documentos
+  sha256_pagina: 594a7b6757757513ca59c10a0491acfaee639edb6dde83616ce6a1738e0c65dd
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: '2022.002'
+  titulo: Pacote de schemas - NT 2022.002 v1.30
+  arquivo_publicado: PL_010c_NT2022_002v1.30.zip
+  categoria: SCHEMAS
+  versao: '1.30'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: '2025.001'
+  titulo: Pacote de schemas - NT 2025.001
+  arquivo_publicado: PL_009q_NT2025_001_v1.00.zip
+  categoria: SCHEMAS
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: '2024.001'
+  titulo: Schemas NT 2024.001 v1.10
+  arquivo_publicado: PL_009o_NT2024_001_v100.zip
+  categoria: SCHEMAS
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: null
+  titulo: Pacote de Schemas Econf
+  arquivo_publicado: Evento_Econf_v1.00.zip
+  categoria: SCHEMAS
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: '2023.005'
+  titulo: Schemas NT 2023.005 v1.02
+  arquivo_publicado: Evento_InsucessoNFe_PL_v1.02.zip
+  categoria: SCHEMAS
+  versao: '1.02'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: '2023.004'
+  titulo: Schemas da NT 2023.004 v1.11 e NT 2019.001 v1.62
+  arquivo_publicado: PL_009n_NT2023_004_v101_e_NT2019_001_v162.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: '2023.001'
+  titulo: Schemas PL 9k (NT 2023.001) - Tributação Monofásica de Combustíveis
+  arquivo_publicado: PL_009k_NT2023_001_v120.zip
+  categoria: SCHEMAS
+  versao: '1.20'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: '2022.003'
+  titulo: Pacote de Schemas PL 009j
+  arquivo_publicado: PL_009j_NT2022_003_v100a.zip
+  categoria: SCHEMAS
+  versao: 1.00a
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: '2021.004'
+  titulo: Schemas NF-e 009i da NT 2021.004
+  arquivo_publicado: PL_009i_NT2021_004_v100c.zip
+  categoria: SCHEMAS
+  versao: 1.00c
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: '2020.005'
+  titulo: Schemas NF-e 009g da NT 2020.005
+  arquivo_publicado: PL_009g_V4_00_NT_2020_005_v120.zip
+  categoria: SCHEMAS
+  versao: '1.20'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: '2019.001'
+  titulo: Schemas Eventos do Fisco - BT 2019.001 v1.23
+  arquivo_publicado: BT 2019.001 v.1.23- Eventos do Fisco.zip
+  categoria: SCHEMAS
+  versao: '1.23'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: null
+  titulo: Schemas NT 2020.07 - Evento do Transportador Interessado v1.01
+  arquivo_publicado: Evento_AtorInteressado_PL_v1.01.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: '2020.006'
+  titulo: Schemas NT 2020.006 - MarketPlace v1.00
+  arquivo_publicado: PL_009_V4_00_NT_2020_006_v1.00.zip
+  categoria: SCHEMAS
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: '2018.004'
+  titulo: Schemas XML NF-e / NFC-e - Evento Cancelamento
+  arquivo_publicado: Evento_Canc_PL_v1.01_NT_2018_004.zip
+  categoria: SCHEMAS
+  versao: null
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: null
+  titulo: Schemas XML NF-e - Pacote de Liberação Distribuição de DF-e v1.02
+  arquivo_publicado: PL_NFeDistDFe_102.zip
+  categoria: SCHEMAS
+  versao: null
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: null
+  titulo: Schemas XML NF-e - Pacote de Liberação Evento Prorrog. Indust. 1.0
+  arquivo_publicado: Evento_Prorrog_Indust_1.0.zip
+  categoria: SCHEMAS
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: null
+  titulo: Schemas XML NF-e - Pacote de Liberação Evento Suframa Vistoria v1.01
+  arquivo_publicado: Evento_SuframaVistoria_PL_v1.01.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: null
+  titulo: Schemas XML NF-e - Pacote de Liberação Evento Suframa Internaliza v1.01
+  arquivo_publicado: Evento_SuframaInternaliza_PL_v1.01.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: null
+  titulo: Schemas XML NF-e - Pacote de Liberação Evento CCe v1.01
+  arquivo_publicado: Evento_CCe_PL_v1.01.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: null
+  titulo: Schemas XML NF-e - Pacote de Liberação Evento Generico v1.01
+  arquivo_publicado: Evento_Generico_PL_v1.01.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: null
+  titulo: Schemas XML NF-e - Pacote de Liberação Evento Manifesta Destinatário v1.01
+  arquivo_publicado: Evento_ManifestaDest_PL_v1.01.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: '2015.001'
+  titulo: Nota Técnica 2015.001 v1.30
+  arquivo_publicado: NT 2015.001 - v 1.30.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.30'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NF-e
+  nt: '2024.002'
+  titulo: DFe Nota Técnica 2024.002 v1.10 - NFe e NFCe IBS, CBS e Imposto seletivo
+  arquivo_publicado: NT_2024.002_-_NF-e_v1.10_-_IBS,_CBS_e_Imposto_Seletivo - Final.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.10'
+  motivo: VERSAO_NOVA
+  versoes_conhecidas:
+  - '1.00'
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos
+  sha256_pagina: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFGás
+  nt: '2026.004'
+  titulo: Nota Técnica 2026.004 RTC v1.02
+  arquivo_publicado: PL_NFGas_NT2026.004 RTC_1.02.zip
+  categoria: SCHEMAS
+  versao: '1.02'
+  motivo: VERSAO_NOVA
+  versoes_conhecidas:
+  - '1.01'
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfgas-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfgas/Documentos
+  sha256_pagina: ae4628a398277d981e41b6e9ffb9135d78bc34178c630a8e95b49cd4c6047d66
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFGás
+  nt: '2026.002'
+  titulo: Schemas NT 2026.002 RTC
+  arquivo_publicado: PL_NFGas_NT2026.002 RTC_1.01.zip
+  categoria: SCHEMAS
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfgas-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfgas/Documentos
+  sha256_pagina: ae4628a398277d981e41b6e9ffb9135d78bc34178c630a8e95b49cd4c6047d66
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFGás
+  nt: '2026.001'
+  titulo: Schemas NT 2026.001 RTC Vinculação Pagamento v1.01
+  arquivo_publicado: PL_NFGas_1.00d_NT2026.001 RTC_VincPgto_v1.01a_Corr.zip
+  categoria: SCHEMAS
+  versao: 1.01a
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfgas-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfgas/Documentos
+  sha256_pagina: ae4628a398277d981e41b6e9ffb9135d78bc34178c630a8e95b49cd4c6047d66
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFGás
+  nt: null
+  titulo: Pacote de Schemas NFGas 1.00e
+  arquivo_publicado: PL_NFGas_1.00e.zip
+  categoria: SCHEMAS
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfgas-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfgas/Documentos
+  sha256_pagina: ae4628a398277d981e41b6e9ffb9135d78bc34178c630a8e95b49cd4c6047d66
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFGás
+  nt: '2026.002'
+  titulo: Nota Técnica 2026.002 RTC v1.00
+  arquivo_publicado: NFGas_Nota_Tecnica_2026_002 v1.00.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.00'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfgas-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfgas/Documentos
+  sha256_pagina: ae4628a398277d981e41b6e9ffb9135d78bc34178c630a8e95b49cd4c6047d66
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho
+- documento: NFGás
+  nt: '2026.001'
+  titulo: Nota Técnica 2026.001 - RTC Vinculação Pagamento v1.01
+  arquivo_publicado: NFGas_Nota_Tecnica_2026_001_RTC_VinculacaoPgto_v1.01.pdf
+  categoria: NOTA_TECNICA
+  versao: '1.01'
+  motivo: NOVA
+  versoes_conhecidas: []
+  pagina: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfgas-documentos.html
+  url_pagina: https://dfe-portal.svrs.rs.gov.br/Nfgas/Documentos
+  sha256_pagina: ae4628a398277d981e41b6e9ffb9135d78bc34178c630a8e95b49cd4c6047d66
+  detectado_em: '2026-12-15'
+  estado: ABERTO
+  regra_ativada: false
+  acao: avaliar o impacto no leiaute e nas regras; baixar o arquivo e registrá-lo
+    no manifesto antes de qualquer implementação. O motor não ativa regra sozinho

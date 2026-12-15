@@ -43,3 +43,5 @@ sources/oficiais/motor-tributario-2-2026-12-13/* -text
 sources/oficiais/adn-distribuicao-2026-12-13/* -text
 # Fontes do motor tributário, lote 3 (E11): sha256 em sources/manifest.yaml dos bytes baixados; o JSON extraído é conferido por bytes.
 sources/oficiais/motor-tributario-3-2026-12-14/* -text
+# Páginas "Documentos" do portal SVRS (detector de NT, V7 §10.8): sha256 em sources/manifest.yaml dos bytes baixados.
+sources/oficiais/portal-svrs-documentos-2026-12-15/* -text

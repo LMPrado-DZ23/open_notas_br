@@ -2486,15 +2486,18 @@ def _celulas_universais() -> tuple[Celula, ...]:
         ),
         CAPACIDADES_UNIVERSAIS[32]: (
             Implementacao.IMPLEMENTED,
-            Validacao.TESTED_LOCAL,
+            Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
             "tests/test_detectar_nt.py",
-            "scripts/detectar_nt.py lê a página salva do portal (SVRS CT-e, em sources/oficiais), separa as NTs "
-            "cujo identificador nenhuma fonte do manifesto cita para o mesmo documento e registra em "
-            "docs/BACKLOG-NT.yaml o arquivo publicado, a página e o SHA-256 dela, ABERTO e regra_ativada "
-            "falso; nunca altera manifesto, data/ nem app/ (teste de impressão digital da árvore). Limites: só "
-            "há página salva do CT-e (o parser vale para os grupos do portal SVRS); NT conhecida em versão "
-            "nova não é apontada; sem agendamento nem rede, a execução é por comando",
+            "scripts/detectar_nt.py lê as páginas \"Documentos\" salvas do portal SVRS dos dez documentos (NF-e, "
+            "NFC-e, CT-e, MDF-e, BP-e, NF3e, NFCom, NFAg, NFGás e DC-e, registradas no manifesto com SHA-256) e "
+            "separa NT, Informe Técnico e pacote de schemas que o manifesto não tem: identificador nunca citado "
+            "(NOVA) ou versão maior que a conhecida para o mesmo documento e categoria (VERSAO_NOVA, com as "
+            "versões do repositório). Registra em docs/BACKLOG-NT.yaml arquivo, versão, página, URL e SHA-256 "
+            "dela, ABERTO e regra_ativada falso; nunca altera manifesto, data/ nem app/ (impressão digital da "
+            "árvore). Fluxo inteiro sobre as dez páginas reais: idempotente, página malformada recusada com "
+            "saída 1 sem apagar o resto, backlog versionado em dia. Limites: manuais, tabelas e apresentações "
+            "em PDF ficam de fora; sem agendamento nem rede, a execução é por comando sobre página baixada",
         ),
         CAPACIDADES_UNIVERSAIS[34]: (
             Implementacao.IN_PROGRESS,
