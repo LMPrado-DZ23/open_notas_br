@@ -593,6 +593,20 @@ async def emitir(
 # ---------------------------------------------------------------------------------------------
 # Consulta (reconciliação)
 # ---------------------------------------------------------------------------------------------
+async def _reler_fatura(sessao: AsyncSession, invoice: Invoice) -> Invoice:
+    """A fatura como está gravada agora, travada até o fim da transação (`populate_existing`: o objeto da sessão
+    pode ser de antes da rede)."""
+    relida: Invoice = (
+        await sessao.scalars(
+            select(Invoice)
+            .where(Invoice.tenant_id == invoice.tenant_id, Invoice.id == invoice.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).one()
+    return relida
+
+
 async def reconciliar(
     sessao: AsyncSession,
     tenant: Tenant,
@@ -605,7 +619,9 @@ async def reconciliar(
     """`ConsultarNfsePorRps` do RPS gravado no evento ambíguo; conclui a fatura se a nota existir.
 
     Pergunta ao município **onde o RPS foi enviado**, pelo registro, sem refazer a decisão de rota: a
-    configuração pode ter mudado depois, a nota não.
+    configuração pode ter mudado depois, a nota não. `invoice` chega **sem trava**: toda pergunta ao município (a
+    nota do RPS e, na substituição, a nota antiga) vem antes; a fatura é relida travada só para gravar, e quem
+    encontra a fatura já concluída (outra reconciliação, resposta atrasada) devolve o que está gravado.
     """
     referencia = _Referencia.de_dict(requisicao)
     emissor = await emissor_do_registro(
@@ -627,6 +643,20 @@ async def reconciliar(
             extra={"invoice_id": str(invoice.id), "codigo": consulta.codigo},
         )
         return invoice
+    substitui = requisicao.get("substitui")
+    cancelada = (
+        await substituida_cancelada(sessao, tenant, substitui, driver=driver)
+        if substitui is not None
+        else False
+    )
+
+    invoice = await _reler_fatura(sessao, invoice)
+    if invoice.status is not StatusFatura.PROCESSANDO:
+        logger.warning(
+            "reconciliacao_municipal_resposta_atrasada",
+            extra={"invoice_id": str(invoice.id), "status": invoice.status.value},
+        )
+        return invoice
     await _persistir(
         sessao,
         tenant,
@@ -637,13 +667,8 @@ async def reconciliar(
         xml_enviado=None,
         ambiente=invoice.ambiente,
     )
-    if "substitui" in requisicao:
-        cancelada = await substituida_cancelada(
-            sessao, tenant, requisicao["substitui"], driver=driver
-        )
-        await registrar_confirmacao(
-            sessao, tenant, invoice, requisicao["substitui"], cancelada=cancelada
-        )
+    if substitui is not None:
+        await registrar_confirmacao(sessao, tenant, invoice, substitui, cancelada=cancelada)
     logger.warning(
         "emissao_municipal_reconciliada",
         extra={"invoice_id": str(invoice.id), "numero_nfse": nfse.numero},

@@ -924,13 +924,8 @@ async def reconciliar_emissao(
     )
     requisicao: dict[str, Any] = dict(evento.requisicao or {}) if evento is not None else {}
     if requisicao.get("rota") == emissao_municipal.ROTA_ABRASF:
-        # A rota municipal grava dentro de `emissao_municipal.reconciliar`, sem releitura própria: a fatura vai
-        # travada para ela, como antes (fila entre reconciliações municipais).
-        invoice = await _reler(sessao, tenant, invoice_id)
-        if invoice.status is not StatusFatura.PROCESSANDO:
-            raise ReconciliacaoInvalida(
-                f"fatura não está em PROCESSANDO (status {invoice.status.value}); não há o que reconciliar"
-            )
+        # A rota municipal segue a mesma regra: pergunta ao município sem trava e relê a fatura travada para
+        # gravar, dentro de `emissao_municipal.reconciliar`.
         return await emissao_municipal.reconciliar(
             sessao,
             tenant,
