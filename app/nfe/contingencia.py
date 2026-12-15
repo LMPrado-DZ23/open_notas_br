@@ -18,13 +18,8 @@ FS (2), FS-DA (5) e NFF (3) continuam fora, com o motivo escrito.
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from enum import StrEnum
-from pathlib import Path
-
-RAIZ = Path(__file__).resolve().parents[2]
-ARQUIVO_UFS = RAIZ / "data" / "contingencia_uf.json"
 
 
 class ModoEmissao(StrEnum):
@@ -93,28 +88,6 @@ _DISPONIBILIDADE: dict[ModoEmissao, tuple[bool, str]] = {
 }
 
 
-def mapa_ufs() -> dict[str, list[str] | str]:
-    """Conteúdo do arquivo de UFs, para que teste e código leiam a mesma fonte."""
-    dados: dict[str, list[str] | str] = json.loads(ARQUIVO_UFS.read_text(encoding="utf-8"))
-    return dados
-
-
-def autorizador_de_contingencia(uf: str) -> str:
-    """`SVC-AN` ou `SVC-RS` para a UF, com base na página oficial do portal NF-e.
-
-    UF fora do mapa é recusada: inventar autorizador enviaria documento para o lugar errado.
-    """
-    sigla = uf.strip().upper()
-    dados = mapa_ufs()
-    svc_an = dados["svc_an"]
-    svc_rs = dados["svc_rs"]
-    if isinstance(svc_an, list) and sigla in svc_an:
-        return "SVC-AN"
-    if isinstance(svc_rs, list) and sigla in svc_rs:
-        return "SVC-RS"
-    raise ContingenciaIndisponivel(f"UF sem autorizador de contingência mapeado: {uf!r}")
-
-
 def classificar(modo: str) -> Modo:
     """Descreve o modo e diz, sem rodeio, se ele já funciona."""
     try:
@@ -131,13 +104,10 @@ def disponiveis() -> tuple[ModoEmissao, ...]:
 
 
 __all__ = [
-    "ARQUIVO_UFS",
     "DESCRICOES",
     "ContingenciaIndisponivel",
     "Modo",
     "ModoEmissao",
-    "autorizador_de_contingencia",
     "classificar",
     "disponiveis",
-    "mapa_ufs",
 ]

@@ -271,6 +271,12 @@ def test_producao_por_ambiente_e_o_arquivo_de_producao_do_projeto() -> None:
         assert regras.svc_da_uf("55", uf, "1") == regras.svc_da_uf("55", uf)
 
 
+@pytest.mark.parametrize("ambiente", ["1", "2"])
+def test_uf_fora_da_pagina_do_ambiente_e_recusada(ambiente: str) -> None:
+    with pytest.raises(regras.ContingenciaInvalida, match="sem SVC"):
+        regras.svc_da_uf("55", "ZZ", ambiente)
+
+
 def test_ambiente_invalido_e_recusado() -> None:
     with pytest.raises(regras.ContingenciaInvalida, match="tpAmb"):
         regras.svc_da_uf("55", "PI", "3")

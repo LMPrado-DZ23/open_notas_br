@@ -13476,6 +13476,28 @@
             }
           },
           {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "a SVC da NF-e pode mudar de um ambiente para o outro (PI); sem ele, a de produção",
+              "title": "Ambiente"
+            },
+            "description": "a SVC da NF-e pode mudar de um ambiente para o outro (PI); sem ele, a de produção"
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
