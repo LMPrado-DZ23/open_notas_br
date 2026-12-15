@@ -7511,6 +7511,7 @@
                     "57",
                     "58",
                     "65",
+                    "66",
                     "67"
                   ],
                   "type": "string"
@@ -7583,11 +7584,11 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[0-9]{44}$",
-              "description": "chave de acesso (44 dígitos)",
+              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico nas posições 7 a 20)",
               "title": "Chave"
             },
-            "description": "chave de acesso (44 dígitos)"
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico nas posições 7 a 20)"
           },
           {
             "name": "X-API-Key",
@@ -7646,11 +7647,11 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[0-9]{44}$",
-              "description": "chave de acesso (44 dígitos)",
+              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico nas posições 7 a 20)",
               "title": "Chave"
             },
-            "description": "chave de acesso (44 dígitos)"
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico nas posições 7 a 20)"
           },
           {
             "name": "X-API-Key",
@@ -7718,11 +7719,11 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[0-9]{44}$",
-              "description": "chave de acesso (44 dígitos)",
+              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico nas posições 7 a 20)",
               "title": "Chave"
             },
-            "description": "chave de acesso (44 dígitos)"
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico nas posições 7 a 20)"
           },
           {
             "name": "X-API-Key",
@@ -7778,7 +7779,7 @@
         "tags": [
           "contingencia"
         ],
-        "summary": "DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência",
+        "summary": "DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE ou DANF3E do documento em contingência",
         "operationId": "representacao_v1_contingencia__chave__representacao_get",
         "parameters": [
           {
@@ -7787,11 +7788,11 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[0-9]{44}$",
-              "description": "chave de acesso (44 dígitos)",
+              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico nas posições 7 a 20)",
               "title": "Chave"
             },
-            "description": "chave de acesso (44 dígitos)"
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico nas posições 7 a 20)"
           },
           {
             "name": "via",
@@ -28566,6 +28567,27 @@
             "title": "Ambiente",
             "description": "produção exige a habilitação do modelo nf3e no tenant e o escopo `producao` na chave",
             "default": "homologacao"
+          },
+          "tipo_emissao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Tipo Emissao",
+            "description": "tpEmis: 1 normal (transmite agora); 2 contingência off-line (MOC NF3e 1.00a, Visão Geral §11): emite e assina sem transmitir, com contingencia (dhCont/xJust) e sign no QR Code; transmita até o fim do primeiro dia útil seguinte à emissão por POST /v1/contingencia/{chave}/transmitir",
+            "default": "1"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "dhCont/xJust: obrigatório com tipo_emissao 2 e só nele (Anexo I, G04 e G05)"
           }
         },
         "additionalProperties": false,
@@ -28622,10 +28644,11 @@
               "sem_confirmacao",
               "autorizado",
               "nao_autorizado",
-              "cancelado"
+              "cancelado",
+              "contingencia"
             ],
             "title": "Situacao",
-            "description": "sem_confirmacao (enviada sem desfecho conhecido: reconsulte), autorizado (com protocolo e nf3eProc), nao_autorizado (rejeitada, recusada no envelope ou não consta) ou cancelado"
+            "description": "sem_confirmacao (enviada sem desfecho conhecido: reconsulte), autorizado (com protocolo e nf3eProc), nao_autorizado (rejeitada, recusada no envelope ou não consta), cancelado ou contingencia (emitida off-line, pendente de transmissão)"
           },
           "cstat": {
             "anyOf": [
@@ -28683,6 +28706,17 @@
             },
             "type": "array",
             "title": "Eventos"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__contingencia__servico__ContingenciaOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "presente quando a NF3e foi emitida em contingência off-line"
           }
         },
         "type": "object",
@@ -37163,7 +37197,7 @@
             "type": "string",
             "maxLength": 44,
             "minLength": 44,
-            "pattern": "^[0-9]{44}$",
+            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
             "title": "Chave"
           },
           "modelo": {

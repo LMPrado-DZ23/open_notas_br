@@ -1746,7 +1746,7 @@
           }
         },
         {
-          "name": "DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência",
+          "name": "DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE ou DANF3E do documento em contingência",
           "request": {
             "method": "GET",
             "header": [
@@ -4371,7 +4371,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"serie\": 0,\n  \"dhEmi\": \"\",\n  \"cMunFG\": \"\",\n  \"finNF3e\": \"1\",\n  \"emit\": {},\n  \"dest\": {},\n  \"acessante\": {},\n  \"gSub\": {},\n  \"gMed\": [\n    {}\n  ],\n  \"itens\": [\n    {}\n  ],\n  \"vNF_cents\": 0,\n  \"gFat\": {},\n  \"gHistFat\": [\n    {}\n  ],\n  \"infAdic\": {},\n  \"ambiente\": \"homologacao\"\n}",
+              "raw": "{\n  \"serie\": 0,\n  \"dhEmi\": \"\",\n  \"cMunFG\": \"\",\n  \"finNF3e\": \"1\",\n  \"emit\": {},\n  \"dest\": {},\n  \"acessante\": {},\n  \"gSub\": {},\n  \"gMed\": [\n    {}\n  ],\n  \"itens\": [\n    {}\n  ],\n  \"vNF_cents\": 0,\n  \"gFat\": {},\n  \"gHistFat\": [\n    {}\n  ],\n  \"infAdic\": {},\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"

@@ -32,6 +32,7 @@ PACOTE_101 = (
 )
 MOC = FONTES / "MOC_NF3E_VisaoGeral_v1.00a.pdf"
 NT_2024_002 = FONTES / "NF3e_Nota_Tecnica_2024_002_v1.01.pdf"
+NT_2026_001 = FONTES / "NF3e_Nota_Tecnica_2026_001_RTC_VinculacaoPgto_v1.01.pdf"
 SERVICOS = FONTES / "nf3e-servicos.html"
 
 
@@ -167,6 +168,30 @@ def test_moc_relaciona_so_o_cancelamento_como_evento_do_emitente() -> None:
     texto = _texto(MOC)
     assert "*** Evento: Empresa Emitente 110111 Cancelamento 1-Empresa Emitente" in texto
     assert "*** Evento: Fisco Emitente 240140" in texto
+
+
+def test_nt_2026_001_vinculacao_e_do_emitente_com_vigencia_por_ambiente() -> None:
+    """Fonte da linha "vinculação de pagamento": autor, códigos e o cronograma usado em `exigir_vigencia`."""
+    from app.nf3e import evento as evento_nf3e
+
+    texto = _texto(NT_2026_001)
+    assert texto.count("Autor do Evento: O autor do evento é o emissor do DFe") == 2
+    assert "Código do Tipo de Evento: 110300" in texto
+    assert "Código do Tipo de Evento: 110301" in texto
+    # Versão 1.01: implantação em homologação e em produção, nessa ordem.
+    assert "06 abril 2026 04 maio 2026" in texto
+    assert {data.isoformat() for data in evento_nf3e.VIGENCIA_VINCULACAO.values()} == {
+        "2026-04-06",
+        "2026-05-04",
+    }
+
+
+def test_moc_tem_contingencia_offline_com_prazo_e_texto_do_danf3e() -> None:
+    texto = _texto(MOC)
+    assert "final do primeiro dia útil subsequente contado a partir de sua emissão" in texto
+    assert "tpEmis = 2" in texto
+    anexo_ii = _texto(FONTES / "MOC_NF3E_Anexo_II_DANF3E_v1.00a.pdf")
+    assert "EMITIDO EM CONTINGÊNCIA Pendente de autorização" in anexo_ii
 
 
 def test_nt_2024_002_desativa_o_servico_assincrono() -> None:

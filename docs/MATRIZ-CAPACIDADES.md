@@ -4,8 +4,8 @@
 > O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
 > ou se um caminho de teste/evidência citado não existir.
 
-**242 células cadastradas** — 8 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 165/207 células concluídas** (79.71%); 35 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 242/242 células: esse recorte é prova de homologação e não multiplica o denominador.
+**243 células cadastradas** — 8 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
+**Cobertura funcional V7: 167/208 células concluídas** (80.29%); 35 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 243/243 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -16,22 +16,22 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 4 |
-| implementacao | `IMPLEMENTED` | 175 |
+| implementacao | `IMPLEMENTED` | 177 |
 | implementacao | `IN_PROGRESS` | 7 |
 | implementacao | `NOT_APPLICABLE` | 35 |
-| implementacao | `NOT_STARTED` | 21 |
+| implementacao | `NOT_STARTED` | 20 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 60 |
-| validacao | `TESTED_INTEGRATION` | 164 |
+| validacao | `NONE` | 59 |
+| validacao | `TESTED_INTEGRATION` | 166 |
 | validacao | `TESTED_LOCAL` | 12 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 6 |
 | dependencia | `CERTIFICADO_A1` | 8 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
-| dependencia | `CREDENCIAMENTO` | 37 |
+| dependencia | `CREDENCIAMENTO` | 39 |
 | dependencia | `CSC` | 1 |
 | dependencia | `CSRT` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 9 |
-| dependencia | `NONE` | 166 |
+| dependencia | `NONE` | 165 |
 
 ## 2. Células
 
@@ -216,15 +216,16 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | autorização assíncrona | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nf3e_fontes.py`](../tests/test_nf3e_fontes.py) | NF3e NT 2024.002 v1.01 §1 (Desativação do Serviço de Recepção de Lotes, produção 07/10/2024: 'Migrar para recepção síncrona!') |
 | consulta de recibo | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nf3e_fontes.py`](../tests/test_nf3e_fontes.py) | NF3e NT 2024.002 v1.01 §1 (o retorno recepção também foi desativado) |
 | consulta por chave/situação | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nf3e_rotas_v1.py`](../tests/test_nf3e_rotas_v1.py) | POST /v1/nf3e/{chave}/consultar e /v2/.../reconsultar: consSitNF3e validado no XSD; SEM_CONF vira autorizada com nf3eProc, 217 vira não autorizada (erro_envio no v2 depois da janela), 101 grava o cancelamento listado (101/102 sem o evento com prova não é autorizada); protocolo de outra chave ou de rejeição recusado sem gravar; prova gravada nunca é trocada, nem por resposta atrasada |
-| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nf3e_rotas_v1.py`](../tests/test_nf3e_rotas_v1.py) | evento 110111 (Visão Geral §6.1) validado em eventoNF3e e evCancNF3e, nSeqEvento 1 (L02), 135/134/136 gravam procEventoNF3e validado; 631 fica sem prova até a consulta; intenção gravada antes do envio; substituição recusada sem chamar o autorizador (L08, 505); /v2 com idempotência e reconsulta do evento incerto. Vinculação de pagamento (110300) e o cancelamento dela (110301), da NT 2026.001 v1.01 §3-4, ainda não transmitidos (split payment só a partir de 2027, NT p. 3) |
-| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nf3e_fontes.py`](../tests/test_nf3e_fontes.py) | MOC NF3e 1.00a, Visão Geral, Relação dos Tipos de Evento (p. 25): do emitente só 110111 Cancelamento; os demais (240140, 240150, 240170) são do Fisco |
+| cancelamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nf3e_rotas_v1.py`](../tests/test_nf3e_rotas_v1.py) | evento 110111 (Visão Geral §6.1) validado em eventoNF3e e evCancNF3e, nSeqEvento 1 (L02), 135/134/136 gravam procEventoNF3e validado; 631 fica sem prova até a consulta; intenção gravada antes do envio; substituição recusada sem chamar o autorizador (L08, 505); /v2 com idempotência e reconsulta do evento incerto. Vinculação de pagamento (110300/110301) tem linha própria |
+| carta de correção | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nf3e_fontes.py`](../tests/test_nf3e_fontes.py) | MOC NF3e 1.00a, Visão Geral, Relação dos Tipos de Evento (p. 25): do emitente só 110111 Cancelamento (a NT 2026.001 v1.01 acrescenta 110300/110301, linha própria); os demais (240140, 240150, 240170) são do Fisco; carta de correção e manifestação não existem |
 | inutilização | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nf3e_fontes.py`](../tests/test_nf3e_fontes.py) | MOC NF3e 1.00a, Visão Geral, §3.3 (serviços: recepção de lote, retorno, recepção síncrona, consulta situação, registro de evento e status; não há inutilização nem distribuição de DF-e) |
-| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nf3e_fontes.py`](../tests/test_nf3e_fontes.py) | MOC NF3e 1.00a, Visão Geral, Relação dos Tipos de Evento (p. 25): do emitente só 110111 Cancelamento; os demais (240140, 240150, 240170) são do Fisco |
+| manifestação do destinatário | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nf3e_fontes.py`](../tests/test_nf3e_fontes.py) | MOC NF3e 1.00a, Visão Geral, Relação dos Tipos de Evento (p. 25): do emitente só 110111 Cancelamento (a NT 2026.001 v1.01 acrescenta 110300/110301, linha própria); os demais (240140, 240150, 240170) são do Fisco; carta de correção e manifestação não existem |
 | distribuição DF-e | agregado sem discriminação de escopo | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_nf3e_fontes.py`](../tests/test_nf3e_fontes.py) | MOC NF3e 1.00a, Visão Geral, §3.3 (serviços: recepção de lote, retorno, recepção síncrona, consulta situação, registro de evento e status; não há inutilização nem distribuição de DF-e) |
-| contingência | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  | tpEmis 2 (off-line, Visão Geral §9.2 e Anexo II 2.7) existe no leiaute e não foi montada; plano: dhCont/xJust, QR Code com sign e regularização |
+| contingência | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nf3e_contingencia.py`](../tests/test_nf3e_contingencia.py) | off-line (tpEmis 2, Visão Geral §11 e §11.1): POST /v1/nf3e/emitir com tipo_emissao 2 emite sem transmitir, com tpEmis 2 na chave, dhCont/xJust (Anexo I G04 a G06, G08) e sign RSA-SHA1 da chave no QR Code (§9.2; G167/G169); prazo até o fim do 1º dia útil seguinte (sem feriados); DANF3E com 'EMITIDO EM CONTINGÊNCIA / Pendente de autorização' na Divisão III (Anexo II §2.7); transmissão posterior por /v1/contingencia com a mesma chave e o mesmo XML, prova só do protocolo da chave, resposta atrasada relida com trava. Não há SVC na NF3e; a UF pode recusar o off-line (G07, 418) |
 | representação (PDF) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nf3e_danf3e.py`](../tests/test_nf3e_danf3e.py) | DANF3E (MOC NF3e 1.00a, Anexo II): divisões I, II, III (chave em 11 blocos, protocolo com data, QR Code do qrCodNF3e), IV com TOTAL, V, VIII (marca de homologação, sem protocolo e simulação), IX e X/XI conferidas no texto do PDF; determinístico; fora: posições e medidas (o anexo só tem figuras) |
 | armazenamento | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nf3e_rotas_v1.py`](../tests/test_nf3e_rotas_v1.py) | GET /v1/nf3e/{chave}/xml devolve o nf3eProc gravado (o assinado quando não autorizada) com X-Sha256; /v2/.../xml só com prova, com ETag; 404 para outro tenant |
 | numeração | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_nf3e_rotas_v1.py`](../tests/test_nf3e_rotas_v1.py) | numeracao_nf3e (migration 0050) por tenant + CNPJ + série + tpAmb; sem duplicidade sob 5 requisições simultâneas; recusa local devolve o número; circuito aberto não consome; série esgotada recusada |
+| vinculação de pagamento | operacao=110300 e 110301; vigencia=hom. 2026-04-06; prod. 2026-05-04 | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nf3e_vinculacao.py`](../tests/test_nf3e_vinculacao.py) | eventos do emitente (o emissor do DFe, com o certificado do CNPJ-base) 110300 Vinculação do Pagamento e 110301 Cancelamento da vinculação (NT NF3e 2026.001 v1.01 §3 e §4), pelo /v2/nf3e/documentos/{ref}/eventos: evVincPgto/evCancVincPgto no XSD oficial, sequência 1 a 999 por tipo (L02/Q02), CNPJ do recebedor conferido (L11, 1001), prova só do retorno deste evento, idempotência, reconsulta do incerto e cancelamento pelo protocolo da vinculação (Q05). Vale a partir de 06/04/2026 em homologação e 04/05/2026 em produção (cronograma da NT, p. 3), conferido pela data do dhEvento; o split payment que dá uso aos campos está previsto para 2027 (NT p. 3). Códigos de tpMeioPgto: conferidos pela autoridade (L12, 1003), a tabela é do IT DFe ainda não publicado |
 
 ### NFS-e municipal por padrão
 

@@ -109,6 +109,9 @@ CAPACIDADES: tuple[str, ...] = (
     "numeração",
 )
 
+#: Eventos próprios de um documento, fora da grade comum a todos (uma linha só onde a fonte os define).
+CAPACIDADES_EVENTOS: tuple[str, ...] = ("vinculação de pagamento",)
+
 CAPACIDADES_UNIVERSAIS: tuple[str, ...] = (
     "emissão municipal por padrão",
     "consulta municipal por padrão",
@@ -1823,8 +1826,7 @@ _ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] 
         "evento 110111 (Visão Geral §6.1) validado em eventoNF3e e evCancNF3e, nSeqEvento 1 (L02), "
         "135/134/136 gravam procEventoNF3e validado; 631 fica sem prova até a consulta; intenção gravada "
         "antes do envio; substituição recusada sem chamar o autorizador (L08, 505); /v2 com idempotência e "
-        "reconsulta do evento incerto. Vinculação de pagamento (110300) e o cancelamento dela (110301), da NT "
-        "2026.001 v1.01 §3-4, ainda não transmitidos (split payment só a partir de 2027, NT p. 3)",
+        "reconsulta do evento incerto. Vinculação de pagamento (110300/110301) tem linha própria",
     ),
     "representação (PDF)": (
         Implementacao.IMPLEMENTED,
@@ -1852,12 +1854,16 @@ _ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] 
         "simultâneas; recusa local devolve o número; circuito aberto não consome; série esgotada recusada",
     ),
     "contingência": (
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.NONE,
-        "",
-        "tpEmis 2 (off-line, Visão Geral §9.2 e Anexo II 2.7) existe no leiaute e não foi montada; plano: "
-        "dhCont/xJust, QR Code com sign e regularização",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        "tests/test_nf3e_contingencia.py",
+        "off-line (tpEmis 2, Visão Geral §11 e §11.1): POST /v1/nf3e/emitir com tipo_emissao 2 emite sem "
+        "transmitir, com tpEmis 2 na chave, dhCont/xJust (Anexo I G04 a G06, G08) e sign RSA-SHA1 da chave no QR "
+        "Code (§9.2; G167/G169); prazo até o fim do 1º dia útil seguinte (sem feriados); DANF3E com 'EMITIDO EM "
+        "CONTINGÊNCIA / Pendente de autorização' na Divisão III (Anexo II §2.7); transmissão posterior por "
+        "/v1/contingencia com a mesma chave e o mesmo XML, prova só do protocolo da chave, resposta atrasada "
+        "relida com trava. Não há SVC na NF3e; a UF pode recusar o off-line (G07, 418)",
     ),
 }
 _SERVICOS_NF3E = (
@@ -1866,7 +1872,8 @@ _SERVICOS_NF3E = (
 )
 _EVENTOS_NF3E = (
     "MOC NF3e 1.00a, Visão Geral, Relação dos Tipos de Evento (p. 25): do emitente só 110111 "
-    "Cancelamento; os demais (240140, 240150, 240170) são do Fisco"
+    "Cancelamento (a NT 2026.001 v1.01 acrescenta 110300/110301, linha própria); os demais (240140, 240150, "
+    "240170) são do Fisco; carta de correção e manifestação não existem"
 )
 _NAO_APLICAVEL_NF3E: dict[str, str] = {
     "autorização assíncrona": (
@@ -1894,7 +1901,26 @@ def _celula_nf3e(capacidade: str) -> Celula:
     return _c("NF3e (66)", capacidade, *_ESTADO_NF3E[capacidade])
 
 
-_CELULAS_NF3E = tuple(_celula_nf3e(capacidade) for capacidade in CAPACIDADES)
+_CELULAS_NF3E = (
+    *(_celula_nf3e(capacidade) for capacidade in CAPACIDADES),
+    _c(
+        "NF3e (66)",
+        "vinculação de pagamento",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        "tests/test_nf3e_vinculacao.py",
+        "eventos do emitente (o emissor do DFe, com o certificado do CNPJ-base) 110300 Vinculação do Pagamento e "
+        "110301 Cancelamento da vinculação (NT NF3e 2026.001 v1.01 §3 e §4), pelo /v2/nf3e/documentos/{ref}/"
+        "eventos: evVincPgto/evCancVincPgto no XSD oficial, sequência 1 a 999 por tipo (L02/Q02), CNPJ do "
+        "recebedor conferido (L11, 1001), prova só do retorno deste evento, idempotência, reconsulta do incerto "
+        "e cancelamento pelo protocolo da vinculação (Q05). Vale a partir de 06/04/2026 em homologação e "
+        "04/05/2026 em produção (cronograma da NT, p. 3), conferido pela data do dhEvento; o split payment que "
+        "dá uso aos campos está previsto para 2027 (NT p. 3). Códigos de tpMeioPgto: conferidos pela "
+        "autoridade (L12, 1003), a tabela é do IT DFe ainda não publicado",
+        escopo=Escopo(operacao="110300 e 110301", vigencia="hom. 2026-04-06; prod. 2026-05-04"),
+    ),
+)
 
 _REGIMES_TRIBUTARIOS = ("Simples Nacional", "MEI", "Lucro Presumido", "Lucro Real")
 _TRIBUTOS_UNIVERSAIS = (
@@ -2744,7 +2770,12 @@ def validar() -> list[str]:
     erros: list[str] = []
     vistas: set[tuple[str, str, Escopo]] = set()
     categorias = (*DOCUMENTOS, *DOMINIOS_UNIVERSAIS)
-    capacidades_validas = (*CAPACIDADES, *CAPACIDADES_UNIVERSAIS, *CAPACIDADES_OPERACAO)
+    capacidades_validas = (
+        *CAPACIDADES,
+        *CAPACIDADES_EVENTOS,
+        *CAPACIDADES_UNIVERSAIS,
+        *CAPACIDADES_OPERACAO,
+    )
 
     for celula in CELULAS:
         chave = (celula.documento, celula.capacidade, celula.escopo)

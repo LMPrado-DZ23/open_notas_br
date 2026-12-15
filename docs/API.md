@@ -562,7 +562,7 @@ Documentos emitidos em contingência, com prazo de transmissão e situação
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `status` | query | não | pendente\|autorizada\|rejeitada\|sem_confirmacao\|epec_recusado |  |
-| `modelo` | query | não | 55\|57\|58\|65\|67 |  |
+| `modelo` | query | não | 55\|57\|58\|65\|66\|67 |  |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -573,7 +573,7 @@ Situação da contingência de um documento
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico nas posições 7 a 20) |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -584,7 +584,7 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico nas posições 7 a 20) |
 
 - `200`: Successful Response
 - `409`: Documento autorizado na SVC: não se retransmite
@@ -598,7 +598,7 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico nas posições 7 a 20) |
 
 - `200`: Successful Response
 - `502`: SOAP Fault no AN; nada gravado
@@ -607,11 +607,11 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 
 ### `GET /v1/contingencia/{chave}/representacao`
 
-DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência
+DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE ou DANF3E do documento em contingência
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico nas posições 7 a 20) |
 | `via` | query | não | consumidor\|estabelecimento | NFC-e off-line: `estabelecimento` imprime a 2ª via (MOC 7.0 Anexo IV §4) |
 
 - `200`: PDF
