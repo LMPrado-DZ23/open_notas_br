@@ -69,6 +69,7 @@ from app.nfe import evento as eventos_nfe
 from app.nfe import evento_servico
 from app.nfe import servico as emissao
 from app.nfe.base import NotaFiscal
+from app.nfe.reconciliacao import DocumentoNaoEncontrado as DocumentoFiscalRemovido
 from app.nfe.reconciliacao import reconciliar
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
@@ -271,6 +272,16 @@ async def _documento(db: AsyncSession, registro: DocumentoV2) -> FiscalDocument 
     if registro.fiscal_document_id is None:
         return None
     return await db.get(FiscalDocument, registro.fiscal_document_id)
+
+
+async def _fechado_por_outra_requisicao(db: AsyncSession, registro: DocumentoV2) -> bool:
+    """A reconsulta autorizou (ou já se cancelou) o documento enquanto a emissão esperava a rede?
+
+    O commit da emissão antes do envio solta a trava da referência. Relê o registro com trava: estado com prova
+    não volta atrás por uma resposta atrasada.
+    """
+    await db.refresh(registro, with_for_update=True)
+    return registro.estado in COM_XML
 
 
 async def _avisar(db: AsyncSession, tenant: Tenant, registro: DocumentoV2, **extra: object) -> None:
@@ -598,8 +609,9 @@ async def emitir_documento(
             detalhes=[{"regra": "XSD oficial do leiaute 4.00", "recebido": str(exc)[:500]}],
         ) from exc
     except ErroTransporte as exc:
-        registro.estado = "situacao_incerta"
-        await _avisar(db, tenant, registro)
+        if not await _fechado_por_outra_requisicao(db, registro):
+            registro.estado = "situacao_incerta"
+            await _avisar(db, tenant, registro)
         await avisar_circuito()
         await db.commit()
         raise ErroDeCliente(
@@ -612,13 +624,15 @@ async def emitir_documento(
     prova = provas.extrair_prova(
         resultado.xml_autorizado.decode("utf-8") if resultado.xml_autorizado else None
     )
-    registro.estado = provas.estado_do_desfecho(
-        cstat=resultado.cstat,
-        autorizada=resultado.autorizada,
-        prova_ok=provas.prova_completa(
-            prova, modelo=str(cfg.codigo), tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
-        ),
-    )
+    fechado = await _fechado_por_outra_requisicao(db, registro)
+    if not fechado:
+        registro.estado = provas.estado_do_desfecho(
+            cstat=resultado.cstat,
+            autorizada=resultado.autorizada,
+            prova_ok=provas.prova_completa(
+                prova, modelo=str(cfg.codigo), tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
+            ),
+        )
     if not resultado.autorizada and registro.estado != "processando":
         registro.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
     await auditoria.registrar(
@@ -636,7 +650,8 @@ async def emitir_documento(
             "modelo": str(modelo),
         },
     )
-    await _avisar(db, tenant, registro)
+    if not fechado:
+        await _avisar(db, tenant, registro)
     await avisar_circuito()
     await db.commit()
     return _saida(registro, await _documento(db, registro))
@@ -716,6 +731,11 @@ async def reconsultar_documento(
             detalhe=f"consulta sem resposta: {exc}",
             pode_ter_sido_processada=True,
             referencia=referencia,
+        ) from exc
+    except DocumentoFiscalRemovido as exc:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+            detalhe=f"o documento fiscal da referência {referencia} não existe mais",
         ) from exc
 
     anterior = registro.estado
