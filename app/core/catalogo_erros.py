@@ -68,6 +68,9 @@ class CodigoErro(StrEnum):
     #: Prévia do Simples com combinação sem regra implementada (teto, fator R, sublimite, sublimite excedido, ST,
     #: monofásico, 6ª faixa e ISS > teto de 2027 em diante). O campo `motivo` diz qual; `fonte_faltante`, o que falta.
     SIMPLES_NAO_SUPORTADO = "SIMPLES_NAO_SUPORTADO"
+    #: NF-e/NFC-e de emitente pessoa física (CPF): o motor gera e valida, mas a rota não assina porque o CPF do
+    #: e-CPF (otherName OID 2.16.76.1.3.1) não tem leiaute versionado; `fonte_faltante` nomeia o documento.
+    EMITENTE_CPF_NAO_SUPORTADO = "EMITENTE_CPF_NAO_SUPORTADO"
     #: Prévia do Simples para competência sem tabela carregada (antes de 2018-01 ou a partir da LC 214/2025).
     SIMPLES_SEM_TABELA_VIGENTE = "SIMPLES_SEM_TABELA_VIGENTE"
     #: Cálculo por regime pedido para um regime que ele não cobre (Simples Nacional: prévia do DAS; MEI: valor
@@ -333,6 +336,16 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         proxima_acao=(
             "leia `motivo` e `fonte_faltante`; não há cálculo alternativo nem valor zero no lugar. "
             "Apure este caso fora da prévia até a regra ter fonte em sources/manifest.yaml"
+        ),
+    ),
+    CodigoErro.EMITENTE_CPF_NAO_SUPORTADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Emitente pessoa física ainda não emite pela API",
+        mensagem="NF-e/NFC-e de emitente CPF não é assinada: falta o leiaute do CPF no certificado e-CPF",
+        proxima_acao=(
+            "leia `fonte_faltante`; nada foi numerado. Emita pelo CNPJ ou aguarde a fonte do e-CPF no "
+            "sources/manifest.yaml"
         ),
     ),
     CodigoErro.SIMPLES_SEM_TABELA_VIGENTE: Definicao(

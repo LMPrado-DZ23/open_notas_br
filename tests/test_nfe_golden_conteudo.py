@@ -29,7 +29,7 @@ from lxml import etree
 from signxml import DigestAlgorithm, SignatureConfiguration, SignatureMethod, XMLVerifier
 
 from tests import nfe_conteudo_comum as c
-from tests.golden_pdf import conferir_golden
+from tests.golden_pdf import conferir_golden, texto_normalizado
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 NS = "{http://www.portalfiscal.inf.br/nfe}"
@@ -89,6 +89,9 @@ TOTAIS: dict[str, dict[str, D]] = {
     },
     # Ajuste: 100,00 x 17 % = 17,00 de ICMS; sem produto, vNF zero.
     "ajuste": {"vBC": D("100.00"), "vICMS": D("17.00"), "vProd": D("0.00"), "vNF": D("0.00")},
+    # Produtor rural: 10 x 100,00 = 1.000,00; ICMS 17 % = 170,00.
+    "produtor_rural": {"vBC": D("1000.00"), "vICMS": D("170.00"), "vNF": D("1000.00")},
+    "nfce_produtor_rural": {"vBC": D("1000.00"), "vICMS": D("170.00"), "vNF": D("1000.00")},
 }
 
 
@@ -100,7 +103,7 @@ def certificado() -> CertificadoA1:
 @pytest.mark.parametrize("nome", sorted(c.CENARIOS))
 def test_golden_assinado_valido_no_xsd_com_totais_conferidos(nome, certificado):
     construir, modelo = c.CENARIOS[nome]
-    xml = c.gerar(construir(), modelo, numero=c.NUMEROS[nome])
+    xml = c.gerar(construir(), modelo, numero=c.NUMEROS[nome], serie=c.SERIES.get(nome, 1))
     arquivo = PASTA / f"{nome}.xml"
     if os.environ.get("ATUALIZAR_GOLDEN") == "1":
         PASTA.mkdir(parents=True, exist_ok=True)
@@ -272,9 +275,18 @@ def test_ajuste_tem_finalidade_3_e_sem_pagamento():
     assert raiz.findtext(f".//{NS}tPag") == "90"  # MOC 7.0, Anexo I, YA01: ajuste ou devolução = 90
 
 
-@pytest.mark.parametrize("nome", ["remessa", "retorno_remessa", "ajuste"])
-def test_danfe_do_golden(nome):
-    """DANFE A4 do XML do golden: o texto vai para `tests/fixtures/golden/danfe_<nome>.txt`.
+@pytest.mark.parametrize(
+    ("nome", "documento", "formato"),
+    [
+        ("remessa", "nfe", "danfe"),
+        ("retorno_remessa", "nfe", "danfe"),
+        ("ajuste", "nfe", "danfe"),
+        ("produtor_rural", "nfe", "danfe"),
+        ("nfce_produtor_rural", "nfce", "cupom"),
+    ],
+)
+def test_danfe_do_golden(nome, documento, formato):
+    """DANFE (A4 ou NFC-e) do XML do golden: o texto vai para `tests/fixtures/golden/danfe_<nome>.txt`.
 
     O XML vai num `nfeProc` sem `protNFe` (nenhuma nota aqui foi autorizada): o DANFE diz que não há protocolo.
     """
@@ -282,4 +294,15 @@ def test_danfe_do_golden(nome):
     xml = (
         b'<nfeProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe">' + nfe + b"</nfeProc>"
     )
-    conferir_golden(f"danfe_{nome}", gerar_representacao("nfe", xml, formato="danfe"))
+    conferir_golden(f"danfe_{nome}", gerar_representacao(documento, xml, formato=formato))
+
+
+def test_danfe_nfce_do_emitente_cpf_rotula_cpf():
+    """O cupom escrevia "CNPJ 111.444.777-35" para o produtor: o rótulo segue a tag do emitente."""
+    nfe = (PASTA / "nfce_produtor_rural.xml").read_bytes().split(b"?>", 1)[1]
+    xml = (
+        b'<nfeProc versao="4.00" xmlns="http://www.portalfiscal.inf.br/nfe">' + nfe + b"</nfeProc>"
+    )
+    texto = texto_normalizado(gerar_representacao("nfce", xml, formato="cupom"))
+    assert "CPF 111.444.777-35" in texto
+    assert "CNPJ 111.444.777-35" not in texto

@@ -64,7 +64,13 @@ from app.nfe import (
 )
 from app.nfe import servico as emissao
 from app.nfe.consulta import montar_consSitNFe, validar_pedido
-from app.nfe.pedido import NfeGeradaOut, PedidoNfceIn, erro_de_leiaute, gerar_nfce_assinado
+from app.nfe.pedido import (
+    NfeGeradaOut,
+    PedidoNfceIn,
+    erro_de_leiaute,
+    exigir_emitente_assinavel,
+    gerar_nfce_assinado,
+)
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 
@@ -270,6 +276,7 @@ async def emitir_nfce(
 ) -> NfeEmitidaOut:
     """Emite NFC-e com contrato próprio, sem permitir que NF-e 55 atravesse o caminho."""
     exigir_escopo_de_transmissao(tenant)
+    exigir_emitente_assinavel(pedido.emitente)
     await travar(db, tenant.id, idempotency_key)
     fatura_existente = await db.scalar(
         select(Invoice).where(
@@ -554,6 +561,7 @@ async def gerar_nfce_assinada(
     """Devolve o XML NFC-e assinado; não há chamada a autorizador."""
     # Antes de reservar número: ambiente fora do leiaute é 422, sem queimar a sequência.
     ambiente = _ambiente_do_pedido(pedido.ambiente)
+    exigir_emitente_assinavel(pedido.emitente)
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
         raise ErroDeCliente(

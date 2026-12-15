@@ -51,7 +51,7 @@ from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe import servico as emissao
-from app.nfe.pedido import PedidoNfeIn, erro_de_leiaute
+from app.nfe.pedido import PedidoNfeIn, erro_de_leiaute, exigir_emitente_assinavel
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
@@ -193,6 +193,7 @@ async def emitir_nfe(
     cota: EmissaoCota = Depends(obter_cota),
 ) -> NfeEmitidaOut:
     exigir_escopo_de_transmissao(tenant)
+    exigir_emitente_assinavel(pedido.emitente)
     # Cota **antes** da trava e de qualquer trabalho: o pedido repetido com a mesma chave de idempotência sai
     # pelo caminho de "já existia" abaixo, então a cota não pune retry legítimo — mas um laço novo, sim.
     try:

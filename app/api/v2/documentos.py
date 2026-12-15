@@ -70,6 +70,7 @@ from app.nfe import evento as eventos_nfe
 from app.nfe import evento_servico
 from app.nfe import servico as emissao
 from app.nfe.base import NotaFiscal
+from app.nfe.pedido import exigir_emitente_assinavel
 from app.nfe.reconciliacao import DocumentoNaoEncontrado as DocumentoFiscalRemovido
 from app.nfe.reconciliacao import foi_cancelada, reconciliar
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
@@ -465,6 +466,7 @@ async def emitir_documento(
         raise ErroDeCliente(CodigoErro.IDEMPOTENCIA_CABECALHO_DIVERGENTE)
     _exigir_ambiente(pedido.ambiente, settings, tenant, modelo)
     exigir_escopo_de_transmissao(tenant)
+    exigir_emitente_assinavel(pedido.emitente)
 
     dados = pedido.model_dump(mode="json")
     hash_pedido = hash_canonico(numeracao_v2.representacao_canonica(dados))
@@ -510,7 +512,7 @@ async def emitir_documento(
             descartados = await numeracao_v2.documentos_descartados_da_cadeia(db, anterior)
 
     await _verificar_cota(cota, tenant)
-    certificado = await _certificado_do_emitente(db, tenant, pedido.emitente.cnpj)
+    certificado = await _certificado_do_emitente(db, tenant, pedido.emitente.identificador)
     uf = pedido.emitente.uf.upper()
     url = await _url(
         db,

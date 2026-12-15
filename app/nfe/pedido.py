@@ -18,7 +18,7 @@ versionada que decida por eles — quem precisa disso hoje está fora deste cont
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Final, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -41,12 +41,52 @@ class _Endereco(BaseModel):
 
 
 class EmitenteIn(_Endereco):
-    cnpj: str = Field(min_length=14, max_length=14)
+    #: CNPJ do emitente; vazio quando o emitente é pessoa física (`cpf`).
+    cnpj: str | None = Field(default=None, min_length=14, max_length=14)
+    #: Emitente pessoa física com IE de produtor (NT 2018.001 v1.10; NFC-e: NT 2023.002 v1.00 da NFC-e). Série 920
+    #: a 969. A emissão pelas rotas ainda é recusada: o CPF do e-CPF não tem leiaute versionado (DOC-ICP-04).
+    cpf: str | None = Field(default=None, pattern=r"^\d{11}$")
     nome: str = Field(min_length=1, max_length=60)
     ie: str = Field(min_length=1, max_length=14)
     #: 1=Simples, 2=Simples com excesso, 3=Normal.
     crt: str = Field(min_length=1, max_length=1)
     telefone: str | None = Field(default=None, max_length=14)
+
+    @model_validator(mode="after")
+    def _cnpj_ou_cpf(self) -> EmitenteIn:
+        if (self.cnpj is None) == (self.cpf is None):
+            raise ValueError("informe exatamente um entre `cnpj` e `cpf` do emitente")
+        return self
+
+    @property
+    def identificador(self) -> str:
+        """O documento do emitente como vai na chave de acesso: CNPJ, ou CPF com zeros à esquerda (14)."""
+        return self.cnpj if self.cnpj is not None else (self.cpf or "").zfill(14)
+
+
+#: O que falta para a rota assinar pelo e-CPF: o MOC 7.0 (Visão Geral, 4.2.3 e 4.2.4.1) e a NT 2018.001 v1.10 (2.3) só
+#: dizem que o CPF está no otherName OID 2.16.76.1.3.1; a posição dele dentro do valor é do DOC-ICP-04 do ITI.
+FONTE_E_CPF: Final = (
+    "DOC-ICP-04 (ITI, Requisitos Mínimos para as Políticas de Certificado na ICP-Brasil), item do otherName OID "
+    "2.16.76.1.3.1: posição do CPF no valor (data de nascimento, CPF, NIS, RG); não versionado em sources/oficiais"
+)
+
+
+def exigir_emitente_assinavel(emitente: EmitenteIn) -> None:
+    """Recusa emitente CPF antes de numerar ou assinar: sem o leiaute do e-CPF não há como provar a regra F03A (227).
+
+    O motor gera, valida no XSD e assina o XML do emitente CPF (testado por golden); o que falta é conferir que o
+    certificado é do mesmo CPF, e assinar sem essa conferência produziria documento que a SEFAZ rejeita.
+    """
+    if emitente.cpf is not None:
+        raise ErroDeCliente(
+            CodigoErro.EMITENTE_CPF_NAO_SUPORTADO,
+            detalhe=(
+                f"emitente CPF {emitente.cpf}: o CPF do certificado e-CPF não pode ser lido sem o leiaute do "
+                "otherName 2.16.76.1.3.1 (NT 2018.001 v1.10, 2.3; MOC 7.0, Visão Geral, 4.2.4.1)"
+            ),
+            fonte_faltante=FONTE_E_CPF,
+        )
 
 
 class DestinatarioIn(_Endereco):
@@ -237,7 +277,8 @@ def montar_nota(
         numero=numero,
         serie=serie,
         emitente=Emitente(
-            cnpj=pedido.emitente.cnpj,
+            cnpj=pedido.emitente.cnpj or "",
+            cpf=pedido.emitente.cpf,
             nome=pedido.emitente.nome,
             ie=pedido.emitente.ie,
             crt=pedido.emitente.crt,

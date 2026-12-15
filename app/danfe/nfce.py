@@ -66,6 +66,8 @@ class DadosCupom:
     tipo_emissao: str = ""
     emitente_nome: str = ""
     emitente_documento: str = ""
+    #: "CNPJ" ou "CPF": o emitente pessoa física da NFC-e (NT 2023.002 v1.00 da NFC-e) não é CNPJ.
+    emitente_rotulo: str = "CNPJ"
     emitente_endereco: str = ""
     consumidor_documento: str = ""
     consumidor_identificacao: str = ""
@@ -240,6 +242,7 @@ def extrair_cupom(xml: bytes | str) -> DadosCupom:
         emitente_documento=_documento(
             _procurar(raiz, "NFe/infNFe/emit/CNPJ") or _procurar(raiz, "NFe/infNFe/emit/CPF")
         ),
+        emitente_rotulo="CPF" if _procurar(raiz, "NFe/infNFe/emit/CPF") else "CNPJ",
         emitente_endereco=_procurar(raiz, "NFe/infNFe/emit/enderEmit/xLgr"),
         consumidor_documento=_documento(
             _procurar(raiz, "NFe/infNFe/dest/CNPJ") or _procurar(raiz, "NFe/infNFe/dest/CPF")
@@ -346,7 +349,7 @@ def _desenhar_cupom(pdf: canvas.Canvas, dados: DadosCupom, altura: float) -> flo
     y -= 2 * mm
 
     centralizado(dados.emitente_nome or "—", 8, negrito=True)
-    centralizado(f"CNPJ {dados.emitente_documento}", 6)
+    centralizado(f"{dados.emitente_rotulo} {dados.emitente_documento}", 6)
     if dados.emitente_endereco:
         centralizado(dados.emitente_endereco, 5.6)
     # Homologação, documento sem protocolo, contingência ou uso não autorizado: logo abaixo do

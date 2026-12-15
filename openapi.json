@@ -37211,10 +37211,29 @@
             "title": "Cep"
           },
           "cnpj": {
-            "type": "string",
-            "maxLength": 14,
-            "minLength": 14,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 14,
+                "minLength": 14
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Cnpj"
+          },
+          "cpf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
           },
           "nome": {
             "type": "string",
@@ -37256,7 +37275,6 @@
           "codigo_municipio",
           "uf",
           "cep",
-          "cnpj",
           "nome",
           "ie",
           "crt"

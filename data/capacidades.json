@@ -16,6 +16,18 @@
           "nota": "POST /v1/nfe/gerar e /v1/nfe/emitir: XML conferido campo a campo contra o pedido (ide, emit, dest, itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; NT 2025.002-RTC v1.61 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, 211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py"
         },
         {
+          "capacidade": "geração",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)"
+          },
+          "implementacao": "IMPLEMENTATION_PENDING",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
+          "evidencia": "tests/test_nfe_emitente_cpf.py",
+          "fonte": "",
+          "nota": "motor: chave com o CPF precedido de zeros, série 920-969, emit/CPF, IE de produtor e refNFP, validados no XSD, assinados e em golden com DANFE (NT 2018.001 v1.10); rotas v1 e v2 recusam com 422 EMITENTE_CPF_NAO_SUPORTADO antes de numerar: o CPF do certificado e-CPF (otherName 2.16.76.1.3.1) não tem leiaute versionado (DOC-ICP-04 do ITI), e sem ele a regra F03A (227) não é conferida"
+        },
+        {
           "capacidade": "validação XSD",
           "escopo": {},
           "implementacao": "IMPLEMENTED",
@@ -189,6 +201,18 @@
           "evidencia": "tests/test_integracao_nfe_nfce.py",
           "fonte": "",
           "nota": "POST /v1/nfce/gerar: mod=65 conferido campo a campo contra o pedido, número reservado na chave, QR Code v3 (?p=chave|3|tpAmb) e urlChave; sem transmissão"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "identidade": "emitente CPF (produtor rural)"
+          },
+          "implementacao": "IMPLEMENTATION_PENDING",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
+          "evidencia": "tests/test_nfe_emitente_cpf.py",
+          "fonte": "",
+          "nota": "motor: chave com o CPF precedido de zeros, série 920-969, emit/CPF, IE de produtor e refNFP, validados no XSD, assinados e em golden com DANFE (NT 2023.002 v1.00 da NFC-e); rotas v1 e v2 recusam com 422 EMITENTE_CPF_NAO_SUPORTADO antes de numerar: o CPF do certificado e-CPF (otherName 2.16.76.1.3.1) não tem leiaute versionado (DOC-ICP-04 do ITI), e sem ele a regra F03A (227) não é conferida"
         },
         {
           "capacidade": "validação XSD",

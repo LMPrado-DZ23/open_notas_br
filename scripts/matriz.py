@@ -726,6 +726,28 @@ _CELULAS_NFSE_MUNICIPAL = (
     ),
 )
 
+#: Emitente pessoa física (produtor rural com IE): o motor gera, mas as rotas recusam até haver o leiaute do e-CPF.
+_EMITENTE_CPF = (
+    "motor: chave com o CPF precedido de zeros, série 920-969, emit/CPF, IE de produtor e refNFP, validados no XSD, "
+    "assinados e em golden com DANFE ({nt}); rotas v1 e v2 recusam com 422 EMITENTE_CPF_NAO_SUPORTADO antes de "
+    "numerar: o CPF do certificado e-CPF (otherName 2.16.76.1.3.1) não tem leiaute versionado (DOC-ICP-04 do ITI), "
+    "e sem ele a regra F03A (227) não é conferida"
+)
+
+
+def _celula_emitente_cpf(documento: str, nt: str) -> Celula:
+    return _c(
+        documento,
+        "geração",
+        Implementacao.IMPLEMENTATION_PENDING,
+        Validacao.TESTED_LOCAL,
+        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        evidencia="tests/test_nfe_emitente_cpf.py",
+        nota=_EMITENTE_CPF.format(nt=nt),
+        escopo=Escopo(identidade="emitente CPF (produtor rural)"),
+    )
+
+
 _CELULAS_NFE = (
     _c(
         "NF-e (55)",
@@ -741,6 +763,7 @@ _CELULAS_NFE = (
             "211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py"
         ),
     ),
+    _celula_emitente_cpf("NF-e (55)", "NT 2018.001 v1.10"),
     _c(
         "NF-e (55)",
         "validação XSD",
@@ -936,6 +959,7 @@ _CELULAS_NFCE = (
             "QR Code v3 (?p=chave|3|tpAmb) e urlChave; sem transmissão"
         ),
     ),
+    _celula_emitente_cpf("NFC-e (65)", "NT 2023.002 v1.00 da NFC-e"),
     _c(
         "NFC-e (65)",
         "validação XSD",

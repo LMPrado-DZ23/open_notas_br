@@ -18,7 +18,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfe import responsavel_tecnico_servico
-from app.nfe.pedido import NfeGeradaOut, PedidoNfeIn, gerar_assinado
+from app.nfe.pedido import NfeGeradaOut, PedidoNfeIn, exigir_emitente_assinavel, gerar_assinado
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
@@ -41,6 +41,7 @@ async def gerar_nfe_assinada(
     db: AsyncSession = Depends(get_session),
 ) -> NfeGeradaOut:
     """Monta, assina e devolve o XML. A chave de acesso vai junto para o ERP guardar."""
+    exigir_emitente_assinavel(pedido.emitente)
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
         raise ErroDeCliente(

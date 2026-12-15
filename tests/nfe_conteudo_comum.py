@@ -677,6 +677,87 @@ def ajuste() -> dict:
     )
 
 
+#: Produtor rural pessoa física (CPF didático público 111.444.777-35) com IE de produtor sintética.
+CPF_PRODUTOR = "11144477735"
+
+
+def _produtor() -> dict:
+    emitente = copy.deepcopy(EMITENTE)
+    emitente.pop("cnpj")
+    return {**emitente, "cpf": CPF_PRODUTOR, "nome": "Produtor Rural Teste"}
+
+
+def _item_produtor(cprod: str) -> dict:
+    return _item(
+        cprod,
+        "5101",
+        "10.0000",
+        10000,
+        100000,
+        ICMS={
+            "orig": "0",
+            "CST": "00",
+            "modBC": "3",
+            "vBC_cents": 100000,
+            "pICMS_ppm": 170000,
+            "vICMS_cents": 17000,
+        },  # 1.000,00 x 17 % = 170,00
+        PIS={"CST": "08"},
+        COFINS={"CST": "08"},
+    )
+
+
+_TOTAL_PRODUTOR = {
+    "vBC_cents": 100000,
+    "vICMS_cents": 17000,
+    "vProd_cents": 100000,
+    "vDesc_cents": 0,
+    "vPIS_cents": 0,
+    "vCOFINS_cents": 0,
+    "vNF_cents": 100000,
+}
+
+
+def produtor_rural() -> dict:
+    """NF-e de produtor rural pessoa física (NT 2018.001 v1.10): emit/CPF, série 920, venda de produção (5.101) a
+    empresa, referenciando uma nota de produtor modelo 04 do mesmo CPF (grupo `refNFP`, BA10)."""
+    return _base(
+        [_item_produtor("K1")],
+        copy.deepcopy(_TOTAL_PRODUTOR),
+        natOp="VENDA DE PRODUCAO DO ESTABELECIMENTO",
+        emitente=_produtor(),
+        destinatario=_reparador(),
+        indFinal="0",
+        NFref=[
+            {
+                "refNFP": {
+                    "cUF": "52",
+                    "AAMM": "2611",
+                    "CPF": CPF_PRODUTOR,
+                    "IE": EMITENTE["ie"],
+                    "mod": "04",
+                    "serie": "0",
+                    "nNF": "123",
+                }
+            }
+        ],
+        pag={"detPag": [{"tPag": "15", "vPag_cents": 100000}]},
+    )
+
+
+def nfce_produtor_rural() -> dict:
+    """NFC-e de produtor rural pessoa física (NT 2023.002 v1.00 da NFC-e): série 920, consumidor não identificado."""
+    corpo = _base(
+        [_item_produtor("L1")],
+        copy.deepcopy(_TOTAL_PRODUTOR),
+        emitente=_produtor(),
+        nfce={"url_qrcode": URL_QRCODE, "url_consulta": URL_CONSULTA},
+        pag={"detPag": [{"tPag": "01", "vPag_cents": 100000}]},
+    )
+    corpo.pop("destinatario")
+    return corpo
+
+
 CENARIOS = {
     "venda_interna": (venda_interna, "55"),
     "interestadual_difal": (interestadual_difal, "55"),
@@ -690,25 +771,27 @@ CENARIOS = {
     "remessa": (remessa, "55"),
     "retorno_remessa": (retorno_remessa, "55"),
     "ajuste": (ajuste, "55"),
+    "produtor_rural": (produtor_rural, "55"),
+    "nfce_produtor_rural": (nfce_produtor_rural, "65"),
 }
 #: Número da nota de cada golden. Os nove primeiros seguem a ordem alfabética em que nasceram (o golden guarda nNF e
 #: chave); os novos entram no fim, sem renumerar os antigos.
+NOVOS = ("remessa", "retorno_remessa", "ajuste", "produtor_rural", "nfce_produtor_rural")
 NUMEROS = {
-    **{
-        nome: indice
-        for indice, nome in enumerate(
-            sorted(set(CENARIOS) - {"remessa", "retorno_remessa", "ajuste"}), start=1
-        )
-    },
+    **{nome: indice for indice, nome in enumerate(sorted(set(CENARIOS) - set(NOVOS)), start=1)},
     "remessa": 10,
     "retorno_remessa": 11,
     "ajuste": 12,
+    "produtor_rural": 13,
+    "nfce_produtor_rural": 14,
 }
+#: Série de cada golden: 1, salvo o emitente CPF, que usa 920 a 969 (NT 2018.001 v1.10, B07).
+SERIES = {"produtor_rural": 920, "nfce_produtor_rural": 920}
 
 
-def gerar(corpo: dict, modelo: str, *, numero: int = 1) -> bytes:
+def gerar(corpo: dict, modelo: str, *, numero: int = 1, serie: int = 1) -> bytes:
     """Converte (conferindo tudo), monta a nota e gera o XML sem assinatura, de forma determinística."""
     convertido = converter(PedidoV2In.model_validate(corpo), modelo_codigo=modelo)
-    nota = montar_nota(convertido.pedido, numero=numero, serie=1, permitir_nfce=modelo == "65")
+    nota = montar_nota(convertido.pedido, numero=numero, serie=serie, permitir_nfce=modelo == "65")
     nota.dh_emissao = datetime.fromisoformat(DH_EMISSAO)
     return gerar_nfe(nota)
