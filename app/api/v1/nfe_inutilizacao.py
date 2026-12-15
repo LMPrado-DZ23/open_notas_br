@@ -38,6 +38,7 @@ from app.nfe.inutilizacao import MAX_JUSTIFICATIVA, MIN_JUSTIFICATIVA
 from app.nfe.inutilizacao_servico import (
     FaixaJaInutilizada,
     InutilizacaoRecusada,
+    RetornoDeOutraFaixa,
     inutilizar,
 )
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
@@ -162,6 +163,11 @@ async def inutilizar_numeracao(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=str(exc) or "o autorizador de inutilização não respondeu",
+        ) from exc
+    except RetornoDeOutraFaixa as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"resposta que não é desta faixa, nada gravado; repita o mesmo pedido: {exc}",
         ) from exc
     except ErroValidacaoNFe as exc:
         # Validação local (faixa invertida, série fora da faixa): é erro de pedido, não do autorizador.
