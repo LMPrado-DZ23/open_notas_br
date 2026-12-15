@@ -795,7 +795,12 @@ async def _guardar_na_dlq(sessao: AsyncSession, entrega: WebhookDelivery, tenant
 async def pendentes_para_entrega(
     sessao: AsyncSession, *, limite: int = 50, agora: datetime | None = None
 ) -> list[WebhookDelivery]:
-    """Entregas vencidas, prontas para nova tentativa."""
+    """Entregas vencidas, prontas para nova tentativa, travadas para esta transação.
+
+    `FOR UPDATE SKIP LOCKED`: com mais de um worker, o cron de cada um lia as mesmas linhas enquanto o outro ainda
+    as entregava, e o integrador recebia o mesmo aviso duas vezes (151 repetições na carga com 2 workers). A trava
+    vale até o commit de quem chamou; o outro worker pula as linhas em mãos em vez de esperar por elas.
+    """
     momento = agora or _agora()
     resultado = await sessao.execute(
         select(WebhookDelivery)
@@ -806,6 +811,7 @@ async def pendentes_para_entrega(
         )
         .order_by(WebhookDelivery.proxima_tentativa)
         .limit(limite)
+        .with_for_update(skip_locked=True)
     )
     return list(resultado.scalars().all())
 
