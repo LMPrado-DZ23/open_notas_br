@@ -33254,14 +33254,14 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{14}$"
+                "pattern": "^([0-9]{14}|[0-9]{11})$"
               },
               {
                 "type": "null"
               }
             ],
             "title": "Interessado",
-            "description": "CNPJ consultado; omitido, vale o do certificado ativo (mesma base obrigatória)"
+            "description": "CNPJ consultado (mesma base do e-CNPJ ativo) ou CPF do e-CPF ativo, cadastrado em /v1/me/produtores-rurais; omitido, vale o titular do certificado ativo"
           },
           "nsu": {
             "anyOf": [

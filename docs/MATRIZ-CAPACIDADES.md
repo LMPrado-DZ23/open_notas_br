@@ -4,8 +4,8 @@
 > O gate (`python -m scripts.check_ci`) roda `--check` e reprova se esta página divergir do código
 > ou se um caminho de teste/evidência citado não existir.
 
-**236 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 160/204 células concluídas** (78.43%); 32 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 236/236 células: esse recorte é prova de homologação e não multiplica o denominador.
+**237 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
+**Cobertura funcional V7: 163/205 células concluídas** (79.51%); 32 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 237/237 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -15,14 +15,14 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 
 | Dimensão | Valor | Células |
 |---|---|---|
-| implementacao | `IMPLEMENTATION_PENDING` | 7 |
-| implementacao | `IMPLEMENTED` | 170 |
+| implementacao | `IMPLEMENTATION_PENDING` | 5 |
+| implementacao | `IMPLEMENTED` | 173 |
 | implementacao | `IN_PROGRESS` | 7 |
 | implementacao | `NOT_APPLICABLE` | 32 |
 | implementacao | `NOT_STARTED` | 20 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 59 |
-| validacao | `TESTED_INTEGRATION` | 159 |
+| validacao | `NONE` | 57 |
+| validacao | `TESTED_INTEGRATION` | 162 |
 | validacao | `TESTED_LOCAL` | 12 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 6 |
 | dependencia | `CERTIFICADO_A1` | 8 |
@@ -31,7 +31,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | dependencia | `CSC` | 1 |
 | dependencia | `CSRT` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 9 |
-| dependencia | `NONE` | 163 |
+| dependencia | `NONE` | 164 |
 | dependencia | `OUTRA_DEPENDENCIA` | 1 |
 
 ## 2. Células
@@ -100,8 +100,9 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | carta de correção | identidade=emitente CPF (produtor rural) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_produtor_rural_rotas.py`](../tests/test_produtor_rural_rotas.py) | autor CPF no evento 110110, assinado pelo e-CPF (NT 2018.001 v1.10, 11.1) |
 | contingência | identidade=emitente CPF (produtor rural); operacao=EPEC (tpEmis 4) | `PENDENTE` | `NOT_APPLICABLE` | `NONE` | `NONE` | [`tests/test_produtor_rural_rotas.py`](../tests/test_produtor_rural_rotas.py) | tpEmis 4 com emitente CPF recusado com 422 EMITENTE_CPF_NAO_SUPORTADO |
 | contingência | identidade=emitente CPF (produtor rural); operacao=SVC (tpEmis 6 e 7) | `PENDENTE` | `IMPLEMENTATION_PENDING` | `NONE` | `OUTRA_DEPENDENCIA` | [`tests/test_produtor_rural_rotas.py`](../tests/test_produtor_rural_rotas.py) | dependência externa: CCC (Cadastro Centralizado de Contribuintes) com o credenciamento do emitente pessoa física, de que NT 2018.001 v1.10, 2.4.4, faz depender a SVC; até lá tpEmis 6/7 com emitente CPF é recusado com 422 EMITENTE_CPF_NAO_SUPORTADO |
-| distribuição DF-e | identidade=emitente CPF (produtor rural) | `PENDENTE` | `IMPLEMENTATION_PENDING` | `NONE` | `NONE` |  | distDFeInt aceita CPF do interessado (distDFeInt_v1.01.xsd), mas a distribuição grava só CNPJ (distribuicao_dfe.cnpj); lote próprio aberto pelo coordenador |
-| geração | identidade=emitente CPF (produtor rural); operacao=eventos da reforma (autor CPF) | `PENDENTE` | `IMPLEMENTATION_PENDING` | `NONE` | `NONE` |  | eventos da reforma (NT 2026.011, /v1/nfe/{chave}/eventos-rtc) com autor CPF: o motor lê só emit/CNPJ; lote próprio aberto pelo coordenador |
+| distribuição DF-e | identidade=interessado CPF (pessoa física) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_recebidos_cpf.py`](../tests/test_recebidos_cpf.py) | POST /v2/recebidos/sincronizar com e-CPF: distDFeInt com CPF (NT 2014.002 v1.40, 3.4.2, A06; H05 472: só o CPF do certificado), CPF cadastrado no tenant; NSU, espera e trava por (tipo, documento) na migration 0072, sem confundir o CPF com o CNPJ de mesmos dígitos; lista, controle, detalhe, XML e webhook com o CPF mascarado |
+| manifestação do destinatário | identidade=interessado CPF (pessoa física) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_recebidos_cpf.py`](../tests/test_recebidos_cpf.py) | POST /v2/recebidos/{chave}/manifestacao do destinatário pessoa física: autor CPF (NT 2020.001 v1.60, P11), assinado pelo e-CPF do mesmo CPF; e-CPF de outro CPF recusado |
+| geração | identidade=emitente CPF (produtor rural); operacao=eventos da reforma (autor CPF) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_eventos_rtc_cpf.py`](../tests/test_eventos_rtc_cpf.py) | eventos da reforma (NT 2026.011 v1.00) com autor CPF: os 7 gerados (112110, 112120, 112130, 112140, 112150, 211122, 211134) aceitam CPF (P10/P11 e regra 'CNPJ/CPF do Autor' de cada seção), validados no XSD; autor = titular do e-CPF, cadastrado no tenant |
 | validação XSD | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_nfe_nfce.py`](../tests/test_integracao_nfe_nfce.py) | XML da rota e envelope enviado validados no nfe_v4.00.xsd/enviNFe_v4.00.xsd oficiais (leiaute do PL 010i v1.02, NT 2025.002 v1.60) carregados pelo teste; XML fora do leiaute recusado com REGRA_LEIAUTE, sem envio, sem gravar e sem consumir número (tests/test_nfe_rotas_v1_leiaute.py) |
 | assinatura | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_integracao_nfe_nfce.py`](../tests/test_integracao_nfe_nfce.py) | DigestValue e SignatureValue recalculados sem signxml com a chave pública do A1 de teste do tenant, no XML da rota e no gravado; um byte adulterado ou outro certificado invalida |
 | transmissão | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_nfe_emitir_rota.py`](../tests/test_nfe_emitir_rota.py) | POST /v1/nfe/emitir: idempotencia, escopo explicito, URL so da tabela oficial e concorrencia de dois clientes sem numero repetido; HOMOLOGATED so com protocolo real (D2) |

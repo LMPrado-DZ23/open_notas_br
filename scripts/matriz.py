@@ -824,20 +824,39 @@ def _celulas_emitente_cpf(documento: str, nt: str) -> tuple[Celula, ...]:
             _c(
                 documento,
                 "distribuição DF-e",
-                Implementacao.IMPLEMENTATION_PENDING,
+                Implementacao.IMPLEMENTED,
+                Validacao.TESTED_INTEGRATION,
+                evidencia="tests/test_recebidos_cpf.py",
                 nota=(
-                    "distDFeInt aceita CPF do interessado (distDFeInt_v1.01.xsd), mas a distribuição grava só CNPJ "
-                    "(distribuicao_dfe.cnpj); lote próprio aberto pelo coordenador"
+                    "POST /v2/recebidos/sincronizar com e-CPF: distDFeInt com CPF (NT 2014.002 v1.40, 3.4.2, A06; H05 "
+                    "472: só o CPF do certificado), CPF cadastrado no tenant; NSU, espera e trava por (tipo, documento) "
+                    "na migration 0072, sem confundir o CPF com o CNPJ de mesmos dígitos; lista, controle, detalhe, XML e "
+                    "webhook com o CPF mascarado"
                 ),
-                escopo=_ESCOPO_PRODUTOR,
+                escopo=Escopo(identidade="interessado CPF (pessoa física)"),
+            ),
+            _c(
+                documento,
+                "manifestação do destinatário",
+                Implementacao.IMPLEMENTED,
+                Validacao.TESTED_INTEGRATION,
+                evidencia="tests/test_recebidos_cpf.py",
+                nota=(
+                    "POST /v2/recebidos/{chave}/manifestacao do destinatário pessoa física: autor CPF (NT 2020.001 v1.60, "
+                    "P11), assinado pelo e-CPF do mesmo CPF; e-CPF de outro CPF recusado"
+                ),
+                escopo=Escopo(identidade="interessado CPF (pessoa física)"),
             ),
             _c(
                 documento,
                 "geração",
-                Implementacao.IMPLEMENTATION_PENDING,
+                Implementacao.IMPLEMENTED,
+                Validacao.TESTED_INTEGRATION,
+                evidencia="tests/test_eventos_rtc_cpf.py",
                 nota=(
-                    "eventos da reforma (NT 2026.011, /v1/nfe/{chave}/eventos-rtc) com autor CPF: o motor lê só "
-                    "emit/CNPJ; lote próprio aberto pelo coordenador"
+                    "eventos da reforma (NT 2026.011 v1.00) com autor CPF: os 7 gerados (112110, 112120, 112130, 112140, "
+                    "112150, 211122, 211134) aceitam CPF (P10/P11 e regra 'CNPJ/CPF do Autor' de cada seção), validados no "
+                    "XSD; autor = titular do e-CPF, cadastrado no tenant"
                 ),
                 escopo=Escopo(
                     identidade="emitente CPF (produtor rural)",
