@@ -80,6 +80,19 @@ def payload_da_substituicao(original_id: uuid.UUID, dados: SubstituicaoIn) -> di
     return {**dados.model_dump(mode="json"), "substitui_invoice_id": str(original_id)}
 
 
+async def _reler(sessao: AsyncSession, fatura: Invoice) -> Invoice:
+    """A fatura como está gravada agora, travada até o fim da transação."""
+    relida: Invoice = (
+        await sessao.scalars(
+            select(Invoice)
+            .where(Invoice.tenant_id == fatura.tenant_id, Invoice.id == fatura.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).one()
+    return relida
+
+
 async def _pendente(sessao: AsyncSession, tenant: Tenant, original: Invoice) -> bool:
     """Já existe substituta desta NFS-e esperando o município (desfecho ambíguo ainda sem nota)?"""
     achado = await sessao.scalar(
@@ -216,6 +229,17 @@ async def substituir(
     # que ela substitui) já existe e a reconciliação consulta antes de qualquer reenvio.
     await sessao.commit()
     resultado = await chamar_sem_excecao(driver.transmitir(preparado))
+
+    # Releitura com trava DEPOIS da rede (a substituta, depois a substituída: a ordem da reconciliação). Enquanto
+    # a resposta não chegava, `POST /v1/emissoes/{id}/reconciliar` pode ter fechado a troca; a resposta atrasada
+    # não a desfaz nem grava segundo documento.
+    nova = await _reler(sessao, nova)
+    if nova.status is not StatusFatura.PROCESSANDO:
+        logger.warning(
+            "substituicao_municipal_resposta_atrasada",
+            extra={"invoice_id": str(nova.id), "status": nova.status.value},
+        )
+        return nova
 
     nota = _nota_do_rps(resultado)
     confirmada_pelo_municipio = nota is not None

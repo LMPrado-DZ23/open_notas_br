@@ -610,3 +610,112 @@ class TestRecusaAntesDeEnviar:
 
         monkeypatch.setattr(substituicao_municipal, "substituir", levanta)
         assert (await _substituir(cliente, prestador, original)).status_code == status
+
+
+class TestRespostaAtrasada:
+    """A resposta do `SubstituirNfse` chega depois de a reconciliação já ter fechado a troca.
+
+    A substituta é relida com trava depois da rede: o que já foi concluído não é sobrescrito nem duplicado.
+    """
+
+    async def _reconciliar_no_meio(self, cliente, sessao_db, prestador, transporte) -> None:
+        original_enviar = transporte.enviar
+
+        async def enviar(**kwargs):
+            if kwargs["acao_soap"].endswith("/SubstituirNfse"):
+                sessao_db.expire_all()
+                nova = (
+                    await sessao_db.execute(
+                        select(Invoice).where(Invoice.idempotency_key == "subst-0001-aaaa")
+                    )
+                ).scalar_one()
+                transporte.respostas["ConsultarNfsePorRps"] = [
+                    consulta_ok(numero_nfse(2), rps=2),
+                    consulta_ok(numero_nfse(1), rps=1, cancelada=True),
+                ]
+                feita = await cliente.post(
+                    f"/v1/emissoes/{nova.id}/reconciliar", headers=cabecalho(prestador)
+                )
+                assert feita.status_code == 200, feita.text
+            return await original_enviar(**kwargs)
+
+        transporte.enviar = enviar
+
+    async def test_recusa_atrasada_nao_desfaz_a_substituta_concluida(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        original = await _original(cliente, prestador)
+        await self._reconciliar_no_meio(cliente, sessao_db, prestador, transporte)
+        transporte.respostas["SubstituirNfse"] = [
+            envelope_soap(
+                Operacao.SUBSTITUIR_NFSE, resposta("SubstituirNfseResposta", lista_erros("E80"))
+            )
+        ]
+
+        resposta_http = await _substituir(cliente, prestador, original)
+
+        assert resposta_http.status_code == 201, resposta_http.text
+        assert resposta_http.json()["status"] == StatusFatura.AUTORIZADA.value
+        nova = await _fatura(sessao_db, resposta_http.json()["invoice_id"])
+        assert nova.status is StatusFatura.AUTORIZADA
+        assert "rejeitada" not in [e.tipo for e in await _eventos(sessao_db, nova.id)]
+        assert (await _fatura(sessao_db, original)).status is StatusFatura.CANCELADA
+
+    async def test_sucesso_atrasado_nao_grava_segundo_documento_nem_segundo_evento(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        original = await _original(cliente, prestador)
+        await self._reconciliar_no_meio(cliente, sessao_db, prestador, transporte)
+
+        resposta_http = await _substituir(cliente, prestador, original)
+
+        assert resposta_http.status_code == 201, resposta_http.text
+        assert (await _documento(sessao_db, resposta_http.json()["invoice_id"])).numero == (
+            numero_nfse(2)
+        )
+        tipos = [e.tipo for e in await _eventos(sessao_db, original)]
+        assert tipos.count("substituicao") == 1
+
+    async def test_cancelamento_manual_durante_o_envio_nao_ganha_evento_de_substituicao(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        """A substituída é relida com trava: cancelada no meio do envio, não recebe um segundo cancelamento."""
+        original = await _original(cliente, prestador)
+        original_enviar = transporte.enviar
+
+        async def enviar(**kwargs):
+            if kwargs["acao_soap"].endswith("/SubstituirNfse"):
+                transporte.respostas["CancelarNfse"] = [cancelamento_ok()]
+                feita = await cliente.post(
+                    f"/v1/emissoes/{original}/cancelamento",
+                    json={"c_motivo": "1", "x_motivo": "Cancelada pelo operador"},
+                    headers=cabecalho(prestador),
+                )
+                assert feita.status_code == 200, feita.text
+            return await original_enviar(**kwargs)
+
+        transporte.enviar = enviar
+
+        resposta_http = await _substituir(cliente, prestador, original)
+
+        assert resposta_http.status_code == 201, resposta_http.text
+        tipos = [e.tipo for e in await _eventos(sessao_db, original)]
+        assert tipos.count("cancelamento") == 1 and "substituicao" not in tipos
+
+
+class TestSubstitutaCancelada:
+    async def test_substituta_achada_ja_cancelada_nao_e_autorizada(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        original = await _original(cliente, prestador)
+        transporte.respostas["SubstituirNfse"] = [ErroTransporteAbrasf("conexão caiu")]
+        transporte.respostas["ConsultarNfsePorRps"] = [
+            consulta_ok(numero_nfse(2), rps=2, cancelada=True),
+            consulta_ok(numero_nfse(1), rps=1, cancelada=True),
+        ]
+
+        resposta_http = await _substituir(cliente, prestador, original)
+
+        assert resposta_http.status_code == 201, resposta_http.text
+        assert resposta_http.json()["status"] == StatusFatura.CANCELADA.value
+        assert (await _fatura(sessao_db, original)).status is StatusFatura.CANCELADA

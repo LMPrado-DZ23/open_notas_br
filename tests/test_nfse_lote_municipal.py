@@ -815,3 +815,143 @@ class TestDetalhe:
     async def test_lote_inexistente(self, cliente, prestador, transporte) -> None:
         resposta = await cliente.get(f"{ROTA}/{uuid.uuid4()}", headers=cabecalho(prestador))
         assert resposta.status_code == 404
+
+
+async def _no_meio_do_envio(transporte, operacao: str, acao) -> None:
+    """Roda `acao` enquanto a chamada `operacao` está na rede: a resposta dela chega depois."""
+    original = transporte.enviar
+
+    async def enviar(**kwargs):
+        if kwargs["acao_soap"].rsplit("/", 1)[1] == operacao:
+            await acao()
+        return await original(**kwargs)
+
+    transporte.enviar = enviar
+
+
+async def _lote_da_chave(sessao, chave: str) -> NfseLoteMunicipal:
+    sessao.expire_all()
+    return (
+        await sessao.execute(
+            select(NfseLoteMunicipal).where(NfseLoteMunicipal.idempotency_key == chave)
+        )
+    ).scalar_one()
+
+
+class TestRespostaAtrasada:
+    """A resposta do envio chega depois de outra requisição já ter concluído o lote ou um item.
+
+    Quem grava o desfecho relê o lote e as faturas com trava depois da rede; nada concluído é sobrescrito.
+    """
+
+    async def _reconciliar_o_primeiro_item(self, cliente, sessao_db, prestador, transporte, chave):
+        async def reconciliar() -> None:
+            lote = await _lote_da_chave(sessao_db, chave)
+            transporte.respostas["ConsultarNfsePorRps"] = [consulta_ok(numero_nfse(1), rps=1)]
+            feita = await cliente.post(
+                f"/v1/emissoes/{lote.itens[0]['invoice_id']}/reconciliar",
+                headers=cabecalho(prestador),
+            )
+            assert feita.status_code == 200, feita.text
+
+        await _no_meio_do_envio(transporte, "RecepcionarLoteRpsSincrono", reconciliar)
+
+    async def test_recusa_atrasada_nao_desfaz_o_item_ja_autorizado(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        chave = "lote-atraso-recusa"
+        await self._reconciliar_o_primeiro_item(cliente, sessao_db, prestador, transporte, chave)
+        transporte.respostas["RecepcionarLoteRpsSincrono"] = [lote_sincrono_recusado((2, "E50"))]
+
+        corpo = (await enviar_lote(cliente, prestador, chave, sincrono=True)).json()
+
+        assert [i["status"] for i in corpo["itens"]] == ["authorized", "rejected"]
+        assert corpo["itens"][0]["chave"] == chave_do_rps(1)
+        assert corpo["itens"][0]["erro"] is None
+        assert len(await _documentos(sessao_db)) == 1
+
+    async def test_sucesso_atrasado_nao_grava_segundo_documento(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        chave = "lote-atraso-sucesso"
+        await self._reconciliar_o_primeiro_item(cliente, sessao_db, prestador, transporte, chave)
+
+        corpo = (await enviar_lote(cliente, prestador, chave, sincrono=True)).json()
+
+        assert corpo["status"] == "processado"
+        assert [i["status"] for i in corpo["itens"]] == ["authorized", "authorized"]
+        assert sorted(d.numero for d in await _documentos(sessao_db)) == [
+            numero_nfse(1),
+            numero_nfse(2),
+        ]
+        for fatura in await _faturas(sessao_db, corpo["id"]):
+            tipos = [e.tipo for e in await _eventos(sessao_db, fatura.id)]
+            assert tipos.count("autorizada") == 1
+
+    async def test_protocolo_atrasado_nao_reabre_o_lote_que_a_consulta_fechou(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        chave = "lote-atraso-protocolo"
+
+        async def consultar() -> None:
+            lote = await _lote_da_chave(sessao_db, chave)
+            transporte.respostas["ConsultarNfsePorRps"] = [
+                consulta_ok(numero_nfse(1), rps=1),
+                consulta_ok(numero_nfse(2), rps=2),
+            ]
+            feita = await cliente.post(f"{ROTA}/{lote.id}/consultar", headers=cabecalho(prestador))
+            assert feita.json()["status"] == "processado", feita.text
+
+        await _no_meio_do_envio(transporte, "RecepcionarLoteRps", consultar)
+
+        corpo = (await enviar_lote(cliente, prestador, chave)).json()
+
+        assert corpo["status"] == "processado"
+        assert corpo["protocolo"] is None
+        assert [i["status"] for i in corpo["itens"]] == ["authorized", "authorized"]
+        for fatura in await _faturas(sessao_db, corpo["id"]):
+            tipos = [e.tipo for e in await _eventos(sessao_db, fatura.id)]
+            assert "lote_recepcionado" not in tipos
+
+
+class TestNotaCancelada:
+    """Nota que o município devolve já cancelada não é autorização: a fatura fica `cancelled`."""
+
+    async def test_consulta_por_rps_que_acha_a_nota_cancelada(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        transporte.respostas["RecepcionarLoteRps"] = [ErroTransporteAbrasf("caiu")]
+        transporte.respostas["ConsultarNfsePorRps"] = [
+            consulta_ok(numero_nfse(1), rps=1, cancelada=True),
+            consulta_ok(numero_nfse(2), rps=2),
+        ]
+
+        corpo = (await enviar_lote(cliente, prestador, "lote-cancelada-aaaa")).json()
+
+        assert [(i["status"], i["chave"]) for i in corpo["itens"]] == [
+            ("cancelled", chave_do_rps(1)),
+            ("authorized", chave_do_rps(2)),
+        ]
+        primeira = uuid.UUID(corpo["itens"][0]["invoice_id"])
+        tipos = [e.tipo for e in await _eventos(sessao_db, primeira)]
+        assert "autorizada" not in tipos
+        assert tipos[-1] == "cancelada_no_municipio"
+        documento = next(d for d in await _documentos(sessao_db) if d.invoice_id == primeira)
+        assert documento.cancelado_em is not None
+
+    async def test_reconciliacao_do_item_que_acha_a_nota_cancelada(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        transporte.respostas["RecepcionarLoteRps"] = [ErroTransporteAbrasf("caiu")]
+        corpo = (await enviar_lote(cliente, prestador, "lote-cancelada-bbbb")).json()
+        transporte.respostas["ConsultarNfsePorRps"] = [
+            consulta_ok(numero_nfse(1), rps=1, cancelada=True)
+        ]
+
+        feita = await cliente.post(
+            f"/v1/emissoes/{corpo['itens'][0]['invoice_id']}/reconciliar",
+            headers=cabecalho(prestador),
+        )
+
+        assert feita.status_code == 200, feita.text
+        assert feita.json()["status"] == "cancelled"

@@ -117,6 +117,19 @@ def _prestador(lote: NfseLoteMunicipal) -> IdentificacaoPessoa:
     return _referencia(lote, lote.itens[0]).prestador
 
 
+async def _reler(sessao: AsyncSession, lote: NfseLoteMunicipal) -> NfseLoteMunicipal:
+    """O lote como está gravado agora, travado até o fim da transação."""
+    relido: NfseLoteMunicipal = (
+        await sessao.scalars(
+            select(NfseLoteMunicipal)
+            .where(NfseLoteMunicipal.tenant_id == lote.tenant_id, NfseLoteMunicipal.id == lote.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).one()
+    return relido
+
+
 async def _faturas(sessao: AsyncSession, lote: NfseLoteMunicipal) -> list[Invoice]:
     """As faturas do lote, na ordem dos itens, travadas até o fim da transação."""
     ids = [uuid.UUID(item["invoice_id"]) for item in lote.itens]
@@ -149,13 +162,16 @@ async def _rejeitar(
     faturas: Sequence[Invoice],
     erros: Sequence[Mensagem],
 ) -> None:
-    """Todos os itens `REJEITADA`: cada um com as mensagens do seu RPS e as do lote.
+    """Os itens ainda `PROCESSANDO` viram `REJEITADA`: cada um com as mensagens do seu RPS e as do lote.
 
     Um erro de qualquer RPS rejeita o lote inteiro (manual 2.04, 5.2). O item sem mensagem própria leva as
-    dos outros RPS, com o RPS de origem: nenhum item fica rejeitado sem um código para o operador agir.
+    dos outros RPS, com o RPS de origem: nenhum item fica rejeitado sem um código para o operador agir. Item
+    que a reconciliação da fatura já concluiu fica como está: a recusa não desfaz nota que o município mostrou.
     """
     lote.status = StatusLoteMunicipal.REJEITADO
     for item, fatura in zip(lote.itens, faturas, strict=True):
+        if fatura.status is not StatusFatura.PROCESSANDO:
+            continue
         proprias = [m for m in erros if _do_rps(m, item)]
         erro = ErroSefin(
             TipoErroFiscal.REJEICAO,
@@ -220,8 +236,13 @@ async def _autorizar_itens(
     faturas: Sequence[Invoice],
     retorno: RetornoAbrasf,
 ) -> None:
-    """Uma nota por item, achada pelo RPS no retorno; o lote fica `PROCESSADO`."""
+    """Uma nota por item ainda `PROCESSANDO`, achada pelo RPS no retorno; o lote fica `PROCESSADO`.
+
+    Item já concluído (pela reconciliação da fatura) não ganha segundo documento.
+    """
     for item, fatura in zip(lote.itens, faturas, strict=True):
+        if fatura.status is not StatusFatura.PROCESSANDO:
+            continue
         await _persistir_nota(
             sessao, tenant, lote, fatura, item, nota=_nota_do_item(retorno, item), retorno=retorno
         )
@@ -424,6 +445,18 @@ async def enviar(
     await sessao.commit()
 
     resultado = await chamar_sem_excecao(driver.transmitir(preparado))
+
+    # Releitura com trava DEPOIS da rede (lote, depois as faturas: a mesma ordem da consulta): enquanto a
+    # resposta não chegava, a consulta do lote ou a reconciliação de uma fatura pode ter concluído o que esta
+    # resposta atrasada sobrescreveria.
+    lote = await _reler(sessao, lote)
+    faturas = await _faturas(sessao, lote)
+    if lote.status is not StatusLoteMunicipal.ENVIANDO:
+        logger.warning(
+            "lote_municipal_resposta_atrasada",
+            extra={"lote_id": str(lote.id), "status": lote.status.value},
+        )
+        return lote
 
     if resultado.sucesso and dados.sincrono:
         # O município devolveu as notas na própria chamada: conferidas pelo driver contra os RPS enviados.

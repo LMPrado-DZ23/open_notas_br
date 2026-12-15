@@ -460,9 +460,25 @@ async def _persistir(
         emitido_em=datetime.now(UTC),
     )
     sessao.add(documento)
-    invoice.status = StatusFatura.AUTORIZADA
     invoice.processada_em = datetime.now(UTC)
     invoice.erro = None
+    if nfse.cancelada:
+        # `NfseCancelamento` no `CompNfse`: a nota existe, mas já foi cancelada no município (pelo portal, por
+        # outra substituição). Guardá-la é obrigatório; chamá-la de autorizada, não.
+        invoice.status = StatusFatura.CANCELADA
+        documento.cancelado_em = datetime.now(UTC)
+        await sessao.flush()
+        await _registrar_evento(
+            sessao,
+            invoice,
+            "cancelada_no_municipio",
+            status="cancelado",
+            mensagem=f"NFS-e {nfse.numero} do município {referencia.codigo_ibge} já consta cancelada",
+            resposta={"chave": documento.chave, "numero_nfse": nfse.numero},
+            fiscal_document_id=documento.id,
+        )
+        return documento
+    invoice.status = StatusFatura.AUTORIZADA
     await sessao.flush()
     await _registrar_evento(
         sessao,
@@ -644,6 +660,8 @@ async def _original(
             select(Invoice)
             .where(Invoice.tenant_id == tenant.id, Invoice.id == uuid.UUID(substitui["invoice_id"]))
             .with_for_update()
+            # O objeto da sessão pode ser de antes da rede: o estado que decide é o gravado agora.
+            .execution_options(populate_existing=True)
         )
     ).scalar_one()
     documento = (
