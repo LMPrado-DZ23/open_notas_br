@@ -2,18 +2,19 @@
 
 O 422 do Pydantic leva o `input` de cada erro. Em campo faltando, o `input` é o **corpo inteiro**, e o
 `SecretStr` do campo vizinho não mascara esse dicionário: o segredo voltaria em claro em `detail` e `errors`.
-As rotas com segredo no corpo ficam em `ROTAS_COM_SEGREDO_NO_CORPO`, e o inventário abaixo obriga toda rota
-com campo `SecretStr` a estar lá. Os valores são sintéticos.
+Por isso nenhuma rota devolve o valor recebido, e toda rota com `SecretStr` no corpo é provada aqui. Os valores são
+sintéticos.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from typing import Any
 
 import pytest
-from app.main import ROTAS_COM_SEGREDO_NO_CORPO, criar_app
+from app.main import criar_app
 
 CSRT = "SEGREDOCSRT" + uuid.uuid4().hex[:25].upper()
 SENHA = "SENHAWS" + uuid.uuid4().hex.upper()
@@ -33,18 +34,25 @@ def _tem_segredo(schema: Any, componentes: dict[str, Any]) -> bool:
     return any(_tem_segredo(valor, componentes) for valor in schema.values())
 
 
-def test_toda_rota_com_secretstr_no_corpo_esta_na_lista_de_redacao() -> None:
+async def test_toda_rota_com_secretstr_no_corpo_devolve_so_campo_regra_e_tipo(
+    cliente, tenant_pronto
+) -> None:
     spec = criar_app().openapi()
     componentes = spec["components"]["schemas"]
     com_segredo = {
-        caminho
+        (metodo, caminho)
         for caminho, operacoes in spec["paths"].items()
-        for operacao in operacoes.values()
+        for metodo, operacao in operacoes.items()
         if _tem_segredo(operacao.get("requestBody", {}), componentes)
     }
-    assert com_segredo == ROTAS_COM_SEGREDO_NO_CORPO
-    # O handler compara o caminho exato: rota com parâmetro de caminho não casaria.
-    assert not any("{" in caminho for caminho in ROTAS_COM_SEGREDO_NO_CORPO)
+    assert com_segredo
+    for metodo, caminho in sorted(com_segredo):
+        rota = re.sub(r"\{[^}]+\}", "1", caminho)
+        resposta = await cliente.request(
+            metodo, rota, json={"sobra": CSRT}, headers=tenant_pronto["cabecalho"]
+        )
+        _sem_eco(resposta, CSRT)
+        assert all(set(erro) == {"loc", "msg", "type"} for erro in resposta.json()["errors"]), rota
 
 
 def _sem_eco(resposta, *segredos: str) -> None:

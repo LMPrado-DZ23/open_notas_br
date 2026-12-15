@@ -42,7 +42,6 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente, problema
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings, validar_ambiente_de_execucao
 from app.core.crypto import ErroDeCriptografia
-from app.core.erro_seguro import CNPJ_BEM_FORMADO as _CNPJ_BEM_FORMADO
 from app.core.errors import de_http_exception, validacao
 from app.core.logging import configurar_logging
 from app.core.metrics import ROTA_DESCONHECIDA
@@ -51,17 +50,6 @@ from app.core.redis import fechar_redis
 from app.db.session import dispose_engine
 from app.nfse.abrasf204.roteamento import ErroRotaMunicipal
 from app.versao import APP_VERSION
-
-#: Rotas cujo corpo carrega segredo (campo `SecretStr`): o erro de validação delas sai sem `input`/`ctx` (ONB-073).
-#: Em campo faltando, o `input` do Pydantic é o corpo inteiro, e o `SecretStr` não mascara esse dicionário.
-#: `tests/test_redacao_de_segredo.py` obriga toda rota com `SecretStr` no corpo a estar aqui.
-ROTAS_COM_SEGREDO_NO_CORPO = frozenset(
-    {
-        "/v1/credenciais-municipais",
-        "/v1/me/responsavel-tecnico/csrt",
-        "/v2/nfce/credenciais/csc",
-    }
-)
 
 logger = logging.getLogger(__name__)
 
@@ -218,36 +206,6 @@ def _observar_metrica(request: Request, status: int, segundos: float) -> None:
     if request.url.path == "/metrics":
         return
     registro.observar(metodo=request.method, rota=_rota(request), status=status, segundos=segundos)
-
-
-#: Campo cujo valor é dado de pessoa: o 422 diz qual campo e a regra, não devolve o que veio.
-_CAMPO_DE_PESSOA = re.compile(r"cpf|documento|e_?mail|telefone|fone|cnpj_?cpf", re.IGNORECASE)
-
-
-_CAMPO_DE_CNPJ = re.compile(r"cnpj|interessado", re.IGNORECASE)
-
-
-def _carrega_campo_de_pessoa(valor: Any) -> bool:
-    """Objeto ou lista (o erro de modelo traz o corpo) com algum campo de pessoa dentro."""
-    if isinstance(valor, dict):
-        return any(
-            _CAMPO_DE_PESSOA.search(str(chave)) or _carrega_campo_de_pessoa(filho)
-            for chave, filho in valor.items()
-        )
-    if isinstance(valor, list):
-        return any(_carrega_campo_de_pessoa(filho) for filho in valor)
-    return False
-
-
-def _sem_dado_de_pessoa(erro: dict[str, Any]) -> dict[str, Any]:
-    """Tira `input` e `ctx` do erro de validação quando o campo é de pessoa ou o valor é um objeto com campo de pessoa."""
-    campo_de_pessoa = any(_CAMPO_DE_PESSOA.search(str(parte)) for parte in erro.get("loc", ()))
-    # Campo de CNPJ: o valor só fica se for um CNPJ bem formado. CPF digitado nele, com ou sem máscara, não volta.
-    campo_de_cnpj = any(_CAMPO_DE_CNPJ.search(str(parte)) for parte in erro.get("loc", ()))
-    cnpj_malformado = campo_de_cnpj and not _CNPJ_BEM_FORMADO.fullmatch(str(erro.get("input")))
-    if not (campo_de_pessoa or cnpj_malformado or _carrega_campo_de_pessoa(erro.get("input"))):
-        return erro
-    return {k: v for k, v in erro.items() if k not in {"input", "ctx"}}
 
 
 @asynccontextmanager
@@ -556,20 +514,13 @@ def criar_app() -> FastAPI:
         404, 405 e 409 saíam como `application/problem+json`: o cliente tinha de tratar dois
         formatos de erro. Medido em container antes da correção.
 
-        O campo `detail` mantém **exatamente** a forma antiga (lista de `loc`/`msg`/`type`), porque
-        cliente existente lê isso; os campos RFC 7807 entram ao lado. `jsonable_encoder` é
-        necessário: `exc.errors()` pode carregar `ctx` com objetos que `json.dumps` recusa.
-        """
-        from fastapi.encoders import jsonable_encoder
+        O campo `detail` mantém a lista de `loc`/`msg`/`type`, porque cliente existente lê isso; os campos RFC 7807
+        entram ao lado.
 
-        erros = jsonable_encoder(exc.errors())
-        if request.url.path in ROTAS_COM_SEGREDO_NO_CORPO:
-            # O `input` do erro ecoaria o corpo (ou o valor do campo) — com o segredo dentro (ONB-073).
-            erros = [{k: v for k, v in erro.items() if k not in {"input", "ctx"}} for erro in erros]
-        else:
-            # CPF, documento, e-mail e telefone mandados errados não voltam no `input`/`ctx` do erro. Objeto e lista
-            # inteiros também saem: o erro de modelo carrega o corpo (e o CPF dentro dele).
-            erros = [_sem_dado_de_pessoa(erro) for erro in erros]
+        Só esses três saem. O `input` do Pydantic devolveria o que veio: CPF, nome, senha ou CSRT, e em campo
+        faltando o **corpo inteiro**, que `SecretStr` não mascara (ONB-073). `ctx` pode repetir o valor.
+        """
+        erros = [{k: erro[k] for k in ("loc", "msg", "type")} for erro in exc.errors()]
         problema = validacao("requisição inválida: confira os campos enviados").para_dict()
         problema["detail"] = erros
         problema["errors"] = erros

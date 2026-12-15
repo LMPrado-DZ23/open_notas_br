@@ -32,7 +32,7 @@ class CredencialIn(BaseModel):
     codigo_ibge: str = Field(min_length=7, max_length=7, pattern=r"^[0-9]{7}$")
     inscricao_municipal: str | None = Field(default=None, max_length=20)
     usuario_ws: str | None = Field(default=None, max_length=200)
-    #: `SecretStr`: o valor não aparece em `repr` nem em log; a rota está em `ROTAS_COM_SEGREDO_NO_CORPO`.
+    #: `SecretStr`: o valor não aparece em `repr` nem em log, e o 422 nunca repete o que veio.
     senha_ws: SecretStr | None = Field(default=None, max_length=200)
     token_ws: SecretStr | None = Field(default=None, max_length=500)
     serie_rps_padrao: str = Field(default="1", max_length=5)

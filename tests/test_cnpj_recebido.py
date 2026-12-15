@@ -187,25 +187,3 @@ class TestInteressadoDeOutraBase:
         assert "11444777000161" in outra_base, (
             "CNPJ bem formado de outra base ajuda a achar o engano"
         )
-
-
-class TestErroDeValidacaoDeCampoDeCnpj:
-    def _erro(
-        self, valor: Any, loc: tuple[str, ...] = ("body", "emitente", "cnpj")
-    ) -> dict[str, Any]:
-        return {"type": "x", "loc": loc, "msg": "m", "input": valor, "ctx": {"min_length": 14}}
-
-    def test_cpf_no_campo_de_cnpj_perde_o_input(self) -> None:
-        from app.main import _sem_dado_de_pessoa
-
-        for valor in (CPF, CPF_SO_DIGITOS, "12abc34501de35", None, {"cnpj": CPF}):
-            assert "input" not in _sem_dado_de_pessoa(self._erro(valor)), valor
-        assert "input" not in _sem_dado_de_pessoa(self._erro(CPF, ("query", "interessado")))
-
-    def test_cnpj_bem_formado_e_outros_campos_ficam(self) -> None:
-        from app.main import _sem_dado_de_pessoa
-
-        erro = self._erro(CNPJ)
-        assert _sem_dado_de_pessoa(erro) == erro
-        outro = self._erro(CPF, ("body", "valor_total"))
-        assert _sem_dado_de_pessoa(outro) == outro

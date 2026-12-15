@@ -167,29 +167,24 @@ async def test_cte_cpf_curto_no_campo_de_cnpj_nao_volta_no_422_do_schema(
     _sem_o_cpf(caplog.text, CPF_COM_DV_ERRADO)
 
 
-class TestErroDeValidacaoSemDadoDePessoa:
-    """O 422 do Pydantic repete o `input`; o de campo de pessoa (ou de objeto com um) sai sem ele."""
+@pytest.mark.parametrize(
+    ("rota", "corpo"),
+    [
+        # Campo errado, campo de CNPJ com CPF, nome de pessoa, campo faltando (o erro traria o corpo inteiro), lista.
+        ("/v1/nfe/gerar", {"emitente": {"cnpj": "472.514.205-03"}}),
+        ("/v1/nfe/gerar", {"destinatario": {"nome": ["Fulana 472.514.205-03"]}}),
+        ("/v1/nfe/gerar", {"sobra": "472.514.205-03"}),
+        ("/v1/nfe/gerar", ["472.514.205-03"]),
+        ("/v2/nfe/documentos", {"emitente": {"cnpj": "472.514.205-03"}}),
+    ],
+)
+async def test_422_devolve_campo_regra_e_tipo_nunca_o_valor(
+    cliente, tenant_pronto, rota: str, corpo: Any
+) -> None:
+    cabecalho = {**tenant_pronto["cabecalho"], "Idempotency-Key": "chave-422-sem-valor"}
+    resposta = await cliente.post(rota, json=corpo, headers=cabecalho)
 
-    def _erro(self, loc: tuple[str, ...], valor: Any) -> dict[str, Any]:
-        return {"type": "x", "loc": loc, "msg": "m", "input": valor, "ctx": {"max_length": 11}}
-
-    def test_campo_de_pessoa_perde_input_e_ctx(self) -> None:
-        from app.main import _sem_dado_de_pessoa
-
-        for campo in ("cpf", "documento", "tomador_documento", "email", "telefone", "fone"):
-            erro = _sem_dado_de_pessoa(self._erro(("body", campo), "valor"))
-            assert "input" not in erro and "ctx" not in erro, campo
-            assert erro["loc"] == ("body", campo) and erro["msg"] == "m"
-
-    def test_objeto_ou_lista_com_campo_de_pessoa_dentro_perde_input(self) -> None:
-        from app.main import _sem_dado_de_pessoa
-
-        for valor in ({"nome": "A", "cpf": "1"}, [{"x": {"documento": "1"}}], {"a": [{"cpf": 1}]}):
-            assert "input" not in _sem_dado_de_pessoa(self._erro(("body",), valor))
-
-    def test_o_resto_fica_como_estava(self) -> None:
-        from app.main import _sem_dado_de_pessoa
-
-        for valor in ("texto", 3, None, {"a": 1}, [1, {"b": 2}], []):
-            erro = self._erro(("body", "valor_total"), valor)
-            assert _sem_dado_de_pessoa(erro) == erro
+    assert resposta.status_code == 422, resposta.text
+    assert "472" not in resposta.text
+    assert resposta.json()["errors"]
+    assert all(set(erro) == {"loc", "msg", "type"} for erro in resposta.json()["errors"])
