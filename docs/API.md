@@ -1413,6 +1413,13 @@ Obter
 
 ## nfce
 
+### `GET /v1/nfce/epec/servicos`
+
+Serviços do EPEC da NFC-e (SEFAZ-SP): endereço da fonte e pendências (não consulta a SEFAZ)
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `POST /v1/nfce/emitir`
 
 Emite NFC-e modelo 65 usando transporte injetável

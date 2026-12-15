@@ -1105,20 +1105,26 @@ _CELULAS_NFCE = (
     _c(
         "NFC-e (65)",
         "contingência",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
         Dependencia.FONTE_OFICIAL_INDISPONIVEL,
-        evidencia="tests/test_nfce_epec_fora.py",
+        evidencia="tests/test_nfce_epec_sp.py",
         nota=(
-            "EPEC da NFC-e: 'a critério da UF' (MOC 7.0 Anexo I, regra B22-60, rejeição 714) e só a SEFAZ-SP o "
-            "mantém (NT 2016.002 v1.61). O leiaute está no pacote oficial 'Evento EPEC NFC-e v1.00', mas faltam o "
-            "endereço do serviço (a página oficial da SEFAZ-SP no repositório lista só a NF-e) e as regras e o "
-            "cStat de sucesso do evento: POST /v1/nfce/emitir e /v1/nfce/gerar recusam tipo_emissao 4 com o "
-            "motivo, sem reservar número nem transmitir"
+            "só SP (NT 2016.002 v1.61; demais UFs recusadas com a regra B22-60, tests/test_nfce_epec_fora.py), pela "
+            "NT 2014.003 v1.01 da SEFAZ-SP: POST /v1/nfce/emitir com tipo_emissao 4 gera a NFC-e (número novo, "
+            "dhCont/xJust), monta o evento 110140 no eventoEPEC_v0.01.xsd oficial (assinado), registra no "
+            "RecepcaoEPEC (sucesso só 136; 485 sem inventar protocolo; 142 com chNFePend), prazo de 24 h (MOC 7.0 "
+            "Anexo I B09-50), bloqueio local de novo EPEC com EPEC vencido (§04.2), DANFE NFC-e com a frase da NT "
+            "e o protocolo/motivo/hora (§03.1a D), regularização com a mesma chave por POST "
+            "/v1/contingencia/{chave}/transmitir, dois pedidos sem reenvio; GET /v1/nfce/epec/servicos mostra os "
+            "endereços e pendências. A transmissão real é recusada (501) até a fonte dar o que falta; os testes "
+            "usam dublê da definição SOAP e transporte simulado"
         ),
         fonte=(
-            "pendente: SEFAZ-SP, relação de web services da NFC-e com o serviço de EPEC, e a especificação do "
-            "evento EPEC da NFC-e (regras de validação e retorno)"
+            "pendente: endereços do RecepcaoEPEC (homologação e produção) e do EPECStatusServico de produção "
+            "terminam em '.asm' na página da SEFAZ-SP; namespace e action do Web Service (sem WSDL); se o "
+            "nfeCabecMsg da NT 2014.003 §03.7 ainda é exigido; leiaute da consulta de status (NfeStatusServico2); "
+            "prazo legal da SEFAZ-SP para o bloqueio (NT §04)"
         ),
         escopo=Escopo(operacao="EPEC (tpEmis 4)"),
     ),

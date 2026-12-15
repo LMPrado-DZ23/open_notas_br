@@ -12,6 +12,8 @@ Emissão **sem** autorização prévia (NFC-e off-line, tpEmis 9; NF-e EPEC, tpE
 EPEC da NF-e: o evento 110140 vai ao Web Service de Registro de Eventos do **Ambiente Nacional** (MOC 7.0 §3.3,
 "O EPEC deve ser enviado para o Ambiente Nacional (AN)"); o sucesso é `cStat 136` — "não existe a possibilidade do
 retorno 135" (§5.12.4) — ou `573` (já registrado).
+
+EPEC da NFC-e (só SP): mesmo fluxo, com o evento e o serviço da SEFAZ-SP (`app.contingencia.nfce_epec`).
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ from datetime import UTC, datetime
 from lxml import etree
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contingencia import nfce_epec
 from app.contingencia import servico as contingencia
 from app.core import auditoria, servicos_soap
 from app.core.ambiente import tp_amb
@@ -185,6 +188,28 @@ async def registrar_epec(
     return resultado
 
 
+async def exigir_epec_disponivel(
+    sessao: AsyncSession, *, modelo: str, ambiente: str, tenant_id: uuid.UUID, cnpj: str
+) -> None:
+    """Recusa o EPEC antes de gastar número: sem serviço para enviar o evento, ou com EPEC de NFC-e vencido.
+
+    NF-e: endpoint de evento do Ambiente Nacional na tabela oficial. NFC-e: o RecepcaoEPEC da SEFAZ-SP com fonte
+    completa e nenhum EPEC do emitente pendente além do prazo (NT 2014.003 §04.2).
+    """
+    if modelo == "65":
+        nfce_epec.exigir_transmissivel(ambiente)
+        await nfce_epec.exigir_sem_epec_vencido(sessao, tenant_id=tenant_id, cnpj=cnpj)
+        return
+    await contingencia.url_do_servico(
+        sessao,
+        uf="AN",
+        modelo="55",
+        ambiente=ambiente,
+        servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+        rotulo="registro de eventos do Ambiente Nacional",
+    )
+
+
 async def registrar_epec_da_nfe(
     sessao: AsyncSession,
     *,
@@ -198,30 +223,34 @@ async def registrar_epec_da_nfe(
     """Envia o EPEC ao AN e anota o resultado, com os erros do catálogo.
 
     Queda (504) e SOAP Fault (502) gravam o que já existe — o documento e a linha sem EPEC — e mandam repetir
-    `POST /v1/contingencia/{chave}/epec`: o AN responde `573` se o primeiro envio tiver chegado.
+    `POST /v1/contingencia/{chave}/epec`: o AN responde `573` se o primeiro envio tiver chegado. Na NFC-e, a
+    repetição de um EPEC que chegou volta `485`, que deixa a linha pendente sem inventar protocolo.
     """
-    url = await contingencia.url_do_servico(
-        sessao,
-        uf="AN",
-        modelo="55",
-        ambiente=linha.ambiente,
-        servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
-        rotulo="registro de eventos do Ambiente Nacional",
-    )
     repetir = f"POST /v1/contingencia/{linha.chave}/epec"
+    autoridade = "a SEFAZ-SP (RecepcaoEPEC)" if linha.modelo == "65" else "o Ambiente Nacional"
+    assinada = (documento.xml_assinado or "").encode("utf-8")
     try:
-        await registrar_epec(
-            linha,
-            assinada=(documento.xml_assinado or "").encode("utf-8"),
-            certificado=certificado,
-            transporte=transporte,
-            url=url,
-        )
+        if linha.modelo == "65":
+            await nfce_epec.registrar(
+                linha, assinada=assinada, certificado=certificado, transporte=transporte
+            )
+        else:
+            url = await contingencia.url_do_servico(
+                sessao,
+                uf="AN",
+                modelo="55",
+                ambiente=linha.ambiente,
+                servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+                rotulo="registro de eventos do Ambiente Nacional",
+            )
+            await registrar_epec(
+                linha, assinada=assinada, certificado=certificado, transporte=transporte, url=url
+            )
     except ErroSefazDefinitivo as exc:
         await sessao.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o Ambiente Nacional recusou o EPEC ({exc}); nada foi registrado",
+            detalhe=f"{autoridade} recusou o EPEC ({exc}); nada foi registrado",
             motivo=str(exc),
             proxima_acao=f"corrija a causa e repita {repetir}",
         ) from exc
@@ -229,13 +258,13 @@ async def registrar_epec_da_nfe(
         await sessao.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe="o Ambiente Nacional não respondeu ao EPEC; o documento está gravado sem EPEC",
-            proxima_acao=f"repita {repetir} (573 = já registrado)",
+            detalhe=f"{autoridade} não respondeu ao EPEC; o documento está gravado sem EPEC",
+            proxima_acao=f"repita {repetir}",
         ) from exc
     await auditoria.registrar(
         sessao,
         acao="contingencia.epec",
-        recurso_tipo="nfe",
+        recurso_tipo=documento.tipo_documento,
         recurso_id=linha.chave,
         ator=ator,
         tenant_id=tenant_id,
@@ -251,6 +280,7 @@ async def registrar_epec_da_nfe(
 __all__ = [
     "EmitidoEmContingencia",
     "emitir_sem_autorizacao",
+    "exigir_epec_disponivel",
     "montar_epec",
     "registrar_epec",
     "registrar_epec_da_nfe",

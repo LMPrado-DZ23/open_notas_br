@@ -202,6 +202,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 
 ## nfce
 
+- `GET /v1/nfce/epec/servicos`: Serviços do EPEC da NFC-e (SEFAZ-SP): endereço da fonte e pendências (não consulta a SEFAZ)
 - `POST /v1/nfce/emitir`: Emite NFC-e modelo 65 usando transporte injetável
 - `POST /v1/nfce/gerar`: Gera e assina NFC-e (não transmite)
 - `POST /v1/nfce/{chave}/regularizacao`: Enfileira NFC-e offline para regularização local, sem transmissão

@@ -6132,6 +6132,61 @@
         }
       }
     },
+    "/v1/nfce/epec/servicos": {
+      "get": {
+        "tags": [
+          "nfce"
+        ],
+        "summary": "Serviços do EPEC da NFC-e (SEFAZ-SP): endereço da fonte e pendências (não consulta a SEFAZ)",
+        "operationId": "servicos_epec_nfce_v1_nfce_epec_servicos_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServicoEpecOut"
+                  },
+                  "title": "Response Servicos Epec Nfce V1 Nfce Epec Servicos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/nfce/emitir": {
       "post": {
         "tags": [
@@ -29546,6 +29601,7 @@
             "type": "string",
             "enum": [
               "1",
+              "4",
               "9"
             ],
             "title": "Tipo Emissao",
@@ -32893,6 +32949,54 @@
           "lacunas"
         ],
         "title": "SerieOut"
+      },
+      "ServicoEpecOut": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "title": "Servico",
+            "description": "RecepcaoEPEC ou EPECStatusServico"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "producao",
+              "homologacao"
+            ],
+            "title": "Ambiente"
+          },
+          "uf": {
+            "type": "string",
+            "title": "Uf",
+            "default": "SP"
+          },
+          "url_na_fonte": {
+            "type": "string",
+            "title": "Url Na Fonte",
+            "description": "como está na página de WebServices da NFC-e da SEFAZ-SP"
+          },
+          "utilizavel": {
+            "type": "boolean",
+            "title": "Utilizavel",
+            "description": "false: o motor recusa usar o serviço e diz por quê"
+          },
+          "pendencias": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Pendencias"
+          }
+        },
+        "type": "object",
+        "required": [
+          "servico",
+          "ambiente",
+          "url_na_fonte",
+          "utilizavel",
+          "pendencias"
+        ],
+        "title": "ServicoEpecOut"
       },
       "SimplesIn": {
         "properties": {

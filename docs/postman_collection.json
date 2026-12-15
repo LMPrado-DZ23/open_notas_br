@@ -4082,6 +4082,36 @@
           }
         },
         {
+          "name": "Serviços do EPEC da NFC-e (SEFAZ-SP): endereço da fonte e pendências (não consulta a SEFAZ)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfce/epec/servicos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfce",
+                "epec",
+                "servicos"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
           "name": "Gera e assina NFC-e (não transmite)",
           "request": {
             "method": "POST",

@@ -304,6 +304,18 @@ export interface NfceCancelamentoSubstituicao {
   ja_estava_registrado: boolean;
 }
 
+/** `GET /v1/nfce/epec/servicos` — um serviço do EPEC da NFC-e (SEFAZ-SP), sem consultar a SEFAZ. */
+export interface ServicoEpecNfce {
+  servico: string;
+  ambiente: "producao" | "homologacao";
+  uf: string;
+  /** Exatamente como está na página oficial da SEFAZ-SP. */
+  url_na_fonte: string;
+  /** `false`: o motor recusa usar o serviço; `pendencias` diz por quê. */
+  utilizavel: boolean;
+  pendencias: string[];
+}
+
 /** Página da lista de notas emitidas. `proxima_pagina` é cursor opaco. */
 export interface ListaDocumentos {
   itens: Array<{
@@ -1204,6 +1216,11 @@ export class ClienteNotas {
         body: JSON.stringify({ justificativa, chave_substituta: chaveSubstituta }),
       },
     );
+  }
+
+  /** `GET /v1/nfce/epec/servicos` — endereços do EPEC da NFC-e (SP) e o que falta para usá-los. */
+  servicosEpecNfce(): Promise<ServicoEpecNfce[]> {
+    return this.pedir<ServicoEpecNfce[]>("/v1/nfce/epec/servicos");
   }
 
   /** Prepara e assina localmente o evento 110111. Não transmite e não autoriza. */

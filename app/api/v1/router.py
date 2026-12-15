@@ -25,6 +25,7 @@ from app.api.v1 import (
     lotes,
     municipios,
     nfce,
+    nfce_epec,
     nfce_substituicao,
     nfe,
     nfe_consulta,
@@ -80,6 +81,7 @@ router.include_router(responsavel_tecnico.router)
 router.include_router(regras_documento.router)
 router.include_router(tabelas.router)
 router.include_router(nfe.router)
+router.include_router(nfce_epec.router)
 router.include_router(nfce.router)
 router.include_router(nfce_substituicao.router)
 router.include_router(contingencia.router)

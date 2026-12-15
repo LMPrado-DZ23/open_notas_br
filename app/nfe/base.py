@@ -188,8 +188,13 @@ class NotaFiscal:
             raise ErroDeNFe("NFC-e exige URL pública para o QR Code")
         if self.modelo == "65" and not self.url_consulta:
             raise ErroDeNFe("NFC-e exige URL pública de consulta pela chave")
-        if self.modelo == "65" and self.tipo_emissao not in {"1", "9"}:
-            raise ErroDeNFe("NFC-e aceita tpEmis 1 (normal) ou 9 (contingência offline)")
+        if self.modelo == "65" and self.tipo_emissao not in {"1", "4", "9"}:
+            raise ErroDeNFe(
+                "NFC-e aceita tpEmis 1 (normal), 9 (contingência offline) ou, só em SP, 4 (EPEC)"
+            )
+        if self.modelo == "65" and self.tipo_emissao == "4" and self.emitente.uf.upper() != "SP":
+            # MOC 7.0 Anexo I, B22-60 (714): EPEC da NFC-e "a critério da UF"; só SP o mantém (NT 2016.002 v1.61).
+            raise ErroDeNFe("EPEC da NFC-e (tpEmis 4) só existe em SP")
         if self.modelo == "65" and self.tipo_emissao == "9" and not self.assinatura_qrcode:
             raise ErroDeNFe("NFC-e offline exige assinatura do QR Code")
         if self.modelo == "65" and self.tipo_emissao != "9" and self.assinatura_qrcode:

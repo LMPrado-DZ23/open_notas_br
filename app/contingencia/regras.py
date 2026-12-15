@@ -5,16 +5,16 @@
 | 55 | 6 / 7 | SVC-AN / SVC-RS | a própria SVC | não há: a SVC já autoriza | MOC 7.0 Anexo III §2.1.3.5 e §2.3.1 |
 | 55 | 4 | EPEC | AN registra o evento; a NF-e vai depois à SEFAZ de origem | 168 h (bloqueio do EPEC pendente) | MOC 7.0 §3.3.1 e §3.3.8 |
 | 65 | 9 | off-line | SEFAZ da UF, depois | fim do 1º dia útil seguinte à emissão | MOC 7.0 Anexo IV §2 e §3 |
+| 65 | 4 | EPEC (só SP) | RecepcaoEPEC da SEFAZ-SP registra o evento; a NFC-e vai depois à SEFAZ-SP | 24 h; depois a autorização sai "fora de prazo" (150) | NT 2014.003 §03.1 e §04; MOC 7.0 Anexo I B09-50 |
 | 57, 67 | 2 | off-line | SEFAZ autorizadora, depois | 168 h; depois disso a autorização sai "fora de prazo" (150) | NT CT-e 2026.004 v1.02 §6 |
 | 57, 67 | 7 / 8 | SVC-RS / SVC-SP | a própria SVC | não há: a SVC já autoriza | MOC CT-e 4.00 §11.2 c) e §11.3.3 |
 | 58 | 2 | off-line | SEFAZ (SVRS), depois | 168 h a partir da emissão | MOC MDF-e 3.00b §11.1 |
 
 O que fica **fora**, com motivo:
 
-- EPEC da NFC-e (tpEmis 4): só "a critério da UF" (MOC 7.0 Anexo I, regra B22-60, rejeição 714), e a única UF que o
-  mantém é São Paulo (NT 2016.002 v1.61). O repositório tem o leiaute (pacote oficial "Evento EPEC NFC-e v1.00"), mas
-  não o endereço do serviço da SEFAZ-SP nem as regras e o `cStat` de sucesso do evento: o pedido é recusado com o
-  motivo (`app.nfe.pedido.EPEC_NFCE_FORA`) até essa fonte chegar.
+- EPEC da NFC-e (tpEmis 4) fora de SP: "a critério da UF" (MOC 7.0 Anexo I, regra B22-60, rejeição 714) e só a
+  SEFAZ-SP o mantém (NT 2016.002 v1.61); recusado no pedido (`app.nfe.pedido`). Em SP, o que a fonte ainda não
+  resolve para transmitir está em `app.contingencia.nfce_epec`.
 - FS/FS-DA da NF-e (tpEmis 2/5) não estão no escopo; o modelo 65 nunca aceita SVC e o
   55 nunca aceita off-line (Anexo IV §2: "não sendo aceita esta modalidade de contingência, em nenhuma hipótese,
   para a NF-e").
@@ -47,6 +47,10 @@ ARQUIVO_SVC_CTE = RAIZ / "data" / "contingencia_cte_uf.json"
 #: 168 horas: MDF-e (MOC MDF-e 3.00b §11.1), EPEC da NF-e (MOC 7.0 §3.3.8) e off-line do CT-e/CT-e OS (NT CT-e
 #: 2026.004 v1.02 §6, regra G103/H077: depois disso a autorização sai com cStat 150, fora de prazo).
 SETE_DIAS = timedelta(hours=168)
+#: 24 horas: NFC-e em contingência (tpEmis 4 ou 9) transmitida depois disso sai "150 - autorizado fora de prazo" (MOC
+#: 7.0 Anexo I, regra B09-50, exceção 2). A NT 2014.003 manda observar o "prazo limite definido na legislação" (§03.1
+#: e §04) sem dizer qual; o da SEFAZ-SP não está nas fontes, e este é o único número que elas dão.
+UM_DIA = timedelta(hours=24)
 
 AUTORIZADOR_NORMAL = "normal"
 
@@ -58,6 +62,11 @@ class ContingenciaInvalida(ValueError):
 def mais_168_horas(emissao: datetime) -> datetime:
     """Emissão + 168 horas (o fuso do instante é preservado)."""
     return emissao + SETE_DIAS
+
+
+def mais_24_horas(emissao: datetime) -> datetime:
+    """Emissão + 24 horas (o fuso do instante é preservado)."""
+    return emissao + UM_DIA
 
 
 def fim_do_primeiro_dia_util_seguinte(emissao: datetime) -> datetime:
@@ -127,6 +136,20 @@ _MODALIDADES: tuple[Modalidade, ...] = (
         exige_justificativa=True,
         prazo=fim_do_primeiro_dia_util_seguinte,
         prazo_regra="fim do primeiro dia útil subsequente à emissão (MOC 7.0 Anexo IV §2 e §3)",
+    ),
+    Modalidade(
+        "65",
+        "4",
+        "EPEC",
+        "NT 2014.003 v1.01 (SEFAZ-SP) §03.1, §03.1a e §04; só SP (NT 2016.002 v1.61)",
+        transmissao_posterior=True,
+        exige_justificativa=True,
+        evento_previo=True,
+        prazo=mais_24_horas,
+        prazo_regra=(
+            "24 h da emissão: depois a autorização sai fora de prazo, cStat 150 (MOC 7.0 Anexo I, regra B09-50); "
+            "EPEC pendente além do prazo bloqueia novos EPEC do emitente (NT 2014.003 §04.2)"
+        ),
     ),
     Modalidade(
         "57",
@@ -259,10 +282,12 @@ __all__ = [
     "AUTORIZADOR_NORMAL",
     "MODALIDADES",
     "SETE_DIAS",
+    "UM_DIA",
     "ContingenciaInvalida",
     "Modalidade",
     "conferir_svc",
     "fim_do_primeiro_dia_util_seguinte",
+    "mais_24_horas",
     "mais_168_horas",
     "modalidade",
     "prazo_de",

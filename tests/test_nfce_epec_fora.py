@@ -1,12 +1,13 @@
-"""EPEC da NFC-e (tpEmis 4): recusado com o motivo e as fontes, sem reservar número nem transmitir.
+"""EPEC da NFC-e (tpEmis 4) fora de SP: recusado com o motivo e as fontes, sem reservar número nem transmitir.
 
-A fonte diz que a modalidade existe só "a critério da UF" e que só a SEFAZ-SP a mantém; o repositório tem o leiaute do
-evento, mas não o endereço do serviço nem as regras dele. Os testes conferem os trechos citados nos próprios arquivos
-oficiais, para a recusa não citar o que a fonte não diz, e travam que a recusa sai antes de qualquer efeito.
+A fonte diz que a modalidade existe só "a critério da UF" e que só a SEFAZ-SP a mantém. Os testes conferem os trechos
+citados nos próprios arquivos oficiais (inclusive os endereços da página da SEFAZ-SP, que terminam em `.asm`), para a
+recusa e as pendências não citarem o que a fonte não diz. O fluxo de SP está em `tests/test_nfce_epec_sp.py`.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import zipfile
 from pathlib import Path
@@ -39,8 +40,25 @@ def test_fontes_citadas_dizem_o_que_a_recusa_afirma() -> None:
         RAIZ / "sources" / "oficiais" / "insumos-2026-12-03" / "sp-portal-url-webservices.aspx"
     ).read_text(encoding="utf-8", errors="replace")
     assert "nferecepcaoevento4.asmx" in pagina_sp and "EPEC" not in pagina_sp.upper(), (
-        "a página oficial da SEFAZ-SP no repositório não traz endereço de EPEC da NFC-e"
+        "a página de NF-e da SEFAZ-SP não traz o EPEC da NFC-e; ele está na página da NFC-e"
     )
+    pagina_nfce = (
+        RAIZ / "sources" / "oficiais" / "nfce-epec-sp-2026-12-15" / "WebServices-portal.html"
+    ).read_text(encoding="utf-8")
+    enderecos = json.loads((RAIZ / "data" / "nfce_epec_sp.json").read_text(encoding="utf-8"))
+    for item in enderecos["servicos"]:
+        literal = item["url_na_fonte"].replace(":", "&#58;")
+        assert literal in pagina_nfce, item
+        if literal.endswith(".asm"):
+            assert literal + "x" not in pagina_nfce, (
+                f"a página traz o endereço completo: {literal}x"
+            )
+    assert sum(item["url_na_fonte"].endswith(".asm") for item in enderecos["servicos"]) == 3
+    nt = _texto_pdf(
+        RAIZ / "sources" / "oficiais" / "nfce-epec-sp-2026-12-15" / "NT2014.003_v1.01.pdf",
+        range(4, 5),
+    )
+    assert "DPEC regularmente recebida pela SEFAZ autorizadora" in nt
 
 
 def test_pedido_com_tpemis_4_e_recusado_com_o_motivo() -> None:
@@ -87,7 +105,7 @@ def test_matriz_tem_linha_propria_do_epec_da_nfce() -> None:
         and c.capacidade == "contingência"
         and c.escopo.operacao == "EPEC (tpEmis 4)"
     ]
-    assert linha.implementacao is Implementacao.NOT_STARTED
+    assert linha.implementacao is Implementacao.IMPLEMENTED
     assert linha.dependencia is Dependencia.FONTE_OFICIAL_INDISPONIVEL
-    assert linha.evidencia == "tests/test_nfce_epec_fora.py"
-    assert "SEFAZ-SP" in linha.fonte
+    assert linha.evidencia == "tests/test_nfce_epec_sp.py"
+    assert ".asm" in linha.fonte and "namespace" in linha.fonte

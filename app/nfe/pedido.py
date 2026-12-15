@@ -131,15 +131,12 @@ class PedidoNfeIn(BaseModel):
         return self
 
 
-#: Por que o EPEC da NFC-e não é emitido, com as fontes. A modalidade existe só "a critério da UF" (MOC 7.0 Anexo I,
-#: regra B22-60, rejeição 714) e a SEFAZ-SP é a única que a mantém (NT 2016.002 v1.61, "SEFAZ-SP mantém a
-#: possibilidade de uso do EPEC para a NFC-e"). Do serviço, o repositório tem só o leiaute (pacote oficial "Evento
-#: EPEC NFC-e v1.00"): falta o endereço do autorizador — a página oficial da SEFAZ-SP em `sources/oficiais` lista só
-#: os serviços da NF-e — e as regras de validação e o `cStat` de sucesso do evento.
+#: Por que o EPEC da NFC-e é recusado fora de SP. A modalidade existe só "a critério da UF" (MOC 7.0 Anexo I, regra
+#: B22-60, rejeição 714) e a SEFAZ-SP é a única que a mantém (NT 2016.002 v1.61, "SEFAZ-SP mantém a possibilidade de
+#: uso do EPEC para a NFC-e"; NT 2014.003 v1.01 da SEFAZ-SP).
 EPEC_NFCE_FORA = (
-    "EPEC da NFC-e (tpEmis 4) não é emitido: a modalidade é 'a critério da UF' (MOC 7.0 Anexo I, regra B22-60, "
-    "rejeição 714) e só a SEFAZ-SP a mantém (NT 2016.002 v1.61); o endereço do serviço de EPEC da NFC-e e as "
-    "regras do evento não estão em fonte oficial do repositório. Use a contingência off-line (tipo_emissao 9)"
+    "EPEC da NFC-e (tpEmis 4) só existe em SP: a modalidade é 'a critério da UF' (MOC 7.0 Anexo I, regra B22-60, "
+    "rejeição 714) e só a SEFAZ-SP a mantém (NT 2016.002 v1.61). Use a contingência off-line (tipo_emissao 9)"
 )
 
 
@@ -151,19 +148,18 @@ class PedidoNfceIn(PedidoNfeIn):
     url_consulta: str = Field(min_length=21, max_length=85)
     # `9` (off-line) não está no campo herdado ("1", "4", "6", "7"): o mypy recusa o estreitamento, e alargar a
     # base mudaria o contrato da NF-e (que não aceita `9`). Sem forma limpa, o ignore fica só aqui.
-    tipo_emissao: Literal["1", "9"] = "1"  # type: ignore[assignment]
+    tipo_emissao: Literal["1", "4", "9"] = "1"  # type: ignore[assignment]
     #: `False` monta `indSinc=0`; o envio continua proibido neste ambiente e é
     #: exercitado somente com transporte sintético.
     sincrono: bool = True
     assinatura_qrcode: str | None = Field(default=None, max_length=10000)
 
-    @field_validator("tipo_emissao", mode="before")
-    @classmethod
-    def _sem_epec_da_nfce(cls, valor: object) -> object:
-        """EPEC da NFC-e (tpEmis 4) recusado com o motivo, em vez do erro genérico de valor fora da lista."""
-        if valor == "4":
+    @model_validator(mode="after")
+    def _epec_so_em_sp(self) -> PedidoNfceIn:
+        """EPEC da NFC-e (tpEmis 4) só com emitente de SP; as outras UFs recebem o motivo."""
+        if self.tipo_emissao == "4" and self.emitente.uf.upper() != "SP":
             raise ValueError(EPEC_NFCE_FORA)
-        return valor
+        return self
 
 
 class _Pronto(BaseModel):

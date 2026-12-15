@@ -25,6 +25,7 @@ from app.api.v1.nfe_consulta import (
 from app.api.v1.nfe_emissao import (
     NfeEmitidaOut,
     _ambiente_do_pedido,
+    _emitir_com_epec,
     desfecho_da_emissao,
     obter_cota,
     obter_transporte,
@@ -73,6 +74,8 @@ router = APIRouter(prefix="/nfce", tags=["nfce"])
 MODELO_NFCE = "65"
 #: Contingência off-line da NFC-e (MOC 7.0 Anexo IV §3).
 TPEMIS_OFFLINE = "9"
+#: EPEC da NFC-e, só em SP (NT 2014.003 v1.01 da SEFAZ-SP; `app.contingencia.nfce_epec`).
+TPEMIS_EPEC = "4"
 
 
 def exigir_simulacao_fiscal_habilitada(settings: Settings = Depends(get_settings)) -> None:
@@ -321,6 +324,30 @@ async def emitir_nfce(
         )
 
     ambiente = _ambiente_do_pedido(pedido.ambiente)
+    if pedido.tipo_emissao == TPEMIS_EPEC:
+        # Mesmo caminho do EPEC da NF-e: recusa sem serviço antes do número, grava, registra o evento.
+        if fatura_existente is None:
+            fatura = Invoice(
+                tenant_id=tenant.id,
+                idempotency_key=idempotency_key,
+                status=StatusFatura.PENDENTE,
+                tipo_documento=TipoDocumento.NFCE,
+                ambiente=ambiente,
+                valor_servico="0",
+                descricao_servico="NFC-e emitida em contingência EPEC por /v1/nfce/emitir",
+                competencia=None,
+            )
+            db.add(fatura)
+            await db.flush()
+        return await _emitir_com_epec(
+            db,
+            tenant=tenant,
+            pedido=pedido,
+            certificado=await certificados.abrir_para_uso(db, registro, operacao="assinatura"),
+            transporte=transporte,
+            ambiente=ambiente,
+            fatura=fatura,
+        )
     if pedido.tipo_emissao == TPEMIS_OFFLINE:
         return await _emitir_offline(
             db,
@@ -554,6 +581,12 @@ async def gerar_nfce_assinada(
     """Devolve o XML NFC-e assinado; não há chamada a autorizador."""
     # Antes de reservar número: ambiente fora do leiaute é 422, sem queimar a sequência.
     ambiente = _ambiente_do_pedido(pedido.ambiente)
+    if pedido.tipo_emissao == TPEMIS_EPEC:
+        # O DANFE do EPEC só existe com o protocolo do evento (NT 2014.003 §03.1a D): gerar sem registrar não serve.
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="NFC-e em EPEC (tipo_emissao 4) exige o registro do evento: use POST /v1/nfce/emitir",
+        )
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
         raise ErroDeCliente(

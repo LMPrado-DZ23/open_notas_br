@@ -547,6 +547,16 @@ class Cliente:
             )
         )
 
+    def servicos_epec_nfce(self) -> list[dict[str, Any]]:
+        """`GET /v1/nfce/epec/servicos` — serviços do EPEC da NFC-e (SEFAZ-SP): endereço da fonte e pendências.
+
+        Não consulta a SEFAZ: diz se o motor pode usar cada serviço e, se não, por quê.
+        """
+        dados = json.loads(self._pedir("GET", "/v1/nfce/epec/servicos").corpo.decode("utf-8"))
+        if not isinstance(dados, list):
+            raise ErroDeRede("a API respondeu sem a lista de serviços do EPEC")
+        return [dict(item) for item in dados]
+
     def consultar_cancelamento_nfce(self, chave: str) -> dict[str, Any]:
         """`GET /v1/nfce/{chave}/cancelamento` — estado da intenção local."""
         return self._json(self._pedir("GET", f"/v1/nfce/{chave}/cancelamento"))

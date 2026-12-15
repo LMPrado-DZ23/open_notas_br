@@ -547,6 +547,7 @@ _CATALOGOS = [
     "GET /v1/rejeicoes",
     "GET /v1/rejeicoes/{modelo}/{codigo}",
     "GET /v1/capacidades",
+    "GET /v1/nfce/epec/servicos",
     "GET /v1/cnpj/{cnpj}",
     "GET /v1/tax/aliquotas",
     "GET /v1/tax/aliquotas/{ano}",
