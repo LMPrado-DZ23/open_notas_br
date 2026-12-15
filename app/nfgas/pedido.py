@@ -46,7 +46,7 @@ MEDIDA = r"^[0-9]{1,13}(\.[0-9]{1,4})?$"
 CFOP_NFGAS = frozenset({"5352", "5353", "5651", "5652", "5653", "5654", "5655", "5656"})
 #: G58 (rejeição 435): vItem x qFaturada x fatorPCS x fatorPTZ, tolerância de R$ 0,05 para mais ou para menos.
 TOLERANCIA_G58 = 5
-REGRA_TRIBUTOS = "MOC NFGas 1.00g Anexo I, G61 a G65"
+REGRA_TRIBUTOS = "MOC NFGas 1.00g Anexo I, G61 a G65 (p. 11)"
 REGRA_IBSCBS = "MOC NFGas 1.00g Anexo I, G84, G94 e G107"
 CBENEF = r"^([!-ÿ]{8}|[!-ÿ]{10})$"
 
@@ -69,6 +69,7 @@ class IdeNFGasIn(Estrito):
     cMunFG: str = Field(pattern=r"^[0-9]{7}$")
     finNFGas: str = Field(pattern=r"^[0-9]$")
     tpFat: str = Field(pattern=r"^[0-9]$")
+    tpPagAnt: Literal["1", "2", "3"] | None = None
 
 
 class InstalacaoIn(Estrito):
@@ -205,6 +206,167 @@ class Icms90In(Estrito):
         return self
 
 
+class Icms10In(Estrito):
+    """Tributada com cobrança do ICMS por substituição tributária. Campos na ordem do XSD."""
+
+    CST: Literal["10"]
+    modBC: Literal["0", "1", "2"]
+    vBC_cents: Centavos
+    pICMS_ppm: Ppm
+    vICMS_cents: Centavos
+    pFCP_ppm: Ppm | None = None
+    vFCP_cents: Centavos | None = None
+    modBCST: Literal["0", "1", "2"]
+    pMVAST_ppm: Ppm | None = None
+    vBCST_cents: Centavos
+    pICMSST_ppm: Ppm
+    vICMSST_cents: Centavos
+    pFCPST_ppm: Ppm | None = None
+    vFCPST_cents: Centavos | None = None
+
+    @model_validator(mode="after")
+    def _sequencias(self) -> Icms10In:
+        _juntos("ICMS10 pFCP e vFCP", self.pFCP_ppm, self.vFCP_cents)
+        _juntos("ICMS10 pFCPST e vFCPST", self.pFCPST_ppm, self.vFCPST_cents)
+        return self
+
+
+class Icms20In(Estrito):
+    """Tributada com redução de base de cálculo."""
+
+    CST: Literal["20"]
+    pRedBC_ppm: Ppm
+    vBC_cents: Centavos
+    pICMS_ppm: Ppm
+    vICMS_cents: Centavos
+    vICMSDeson_cents: Centavos | None = None
+    cBenef: str | None = Field(default=None, pattern=CBENEF)
+    pFCP_ppm: Ppm | None = None
+    vFCP_cents: Centavos | None = None
+
+    @model_validator(mode="after")
+    def _sequencias(self) -> Icms20In:
+        _juntos("ICMS20 vICMSDeson e cBenef", self.vICMSDeson_cents, self.cBenef)
+        _juntos("ICMS20 pFCP e vFCP", self.pFCP_ppm, self.vFCP_cents)
+        return self
+
+
+class Icms51In(Estrito):
+    """Tributação com diferimento: o XSD não tem sequência opcional além do `cBenef`."""
+
+    CST: Literal["51"]
+    vBC_cents: Centavos
+    pICMS_ppm: Ppm
+    vICMS_cents: Centavos
+    pDif_ppm: Ppm
+    vICMSOp_cents: Centavos
+    vICMSDif_cents: Centavos
+    cBenef: str | None = Field(default=None, pattern=CBENEF)
+
+
+class Icms60In(Estrito):
+    """ICMS cobrado anteriormente por ST: ou o grupo do ST retido, ou o da base efetiva (escolha do XSD)."""
+
+    CST: Literal["60"]
+    vBCSTRet_cents: Centavos | None = None
+    pICMSSTRet_ppm: Ppm | None = None
+    vICMSSubstituto_cents: Centavos | None = None
+    vICMSSTRet_cents: Centavos | None = None
+    vBCFCPSTRet_cents: Centavos | None = None
+    pFCPSTRet_ppm: Ppm | None = None
+    vFCPSTRet_cents: Centavos | None = None
+    pRedBCEfet_ppm: Ppm | None = None
+    vBCEfet_cents: Centavos | None = None
+    pICMSEfet_ppm: Ppm | None = None
+    vICMSEfet_cents: Centavos | None = None
+    vICMSDeson_cents: Centavos | None = None
+    cBenef: str | None = Field(default=None, pattern=CBENEF)
+
+    @model_validator(mode="after")
+    def _escolha(self) -> Icms60In:
+        retido = (self.vBCSTRet_cents, self.pICMSSTRet_ppm, self.vICMSSTRet_cents)
+        efetivo = (
+            self.pRedBCEfet_ppm,
+            self.vBCEfet_cents,
+            self.pICMSEfet_ppm,
+            self.vICMSEfet_cents,
+        )
+        if all(c is not None for c in retido) and all(c is None for c in efetivo):
+            _juntos(
+                "ICMS60 vBCFCPSTRet, pFCPSTRet e vFCPSTRet",
+                self.vBCFCPSTRet_cents,
+                self.pFCPSTRet_ppm,
+                self.vFCPSTRet_cents,
+            )
+        elif all(c is not None for c in efetivo) and all(
+            c is None
+            for c in (
+                *retido,
+                self.vICMSSubstituto_cents,
+                self.vBCFCPSTRet_cents,
+                self.pFCPSTRet_ppm,
+                self.vFCPSTRet_cents,
+            )
+        ):
+            pass
+        else:
+            raise ValueError(
+                "ICMS60: informe o grupo do ST retido (vBCSTRet, pICMSSTRet, vICMSSTRet) ou o da base efetiva "
+                "(pRedBCEfet, vBCEfet, pICMSEfet, vICMSEfet), nunca os dois nem pela metade"
+            )
+        _juntos("ICMS60 vICMSDeson e cBenef", self.vICMSDeson_cents, self.cBenef)
+        return self
+
+
+class Icms70In(Estrito):
+    """Redução de base de cálculo com cobrança do ICMS por ST."""
+
+    CST: Literal["70"]
+    modBC: Literal["0", "1", "2"]
+    pRedBC_ppm: Ppm
+    vBC_cents: Centavos
+    pICMS_ppm: Ppm
+    vICMS_cents: Centavos
+    vBCFCP_cents: Centavos | None = None
+    pFCP_ppm: Ppm | None = None
+    vFCP_cents: Centavos | None = None
+    modBCST: Literal["0", "1", "2"]
+    pMVAST_ppm: Ppm | None = None
+    pRedBCST_ppm: Ppm | None = None
+    vBCST_cents: Centavos
+    pICMSST_ppm: Ppm
+    vICMSST_cents: Centavos
+    vBCFCPST_cents: Centavos | None = None
+    pFCPST_ppm: Ppm | None = None
+    vFCPST_cents: Centavos | None = None
+    vICMSDeson_cents: Centavos | None = None
+    motDesICMS: Literal["3", "9", "12"] | None = None
+    indDeduzDeson: Literal["0", "1"] | None = None
+    vICMSSTDeson_cents: Centavos | None = None
+    motDesICMSST: Literal["3", "9", "12"] | None = None
+
+    @model_validator(mode="after")
+    def _sequencias(self) -> Icms70In:
+        _juntos("ICMS70 vBCFCP, pFCP e vFCP", self.vBCFCP_cents, self.pFCP_ppm, self.vFCP_cents)
+        _juntos(
+            "ICMS70 vBCFCPST, pFCPST e vFCPST",
+            self.vBCFCPST_cents,
+            self.pFCPST_ppm,
+            self.vFCPST_cents,
+        )
+        _juntos("ICMS70 vICMSDeson e motDesICMS", self.vICMSDeson_cents, self.motDesICMS)
+        if self.indDeduzDeson is not None and self.vICMSDeson_cents is None:
+            raise ValueError("ICMS70: indDeduzDeson só vai com vICMSDeson e motDesICMS")
+        _juntos("ICMS70 vICMSSTDeson e motDesICMSST", self.vICMSSTDeson_cents, self.motDesICMSST)
+        return self
+
+
+class IcmsPrevistoIn(Estrito):
+    """`gICMSPrevistoPagtoAntecip`: ICMS a incidir no fornecimento futuro (NT 2026.004 v1.02, pp. 5-6)."""
+
+    vICMSPrevisto_cents: Centavos
+
+
 class PisIn(Estrito):
     CST: Literal["01", "02", "06", "07", "08", "09", "49"]
     vBC_cents: Centavos
@@ -230,8 +392,14 @@ class ImpostoNFGasIn(Estrito):
 
     orig: Literal["0", "1", "2", "3", "4", "5", "6", "7", "8"] | None = None
     ICMS00: Icms00In | None = None
+    ICMS10: Icms10In | None = None
+    ICMS20: Icms20In | None = None
     ICMS40: Icms40In | None = None
+    ICMS51: Icms51In | None = None
+    ICMS60: Icms60In | None = None
+    ICMS70: Icms70In | None = None
     ICMS90: Icms90In | None = None
+    gICMSPrevistoPagtoAntecip: IcmsPrevistoIn | None = None
     indSemCST: Literal["1"] | None = None
     IBSCBS: IbsCbsIn
     PIS: PisIn | None = None
@@ -240,31 +408,34 @@ class ImpostoNFGasIn(Estrito):
 
     @model_validator(mode="after")
     def _uma_tributacao_de_icms(self) -> ImpostoNFGasIn:
-        grupos = sum(g is not None for g in (self.ICMS00, self.ICMS40, self.ICMS90))
+        grupos = sum(g is not None for _, g in self._grupos_de_icms())
         if self.indSemCST is not None:
             if grupos or self.orig is not None:
                 raise ValueError("imposto: indSemCST vai sem orig e sem grupo de ICMS")
         elif grupos != 1 or self.orig is None:
             raise ValueError(
-                "imposto: informe orig e exatamente um de ICMS00, ICMS40 e ICMS90, ou indSemCST"
+                "imposto: informe orig e exatamente um grupo de ICMS (ICMS00 a ICMS90 ou "
+                "gICMSPrevistoPagtoAntecip), ou indSemCST"
             )
         return self
+
+    def _grupos_de_icms(self) -> tuple[tuple[str, Estrito | None], ...]:
+        return (
+            ("ICMS00", self.ICMS00),
+            ("ICMS10", self.ICMS10),
+            ("ICMS20", self.ICMS20),
+            ("ICMS40", self.ICMS40),
+            ("ICMS51", self.ICMS51),
+            ("ICMS60", self.ICMS60),
+            ("ICMS70", self.ICMS70),
+            ("ICMS90", self.ICMS90),
+            ("gICMSPrevistoPagtoAntecip", self.gICMSPrevistoPagtoAntecip),
+        )
 
     @property
     def icms(self) -> tuple[str, Estrito] | None:
         """(tag, grupo) do ICMS informado; `None` com `indSemCST`."""
-        return next(
-            (
-                (nome, grupo)
-                for nome, grupo in (
-                    ("ICMS00", self.ICMS00),
-                    ("ICMS40", self.ICMS40),
-                    ("ICMS90", self.ICMS90),
-                )
-                if grupo is not None
-            ),
-            None,
-        )
+        return next(((nome, g) for nome, g in self._grupos_de_icms() if g is not None), None)
 
 
 class DetNFGasIn(Estrito):
@@ -281,6 +452,9 @@ class IcmsTotIn(Estrito):
     vICMS_cents: Centavos
     vICMSDeson_cents: Centavos
     vFCP_cents: Centavos
+    vBCST_cents: Centavos = 0
+    vST_cents: Centavos = 0
+    vFCPST_cents: Centavos = 0
 
 
 class TotalNFGasIn(Estrito):
@@ -376,6 +550,9 @@ class Totais:
     vICMS: int
     vICMSDeson: int
     vFCP: int
+    vBCST: int
+    vST: int
+    vFCPST: int
     vPIS: int
     vCOFINS: int
     vTxReg: int
@@ -399,6 +576,14 @@ def _conferir_cabecalho(
             campo="ide.finNFGas",
             capacidade=f"finNFGas={ide.finNFGas}",
             motivo="só a NFGás normal (0) é montada; a de substituição (3) ainda não",
+        )
+    if ide.tpPagAnt == "3":
+        erros.add(
+            CodigoErro.CAPACIDADE_INDISPONIVEL,
+            campo="ide.tpPagAnt",
+            capacidade="tpPagAnt=3",
+            motivo="fornecimento de pagamento antecipado exige gPagAntecipado/chDFePagAnt por item "
+            "(NT 2026.002 v1.00, p. 11) e cClassTrib 820008: ainda não montado",
         )
     if ide.tpFat != "1":
         erros.add(
@@ -446,7 +631,7 @@ def _decimal(texto: str | None, padrao: str = "1") -> Decimal:
     return Decimal(texto if texto is not None else padrao)
 
 
-def _conferir_item(erros: Coletor, n: int, det: DetNFGasIn) -> None:
+def _conferir_item(erros: Coletor, n: int, det: DetNFGasIn, tp_pag_ant: str | None = None) -> None:
     prod, imposto = det.prod, det.imposto
     bruto = (
         _decimal(prod.vItem_dec)
@@ -501,24 +686,44 @@ def _conferir_item(erros: Coletor, n: int, det: DetNFGasIn) -> None:
         erros.add(CodigoErro.REGRA_LEIAUTE, item=n, campo="prod.CFOP", regra="G66 (rejeição 540)")
     if prod.CFOP is not None and prod.CFOP not in CFOP_NFGAS:
         erros.add(CodigoErro.REGRA_LEIAUTE, item=n, campo="prod.CFOP", regra="G66a (rejeição 433)")
+    previsto = imposto.gICMSPrevistoPagtoAntecip
+    antecipado = tp_pag_ant in ("1", "2")
+    regra_previsto = "NT 2026.004 v1.02, pp. 5-6 (rejeições 1051 a 1053; produção em 01/03/2027)"
+    if previsto is not None and not antecipado:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            item=n,
+            campo="imposto.gICMSPrevistoPagtoAntecip",
+            regra=f"{regra_previsto}: só com tpPagAnt 1 ou 2",
+        )
+    if previsto is None and antecipado:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            item=n,
+            campo="imposto.gICMSPrevistoPagtoAntecip",
+            regra=f"{regra_previsto}: obrigatório com tpPagAnt 1 ou 2",
+        )
     icms = imposto.icms
     if icms is not None:
         nome, grupo = icms
         base = getattr(grupo, "vBC_cents", None)
-        ibscbs.aritmetica(
-            erros,
-            n,
-            nome,
-            base,
-            getattr(grupo, "pICMS_ppm", None),
-            getattr(grupo, "vICMS_cents", None),
-            regra=REGRA_TRIBUTOS,
-        )
+        base_fcp = getattr(grupo, "vBCFCP_cents", None)
+        # G61 (CST 00, 10, 20, 70) e G62 (CST 90): vICMS = vBC x pICMS; o 51 (diferimento) não está nelas.
+        if nome != "ICMS51":
+            ibscbs.aritmetica(
+                erros,
+                n,
+                nome,
+                base,
+                getattr(grupo, "pICMS_ppm", None),
+                getattr(grupo, "vICMS_cents", None),
+                regra=REGRA_TRIBUTOS,
+            )
         ibscbs.aritmetica(
             erros,
             n,
             f"{nome}.FCP",
-            base,
+            base if base_fcp is None else base_fcp,
             getattr(grupo, "pFCP_ppm", None),
             getattr(grupo, "vFCP_cents", None),
             regra=REGRA_TRIBUTOS,
@@ -572,6 +777,9 @@ def calcular_totais(documento: DocumentoNFGasIn, *, ano_emissao: int) -> Totais:
         vICMS=_somar(documento, lambda d: _icms(d, "vICMS_cents")),
         vICMSDeson=_somar(documento, lambda d: _icms(d, "vICMSDeson_cents")),
         vFCP=_somar(documento, lambda d: _icms(d, "vFCP_cents")),
+        vBCST=_somar(documento, lambda d: _icms(d, "vBCST_cents")),
+        vST=_somar(documento, lambda d: _icms(d, "vICMSST_cents")),
+        vFCPST=_somar(documento, lambda d: _icms(d, "vFCPST_cents")),
         vPIS=_somar(documento, lambda d: d.imposto.PIS.vPIS_cents if d.imposto.PIS else None),
         vCOFINS=_somar(
             documento, lambda d: d.imposto.COFINS.vCOFINS_cents if d.imposto.COFINS else None
@@ -593,6 +801,9 @@ def _conferir_totais(erros: Coletor, informado: TotalNFGasIn, totais: Totais) ->
         ("ICMSTot.vICMS_cents", icms.vICMS_cents, totais.vICMS),
         ("ICMSTot.vICMSDeson_cents", icms.vICMSDeson_cents, totais.vICMSDeson),
         ("ICMSTot.vFCP_cents", icms.vFCP_cents, totais.vFCP),
+        ("ICMSTot.vBCST_cents", icms.vBCST_cents, totais.vBCST),
+        ("ICMSTot.vST_cents", icms.vST_cents, totais.vST),
+        ("ICMSTot.vFCPST_cents", icms.vFCPST_cents, totais.vFCPST),
         ("vCOFINS_cents", informado.vCOFINS_cents, totais.vCOFINS),
         ("vPIS_cents", informado.vPIS_cents, totais.vPIS),
         ("vTxReg_cents", informado.vTxReg_cents, totais.vTxReg),
@@ -635,7 +846,7 @@ def conferir(
     erros = Coletor()
     _conferir_cabecalho(erros, emitente, documento)
     for n, det in enumerate(documento.det, start=1):
-        _conferir_item(erros, n, det)
+        _conferir_item(erros, n, det, documento.ide.tpPagAnt)
     totais = calcular_totais(documento, ano_emissao=dh_emissao.year)
     _conferir_totais(erros, documento.total, totais)
     erros.levantar()

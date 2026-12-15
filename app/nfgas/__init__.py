@@ -13,8 +13,9 @@ Escopo desta entrega, e por quê:
 - emissão **normal** (`tpEmis` 1) e em **contingência off-line** (`tpEmis` 2, MOC §11, na rota v1), NFGás **normal**
   (`finNFGas` 0) com **faturamento normal** (`tpFat` 1). A substituição (`finNFGas` 3) e o faturamento agregado e
   agregador (`tpFat` 2 e 3) são recusados com `409 CAPACIDADE_INDISPONIVEL`;
-- ICMS00, ICMS40/41, ICMS90 ou `indSemCST`; os grupos com substituição tributária, diferimento e pagamento antecipado
-  do ICMS (ICMS10, 20, 51, 60, 70 e `gICMSPrevistoPagtoAntecip`) ainda não;
+- ICMS00, 10, 20, 40/41, 51, 60, 70, 90, `gICMSPrevistoPagtoAntecip` (com `tpPagAnt` 1 ou 2) ou `indSemCST`: o cliente
+  declara base, alíquota e valor, o motor confere `vICMS = vBC x pICMS` onde o Anexo I manda (G61, G62, p. 11) e
+  monta no XSD;
 - o autorizador é a SVRS para as 27 UFs (página oficial com um autorizador só e o MOC §2.1.1; ADR 0035).
 """
 
@@ -32,11 +33,11 @@ LEIAUTE = {"versao": VERSAO, "pacote": "PL_NFGas NT2026.004 RTC 1.02"}
 #: O que o motor monta e o que recusa (`/v2/capacidades`, ONB-210).
 CAPACIDADES = {
     "grupos": [
-        "ide (tpEmis 1, e 2 com dhCont/xJust na rota v1; finNFGas 0, tpFat 1)",
+        "ide (tpEmis 1, e 2 com dhCont/xJust na rota v1; finNFGas 0, tpFat 1; tpPagAnt 1 ou 2)",
         "emit, dest (CNPJ, CPF ou idOutros; cNIS ou NB), instalacao, gMed",
         "det/gNormal com gTarif, prod (gMedicao, CFOP da NFGás, fatores PCS/PTZ/P/T, vItemLiq/vProdLiq) e sinal de "
         "dedução (cClass 5xxxxxx)",
-        "ICMS00, ICMS40, ICMS90 ou indSemCST; IBSCBS (gIBSCBS com gIBSUF, gIBSMun e gCBS), PIS, COFINS, TxReg",
+        "ICMS00, ICMS10, ICMS20, ICMS40, ICMS51, ICMS60, ICMS70, ICMS90, gICMSPrevistoPagtoAntecip ou indSemCST; IBSCBS (gIBSCBS com gIBSUF, gIBSMun e gCBS), PIS, COFINS, TxReg",
         "total com ICMSTot, IBSCBSTot e vTotDFe (NT 2026.004), gFat com débito automático e gPIX",
         "gAgencia com gHistCons, autXML, infAdic",
         "eventos 110111 (cancelamento), 110300 e 110301 (vinculação de pagamento, NT 2026.001)",
@@ -48,14 +49,14 @@ CAPACIDADES = {
         },
         {"capacidade": "finNFGas=3", "motivo": "NFGás de substituição (gSub) ainda não"},
         {"capacidade": "tpFat=2/3", "motivo": "faturamento agregado e agregador ainda não"},
-        {
-            "capacidade": "ICMS10/ICMS20/ICMS51/ICMS60/ICMS70/gICMSPrevistoPagtoAntecip",
-            "motivo": "ICMS com ST, redução, diferimento e pagamento antecipado ainda não",
-        },
         {"capacidade": "gVolContrat", "motivo": "volumes contratados ainda não"},
         {
-            "capacidade": "gCompraGov/tpPagAnt",
-            "motivo": "compra governamental e pagamento antecipado ainda não",
+            "capacidade": "gCompraGov",
+            "motivo": "compra governamental ainda não",
+        },
+        {
+            "capacidade": "tpPagAnt=3",
+            "motivo": "fornecimento de pagamento antecipado (gPagAntecipado/chDFePagAnt, NT 2026.002 p. 11) ainda não",
         },
         {
             "capacidade": "pgtoVinc",

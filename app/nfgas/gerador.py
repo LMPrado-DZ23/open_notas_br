@@ -8,8 +8,8 @@ já conferiu contra os informados. Chave, endereço, destinatário, QR Code e as
 Escolhas do XSD que este gerador decide, com a fonte:
 
 - o item vai em `det/gNormal` (faturamento normal, `tpFat` 1): o `gAgregadora` é do agregador e não é montado;
-- `ICMSTot` leva `vBCST`, `vST` e `vFCPST` zerados: o XSD os exige, e os grupos de ICMS com substituição tributária
-  (10, 60, 70) não são aceitos no pedido, então não há valor a somar;
+- `ICMSTot` leva `vBCST`, `vST` e `vFCPST` somados dos campos de mesmo nome dos itens (ICMS10 e ICMS70, os únicos
+  que os têm); sem ST ficam zerados, que o XSD exige;
 - `retTrib` do item não é montado e `vRetTribTot` sai zerado (nenhuma retenção federal é aceita);
 - `vTarifAplic` é `TDec_0908`: oito casas decimais exatas.
 """
@@ -54,19 +54,13 @@ from app.nfgas.perfil import PERFIL
 
 
 def _grupo_icms(imposto: etree._Element, tag: str, grupo) -> None:
-    """`ICMS00`, `ICMS40` ou `ICMS90`, com os campos na ordem do XSD; sequência opcional ausente não sai."""
+    """Grupo de ICMS com os campos na ordem em que o modelo os declara, que é a do XSD; ausente não sai.
+
+    O sufixo diz a unidade: `_cents` vira reais, `_ppm` vira percentual, o resto sai como veio.
+    """
     g = sub(imposto, tag)
-    sub(g, "CST", grupo.CST)
-    for campo in (
-        "vBC_cents",
-        "pICMS_ppm",
-        "vICMS_cents",
-        "vICMSDeson_cents",
-        "cBenef",
-        "pFCP_ppm",
-        "vFCP_cents",
-    ):
-        valor = getattr(grupo, campo, None)
+    for campo in type(grupo).model_fields:
+        valor = getattr(grupo, campo)
         if valor is None:
             continue
         if campo.endswith("_cents"):
@@ -194,9 +188,9 @@ def _total(inf: etree._Element, totais: Totais) -> None:
         ("vICMS", totais.vICMS),
         ("vICMSDeson", totais.vICMSDeson),
         ("vFCP", totais.vFCP),
-        ("vBCST", 0),
-        ("vST", 0),
-        ("vFCPST", 0),
+        ("vBCST", totais.vBCST),
+        ("vST", totais.vST),
+        ("vFCPST", totais.vFCPST),
     ):
         sub(icms, tag, moeda(valor))
     # `retTrib` não é montado: as retenções do total são zero.
@@ -294,6 +288,7 @@ def gerar(
     ):
         sub(ide, tag, valor)
     escrever_contingencia(ide, identificacao)
+    opcional(ide, "tpPagAnt", documento.ide.tpPagAnt)
 
     emit = sub(inf, "emit")
     sub(emit, "CNPJ", emitente.CNPJ)
