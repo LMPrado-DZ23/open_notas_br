@@ -273,6 +273,35 @@ CASOS.update(
         "GET /v2/nfag/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
             "referencia_nfag", fixos={"tipo": "cancelamento", "sequencia": "1"}
         ),
+        "GET /v1/nfgas/{chave}": Caso("nfgas"),
+        "GET /v1/nfgas/{chave}/xml": Caso("nfgas"),
+        "GET /v1/nfgas/{chave}/danfgas": Caso("nfgas"),
+        "POST /v1/nfgas/{chave}/consultar": Caso("nfgas"),
+        "POST /v1/nfgas/{chave}/cancelar": Caso("nfgas", json={"justificativa": _JUSTIFICATIVA}),
+        "POST /v1/nfgas/{chave}/vincular-pagamento": Caso(
+            "nfgas",
+            json={
+                "pgto": {
+                    "nPag": 1,
+                    "idTransacao": "PIX-0001",
+                    "tpMeioPgto": "17",
+                    "CNPJReceb": "11222333000181",
+                    "CNPJBasePSP": "00000000",
+                }
+            },
+        ),
+        "POST /v1/nfgas/{chave}/cancelar-vinculacao": Caso(
+            "nfgas", json={"protocolo_vinculacao": "3432600000000456"}
+        ),
+        "GET /v2/nfgas/documentos/{referencia}": Caso("referencia_nfgas"),
+        "POST /v2/nfgas/documentos/{referencia}/reconsultar": Caso("referencia_nfgas"),
+        "GET /v2/nfgas/documentos/{referencia}/xml": Caso("referencia_nfgas"),
+        "GET /v2/nfgas/documentos/{referencia}/pdf": Caso("referencia_nfgas"),
+        "POST /v2/nfgas/documentos/{referencia}/eventos": Caso("referencia_nfgas", json=_EVENTO_V2),
+        "GET /v2/nfgas/documentos/{referencia}/eventos": Caso("referencia_nfgas"),
+        "GET /v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
+            "referencia_nfgas", fixos={"tipo": "cancelamento", "sequencia": "1"}
+        ),
         "GET /v2/nfcom/documentos/{referencia}": Caso("referencia_nfcom"),
         "POST /v2/nfcom/documentos/{referencia}/reconsultar": Caso("referencia_nfcom"),
         "GET /v2/nfcom/documentos/{referencia}/xml": Caso("referencia_nfcom"),
@@ -443,6 +472,7 @@ async def cenario(cliente, app_teste, sessao_db):
     chave_nfe, chave_nfce, chave_cte = _chave("55", 1), _chave("65", 2), _chave("57", 3)
     chave_mdfe, chave_cteos, chave_nfcom = _chave("58", 4), _chave("67", 6), _chave("62", 7)
     chave_nfag = _chave("75", 8)
+    chave_nfgas = _chave("76", 9)
     nfce = _documento(tenant_a, TipoDocumento.NFCE, chave_nfce)
     nfe = _documento(tenant_a, TipoDocumento.NFE, chave_nfe)
     sessao_db.add_all(
@@ -454,6 +484,7 @@ async def cenario(cliente, app_teste, sessao_db):
             _documento(tenant_a, TipoDocumento.CTE_OS, chave_cteos),
             nfcom := _documento(tenant_a, TipoDocumento.NFCOM, chave_nfcom),
             nfag := _documento(tenant_a, TipoDocumento.NFAG, chave_nfag),
+            nfgas := _documento(tenant_a, TipoDocumento.NFGAS, chave_nfgas),
         ]
     )
     await sessao_db.flush()
@@ -569,6 +600,18 @@ async def cenario(cliente, app_teste, sessao_db):
         calculo={},
         sequencia_aviso=0,
     )
+    referencia_nfgas = uuid.uuid4().hex
+    nfgas_v2 = DocumentoV2(
+        tenant_id=tenant_a,
+        modelo="nfgas",
+        referencia=referencia_nfgas,
+        hash_pedido="0" * 64,
+        ambiente="homologacao",
+        estado="autorizado",
+        fiscal_document_id=nfgas.id,
+        calculo={},
+        sequencia_aviso=0,
+    )
     referencia_venda = uuid.uuid4().hex
     venda_a = Venda(
         tenant_id=tenant_a,
@@ -579,7 +622,17 @@ async def cenario(cliente, app_teste, sessao_db):
     )
     csrt_a = CsrtTenant(tenant_id=tenant_a, uf="PR", id_csrt="01", csrt_selado=b"\x00")
     sessao_db.add_all(
-        [documento_v2, nfcom_v2, nfag_v2, nfe_evento, entrega_a, recebido_a, venda_a, csrt_a]
+        [
+            documento_v2,
+            nfcom_v2,
+            nfag_v2,
+            nfgas_v2,
+            nfe_evento,
+            entrega_a,
+            recebido_a,
+            venda_a,
+            csrt_a,
+        ]
     )
     await sessao_db.flush()
     sessao_db.add(
@@ -617,6 +670,8 @@ async def cenario(cliente, app_teste, sessao_db):
             "referencia_nfcom": (referencia_nfcom, uuid.uuid4().hex),
             "nfag": (chave_nfag, _chave("75", 96)),
             "referencia_nfag": (referencia_nfag, uuid.uuid4().hex),
+            "nfgas": (chave_nfgas, _chave("76", 95)),
+            "referencia_nfgas": (referencia_nfgas, uuid.uuid4().hex),
             "recibo": ("521234567890123", "529999999999999"),
             "referencia_v2": (referencia_a, uuid.uuid4().hex),
             "serie_v2": ("41", "998"),
