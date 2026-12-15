@@ -4,7 +4,7 @@
 > citação de id inexistente e esta página desatualizada.
 
 81 requisitos: 22 atendidos, 33 parciais, 21 faltando, 4 em construção e 1 externos.
-34 ids citados por algum teste.
+35 ids citados por algum teste.
 
 ## Mapa
 
@@ -49,7 +49,7 @@
 | ONB-103 | parcial | — | goldens do conteúdo pronto; falta remessa |
 | ONB-104 | parcial | — | EPEC e SVC pelo `/v2` faltam |
 | ONB-105 | falta | — | CNPJ alfanumérico em emitente, destinatário, chave, DV e certificado |
-| ONB-106 | externo | — | D2 |
+| ONB-106 | externo | `tests/test_producao_trava.py`<br>`tests/test_producao_trava.py::test_v2_so_aceita_producao_com_trava_nos_eventos` | D2 |
 | ONB-110 | parcial | `tests/test_contrato_v2_conteudo_rota.py` | — |
 | ONB-111 | atendido | `tests/test_contrato_v2.py::test_cancelamento_de_nfce` | — |
 | ONB-112 | falta | — | contingência da NFC-e pelo `/v2` |
