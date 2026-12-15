@@ -153,3 +153,11 @@ def test_numero_do_evento_vem_de_numero_dps_ou_do_rps_da_rota_municipal() -> Non
     assert carga.numero_do_evento({"id_dps": "x"}) is None
     assert carga.numero_do_evento({"numero_dps": "abc"}) is None
     assert carga.numero_do_evento(None) is None
+
+
+def test_a_serie_comeca_no_numero_1() -> None:
+    """Sem nada no número 1 a lacuna é do 1: contar a partir do 2 esconderia o primeiro número perdido."""
+    resultado = carga.conferir_numeracao(
+        [D(numero=2, situacao="authorized", prova=True)], [], proximo=3
+    )
+    assert resultado["lacunas_sem_explicacao"] == [{"nDPS": 1}]
