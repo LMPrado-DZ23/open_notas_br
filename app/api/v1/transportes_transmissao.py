@@ -45,7 +45,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends
 from lxml import etree
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
@@ -63,6 +63,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.retorno_de_evento import RESERVA_DO_EVENTO
 from app.core.transmissao import (
     exigir_escopo_de_transmissao,
     exigir_producao_habilitada,
@@ -74,6 +75,7 @@ from app.cte import autorizacao as cte_autorizacao
 from app.cte.gerador import gerar_assinado as gerar_cte
 from app.cte.schemas import CTeIn
 from app.cte.transmissao import enviar as enviar_cte
+from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import STATUS_PENDENTE, DocumentoContingencia
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
@@ -253,6 +255,54 @@ async def _url_do_servico(
     return url
 
 
+#: `mensagem_status` da linha gravada **antes** da rede: a tentativa está com o autorizador. Com `SEM_CONF` (o
+#: desfecho ainda não é conhecido) e `updated_at` dentro de `RESERVA_DA_EMISSAO`, a repetição responde
+#: `IDEMPOTENCIA_EM_ANDAMENTO` sem enviar; vencida (o processo caiu no meio), vale o `SEM_CONF`: consultar a chave.
+EM_VOO = "transmissão em andamento: aguardando o autorizador"
+#: O mesmo prazo da reserva do evento (`app.core.retorno_de_evento`): seis vezes o timeout do transporte, sem nova
+#: tentativa; só vence se o processo caiu no meio.
+RESERVA_DA_EMISSAO = RESERVA_DO_EVENTO
+
+
+def _em_voo(documento: FiscalDocument, *, vigente: bool) -> bool:
+    return documento.codigo_status == "SEM_CONF" and documento.mensagem_status == EM_VOO and vigente
+
+
+async def _resposta_do_gravado(
+    db: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    perfil: _Perfil,
+    chave: str,
+    existente: FiscalDocument,
+) -> DocumentoEmitidoOut:
+    """Repetição da mesma chave: o gravado responde; sem veredito, 504 com a instrução de consultar."""
+    linha = await contingencia.obter(db, tenant_id=tenant_id, chave=chave)
+    saida = contingencia.para_saida(linha) if linha is not None else None
+    com_prova = tem_autorizacao(existente)
+    pendente = linha is not None and linha.status == STATUS_PENDENTE
+    # Respondem com o que está gravado: o autorizado (ou cancelado), o que tem veredito do autorizador e o emitido
+    # em contingência que espera a transmissão. O resto (processamento, serviço, duplicidade, "não consta") pode
+    # existir no autorizador: só a consulta resolve.
+    if com_prova or pendente or veredito_gravado(existente):
+        return DocumentoEmitidoOut(
+            chave=existente.chave or chave,
+            cstat=cstat_gravado(existente),
+            motivo=motivo_gravado(existente),
+            protocolo=existente.protocolo if com_prova else None,
+            autorizado=autorizacao_vigente(existente),
+            contingencia=saida,
+        )
+    raise ErroDeCliente(
+        CodigoErro.AUTORIZADOR_INACESSIVEL,
+        detalhe=(
+            f"o desfecho da tentativa anterior deste {perfil.rotulo} não está confirmado "
+            f"(status gravado: {existente.codigo_status or 'SEM_CONF'}); reenviar pode duplicar"
+        ),
+        proxima_acao=f"consulte a chave {chave} antes de reenviar",
+    )
+
+
 async def _fluxo(
     *,
     db: AsyncSession,
@@ -276,51 +326,44 @@ async def _fluxo(
     exigir_escopo_de_transmissao(tenant)
     tenant_id = tenant.id
     ator = tenant.api_key_prefix
+    trava = f"transmissao:{perfil.tipo}:{chave}"
 
-    # Duas transmissões simultâneas da mesma chave passam pelo pré-check e **as duas chamam o
-    # autorizador**; a segunda só descobre a duplicata ao commitar. Serializa por (tipo, chave)
-    # antes de consultar: a segunda espera o commit da primeira e devolve a prova, sem retransmitir.
-    await travar(db, tenant_id, f"transmissao:{perfil.tipo}:{chave}")
+    # Duas transmissões simultâneas da mesma chave passariam as duas pelo pré-check e **as duas chamariam o
+    # autorizador**. A trava serializa a leitura e a reserva: a primeira grava a linha "em voo" e solta a trava no
+    # commit, **antes** da rede; a segunda acha a linha em voo e responde 409 sem enviar. Nada fica travado no banco
+    # durante a chamada ao autorizador.
+    await travar(db, tenant_id, trava)
 
-    # Replay da mesma chave: transmitir de novo e só então descobrir que o documento
-    # existe custa uma segunda chamada ao autorizador e termina em 500 na constraint.
-    # Sucesso anterior devolve a prova, e rejeição devolve a rejeição; desfecho incerto devolve 504 com a
-    # instrução de consultar — reenviar às cegas é como se duplica documento fiscal.
-    existente = await db.scalar(
-        select(FiscalDocument).where(
-            FiscalDocument.tenant_id == tenant_id,
-            FiscalDocument.tipo_documento == perfil.tipo,
-            FiscalDocument.chave == chave,
-        )
-    )
-    if existente is not None:
-        linha = await contingencia.obter(db, tenant_id=tenant_id, chave=chave)
-        saida = contingencia.para_saida(linha) if linha is not None else None
-        com_prova = tem_autorizacao(existente)
-        pendente = linha is not None and linha.status == STATUS_PENDENTE
-        # Respondem com o que está gravado: o autorizado (ou cancelado), o que tem veredito do autorizador e o emitido
-        # em contingência que espera a transmissão. O resto (processamento, serviço, duplicidade, "não consta") pode
-        # existir no autorizador: só a consulta resolve.
-        if com_prova or pendente or veredito_gravado(existente):
-            return DocumentoEmitidoOut(
-                chave=existente.chave or chave,
-                cstat=cstat_gravado(existente),
-                motivo=motivo_gravado(existente),
-                protocolo=existente.protocolo if com_prova else None,
-                autorizado=autorizacao_vigente(existente),
-                contingencia=saida,
+    # Replay da mesma chave: transmitir de novo e só então descobrir que o documento existe custa uma segunda chamada
+    # ao autorizador e termina em 500 na constraint. Sucesso anterior devolve a prova, e rejeição devolve a rejeição;
+    # desfecho incerto devolve 504 com a instrução de consultar — reenviar às cegas é como se duplica documento fiscal.
+    achado = (
+        await db.execute(
+            select(
+                FiscalDocument, FiscalDocument.updated_at > func.now() - RESERVA_DA_EMISSAO
+            ).where(
+                FiscalDocument.tenant_id == tenant_id,
+                FiscalDocument.tipo_documento == perfil.tipo,
+                FiscalDocument.chave == chave,
             )
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=(
-                f"o desfecho da tentativa anterior deste {perfil.rotulo} não está confirmado "
-                f"(status gravado: {existente.codigo_status or 'SEM_CONF'}); reenviar pode duplicar"
-            ),
-            proxima_acao=f"consulte a chave {chave} antes de reenviar",
+        )
+    ).first()
+    if achado is not None:
+        existente, vigente = achado
+        if _em_voo(existente, vigente=vigente):
+            raise ErroDeCliente(
+                CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
+                detalhe=(
+                    f"este {perfil.rotulo} já está sendo transmitido por outra requisição; nada foi reenviado. "
+                    "Repita o mesmo pedido em instantes para ver o desfecho"
+                ),
+            )
+        return await _resposta_do_gravado(
+            db, tenant_id=tenant_id, perfil=perfil, chave=chave, existente=existente
         )
 
     # Produção (E9) depois da repetição, que só devolve o gravado, e antes do certificado e da rede. O modelo é o
-    # do perfil da rota (57 CT-e, 67 CT-e OS, 58 MDF-e), não o `mod` da chave do pedido.
+    # do perfil da rota (57 CT-e e CT-e Simplificado, 67 CT-e OS, 58 MDF-e), não o `mod` da chave do pedido.
     exigir_producao_habilitada(tenant, modelo=modelo_do_codigo(perfil.modelo), ambiente=ambiente)
     regra = regras.modalidade(perfil.modelo, tp_emis) if tp_emis != "1" else None
     svc = _svc_da_uf(perfil, uf=uf, tp_emis=tp_emis, regra=regra)
@@ -365,62 +408,88 @@ async def _fluxo(
         url = await contingencia_cte.url_da_svc(
             db, svc=svc, modelo=perfil.modelo, ambiente=tp_amb(ambiente), servico=perfil.servico
         )
-        await contingencia_cte.exigir_svc_em_operacao(
-            db, transporte, svc=svc, uf=uf, modelo=perfil.modelo, ambiente=tp_amb(ambiente)
-        )
 
-    def em_contingencia(documento: FiscalDocument) -> DocumentoContingencia | None:
-        """Na SVC, a linha nasce com o documento, na mesma transação, antes de anotar o desfecho."""
-        if svc is None:
-            return None
-        return contingencia.registrar(
-            db,
-            documento=documento,
-            modelo=perfil.modelo,
-            tp_emis=tp_emis,
-            uf=uf,
-            ambiente=tp_amb(ambiente),
-            emitido_em=_emissao(assinado),
-            autorizador=svc,
-        )
+    # Reserva: o documento nasce "em voo" com o XML assinado (sem ele, uma autorização descoberta depois na consulta
+    # não teria como montar o `proc`), e o commit solta a trava antes da rede.
+    reserva = FiscalDocument(
+        tenant_id=tenant_id,
+        tipo_documento=perfil.tipo,
+        ambiente=ambiente,
+        chave=chave,
+        numero=str(numero),
+        serie=str(serie),
+        codigo_status="SEM_CONF",
+        mensagem_status=EM_VOO,
+        xml_assinado=assinado.decode("utf-8"),
+    )
+    db.add(reserva)
+    await db.flush()
+    documento_id = reserva.id
+    await db.commit()
 
-    async def chamada() -> RespostaSefaz:
-        return await transmitir(assinado, url)
+    async def retomar() -> FiscalDocument:
+        """Depois da rede: a trava volta e a linha é relida (outra transação pode tê-la reconciliado)."""
+        await travar(db, tenant_id, trava)
+        documento = await reler_com_trava(db, tenant_id, FiscalDocument.id == documento_id)
+        # Só esta requisição apaga a reserva, e a repetição não a toca: a linha continua lá.
+        assert documento is not None
+        return documento
 
-    circuito = svc or uf.upper()
+    async def desfazer(erro: ErroDeCliente) -> ErroDeCliente:
+        """Nada foi enviado (SVC fora de operação, circuito aberto, SOAP Fault): a reserva sai, e nada fica gravado.
+
+        Sem envio o autorizador não conhece o documento, então nenhuma consulta pode ter gravado prova nele.
+        """
+        await db.delete(await retomar())
+        await db.commit()
+        return erro
+
+    if svc is not None:
+        try:
+            await contingencia_cte.exigir_svc_em_operacao(
+                db, transporte, svc=svc, uf=uf, modelo=perfil.modelo, ambiente=tp_amb(ambiente)
+            )
+        except ErroDeCliente as exc:
+            raise await desfazer(exc) from exc
+        # A consulta do status abriu uma transação de leitura: termina aqui, antes da recepção.
+        await db.commit()
     try:
         resposta = await executar(
             registro_padrao,
-            chave_sefaz(circuito, perfil.tipo),
-            chamada,
+            chave_sefaz(svc or uf.upper(), perfil.tipo),
+            lambda: transmitir(assinado, url),
             erros_transitorios=(ErroTransporte,),
         )
     except CircuitoAberto as exc:
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"circuito aberto para {circuito}; tente em {exc.retry_after_s:.0f}s",
+        raise await desfazer(
+            ErroDeCliente(
+                CodigoErro.AUTORIZADOR_INACESSIVEL,
+                detalhe=f"circuito aberto para {svc or uf.upper()}; tente em {exc.retry_after_s:.0f}s",
+            )
         ) from exc
     except perfil.recusas_definitivas as exc:
         # O autorizador respondeu e recusou o envelope: o documento não foi recebido, e repetir o mesmo
-        # pedido daria a mesma recusa. Nada é gravado (não é `SEM_CONF`: o desfecho é conhecido).
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o {perfil.rotulo} ({exc}); nada foi gravado",
-            motivo=str(exc),
+        # pedido daria a mesma recusa. Nada fica gravado (não é `SEM_CONF`: o desfecho é conhecido).
+        raise await desfazer(
+            ErroDeCliente(
+                CodigoErro.AUTORIZADOR_RECUSOU,
+                detalhe=f"o autorizador recusou o {perfil.rotulo} ({exc}); nada foi gravado",
+                motivo=str(exc),
+            )
         ) from exc
     except ErroTransporte as exc:
-        sem_confirmacao = await _marcar_sem_confirmacao(
-            db,
-            tenant_id=tenant_id,
-            tipo=perfil.tipo,
-            ambiente=ambiente,
-            chave=chave,
-            motivo=str(exc),
-            numero=numero,
-            serie=serie,
-            xml_assinado=assinado.decode("utf-8", errors="replace"),
+        documento = await retomar()
+        if tem_autorizacao(documento):
+            # A consulta por chave gravou a prova enquanto esta aguardava a rede: ela vale.
+            await db.commit()
+            return await _resposta_do_gravado(
+                db, tenant_id=tenant_id, perfil=perfil, chave=chave, existente=documento
+            )
+        documento.codigo_status = "SEM_CONF"
+        documento.mensagem_status = str(exc)[:500]
+        linha_svc = _linha_da_svc(
+            db, documento, perfil=perfil, svc=svc, tp_emis=tp_emis, uf=uf, assinado=assinado
         )
-        linha_svc = em_contingencia(sem_confirmacao)
         if linha_svc is not None:
             contingencia.anotar_sem_confirmacao(linha_svc, motivo=str(exc) or "sem resposta")
         await db.commit()
@@ -430,19 +499,7 @@ async def _fluxo(
         ) from exc
 
     resultado = interpretar(resposta.elemento)
-
-    documento = FiscalDocument(
-        tenant_id=tenant_id,
-        tipo_documento=perfil.tipo,
-        ambiente=ambiente,
-        chave=chave,
-        numero=str(numero),
-        serie=str(serie),
-        codigo_status=resultado.cstat,
-        mensagem_status=resultado.motivo,
-        xml_assinado=assinado.decode("utf-8"),
-    )
-
+    proc: bytes | None = None
     if resultado.autorizada:
         # Protocolo de outra chave ou de outro `tpAmb` não prova este documento (A5): é como não ter protocolo.
         desta_chave = prova_da_chave(
@@ -452,23 +509,37 @@ async def _fluxo(
             ambiente=tp_amb(ambiente),
         )
         proc = montar_proc(resultado, assinado) if desta_chave else None
-        if proc is None:
-            # Autorização sem protocolo não é autorização (A5): não grava como autorizada.
-            raise ErroDeCliente(
-                CodigoErro.AUTORIZADOR_INACESSIVEL,
-                detalhe=(
-                    f"autorizador respondeu {resultado.cstat} sem protocolo de {perfil.rotulo} desta chave: "
-                    "o documento não será marcado como autorizado"
-                ),
-            )
-        validar_proc(proc)
+        if proc is not None:
+            validar_proc(proc)
+
+    documento = await retomar()
+    if tem_autorizacao(documento):
+        # Outra transação (a consulta por chave) gravou a prova enquanto esta aguardava: ela vale.
+        await db.commit()
+        return await _resposta_do_gravado(
+            db, tenant_id=tenant_id, perfil=perfil, chave=chave, existente=documento
+        )
+    if resultado.autorizada and proc is None:
+        # Autorização sem protocolo não é autorização (A5): o desfecho fica por confirmar na consulta.
+        documento.codigo_status = "SEM_CONF"
+        documento.mensagem_status = f"{resultado.cstat} sem protocolo desta chave"[:500]
+        await db.commit()
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                f"autorizador respondeu {resultado.cstat} sem protocolo de {perfil.rotulo} desta chave: "
+                "o documento não será marcado como autorizado"
+            ),
+        )
+    documento.codigo_status = resultado.cstat
+    documento.mensagem_status = resultado.motivo
+    if proc is not None:
         # Só com a prova: a rejeição também pode trazer `nProt`, e a coluna é lida como protocolo de autorização.
         documento.protocolo = resultado.protocolo
         documento.xml_autorizado = proc.decode("utf-8")
-
-    db.add(documento)
-    await db.flush()
-    linha_svc = em_contingencia(documento)
+    linha_svc = _linha_da_svc(
+        db, documento, perfil=perfil, svc=svc, tp_emis=tp_emis, uf=uf, assinado=assinado
+    )
     if linha_svc is not None:
         contingencia.anotar_tentativa(
             linha_svc,
@@ -506,6 +577,31 @@ async def _fluxo(
         autorizado=resultado.autorizada,
         em_processamento=resultado.em_processamento,
         contingencia=contingencia.para_saida(linha_svc) if linha_svc is not None else None,
+    )
+
+
+def _linha_da_svc(
+    db: AsyncSession,
+    documento: FiscalDocument,
+    *,
+    perfil: _Perfil,
+    svc: str | None,
+    tp_emis: str,
+    uf: str,
+    assinado: bytes,
+) -> DocumentoContingencia | None:
+    """Na SVC, a linha nasce com o desfecho, na mesma transação que o anota."""
+    if svc is None:
+        return None
+    return contingencia.registrar(
+        db,
+        documento=documento,
+        modelo=perfil.modelo,
+        tp_emis=tp_emis,
+        uf=uf,
+        ambiente=tp_amb(AmbienteFiscal(documento.ambiente)),
+        emitido_em=_emissao(assinado),
+        autorizador=svc,
     )
 
 
@@ -599,42 +695,6 @@ async def _gravar_em_contingencia(
         autorizado=False,
         contingencia=contingencia.para_saida(linha),
     )
-
-
-async def _marcar_sem_confirmacao(
-    db: AsyncSession,
-    *,
-    tenant_id: uuid.UUID,
-    tipo: str,
-    ambiente: AmbienteFiscal,
-    chave: str,
-    motivo: str,
-    numero: int | None = None,
-    serie: int | None = None,
-    xml_assinado: str | None = None,
-) -> FiscalDocument:
-    """Timeout depois do envio: grava `SEM_CONF` para o documento não ficar invisível (o chamador faz o commit).
-
-    `SEM_CONF` (o mesmo sentinela da NF-e) significa "foi enviado e não sabemos o desfecho"; a consulta por
-    chave é que resolve. O ambiente é o que foi usado no envio, não um palpite.
-
-    O XML assinado vai junto: sem ele, uma autorização descoberta depois na consulta não teria como
-    montar o `cteProc`/`mdfeProc` — a prova fiscal existiria no autorizador e não aqui.
-    """
-    documento = FiscalDocument(
-        tenant_id=tenant_id,
-        tipo_documento=tipo,
-        ambiente=ambiente,
-        chave=chave,
-        numero=str(numero) if numero is not None else None,
-        serie=str(serie) if serie is not None else None,
-        codigo_status="SEM_CONF",
-        mensagem_status=motivo[:500],
-        xml_assinado=xml_assinado,
-    )
-    db.add(documento)
-    await db.flush()
-    return documento
 
 
 @router.post(
