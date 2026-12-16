@@ -19,7 +19,7 @@ import uuid
 from datetime import datetime
 
 import pytest
-from app.contingencia import regras
+from app.contingencia import regras, transmissao
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.resiliencia import registro_padrao
 from app.db.models.contingencia import DocumentoContingencia
@@ -498,7 +498,7 @@ async def test_retorno_que_se_diz_autorizado_sem_proc_nao_autoriza(
 
     chave = (await _emitir_offline(cliente, tenant_pronto))["chave"]
     transporte_falso["impl"] = autorizar_com_protocolo_completo
-    perfil = rota.perfil_de("65")
+    perfil = transmissao.perfil_de("65")
 
     def sem_proc(_resposta, _assinado, _chave):
         return SimpleNamespace(
@@ -511,8 +511,8 @@ async def test_retorno_que_se_diz_autorizado_sem_proc_nao_autoriza(
 
     monkeypatch.setattr(
         rota,
-        "perfil_de",
-        lambda _m: perfil.__class__(
+        "perfil_do_documento",
+        lambda _m, _assinado: perfil.__class__(
             **{
                 **{c: getattr(perfil, c) for c in perfil.__dataclass_fields__},
                 "interpretar": sem_proc,
@@ -540,7 +540,7 @@ async def test_denegacao_com_protocolo_e_proc_nao_vira_autorizada(
 
     chave = (await _emitir_offline(cliente, tenant_pronto))["chave"]
     transporte_falso["impl"] = autorizar_com_protocolo_completo
-    perfil = rota.perfil_de("65")
+    perfil = transmissao.perfil_de("65")
 
     def denegada(_resposta, _assinado, _chave):
         return RetornoTransmissao(
@@ -549,8 +549,8 @@ async def test_denegacao_com_protocolo_e_proc_nao_vira_autorizada(
 
     monkeypatch.setattr(
         rota,
-        "perfil_de",
-        lambda _m: perfil.__class__(
+        "perfil_do_documento",
+        lambda _m, _assinado: perfil.__class__(
             **{
                 **{c: getattr(perfil, c) for c in perfil.__dataclass_fields__},
                 "interpretar": denegada,

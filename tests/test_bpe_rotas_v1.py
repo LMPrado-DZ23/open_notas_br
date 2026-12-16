@@ -339,6 +339,33 @@ class TestTransmissao:
         ).first()
         assert gravado.codigo_status is None and gravado.mensagem_status is None
 
+    async def test_circuito_aberto_nao_desfaz_o_que_outra_transacao_autorizou(
+        self, cliente, tenant, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        """O "em voo" só é desfeito se ninguém gravou a prova nesse meio-tempo: autorização gravada vale."""
+        from app.bpe import servico
+        from app.core.circuit import CircuitoAberto
+
+        async def autoriza_e_abre(*args, **kwargs):
+            await sessao_db.execute(
+                update(FiscalDocument).values(
+                    xml_autorizado="<bpeProc/>",
+                    protocolo=c.PROTOCOLO,
+                    codigo_status="100",
+                    mensagem_status="Autorizado o uso do BP-e",
+                )
+            )
+            await sessao_db.commit()
+            raise CircuitoAberto(30)
+
+        monkeypatch.setattr(servico, "executar", autoriza_e_abre)
+        resposta = await _emitir(cliente, tenant)
+
+        assert resposta.status_code == 504 and "circuito aberto" in resposta.json()["detail"]
+        sessao_db.expire_all()
+        gravado = (await sessao_db.scalars(select(FiscalDocument))).one()
+        assert gravado.codigo_status == "100" and gravado.protocolo == c.PROTOCOLO
+
     async def test_resposta_atrasada_nao_troca_a_autorizacao_gravada_por_outra_transacao(
         self, cliente, tenant, transporte_falso, sessao_db
     ) -> None:
@@ -770,6 +797,31 @@ class TestEventos:
         assert (await cliente.get(f"/v1/bpe/{chave}", headers=tenant["cabecalho"])).json()[
             "cancelado"
         ] is False
+
+    async def test_retorno_que_nao_forma_proc_valido_nao_e_aceite(
+        self, cliente, tenant, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        """135 com a chave, o tipo e a sequência certos, mas que não vira `procEventoBPe` válido no XSD: sem prova
+        não há aceite (504), o BP-e não é cancelado e a tentativa fica pendente com o retorno bruto."""
+        from app.bpe import ErroBPe
+
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        _autorizador(transporte_falso, evento=lambda corpo: c.ret_evento(chave))
+
+        def fora_do_xsd(*args, **kwargs):
+            raise ErroBPe("fora do leiaute", regra="XSD")
+
+        monkeypatch.setattr(evento, "montar_proc", fora_do_xsd)
+        resposta = await _evento(cliente, tenant, chave)
+
+        assert (
+            resposta.status_code == 504 and resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        )
+        sessao_db.expire_all()
+        registro = (await sessao_db.scalars(select(NfeEvento))).one()
+        assert registro.cstat is None and registro.proc_evento is None
+        assert registro.motivo.startswith("retorno do autorizador sem prova")
+        assert (await _documento(sessao_db, chave)).cancelado_em is None
 
     async def test_631_sem_prova_nao_e_aceite_e_a_consulta_completa(
         self, cliente, tenant, transporte_falso, sessao_db
