@@ -59,6 +59,8 @@ def ret_inut(
     final: str = "12",
     cstat: str = "102",
     protocolo: str = "152260000000654",
+    ano: str = "26",
+    cnpj: str = CNPJ,
     fora_do_xsd: bool = False,
 ) -> bytes:
     """`retInutNFe` sintético, validado no XSD oficial antes de sair do dublê.
@@ -69,7 +71,7 @@ def ret_inut(
     interno = (
         f'<retInutNFe xmlns="{NS}" versao="4.00"><infInut><tpAmb>2</tpAmb><verAplic>GO-NFCE</verAplic>'
         f"<cStat>{cstat}</cStat><xMotivo>Inutilizacao de numero homologado</xMotivo><cUF>52</cUF>"
-        f"<ano>26</ano><CNPJ>{CNPJ}</CNPJ><mod>{modelo}</mod><serie>{serie}</serie>"
+        f"<ano>{ano}</ano><CNPJ>{cnpj}</CNPJ><mod>{modelo}</mod><serie>{serie}</serie>"
         f"<nNFIni>{inicial}</nNFIni><nNFFin>{final}</nNFFin>"
         f"<dhRecbto>2026-12-12T12:00:00-03:00</dhRecbto><nProt>{protocolo}</nProt></infInut>"
         "</retInutNFe>"
