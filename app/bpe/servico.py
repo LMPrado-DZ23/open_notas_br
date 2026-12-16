@@ -695,7 +695,8 @@ async def registrar_evento(
         registro.motivo = resultado.motivo
         registro.protocolo_evento = resultado.protocolo if aceito else None
         registro.proc_evento = proc.decode("utf-8") if proc is not None else None
-        cancelou = definicao.cancela and aceito and resultado.cstat == evento.CSTAT_VINCULADO
+        # Aceite sem prova já levantou `RetornoSemProva` acima: aqui 135 sempre tem `procEventoBPe`.
+        cancelou = definicao.cancela and resultado.cstat == evento.CSTAT_VINCULADO
         if cancelou:
             _marcar_cancelado(atual, resultado.motivo)
         await auditoria.registrar(

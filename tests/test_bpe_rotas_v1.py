@@ -330,6 +330,14 @@ class TestTransmissao:
         monkeypatch.setattr(servico, "executar", aberto)
         fechado = await _emitir(cliente, tenant)
         assert fechado.status_code == 504 and "circuito aberto" in fechado.json()["detail"]
+        # Nada saiu: o documento não fica "em voo" prometendo uma resposta que não virá.
+        sessao_db.expire_all()
+        gravado = (
+            await sessao_db.scalars(
+                select(FiscalDocument).order_by(FiscalDocument.created_at.desc())
+            )
+        ).first()
+        assert gravado.codigo_status is None and gravado.mensagem_status is None
 
     async def test_resposta_atrasada_nao_troca_a_autorizacao_gravada_por_outra_transacao(
         self, cliente, tenant, transporte_falso, sessao_db

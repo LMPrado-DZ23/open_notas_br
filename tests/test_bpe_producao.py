@@ -348,3 +348,56 @@ async def test_v2_recusa_producao_ate_a_homologacao_real_depois_da_habilitacao(
     com = await cliente.post(rota, json=corpo, headers=cabecalho)
     assert com.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
     assert await _nada_gravado(sessao_db) == (0, 0, 0, 0)
+
+
+@VARIANTES
+async def test_chave_sem_escopo_declarado_nao_consulta_producao(
+    cliente, tenant, transporte_falso, sessao_db, var
+) -> None:
+    """Chave anterior ao conceito de escopo (sem lista) não transmite nem consulta em produção; em homologação
+    a consulta segue. É a trava que `exigir_escopo_de_consulta` acrescenta à do `deps` (que só olha a lista)."""
+
+    chave = await _documento_de_producao(sessao_db, tenant, var)
+    registro = await sessao_db.get(Tenant, uuid.UUID(tenant["id"]))
+    registro.api_key_escopos = None
+    await sessao_db.commit()
+    espiao = _Espiao()
+    transporte_falso["impl"] = espiao.enviar
+    consulta = await cliente.post(f"{ROTA[var]}/{chave}/consultar", headers=tenant["cabecalho"])
+    assert consulta.status_code == 403 and consulta.json()["codigo"] == "ESCOPO_INSUFICIENTE"
+    assert espiao.chamadas == []
+
+
+async def test_reconsulta_v2_em_producao_exige_escopo_declarado(
+    cliente, tenant, transporte_falso, sessao_db
+) -> None:
+    from app.db.models.contrato_v2 import DocumentoV2
+
+    chave = await _documento_de_producao(sessao_db, tenant, "bpe")
+    documento = (
+        await sessao_db.execute(select(FiscalDocument).where(FiscalDocument.chave == chave))
+    ).scalar_one()
+    referencia = uuid.uuid4().hex
+    sessao_db.add(
+        DocumentoV2(
+            tenant_id=documento.tenant_id,
+            modelo="bpe",
+            referencia=referencia,
+            hash_pedido="0" * 64,
+            ambiente="producao",
+            estado="situacao_incerta",
+            fiscal_document_id=documento.id,
+            calculo={},
+            sequencia_aviso=0,
+        )
+    )
+    registro = await sessao_db.get(Tenant, documento.tenant_id)
+    registro.api_key_escopos = None
+    await sessao_db.commit()
+    espiao = _Espiao()
+    transporte_falso["impl"] = espiao.enviar
+    resposta = await cliente.post(
+        f"/v2/bpe/documentos/{referencia}/reconsultar", headers=tenant["cabecalho"]
+    )
+    assert resposta.status_code == 403 and resposta.json()["codigo"] == "ESCOPO_INSUFICIENTE"
+    assert espiao.chamadas == []
