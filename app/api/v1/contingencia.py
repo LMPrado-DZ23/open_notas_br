@@ -32,10 +32,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
 from app.certificates import service as certificados
+from app.contingencia import desfecho, regras
 from app.contingencia import nfe as contingencia_nfe
-from app.contingencia import regras
 from app.contingencia import servico as contingencia
-from app.contingencia.transmissao import CSTAT_DUPLICIDADE, perfil_de
+from app.contingencia.transmissao import perfil_de
 from app.core import auditoria
 from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -50,16 +50,14 @@ from app.core.transmissao import (
 )
 from app.danfe import gerar as gerar_representacao
 from app.danfe.comum import InfoContingencia, data_hora_completa
-from app.db.documento_travado import fechar_fatura, reler_com_trava
+from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import STATUS, STATUS_AUTORIZADA, DocumentoContingencia
-from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.nfe.reconciliacao import (
     autorizacao_vigente,
     cstat_gravado,
-    foi_cancelada,
     motivo_gravado,
     tem_autorizacao,
 )
@@ -81,8 +79,6 @@ _REPRESENTACAO: dict[str, tuple[str, str, str, str, str]] = {
     "57": ("cte", "dacte", "cteProc", "http://www.portalfiscal.inf.br/cte", "4.00"),
     "67": ("cteos", "dacte_os", "cteOSProc", "http://www.portalfiscal.inf.br/cte", "4.00"),
 }
-#: Documento de `GET /v1/transportes/consulta`, que consulta a chave e grava o `proc` (transporte).
-_CONSULTA_TRANSPORTE = {"57": "cte", "67": "cteos", "58": "mdfe"}
 
 
 class TransmissaoContingenciaOut(BaseModel):
@@ -143,33 +139,9 @@ def _xml_assinado(documento: FiscalDocument) -> bytes:
 async def _sincronizar(
     db: AsyncSession, tenant: Tenant, linha: DocumentoContingencia, documento: FiscalDocument
 ) -> bool:
-    """Documento autorizado por outro caminho (reconciliação/consulta depois de uma duplicidade): a linha
-    acompanha. Devolve `True` se a linha está autorizada.
-
-    Vale também para o documento já cancelado: o autorizador o aceitou, e a contingência terminou. Quem fecha como
-    cancelada é a fatura.
-    """
-    if linha.status == STATUS_AUTORIZADA:
-        return True
-    if not tem_autorizacao(documento):
-        return False
-    contingencia.anotar_autorizada_por_consulta(linha)
-    cancelada = foi_cancelada(documento)
-    await fechar_fatura(
-        db, documento, StatusFatura.CANCELADA if cancelada else StatusFatura.AUTORIZADA
+    return await desfecho.sincronizar(
+        db, ator=tenant.api_key_prefix, tenant_id=tenant.id, linha=linha, documento=documento
     )
-    await auditoria.registrar(
-        db,
-        acao="contingencia.sincronizar",
-        recurso_tipo=documento.tipo_documento,
-        recurso_id=linha.chave,
-        ator=tenant.api_key_prefix,
-        tenant_id=tenant.id,
-        resultado="cancelada" if cancelada else "autorizada",
-        detalhe={"chave": linha.chave, "modelo": linha.modelo, "protocolo": documento.protocolo},
-    )
-    await db.commit()
-    return True
 
 
 def _ja_autorizada(
@@ -184,18 +156,6 @@ def _ja_autorizada(
         autorizado=vigente,
         ja_autorizado=True,
     )
-
-
-def _como_consultar(linha: DocumentoContingencia) -> str:
-    """Rota que consulta a chave e grava o `proc` quando o autorizador acusa duplicidade."""
-    documento = _CONSULTA_TRANSPORTE.get(linha.modelo)
-    if documento is not None:
-        return (
-            f"GET /v1/transportes/consulta?documento={documento}&chave={linha.chave}&uf={linha.uf}"
-            f"&ambiente={linha.ambiente}"
-        )
-    rota = "nfce" if linha.modelo == "65" else "nfe"
-    return f"POST /v1/{rota}/{linha.chave}/reconciliar?uf={linha.uf}"
 
 
 @router.get(
@@ -328,52 +288,25 @@ async def transmitir(
     documento = await _documento(db, linha, para_atualizar=True)
     if await _sincronizar(db, tenant, linha, documento):
         return _ja_autorizada(linha, documento)
-    fora_do_prazo = contingencia.para_saida(linha).fora_do_prazo
-    documento.codigo_status = retorno.cstat[:10]
-    documento.mensagem_status = (retorno.motivo or "")[:500] or None
-    proxima_acao: str | None = None
-    proc = retorno.proc if retorno.autorizada else None
-    if proc is not None:
-        contingencia.anotar_tentativa(
-            linha, cstat=retorno.cstat, motivo=retorno.motivo, autorizada=True
-        )
-        documento.protocolo = retorno.protocolo
-        documento.xml_autorizado = proc.decode("utf-8")
-        await fechar_fatura(db, documento, StatusFatura.AUTORIZADA)
-    elif retorno.cstat in CSTAT_DUPLICIDADE:
-        # 204: a mesma chave já está no autorizador (MOC 7.0 Anexo I 2B08-20; MOC MDF-e Anexo I F82; MOC CT-e Anexo
-        # I G158) — o
-        # documento pode estar AUTORIZADO lá. Não é rejeição: consultar a chave e gravar o `proc`.
-        proxima_acao = f"consulte a situação e grave a prova: {_como_consultar(linha)}"
-        contingencia.anotar_duplicidade(linha, cstat=retorno.cstat, motivo=retorno.motivo)
-    else:
-        contingencia.anotar_tentativa(
-            linha, cstat=retorno.cstat, motivo=retorno.motivo, autorizada=False
-        )
-        await fechar_fatura(db, documento, StatusFatura.REJEITADA)
-    await auditoria.registrar(
+    proxima_acao = await desfecho.gravar_retorno(
         db,
-        acao="contingencia.transmitir",
-        recurso_tipo=perfil.tipo_documento,
-        recurso_id=chave,
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
-        resultado="autorizada" if proc is not None else retorno.cstat,
-        detalhe={
-            "chave": chave,
-            "modelo": linha.modelo,
-            "tp_emis": linha.tp_emis,
-            "cstat": retorno.cstat,
-            "fora_do_prazo": fora_do_prazo,
-        },
+        tipo_documento=perfil.tipo_documento,
+        linha=linha,
+        documento=documento,
+        retorno=retorno,
     )
+    gravou_autorizacao = linha.status == STATUS_AUTORIZADA and tem_autorizacao(documento)
+    protocolo_gravado = documento.protocolo
     await db.commit()
     return TransmissaoContingenciaOut(
         contingencia=contingencia.para_saida(linha),
         cstat=retorno.cstat,
         motivo=retorno.motivo,
-        protocolo=retorno.protocolo if proc is not None else None,
-        autorizado=proc is not None,
+        # A5: autorizado só com o protocolo e o `proc` gravados no documento, não pelo que o retorno diz de si.
+        protocolo=protocolo_gravado if gravou_autorizacao else None,
+        autorizado=gravou_autorizacao,
         proxima_acao=proxima_acao,
     )
 

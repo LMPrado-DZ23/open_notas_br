@@ -8,6 +8,9 @@ Regras que este módulo garante:
 3. **O PFX em claro nunca sai deste módulo.** O que trafega para cima são metadados.
 4. **Certificado expirado é aceito no upload, mas sinalizado.** Recusar não
    ajudaria — o usuário precisa ver o motivo, não um erro genérico.
+5. **Cadeia ICP-Brasil e revogação conferidas no envio e antes de cada uso** (`conferencia.py`, ADR 0040).
+   Certificado guardado antes desta regra não tem marca no banco: a primeira abertura para uso depois da
+   implantação o confere, e dali em diante ele segue a mesma política de um recém-enviado.
 """
 
 from __future__ import annotations
@@ -19,12 +22,15 @@ from collections.abc import Sequence
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.certificates import conferencia as conferencia_icp
 from app.certificates.cofre import (
     CertificadoA1,
     ErroCertificado,
     abrir_pfx,
     selar_pfx,
 )
+from app.certificates.revogacao import SituacaoRevogacao
+from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro
 from app.core.config import Settings, get_settings
 from app.core.idempotencia import travar
@@ -61,10 +67,9 @@ async def registrar(
     """Abre, valida e guarda o certificado selado. Devolve o registro persistido."""
     conf = settings or get_settings()
 
-    try:
-        certificado = CertificadoA1.de_pfx(pfx, senha)
-    except ErroCertificado:
-        raise
+    certificado = CertificadoA1.de_pfx(pfx, senha)
+    # Antes de qualquer escrita: certificado fora da ICP-Brasil ou revogado não chega a ser guardado.
+    resultado, _ = await conferencia_icp.conferir(certificado, conf=conf, usar_cache=False)
 
     # Dois uploads do mesmo A1 ao mesmo tempo não veem a linha um do outro (READ COMMITTED) e
     # colidem na unicidade da fingerprint — 500 em vez do 409 de duplicado. Serializa pelo par
@@ -107,6 +112,7 @@ async def registrar(
     )
     sessao.add(registro)
     await sessao.flush()
+    await _registrar_conferencia(sessao, registro, resultado, momento="envio")
 
     if certificado.expirado:
         logger.warning(
@@ -120,6 +126,45 @@ async def registrar(
         )
 
     return registro
+
+
+async def _registrar_conferencia(
+    sessao: AsyncSession,
+    registro: TenantCertificate,
+    resultado: conferencia_icp.Conferencia,
+    *,
+    momento: str,
+) -> None:
+    """Trilha da conferência. No envio, sempre; no uso, só quando a revogação ficou indeterminada.
+
+    Indeterminada é o caso em que o certificado segue sem prova de que não foi revogado: o aviso vai para o log e o
+    fato para a auditoria, para não passar em silêncio.
+    """
+    indeterminada = resultado.revogacao is SituacaoRevogacao.INDETERMINADA
+    if indeterminada:
+        logger.warning(
+            "certificado_revogacao_indeterminada",
+            extra={
+                "tenant_id": str(registro.tenant_id),
+                "certificado_id": str(registro.id),
+                "momento": momento,
+                "motivo": resultado.motivo,
+            },
+        )
+    if resultado.raiz_sintetica:
+        logger.warning("certificado_com_raiz_sintetica", extra={"certificado_id": str(registro.id)})
+    if momento == "uso" and not indeterminada:
+        return
+    await auditoria.registrar(
+        sessao,
+        acao=f"certificado.conferencia_{momento}",
+        recurso_tipo="certificado",
+        recurso_id=str(registro.id),
+        tenant_id=registro.tenant_id,
+        ator="sistema:cofre",
+        resultado=str(resultado.revogacao),
+        detalhe={"motivo": resultado.motivo},
+    )
 
 
 async def por_fingerprint(
@@ -336,6 +381,24 @@ async def abrir_para_uso(
             "envie um certificado novo em POST /v1/me/certificados",
             codigo=str(CodigoErro.CERTIFICADO_VENCIDO),
         )
+
+    # Cadeia e revogação antes de assinar (ADR 0040). Recusa vira uso com falha, como a abertura que falha.
+    try:
+        resultado, executada = await conferencia_icp.conferir(
+            certificado, conf=settings or get_settings()
+        )
+    except Exception as exc:
+        await registrar_uso(
+            sessao,
+            registro,
+            operacao=operacao,
+            ambiente=ambiente,
+            sucesso=False,
+            erro_tipo=type(exc).__name__,
+        )
+        raise
+    if executada:
+        await _registrar_conferencia(sessao, registro, resultado, momento="uso")
 
     await registrar_uso(sessao, registro, operacao=operacao, ambiente=ambiente)
     return certificado

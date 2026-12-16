@@ -139,6 +139,20 @@ class Settings(BaseSettings):
     #: Vazio = resolve o pacote instalado (`notasbr/schemas`). Só preencha para apontar outro conjunto.
     nfe_schemas_dir: str = ""
 
+    #: Exportação de XML em lote (ADR 0025). Pedidos ativos (pendentes ou em processamento) por tenant: o limite é
+    #: do tenant inteiro, somando dono e acessos delegados — um contador não ocupa o worker do outro sem teto.
+    exportacao_max_ativas_por_tenant: int = 2
+    #: Documentos candidatos por exportação. Acima disso o pedido falha na coleta e pede um período menor.
+    exportacao_max_documentos: int = 50_000
+    #: Horas em que o ZIP pronto fica disponível; depois a cópia é apagada (o XML fiscal nunca é).
+    exportacao_validade_horas: int = 168
+    #: Tamanho de cada parte do ZIP guardado e do bloco lido no download.
+    exportacao_parte_bytes: int = 1024 * 1024
+    #: Prazo da trava de processamento; vencida sem renovação (worker caiu), outro worker retoma.
+    exportacao_trava_segundos: int = 120
+    #: Tentativas de processamento antes de o pedido virar `falhou`.
+    exportacao_max_tentativas: int = 5
+
     rate_limit_habilitado: bool = False
     rate_limit_por_minuto: int = 60
     #: Fail-closed: com o storage do limitador fora, nega (503) em vez de deixar passar.
@@ -171,6 +185,25 @@ class Settings(BaseSettings):
     # -- webhooks (Fase 5) --------------------------------------------
     webhook_timeout_seconds: int = 10
     webhook_max_attempts: int = 5
+
+    # -- cofre do A1: conferência ICP-Brasil (ADR 0040) ---------------
+    #: Pacote oficial das ACs credenciadas (AC Raiz/ITI). Relativo à raiz do projeto ou absoluto.
+    certificado_icp_pacote: str = (
+        "sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/ACcompactado.zip"
+    )
+    #: SHA-512 esperado do pacote: o valor do `hashsha512.txt` oficial publicado ao lado dele. Trocar o pacote
+    #: exige trocar este valor junto — pacote que não confere não vira âncora.
+    certificado_icp_pacote_sha512: str = (
+        "49c27502474199cff376f180356b45263e69dd29a1c905b53bf0cd34f6aae189"
+        "44d3d32925eb76d761f0a4d4897e7ff7983966f213dc90e3c2f19fd33ae73040"
+    )
+    #: Raízes sintéticas em PEM, **só** para desenvolvimento e teste. Recusada com ENVIRONMENT=production.
+    certificado_raizes_sinteticas_pem: str = ""
+    #: Teto de tempo e de tamanho da consulta de LCR, e quanto tempo o resultado vale em cache.
+    certificado_revogacao_timeout_s: float = 5.0
+    certificado_revogacao_limite_bytes: int = 30_000_000
+    certificado_revogacao_cache_max_s: int = 21_600
+    certificado_revogacao_cache_falha_s: int = 300
 
     # -- derivados ----------------------------------------------------
     @field_validator("log_level")
@@ -275,6 +308,10 @@ def validar_ambiente_de_execucao(conf: Settings) -> None:
         )
     if conf.is_production and conf.sefin_permitir_host_nao_oficial:
         raise ValueError("SEFIN_PERMITIR_HOST_NAO_OFICIAL=true não é permitido em produção.")
+    if conf.is_production and conf.certificado_raizes_sinteticas_pem.strip():
+        raise ValueError(
+            "CERTIFICADO_RAIZES_SINTETICAS_PEM não é permitida em produção (ADR 0040)."
+        )
     if conf.is_production and conf.admin_bootstrap_aberto:
         raise ValueError(
             "ADMIN_BOOTSTRAP_ABERTO=true não é permitido em produção: qualquer um criaria empresa. "

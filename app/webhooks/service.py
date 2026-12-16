@@ -37,6 +37,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.consumidores.service import vinculo_vigente
 from app.core.crypto import Cofre, ErroDeCriptografia, aad_do_tenant
 from app.db.models.consumidor import Consumidor, VinculoConsumidor
 from app.db.models.dlq import ItemDLQ
@@ -487,7 +488,7 @@ async def _consumidor_vinculado(
         .where(
             Consumidor.id == consumidor_id,
             VinculoConsumidor.tenant_id == tenant.id,
-            VinculoConsumidor.revogado_em.is_(None),
+            vinculo_vigente(),
         )
     )
 

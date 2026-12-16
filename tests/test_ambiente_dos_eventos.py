@@ -36,20 +36,20 @@ def test_tp_amb_recusa_o_que_nao_e_nome_de_ambiente(valor: str) -> None:
         tp_amb(valor)
 
 
-async def _endpoints(sessao_db, servico: ServicoSefaz, *, modelo: str = "55") -> None:
+async def _endpoints(
+    sessao_db, servico: ServicoSefaz, *, modelo: str = "55", uf: str = "GO"
+) -> None:
     """Uma linha por ambiente, com URL distinta: o teste vê para qual o pedido foi."""
     from sqlalchemy import delete
 
     await sessao_db.execute(
-        delete(WebserviceSefaz).where(
-            WebserviceSefaz.servico == servico, WebserviceSefaz.uf == "GO"
-        )
+        delete(WebserviceSefaz).where(WebserviceSefaz.servico == servico, WebserviceSefaz.uf == uf)
     )
     for ambiente, url in URL.items():
         sessao_db.add(
             WebserviceSefaz(
                 modelo=modelo,
-                uf="GO",
+                uf=uf,
                 ambiente=ambiente,
                 servico=servico,
                 url=url,
@@ -88,7 +88,8 @@ async def test_manifestacao_vai_ao_endpoint_do_ambiente_com_o_tp_amb_dele(
     from tests.test_nfe_manifestacao_rota import retorno_evento
 
     await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "nfe")
-    await _endpoints(sessao_db, ServicoSefaz.NFE_RECEPCAO_EVENTO)
+    # Manifestação (`cOrgao` 90): o endpoint é o do Ambiente Nacional, não o da UF da chave (GO).
+    await _endpoints(sessao_db, ServicoSefaz.NFE_RECEPCAO_EVENTO, uf="AN")
     enviados = _capturar(app_teste, nfe_manifestacao.obter_transporte, retorno_evento())
     try:
         await cliente.post(

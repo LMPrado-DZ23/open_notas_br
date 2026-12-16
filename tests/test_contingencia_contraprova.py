@@ -85,10 +85,11 @@ async def endpoints_nfce(sessao_db):
 async def endpoints(sessao_db):
     from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 
-    for uf, servico, url in (
-        ("GO", ServicoSefaz.NFE_AUTORIZACAO_SVC, URL_SVC),
-        ("GO", ServicoSefaz.NFE_STATUS_SVC, URL_SVC_STATUS),
-        ("AN", ServicoSefaz.NFE_RECEPCAO_EVENTO, URL_AN),
+    # As linhas da SVC dizem qual SVC atende a UF (sem isso o endereço é recusado: `contingencia.svc.url_na_svc`).
+    for uf, servico, url, autorizador in (
+        ("GO", ServicoSefaz.NFE_AUTORIZACAO_SVC, URL_SVC, "SVC-RS"),
+        ("GO", ServicoSefaz.NFE_STATUS_SVC, URL_SVC_STATUS, "SVC-RS"),
+        ("AN", ServicoSefaz.NFE_RECEPCAO_EVENTO, URL_AN, "AN"),
     ):
         sessao_db.add(
             WebserviceSefaz(
@@ -100,6 +101,7 @@ async def endpoints(sessao_db):
                 versao_soap="1.2",
                 versao_layout="4.00",
                 fonte_url="https://www.nfe.fazenda.gov.br/portal/webServices.aspx",
+                autorizador=autorizador,
             )
         )
     await sessao_db.commit()
@@ -368,9 +370,9 @@ def test_autorizada_nao_regride() -> None:
 
 
 @pytest.mark.parametrize(
-    ("chave_no_retorno", "status"), [(None, "pendente"), ("outra", "epec_recusado")]
+    ("chave_no_retorno", "status"), [(None, "pendente"), ("outra", "pendente")]
 )
-async def test_epec_573_sem_chave_e_aceito_e_com_outra_chave_e_recusado(
+async def test_epec_573_sem_chave_ou_com_outra_chave_fica_a_confirmar(
     cliente, tenant_pronto, endpoints, roteador: Roteador, chave_no_retorno, status
 ) -> None:
     async def responde(*, url, corpo, timeout_s):
@@ -386,7 +388,10 @@ async def test_epec_573_sem_chave_e_aceito_e_com_outra_chave_e_recusado(
     resposta = await cliente.post(
         "/v1/nfe/emitir", json=_pedido("4"), headers=_cab(tenant_pronto, f"cp-573-{status}")
     )
+    # 573 só conta como duplicidade deste EPEC com a chave presente e igual (29f3ba8,
+    # tests/test_epec_identificacao_retorno.py): sem ela, ou com outra, a linha fica pendente sem protocolo.
     assert resposta.json()["contingencia"]["status"] == status
+    assert resposta.json()["contingencia"]["epec_protocolo"] is None
 
 
 # ---------------------------------------------------------------- item 9

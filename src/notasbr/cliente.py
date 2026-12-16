@@ -12,6 +12,7 @@ português, código não.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import urllib.error
 import urllib.request
@@ -441,9 +442,13 @@ class Cliente:
         """`POST /v1/nfe/{chave}/reconciliar` — resolve `SEM_CONF` antes de reenviar."""
         return self._json(self._pedir("POST", f"/v1/nfe/{chave}/reconciliar?uf={uf}"))
 
-    def consultar_recibo(self, recibo: str, uf: str) -> dict[str, Any]:
-        """`POST /v1/nfe/recibos/{recibo}` — desfecho do lote assíncrono (`105`)."""
-        return self._json(self._pedir("POST", f"/v1/nfe/recibos/{recibo}?uf={uf}"))
+    def consultar_recibo(self, recibo: str, uf: str, *, modelo: str = "55") -> dict[str, Any]:
+        """`POST /v1/nfe/recibos/{recibo}` — desfecho do lote assíncrono (`105`).
+
+        `modelo="65"` consulta o recibo da NFC-e emitida com `sincrono=false`.
+        """
+        sufixo = "" if modelo == "55" else f"&modelo={modelo}"
+        return self._json(self._pedir("POST", f"/v1/nfe/recibos/{recibo}?uf={uf}{sufixo}"))
 
     def cancelar_nfe(self, chave: str, justificativa: str) -> dict[str, Any]:
         """`POST /v1/nfe/{chave}/cancelar` — evento 110111 (MOC §4.9.1).
@@ -498,7 +503,8 @@ class Cliente:
         """`POST /v1/nfce/emitir` — transmite a NFC-e.
 
         Mesma regra da NF-e: a chave de idempotência é obrigatória e é o único retry seguro.
-        Em contingência offline o pedido precisa de `tipo_emissao="9"` e `assinatura_qrcode`.
+        Em contingência offline o pedido precisa de `tipo_emissao="9"` e do grupo `contingencia`; o QR Code
+        off-line é assinado pelo motor (`assinatura_qrcode` é obsoleto e ignorado).
         """
         if not idempotency_key:
             raise ValueError("idempotency_key é obrigatória: é o que impede emissão duplicada")
@@ -519,10 +525,11 @@ class Cliente:
         return self._json(self._pedir("POST", f"/v1/nfce/{chave}/reconciliar?uf={uf}"))
 
     def enfileirar_cancelamento_nfce(self, chave: str, justificativa: str) -> dict[str, Any]:
-        """`POST /v1/nfce/{chave}/cancelamento` — registra a **intenção** local.
+        """`POST /v1/nfce/{chave}/cancelamento` — transmite o evento 110111 (desde 15/12/2026).
 
-        Não é evento autorizado: `autorizada` só fica verdadeiro com prova fiscal, e o
-        cancelamento ainda não é transmitido.
+        O nome ficou por compatibilidade: a rota grava a intenção e transmite. `autorizada` e
+        `registrado` só ficam verdadeiros com o evento registrado e a prova gravada;
+        `cancelamento_a_confirmar` diz que o autorizador respondeu 573 sem a prova (repita o pedido).
         """
         return self._json(
             self._pedir(
@@ -532,8 +539,34 @@ class Cliente:
             )
         )
 
+    def cancelar_nfce_por_substituicao(
+        self, chave: str, justificativa: str, chave_substituta: str
+    ) -> dict[str, Any]:
+        """`POST /v1/nfce/{chave}/cancelamento-substituicao` — evento 110112 (NT 2018.004), transmitido.
+
+        `chave_substituta` é a NFC-e emitida em contingência off-line para a mesma operação, já autorizada. Repetir o
+        pedido devolve o evento já registrado (`ja_estava_registrado: true`), sem novo envio.
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                f"/v1/nfce/{chave}/cancelamento-substituicao",
+                corpo={"justificativa": justificativa, "chave_substituta": chave_substituta},
+            )
+        )
+
+    def servicos_epec_nfce(self) -> list[dict[str, Any]]:
+        """`GET /v1/nfce/epec/servicos` — serviços do EPEC da NFC-e (SEFAZ-SP): endereço da fonte e pendências.
+
+        Não consulta a SEFAZ: diz se o motor pode usar cada serviço e, se não, por quê.
+        """
+        dados = json.loads(self._pedir("GET", "/v1/nfce/epec/servicos").corpo.decode("utf-8"))
+        if not isinstance(dados, list):
+            raise ErroDeRede("a API respondeu sem a lista de serviços do EPEC")
+        return [dict(item) for item in dados]
+
     def consultar_cancelamento_nfce(self, chave: str) -> dict[str, Any]:
-        """`GET /v1/nfce/{chave}/cancelamento` — estado da intenção local."""
+        """`GET /v1/nfce/{chave}/cancelamento` — o cancelamento pedido, com o último `cStat` do evento."""
         return self._json(self._pedir("GET", f"/v1/nfce/{chave}/cancelamento"))
 
     def preparar_cancelamento_nfce(self, chave: str) -> dict[str, Any]:
@@ -556,11 +589,15 @@ class Cliente:
         )
 
     def regularizar_nfce(self, chave: str, uf: str) -> dict[str, Any]:
-        """`POST /v1/nfce/{chave}/regularizacao` — enfileira a regularização de NFC-e offline."""
+        """`POST /v1/nfce/{chave}/regularizacao` — regulariza agora a NFC-e off-line, pelo caminho do worker.
+
+        Transmite com a mesma chave (respeita a reserva e a espera; consulta antes de reenviar o que ficou sem
+        desfecho). `status`: `pending`, `processing`, `rejected` ou `authorized`.
+        """
         return self._json(self._pedir("POST", f"/v1/nfce/{chave}/regularizacao?uf={uf}"))
 
     def consultar_regularizacao_nfce(self, chave: str) -> dict[str, Any]:
-        """`GET /v1/nfce/{chave}/regularizacao` — estado da fila local."""
+        """`GET /v1/nfce/{chave}/regularizacao` — estado da regularização (a linha que o worker atualiza)."""
         return self._json(self._pedir("GET", f"/v1/nfce/{chave}/regularizacao"))
 
     def enfileirar_recibo_nfce(self, chave: str, recibo: str) -> dict[str, Any]:
@@ -920,6 +957,51 @@ class Cliente:
                 f"/v1/transportes/status?documento={documento}&uf={uf}&ambiente={ambiente}",
             )
         )
+
+    # --- exportação de XML em lote (ADR 0025) ---------------------------------------------------
+
+    def solicitar_exportacao(self, *, inicio: str, fim: str, **filtros: Any) -> dict[str, Any]:
+        """`POST /v1/exportacoes` — pede o ZIP do período (data de emissão, com fuso).
+
+        `filtros`: `documentos`, `direcoes`, `situacoes`, `incluir_eventos`. Pedido igual já vigente devolve o mesmo
+        pedido. Com a credencial do acesso delegado (contador), só o que a delegação cobre.
+        """
+        return self._json(
+            self._pedir("POST", "/v1/exportacoes", corpo={"inicio": inicio, "fim": fim, **filtros})
+        )
+
+    def exportacoes(self, *, limite: int = 50) -> list[dict[str, Any]]:
+        """`GET /v1/exportacoes` — pedidos que esta credencial alcança, do mais novo para o mais antigo."""
+        dados = json.loads(
+            self._pedir("GET", f"/v1/exportacoes?limite={limite}").corpo.decode("utf-8")
+        )
+        if not isinstance(dados, list):
+            raise ErroDeRede("a API respondeu sem lista de exportações")
+        return [dict(item) for item in dados]
+
+    def exportacao(self, exportacao_id: str) -> dict[str, Any]:
+        """`GET /v1/exportacoes/{id}` — estado, progresso, contagem e arquivo."""
+        return self._json(self._pedir("GET", f"/v1/exportacoes/{exportacao_id}"))
+
+    def cancelar_exportacao(self, exportacao_id: str) -> dict[str, Any]:
+        """`DELETE /v1/exportacoes/{id}` — cancela e apaga a cópia gerada (o XML fiscal fica)."""
+        return self._json(self._pedir("DELETE", f"/v1/exportacoes/{exportacao_id}"))
+
+    def baixar_exportacao(self, exportacao_id: str) -> bytes:
+        """`GET /v1/exportacoes/{id}/arquivo` — o ZIP, conferido contra o SHA-256 que a API declarou."""
+        resposta = self._pedir(
+            "GET",
+            f"/v1/exportacoes/{exportacao_id}/arquivo",
+            cabecalhos={"Accept": "application/zip"},
+        )
+        if not resposta.corpo.startswith(b"PK"):
+            raise ErroDeRede("a API respondeu sem ZIP")
+        declarado = {k.lower(): v for k, v in resposta.cabecalhos.items()}.get("x-arquivo-sha256")
+        if declarado and hashlib.sha256(resposta.corpo).hexdigest() != declarado:
+            raise ErroDeRede(
+                "o ZIP recebido não confere com o SHA-256 declarado (download incompleto?)"
+            )
+        return resposta.corpo
 
 
 __all__ = [

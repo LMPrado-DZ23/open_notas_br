@@ -196,6 +196,37 @@ class TestGrupoNoDocumento:
         chave = resposta.json()["chave"]
         assert inf.findtext(f"{NS}infRespTec/{NS}hashCSRT") == hash_csrt(CSRT, chave)
 
+    @pytest.mark.parametrize("tipo_emissao", ["1", "9"])
+    async def test_nfce_v1_gerada_on_line_e_off_line_leva_o_grupo(
+        self, cliente, tenant_pronto, tipo_emissao
+    ) -> None:
+        """V7 §10.10: o grupo vai também na NFC-e gerada pela v1 e na off-line (o XML que é transmitido depois)."""
+        from tests.test_nfce_emitir_rota import _pedido_nfce
+
+        cab = tenant_pronto["cabecalho"]
+        await _configurar(cliente, cab)
+        extra = (
+            {
+                "tipo_emissao": "9",
+                "contingencia": {
+                    "dh_cont": "2026-12-15T10:00:00-03:00",
+                    "justificativa": "Sem comunicacao com a SEFAZ autorizadora",
+                },
+            }
+            if tipo_emissao == "9"
+            else {}
+        )
+        resposta = await cliente.post("/v1/nfce/gerar", json=_pedido_nfce(**extra), headers=cab)
+        assert resposta.status_code == 201, resposta.text
+        assert CSRT not in resposta.text
+        xml = resposta.json()["xml"].encode()
+        validar_xsd(xml)
+        chave = resposta.json()["chave"]
+        assert chave[34] == tipo_emissao
+        assert etree.fromstring(xml).findtext(f".//{NS}infRespTec/{NS}hashCSRT") == hash_csrt(
+            CSRT, chave
+        )
+
     async def test_o_ultimo_csrt_gravado_e_o_que_assina(self, cliente, tenant_pronto) -> None:
         cab = tenant_pronto["cabecalho"]
         await _configurar(cliente, cab)
