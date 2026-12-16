@@ -172,7 +172,9 @@ class TestContratoDeUso:
         from app.nfe import servico as emissao
 
         from tests.test_nfe_emissao_servico import PEDIDO
+        from tests.test_worker_lote import sem_encadear
 
+        sem_encadear(monkeypatch)
         chamadas = {"n": 0}
 
         async def emitir_que_falha(*_args, **_kwargs):
