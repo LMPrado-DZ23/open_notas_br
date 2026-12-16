@@ -1396,3 +1396,82 @@ class TestNegativaSoComProva:
         assert segunda.status_code == 409
         tipos = [e.tipo for e in await _eventos(sessao_db, original)]
         assert tipos.count("substituicao") == 1
+
+
+class TestVinculoComDuasTentativas:
+    """A tentativa A recusada pela SEFIN e a B que vale depois: cada fatura mostra a sua tentativa pelo GET.
+
+    Os eventos da original são de uma substituta só (`substituta_invoice_id`); sem o filtro, A diria "substituida".
+    """
+
+    async def _a_recusada(self, cliente, tenant, sefin, monkeypatch) -> tuple[str, str]:
+        original = await _original(cliente, tenant)
+        recusa = ErroSefin(
+            TipoErroFiscal.REJEICAO,
+            "a SEFIN recusou a DPS",
+            [MensagemSefin("E0050", "fora do prazo do município")],
+        )
+        emitir_real = sefin.emitir
+        monkeypatch.setattr(sefin, "emitir", lambda _dps: (_ for _ in ()).throw(recusa))
+        recusada = await _substituir(cliente, tenant, original)
+        assert recusada.status_code == 502, recusada.text
+        monkeypatch.setattr(sefin, "emitir", emitir_real)
+        return original, str(await _substituta_id(original))
+
+    async def _situacoes(self, cliente, tenant, *ids: str) -> list[dict[str, Any]]:
+        return [
+            (await cliente.get(f"/v1/emissoes/{i}", headers=cabecalho(tenant))).json()[
+                "substituicao"
+            ]
+            for i in ids
+        ]
+
+    async def test_a_recusada_e_b_confirmada(self, cliente, sessao_db, tenant, sefin, monkeypatch):
+        original, a = await self._a_recusada(cliente, tenant, sefin, monkeypatch)
+        b = await _substituir(cliente, tenant, original, chave="subst-0002-bbbb")
+        assert b.status_code == 201, b.text
+        b = b.json()["invoice_id"]
+
+        vinculo_a, vinculo_b, vinculo_original = await self._situacoes(
+            cliente, tenant, a, b, original
+        )
+
+        assert (vinculo_a["substitui_invoice_id"], vinculo_a["situacao"]) == (
+            original,
+            "nao_substituida",
+        )
+        assert (vinculo_b["substitui_invoice_id"], vinculo_b["situacao"]) == (
+            original,
+            "substituida",
+        )
+        assert (vinculo_original["substituida_por_invoice_id"], vinculo_original["situacao"]) == (
+            b,
+            "substituida",
+        )
+
+    async def test_a_recusada_e_b_a_confirmar(self, cliente, sessao_db, tenant, sefin, monkeypatch):
+        original, a = await self._a_recusada(cliente, tenant, sefin, monkeypatch)
+        emitir_real = sefin.emitir
+
+        def sem_subst(dps: bytes) -> RespostaEmissao:
+            resposta = emitir_real(dps)
+            texto = resposta.nfse_xml.decode()
+            inicio, fim = texto.index("<subst>"), texto.index("</subst>") + len("</subst>")
+            resposta.nfse_xml = (texto[:inicio] + texto[fim:]).encode()
+            return resposta
+
+        monkeypatch.setattr(sefin, "emitir", sem_subst)
+        b = await _substituir(cliente, tenant, original, chave="subst-0002-bbbb")
+        assert b.status_code == 201, b.text
+        b = b.json()["invoice_id"]
+
+        vinculo_a, vinculo_b, vinculo_original = await self._situacoes(
+            cliente, tenant, a, b, original
+        )
+
+        assert vinculo_a["situacao"] == "nao_substituida"
+        assert vinculo_b["situacao"] == "a_confirmar"
+        assert (vinculo_original["substituida_por_invoice_id"], vinculo_original["situacao"]) == (
+            b,
+            "a_confirmar",
+        )
