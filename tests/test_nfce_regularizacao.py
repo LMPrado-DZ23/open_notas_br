@@ -531,3 +531,22 @@ async def test_fk_da_fila_impede_vinculo_cruzado_entre_tenants(
     with pytest.raises(IntegrityError):
         await sessao_db.commit()
     await sessao_db.rollback()
+
+
+async def test_simulacao_de_nfce_ja_autorizada_e_recusada(
+    cliente, tenant_pronto, sessao_db
+) -> None:
+    """O sandbox não cria intenção para documento com prova de autorização."""
+    chave = await _gerar_offline(cliente, tenant_pronto)
+    documento = await sessao_db.scalar(select(FiscalDocument).where(FiscalDocument.chave == chave))
+    documento.protocolo = "152260000000001"
+    await sessao_db.commit()
+
+    resposta = await cliente.post(
+        f"/v1/nfce/{chave}/regularizacao/simular",
+        json={"cstat": "100"},
+        headers=tenant_pronto["cabecalho"],
+    )
+
+    assert resposta.status_code == 404, resposta.text
+    assert resposta.json()["codigo"] == "DOCUMENTO_NAO_ENCONTRADO"

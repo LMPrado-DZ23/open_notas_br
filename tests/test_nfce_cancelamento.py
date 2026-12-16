@@ -412,6 +412,11 @@ async def test_cancelamento_simulado_nao_marca_documento_como_cancelado(
     assert documento_atual.cancelado_em is None
     assert documento_atual.protocolo == PROTOCOLO
 
+    # O GET de um retorno sintético nunca afirma registro, mesmo com cStat 135.
+    consulta = await cliente.get(f"/v1/nfce/{CHAVE_NFCE}/cancelamento", headers=cabecalho)
+    assert consulta.json()["simulada"] is True
+    assert (consulta.json()["registrado"], consulta.json()["autorizada"]) == (False, False)
+
     duplicado = await cliente.post(
         f"/v1/nfce/{CHAVE_NFCE}/cancelamento/simular",
         json={"cstat": "573"},
