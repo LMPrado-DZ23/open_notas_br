@@ -346,7 +346,7 @@ async def consultar(
             atual.xml_autorizado = proc
             atual.protocolo = situacao.autorizacao.protocolo
             atual.codigo_status = situacao.autorizacao.cstat
-            atual.mensagem_status = situacao.autorizacao.motivo
+            atual.mensagem_status = (situacao.autorizacao.motivo or "")[:500] or None
     if situacao.cstat == consulta.CSTAT_CANCELADA and tem_autorizacao(atual):
         _marcar_cancelado(atual, situacao.motivo)
     elif situacao.cstat == consulta.CSTAT_SUBSTITUIDA and tem_autorizacao(atual):

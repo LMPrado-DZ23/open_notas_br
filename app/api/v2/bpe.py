@@ -295,6 +295,8 @@ def montar_router(
             or documento.protocolo
             or documento.serie != str(pedido.serie)
             or anterior.ambiente != pedido.ambiente
+            # A numeração é por CNPJ do emitente (filial): o número rejeitado de uma não sai na sequência de outra.
+            or (documento.chave or "")[6:20] != pedido.emitente.CNPJ
         ):
             return None
         return int(documento.numero or 0) or None

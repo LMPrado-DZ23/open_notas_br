@@ -1,0 +1,159 @@
+"""Achados da revisão de dc2d6fc5 sobre o BP-e, o BP-e TM e o BP-e TA: cada um com o teste que falha sem a correção.
+
+1. O número rejeitado que a tentativa nova reaproveita (`substitui_referencia`) é da mesma identidade: o CNPJ do
+   emitente também conta, porque a numeração do BP-e é por CNPJ (filial).
+2. A contingência off-line confere o endpoint da UF **antes** de numerar.
+3. A mensagem da consulta cabe na coluna (`String(500)`), como nos outros ramos.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+
+import pytest
+from app.db.models.bpe import NumeracaoBPe
+from app.db.models.contingencia import DocumentoContingencia
+from app.db.models.invoice import FiscalDocument, Invoice
+from app.db.models.webservice_sefaz import WebserviceSefaz
+from sqlalchemy import delete, func, select
+
+from tests import bpe_comum as c
+from tests import bpe_variantes as v
+from tests.test_bpe_v2 import pedido as pedido_bpe
+from tests.test_bpe_variantes_v2 import pedido as pedido_variante
+
+VARIANTES = pytest.mark.parametrize("var", ["bpe", "tm", "ta"])
+ROTA_V1 = {"bpe": "/v1/bpe", "tm": "/v1/bpe-tm", "ta": "/v1/bpe-ta"}
+ROTA_V2 = {
+    "bpe": "/v2/bpe/documentos",
+    "tm": "/v2/bpe-tm/documentos",
+    "ta": "/v2/bpe-ta/documentos",
+}
+FILIAL_A = "11222333000181"
+FILIAL_B = "11222333000262"
+
+
+@pytest.fixture(autouse=True)
+def circuitos_limpos():
+    from app.core.resiliencia import registro_padrao
+
+    registro_padrao.resetar()
+    yield
+    registro_padrao.resetar()
+
+
+@pytest.fixture
+async def tenant(cliente, sessao_db, transporte_falso):
+    dados = await c.tenant_bpe(cliente, sessao_db)
+    await c.cadastrar_endpoints(sessao_db)
+    await v.cadastrar_endpoints_variantes(sessao_db)
+    return dados
+
+
+def _v2(var: str, cnpj: str, **extra) -> dict:
+    corpo = pedido_bpe(**extra) if var == "bpe" else pedido_variante(var, **extra)
+    corpo["emitente"]["CNPJ"] = cnpj
+    return corpo
+
+
+async def _emitir_v2(cliente, tenant, var: str, corpo: dict):
+    return await cliente.post(
+        ROTA_V2[var],
+        json=corpo,
+        headers={**tenant["cabecalho"], "Idempotency-Key": corpo["referencia"]},
+    )
+
+
+@VARIANTES
+async def test_numero_rejeitado_de_uma_filial_nao_sai_na_sequencia_de_outra(
+    cliente, tenant, var
+) -> None:
+    """(O reaproveitamento pela mesma filial é o de `test_onb_021_onb_022_rejeitada_e_substituida_...`.)"""
+    # A filial A autoriza o 1 e tem o 2 rejeitado; a B ainda não numerou nada.
+    assert (await _emitir_v2(cliente, tenant, var, _v2(var, FILIAL_A))).json()["numero"] == 1
+    rejeitada = _v2(var, FILIAL_A, cenario_simulacao="rejeitar")
+    assert (await _emitir_v2(cliente, tenant, var, rejeitada)).json()["numero"] == 2
+
+    da_filial_b = _v2(var, FILIAL_B, substitui_referencia=rejeitada["referencia"])
+    b = (await _emitir_v2(cliente, tenant, var, da_filial_b)).json()
+
+    # Sem a conferência do CNPJ a B levaria o 2 da A; a sequência dela é a dela, e começa no 1.
+    assert b["estado"] == "autorizado" and b["numero"] == 1
+
+
+@VARIANTES
+async def test_contingencia_sem_endpoint_da_uf_nao_gasta_numero(
+    cliente, tenant, sessao_db, var
+) -> None:
+    await sessao_db.execute(delete(WebserviceSefaz))
+    await sessao_db.commit()
+    corpo = (
+        {
+            "serie": 1,
+            "dhEmi": c.MOMENTO.isoformat(),
+            "emitente": c.emitente(),
+            "documento": c.documento(),
+        }
+        if var == "bpe"
+        else v.pedido(var)
+    )
+    corpo["contingencia"] = {
+        "dhCont": c.MOMENTO.isoformat(),
+        "xJust": "falha de comunicacao com a sefaz",
+    }
+
+    resposta = await cliente.post(
+        f"{ROTA_V1[var]}/emitir",
+        json=corpo,
+        headers={**tenant["cabecalho"], **c.idem()},
+    )
+
+    assert resposta.status_code in (409, 501), resposta.text
+    assert resposta.json()["codigo"] == "TRANSMISSAO_NAO_DISPONIVEL"
+    sessao_db.expire_all()
+    for tabela in (NumeracaoBPe, FiscalDocument, DocumentoContingencia, Invoice):
+        assert await sessao_db.scalar(select(func.count()).select_from(tabela)) == 0
+
+
+async def test_motivo_da_consulta_cabe_na_coluna(
+    cliente, tenant, transporte_falso, sessao_db, monkeypatch
+) -> None:
+    from app.bpe import consulta
+
+    async def cai(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        raise TimeoutError("sem resposta")
+
+    transporte_falso["impl"] = cai
+    emitida = await cliente.post(
+        "/v1/bpe/emitir",
+        json={
+            "serie": 1,
+            "dhEmi": c.MOMENTO.isoformat(),
+            "emitente": c.emitente(),
+            "documento": c.documento(),
+        },
+        headers={**tenant["cabecalho"], **c.idem()},
+    )
+    assert emitida.status_code == 504
+    sessao_db.expire_all()
+    chave = (await sessao_db.scalars(select(FiscalDocument.chave))).one()
+
+    original = consulta.consultar
+
+    async def motivo_enorme(*args, **kwargs):
+        situacao = await original(*args, **kwargs)
+        autorizacao = dataclasses.replace(situacao.autorizacao, motivo="M" * 600)
+        return dataclasses.replace(situacao, autorizacao=autorizacao)
+
+    async def responder(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        return c.ret_cons_sit(chave)
+
+    transporte_falso["impl"] = responder
+    monkeypatch.setattr(consulta, "consultar", motivo_enorme)
+    resposta = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+
+    assert resposta.status_code == 200, resposta.text
+    sessao_db.expire_all()
+    gravado = (await sessao_db.scalars(select(FiscalDocument))).one()
+    assert gravado.xml_autorizado is not None
+    assert gravado.mensagem_status == "M" * 500

@@ -1,7 +1,7 @@
 """BP-e (modelo 63): numeração por identidade, série e ambiente; '63' nos CHECK de endpoints e de contingência
 
 Revision ID: 0052
-Revises: 0047
+Revises: 0070
 Create Date: 2026-12-15
 
 1. `numeracao_bpe` nasce vazia: contador por tenant, CNPJ do emitente, série e `tpAmb` (ver

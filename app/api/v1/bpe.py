@@ -430,6 +430,11 @@ async def emitir_com_chave(
     )
     db.add(fatura)
     await db.flush()
+    # O endpoint da UF antes de numerar, também na contingência: sem autorizador cadastrado o bilhete off-line não teria
+    # como ser regularizado, e o número gasto seria perdido.
+    url = await servico.url_servico(
+        db, uf=uf, ambiente=tp_amb(ambiente), servico=variante.servico_sefaz
+    )
     if pedido.contingencia is not None:
         # Off-line: nada vai ao autorizador agora (MOC §12); o bilhete nasce com o prazo da regularização.
         documento = await gerar(db, tenant, pedido, ambiente, pedido.contingencia)
@@ -446,9 +451,6 @@ async def emitir_com_chave(
         )
         await db.commit()
         return saida(documento, proxima_acao=f"POST /v1/contingencia/{documento.chave}/transmitir")
-    url = await servico.url_servico(
-        db, uf=uf, ambiente=tp_amb(ambiente), servico=variante.servico_sefaz
-    )
     documento = await gerar(db, tenant, pedido, ambiente, em_voo=True)
     documento.invoice_id = fatura.id
     # Gravado antes do envio: uma queda depois de transmitir deixa o bilhete aqui, para a consulta resolver.
