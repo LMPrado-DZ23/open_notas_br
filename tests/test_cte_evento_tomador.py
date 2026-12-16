@@ -478,7 +478,9 @@ class TestBordasDoRegistro:
             nonlocal chamadas
             chamadas += 1
             if chamadas == 2:
-                await sessao_db.execute(update(EventoRecebido).values(cstat="135"))
+                await sessao_db.execute(
+                    update(EventoRecebido).values(cstat="135", proc_evento="<procEventoCTe/>")
+                )
                 await sessao_db.commit()
             await original(db, tenant_id, nome)
 

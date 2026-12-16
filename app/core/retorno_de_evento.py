@@ -9,8 +9,8 @@ termina (resposta ou erro, porque aí nada dela está mais em voo) e vence sozin
 evento pode ser reenviado, e o 631 do autorizador resolve a dúvida.
 
 **Depois da rede**, a trava volta e a linha é relida: o desfecho já gravado por outra requisição nunca é sobrescrito.
-A única troca permitida é a prova (135 com `procEvento` no XSD) no lugar de um 631 sem prova gravado por uma
-reenvio que passou à frente.
+A única troca permitida é a prova (135 com `procEvento` no XSD) no lugar de um desfecho sem prova (o 631 ou a
+rejeição de outra tentativa do mesmo evento assinado, que respondeu antes).
 
 **Retorno sem prova.** O autorizador respondeu (135/136 sem `procEvento` válido no XSD, retorno de outro evento,
 `retEvento` ilegível): isso não vira aceite, mas o retorno bruto não se perde. Fica na linha pendente (`motivo`,
@@ -35,7 +35,6 @@ LIMITE = 64_000
 #: Quanto uma tentativa em mãos fica reservada. O timeout do transporte é de 30 s (`ClienteSefaz`) e a chamada não
 #: tem nova tentativa: 3 minutos dão uma margem de seis vezes; só vence se o processo caiu no meio.
 RESERVA_DO_EVENTO = timedelta(minutes=3)
-CSTAT_DUPLICADO = frozenset({"631"})
 
 
 def agora() -> datetime:
@@ -147,19 +146,16 @@ async def retomar_e_reler(
     retomar_trava: Callable[[], Awaitable[None]],
     *,
     prova: bool = False,
-    duplicados: frozenset[str] = CSTAT_DUPLICADO,
 ) -> None:
     """Depois da rede: retoma a trava e relê a linha. Se outra requisição já a resolveu, o desfecho dela vale e esta
-    responde que o evento já foi concluído. Exceção: a prova (`prova`) substitui um duplicado sem prova.
+    responde que o evento já foi concluído. Exceção: a prova (`prova`) substitui desfecho sem prova.
 
     Resposta com desfecho vale mesmo com a reserva vencida (a linha ainda pendente): a de quem estiver em voo
     depois dela encontra a linha resolvida e não a sobrescreve.
     """
     await retomar_trava()
     await db.refresh(linha)
-    if linha.cstat is None:
-        return
-    if prova and linha.cstat in duplicados and linha.proc_evento is None:
+    if linha.cstat is None or (prova and linha.proc_evento is None):
         return
     await db.rollback()
     raise _concluida_por_outra()
@@ -172,7 +168,6 @@ async def transmitir[R: _Resultado](
     retomar_trava: Callable[[], Awaitable[None]],
     enviar: Callable[[], Awaitable[tuple[R, bytes | None]]],
     dono: datetime,
-    duplicados: frozenset[str] = CSTAT_DUPLICADO,
 ) -> tuple[R, bytes | None]:
     """Envia e lê o desfecho SEM trava; a trava volta depois, com a linha relida e a reserva solta."""
     try:
@@ -188,7 +183,6 @@ async def transmitir[R: _Resultado](
         linha,
         retomar_trava,
         prova=bool(resultado.registrado and proc is not None),
-        duplicados=duplicados,
     )
     linha.reservado_ate = None
     return resultado, proc
@@ -212,7 +206,6 @@ async def concluindo(
 
 
 __all__ = [
-    "CSTAT_DUPLICADO",
     "RESERVA_DO_EVENTO",
     "RetornoSemProva",
     "agora",

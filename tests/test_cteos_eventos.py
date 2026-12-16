@@ -609,7 +609,9 @@ class TestRecusasDoPedido:
             chamadas["n"] += 1
             if chamadas["n"] == 2:
                 async with obter_sessionmaker()() as outra:
-                    await outra.execute(update(NfeEvento).values(cstat="135"))
+                    await outra.execute(
+                        update(NfeEvento).values(cstat="135", proc_evento="<procEventoCTe/>")
+                    )
                     await outra.commit()
             await original(sessao, tenant_id, chave)
 

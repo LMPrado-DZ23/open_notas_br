@@ -271,6 +271,7 @@ class TestTravaDuranteARede:
                 linha = (await outra.execute(select(NfeEvento))).scalars().one()
                 linha.cstat = "135"
                 linha.protocolo_evento = "935260000000999"
+                linha.proc_evento = "<procEventoMDFe/>"
                 await outra.commit()
             return resposta()
 
@@ -1636,7 +1637,9 @@ class TestDesfechoDesconhecido:
             nonlocal chamadas
             chamadas += 1
             if chamadas == 2:
-                await sessao_db.execute(update(NfeEvento).values(cstat="135"))
+                await sessao_db.execute(
+                    update(NfeEvento).values(cstat="135", proc_evento="<procEventoMDFe/>")
+                )
                 await sessao_db.commit()
             await original(db, tenant_id, chave)
 
@@ -1649,7 +1652,7 @@ class TestDesfechoDesconhecido:
         assert retorno.status_code == 409, retorno.text
         assert retorno.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
         # Sem trava durante a rede, esta requisição enviou; o que ela NÃO faz é gravar por cima do desfecho
-        # que a outra já deixou na linha (cstat 135 sem protocolo de evento).
+        # que a outra já deixou na linha (135 com a prova dela, sem o protocolo desta).
         assert len(enviados) == 1
         [linha] = await _eventos(sessao_db)
         assert (linha.cstat, linha.protocolo_evento) == ("135", None)
@@ -1671,7 +1674,9 @@ class TestDesfechoDesconhecido:
             nonlocal chamadas
             chamadas += 1
             if chamadas == 2:
-                await sessao_db.execute(update(NfeEvento).values(cstat="135"))
+                await sessao_db.execute(
+                    update(NfeEvento).values(cstat="135", proc_evento="<procEventoMDFe/>")
+                )
                 await sessao_db.commit()
             await original(db, tenant_id, chave)
 
@@ -1684,7 +1689,7 @@ class TestDesfechoDesconhecido:
         assert retorno.status_code == 409, retorno.text
         assert retorno.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
         # Sem trava durante a rede, esta requisição enviou; o que ela NÃO faz é gravar por cima do desfecho
-        # que a outra já deixou na linha (cstat 135 sem protocolo de evento).
+        # que a outra já deixou na linha (135 com a prova dela, sem o protocolo desta).
         assert len(enviados) == 1
         [linha] = await _eventos(sessao_db)
         assert (linha.cstat, linha.protocolo_evento) == ("135", None)
@@ -1776,14 +1781,23 @@ class TestReservaDaTentativa:
         assert chamadas == [0, 1]
         assert (await _eventos(sessao_db))[0].reservado_ate is None
 
-    async def test_631_da_segunda_nao_apaga_a_prova_da_primeira(
-        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, monkeypatch
+    @pytest.mark.parametrize("sem_prova", ["631", "999"])
+    async def test_desfecho_sem_prova_da_segunda_nao_apaga_a_prova_da_primeira(
+        self,
+        cliente,
+        tenant_pronto,
+        documento_mdfe,
+        transporte_falso,
+        sessao_db,
+        monkeypatch,
+        sem_prova,
     ) -> None:
-        """A primeira estoura a reserva (ainda em voo); a segunda reenvia e grava 631; a prova da primeira vale."""
+        """A primeira estoura a reserva (ainda em voo); a segunda reenvia e grava 631 ou rejeição; a prova da
+        primeira vale."""
         from app.core import retorno_de_evento
 
         entradas, liberacoes, _chamadas = self._transporte_em_etapas(
-            transporte_falso, [resposta(), _ret("110111", cstat="631")]
+            transporte_falso, [resposta(), _ret("110111", cstat=sem_prova)]
         )
         primeira = asyncio.create_task(self._cancelar(cliente, tenant_pronto))
         await entradas[0].wait()
@@ -1796,9 +1810,9 @@ class TestReservaDaTentativa:
         segunda = asyncio.create_task(self._cancelar(cliente, tenant_pronto))
         await entradas[1].wait()
         liberacoes[1].set()
-        assert (await segunda).json()["cstat"] == "631"
+        assert (await segunda).json()["cstat"] == sem_prova
         [linha] = await _eventos(sessao_db)
-        assert (linha.cstat, linha.proc_evento) == ("631", None)
+        assert (linha.cstat, linha.proc_evento) == (sem_prova, None)
 
         liberacoes[0].set()
         retorno = await primeira
@@ -3060,7 +3074,9 @@ class TestConfirmacaoDoServico:
             nonlocal chamadas
             chamadas += 1
             if chamadas == 2:
-                await sessao_db.execute(update(EventoRecebido).values(cstat="135"))
+                await sessao_db.execute(
+                    update(EventoRecebido).values(cstat="135", proc_evento="<procEventoMDFe/>")
+                )
                 await sessao_db.commit()
             await original(db, tenant_id, nome)
 
@@ -3089,7 +3105,9 @@ class TestConfirmacaoDoServico:
             nonlocal chamadas
             chamadas += 1
             if chamadas == 2:
-                await sessao_db.execute(update(EventoRecebido).values(cstat="135"))
+                await sessao_db.execute(
+                    update(EventoRecebido).values(cstat="135", proc_evento="<procEventoMDFe/>")
+                )
                 await sessao_db.commit()
             await original(db, tenant_id, nome)
 
