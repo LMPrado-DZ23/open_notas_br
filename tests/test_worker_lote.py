@@ -23,6 +23,15 @@ from app.worker import main as worker
 RAIZ = Path(__file__).resolve().parent.parent
 
 
+def sem_encadear(monkeypatch) -> None:
+    """Sessão falsa não tem a cadeia da trilha, que é provada com banco em `test_auditoria_cadeia.py`."""
+
+    async def encadear(_sessao, _evento) -> None:
+        return None
+
+    monkeypatch.setattr("app.core.auditoria_cadeia.encadear", encadear)
+
+
 class SessaoFalsa:
     """Sessão mínima: `get(modelo, pk)` devolve o que o teste mandar, por identidade do modelo."""
 
@@ -70,6 +79,7 @@ def _preparar(monkeypatch, objetos: dict[object, object | None], chamadas: list 
         for chave, valor in objetos.items()
     }
     sessao = SessaoFalsa(remapeado)
+    sem_encadear(monkeypatch)
     monkeypatch.setattr("app.db.session.obter_sessionmaker_worker", lambda: lambda: sessao)
 
     if chamadas is not None:
