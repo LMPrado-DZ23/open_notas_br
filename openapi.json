@@ -12173,11 +12173,11 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[0-9]{44}$",
-              "description": "chave de acesso do CT-e (44 dígitos)",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
               "title": "Chave"
             },
-            "description": "chave de acesso do CT-e (44 dígitos)"
+            "description": "chave de acesso do CT-e (44 posições)"
           },
           {
             "name": "X-API-Key",
@@ -12246,11 +12246,11 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[0-9]{44}$",
-              "description": "chave de acesso do CT-e (44 dígitos)",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
               "title": "Chave"
             },
-            "description": "chave de acesso do CT-e (44 dígitos)"
+            "description": "chave de acesso do CT-e (44 posições)"
           },
           {
             "name": "X-API-Key",
@@ -12319,11 +12319,11 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[0-9]{44}$",
-              "description": "chave de acesso do CT-e (44 dígitos)",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
               "title": "Chave"
             },
-            "description": "chave de acesso do CT-e (44 dígitos)"
+            "description": "chave de acesso do CT-e (44 posições)"
           },
           {
             "name": "X-API-Key",
@@ -12392,11 +12392,11 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[0-9]{44}$",
-              "description": "chave de acesso do CT-e (44 dígitos)",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
               "title": "Chave"
             },
-            "description": "chave de acesso do CT-e (44 dígitos)"
+            "description": "chave de acesso do CT-e (44 posições)"
           },
           {
             "name": "X-API-Key",
@@ -12465,11 +12465,11 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[0-9]{44}$",
-              "description": "chave de acesso do CT-e (44 dígitos)",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
               "title": "Chave"
             },
-            "description": "chave de acesso do CT-e (44 dígitos)"
+            "description": "chave de acesso do CT-e (44 posições)"
           },
           {
             "name": "X-API-Key",
@@ -12830,8 +12830,8 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
-              "description": "chave de acesso do MDF-e (44 posições)",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
               "title": "Chave"
             },
             "description": "chave de acesso do MDF-e (44 posições)"
@@ -12903,8 +12903,8 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
-              "description": "chave de acesso do MDF-e (44 posições)",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
               "title": "Chave"
             },
             "description": "chave de acesso do MDF-e (44 posições)"
@@ -12976,8 +12976,8 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
-              "description": "chave de acesso do MDF-e (44 posições)",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
               "title": "Chave"
             },
             "description": "chave de acesso do MDF-e (44 posições)"
@@ -13428,11 +13428,11 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[0-9]{44}$",
-              "description": "chave de acesso do CT-e OS (44 dígitos)",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
               "title": "Chave"
             },
-            "description": "chave de acesso do CT-e OS (44 dígitos)"
+            "description": "chave de acesso do CT-e OS (44 posições)"
           },
           {
             "name": "X-API-Key",
@@ -13629,11 +13629,11 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[0-9]{44}$",
-              "description": "chave de acesso (44 dígitos)",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
               "title": "Chave"
             },
-            "description": "chave de acesso (44 dígitos)"
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
           },
           {
             "name": "X-API-Key",
@@ -13702,11 +13702,11 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[0-9]{44}$",
-              "description": "chave de acesso (44 dígitos)",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
               "title": "Chave"
             },
-            "description": "chave de acesso (44 dígitos)"
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
           },
           {
             "name": "X-API-Key",
@@ -13775,11 +13775,11 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[0-9]{44}$",
-              "description": "chave de acesso (44 dígitos)",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
               "title": "Chave"
             },
-            "description": "chave de acesso (44 dígitos)"
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
           },
           {
             "name": "X-API-Key",
@@ -13848,11 +13848,11 @@
             "required": true,
             "schema": {
               "type": "string",
-              "pattern": "^[0-9]{44}$",
-              "description": "chave de acesso (44 dígitos)",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
               "title": "Chave"
             },
-            "description": "chave de acesso (44 dígitos)"
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
           },
           {
             "name": "X-API-Key",
@@ -19077,7 +19077,8 @@
           "chaves_documentos": {
             "items": {
               "type": "string",
-              "pattern": "^[0-9]{44}$"
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
             },
             "type": "array",
             "title": "Chaves Documentos"
@@ -19099,7 +19100,8 @@
           "chaves_dce": {
             "items": {
               "type": "string",
-              "pattern": "^[0-9]{44}$"
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
             },
             "type": "array",
             "title": "Chaves Dce"
@@ -19114,7 +19116,8 @@
           "chaves_multimodal": {
             "items": {
               "type": "string",
-              "pattern": "^[0-9]{44}$"
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
             },
             "type": "array",
             "title": "Chaves Multimodal"
@@ -19224,7 +19227,8 @@
           "chaves_complementadas": {
             "items": {
               "type": "string",
-              "pattern": "^[0-9]{44}$"
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
             },
             "type": "array",
             "maxItems": 10,
@@ -20427,7 +20431,8 @@
           "chaves_documentos": {
             "items": {
               "type": "string",
-              "pattern": "^[0-9]{44}$"
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
             },
             "type": "array",
             "title": "Chaves Documentos"
@@ -20449,7 +20454,8 @@
           "chaves_dce": {
             "items": {
               "type": "string",
-              "pattern": "^[0-9]{44}$"
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
             },
             "type": "array",
             "title": "Chaves Dce"
@@ -20464,7 +20470,8 @@
           "chaves_multimodal": {
             "items": {
               "type": "string",
-              "pattern": "^[0-9]{44}$"
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
             },
             "type": "array",
             "title": "Chaves Multimodal"
@@ -20574,7 +20581,8 @@
           "chaves_complementadas": {
             "items": {
               "type": "string",
-              "pattern": "^[0-9]{44}$"
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
             },
             "type": "array",
             "maxItems": 10,
@@ -21219,7 +21227,7 @@
           },
           "chave_substituta": {
             "type": "string",
-            "pattern": "^[0-9]{44}$",
+            "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
             "title": "Chave Substituta",
             "description": "chave da NFC-e emitida em contingência off-line para a mesma operação (chNFeRef, P31)"
           }
@@ -22179,7 +22187,8 @@
           "chaves_nfe": {
             "items": {
               "type": "string",
-              "pattern": "^[0-9]{44}$"
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
             },
             "type": "array",
             "maxItems": 2000,
@@ -24766,7 +24775,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{11}$"
+                "pattern": "^[0-9]{11}$"
               },
               {
                 "type": "null"
@@ -25512,8 +25521,9 @@
         "properties": {
           "chave": {
             "type": "string",
-            "pattern": "^[0-9]{44}$",
-            "title": "Chave"
+            "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+            "title": "Chave",
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
           },
           "pin_suframa": {
             "anyOf": [
@@ -26268,7 +26278,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{14}$"
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
               },
               {
                 "type": "null"
@@ -26280,7 +26291,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{11}$"
+                "pattern": "^[0-9]{11}$"
               },
               {
                 "type": "null"
@@ -26343,7 +26354,8 @@
           "chaves_cte": {
             "items": {
               "type": "string",
-              "pattern": "^[0-9]{44}$"
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
             },
             "type": "array",
             "title": "Chaves Cte"
@@ -28742,8 +28754,9 @@
         "properties": {
           "cnpj": {
             "type": "string",
-            "pattern": "^[0-9]{14}$",
-            "title": "Cnpj"
+            "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+            "title": "Cnpj",
+            "description": "CNPJ (14 posições; letras aceitas)"
           },
           "nome": {
             "type": "string",
@@ -31367,7 +31380,8 @@
           "chaves_nfe": {
             "items": {
               "type": "string",
-              "pattern": "^[0-9]{44}$"
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
             },
             "type": "array",
             "maxItems": 2000,
@@ -35354,8 +35368,9 @@
         "properties": {
           "chave": {
             "type": "string",
-            "pattern": "^[0-9]{44}$",
-            "title": "Chave"
+            "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+            "title": "Chave",
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
           },
           "unidade_rateada": {
             "anyOf": [
@@ -36214,7 +36229,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
               },
               {
                 "type": "null"
@@ -36329,7 +36345,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
               },
               {
                 "type": "null"
@@ -36666,7 +36683,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{14}$"
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
               },
               {
                 "type": "null"
@@ -39412,7 +39430,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{11}$"
+                "pattern": "^[0-9]{11}$"
               },
               {
                 "type": "null"
@@ -40464,7 +40482,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{14}$"
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
               },
               {
                 "type": "null"
@@ -41871,7 +41890,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{11}$"
+                "pattern": "^[0-9]{11}$"
               },
               {
                 "type": "null"
@@ -42371,7 +42390,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{44}$"
+                "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+                "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
               },
               {
                 "type": "null"
@@ -42578,7 +42598,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^\\d{11}$"
+                "pattern": "^[0-9]{11}$"
               },
               {
                 "type": "null"
@@ -45325,8 +45345,9 @@
         "properties": {
           "cnpj": {
             "type": "string",
-            "pattern": "^\\d{14}$",
-            "title": "Cnpj"
+            "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+            "title": "Cnpj",
+            "description": "CNPJ (14 posições; letras aceitas)"
           },
           "ie": {
             "type": "string",
@@ -45605,8 +45626,9 @@
         "properties": {
           "chave": {
             "type": "string",
-            "pattern": "^[0-9]{44}$",
-            "title": "Chave"
+            "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+            "title": "Chave",
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
           },
           "altera_tomador": {
             "type": "boolean",
