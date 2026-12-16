@@ -157,7 +157,8 @@ async def test_falha_de_rede_deixa_a_intencao_e_a_consulta_completa_a_prova(
 
     chave = await _autorizada(cliente, tenant, transporte_falso)
     if falha == "circuito":
-        from app.dfe_servicos import vinculacao as modulo
+        # O envio do evento do núcleo é o de app.dfe_servicos.servico (enviar_evento), com o circuito.
+        from app.dfe_servicos import servico as modulo
 
         async def aberto(*args, **kwargs):
             raise CircuitoAberto(30)
