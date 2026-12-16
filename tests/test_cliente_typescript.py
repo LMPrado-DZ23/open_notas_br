@@ -142,6 +142,14 @@ ROTAS_COM_METODO = {
     # CT-e (57) e MDF-e (58) — mesma lacuna, famílias diferentes.
     "/v1/transportes/cte/emitir": ("emitirCte", "/v1/transportes/cte/emitir"),
     "/v1/transportes/mdfe/emitir": ("emitirMdfe", "/v1/transportes/mdfe/emitir"),
+    "/v1/transportes/cte-simplificado": (
+        "gerarCteSimplificado",
+        "/v1/transportes/cte-simplificado",
+    ),
+    "/v1/transportes/cte-simplificado/emitir": (
+        "emitirCteSimplificado",
+        "/v1/transportes/cte-simplificado/emitir",
+    ),
     "/v1/transportes/cte-os": ("gerarCteOs", "/v1/transportes/cte-os"),
     "/v1/transportes/cte-os/emitir": ("emitirCteOs", "/v1/transportes/cte-os/emitir"),
     "/v1/transportes/cte-os/{chave}": (

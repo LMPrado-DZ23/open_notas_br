@@ -635,6 +635,22 @@ class Cliente:
         """
         return self._json(self._pedir("POST", "/v1/transportes/mdfe/emitir", corpo=pedido))
 
+    def gerar_cte_simplificado(self, pedido: dict[str, Any]) -> bytes:
+        """`POST /v1/transportes/cte-simplificado` — XML do CT-e Simplificado (`CTeSimp`) assinado, **sem** transmissão."""
+        resposta = self._pedir("POST", "/v1/transportes/cte-simplificado", corpo=pedido)
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
+        return resposta.corpo
+
+    def emitir_cte_simplificado(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte-simplificado/emitir` — transmite o CT-e Simplificado (`CTeSimplificadoTransmissaoIn`).
+
+        Depois de emitido é um CT-e (modelo 57): consulta, eventos e DACTE são os métodos do CT-e.
+        """
+        return self._json(
+            self._pedir("POST", "/v1/transportes/cte-simplificado/emitir", corpo=pedido)
+        )
+
     def gerar_cteos(self, pedido: dict[str, Any]) -> bytes:
         """`POST /v1/transportes/cte-os` — XML do CT-e OS (modelo 67) assinado, **sem** transmissão."""
         resposta = self._pedir("POST", "/v1/transportes/cte-os", corpo=pedido)

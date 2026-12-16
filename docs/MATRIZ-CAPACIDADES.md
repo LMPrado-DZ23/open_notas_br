@@ -5,7 +5,7 @@
 > ou se um caminho de teste/evidência citado não existir.
 
 **248 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 168/219 células concluídas** (76.71%); 29 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 248/248 células: esse recorte é prova de homologação e não multiplica o denominador.
+**Cobertura funcional V7: 169/219 células concluídas** (77.17%); 29 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 248/248 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -16,22 +16,22 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 4 |
-| implementacao | `IMPLEMENTED` | 187 |
+| implementacao | `IMPLEMENTED` | 188 |
 | implementacao | `IN_PROGRESS` | 7 |
 | implementacao | `NOT_APPLICABLE` | 29 |
-| implementacao | `NOT_STARTED` | 21 |
+| implementacao | `NOT_STARTED` | 20 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 54 |
-| validacao | `TESTED_INTEGRATION` | 167 |
+| validacao | `NONE` | 53 |
+| validacao | `TESTED_INTEGRATION` | 168 |
 | validacao | `TESTED_LOCAL` | 21 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 6 |
 | dependencia | `CERTIFICADO_A1` | 8 |
 | dependencia | `CONTRATO_MUNICIPAL` | 14 |
-| dependencia | `CREDENCIAMENTO` | 46 |
+| dependencia | `CREDENCIAMENTO` | 47 |
 | dependencia | `CSC` | 1 |
 | dependencia | `CSRT` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 9 |
-| dependencia | `NONE` | 163 |
+| dependencia | `NONE` | 162 |
 
 ## 2. Células
 
@@ -156,7 +156,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | geração | operacao=tipo normal (tpCTe 0) | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_cte_conteudo.py`](../tests/test_cte_conteudo.py) | tpCTe 0 com infCTeNorm completo do pedido, validado no XSD do documento e do modal |
 | geração | operacao=tipo complementar (tpCTe 1) | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_cte_conteudo.py`](../tests/test_cte_conteudo.py) | tpCTe 1: infCteComp com 1 a 10 chaves, sem infCTeNorm; regras 459, 849, 907, 269 e 517 locais; 800 a 812, 267, 491, 655, 657 e 520 dependem do CT-e complementado no autorizador |
 | geração | operacao=tipo substituição (tpCTe 3) | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_cte_conteudo.py`](../tests/test_cte_conteudo.py) | tpCTe 3: infCteSub (chCte, indAlteraToma) no infCTeNorm; regras 505, 503, 847 e 510 locais; 568 a 571, 659, 739, 511 a 563, 834 e 738 a 742 dependem do CT-e substituído no autorizador |
-| geração | operacao=CT-e Simplificado (tpCTe 5/6) | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` | [`tests/test_cte_conteudo.py`](../tests/test_cte_conteudo.py) | CT-e Simplificado (tpCTe 5 e 6, NT CT-e 2024.002 v1.05 e NT 2026.004 §8; XSD cteSimp_v4.00.xsd no repositório): documento próprio com entregas em det e IBS/CBS por item; pedido recebe 422 com o motivo; ONB-160 pendente (rota /v2/cte-simplificado) |
+| geração | operacao=CT-e Simplificado (tpCTe 5/6) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_ctesimp_rotas.py`](../tests/test_ctesimp_rotas.py) | CT-e Simplificado (tpCTe 5 e 6, documento CTeSimp, NT CT-e 2024.002 v1.05 com NT 2026.004 §2, §6 e §8): POST /v1/transportes/cte-simplificado (gera) e /cte-simplificado/emitir (CTeRecepcaoSimpV4, cteSimpProc no procCTeSimp_v4.00.xsd); entregas em det com NF-e ou CT-e anteriores, IBS/CBS por item e IBSCBSTot pela soma; regras locais do grupo G com o código; SVC só tpCTe 5 (940), off-line, consulta, eventos e DACTE pelas rotas do CT-e; transporte falso. Ficam com o autorizador as regras de base e cadastro (lista em app/ctesimp/gerador.py) |
 | geração | operacao=modal rodoviário (01) | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_cte_conteudo.py`](../tests/test_cte_conteudo.py) | rodo com RNTRC validado em cteModalRodoviario_v4.00.xsd; ordens de coleta (occ) não expostas |
 | geração | operacao=modal aéreo (02) | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_cte_modais.py`](../tests/test_cte_modais.py) | infModal/aereo montado por app/cte/modais.py na ordem do XSD (cteModalAereo_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.2; recusas locais: 581 (vCarga); sem regra de negócio local além do XSD; DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py) |
 | geração | operacao=modal aquaviário (03) | `PENDENTE` | `IMPLEMENTED` | `TESTED_LOCAL` | `NONE` | [`tests/test_cte_modais.py`](../tests/test_cte_modais.py) | infModal/aquav montado por app/cte/modais.py na ordem do XSD (cteModalAquaviario_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.4; recusas locais: 581, 526 (containers só no redespacho intermediário e no vinculado, e obrigatórios neles); DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py) |

@@ -12233,6 +12233,117 @@
         }
       }
     },
+    "/v1/transportes/cte-simplificado": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Gera e assina um CT-e Simplificado (modelo 57, tpCTe 5 ou 6; não transmite)",
+        "operationId": "gerar_cte_simplificado_v1_transportes_cte_simplificado_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CTeSimplificadoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "XML do CTeSimp assinado e validado",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Dados inválidos (regra da NT CT-e 2024.002 com o código de rejeição), certificado ausente ou CT-e Simplificado fora do leiaute (`REGRA_LEIAUTE`: XSD do documento ou do modal)"
+          }
+        }
+      }
+    },
+    "/v1/transportes/cte-simplificado/emitir": {
+      "post": {
+        "tags": [
+          "transporte"
+        ],
+        "summary": "Emite CT-e Simplificado: gera, assina, valida, transmite (CTeRecepcaoSimpV4) e persiste o protocolo",
+        "operationId": "emitir_cte_simplificado_v1_transportes_cte_simplificado_emitir_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CTeSimplificadoTransmissaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoEmitidoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/transportes/cte/{chave}/desacordo": {
       "post": {
         "tags": [
@@ -18372,6 +18483,1008 @@
         ],
         "title": "CTeOSTransmissaoIn"
       },
+      "CTeSimplificadoIn": {
+        "properties": {
+          "numero": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 999999999.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 44,
+                "minLength": 44,
+                "pattern": "^[0-9]{44}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "tipo_cte": {
+            "type": "string",
+            "enum": [
+              "5",
+              "6"
+            ],
+            "title": "Tipo Cte",
+            "description": "5 CT-e Simplificado; 6 substituição do simplificado (exige substituicao)"
+          },
+          "cfop": {
+            "type": "string",
+            "pattern": "^[123567][0-9]([0-9][1-9]|[1-9][0-9])$",
+            "title": "Cfop"
+          },
+          "natureza_operacao": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Natureza Operacao"
+          },
+          "data_emissao": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Data Emissao"
+          },
+          "formato_impressao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Formato Impressao",
+            "default": "1"
+          },
+          "modal": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03"
+            ],
+            "title": "Modal",
+            "description": "01 rodoviário (rntrc), 02 aéreo (aereo), 03 aquaviário (aquaviario): TModTranspSimp"
+          },
+          "tipo_servico": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1",
+              "2"
+            ],
+            "title": "Tipo Servico",
+            "description": "0 normal (entregas com NF-e), 1 subcontratação e 2 redespacho (entregas com CT-e anterior)"
+          },
+          "uf_inicio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AC",
+                  "AL",
+                  "AM",
+                  "AP",
+                  "BA",
+                  "CE",
+                  "DF",
+                  "ES",
+                  "GO",
+                  "MA",
+                  "MG",
+                  "MS",
+                  "MT",
+                  "PA",
+                  "PB",
+                  "PE",
+                  "PI",
+                  "PR",
+                  "RJ",
+                  "RN",
+                  "RO",
+                  "RR",
+                  "RS",
+                  "SC",
+                  "SE",
+                  "SP",
+                  "TO"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "EX"
+              }
+            ],
+            "title": "Uf Inicio",
+            "description": "UFIni: UF de início de todas as entregas"
+          },
+          "uf_fim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AC",
+                  "AL",
+                  "AM",
+                  "AP",
+                  "BA",
+                  "CE",
+                  "DF",
+                  "ES",
+                  "GO",
+                  "MA",
+                  "MG",
+                  "MS",
+                  "MT",
+                  "PA",
+                  "PB",
+                  "PE",
+                  "PI",
+                  "PR",
+                  "RJ",
+                  "RN",
+                  "RO",
+                  "RR",
+                  "RS",
+                  "SC",
+                  "SE",
+                  "SP",
+                  "TO"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "EX"
+              }
+            ],
+            "title": "Uf Fim",
+            "description": "UFFim: UF de término de todas as entregas"
+          },
+          "retira": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1"
+            ],
+            "title": "Retira"
+          },
+          "detalhe_retira": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detalhe Retira"
+          },
+          "ind_ie_tomador": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "9"
+            ],
+            "title": "Ind Ie Tomador"
+          },
+          "papel_tomador": {
+            "$ref": "#/components/schemas/PapelTomador",
+            "description": "toma: 0 remetente, 1 expedidor, 2 recebedor, 3 destinatário, 4 outros"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/app__cte__schemas__EmitenteIn"
+          },
+          "tomador": {
+            "$ref": "#/components/schemas/TomadorSimplificadoIn"
+          },
+          "carga": {
+            "$ref": "#/components/schemas/CargaSimplificadoIn"
+          },
+          "entregas": {
+            "items": {
+              "$ref": "#/components/schemas/EntregaIn"
+            },
+            "type": "array",
+            "maxItems": 990,
+            "minItems": 1,
+            "title": "Entregas"
+          },
+          "valor_total": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Total",
+            "description": "total/vTPrest"
+          },
+          "valor_liquido": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Liquido",
+            "description": "total/vTPrestLiq: soma do vPrestLiq dos itens (1054)"
+          },
+          "valor_receber": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Receber",
+            "description": "total/vTRec"
+          },
+          "icms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Icms00In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms20In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms45In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms60In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms90In"
+              },
+              {
+                "$ref": "#/components/schemas/IcmsOutraUFIn"
+              },
+              {
+                "$ref": "#/components/schemas/IcmsSNIn"
+              }
+            ],
+            "title": "Icms",
+            "discriminator": {
+              "propertyName": "grupo",
+              "mapping": {
+                "ICMS00": "#/components/schemas/Icms00In",
+                "ICMS20": "#/components/schemas/Icms20In",
+                "ICMS45": "#/components/schemas/Icms45In",
+                "ICMS60": "#/components/schemas/Icms60In",
+                "ICMS90": "#/components/schemas/Icms90In",
+                "ICMSOutraUF": "#/components/schemas/IcmsOutraUFIn",
+                "ICMSSN": "#/components/schemas/IcmsSNIn"
+              }
+            }
+          },
+          "icms_uf_fim": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IcmsUFFimIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valor_total_tributos": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Total Tributos"
+          },
+          "informacoes_fisco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Informacoes Fisco"
+          },
+          "valor_total_dfe": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Total Dfe",
+            "description": "total/vTotDFe: obrigatório com IBS/CBS nos itens (360)"
+          },
+          "rntrc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 8,
+                "minLength": 8,
+                "pattern": "^\\d{8}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rntrc"
+          },
+          "aereo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AereoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aquaviario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AquaviarioIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "substituicao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubstituicaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "caracteristica_transporte": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caracteristica Transporte"
+          },
+          "caracteristica_servico": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caracteristica Servico"
+          },
+          "observacoes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observacoes"
+          },
+          "observacoes_contribuinte": {
+            "items": {
+              "$ref": "#/components/schemas/ObservacaoIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Observacoes Contribuinte"
+          },
+          "observacoes_fisco": {
+            "items": {
+              "$ref": "#/components/schemas/ObservacaoIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Observacoes Fisco"
+          },
+          "autorizados_xml": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Autorizados Xml"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "serie",
+          "tipo_cte",
+          "cfop",
+          "natureza_operacao",
+          "data_emissao",
+          "modal",
+          "tipo_servico",
+          "uf_inicio",
+          "uf_fim",
+          "retira",
+          "ind_ie_tomador",
+          "papel_tomador",
+          "emitente",
+          "tomador",
+          "carga",
+          "entregas",
+          "valor_total",
+          "valor_receber",
+          "icms"
+        ],
+        "title": "CTeSimplificadoIn"
+      },
+      "CTeSimplificadoTransmissaoIn": {
+        "properties": {
+          "numero": {
+            "type": "integer",
+            "maximum": 999999999.0,
+            "minimum": 1.0,
+            "title": "Numero"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie"
+          },
+          "chave": {
+            "type": "string",
+            "pattern": "^[0-9]{44}$",
+            "title": "Chave"
+          },
+          "tipo_cte": {
+            "type": "string",
+            "enum": [
+              "5",
+              "6"
+            ],
+            "title": "Tipo Cte",
+            "description": "5 CT-e Simplificado; 6 substituição do simplificado (exige substituicao)"
+          },
+          "cfop": {
+            "type": "string",
+            "pattern": "^[123567][0-9]([0-9][1-9]|[1-9][0-9])$",
+            "title": "Cfop"
+          },
+          "natureza_operacao": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Natureza Operacao"
+          },
+          "data_emissao": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Data Emissao"
+          },
+          "formato_impressao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Formato Impressao",
+            "default": "1"
+          },
+          "modal": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03"
+            ],
+            "title": "Modal",
+            "description": "01 rodoviário (rntrc), 02 aéreo (aereo), 03 aquaviário (aquaviario): TModTranspSimp"
+          },
+          "tipo_servico": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1",
+              "2"
+            ],
+            "title": "Tipo Servico",
+            "description": "0 normal (entregas com NF-e), 1 subcontratação e 2 redespacho (entregas com CT-e anterior)"
+          },
+          "uf_inicio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AC",
+                  "AL",
+                  "AM",
+                  "AP",
+                  "BA",
+                  "CE",
+                  "DF",
+                  "ES",
+                  "GO",
+                  "MA",
+                  "MG",
+                  "MS",
+                  "MT",
+                  "PA",
+                  "PB",
+                  "PE",
+                  "PI",
+                  "PR",
+                  "RJ",
+                  "RN",
+                  "RO",
+                  "RR",
+                  "RS",
+                  "SC",
+                  "SE",
+                  "SP",
+                  "TO"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "EX"
+              }
+            ],
+            "title": "Uf Inicio",
+            "description": "UFIni: UF de início de todas as entregas"
+          },
+          "uf_fim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AC",
+                  "AL",
+                  "AM",
+                  "AP",
+                  "BA",
+                  "CE",
+                  "DF",
+                  "ES",
+                  "GO",
+                  "MA",
+                  "MG",
+                  "MS",
+                  "MT",
+                  "PA",
+                  "PB",
+                  "PE",
+                  "PI",
+                  "PR",
+                  "RJ",
+                  "RN",
+                  "RO",
+                  "RR",
+                  "RS",
+                  "SC",
+                  "SE",
+                  "SP",
+                  "TO"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "EX"
+              }
+            ],
+            "title": "Uf Fim",
+            "description": "UFFim: UF de término de todas as entregas"
+          },
+          "retira": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1"
+            ],
+            "title": "Retira"
+          },
+          "detalhe_retira": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detalhe Retira"
+          },
+          "ind_ie_tomador": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "9"
+            ],
+            "title": "Ind Ie Tomador"
+          },
+          "papel_tomador": {
+            "$ref": "#/components/schemas/PapelTomador",
+            "description": "toma: 0 remetente, 1 expedidor, 2 recebedor, 3 destinatário, 4 outros"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/app__cte__schemas__EmitenteIn"
+          },
+          "tomador": {
+            "$ref": "#/components/schemas/TomadorSimplificadoIn"
+          },
+          "carga": {
+            "$ref": "#/components/schemas/CargaSimplificadoIn"
+          },
+          "entregas": {
+            "items": {
+              "$ref": "#/components/schemas/EntregaIn"
+            },
+            "type": "array",
+            "maxItems": 990,
+            "minItems": 1,
+            "title": "Entregas"
+          },
+          "valor_total": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Total",
+            "description": "total/vTPrest"
+          },
+          "valor_liquido": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Liquido",
+            "description": "total/vTPrestLiq: soma do vPrestLiq dos itens (1054)"
+          },
+          "valor_receber": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Receber",
+            "description": "total/vTRec"
+          },
+          "icms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Icms00In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms20In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms45In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms60In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms90In"
+              },
+              {
+                "$ref": "#/components/schemas/IcmsOutraUFIn"
+              },
+              {
+                "$ref": "#/components/schemas/IcmsSNIn"
+              }
+            ],
+            "title": "Icms",
+            "discriminator": {
+              "propertyName": "grupo",
+              "mapping": {
+                "ICMS00": "#/components/schemas/Icms00In",
+                "ICMS20": "#/components/schemas/Icms20In",
+                "ICMS45": "#/components/schemas/Icms45In",
+                "ICMS60": "#/components/schemas/Icms60In",
+                "ICMS90": "#/components/schemas/Icms90In",
+                "ICMSOutraUF": "#/components/schemas/IcmsOutraUFIn",
+                "ICMSSN": "#/components/schemas/IcmsSNIn"
+              }
+            }
+          },
+          "icms_uf_fim": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IcmsUFFimIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valor_total_tributos": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Total Tributos"
+          },
+          "informacoes_fisco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Informacoes Fisco"
+          },
+          "valor_total_dfe": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Total Dfe",
+            "description": "total/vTotDFe: obrigatório com IBS/CBS nos itens (360)"
+          },
+          "rntrc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 8,
+                "minLength": 8,
+                "pattern": "^\\d{8}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rntrc"
+          },
+          "aereo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AereoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aquaviario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AquaviarioIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "substituicao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubstituicaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "caracteristica_transporte": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caracteristica Transporte"
+          },
+          "caracteristica_servico": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caracteristica Servico"
+          },
+          "observacoes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observacoes"
+          },
+          "observacoes_contribuinte": {
+            "items": {
+              "$ref": "#/components/schemas/ObservacaoIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Observacoes Contribuinte"
+          },
+          "observacoes_fisco": {
+            "items": {
+              "$ref": "#/components/schemas/ObservacaoIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Observacoes Fisco"
+          },
+          "autorizados_xml": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Autorizados Xml"
+          },
+          "ambiente": {
+            "type": "string",
+            "pattern": "^(homologacao|producao)$",
+            "title": "Ambiente",
+            "description": "produção exige o modelo `cte` habilitado e o escopo `producao` na chave (A6)",
+            "default": "homologacao"
+          },
+          "tipo_emissao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "7",
+              "8"
+            ],
+            "title": "Tipo Emissao",
+            "description": "tpEmis: 1 normal; 2 contingência off-line (NT CT-e 2026.004 v1.02 §6): emite sem transmitir, com contingencia (dhCont/xJust) e sign no QR Code, e transmite por POST /v1/contingencia/{chave}/transmitir; 7 SVC-RS e 8 SVC-SP (MOC CT-e 4.00 §11.3.3): a SVC da UF, em operação (113), autoriza, só o tpCTe 5 (NT 2024.002 G009, 940). A substituição (tpCTe 6) é só normal (G048, 503). A chave tem de trazer o mesmo tpEmis",
+            "default": "1"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "dhCont/xJust: obrigatório com tipo_emissao 2 e só nele (NT CT-e 2026.004 §6, G008/G009)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numero",
+          "serie",
+          "chave",
+          "tipo_cte",
+          "cfop",
+          "natureza_operacao",
+          "data_emissao",
+          "modal",
+          "tipo_servico",
+          "uf_inicio",
+          "uf_fim",
+          "retira",
+          "ind_ie_tomador",
+          "papel_tomador",
+          "emitente",
+          "tomador",
+          "carga",
+          "entregas",
+          "valor_total",
+          "valor_receber",
+          "icms"
+        ],
+        "title": "CTeSimplificadoTransmissaoIn"
+      },
       "CTeTransmissaoIn": {
         "properties": {
           "numero": {
@@ -19696,6 +20809,73 @@
         ],
         "title": "CargaIn",
         "description": "`infCarga`: o valor da carga é próprio (o das mercadorias), nunca o do frete."
+      },
+      "CargaSimplificadoIn": {
+        "properties": {
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "produto_predominante": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Produto Predominante"
+          },
+          "outras_caracteristicas": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outras Caracteristicas"
+          },
+          "quantidades": {
+            "items": {
+              "$ref": "#/components/schemas/QuantidadeCargaSimplificadoIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Quantidades"
+          },
+          "valor_averbacao": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Averbacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valor",
+          "produto_predominante",
+          "quantidades"
+        ],
+        "title": "CargaSimplificadoIn",
+        "description": "`infCarga` do simplificado: `vCarga` obrigatório e `tpMed` por código."
       },
       "CbsIn": {
         "properties": {
@@ -22879,6 +24059,42 @@
         ],
         "title": "DispositivoValePedagioIn"
       },
+      "DocumentoAnteriorIn": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "pattern": "^[0-9]{44}$",
+            "title": "Chave",
+            "description": "chCTe do CT-e anterior (modelo 57)"
+          },
+          "tipo_prestacao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Tipo Prestacao",
+            "description": "tpPrest: 1 total, 2 parcial"
+          },
+          "nfes_parciais": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$"
+            },
+            "type": "array",
+            "title": "Nfes Parciais",
+            "description": "infNFeTranspParcial/chNFe: obrigatório na parcial (946) e proibido na total (947)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chave",
+          "tipo_prestacao"
+        ],
+        "title": "DocumentoAnteriorIn",
+        "description": "`det/infDocAnt`: CT-e anterior, tipo da prestação e, na parcial, as NF-e entregues."
+      },
       "DocumentoAnteriorPapelIn": {
         "properties": {
           "tipo": {
@@ -24574,6 +25790,102 @@
         ],
         "title": "EnderecoPessoaIn",
         "description": "`TEndereco`: o do emitente (`EnderecoIn`) mais a UF `EX` e o país, para pessoa no exterior."
+      },
+      "EntregaIn": {
+        "properties": {
+          "inicio": {
+            "$ref": "#/components/schemas/MunicipioIn"
+          },
+          "fim": {
+            "$ref": "#/components/schemas/MunicipioIn"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor",
+            "description": "vPrest: valor da prestação, sem IBS e CBS (NT 2026.004 §1)"
+          },
+          "valor_liquido": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Liquido",
+            "description": "vPrestLiq: valor líquido, sem tributos (NT 2026.004 §2)"
+          },
+          "valor_receber": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Receber",
+            "description": "vRec"
+          },
+          "componentes": {
+            "items": {
+              "$ref": "#/components/schemas/ComponenteIn"
+            },
+            "type": "array",
+            "title": "Componentes"
+          },
+          "ibscbs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__cte__schemas__IbsCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IBSCBS do item (NT 2026.004 §8): CST, cClassTrib e valores do chamador"
+          },
+          "documentos_nfe": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentoNFeIn"
+            },
+            "type": "array",
+            "title": "Documentos Nfe",
+            "description": "infNFe: NF-e da entrega (serviço normal, 941)"
+          },
+          "documentos_anteriores": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentoAnteriorIn"
+            },
+            "type": "array",
+            "title": "Documentos Anteriores",
+            "description": "infDocAnt: CT-e anteriores (subcontratação e redespacho, 942)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "inicio",
+          "fim",
+          "valor",
+          "valor_receber"
+        ],
+        "title": "EntregaIn",
+        "description": "Um `det` do CT-e Simplificado: uma prestação (viagem) para o mesmo tomador."
       },
       "EntregaOut": {
         "properties": {
@@ -32089,6 +33401,29 @@
         ],
         "title": "MunicipioCarregamentoIn"
       },
+      "MunicipioIn": {
+        "properties": {
+          "municipio_ibge": {
+            "type": "string",
+            "pattern": "^\\d{7}$",
+            "title": "Municipio Ibge"
+          },
+          "municipio": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Municipio"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "municipio_ibge",
+          "municipio"
+        ],
+        "title": "MunicipioIn",
+        "description": "Município de início ou fim de uma entrega (`cMunIni/xMunIni`, `cMunFim/xMunFim`)."
+      },
       "MunicipioOut": {
         "properties": {
           "uf": {
@@ -35349,6 +36684,66 @@
         ],
         "title": "QuantidadeCargaIn"
       },
+      "QuantidadeCargaSimplificadoIn": {
+        "properties": {
+          "unidade": {
+            "type": "string",
+            "enum": [
+              "00",
+              "01",
+              "02",
+              "03",
+              "04",
+              "05"
+            ],
+            "title": "Unidade"
+          },
+          "tipo_medida": {
+            "type": "string",
+            "enum": [
+              "00",
+              "01",
+              "02",
+              "03",
+              "04",
+              "05",
+              "06",
+              "07",
+              "08",
+              "09",
+              "10",
+              "11",
+              "12",
+              "13",
+              "14",
+              "15",
+              "99"
+            ],
+            "title": "Tipo Medida",
+            "description": "00 cubagem da NF-e, 01 cubagem aferida, 02 peso bruto da NF-e, 03 peso bruto aferido, 04 peso cubado, 05 peso base do frete, 06 peso operacional, 07 caixas, 08 paletes, 09 sacas, 10 containers, 11 rolos, 12 bombonas, 13 latas, 14 litragem, 15 milhão de BTU, 99 outros"
+          },
+          "quantidade": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantidade"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "unidade",
+          "tipo_medida",
+          "quantidade"
+        ],
+        "title": "QuantidadeCargaSimplificadoIn"
+      },
       "ReboqueIn": {
         "properties": {
           "codigo_interno": {
@@ -38571,6 +39966,107 @@
           "endereco"
         ],
         "title": "TomadorIn"
+      },
+      "TomadorSimplificadoIn": {
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Nome"
+          },
+          "cnpj": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 14,
+                "minLength": 14
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "cpf": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 11,
+                "minLength": 11
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "ie": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(\\d{0,14}|ISENTO)$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ie"
+          },
+          "nome_fantasia": {
+            "type": "null",
+            "title": "Nome Fantasia",
+            "description": "não existe no toma do CT-e Simplificado"
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{6,14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "inscricao_suframa": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{8,9}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inscricao Suframa"
+          },
+          "endereco": {
+            "$ref": "#/components/schemas/EnderecoPessoaIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nome",
+          "endereco"
+        ],
+        "title": "TomadorSimplificadoIn",
+        "description": "`toma` do CT-e Simplificado: o do CT-e, sem nome fantasia (o grupo não tem `xFant`)."
       },
       "TotalV2In": {
         "properties": {

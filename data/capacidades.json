@@ -566,12 +566,12 @@
           "escopo": {
             "operacao": "CT-e Simplificado (tpCTe 5/6)"
           },
-          "implementacao": "NOT_STARTED",
-          "validacao": "NONE",
-          "dependencia": "NONE",
-          "evidencia": "tests/test_cte_conteudo.py",
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_ctesimp_rotas.py",
           "fonte": "",
-          "nota": "CT-e Simplificado (tpCTe 5 e 6, NT CT-e 2024.002 v1.05 e NT 2026.004 §8; XSD cteSimp_v4.00.xsd no repositório): documento próprio com entregas em det e IBS/CBS por item; pedido recebe 422 com o motivo; ONB-160 pendente (rota /v2/cte-simplificado)"
+          "nota": "CT-e Simplificado (tpCTe 5 e 6, documento CTeSimp, NT CT-e 2024.002 v1.05 com NT 2026.004 §2, §6 e §8): POST /v1/transportes/cte-simplificado (gera) e /cte-simplificado/emitir (CTeRecepcaoSimpV4, cteSimpProc no procCTeSimp_v4.00.xsd); entregas em det com NF-e ou CT-e anteriores, IBS/CBS por item e IBSCBSTot pela soma; regras locais do grupo G com o código; SVC só tpCTe 5 (940), off-line, consulta, eventos e DACTE pelas rotas do CT-e; transporte falso. Ficam com o autorizador as regras de base e cadastro (lista em app/ctesimp/gerador.py)"
         },
         {
           "capacidade": "geração",

@@ -1308,6 +1308,43 @@ export class ClienteNotas {
   }
 
   /**
+   * `POST /v1/transportes/cte-simplificado/emitir` — transmite o CT-e Simplificado (modelo 57, tpCTe 5 ou 6).
+   *
+   * O corpo é o `CTeSimplificadoTransmissaoIn` do OpenAPI. Depois de emitido é um CT-e: consulta, eventos e DACTE
+   * são os do CT-e.
+   */
+  emitirCteSimplificado(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
+    return this.pedir<DocumentoTransporte>("/v1/transportes/cte-simplificado/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
+   * `POST /v1/transportes/cte-simplificado` — XML do CT-e Simplificado (`CTeSimp`) assinado, sem transmitir.
+   *
+   * O corpo é o `CTeSimplificadoIn` do OpenAPI.
+   */
+  async gerarCteSimplificado(pedido: Record<string, unknown>): Promise<string> {
+    const resposta = await this.http(`${this.baseUrl}/v1/transportes/cte-simplificado`, {
+      method: "POST",
+      headers: { ...this.cabecalhos(), "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+    if (!resposta.ok) {
+      const problema = (await resposta.json().catch(() => ({
+        status: resposta.status,
+        title: resposta.statusText,
+        detail: resposta.statusText,
+        type: "about:blank",
+      }))) as Problema;
+      throw new ErroApi(problema);
+    }
+    return resposta.text();
+  }
+
+  /**
    * `POST /v1/transportes/cte-os/emitir` — transmite o CT-e OS (modelo 67).
    *
    * O corpo é o `CTeOSTransmissaoIn` do OpenAPI.

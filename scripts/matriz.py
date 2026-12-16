@@ -1174,12 +1174,17 @@ _CELULAS_CTE_TIPOS_E_MODAIS = (
     _c(
         "CT-e (57)",
         "geração",
-        Implementacao.NOT_STARTED,
-        evidencia=_EVIDENCIA_CONTEUDO_CTE,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_ctesimp_rotas.py",
         nota=(
-            "CT-e Simplificado (tpCTe 5 e 6, NT CT-e 2024.002 v1.05 e NT 2026.004 §8; XSD cteSimp_v4.00.xsd no "
-            "repositório): documento próprio com entregas em det e IBS/CBS por item; pedido recebe 422 com o "
-            "motivo; ONB-160 pendente (rota /v2/cte-simplificado)"
+            "CT-e Simplificado (tpCTe 5 e 6, documento CTeSimp, NT CT-e 2024.002 v1.05 com NT 2026.004 §2, §6 e §8): "
+            "POST /v1/transportes/cte-simplificado (gera) e /cte-simplificado/emitir (CTeRecepcaoSimpV4, "
+            "cteSimpProc no procCTeSimp_v4.00.xsd); entregas em det com NF-e ou CT-e anteriores, IBS/CBS por item e "
+            "IBSCBSTot pela soma; regras locais do grupo G com o código; SVC só tpCTe 5 (940), off-line, consulta, "
+            "eventos e DACTE pelas rotas do CT-e; transporte falso. Ficam com o autorizador as regras de base e "
+            "cadastro (lista em app/ctesimp/gerador.py)"
         ),
         escopo=Escopo(operacao="CT-e Simplificado (tpCTe 5/6)"),
     ),

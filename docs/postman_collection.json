@@ -6266,6 +6266,83 @@
           }
         },
         {
+          "name": "Gera e assina um CT-e Simplificado (modelo 57, tpCTe 5 ou 6; não transmite)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/transportes/cte-simplificado",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "transportes",
+                "cte-simplificado"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_cte\": \"\",\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"formato_impressao\": \"1\",\n  \"modal\": \"\",\n  \"tipo_servico\": \"\",\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"retira\": \"\",\n  \"detalhe_retira\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"papel_tomador\": {},\n  \"emitente\": {},\n  \"tomador\": {},\n  \"carga\": {},\n  \"entregas\": [\n    {}\n  ],\n  \"valor_total\": 0,\n  \"valor_liquido\": 0,\n  \"valor_receber\": 0,\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"valor_total_dfe\": 0,\n  \"rntrc\": \"\",\n  \"aereo\": {},\n  \"aquaviario\": {},\n  \"substituicao\": {},\n  \"caracteristica_transporte\": \"\",\n  \"caracteristica_servico\": \"\",\n  \"observacoes\": \"\",\n  \"observacoes_contribuinte\": [\n    {}\n  ],\n  \"observacoes_fisco\": [\n    {}\n  ],\n  \"autorizados_xml\": [\n    \"\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Emite CT-e Simplificado: gera, assina, valida, transmite (CTeRecepcaoSimpV4) e persiste o protocolo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/transportes/cte-simplificado/emitir",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "transportes",
+                "cte-simplificado",
+                "emitir"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numero\": 0,\n  \"serie\": 0,\n  \"chave\": \"\",\n  \"tipo_cte\": \"\",\n  \"cfop\": \"\",\n  \"natureza_operacao\": \"\",\n  \"data_emissao\": \"\",\n  \"formato_impressao\": \"1\",\n  \"modal\": \"\",\n  \"tipo_servico\": \"\",\n  \"uf_inicio\": \"\",\n  \"uf_fim\": \"\",\n  \"retira\": \"\",\n  \"detalhe_retira\": \"\",\n  \"ind_ie_tomador\": \"\",\n  \"papel_tomador\": {},\n  \"emitente\": {},\n  \"tomador\": {},\n  \"carga\": {},\n  \"entregas\": [\n    {}\n  ],\n  \"valor_total\": 0,\n  \"valor_liquido\": 0,\n  \"valor_receber\": 0,\n  \"icms\": {},\n  \"icms_uf_fim\": {},\n  \"valor_total_tributos\": 0,\n  \"informacoes_fisco\": \"\",\n  \"valor_total_dfe\": 0,\n  \"rntrc\": \"\",\n  \"aereo\": {},\n  \"aquaviario\": {},\n  \"substituicao\": {},\n  \"caracteristica_transporte\": \"\",\n  \"caracteristica_servico\": \"\",\n  \"observacoes\": \"\",\n  \"observacoes_contribuinte\": [\n    {}\n  ],\n  \"observacoes_fisco\": [\n    {}\n  ],\n  \"autorizados_xml\": [\n    \"\"\n  ],\n  \"ambiente\": \"homologacao\",\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
           "name": "Emite CT-e: gera, assina, valida, transmite e persiste o protocolo",
           "request": {
             "method": "POST",
