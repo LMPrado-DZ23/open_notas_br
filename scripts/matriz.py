@@ -326,6 +326,7 @@ _EVIDENCIA_INTEGRACAO_NFSE = "tests/test_integracao_nfse_nacional.py"
 _EVIDENCIA_INTEGRACAO_NFE = "tests/test_integracao_nfe_nfce.py"
 _EVIDENCIA_INTEGRACAO_TRANSPORTES = "tests/test_integracao_transportes.py"
 _EVIDENCIA_CONTINGENCIA_CTE = "tests/test_contingencia_cte.py"
+_EVIDENCIA_SUBSTITUICAO_NFSE = "tests/test_nfse_substituicao_nacional.py"
 
 _CELULAS_NFSE_NACIONAL = (
     _c(
@@ -339,7 +340,8 @@ _CELULAS_NFSE_NACIONAL = (
             "configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute "
             "1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no "
             "DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da "
-            "NT 009 (vAjusteBC, atvEvento/cMun, imovel, bensMoveis, condominios) só na biblioteca"
+            "NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos "
+            "antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py)"
         ),
     ),
     _c(
@@ -413,6 +415,25 @@ _CELULAS_NFSE_NACIONAL = (
             "ciclo real (1.01): emitir → consultar → cancelar. 1.02: pedido na versão da nota, chave com série "
             "e código alfanumérico, validado no pedRegEvento_v1.02.xsd (local)"
         ),
+    ),
+    _c(
+        "NFS-e nacional",
+        "cancelamento",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.AUTORIZACAO_DO_DONO,
+        evidencia=_EVIDENCIA_SUBSTITUICAO_NFSE,
+        nota=(
+            "POST /v1/emissoes/{id}/substituicao: DPS com subst (chSubstda, cMotivo, xMotivo) e a competência da "
+            "substituída, validada no DPS_v1.01.xsd; o 105102 é do Sistema Nacional (Anexo II v1.02, autor "
+            "MEmis) e o motor nunca o envia. Regras locais do Anexo I v1.02 (E0042, E0046, E0050 com teto de 2 "
+            "anos, E0059 a E0064, E0070/E0072, E0078); substituta gravada antes da rede, antiga cancelada só "
+            "com a substituta autorizada trazendo a chave dela, nenhuma trava durante a rede, uma substituta por "
+            "vez; prova do 105102 guardada; webhooks nfse.autorizada (com substitui) e nfse.substituida; DANFSe "
+            "da substituta com a chave substituída; as duas pontas em GET /v1/emissoes/{id}. Só com o dublê da "
+            "SEFIN: nenhuma substituição real em Produção Restrita"
+        ),
+        escopo=Escopo(operacao="substituição"),
     ),
     _c(
         "NFS-e nacional",
@@ -512,7 +533,8 @@ _CELULAS_NFSE_NACIONAL_102 = (
         nota=(
             "emissão em produção a partir de 08/12/2026 sai 1.02 (NFSE_VERSAO_LEIAUTE_PRODUCAO, 1.01 só como "
             "escolha explícita); evento autorizada registra versão, série na chave e emitRepres. Grupos da "
-            "NT 009 montados e validados no XSD só na biblioteca; /v1/emissoes ainda não os recebe"
+            "NT 009 montados e validados no XSD e recebidos em /v1/emissoes (ajuste_bc, atividade_evento, imovel, "
+            "bens_moveis, condominios)"
         ),
         escopo=_ESCOPO_NFSE_102,
     ),
@@ -559,6 +581,20 @@ _CELULAS_NFSE_NACIONAL_102 = (
     ),
     _c(
         "NFS-e nacional",
+        "cancelamento",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.AUTORIZACAO_DO_DONO,
+        evidencia="tests/test_nfse_substituicao_102.py",
+        nota=(
+            "substituta em produção sai 1.02 e valida no DPS_v1.02.xsd, para nota 1.02 e para nota 1.01 (a chave "
+            "do 1.01 cabe no TSChaveNFSe do 1.02); nota 1.02 com DPS 1.01 é recusada antes do envio; trava de "
+            "produção antes de tudo. Só com o dublê da SEFIN"
+        ),
+        escopo=Escopo(versao="1.02", operacao="substituição"),
+    ),
+    _c(
+        "NFS-e nacional",
         "geração",
         Implementacao.NOT_STARTED,
         dependencia=Dependencia.FONTE_OFICIAL_INDISPONIVEL,
@@ -576,6 +612,16 @@ _CELULAS_NFSE_NACIONAL_102 = (
 #: leiaute oficial, validados na errata do XSD 2.04) e do transporte mTLS do tenant contra servidor local.
 _EVIDENCIA_ABRASF_FLUXO = "tests/test_nfse_emissao_municipal.py"
 _EVIDENCIA_ABRASF_MTLS = "tests/test_abrasf204_transporte_tenant.py"
+_EVIDENCIA_ABRASF_LOTE = "tests/test_nfse_lote_municipal.py"
+#: Prova de que o padrão 2.04 não traz a operação: lê o WSDL e o XSD oficiais versionados.
+_EVIDENCIA_ABRASF_ESCOPO = "tests/test_abrasf204_escopo_wsdl.py"
+_FONTE_ABRASF_WSDL = (
+    "WSDL oficial ABRASF 2.04 (sources/oficiais/abrasf-nfse-2.04/ABRASF-NFSe-2.04-wsdl.zip, nfse.wsdl): "
+    "o portType tem só GerarNfse, RecepcionarLoteRps, RecepcionarLoteRpsSincrono, CancelarNfse, "
+    "SubstituirNfse, ConsultarLoteRps, ConsultarNfsePorRps, ConsultarNfseServicoPrestado, "
+    "ConsultarNfseServicoTomado e ConsultarNfsePorFaixa; o manual 2.04 lista as mesmas funcionalidades "
+    "(7.2.1 a 7.2.10)"
+)
 _NOTA_SEM_ENDPOINT = (
     "cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma "
     "prefeitura exercitada"
@@ -632,23 +678,30 @@ _CELULAS_NFSE_MUNICIPAL = (
     _c(
         "NFS-e municipal (ABRASF)",
         "autorização assíncrona",
-        Implementacao.IN_PROGRESS,
-        Validacao.TESTED_LOCAL,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CONTRATO_MUNICIPAL,
-        evidencia="tests/test_abrasf204_driver.py",
+        evidencia=_EVIDENCIA_ABRASF_LOTE,
         nota=(
-            "RecepcionarLoteRps[Sincrono] no driver, fora do fluxo: o lote ABRASF é tudo-ou-nada e o "
-            "/v1/lotes é linha a linha com falha parcial (cada linha vai por GerarNfse)"
+            "POST /v1/nfse/lotes-rps: RecepcionarLoteRps com RPS e lote assinados e validados no XSD "
+            "antes de sair (um erro rejeita o lote inteiro, manual 5.2), protocolo persistido "
+            "(nfse_lotes_municipais) e desfecho ambíguo consultado por RPS antes de qualquer conclusão, "
+            "sem reenvio. O lote síncrono tem célula própria. " + _NOTA_SEM_ENDPOINT
         ),
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "consulta de recibo",
-        Implementacao.IN_PROGRESS,
-        Validacao.TESTED_LOCAL,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CONTRATO_MUNICIPAL,
-        evidencia="tests/test_abrasf204_driver.py",
-        nota="ConsultarLoteRps no driver, fora do fluxo: depende do lote assíncrono, que não é ligado",
+        evidencia=_EVIDENCIA_ABRASF_LOTE,
+        nota=(
+            "POST /v1/nfse/lotes-rps/{id}/consultar: ConsultarLoteRps pelo protocolo, uma consulta por "
+            "chamada até a situação 3 ou 4 (1 e 2 mantêm o lote enviado); as NFS-e são conferidas contra "
+            "os RPS enviados. O 2.04 não tem ConsultarSituacaoLoteRps: a situação vem na própria "
+            "ConsultarLoteRpsResposta. " + _NOTA_SEM_ENDPOINT
+        ),
     ),
     _c(
         "NFS-e municipal (ABRASF)",
@@ -677,30 +730,34 @@ _CELULAS_NFSE_MUNICIPAL = (
     _c(
         "NFS-e municipal (ABRASF)",
         "carta de correção",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CONTRATO_MUNICIPAL,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_ABRASF_ESCOPO,
+        fonte=_FONTE_ABRASF_WSDL
+        + "; o padrão não tem carta de correção: a NFS-e gerada não é alterada, só cancelada ou substituída (manual 5.1; SubstituirNfse, 7.2.5)",
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "inutilização",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CONTRATO_MUNICIPAL,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_ABRASF_ESCOPO,
+        fonte=_FONTE_ABRASF_WSDL
+        + "; o padrão não tem inutilização: a numeração do RPS é do contribuinte (manual 5.2) e não é reservada junto à administração",
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "manifestação do destinatário",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CONTRATO_MUNICIPAL,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_ABRASF_ESCOPO,
+        fonte=_FONTE_ABRASF_WSDL
+        + "; o padrão não tem manifestação do destinatário: o tomador só aparece nas consultas de serviços tomados (manual 7.2.9)",
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "distribuição DF-e",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CONTRATO_MUNICIPAL,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_ABRASF_ESCOPO,
+        fonte=_FONTE_ABRASF_WSDL
+        + "; o padrão não tem distribuição por NSU: só consultas por filtro (ConsultarNfseServicoPrestado, ServicoTomado e PorFaixa, manual 7.2.8 a 7.2.10), que não distribuem documentos e ficam nas células de consulta (serviços prestados, tomados e faixa)",
     ),
     _c(
         "NFS-e municipal (ABRASF)",
@@ -708,15 +765,26 @@ _CELULAS_NFSE_MUNICIPAL = (
         Implementacao.NOT_STARTED,
         Validacao.NONE,
         Dependencia.CONTRATO_MUNICIPAL,
+        evidencia=_EVIDENCIA_ABRASF_ESCOPO,
+        nota=(
+            "o manual 2.04 (capítulo 4) prevê o RPS como contingência, a critério de cada administração "
+            "municipal, com conversão em NFS-e no prazo da legislação municipal: o prazo e a circulação "
+            "do RPS são do município e não estão em fonte versionada. A conversão (lote de RPS) existe em "
+            "POST /v1/nfse/lotes-rps; emitir RPS com o webservice fora do ar não está implementado"
+        ),
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "representação (PDF)",
         Implementacao.NOT_STARTED,
+        Validacao.NONE,
+        Dependencia.CONTRATO_MUNICIPAL,
         evidencia=_EVIDENCIA_ABRASF_FLUXO,
         nota=(
-            "DANFSe nacional recusado (422) para a nota ABRASF: com o XML 2.04 sairia em branco; não há "
-            "leiaute oficial de representação municipal no repositório"
+            'o manual 2.04 define só o XML (a nota fica "disponível para consulta e visualização", '
+            "6.1.1 e 6.1.7) e nenhum leiaute de impressão: cada prefeitura tem o seu, e nenhum está em fonte "
+            "versionada, então nenhum é inventado. DANFSe nacional recusado (422) para a nota ABRASF: com "
+            "o XML 2.04 sairia em branco"
         ),
     ),
     _c(
@@ -2095,7 +2163,45 @@ _ABRASF_204_NO_FLUXO = {
     "emissão": "GerarNfse por POST /v1/emissoes e por linha do /v1/lotes",
     "consulta": "ConsultarNfsePorRps no ambíguo, na reconciliação e no varredor",
     "cancelamento": "CancelarNfse por POST /v1/emissoes/{id}/cancelamento",
+    "substituição": (
+        "SubstituirNfse por POST /v1/emissoes/{id}/substituicao: pedido e RPS assinados, XSD antes de "
+        "sair, trava da fatura (uma substituição por vez), desfecho ambíguo consultado por RPS antes de qualquer "
+        "reenvio e antiga cancelada só depois da consulta dela, laudo e métrica como a emissão"
+    ),
+    "lote síncrono": (
+        "RecepcionarLoteRpsSincrono por POST /v1/nfse/lotes-rps com sincrono=true: as notas voltam na "
+        "chamada, conferidas contra os RPS enviados"
+    ),
+    "serviços prestados": "ConsultarNfseServicoPrestado por GET /v1/nfse/municipal/prestadas (leitura)",
+    "serviços tomados": "ConsultarNfseServicoTomado por GET /v1/nfse/municipal/tomadas (leitura)",
+    "faixa de NFS-e": "ConsultarNfsePorFaixa por GET /v1/nfse/municipal/faixa (leitura)",
 }
+
+#: Operações do WSDL 2.04 além de emissão, consulta por RPS e cancelamento, com a capacidade universal em
+#: que cada uma conta. Só o padrão ABRASF as tem: um driver municipal específico não nasce com elas.
+_ABRASF_204_OUTRAS_OPERACOES = (
+    ("substituição", CAPACIDADES_UNIVERSAIS[0]),
+    ("lote síncrono", CAPACIDADES_UNIVERSAIS[0]),
+    ("serviços prestados", CAPACIDADES_UNIVERSAIS[1]),
+    ("serviços tomados", CAPACIDADES_UNIVERSAIS[1]),
+    ("faixa de NFS-e", CAPACIDADES_UNIVERSAIS[1]),
+)
+
+
+#: Teste de cada operação que não é de emissão, consulta por RPS ou cancelamento.
+_EVIDENCIA_ABRASF_OPERACOES = {
+    "substituição": "tests/test_nfse_substituicao_municipal.py",
+    "lote síncrono": _EVIDENCIA_ABRASF_LOTE,
+    "serviços prestados": "tests/test_nfse_consultas_municipais.py",
+    "serviços tomados": "tests/test_nfse_consultas_municipais.py",
+    "faixa de NFS-e": "tests/test_nfse_consultas_municipais.py",
+}
+
+_NOTA_DRIVER_ESPECIFICO = (
+    "sem padrão documentado e sem município indicado pelo dono não há driver a escrever (D4 e D12 em "
+    "docs/DEPENDENCIAS-DO-DONO.md); Goiânia é aderente ao Emissor Nacional e não ganha driver ABRASF "
+    "sem confirmação (missão V7, E13)"
+)
 
 
 def _celulas_universais() -> tuple[Celula, ...]:
@@ -2110,6 +2216,7 @@ def _celulas_universais() -> tuple[Celula, ...]:
             ("emissão", CAPACIDADES_UNIVERSAIS[0]),
             ("consulta", CAPACIDADES_UNIVERSAIS[1]),
             ("cancelamento", CAPACIDADES_UNIVERSAIS[2]),
+            *(_ABRASF_204_OUTRAS_OPERACOES if padrao == "ABRASF" else ()),
         ):
             ligada = _ABRASF_204_NO_FLUXO.get(operacao) if padrao == "ABRASF" else None
             celulas.append(
@@ -2117,6 +2224,10 @@ def _celulas_universais() -> tuple[Celula, ...]:
                     documento,
                     capacidade,
                     Implementacao.NOT_STARTED,
+                    Validacao.NONE,
+                    Dependencia.CONTRATO_MUNICIPAL,
+                    evidencia="docs/DEPENDENCIAS-DO-DONO.md",
+                    nota=_NOTA_DRIVER_ESPECIFICO,
                     escopo=Escopo(padrao=padrao, versao=versao, operacao=operacao),
                 )
                 if ligada is None
@@ -2126,7 +2237,7 @@ def _celulas_universais() -> tuple[Celula, ...]:
                     Implementacao.IMPLEMENTED,
                     Validacao.TESTED_INTEGRATION,
                     Dependencia.CONTRATO_MUNICIPAL,
-                    evidencia=_EVIDENCIA_ABRASF_FLUXO,
+                    evidencia=_EVIDENCIA_ABRASF_OPERACOES.get(operacao, _EVIDENCIA_ABRASF_FLUXO),
                     nota=f"{ligada}; " + _NOTA_SEM_ENDPOINT,
                     escopo=Escopo(padrao=padrao, versao=versao, operacao=operacao),
                 )

@@ -28,7 +28,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
@@ -120,20 +120,6 @@ async def _destino_da_chave(
     return await _url_consulta(db, uf=uf, ambiente=ambiente), uf
 
 
-def _exigir_escopo_de_producao(tenant: Tenant) -> None:
-    """Consultar produção usa o A1 do tenant contra o autorizador de produção: mesma régua da transmissão —
-    escopo declarado (`exigir_escopo_de_transmissao`) e `emissao` na lista, mesmo numa leitura."""
-    exigir_escopo_de_transmissao(tenant)
-    escopos = tenant.api_key_escopos or []
-    if "emissao" not in escopos:
-        raise ErroDeCliente(
-            CodigoErro.ESCOPO_INSUFICIENTE,
-            detalhe="consulta em produção exige o escopo `emissao`, o mesmo da transmissão",
-            escopo_exigido="emissao",
-            escopos=sorted(escopos),
-        )
-
-
 def ambiente_da_consulta(
     tenant: Tenant, *, gravado: AmbienteFiscal | None, pedido: str | None
 ) -> AmbienteFiscal:
@@ -161,8 +147,7 @@ def ambiente_da_consulta(
                 CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
                 detalhe="consulta em produção exige documento deste tenant com esta chave ou recibo",
             )
-    if ambiente is AmbienteFiscal.PRODUCAO:
-        _exigir_escopo_de_producao(tenant)
+    exigir_escopo_de_consulta(tenant, ambiente=ambiente)
     return ambiente
 
 

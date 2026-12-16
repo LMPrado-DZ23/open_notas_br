@@ -1253,6 +1253,175 @@
     ],
     "resposta": "#/components/schemas/SituacaoOut"
   },
+  "GET /v1/nfse/lotes-rps/{lote_id}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "lote_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/LoteRpsOut"
+  },
+  "GET /v1/nfse/municipal/faixa": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        true
+      ],
+      [
+        "municipio_ibge",
+        "query",
+        false
+      ],
+      [
+        "numero_final",
+        "query",
+        true
+      ],
+      [
+        "numero_inicial",
+        "query",
+        true
+      ],
+      [
+        "pagina",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ConsultaNfseOut"
+  },
+  "GET /v1/nfse/municipal/prestadas": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        true
+      ],
+      [
+        "competencia_ate",
+        "query",
+        false
+      ],
+      [
+        "competencia_de",
+        "query",
+        false
+      ],
+      [
+        "emissao_ate",
+        "query",
+        false
+      ],
+      [
+        "emissao_de",
+        "query",
+        false
+      ],
+      [
+        "intermediario_documento",
+        "query",
+        false
+      ],
+      [
+        "municipio_ibge",
+        "query",
+        false
+      ],
+      [
+        "numero_nfse",
+        "query",
+        false
+      ],
+      [
+        "pagina",
+        "query",
+        false
+      ],
+      [
+        "tomador_documento",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ConsultaNfseOut"
+  },
+  "GET /v1/nfse/municipal/tomadas": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        true
+      ],
+      [
+        "competencia_ate",
+        "query",
+        false
+      ],
+      [
+        "competencia_de",
+        "query",
+        false
+      ],
+      [
+        "emissao_ate",
+        "query",
+        false
+      ],
+      [
+        "emissao_de",
+        "query",
+        false
+      ],
+      [
+        "municipio_ibge",
+        "query",
+        false
+      ],
+      [
+        "numero_nfse",
+        "query",
+        false
+      ],
+      [
+        "pagina",
+        "query",
+        false
+      ],
+      [
+        "prestador_documento",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ConsultaNfseOut"
+  },
   "GET /v1/rejeicoes": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -2131,6 +2300,31 @@
     ],
     "resposta": "#/components/schemas/EmissaoDetalheOut"
   },
+  "POST /v1/emissoes/{invoice_id}/substituicao": {
+    "corpo_obrigatorio": [
+      "codigo_cancelamento",
+      "descricao",
+      "valor"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "invoice_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
   "POST /v1/fretes/cotacao": {
     "corpo_obrigatorio": [
       "cep_destino",
@@ -2648,6 +2842,40 @@
       ]
     ],
     "resposta": "#/components/schemas/ReconciliacaoOut"
+  },
+  "POST /v1/nfse/lotes-rps": {
+    "corpo_obrigatorio": [
+      "itens"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/nfse/lotes-rps/{lote_id}/consultar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "lote_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/LoteRpsOut"
   },
   "POST /v1/representacoes": {
     "corpo_obrigatorio": [],

@@ -7,7 +7,9 @@ fala com prefeitura: o transporte é o dublê `TransporteMunicipal` ou o servido
 
 from __future__ import annotations
 
+import asyncio
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -17,6 +19,7 @@ from app.nfse.abrasf204.esquema import NS_NFSE
 from app.nfse.abrasf204.soap import Operacao
 from lxml import etree
 from sqlalchemy import delete, select
+from sqlalchemy.exc import DBAPIError
 
 from tests.apoio_abrasf204 import (
     CNPJ_PRESTADOR,
@@ -27,6 +30,7 @@ from tests.apoio_abrasf204 import (
     dados_enviados,
     envelope_soap,
     lista_erros,
+    lista_erros_lote,
     resposta,
 )
 
@@ -211,6 +215,10 @@ def dados_do_envio(corpo: bytes, operacao: Operacao) -> etree._Element:
     return dados_enviados({"corpo": corpo}, operacao)[1]
 
 
+#: Teto de `TransporteMunicipal.segurar`: estoura se a outra requisição nunca chegar (regressão), não por lentidão.
+PRAZO_DA_ESPERA_S = 60
+
+
 class TransporteMunicipal:
     """Dublê do webservice: uma fila de respostas por operação; registra cada envio.
 
@@ -224,6 +232,15 @@ class TransporteMunicipal:
             for operacao, itens in respostas.items()
         }
         self.envios: list[dict[str, Any]] = []
+        self.esperas: dict[str, Callable[[], Awaitable[object]]] = {}
+
+    def segurar(self, operacao: str, espera: Callable[[], Awaitable[object]]) -> None:
+        """Cada chamada `operacao` fica na rede até `espera()` terminar (uma barreira, um evento).
+
+        A ordem entre requisições simultâneas sai de evento, não de relógio: um `sleep` "suficiente" deixa de
+        bastar numa máquina carregada. O prazo só transforma em falha uma espera que nunca se cumpre.
+        """
+        self.esperas[operacao] = espera
 
     def operacoes(self) -> list[str]:
         return [envio["operacao"] for envio in self.envios]
@@ -240,10 +257,160 @@ class TransporteMunicipal:
                 "credencial": credencial,
             }
         )
+        espera = self.esperas.get(operacao)
+        if espera is not None:
+            async with asyncio.timeout(PRAZO_DA_ESPERA_S):
+                await espera()
         fila = self.respostas[operacao]
         item = fila.pop(0) if len(fila) > 1 else fila[0]
-        if isinstance(item, Exception):
+        if isinstance(item, BaseException):
             raise item
         if callable(item):
             return item(corpo)
         return item
+
+
+# ---------------------------------------------------------------------------------------------
+# Lote de RPS (RecepcionarLoteRps / ConsultarLoteRps)
+# ---------------------------------------------------------------------------------------------
+PROTOCOLO = "PROTO-0001"
+
+
+def numero_nfse(rps: int) -> str:
+    """Número da NFS-e que o município gera para o RPS `rps` nos retornos sintéticos."""
+    return f"20260000{rps:02d}"
+
+
+def chave_do_rps(rps: int) -> str:
+    return f"NFSE-{IBGE_FICTICIO}-{numero_nfse(rps)}"
+
+
+async def enviar_lote(
+    cliente, tenant: dict[str, Any], chave: str, *, itens: int = 2, **campos: Any
+):
+    """`POST /v1/nfse/lotes-rps` com `itens` serviços."""
+    return await cliente.post(
+        "/v1/nfse/lotes-rps",
+        json={
+            "itens": [
+                {"valor": f"{100 + n}.00", "descricao": f"Serviço {n + 1} do lote"}
+                for n in range(itens)
+            ],
+            **campos,
+        },
+        headers={**cabecalho(tenant), "Idempotency-Key": chave},
+    )
+
+
+def recepcao_ok(protocolo: str = PROTOCOLO, numero_lote: int = 1) -> bytes:
+    return envelope_soap(
+        Operacao.RECEPCIONAR_LOTE_RPS,
+        resposta(
+            "EnviarLoteRpsResposta",
+            f"<NumeroLote>{numero_lote}</NumeroLote>"
+            "<DataRecebimento>2026-12-10T10:00:00</DataRecebimento>"
+            f"<Protocolo>{protocolo}</Protocolo>",
+        ),
+    )
+
+
+def recepcao_recusada(*codigos: str) -> bytes:
+    return envelope_soap(
+        Operacao.RECEPCIONAR_LOTE_RPS, resposta("EnviarLoteRpsResposta", lista_erros(*codigos))
+    )
+
+
+def consulta_lote(situacao: int, conteudo: str = "") -> bytes:
+    return envelope_soap(
+        Operacao.CONSULTAR_LOTE_RPS,
+        resposta("ConsultarLoteRpsResposta", f"<Situacao>{situacao}</Situacao>{conteudo}"),
+    )
+
+
+def lote_processado(*rps: int) -> bytes:
+    """Situação 4 com uma NFS-e por RPS, na ordem dada (a ordem do retorno não é a do envio)."""
+    notas = "".join(comp_nfse(numero_nfse(n), rps=n) for n in rps)
+    return consulta_lote(4, f"<ListaNfse>{notas}</ListaNfse>")
+
+
+def lote_com_erro(*pares: tuple[int, str]) -> bytes:
+    return consulta_lote(3, lista_erros_lote(*pares))
+
+
+def lote_sincrono_ok(*rps: int, numero_lote: int = 1) -> bytes:
+    """`EnviarLoteRpsSincronoResposta`: as NFS-e voltam na própria chamada, uma por RPS."""
+    notas = "".join(comp_nfse(numero_nfse(n), rps=n) for n in rps)
+    return envelope_soap(
+        Operacao.RECEPCIONAR_LOTE_RPS_SINCRONO,
+        resposta(
+            "EnviarLoteRpsSincronoResposta",
+            f"<NumeroLote>{numero_lote}</NumeroLote><ListaNfse>{notas}</ListaNfse>",
+        ),
+    )
+
+
+def lote_sincrono_recusado(*pares: tuple[int, str]) -> bytes:
+    return envelope_soap(
+        Operacao.RECEPCIONAR_LOTE_RPS_SINCRONO,
+        resposta("EnviarLoteRpsSincronoResposta", lista_erros_lote(*pares)),
+    )
+
+
+class QuedaDoProcesso(BaseException):
+    """Cancelamento ou queda do processo no meio da requisição: não é `Exception`, ninguém a trata."""
+
+
+def _tem_queda(erro: BaseException | None, vistos: set[int] | None = None) -> bool:
+    vistos = vistos if vistos is not None else set()
+    if erro is None or id(erro) in vistos:
+        return False
+    vistos.add(id(erro))
+    return (
+        isinstance(erro, QuedaDoProcesso)
+        or any(_tem_queda(e, vistos) for e in getattr(erro, "exceptions", ()))
+        or _tem_queda(erro.__cause__, vistos)
+        or _tem_queda(erro.__context__, vistos)
+    )
+
+
+async def derrubada(chamada) -> None:
+    """Executa a requisição e exige que ela tenha sido interrompida pela `QuedaDoProcesso` (o cliente ASGI a embrulha)."""
+    try:
+        await chamada
+    except BaseException as erro:
+        assert _tem_queda(erro), f"interrompida por outra causa: {erro!r}"
+        return
+    raise AssertionError("a requisição terminou sem a queda esperada")
+
+
+# ---------------------------------------------------------------------------------------------
+# Trava e rede
+# ---------------------------------------------------------------------------------------------
+async def travada(sessao, modelo: Any, linha_id: uuid.UUID) -> bool:
+    """A linha está travada por outra transação agora? (`FOR UPDATE NOWAIT` de uma sessão à parte)."""
+    try:
+        await sessao.execute(
+            select(modelo.id).where(modelo.id == linha_id).with_for_update(nowait=True)
+        )
+    except DBAPIError:
+        return True
+    finally:
+        await sessao.rollback()
+    return False
+
+
+def sondar_travas(transporte: TransporteMunicipal, operacao: str, sonda) -> list[Any]:
+    """A cada chamada `operacao` ao município, roda `sonda()` (que diz o que está travado) antes da resposta.
+
+    Prova a regra "trava não atravessa a rede": o que a sonda achar travado durante a chamada é defeito.
+    """
+    achados: list[Any] = []
+    original = transporte.enviar
+
+    async def enviar(**kwargs):
+        if kwargs["acao_soap"].rsplit("/", 1)[1] == operacao:
+            achados.append(await sonda())
+        return await original(**kwargs)
+
+    transporte.enviar = enviar
+    return achados

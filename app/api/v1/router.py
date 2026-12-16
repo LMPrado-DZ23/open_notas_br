@@ -17,6 +17,7 @@ from app.api.v1 import (
     contingencia,
     credenciais,
     emissoes,
+    emissoes_substituicao,
     erros,
     fretes,
     health,
@@ -36,6 +37,8 @@ from app.api.v1 import (
     nfe_inutilizacao,
     nfe_manifestacao,
     nfe_recibo,
+    nfse_lotes_rps,
+    nfse_municipal,
     observabilidade,
     regras_documento,
     representacoes,
@@ -72,6 +75,9 @@ router.include_router(consumidores.router_admin)
 router.include_router(vinculos.router)
 router.include_router(certificados.router)
 router.include_router(emissoes.router)
+router.include_router(emissoes_substituicao.router)
+router.include_router(nfse_lotes_rps.router)
+router.include_router(nfse_municipal.router)
 router.include_router(cnpj.router)
 router.include_router(tax.router)
 router.include_router(aliquotas_ibscbs.router)

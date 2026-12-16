@@ -277,15 +277,19 @@ def test_matriz_v7_distingue_padrao_municipal_e_operacao() -> None:
         for c in matriz.CELULAS_UNIVERSAIS
         if c.documento in ("NFS-e municipal (ABRASF)", "NFS-e municipal por padrão")
     ]
-    assert len(municipais) == 6
+    basicas = ("emissão", "consulta", "cancelamento")
+    # Só o ABRASF 2.04 tem as demais operações do WSDL oficial; driver específico nasce com as três básicas.
+    outras = (
+        "substituição",
+        "lote síncrono",
+        "serviços prestados",
+        "serviços tomados",
+        "faixa de NFS-e",
+    )
+    assert len(municipais) == 3 + len(basicas) + len(outras)
     assert {(c.escopo.padrao, c.escopo.versao, c.escopo.operacao) for c in municipais} == {
-        (padrao, versao, operacao)
-        for padrao, versao in (
-            ("ABRASF", "2.04"),
-            ("driver municipal específico", "por documentar"),
-        )
-        for operacao in ("emissão", "consulta", "cancelamento")
-    }
+        ("ABRASF", "2.04", operacao) for operacao in (*basicas, *outras)
+    } | {("driver municipal específico", "por documentar", operacao) for operacao in basicas}
 
 
 def test_matriz_detecta_celula_universal_removida(monkeypatch: pytest.MonkeyPatch) -> None:
