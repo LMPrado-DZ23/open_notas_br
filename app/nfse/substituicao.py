@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -801,8 +802,32 @@ async def _notificar_substituida(
         )
 
 
+def _situacao(substituta: Invoice, eventos: Sequence[InvoiceEvent]) -> str:
+    """A troca por `substituta`, lida só nos eventos da original que são dela (`substituta_invoice_id`).
+
+    Sem o filtro, a tentativa A rejeitada leria o `substituicao` da tentativa B e diria "substituida".
+    """
+    aberta = False
+    for evento in eventos:
+        if str((evento.requisicao or {}).get("substituta_invoice_id")) != str(substituta.id):
+            continue
+        if evento.tipo == "substituicao":
+            return "substituida"
+        aberta = evento.tipo == "substituicao_a_confirmar"
+    if aberta:
+        return "a_confirmar"
+    if substituta.status is StatusFatura.PROCESSANDO:
+        return "aguardando_autorizador"
+    return "nao_substituida"
+
+
 async def vinculo(sessao: AsyncSession, invoice: Invoice) -> dict[str, Any] | None:
-    """As duas pontas da substituição de `invoice`, de qualquer lado; `None` se ela não participa de nenhuma."""
+    """As duas pontas da substituição de `invoice`, de qualquer lado; `None` se ela não participa de nenhuma.
+
+    Do lado da original, a substituta mostrada é a mais recente. É a que valeu ou a aberta: substituição pendente,
+    a confirmar ou confirmada bloqueia outra (`_conferir_estado`, `substituicao_municipal._pendente`), então uma
+    tentativa só nasce depois de todas as anteriores terminarem sem troca.
+    """
     substitui = (invoice.payload or {}).get("substitui_invoice_id")
     if substitui is not None:
         substituta, original_id = invoice, uuid.UUID(str(substitui))
@@ -815,7 +840,7 @@ async def vinculo(sessao: AsyncSession, invoice: Invoice) -> dict[str, Any] | No
                         Invoice.tenant_id == invoice.tenant_id,
                         Invoice.payload["substitui_invoice_id"].astext == str(invoice.id),
                     )
-                    .order_by(Invoice.created_at.desc())
+                    .order_by(Invoice.created_at.desc(), Invoice.id.desc())
                     .limit(1)
                 )
             )
@@ -835,32 +860,29 @@ async def vinculo(sessao: AsyncSession, invoice: Invoice) -> dict[str, Any] | No
             )
         ).all()
     )
-    tipos = set(
+    eventos = (
         (
             await sessao.execute(
-                select(InvoiceEvent.tipo).where(
+                select(InvoiceEvent)
+                .where(
+                    InvoiceEvent.tenant_id == invoice.tenant_id,
                     InvoiceEvent.invoice_id == original_id,
-                    InvoiceEvent.tipo.in_(("substituicao", "substituicao_a_confirmar")),
+                    InvoiceEvent.tipo.in_(
+                        ("substituicao", "substituicao_a_confirmar", "substituicao_nao_ocorreu")
+                    ),
                 )
+                .order_by(InvoiceEvent.created_at, InvoiceEvent.id)
             )
         )
         .scalars()
         .all()
     )
-    if "substituicao" in tipos:
-        situacao = "substituida"
-    elif "substituicao_a_confirmar" in tipos and await confirmacao_aberta(sessao, original_id):
-        situacao = "a_confirmar"
-    elif substituta.status is StatusFatura.PROCESSANDO:
-        situacao = "aguardando_autorizador"
-    else:
-        situacao = "nao_substituida"
     return {
         "substitui_invoice_id": original_id if substituta is invoice else None,
         "substitui_chave": chaves.get(original_id) if substituta is invoice else None,
         "substituida_por_invoice_id": substituta.id if substituta is not invoice else None,
         "substituida_por_chave": chaves.get(substituta.id) if substituta is not invoice else None,
-        "situacao": situacao,
+        "situacao": _situacao(substituta, eventos),
     }
 
 
