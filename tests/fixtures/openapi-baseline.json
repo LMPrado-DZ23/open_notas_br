@@ -2658,7 +2658,7 @@
       [
         "Idempotency-Key",
         "header",
-        false
+        true
       ],
       [
         "X-API-Key",

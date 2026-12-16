@@ -1,6 +1,6 @@
 """NF3e (modelo 66) pela API v1: emissão, situação, XML, DANF3E, reconsulta e cancelamento.
 
-- `POST /v1/nf3e/emitir` — numera (tenant + CNPJ + série + ambiente), confere, monta, assina, valida no XSD,
+- `POST /v1/nf3e/emitir` — exige `Idempotency-Key` (repetida, devolve a NF3e gravada); numera (tenant + CNPJ + série + ambiente), confere, monta, assina, valida no XSD,
   transmite (`NF3eRecepcaoSinc`) e grava o `nf3eProc` com prova. Produção só com a habilitação do modelo
   `nf3e` pelo operador **e** o escopo `producao` na chave (desligada por padrão, por tenant e ambiente). Com
   `tipo_emissao` 2 (contingência off-line, Visão Geral §11) emite e assina **sem transmitir**, com `dhCont`/`xJust`
@@ -219,14 +219,19 @@ async def _ja_emitida(
         raise ErroDeCliente(
             CodigoErro.IDEMPOTENCIA_CONFLITO, hash_guardado=hash_guardado, hash_recebido=hash_pedido
         )
-    # Fatura e documento são gravados no mesmo commit: uma não existe sem o outro.
-    documento, recente = (
+    achado = (
         await db.execute(
             select(
                 FiscalDocument, FiscalDocument.updated_at > func.now() - RESERVA_DA_EMISSAO
             ).where(FiscalDocument.tenant_id == tenant.id, FiscalDocument.invoice_id == fatura.id)
         )
-    ).one()
+    ).one_or_none()
+    if achado is None:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+            detalhe="a NF3e desta `Idempotency-Key` foi removida; nada foi reenviado",
+        )
+    documento, recente = achado
     if documento.mensagem_status == EM_VOO and recente:
         raise ErroDeCliente(
             CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
@@ -284,27 +289,19 @@ async def _abrir_fatura(
 async def emitir_nf3e(
     pedido: NF3eEmissaoIn,
     response: Response,
-    idempotency_key: str | None = Header(
-        default=None,
-        alias="Idempotency-Key",
-        min_length=8,
-        max_length=120,
-        description="identifica o pedido: repetido com a mesma chave, devolve a NF3e gravada em vez de emitir "
-        "outra. Sem ela, cada chamada numera e emite uma NF3e nova",
-    ),
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=120),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> NF3eOut:
     exigir_escopo_de_transmissao(tenant)
     hash_pedido = hash_canonico(pedido.model_dump(mode="json"))
-    if idempotency_key is not None:
-        # A trava cai no commit que grava o documento, antes da rede: quem repete acha a linha em voo e não envia.
-        await travar(db, tenant.id, idempotency_key)
-        existente = await _ja_emitida(db, tenant, idempotency_key, hash_pedido)
-        if existente is not None:
-            response.status_code = 200
-            return await _saida(db, existente)
+    # A trava cai no commit que grava o documento, antes da rede: quem repete acha a linha em voo e não envia.
+    await travar(db, tenant.id, idempotency_key)
+    existente = await _ja_emitida(db, tenant, idempotency_key, hash_pedido)
+    if existente is not None:
+        response.status_code = 200
+        return await _saida(db, existente)
     ambiente = AmbienteFiscal(pedido.ambiente)
     exigir_producao_habilitada(tenant, modelo=ModeloV2.NF3E, ambiente=ambiente)
     codigo_amb = tp_amb(ambiente)
@@ -313,11 +310,7 @@ async def emitir_nf3e(
     conteudo = NF3eIn.model_validate(
         pedido.model_dump(exclude={"ambiente", "tipo_emissao", "contingencia"})
     )
-    invoice_id = (
-        await _abrir_fatura(db, tenant, idempotency_key, hash_pedido, ambiente)
-        if idempotency_key is not None
-        else None
-    )
+    invoice_id = await _abrir_fatura(db, tenant, idempotency_key, hash_pedido, ambiente)
     if pedido.contingencia is not None:
         try:
             documento, _ = await servico.emitir_em_contingencia(

@@ -30,6 +30,7 @@ from pypdf import PdfReader
 from tests.nf3e_comum import (
     PROTOCOLO,
     AutorizadorFalso,
+    com_chave,
     endpoints,
     pedido,
     ret_cons_sit,
@@ -82,7 +83,7 @@ def _offline(**extra) -> dict:
 
 async def _emitir_offline(cliente, emissor, **extra):
     return await cliente.post(
-        "/v1/nf3e/emitir", json=_offline(**extra), headers=emissor["cabecalho"]
+        "/v1/nf3e/emitir", json=_offline(**extra), headers=com_chave(emissor["cabecalho"])
     )
 
 
@@ -169,7 +170,7 @@ class TestEmissao:
         self, cliente, emissor, autorizador, corpo
     ) -> None:
         resposta = await cliente.post(
-            "/v1/nf3e/emitir", json={**pedido(), **corpo}, headers=emissor["cabecalho"]
+            "/v1/nf3e/emitir", json={**pedido(), **corpo}, headers=com_chave(emissor["cabecalho"])
         )
         assert resposta.status_code == 422, resposta.text
         assert await _documentos() == []
@@ -179,7 +180,9 @@ class TestEmissao:
     ) -> None:
         dados = _offline()
         dados["contingencia"]["dh_cont"] = "2026-12-10T10:00:01-03:00"
-        resposta = await cliente.post("/v1/nf3e/emitir", json=dados, headers=emissor["cabecalho"])
+        resposta = await cliente.post(
+            "/v1/nf3e/emitir", json=dados, headers=com_chave(emissor["cabecalho"])
+        )
         assert resposta.status_code == 422, resposta.text
         assert "G06 (417)" in resposta.text
         assert await _documentos() == []
@@ -189,7 +192,9 @@ class TestEmissao:
     ) -> None:
         dados = _offline()
         dados["emit"]["enderEmit"] = {**dados["emit"]["enderEmit"], "UF": "PR", "cMun": "4106902"}
-        resposta = await cliente.post("/v1/nf3e/emitir", json=dados, headers=emissor["cabecalho"])
+        resposta = await cliente.post(
+            "/v1/nf3e/emitir", json=dados, headers=com_chave(emissor["cabecalho"])
+        )
         assert resposta.status_code == 422, resposta.text
         assert resposta.json()["codigo"] == "REGRA_LEIAUTE" and "QR Code" in resposta.text
         assert await _documentos() == []

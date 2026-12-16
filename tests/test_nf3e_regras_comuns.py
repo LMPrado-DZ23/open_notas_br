@@ -15,7 +15,9 @@ PostgreSQL real e autorizador dublê.
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from app.api.v1.nf3e import NF3eEmissaoIn
@@ -29,7 +31,7 @@ from app.db.models.nf3e import NumeracaoNF3e
 from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 
 from tests import test_nf3e_contrato_v2 as v2
 from tests.nf3e_comum import pedido, ret_cons_sit, ret_evento, ret_nf3e
@@ -421,6 +423,26 @@ async def _documentos() -> list[FiscalDocument]:
 
 
 class TestEmissaoUnica:
+    @pytest.mark.parametrize("chave", [None, "curta-7", "x" * 121], ids=["sem", "7", "121"])
+    async def test_sem_chave_valida_e_422_antes_de_tudo(
+        self, cliente, sessao_db, emissor, autorizador, monkeypatch, chave
+    ) -> None:
+        from app.nf3e import servico
+
+        async def nao_chega(*_a, **_k):
+            raise AssertionError("certificado aberto antes da recusa")
+
+        monkeypatch.setattr(servico, "certificado_do_emitente", nao_chega)
+        cabecalho = dict(emissor["cabecalho"])
+        if chave is not None:
+            cabecalho["Idempotency-Key"] = chave
+        resposta = await cliente.post("/v1/nf3e/emitir", json=pedido(), headers=cabecalho)
+        assert resposta.status_code == 422, resposta.text
+        assert "idempotency-key" in resposta.text.lower()
+        assert await _documentos() == [] and await _faturas() == []
+        assert (await sessao_db.scalars(select(NumeracaoNF3e))).all() == []
+        assert autorizador.chamadas == []
+
     async def test_repetida_devolve_a_mesma_nota_e_a_situacao_de_agora(
         self, cliente, emissor, autorizador
     ) -> None:
@@ -633,3 +655,112 @@ def test_os_esquemas_da_nf3e_nao_renomeiam_os_dos_outros_documentos(app_teste) -
     assert [n for n in nomes if "nf3e__" in n] == []
     publicados = {"CofinsIn", "DestinatarioIn", "EnderecoIn", "IcmsIn", "ItemIn", "PisIn"}
     assert publicados <= nomes
+
+
+async def _perder_a_reserva() -> None:
+    """Outra tentativa tomou a reserva durante a rede: o comum faz rollback, e o rollback expira a sessão toda."""
+    async with obter_sessionmaker()() as sessao:
+        await sessao.execute(
+            update(NfeEvento).values(reservado_ate=datetime.now(UTC) + timedelta(minutes=9))
+        )
+        await sessao.commit()
+
+
+@pytest.mark.parametrize(
+    ("falha", "status"),
+    [
+        (ErroTransporte("queda"), 504),
+        (ErroSefazDefinitivo("soap:Sender"), 502),
+        ("outro evento", 504),
+        ("resolvida por outra", 409),
+    ],
+    ids=["sem resposta", "fault", "sem prova", "resolvida por outra"],
+)
+@pytest.mark.parametrize("versao", ["v1", "v2"])
+async def test_rollback_no_meio_do_evento_nao_vira_500(
+    cliente, tenant_pronto, emissor, autorizador, versao, falha, status
+) -> None:
+    """Depois do rollback, `tenant` e `documento` estão expirados: nenhuma rota pode lê-los sem reler (um atributo
+    expirado fora do greenlet é `MissingGreenlet`, 500)."""
+
+    async def rede(c: str) -> bytes:
+        await _perder_a_reserva()
+        if isinstance(falha, Exception):
+            raise falha
+        if falha == "resolvida por outra":
+            async with obter_sessionmaker()() as sessao:
+                await sessao.execute(update(NfeEvento).values(cstat="999"))
+                await sessao.commit()
+            return ret_evento(c, "631", protocolo=None)
+        return ret_evento(c, sequencia=2)
+
+    if versao == "v1":
+        chave = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = rede
+        resposta = await _cancelar(cliente, emissor, chave)
+    else:
+        corpo = await v2._autorizada(cliente, tenant_pronto)
+        autorizador.respostas["evento"] = rede
+        resposta = await cliente.post(
+            f"/v2/nf3e/documentos/{corpo['referencia']}/eventos",
+            json=v2._evento(),
+            headers=tenant_pronto["cabecalho"],
+        )
+    assert resposta.status_code == status, resposta.text
+
+
+@pytest.mark.parametrize("versao", ["v1", "v2"])
+async def test_documento_removido_durante_a_emissao_e_404(
+    cliente, tenant_pronto, emissor, autorizador, versao
+) -> None:
+    """`relido` faz rollback quando a linha sumiu: a resposta é a do catálogo, não a do atributo expirado."""
+
+    async def rede(c: str) -> bytes:
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(delete(FiscalDocument).where(FiscalDocument.chave == c))
+            await sessao.commit()
+        return ret_nf3e(c)
+
+    autorizador.respostas["recepcao"] = rede
+    if versao == "v1":
+        resposta = await _emitir_com_chave(cliente, emissor)
+    else:
+        resposta = await v2._emitir(cliente, tenant_pronto, v2._corpo())
+    assert (resposta.status_code, resposta.json()["codigo"]) == (404, "DOCUMENTO_NAO_ENCONTRADO")
+    if versao == "v1":
+        repetida = await _emitir_com_chave(cliente, emissor)
+        assert repetida.json()["codigo"] == "DOCUMENTO_NAO_ENCONTRADO", repetida.text
+        assert autorizador.servicos() == ["recepcao"]
+
+
+def test_so_as_rotas_travadas_transmitem_nf3e() -> None:
+    """Quem alcança o envio da NF3e: as rotas (inventário de `test_producao_trava`) e o perfil da contingência, que
+    só `POST /v1/contingencia/{chave}/transmitir` usa para o modelo 66. O worker de regularização é só da NFC-e e
+    confere a habilitação de produção, não apenas o escopo."""
+    raiz = Path(__file__).resolve().parent.parent
+    fontes = {
+        str(p.relative_to(raiz).as_posix()): p.read_text(encoding="utf-8")
+        for pasta in ("app", "scripts")
+        for p in (raiz / pasta).rglob("*.py")
+        if not p.is_relative_to(raiz / "app" / "nf3e")
+    }
+    envio = re.compile(
+        r"servico\.(emitir|cancelar|registrar_de_pagamento)\(|from app\.nf3e\.(transmissao|evento|servico) import"
+        r"|from app\.nf3e import .*(transmissao|evento)\b"
+    )
+    da_nf3e = {a for a, t in fontes.items() if "app.nf3e" in t and envio.search(t)}
+    assert da_nf3e == {
+        "app/api/v1/nf3e.py",
+        "app/api/v2/nf3e.py",
+        "app/contingencia/transmissao.py",
+    }
+    perfis = {a for a, t in fontes.items() if re.search(r"\bperfil_(de|do_documento)\(", t)}
+    assert perfis == {
+        "app/api/v1/contingencia.py",
+        "app/contingencia/regularizacao_nfce.py",
+        "app/contingencia/transmissao.py",
+    }
+    from app.contingencia import regularizacao_nfce
+
+    assert regularizacao_nfce.MODELO == "65"
+    assert "exigir_producao_habilitada(" in fontes["app/contingencia/regularizacao_nfce.py"]

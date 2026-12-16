@@ -86,22 +86,13 @@
           {
             "name": "Idempotency-Key",
             "in": "header",
-            "required": false,
+            "required": true,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "minLength": 8,
-                  "maxLength": 120
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "identifica o pedido: repetido com a mesma chave, devolve a NF3e gravada em vez de emitir outra. Sem ela, cada chamada numera e emite uma NF3e nova",
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 120,
               "title": "Idempotency-Key"
-            },
-            "description": "identifica o pedido: repetido com a mesma chave, devolve a NF3e gravada em vez de emitir outra. Sem ela, cada chamada numera e emite uma NF3e nova"
+            }
           },
           {
             "name": "X-API-Key",

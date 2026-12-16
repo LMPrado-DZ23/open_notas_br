@@ -346,7 +346,7 @@ async def emitir_em_contingencia(
     certificado: CertificadoA1,
     dh_cont: datetime,
     justificativa: str,
-    invoice_id: uuid.UUID | None = None,
+    invoice_id: uuid.UUID,
 ) -> tuple[FiscalDocument, DocumentoContingencia]:
     """Emite sem autorização prévia e grava documento e prazo juntos; nada vai à rede."""
     numero = await numeracao.reservar(

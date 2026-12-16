@@ -27,6 +27,7 @@ from tests.nf3e_comum import (
     NS,
     PROTOCOLO,
     AutorizadorFalso,
+    com_chave,
     endpoints,
     pedido,
     ret_cons_sit,
@@ -109,7 +110,9 @@ async def _documentos():
 
 
 async def _emitir(cliente, emissor, **extra):
-    return await cliente.post("/v1/nf3e/emitir", json=pedido(**extra), headers=emissor["cabecalho"])
+    return await cliente.post(
+        "/v1/nf3e/emitir", json=pedido(**extra), headers=com_chave(emissor["cabecalho"])
+    )
 
 
 def _outra(chave: str) -> str:
@@ -306,7 +309,9 @@ class TestEmissao:
         icms = {"CST": "40", "vICMSDeson_cents": 0, "cBenef": "RS123456"}
         dados = pedido()
         dados["itens"][0]["ICMS"] = icms
-        resposta = await cliente.post("/v1/nf3e/emitir", json=dados, headers=emissor["cabecalho"])
+        resposta = await cliente.post(
+            "/v1/nf3e/emitir", json=dados, headers=com_chave(emissor["cabecalho"])
+        )
         assert resposta.status_code == 201, resposta.text
 
     async def test_fault_soap_marca_recusa_de_envelope(self, cliente, emissor, autorizador) -> None:
@@ -338,7 +343,9 @@ class TestEmissao:
     async def test_sem_endpoint_e_501_antes_de_chamar(self, cliente, emissor, autorizador) -> None:
         dados = pedido()
         dados["emit"]["enderEmit"]["UF"] = "MT"
-        resposta = await cliente.post("/v1/nf3e/emitir", json=dados, headers=emissor["cabecalho"])
+        resposta = await cliente.post(
+            "/v1/nf3e/emitir", json=dados, headers=com_chave(emissor["cabecalho"])
+        )
         assert resposta.status_code == 501, resposta.text
         assert resposta.json()["codigo"] == "TRANSMISSAO_NAO_DISPONIVEL"
         assert autorizador.chamadas == []
@@ -350,7 +357,9 @@ class TestEmissao:
         await sessao_db.commit()
         dados = pedido()
         dados["emit"]["enderEmit"]["UF"] = "PR"
-        resposta = await cliente.post("/v1/nf3e/emitir", json=dados, headers=emissor["cabecalho"])
+        resposta = await cliente.post(
+            "/v1/nf3e/emitir", json=dados, headers=com_chave(emissor["cabecalho"])
+        )
         assert resposta.status_code == 422, resposta.text
         assert resposta.json()["codigo"] == "REGRA_LEIAUTE"
         assert "QR Code" in resposta.json()["detail"]
@@ -371,7 +380,9 @@ class TestEmissao:
     ) -> None:
         dados = pedido()
         dados["emit"]["CNPJ"] = "11444777000161"
-        resposta = await cliente.post("/v1/nf3e/emitir", json=dados, headers=emissor["cabecalho"])
+        resposta = await cliente.post(
+            "/v1/nf3e/emitir", json=dados, headers=com_chave(emissor["cabecalho"])
+        )
         assert resposta.status_code == 422, resposta.text
         assert resposta.json()["codigo"] == "CERTIFICADO_CNPJ_BASE_DIVERGENTE"
 
@@ -385,7 +396,7 @@ class TestEmissao:
         resposta = await cliente.post(
             "/v1/nf3e/emitir",
             json=pedido(),
-            headers={"X-API-Key": rotacao.json()["api_key"]},
+            headers=com_chave({"X-API-Key": rotacao.json()["api_key"]}),
         )
         assert resposta.status_code == 422, resposta.text
         assert resposta.json()["codigo"] == "CERTIFICADO_AUSENTE"
@@ -393,7 +404,9 @@ class TestEmissao:
     async def test_chave_sem_escopo_declarado_nao_transmite(self, cliente, autorizador) -> None:
         criado = await cliente.post("/v1/tenants", json={"slug": "nf3e-legado", "nome": "legado"})
         resposta = await cliente.post(
-            "/v1/nf3e/emitir", json=pedido(), headers={"X-API-Key": criado.json()["api_key"]}
+            "/v1/nf3e/emitir",
+            json=pedido(),
+            headers=com_chave({"X-API-Key": criado.json()["api_key"]}),
         )
         assert resposta.status_code == 403
         assert resposta.json()["codigo"] == "ESCOPO_INSUFICIENTE"

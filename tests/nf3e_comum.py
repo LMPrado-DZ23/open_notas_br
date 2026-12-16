@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from typing import Any
+from uuid import uuid4
 
 NS = "http://www.portalfiscal.inf.br/nf3e"
 CNPJ = "11222333000181"
@@ -122,6 +123,11 @@ def pedido(**extra: Any) -> dict[str, Any]:
     base = deepcopy(PEDIDO)
     base.update(extra)
     return base
+
+
+def com_chave(cabecalho: dict[str, str]) -> dict[str, str]:
+    """Cabeçalho de emissão do v1 com uma `Idempotency-Key` nova: cada chamada é outro pedido."""
+    return {**cabecalho, "Idempotency-Key": uuid4().hex}
 
 
 def item(**extra: Any) -> dict[str, Any]:

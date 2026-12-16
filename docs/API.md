@@ -1629,7 +1629,7 @@ Emite a NF3e: numera, confere, assina, valida no XSD, transmite e grava a prova
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `Idempotency-Key` | header | não | string | identifica o pedido: repetido com a mesma chave, devolve a NF3e gravada em vez de emitir outra. Sem ela, cada chamada numera e emite uma NF3e nova |
+| `Idempotency-Key` | header | sim | string |  |
 
 Corpo: `application/json`: NF3eEmissaoIn
 

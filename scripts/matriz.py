@@ -2313,7 +2313,7 @@ _ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] 
         "NF3eRecepcaoSinc com GZip + Base64 (Visão Geral §3.4.1, §4.3), transporte dublê; endpoints de MG, "
         "MS, MT, PR e RS/SVRS da página Serviços (data/endpoints_nf3e_oficial.json); namespace do WSDL não "
         "lido (mTLS), a relação UF -> SVRS das demais UFs é FONTE_OFICIAL_INDISPONIVEL; queda grava SEM_CONF, "
-        "Fault grava FAULT, circuito aberto não grava; Idempotency-Key opcional no /v1 (repetida "
+        "Fault grava FAULT, circuito aberto não grava; Idempotency-Key obrigatória no /v1 (repetida "
         "devolve a NF3e gravada, em voo é 409); produção pela habilitação nf3e do operador e o escopo da chave",
     ),
     "autorização síncrona": (
