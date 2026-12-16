@@ -65,7 +65,6 @@ async def entregar_webhooks(ctx: dict[str, Any]) -> dict[str, int]:
 
     async with obter_sessionmaker_worker()() as sessao:
         contagem = await processar_pendentes(sessao)
-        await sessao.commit()
     logger.info("job_webhooks", extra={"contagem": contagem})
     return contagem
 

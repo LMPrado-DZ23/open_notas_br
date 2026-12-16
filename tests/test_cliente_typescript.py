@@ -95,6 +95,15 @@ ROTAS_COM_METODO = {
         "/v1/tributario/codigos/${encodeURIComponent(grupo)}",
     ),
     "/v1/tributario/grupos": ("gruposFiscais", "/v1/tributario/grupos"),
+    # NFS-e: substituição e reconciliação (o guia do Brizu usa as duas pelo SDK).
+    "/v1/emissoes/{invoice_id}/substituicao": (
+        "substituirEmissao",
+        "/v1/emissoes/${encodeURIComponent(invoiceId)}/substituicao",
+    ),
+    "/v1/emissoes/{invoice_id}/reconciliar": (
+        "reconciliarEmissao",
+        "/v1/emissoes/${encodeURIComponent(invoiceId)}/reconciliar",
+    ),
     "/v1/nfe/{chave}/cancelar": ("cancelarNfe", "/v1/nfe/${encodeURIComponent(chave)}/cancelar"),
     "/v1/nfe/{chave}/carta-correcao": (
         "cartaCorrecaoNfe",

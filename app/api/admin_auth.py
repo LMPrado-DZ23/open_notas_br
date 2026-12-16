@@ -13,6 +13,10 @@ Agora existem **três** caminhos, todos explícitos:
    fechado, e cada uso emite aviso no log. Os testes ligam a flag no `conftest` — de propósito, e visível.
 
 Sem nenhum dos três, a resposta é **404 em qualquer ambiente**. Não existe mais "fora de produção, passa".
+
+Em **produção** (E9), a chave estática e a flag saem do caminho: a aplicação recusa subir com `ADMIN_API_KEY` ou
+`ADMIN_BOOTSTRAP_ABERTO=true` (`validar_ambiente_de_execucao`), a flag é ignorada na requisição e a administração da
+plataforma passa pela identidade com `SUPER_ADMIN` (`app.api.admin_operador`). Ver `docs/SEGURANCA/admin-producao.md`.
 """
 
 from __future__ import annotations
@@ -33,7 +37,7 @@ CAMINHO_CHAVE_ADMIN = "chave_admin"
 CAMINHO_TOKEN_BOOTSTRAP = "token_bootstrap"
 CAMINHO_ABERTO_EXPLICITO = "aberto_por_flag"
 
-_404 = HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="not found")
+NAO_ENCONTRADO = HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="not found")
 
 
 def _comparar(informado: str | None, esperado: str) -> bool:
@@ -53,7 +57,7 @@ def exigir_chave_admin(
     a conhece. Chave errada responde **401** — aí a existência já é conhecida, e esconder seria teatro.
     """
     if not settings.admin_habilitado or not settings.admin_api_key:
-        raise _404
+        raise NAO_ENCONTRADO
     if not _comparar(x_admin_key, settings.admin_api_key):
         logger.warning("admin_chave_invalida")
         raise HTTPException(
@@ -85,7 +89,8 @@ def exigir_admin_bootstrap(
         logger.info("admin_autorizado caminho=%s", CAMINHO_TOKEN_BOOTSTRAP)
         return
 
-    if settings.admin_bootstrap_aberto:
+    # Em produção a flag não abre nada (e a aplicação nem sobe com ela: `validar_ambiente_de_execucao`).
+    if settings.admin_bootstrap_aberto and not settings.is_production:
         logger.warning(
             "bootstrap_aberto_por_flag ambiente=%s aviso=%s",
             settings.environment,
@@ -95,13 +100,14 @@ def exigir_admin_bootstrap(
 
     # Sem token e sem flag: a rota não existe. Em produção isso já acontecia (503); agora é uniforme e não
     # depende de `environment` para decidir segurança.
-    raise _404
+    raise NAO_ENCONTRADO
 
 
 __all__ = [
     "CAMINHO_ABERTO_EXPLICITO",
     "CAMINHO_CHAVE_ADMIN",
     "CAMINHO_TOKEN_BOOTSTRAP",
+    "NAO_ENCONTRADO",
     "exigir_admin_bootstrap",
     "exigir_chave_admin",
 ]

@@ -42,7 +42,12 @@ from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorI
 from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import MODELO_NFCE as SLUG_NFCE
+from app.core.transmissao import (
+    exigir_escopo_de_transmissao,
+    exigir_producao_habilitada,
+)
+from app.db.models.contingencia import STATUS_PENDENTE
 from app.db.models.enums import (
     AmbienteFiscal,
     StatusCancelamentoNfce,
@@ -61,6 +66,7 @@ from app.nfe import (
     numeracao,
     reconciliacao,
     regularizacao_offline,
+    responsavel_tecnico_servico,
 )
 from app.nfe import servico as emissao
 from app.nfe.consulta import montar_consSitNFe, validar_pedido
@@ -232,16 +238,37 @@ async def _url_do_autorizador_nfce(db: AsyncSession, *, uf: str, ambiente: Ambie
 
 
 async def _resposta_nfce_existente(db: AsyncSession, documento: FiscalDocument) -> NfeEmitidaOut:
-    """Converte um documento já associado à chave de idempotência em resposta estável."""
+    """Converte um documento já associado à chave de idempotência em resposta estável.
+
+    Só com desfecho conhecido: autorizada (ou cancelada), veredito do autorizador ou off-line à espera da
+    transmissão. Sem ele, a nota pode existir no autorizador, e a resposta manda consultar, como na NF-e.
+    """
     linha = await contingencia.obter(db, tenant_id=documento.tenant_id, chave=documento.chave or "")
+    pendente = linha is not None and linha.status == STATUS_PENDENTE
+    if not (
+        reconciliacao.tem_autorizacao(documento)
+        or pendente
+        or reconciliacao.veredito_gravado(documento)
+    ):
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                "o desfecho da tentativa anterior desta NFC-e não está confirmado "
+                f"(status gravado: {documento.codigo_status or 'SEM_CONF'}); reemitir pode duplicar"
+            ),
+            proxima_acao=f"consulte /v1/nfce/{documento.chave}/situacao antes de repetir",
+        )
+    vigente = reconciliacao.autorizacao_vigente(documento)
     return NfeEmitidaOut(
         chave=documento.chave or "",
         numero=int(documento.numero or 0),
         serie=int(documento.serie or 1),
-        cstat=documento.codigo_status or "",
-        autorizada=bool(documento.protocolo),
+        cstat=reconciliacao.cstat_gravado(documento),
+        autorizada=vigente,
         protocolo=documento.protocolo,
-        xml_autorizado=documento.xml_autorizado,
+        # Sem autorização, o motivo é o que diz a situação (cancelada, rejeitada, sem confirmação).
+        motivo=None if vigente else reconciliacao.motivo_gravado(documento),
+        xml_autorizado=documento.xml_autorizado if vigente else None,
         ja_existia=True,
         contingencia=contingencia.para_saida(linha) if linha is not None else None,
     )
@@ -297,6 +324,11 @@ async def emitir_nfce(
                 )
             return await _resposta_nfce_existente(db, existente)
 
+    # Produção é flag por tenant e modelo (E9). Depois da repetição (devolver o gravado não transmite nada) e
+    # antes da cota, do número, do certificado e da rede.
+    exigir_producao_habilitada(
+        tenant, modelo=SLUG_NFCE, ambiente=_ambiente_do_pedido(pedido.ambiente)
+    )
     try:
         await cota.verificar(str(tenant.id))
     except CotaDeEmissaoExcedida as exc:
@@ -554,6 +586,8 @@ async def gerar_nfce_assinada(
     """Devolve o XML NFC-e assinado; não há chamada a autorizador."""
     # Antes de reservar número: ambiente fora do leiaute é 422, sem queimar a sequência.
     ambiente = _ambiente_do_pedido(pedido.ambiente)
+    # Gera documento de produção (número reservado; off-line já tem efeito fiscal): mesma trava da emissão.
+    exigir_producao_habilitada(tenant, modelo=SLUG_NFCE, ambiente=ambiente)
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
         raise ErroDeCliente(
@@ -584,7 +618,10 @@ async def gerar_nfce_assinada(
             contingencia=contingencia.para_saida(emitido.linha),
         )
     numero = await numeracao.reservar(db, tenant.id, serie=pedido.serie, modelo=65)
-    chave, xml = gerar_nfce_assinado(pedido, certificado, numero=numero, serie=pedido.serie)
+    responsavel = await responsavel_tecnico_servico.do_tenant(db, tenant.id, uf=pedido.emitente.uf)
+    chave, xml = gerar_nfce_assinado(
+        pedido, certificado, numero=numero, serie=pedido.serie, responsavel_tecnico=responsavel
+    )
     documento = FiscalDocument(
         tenant_id=tenant.id,
         tipo_documento=TipoDocumento.NFCE,

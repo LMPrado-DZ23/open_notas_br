@@ -221,7 +221,7 @@ class TestSituacao:
     @pytest.mark.parametrize(
         ("resposta", "situacao", "cstat"),
         [
-            (TimeoutError("queda"), "sem_confirmacao", "SEM_CONF"),
+            (TimeoutError("queda"), "sem_confirmacao", None),
             (
                 ret_cteos("539", com_protocolo=False, motivo="Rejeicao: Duplicidade"),
                 "nao_autorizado",

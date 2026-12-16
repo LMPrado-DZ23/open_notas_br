@@ -1,7 +1,7 @@
 """exportação de XML em lote e acesso delegado (V7 §10.9, ADR 0025)
 
 Revision ID: 0056
-Revises: 0047
+Revises: 0048
 Create Date: 2026-12-15
 
 - `vinculos_consumidor` ganha `expira_em` (prazo do vínculo) e `delegacao` (acesso delegado do contador: documentos,
@@ -23,7 +23,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0056"
-down_revision: str | None = "0047"
+down_revision: str | None = "0048"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

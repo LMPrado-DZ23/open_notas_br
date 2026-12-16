@@ -103,6 +103,8 @@ class TestRotas:
 
         cliente.consultar_recibo("123456", "GO")
         assert transporte.ultima["url"].endswith("/v1/nfe/recibos/123456?uf=GO")
+        cliente.consultar_recibo("123456", "GO", modelo="65")
+        assert transporte.ultima["url"].endswith("/v1/nfe/recibos/123456?uf=GO&modelo=65")
 
     def test_listar_documentos_monta_a_consulta(self) -> None:
         transporte = TransporteFalso(corpo={"itens": [], "proxima_pagina": None})

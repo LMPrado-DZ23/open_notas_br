@@ -15,6 +15,7 @@ Reprocessar Dlq
 | `item_id` | path | sim | string |  |
 | `tenant_id` | query | sim | string |  |
 | `consumidor_id` | query | não | string | Consumidor em nome de quem o replay é feito (ADR 0015). Informado, o item precisa ser dele: num tenant com vínculo, o item de um consumidor não é reprocessado em nome de outro |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 - `200`: Successful Response
@@ -27,6 +28,7 @@ Revoga a API key de um tenant (operação de plataforma)
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `tenant_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 - `204`: Successful Response
@@ -39,6 +41,7 @@ Habilita (ou desliga) a produção por modelo para um tenant (operador): contrat
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `tenant_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 Corpo: `application/json`: ProducaoIn
@@ -177,7 +180,7 @@ Operações que o motor oferece por documento, UF e ambiente, com o estado de ca
 |---|---|---|---|---|
 | `modelo` | query | não | string | 55, 65, 57, 67, 58, nfse-nacional, nfse-municipal |
 | `uf` | query | não | string | sigla da UF |
-| `ambiente` | query | não | producao\|homologacao |  |
+| `ambiente` | query | não | homologacao\|producao |  |
 
 - `200`: Successful Response
 - `422`: PEDIDO_INVALIDO: modelo, UF ou ambiente fora do catálogo
@@ -491,6 +494,7 @@ Cria um consumidor e a primeira credencial (operação de plataforma)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 Corpo: `application/json`: ConsumidorCreate
@@ -505,6 +509,7 @@ Emite credencial para um consumidor existente, inclusive o padrão (operação d
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `consumidor_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 Corpo: `application/json`: CredencialConsumidorIn
@@ -519,6 +524,7 @@ Suspende/reativa o consumidor e define a cota dele (operação de plataforma)
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `consumidor_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 Corpo: `application/json`: ConsumidorAjusteIn
@@ -791,6 +797,7 @@ Modalidades de contingência do modelo e o que o motor faz em cada uma
 |---|---|---|---|---|
 | `modelo` | path | sim | ModeloV2 |  |
 | `uf` | query | sim | string |  |
+| `ambiente` | query | não | homologacao\|producao | a SVC da NF-e pode mudar de um ambiente para o outro (PI); sem ele, a de produção |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -857,7 +864,7 @@ Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacun
 | `modelo` | query | não | ModeloV2 |  |
 | `cursor` | query | não | string |  |
 | `limite` | query | não | integer |  |
-| `ambiente` | query | não | producao\|homologacao |  |
+| `ambiente` | query | não | homologacao\|producao |  |
 | `interessado` | query | não | string |  |
 | `emitente` | query | não | string | CNPJ ou CPF |
 | `situacao` | query | não | autorizada\|denegada\|cancelada |  |
@@ -876,7 +883,7 @@ Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacun
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `modelo` | query | não | ModeloV2 |  |
-| `ambiente` | query | não | producao\|homologacao |  |
+| `ambiente` | query | não | homologacao\|producao |  |
 | `interessado` | query | não | string |  |
 
 - `200`: Successful Response
@@ -889,7 +896,7 @@ Detalhe estruturado do documento recebido, com os eventos distribuídos para a c
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 dígitos) |
-| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
 | `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
 
 - `200`: Successful Response
@@ -902,7 +909,7 @@ XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha2
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 dígitos) |
-| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
 | `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
 | `If-None-Match` | header | não | string |  |
 
@@ -918,7 +925,7 @@ DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 dígitos) |
-| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
 | `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
 | `formato` | query | não | a4\|simplificado | simplificado = DANFE simplificado, só NF-e |
 | `If-None-Match` | header | não | string |  |
@@ -935,7 +942,7 @@ Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 dígitos) |
-| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
 | `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
 
 Corpo: `application/json`: ManifestacaoRecebidoIn
@@ -1104,6 +1111,25 @@ Corpo: `application/json`: EventoIn
 - `404`: Emissão não encontrada
 - `409`: Emissão sem documento autorizado
 - `422`: Tipo reservado, de ofício ou campo inválido
+
+### `POST /v1/emissoes/{invoice_id}/substituicao`
+
+Substitui a NFS-e por outra (DPS com `subst` no nacional, SubstituirNfse no municipal), idempotente por Idempotency-Key
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `invoice_id` | path | sim | string |  |
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: SubstituicaoIn
+
+- `201`: Successful Response
+- `200`: A Idempotency-Key já havia criado a substituta
+- `403`: AMBIENTE_PRODUCAO_NAO_HABILITADO ou ESCOPO_INSUFICIENTE; recusado antes de qualquer envio
+- `404`: Emissão inexistente ou de outro tenant
+- `409`: NFS-e não substituível (cancelada, já substituída, com substituta sem desfecho, fora do prazo, com confirmação registrada), chave reutilizada com outro corpo ou sem procuração
+- `422`: Configuração, certificado, DPS ou RPS inválido, `codigo_cancelamento` fora do domínio do caminho (nacional ou municipal) ou campo que a regra do Anexo I não deixa mudar (E0059 a E0064)
+- `502`: A SEFIN ou o município recusou ou não confirmou a substituição
 
 ## erros
 
@@ -1832,6 +1858,7 @@ Consulta o recibo do lote assíncrono e aplica o desfecho nos documentos
 | `recibo` | path | sim | string |  |
 | `uf` | query | sim | string |  |
 | `ambiente` | query | não | 1\|2 | tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422 |
+| `modelo` | query | não | 55\|65 | Modelo do lote: 55 (NF-e, padrão) ou 65 (NFC-e emitida com sincrono=false) |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -1863,6 +1890,104 @@ Consulta o status do serviço de autorização de NF-e (não emite)
 | `ambiente` | query | não | 1\|2 |  |
 
 - `200`: Successful Response
+- `422`: Validation Error
+
+## nfse-municipal
+
+### `POST /v1/nfse/lotes-rps`
+
+Envia um lote de RPS ao município (RecepcionarLoteRps, assíncrono)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string | Chave idempotente por tenant: a mesma chave devolve o lote que já existe, sem reenviar. |
+
+Corpo: `application/json`: LoteRpsIn
+
+- `201`: Successful Response
+- `200`: A Idempotency-Key já havia criado este lote
+- `409`: Chave reutilizada com outro conteúdo, certificado ambíguo ou sem procuração
+- `422`: Rota não municipal, configuração, certificado ou RPS inválido
+
+### `GET /v1/nfse/lotes-rps/{lote_id}`
+
+Situação do lote de RPS e de cada item, sem consultar o município
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `lote_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Lote inexistente ou de outro tenant
+- `422`: Validation Error
+
+### `POST /v1/nfse/lotes-rps/{lote_id}/consultar`
+
+Consulta o município (ConsultarLoteRps) e conclui as notas do lote já processado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `lote_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Lote inexistente ou de outro tenant
+- `422`: Validation Error
+
+### `GET /v1/nfse/municipal/prestadas`
+
+NFS-e prestadas pelo tenant no município (ConsultarNfseServicoPrestado)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ambiente` | query | sim | AmbienteFiscal | Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão |
+| `municipio_ibge` | query | não | string | Obrigatório com mais de um município configurado |
+| `numero_nfse` | query | não | integer |  |
+| `emissao_de` | query | não | string |  |
+| `emissao_ate` | query | não | string |  |
+| `competencia_de` | query | não | string |  |
+| `competencia_ate` | query | não | string |  |
+| `tomador_documento` | query | não | string |  |
+| `intermediario_documento` | query | não | string |  |
+| `pagina` | query | não | integer |  |
+
+- `200`: Successful Response
+- `502`: O município não respondeu no leiaute
+- `422`: Validation Error
+
+### `GET /v1/nfse/municipal/tomadas`
+
+NFS-e em que o tenant é tomador ou intermediário (ConsultarNfseServicoTomado)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ambiente` | query | sim | AmbienteFiscal | Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão |
+| `municipio_ibge` | query | não | string | Obrigatório com mais de um município configurado |
+| `numero_nfse` | query | não | integer |  |
+| `emissao_de` | query | não | string |  |
+| `emissao_ate` | query | não | string |  |
+| `competencia_de` | query | não | string |  |
+| `competencia_ate` | query | não | string |  |
+| `prestador_documento` | query | não | string |  |
+| `pagina` | query | não | integer |  |
+
+- `200`: Successful Response
+- `502`: O município não respondeu no leiaute
+- `422`: Validation Error
+
+### `GET /v1/nfse/municipal/faixa`
+
+NFS-e do tenant entre dois números (ConsultarNfsePorFaixa)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ambiente` | query | sim | AmbienteFiscal | Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão |
+| `numero_inicial` | query | sim | integer |  |
+| `numero_final` | query | sim | integer |  |
+| `municipio_ibge` | query | não | string | Obrigatório com mais de um município configurado |
+| `pagina` | query | não | integer |  |
+
+- `200`: Successful Response
+- `502`: O município não respondeu no leiaute
 - `422`: Validation Error
 
 ## preflight
@@ -1939,7 +2064,7 @@ Corpo: `multipart/form-data`: Body_gerar_representacao_v1_representacoes_post
 
 ### `PUT /v1/me/responsavel-tecnico`
 
-Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e/NFC-e do tenant
+Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e, NFC-e, CT-e, CT-e OS e MDF-e do tenant
 
 Corpo: `application/json`: ResponsavelTecnicoIn
 
@@ -2056,6 +2181,7 @@ Cria um tenant e devolve a API key (uma única vez)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
+| `Authorization` | header | não | string |  |
 | `X-Admin-Token` | header | não | string | Token administrativo |
 
 Corpo: `application/json`: TenantCreate
@@ -2071,6 +2197,7 @@ Lista tenants (administrativo)
 |---|---|---|---|---|
 | `limite` | query | não | integer |  |
 | `deslocamento` | query | não | integer |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Token` | header | não | string | Token administrativo |
 
 - `200`: Successful Response

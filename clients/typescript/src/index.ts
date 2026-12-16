@@ -285,6 +285,11 @@ export interface NfeEvento {
   /** `true` quando o evento está registrado — inclusive no caso de duplicidade (cStat 573). */
   registrado: boolean;
   ja_estava_registrado: boolean;
+  /**
+   * `true` quando o cancelamento voltou 573 e a consulta de situação não trouxe a prova do evento: a nota ainda
+   * não está marcada como cancelada. Repita o pedido para consultar de novo.
+   */
+  cancelamento_a_confirmar?: boolean;
 }
 
 /** Página da lista de notas emitidas. `proxima_pagina` é cursor opaco. */
@@ -637,6 +642,84 @@ export interface Emissao {
   ambiente?: "homologacao" | "producao";
   municipio_ibge?: string;
   idempotency_key?: string;
+  /** Grupos da NT 009 (DPS nacional); formato em `GruposNt009In` do OpenAPI. Recusados na rota municipal. */
+  ajuste_bc?: Record<string, unknown>;
+  atividade_evento?: Record<string, unknown>;
+  imovel?: Record<string, unknown>;
+  bens_moveis?: { ncm: string; descricao: string; quantidade: number }[];
+  condominios?: Record<string, unknown>;
+}
+
+/**
+ * Substituição de NFS-e (`POST /v1/emissoes/{invoice_id}/substituicao`): o serviço da substituta e o motivo.
+ *
+ * NFS-e nacional: `codigo_cancelamento` é o `cMotivo` da substituição ("01" a "05" ou "99") e `motivo` (15 a 255
+ * caracteres) é obrigatório com "99"; a competência é a da substituída. NFS-e municipal ABRASF 2.04: "1" a "5".
+ */
+export interface SubstituicaoNfse {
+  valor: number;
+  descricao: string;
+  competencia?: string;
+  tomador_documento?: string;
+  tomador_nome?: string;
+  tomador_email?: string;
+  referencia_externa?: string;
+  codigo_cancelamento: "01" | "02" | "03" | "04" | "05" | "99" | "1" | "2" | "3" | "4" | "5";
+  motivo?: string;
+}
+
+/** Um serviço do lote de RPS (`POST /v1/nfse/lotes-rps`): os campos de negócio de `Emissao`. */
+export interface ItemLoteRps {
+  valor: number;
+  descricao: string;
+  competencia?: string;
+  tomador_documento?: string;
+  tomador_nome?: string;
+  tomador_email?: string;
+  referencia_externa?: string;
+}
+
+export interface LoteRps {
+  itens: ItemLoteRps[];
+  ambiente?: "homologacao" | "producao";
+  municipio_ibge?: string;
+  /** `RecepcionarLoteRpsSincrono`: as notas voltam na própria chamada. */
+  sincrono?: boolean;
+}
+
+/** Lote de RPS da NFS-e municipal ABRASF 2.04: `enviado` espera `consultarLoteRps` até sair da fila. */
+export interface LoteRpsSituacao {
+  id: string;
+  status: "enviando" | "enviado" | "processado" | "rejeitado" | "ambiguo";
+  municipio_ibge: string;
+  ambiente: "homologacao" | "producao";
+  numero_lote: number;
+  protocolo: string | null;
+  situacao_municipio: "1" | "2" | "3" | "4" | null;
+  mensagem: string | null;
+  itens: {
+    invoice_id: string;
+    rps_numero: number;
+    rps_serie: string;
+    status: string;
+    chave: string | null;
+    erro: string | null;
+  }[];
+  ja_existia: boolean;
+}
+
+export interface ConsultaNfseMunicipal {
+  pagina: number | null;
+  notas: {
+    numero: string;
+    codigo_verificacao: string;
+    data_emissao: string;
+    cancelada: boolean;
+    prestador: string | null;
+    rps_numero: number | null;
+    rps_serie: string | null;
+  }[];
+  mensagens: { codigo: string; mensagem: string; correcao: string | null }[];
 }
 
 export interface Cancelamento {
@@ -998,6 +1081,70 @@ export class ClienteNotas {
     return this.pedir(`/v1/emissoes/${encodeURIComponent(invoiceId)}`);
   }
 
+  /**
+   * `POST /v1/nfse/lotes-rps` — envia o lote de RPS ao município (`RecepcionarLoteRps`, assíncrono).
+   *
+   * O lote é tudo-ou-nada e devolve o protocolo; repetir a **mesma** `Idempotency-Key` devolve o lote que
+   * já existe, sem reenviar. Só para município de rota municipal (ABRASF 2.04).
+   */
+  enviarLoteRps(lote: LoteRps, idempotencyKey: string): Promise<LoteRpsSituacao> {
+    return this.pedir<LoteRpsSituacao>("/v1/nfse/lotes-rps", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(lote),
+    });
+  }
+
+  /** `GET /v1/nfse/lotes-rps/{lote_id}` — situação gravada, sem falar com o município. */
+  obterLoteRps(loteId: string): Promise<LoteRpsSituacao> {
+    return this.pedir<LoteRpsSituacao>(`/v1/nfse/lotes-rps/${encodeURIComponent(loteId)}`);
+  }
+
+  /** `POST /v1/nfse/lotes-rps/{lote_id}/consultar` — uma consulta ao município por chamada (`ConsultarLoteRps`). */
+  consultarLoteRps(loteId: string): Promise<LoteRpsSituacao> {
+    return this.pedir<LoteRpsSituacao>(`/v1/nfse/lotes-rps/${encodeURIComponent(loteId)}/consultar`, {
+      method: "POST",
+    });
+  }
+
+  /** `POST /v1/emissoes/{invoice_id}/reconciliar` — consulta a DPS da emissão em `processing` e a conclui se a nota existe. */
+  reconciliarEmissao(invoiceId: string): Promise<unknown> {
+    return this.pedir(`/v1/emissoes/${encodeURIComponent(invoiceId)}/reconciliar`, { method: "POST" });
+  }
+
+  /**
+   * `POST /v1/emissoes/{invoice_id}/substituicao` — emite a substituta e, confirmada a troca, cancela a antiga.
+   *
+   * NFS-e nacional: a DPS sai com o grupo `subst` e o Sistema Nacional registra sozinho o cancelamento por
+   * substituição (105102) na antiga. A substituta é uma emissão nova, idempotente por `Idempotency-Key`; resposta
+   * 502 ambígua não se repete com outra chave: reconcilie a substituta em `reconciliarEmissao`.
+   *
+   * NFS-e municipal ABRASF 2.04: `SubstituirNfse` no município (`codigo_cancelamento` "1" a "5"); a antiga só é
+   * cancelada quando o município confirma.
+   */
+  substituirEmissao(
+    invoiceId: string,
+    substituicao: SubstituicaoNfse,
+    idempotencyKey: string,
+  ): Promise<unknown> {
+    return this.pedir(`/v1/emissoes/${encodeURIComponent(invoiceId)}/substituicao`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(substituicao),
+    });
+  }
+
+  /** `GET /v1/nfse/municipal/{prestadas|tomadas|faixa}` — leitura; `ambiente` é obrigatório nos filtros. */
+  consultarNfseMunicipal(
+    tipo: "prestadas" | "tomadas" | "faixa",
+    filtros: Record<string, string | number>,
+  ): Promise<ConsultaNfseMunicipal> {
+    const parametros = new URLSearchParams(
+      Object.entries(filtros).map(([chave, valor]) => [chave, String(valor)]),
+    );
+    return this.pedir<ConsultaNfseMunicipal>(`/v1/nfse/municipal/${tipo}?${parametros.toString()}`);
+  }
+
   /** `POST /v1/emissoes/{invoice_id}/cancelamento` (NFS-e nacional) */
   cancelarEmissao(invoiceId: string, cancelamento: Cancelamento): Promise<unknown> {
     return this.pedir(`/v1/emissoes/${encodeURIComponent(invoiceId)}/cancelamento`, {
@@ -1122,15 +1269,22 @@ export class ClienteNotas {
     );
   }
 
-  /** `POST /v1/nfe/recibos/{recibo}` — desfecho do lote assíncrono (`105`). */
-  consultarReciboNfe(recibo: string, uf: string): Promise<NfeRecibo> {
+  /**
+   * `POST /v1/nfe/recibos/{recibo}` — desfecho do lote assíncrono (`105`).
+   * `modelo` "65" consulta o recibo da NFC-e emitida com `sincrono=false`.
+   */
+  consultarReciboNfe(recibo: string, uf: string, modelo: "55" | "65" = "55"): Promise<NfeRecibo> {
+    const sufixo = modelo === "55" ? "" : `&modelo=${modelo}`;
     return this.pedir<NfeRecibo>(
-      `/v1/nfe/recibos/${encodeURIComponent(recibo)}?uf=${encodeURIComponent(uf)}`,
+      `/v1/nfe/recibos/${encodeURIComponent(recibo)}?uf=${encodeURIComponent(uf)}${sufixo}`,
       { method: "POST" },
     );
   }
 
-  /** `POST /v1/nfe/{chave}/cancelar` — evento 110111. `cStat 573` volta como `ja_estava_registrado`. */
+  /**
+   * `POST /v1/nfe/{chave}/cancelar` — evento 110111. `cStat 573` volta como `ja_estava_registrado`; a nota só está
+   * cancelada com `cancelamento_a_confirmar` falso (a consulta trouxe a prova do evento).
+   */
   cancelarNfe(chave: string, justificativa: string): Promise<NfeEvento> {
     return this.pedir<NfeEvento>(`/v1/nfe/${encodeURIComponent(chave)}/cancelar`, {
       method: "POST",

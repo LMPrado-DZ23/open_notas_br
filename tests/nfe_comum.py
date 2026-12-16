@@ -95,3 +95,15 @@ def retorno_evento(
         + f'<retEnvEvento xmlns="{NS}" versao="1.00">{conteudo}</retEnvEvento>'.encode()
         + b"</soap:Body></soap:Envelope>"
     )
+
+
+async def habilitar_producao(sessao_db, tenant_id: uuid.UUID | str, *modelos: str) -> None:
+    """Liga a produção dos `modelos` para o tenant, como o operador faria (`PUT /v1/admin/tenants/{id}/producao`)
+    e com o escopo `producao` na chave. Para os testes que exercitam um envio de produção de propósito; a recusa
+    sem habilitação é provada em `tests/test_producao_trava.py`."""
+    from app.db.models.tenant import Tenant
+
+    tenant = await sessao_db.get(Tenant, uuid.UUID(str(tenant_id)))
+    tenant.producao_modelos = sorted({*(tenant.producao_modelos or []), *modelos})
+    tenant.api_key_escopos = sorted({*(tenant.api_key_escopos or []), "producao"})
+    await sessao_db.commit()

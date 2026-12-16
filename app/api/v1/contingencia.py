@@ -37,21 +37,32 @@ from app.contingencia import regras
 from app.contingencia import servico as contingencia
 from app.contingencia.transmissao import CSTAT_DUPLICIDADE, perfil_de
 from app.core import auditoria
+from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import (
+    exigir_escopo_de_transmissao,
+    exigir_producao_habilitada,
+    modelo_do_codigo,
+)
 from app.danfe import gerar as gerar_representacao
 from app.danfe.comum import InfoContingencia, data_hora_completa
-from app.db.documento_travado import reler_com_trava
+from app.db.documento_travado import fechar_fatura, reler_com_trava
 from app.db.models.contingencia import STATUS, STATUS_AUTORIZADA, DocumentoContingencia
 from app.db.models.enums import StatusFatura
-from app.db.models.invoice import FiscalDocument, Invoice
+from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
-from app.nfe.reconciliacao import cstat_da_prova
+from app.nfe.reconciliacao import (
+    autorizacao_vigente,
+    cstat_gravado,
+    foi_cancelada,
+    motivo_gravado,
+    tem_autorizacao,
+)
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 
 router = APIRouter(prefix="/contingencia", tags=["contingencia"])
@@ -129,29 +140,24 @@ def _xml_assinado(documento: FiscalDocument) -> bytes:
     return documento.xml_assinado.encode("utf-8")
 
 
-async def _atualizar_fatura(
-    db: AsyncSession, documento: FiscalDocument, status: StatusFatura
-) -> None:
-    """A fatura da emissão em contingência fecha no mesmo estado que a emissão normal deixaria."""
-    if documento.invoice_id is None:
-        return
-    fatura = await db.get(Invoice, documento.invoice_id)
-    # Inalcançável sem fatura: `fiscal_documents.invoice_id` tem FK com CASCADE para `invoices`.
-    assert fatura is not None
-    fatura.status = status
-
-
 async def _sincronizar(
     db: AsyncSession, tenant: Tenant, linha: DocumentoContingencia, documento: FiscalDocument
 ) -> bool:
     """Documento autorizado por outro caminho (reconciliação/consulta depois de uma duplicidade): a linha
-    acompanha. Devolve `True` se a linha está autorizada."""
+    acompanha. Devolve `True` se a linha está autorizada.
+
+    Vale também para o documento já cancelado: o autorizador o aceitou, e a contingência terminou. Quem fecha como
+    cancelada é a fatura.
+    """
     if linha.status == STATUS_AUTORIZADA:
         return True
-    if not documento.protocolo:
+    if not tem_autorizacao(documento):
         return False
     contingencia.anotar_autorizada_por_consulta(linha)
-    await _atualizar_fatura(db, documento, StatusFatura.AUTORIZADA)
+    cancelada = foi_cancelada(documento)
+    await fechar_fatura(
+        db, documento, StatusFatura.CANCELADA if cancelada else StatusFatura.AUTORIZADA
+    )
     await auditoria.registrar(
         db,
         acao="contingencia.sincronizar",
@@ -159,7 +165,7 @@ async def _sincronizar(
         recurso_id=linha.chave,
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
-        resultado="autorizada",
+        resultado="cancelada" if cancelada else "autorizada",
         detalhe={"chave": linha.chave, "modelo": linha.modelo, "protocolo": documento.protocolo},
     )
     await db.commit()
@@ -169,12 +175,13 @@ async def _sincronizar(
 def _ja_autorizada(
     linha: DocumentoContingencia, documento: FiscalDocument
 ) -> TransmissaoContingenciaOut:
+    vigente = autorizacao_vigente(documento)
     return TransmissaoContingenciaOut(
         contingencia=contingencia.para_saida(linha),
-        cstat=cstat_da_prova(documento),
-        motivo=linha.ultimo_motivo,
+        cstat=cstat_gravado(documento),
+        motivo=linha.ultimo_motivo if vigente else motivo_gravado(documento),
         protocolo=documento.protocolo,
-        autorizado=True,
+        autorizado=vigente,
         ja_autorizado=True,
     )
 
@@ -254,6 +261,10 @@ async def transmitir(
     documento = await _documento(db, linha)
     if await _sincronizar(db, tenant, linha, documento):
         return _ja_autorizada(linha, documento)
+    # Produção (E9) depois de devolver a autorização já gravada e antes da rede.
+    exigir_producao_habilitada(
+        tenant, modelo=modelo_do_codigo(linha.modelo), ambiente=ambiente_fiscal(linha.ambiente)
+    )
 
     perfil = perfil_de(linha.modelo)
     assinado = _xml_assinado(documento)
@@ -328,7 +339,7 @@ async def transmitir(
         )
         documento.protocolo = retorno.protocolo
         documento.xml_autorizado = proc.decode("utf-8")
-        await _atualizar_fatura(db, documento, StatusFatura.AUTORIZADA)
+        await fechar_fatura(db, documento, StatusFatura.AUTORIZADA)
     elif retorno.cstat in CSTAT_DUPLICIDADE:
         # 204: a mesma chave já está no autorizador (MOC 7.0 Anexo I 2B08-20; MOC MDF-e Anexo I F82; MOC CT-e Anexo
         # I G158) — o
@@ -339,7 +350,7 @@ async def transmitir(
         contingencia.anotar_tentativa(
             linha, cstat=retorno.cstat, motivo=retorno.motivo, autorizada=False
         )
-        await _atualizar_fatura(db, documento, StatusFatura.REJEITADA)
+        await fechar_fatura(db, documento, StatusFatura.REJEITADA)
     await auditoria.registrar(
         db,
         acao="contingencia.transmitir",
@@ -385,6 +396,9 @@ async def enviar_epec(
     exigir_escopo_de_transmissao(tenant)
     await travar(db, tenant.id, f"contingencia:{chave}")
     linha = await _linha(db, tenant, chave, para_atualizar=True)
+    exigir_producao_habilitada(
+        tenant, modelo=modelo_do_codigo(linha.modelo), ambiente=ambiente_fiscal(linha.ambiente)
+    )
     if not regras.modalidade(linha.modelo, linha.tp_emis).evento_previo:
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,

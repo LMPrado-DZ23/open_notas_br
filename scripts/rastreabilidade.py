@@ -198,11 +198,15 @@ REQUISITOS: tuple[Requisito, ...] = (
     ),
     Requisito(
         "R-018",
-        "infRespTec na NF-e/NFC-e e hashCSRT = base64(SHA-1(CSRT + chave)), até 5 CSRT por UF",
+        "infRespTec na NF-e/NFC-e/CT-e/CT-e OS/MDF-e e hashCSRT = base64(SHA-1(CSRT + chave)) na NF-e/NFC-e, "
+        "até 5 CSRT por UF",
         "F-INS-nfe-nt-2018-005-v-1-52",
         "app/nfe/responsavel_tecnico.py",
         "tests/test_responsavel_tecnico.py",
-        observacao="o teste confere o sha256 da NT e o exemplo do §2.4; NFC-e offline, CT-e e MDF-e pendentes",
+        observacao=(
+            "o teste confere o sha256 da NT e o exemplo do §2.4; CT-e, CT-e OS e MDF-e sem hashCSRT: o XSD deles "
+            "deixa o cálculo para futura NT (tests/test_responsavel_tecnico_transportes.py)"
+        ),
     ),
     Requisito(
         "R-019",

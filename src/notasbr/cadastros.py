@@ -17,8 +17,10 @@ from __future__ import annotations
 import re
 
 _NAO_ALNUM = re.compile(r"[^0-9A-Za-z]")
-_SO_DIGITOS = re.compile(r"\D")
-_CNPJ_VALIDO = re.compile(r"^[0-9A-Z]{12}\d{2}$")
+#: Só os dígitos ASCII: o `\d` do `re` casa qualquer dígito Unicode (U+FF13, U+0663), e `int()` lê todos eles, então
+#: uma chave ou um CPF com dígitos de largura cheia passava como válido e chegava ao XML e ao banco assim.
+_SO_DIGITOS = re.compile(r"[^0-9]")
+_CNPJ_VALIDO = re.compile(r"^[0-9A-Z]{12}[0-9]{2}$")
 
 _PESOS_CNPJ_1 = (5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2)
 _PESOS_CNPJ_2 = (6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2)

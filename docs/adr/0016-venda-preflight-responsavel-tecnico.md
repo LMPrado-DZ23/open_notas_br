@@ -38,9 +38,8 @@ empresa, e o grupo `infRespTec` com o `hashCSRT` que o PR já exige na NF-e (NT 
    versão anterior, a nova, quantas regras e o sha256 do conteúdo.
 4. **Preflight só lê.** O `cnpj` tem de ser emitente do tenant (estabelecimento, empresa pela raiz, prestador da
    configuração fiscal ou certificado); fora disso é `422`, com a mesma resposta para CNPJ de outro tenant e de
-   ninguém. A produção da NFS-e é `falta`: não existe habilitação de produção da NFS-e por tenant (a do v2,
-   `PUT /v1/admin/tenants/{id}/producao`, só aceita NF-e e NFC-e), e o `/v1/emissoes` também não tem essa trava —
-   lacuna anterior a este lote, registrada aqui; o preflight não apresenta a produção da NFS-e como pronta. `GET /v2/preflight` responde por item (ambiente, certificado, credenciamento, CSC,
+   ninguém. A produção da NFS-e usa a trava da emissão
+   (`exigir_producao_habilitada`), no modelo da rota do município (`nfse-nacional` ou `nfse-municipal`). `GET /v2/preflight` responde por item (ambiente, certificado, credenciamento, CSC,
    responsável técnico, cadastro municipal, série) com `situacao` e `bloqueia`. Usa as mesmas funções da emissão
    (`_exigir_ambiente` do v2, `decidir_rota` da NFS-e) e os dados versionados: `data/ufs-credenciamento.json` ganhou o
    tipo de credenciamento da NF-e por UF (fonte `CREDENCIAMENTO-UF-E-MUNICIPIOS.md`), as UFs da seção "Lacunas"
