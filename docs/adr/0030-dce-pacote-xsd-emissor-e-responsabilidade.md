@@ -99,7 +99,9 @@ leiaute (sem preço de venda, CFOP ou tributo), e o texto da declaração é fix
 5. **Código de sucesso do evento**: as fontes dão o 155 (cancelamento fora de prazo, §5.5.4) e o 101 da consulta
    (cancelada), mas **não** o código do registro no prazo. O motor não inventa: o registro é provado pelo `nProt` de
    16 dígitos do `retEventoDCe` (R24, que o autorizador só preenche no registro), conferido contra chave, tipo,
-   sequência e ambiente; 573 (duplicidade de evento) vale como aceite sem prova, completada pela consulta.
+   sequência e ambiente. 573 (duplicidade de evento) **não** é aceite: o cancelamento existe no autorizador, mas a prova
+   (`procEventoDCe`) vem da consulta. Pela mesma razão, o 101 da consulta sem o evento com prova não cancela a DC-e aqui:
+   ela fica sem confirmação, nem autorizada nem cancelada (regra comum a todos os documentos do motor, 2026-12-16).
 
 ### 5. Serviços e endereços
 

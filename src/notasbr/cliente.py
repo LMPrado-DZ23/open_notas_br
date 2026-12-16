@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Final, Protocol
@@ -488,6 +489,64 @@ class Cliente:
         resposta = self._pedir("GET", f"/v1/nfe/{chave}/danfe")
         if not resposta.corpo.startswith(b"%PDF"):
             raise ErroDeRede("a API respondeu sem PDF")
+        return resposta.corpo
+
+    # --- DC-e (modelo 99) -------------------------------------------------------------------------
+
+    def gerar_dce(self, pedido: dict[str, Any]) -> bytes:
+        """`POST /v1/dce` — gera e assina a DC-e em homologação (`DCeIn`), sem transmitir; devolve o XML."""
+        return self._xml_da_resposta(self._pedir("POST", "/v1/dce", corpo=pedido))
+
+    def emitir_dce(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/dce/emitir` — numera, assina e transmite a DC-e (`DCeEmitirIn`).
+
+        A chave de idempotência é obrigatória: repetir a mesma chave devolve a DC-e já gravada, sem novo envio.
+        """
+        if not idempotency_key:
+            raise ValueError("idempotency_key é obrigatória: é o que impede emissão duplicada")
+        resposta = self._pedir(
+            "POST",
+            "/v1/dce/emitir",
+            corpo=pedido,
+            cabecalhos={"Idempotency-Key": idempotency_key},
+        )
+        return self._json(resposta)
+
+    def status_dce(self, uf: str, ambiente: str = "homologacao") -> dict[str, Any]:
+        """`GET /v1/dce/status` — serviço do Ambiente Nacional da DCe para a UF."""
+        consulta = urllib.parse.urlencode({"uf": uf, "ambiente": ambiente})
+        return self._json(self._pedir("GET", f"/v1/dce/status?{consulta}"))
+
+    def obter_dce(self, chave: str) -> dict[str, Any]:
+        """`GET /v1/dce/{chave}` — situação da DC-e gravada, sem ir ao autorizador."""
+        return self._json(self._pedir("GET", f"/v1/dce/{chave}"))
+
+    def xml_dce(self, chave: str) -> bytes:
+        """`GET /v1/dce/{chave}/xml` — `dceProc` guardado (409 sem autorização)."""
+        return self._xml_da_resposta(self._pedir("GET", f"/v1/dce/{chave}/xml"))
+
+    def dace(self, chave: str, modelo: str = "completa") -> bytes:
+        """`GET /v1/dce/{chave}/dace` — DACE `completa` ou `resumida`, gerada do XML guardado."""
+        consulta = urllib.parse.urlencode({"modelo": modelo})
+        resposta = self._pedir("GET", f"/v1/dce/{chave}/dace?{consulta}")
+        if not resposta.corpo.startswith(b"%PDF"):
+            raise ErroDeRede("a API respondeu sem PDF")
+        return resposta.corpo
+
+    def consultar_dce(self, chave: str) -> dict[str, Any]:
+        """`POST /v1/dce/{chave}/consultar` — pergunta ao autorizador e grava o veredito com prova; nunca reenvia."""
+        return self._json(self._pedir("POST", f"/v1/dce/{chave}/consultar"))
+
+    def cancelar_dce(self, chave: str, justificativa: str) -> dict[str, Any]:
+        """`POST /v1/dce/{chave}/cancelar` — evento 110111; `aceito` só com o `procEventoDCe` gravado."""
+        return self._json(
+            self._pedir("POST", f"/v1/dce/{chave}/cancelar", corpo={"justificativa": justificativa})
+        )
+
+    @staticmethod
+    def _xml_da_resposta(resposta: Resposta) -> bytes:
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
         return resposta.corpo
 
     # --- NFC-e (modelo 65) ------------------------------------------------------------------------

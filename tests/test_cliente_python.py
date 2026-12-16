@@ -86,6 +86,36 @@ class TestRotas:
             _cliente(transporte).emitir_nfe({"itens": []}, "")
         assert transporte.chamadas == [], "sem chave não pode nem tocar a rede"
 
+    def test_dce_exige_a_chave_e_chama_as_rotas(self) -> None:
+        transporte = TransporteFalso(corpo={"autorizado": True})
+        cliente = _cliente(transporte)
+        with pytest.raises(ValueError, match="idempotency_key"):
+            cliente.emitir_dce({"serie": 1}, "")
+        assert transporte.chamadas == []
+        cliente.emitir_dce({"serie": 1}, "pedido-1")
+        assert transporte.ultima["cabecalhos"]["Idempotency-Key"] == "pedido-1"
+        cliente.status_dce("PR")
+        cliente.obter_dce("4" * 44)
+        cliente.consultar_dce("4" * 44)
+        cliente.cancelar_dce("4" * 44, "x" * 15)
+        base = "/v1/dce/" + "4" * 44
+        assert [(c["metodo"], c["url"][c["url"].index("/v1/") :]) for c in transporte.chamadas] == [
+            ("POST", "/v1/dce/emitir"),
+            ("GET", "/v1/dce/status?uf=PR&ambiente=homologacao"),
+            ("GET", base),
+            ("POST", f"{base}/consultar"),
+            ("POST", f"{base}/cancelar"),
+        ]
+
+    def test_dce_xml_e_dace_recusam_outro_conteudo(self) -> None:
+        assert _cliente(TransporteFalso(corpo=b"<DCe/>")).gerar_dce({"serie": 1}) == b"<DCe/>"
+        assert _cliente(TransporteFalso(corpo=b"<dceProc/>")).xml_dce("4" * 44) == b"<dceProc/>"
+        assert _cliente(TransporteFalso(corpo=b"%PDF-1")).dace("4" * 44) == b"%PDF-1"
+        with pytest.raises(ErroDeRede, match="XML"):
+            _cliente(TransporteFalso(corpo=b"{}")).xml_dce("4" * 44)
+        with pytest.raises(ErroDeRede, match="PDF"):
+            _cliente(TransporteFalso(corpo=b"{}")).dace("4" * 44)
+
     def test_status_situacao_reconciliar_recibo(self) -> None:
         transporte = TransporteFalso(corpo={"cstat": "107"})
         cliente = _cliente(transporte)

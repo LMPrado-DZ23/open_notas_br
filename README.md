@@ -22,7 +22,8 @@ guias plugáveis, fila de trabalho e webhook assinado.
 > o transporte de bens por quem **não é contribuinte do ICMS**, quando o documento fiscal não é exigido (Ajuste SINIEF
 > 05/2021): não é documento de venda e não substitui NF-e/NFC-e. O pedido declara o enquadramento do remetente
 > (`emit.condicao`), e o motor recusa o que a regra C02-30 proíbe. Emitem marketplace, transportadora e o próprio
-> remetente com CNPJ (emissão própria); decisões e fontes no [ADR 0030](docs/adr/0030-dce-pacote-xsd-emissor-e-responsabilidade.md).
+> remetente com CNPJ (emissão própria). `POST /v1/dce/emitir` exige `Idempotency-Key`. Provado só com transporte
+> falso: nenhuma DC-e foi transmitida nem homologada, e a produção é desligada por tenant; decisões e fontes no [ADR 0030](docs/adr/0030-dce-pacote-xsd-emissor-e-responsabilidade.md).
 
 > Feito para plugar em qualquer ERP, CRM, e-commerce ou plataforma de serviços.
 > Integração nativa com **[DZ23](https://dz23.com.br)** e **[Brizu](https://brizu.com.br)**;

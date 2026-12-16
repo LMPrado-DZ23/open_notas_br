@@ -104,6 +104,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v2/dce/documentos/{referencia}/pdf`: DACE gerada do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
 - `POST /v2/dce/documentos/{referencia}/eventos`: Cancela a DC-e (110111) com prova; idempotente por `idempotencia` (ONB-040/041)
 - `GET /v2/dce/documentos/{referencia}/eventos`: Linha do tempo de eventos da DC-e com prova
+- `POST /v2/dce/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
 - `GET /v2/dce/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoDCe, ONB-052)
 - `GET /v2/version`: Versão da API e do contrato
 - `GET /v2/capacidades`: O que cada modelo faz no contrato v2

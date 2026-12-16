@@ -3145,8 +3145,9 @@ _EVIDENCIA_DCE = "tests/test_dce_rotas_v1.py"
 _EVIDENCIA_DCE_V2 = "tests/test_dce_v2.py"
 _EVIDENCIA_DCE_FONTES = "tests/test_dce_fontes.py"
 _NOTA_ENDERECO_DCE = (
-    "; endereços da página oficial do Portal da DC-e (Ambiente Nacional da DCe, hosts da SEFAZ-PR), sem WSDL lido "
-    "(namespace e elemento de retorno nao_confirmado no registro SOAP)"
+    "; endereços da página oficial do Portal da DC-e (Ambiente Nacional da DCe, hosts da SEFAZ-PR); "
+    "dependência externa: WSDL da DC-e, que não existe em fonte oficial (namespace e elemento de retorno ficam "
+    "nao_confirmado no registro SOAP)"
 )
 _FONTE_SERVICOS_DCE = (
     "Manual DC-e, Visão Geral, §4.1 e §5: o autorizador oferece autorização síncrona de uma DC-e, consulta da "
@@ -3207,19 +3208,21 @@ _CELULAS_DCE = (
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
             "POST /v1/dce/emitir e /v2/dce/documentos: SOAP 1.2 com a DC-e em XML puro no dceDadosMsg (Visão Geral "
-            "§4.2.2 e §5.1.1) e o CDATA preservado no envelope; documento gravado antes do envio; timeout fica sem "
-            "confirmação (504, cstat nulo), SOAP Fault 502, circuito aberto não envia; produção desligada por "
-            "padrão; resposta atrasada relê o documento e o registro do /v2 com trava; transporte falso"
-            + _NOTA_ENDERECO_DCE
+            "§4.2.2 e §5.1.1) e o CDATA preservado no envelope; Idempotency-Key obrigatória no /v1; documento gravado em "
+            "voo antes da rede, sem trava durante ela; timeout fica sem confirmação (504, cstat nulo), SOAP Fault 502, "
+            "circuito aberto não envia; produção travada por modelo antes de certificado, número e rede, na emissão, "
+            "no evento e na contingência (tests/test_dce_regras_comuns.py); resposta atrasada relê o documento e o "
+            "registro do /v2 com trava; transporte falso" + _NOTA_ENDERECO_DCE
         ),
     ),
     _dce(
         "autorização síncrona",
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
-            "retDCe 100 só autoriza com protDCe desta chave e deste tpAmb, nProt de 16 dígitos (TProt) e dceProc "
+            "retDCe conferido no XSD; 100 só autoriza com protDCe desta chave e deste tpAmb, nProt de 16 dígitos (TProt) e dceProc "
             "válido no XSD; rejeição, 100 sem protocolo, nProt de 15, outra chave, outro ambiente, protDCe fora do "
-            "leiaute e duplicidade 452 não autorizam; /v2 ONB-031 (tests/test_dce_v2.py); retorno sintético"
+            "leiaute e duplicidade 452 não autorizam, e o veredito de outra DC-e não rejeita esta "
+            "(tests/test_dce_prova_retorno.py); /v2 ONB-031 (tests/test_dce_v2.py); retorno sintético"
         ),
     ),
     _dce(
@@ -3240,10 +3243,10 @@ _CELULAS_DCE = (
         "consulta por chave/situação",
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
-            "POST /v1/dce/{chave}/consultar e /v2 reconsultar: consSitDCe no XSD, completa a prova de DC-e sem "
-            "confirmação, 101 só cancela com a autorização provada, completa o procEventoDCe de um cancelamento "
-            "aceito por 573; GET /v1/dce/status (DCeStatusServico, 107); 217 depois da emissão encerrada vira "
-            "erro_envio no /v2"
+            "POST /v1/dce/{chave}/consultar e /v2 reconsultar: consSitDCe e retConsSitDCe no XSD, chave e ambiente "
+            "conferidos, completa a prova de DC-e sem confirmação e grava o procEventoDCe listado; 101 sem o evento com "
+            "prova não é cancelamento nem autorização; consulta em produção exige o escopo emissao; GET /v1/dce/status "
+            "(DCeStatusServico, 107); 217 depois da emissão encerrada vira erro_envio no /v2 e libera o número"
         ),
     ),
     _dce(
@@ -3254,8 +3257,8 @@ _CELULAS_DCE = (
             "emitente da DC-e (NT 2024.001 §4.1); registro provado pelo nProt de 16 dígitos conferido contra chave, "
             "tipo, sequência e ambiente, todos presentes (retorno sem chDCe, tpEvento ou nSeqEvento fica pendente e a "
             "consulta fecha, tests/test_dce_prova_evento.py; as fontes não dão o cStat do registro: ADR 0030, item 4.5); 573 "
-            "aceito sem prova; rejeição (501) não cancela; intenção gravada antes do envio e repetição segura; /v2 "
-            "ONB-040/041/052"
+            "sem prova não é aceite (a consulta ou a reconsulta do evento no /v2 a traz); rejeição (501) não cancela; "
+            "intenção gravada e reservada antes do envio, sem trava durante a rede; /v2 ONB-040/041/052"
         ),
     ),
     _dce(

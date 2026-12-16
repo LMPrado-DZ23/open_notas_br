@@ -728,6 +728,18 @@ Linha do tempo de eventos da DC-e com prova
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `POST /v2/dce/documentos/{referencia}/eventos/{idempotencia}/reconsultar`
+
+Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `idempotencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `GET /v2/dce/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
 
 XML do evento com o protocolo (procEventoDCe, ONB-052)
@@ -1110,10 +1122,14 @@ Corpo: `application/json`: DCeIn
 
 Emite a DC-e: confere, numera, gera, assina, valida, transmite e grava o protocolo
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
 Corpo: `application/json`: DCeEmitirIn
 
 - `200`: Successful Response
-- `409`: Produção não habilitada, emissor fora desta entrega
+- `409`: Produção não habilitada, emissor fora desta entrega, ou `Idempotency-Key` em transmissão ou usada com outro corpo
 - `502`: O autorizador recusou o envelope (SOAP Fault)
 - `504`: Autorizador sem resposta: consulte a chave antes de reenviar
 - `422`: Validation Error
@@ -1186,10 +1202,10 @@ Cancela a DC-e (evento 110111, sequência 1) e grava o procEventoDCe
 |---|---|---|---|---|
 | `chave` | path | sim | string |  |
 
-Corpo: `application/json`: app__api__v1__dce__CancelamentoIn
+Corpo: `application/json`: CancelamentoDCeIn
 
 - `200`: Successful Response
-- `409`: DC-e sem protocolo ou já cancelada
+- `409`: Produção não habilitada, DC-e sem protocolo ou já cancelada, ou cancelamento em envio
 - `502`: O autorizador recusou o envelope (SOAP Fault)
 - `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
 - `422`: Validation Error

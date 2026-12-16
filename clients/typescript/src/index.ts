@@ -1921,13 +1921,13 @@ export class ClienteNotas {
    * `contingencia_offline`, gera sem transmitir).
    *
    * O corpo é o `DCeEmitirIn` do OpenAPI (`emissor` + `documento` com as tags do leiaute e sufixo `_cents`/`_dec`;
-   * `documento.emit.condicao` declara o enquadramento do remetente, regra C02-30). Idempotência por referência e
-   * estado com prova ficam em `POST /v2/dce/documentos`.
+   * `documento.emit.condicao` declara o enquadramento do remetente, regra C02-30). Exige `Idempotency-Key`: repetir
+   * a **mesma** chave devolve a DC-e já gravada, sem novo envio.
    */
-  emitirDce(pedido: Record<string, unknown>): Promise<DCeOut> {
+  emitirDce(pedido: Record<string, unknown>, idempotencyKey: string): Promise<DCeOut> {
     return this.pedir<DCeOut>("/v1/dce/emitir", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
       body: JSON.stringify(pedido),
     });
   }
@@ -1937,7 +1937,7 @@ export class ClienteNotas {
     return this.pedir<DCeOut>(`/v1/dce/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
   }
 
-  /** `POST /v1/dce/{chave}/cancelar` — evento 110111 (único evento da DC-e). */
+  /** `POST /v1/dce/{chave}/cancelar` — evento 110111 (único da DC-e); `aceito` só com o `procEventoDCe` gravado. */
   cancelarDce(chave: string, justificativa: string): Promise<EventoTransporte> {
     return this.pedir<EventoTransporte>(`/v1/dce/${encodeURIComponent(chave)}/cancelar`, {
       method: "POST",
