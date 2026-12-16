@@ -15,16 +15,20 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from lxml import etree
 from pydantic import AfterValidator, Field, model_validator
 
-from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.tipos import Centavos, Estrito, Ppm
 from app.core.catalogo_erros import CodigoErro
+from app.core.ufs import UfDesconhecida, sigla_de
 from app.danfse.localidades import municipio
 from app.dfe_servicos import Perfil, qrcode, xsd
 from app.dfe_servicos.ibscbs import Coletor
+from app.dfe_servicos.v1 import PagamentoIn
+from app.nfe.responsavel_tecnico import ResponsavelTecnico
+from notasbr.cadastros import cnpj_valido
 from notasbr.chave import calcular_dv
 
 VERSAO_PROCESSO = "open-notas-br"
@@ -107,6 +111,21 @@ class InfAdicIn(Estrito):
 
 class PixIn(Estrito):
     urlQRCodePIX: str = Field(min_length=2, max_length=2000)
+
+
+#: `TChDFeRTC`: chave de DF-e com CNPJ que pode ser alfanumérico.
+CHAVE_DFE = r"^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$"
+
+
+class CompraGovIn(Estrito):
+    """`ide/gCompraGov` (`TCompraGovReduzido` do `DFeTiposBasicos`): ente, redutor, operação e DF-e anteriores."""
+
+    tpEnteGov: Literal["1", "2", "3", "4", "5", "6"]
+    pRedutor_ppm: Ppm
+    tpOperGov: Literal["1", "2", "3", "4"]
+    refDFeAnt: list[Annotated[str, Field(pattern=CHAVE_DFE)]] | None = Field(
+        default=None, min_length=1, max_length=99
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -291,12 +310,380 @@ def conferir_endereco(erros: Coletor, onde: str, endereco: EnderecoIn, regras: s
         )
 
 
+def conferir_compra_gov(
+    erros: Coletor, compra: CompraGovIn, *, cnpj_emit: str, fonte: str, ano_atual: int
+) -> None:
+    """Referências da compra governamental pelo tipo da operação e as chaves (Anexo I, rejeições 1004 a 1008 e 1012).
+
+    Ficam com o autorizador as que dependem da base dele: DF-e referenciado inexistente, com outra chave, em situação
+    inválida ou com outro `tpOperGov` (1009 a 1011, 1013 e 1014).
+    """
+    refs = compra.refDFeAnt or []
+    for operacao, permitido, regra in (
+        # Anexo I: tpOperGov 1 e 4 "A chave de acesso do DFe anterior (refDFeAnt) NÃO DEVE ser informada"; 2 "Deve
+        # ser informada UMA chave"; 3 "Uma ou mais chaves ... DEVEM ser informadas".
+        (
+            "1",
+            len(refs) == 0,
+            "rejeição 1004: fornecimento com pagamento posterior não pode ter refDFeAnt",
+        ),
+        (
+            "2",
+            len(refs) == 1,
+            "rejeição 1005: recebimento do pagamento com fornecimento já realizado tem de ter uma refDFeAnt",
+        ),
+        (
+            "3",
+            len(refs) >= 1,
+            "rejeição 1006: fornecimento com pagamento já realizado tem de ter refDFeAnt",
+        ),
+        (
+            "4",
+            len(refs) == 0,
+            "rejeição 1007: recebimento do pagamento com fornecimento posterior não pode ter refDFeAnt",
+        ),
+    ):
+        if compra.tpOperGov == operacao and not permitido:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                campo="ide.gCompraGov.refDFeAnt",
+                regra=f"{fonte}, {regra}",
+                recebido=len(refs),
+            )
+    for indice, chave in enumerate(refs):
+        # A mesma validação de chave das outras referências (`motivo_da_chave`): o modelo pode ser qualquer DF-e.
+        conferir_chave(
+            erros,
+            campo=f"ide.gCompraGov.refDFeAnt[{indice}]",
+            chave=chave,
+            regra=f"{fonte}, rejeição 1008",
+            modelo=None,
+            ano_minimo=None,
+            ano_atual=ano_atual,
+            tipos_emissao=None,
+        )
+        if chave[6:14] != cnpj_emit[:8]:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                campo=f"ide.gCompraGov.refDFeAnt[{indice}]",
+                regra=f"{fonte}, rejeição 1012: o DF-e referenciado tem de ser do CNPJ-base do emitente",
+                recebido=chave[6:14],
+            )
+
+
+def escrever_compra_gov(ide: etree._Element, compra: CompraGovIn | None) -> None:
+    """`gCompraGov` depois de `dhCont`/`xJust` e antes de `tpPagAnt`, na ordem do `TCompraGovReduzido`."""
+    from app.dfe_servicos.ibscbs import percentual
+
+    if compra is None:
+        return
+    grupo = sub(ide, "gCompraGov")
+    sub(grupo, "tpEnteGov", compra.tpEnteGov)
+    sub(grupo, "pRedutor", percentual(compra.pRedutor_ppm))
+    sub(grupo, "tpOperGov", compra.tpOperGov)
+    for chave in compra.refDFeAnt or ():
+        sub(grupo, "refDFeAnt", chave)
+
+
+def motivo_da_chave(
+    chave: str,
+    *,
+    modelo: str | None,
+    ano_minimo: int | None,
+    ano_atual: int,
+    tipos_emissao: tuple[str, ...] | None = (TP_EMIS_NORMAL, TP_EMIS_OFFLINE),
+) -> str | None:
+    """Motivo de uma chave de DF-e inválida, na ordem das regras do Anexo I ("Retornar motivo da rejeição da Chave
+    de Acesso: CNPJ zerado ou inválido, Ano < ... ou maior que atual, Mês inválido (0 ou > 12), Modelo diferente de
+    ..., Número zerado, Tipo de emissão inválido, UF inválida ou DV inválido"); `None` se nada recusa.
+    `modelo` e `tipos_emissao` `None`: a chave pode ser de qualquer DF-e (referência da compra governamental).
+
+    Leiaute da chave: MOC, Visão Geral, §2.1.3. O DV de chave com CNPJ alfanumérico (`TChDFeRTC`) não é calculado aqui
+    (`notasbr.chave.calcular_dv` é só numérico): fica com o autorizador.
+    """
+    ano, mes = 2000 + int(chave[2:4]), int(chave[4:6])
+    if not cnpj_valido(chave[6:20]):
+        return "CNPJ zerado ou inválido"
+    if ano > ano_atual or (ano_minimo is not None and ano < ano_minimo):
+        return f"ano anterior a {ano_minimo} ou posterior ao atual"
+    if not 1 <= mes <= 12:
+        return "mês inválido"
+    if modelo is not None and chave[20:22] != modelo:
+        return f"modelo diferente de {modelo}"
+    if int(chave[25:34]) == 0:
+        return "número zerado"
+    if tipos_emissao is not None and chave[34] not in tipos_emissao:
+        return "tipo de emissão inválido"
+    try:
+        sigla_de(chave[:2])
+    except UfDesconhecida:
+        return "UF inválida"
+    if chave[:43].isdigit() and calcular_dv(chave[:43]) != chave[43]:
+        return "dígito verificador inválido"
+    return None
+
+
+def conferir_chave(
+    erros: Coletor,
+    *,
+    campo: str,
+    chave: str,
+    regra: str,
+    modelo: str | None,
+    ano_minimo: int | None,
+    ano_atual: int,
+    item: int | None = None,
+    tipos_emissao: tuple[str, ...] | None = (TP_EMIS_NORMAL, TP_EMIS_OFFLINE),
+) -> bool:
+    """Recusa a chave inválida com o motivo (`[Motivo: ...]` das regras); devolve se ela é válida."""
+    motivo = motivo_da_chave(
+        chave,
+        modelo=modelo,
+        ano_minimo=ano_minimo,
+        ano_atual=ano_atual,
+        tipos_emissao=tipos_emissao,
+    )
+    if motivo is not None:
+        detalhe: dict[str, object] = {"campo": campo, "regra": f"{regra} [Motivo: {motivo}]"}
+        if item is not None:
+            detalhe["item"] = item
+        erros.add(CodigoErro.REGRA_LEIAUTE, **detalhe)
+    return motivo is None
+
+
+class AgregadoraIn(Estrito):
+    """`det/gAgregadora` (faturamento agregador): o cClass e o `vTotDFe` da nota agregada (NT 2026.004 v1.02 §8)."""
+
+    cClass: str = Field(pattern=r"^[0-9]{7}$")
+    vTotDFe_cents: Centavos
+
+
+class ProcessoIn(Estrito):
+    tpProc: Literal["0", "1", "2", "3", "4", "5"]
+    nProcesso: str = Field(min_length=1, max_length=60)
+
+
+class ProcRefIbsCbsIn(Estrito):
+    """`gProcRef/gIBSCBS`: IBS e CBS a considerar sem a decisão do processo (NT 2026.004 v1.02 §6)."""
+
+    vBC_cents: Centavos
+    vIBSUF_cents: Centavos
+    vIBSMun_cents: Centavos
+    vCBS_cents: Centavos
+
+
+class ProcRefIn(Estrito):
+    """`gProcRef`: valores do item sem a influência de decisão judicial ou administrativa (mesmo grupo na NFAg e na
+    NFGás). Só informativo: não entra nos totais, e os Anexos I não têm regra G de cálculo para ele."""
+
+    vItem_dec: str = Field(pattern=r"^[0-9]{1,13}(\.[0-9]{1,10})?$")
+    qFaturada_dec: str = Field(pattern=r"^[0-9]{1,11}(\.[0-9]{1,4})?$")
+    vProd_cents: Centavos
+    indDevolucao: Literal["1"] | None = None
+    gIBSCBS: ProcRefIbsCbsIn | None = None
+    gProc: list[ProcessoIn] = Field(min_length=1, max_length=10)
+
+
+def escrever_proc_ref(pai: etree._Element, ref: ProcRefIn) -> None:
+    from app.dfe_servicos.ibscbs import moeda
+
+    g = sub(pai, "gProcRef")
+    sub(g, "vItem", decimal_leiaute(ref.vItem_dec))
+    sub(g, "qFaturada", decimal_leiaute(ref.qFaturada_dec))
+    sub(g, "vProd", moeda(ref.vProd_cents))
+    opcional(g, "indDevolucao", ref.indDevolucao)
+    if ref.gIBSCBS is not None:
+        ibs = sub(g, "gIBSCBS")
+        sub(ibs, "vBC", moeda(ref.gIBSCBS.vBC_cents))
+        sub(ibs, "vIBSUF", moeda(ref.gIBSCBS.vIBSUF_cents))
+        sub(ibs, "vIBSMun", moeda(ref.gIBSCBS.vIBSMun_cents))
+        sub(ibs, "vCBS", moeda(ref.gIBSCBS.vCBS_cents))
+    for processo in ref.gProc:
+        p = sub(g, "gProc")
+        sub(p, "tpProc", processo.tpProc)
+        sub(p, "nProcesso", processo.nProcesso)
+
+
+class PagAntecipadoIn(Estrito):
+    """`prod/gPagAntecipado` (NT 2026.002): a nota de antecipação (`chDFePagAnt`) e, se for o caso, o item dela."""
+
+    chDFePagAnt: str = Field(pattern=CHAVE_DFE)
+    nItemPagAnt: str | None = Field(
+        default=None, pattern=r"^([1-9][0-9]?|[1-8][0-9]{2}|9[0-8][0-9]|990)$"
+    )
+
+
+class PgtoVincIn(Estrito):
+    """`pgtoVinc` (NT 2026.001 v1.01 §2): os pagamentos iniciados antes da emissão (`pgto` do `TPagamentoRTC`)."""
+
+    pgto: list[PagamentoIn] = Field(min_length=1, max_length=99)
+
+
+#: IT 2026.001 v1.01, p. 3: meios de pagamento aceitos na vinculação (regra 02 da NT 2026.001, rejeição 1003).
+MEIOS_DE_PAGAMENTO = frozenset({"15", "17", "18", "20", "23", "24"})
+
+
+def conferir_pgto_vinc(erros: Coletor, grupo: PgtoVincIn, *, fonte: str) -> None:
+    """Regras 01 (1001, CNPJ do recebedor) e 02 (1003, meio de pagamento) e as chaves únicas do XSD (`pk_nPag`,
+    `pk_idTransacao`)."""
+    for atributo in ("nPag", "idTransacao"):
+        valores = [getattr(p, atributo) for p in grupo.pgto]
+        if len(set(valores)) != len(valores):
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                campo=f"pgtoVinc.pgto.{atributo}",
+                regra=f"{atributo} repetido (chave única do XSD)",
+            )
+    for p in grupo.pgto:
+        if not cnpj_valido(p.CNPJReceb):
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                campo="pgtoVinc.pgto.CNPJReceb",
+                regra=f"{fonte}, regra 01 (rejeição 1001) [nPag: {p.nPag:03d}]",
+            )
+        if p.tpMeioPgto not in MEIOS_DE_PAGAMENTO:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                campo="pgtoVinc.pgto.tpMeioPgto",
+                regra=f"{fonte}, regra 02 (rejeição 1003) [nPag: {p.nPag:03d}]",
+                esperado=sorted(MEIOS_DE_PAGAMENTO),
+                recebido=p.tpMeioPgto,
+            )
+
+
+def conferir_pagamento_antecipado(
+    erros: Coletor,
+    itens: list[tuple[int, PagAntecipadoIn | None, str]],
+    *,
+    tp_pag_ant: str | None,
+    cnpj_emit: str,
+    modelo: str,
+    ano_minimo: int,
+    ano_atual: int,
+    fonte: str,
+) -> None:
+    """Regras 001, 002, 005, 011, 014 e 015 da antecipação de pagamento (NT 2026.002); `itens` = (nItem, grupo,
+    cClass). As que pedem a nota antecipada na base do autorizador ou a tabela de cClass (003, 004, 006 a 010, 012 e
+    013) ficam com ele."""
+    com_grupo = [(n, g, c) for n, g, c in itens if g is not None]
+    if tp_pag_ant == "3" and not com_grupo:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            campo="det.prod.gPagAntecipado",
+            regra=f"{fonte}, regra 002 (rejeição 1027): tpPagAnt 3 tem de ter gPagAntecipado em algum item",
+        )
+    vistos: set[tuple[str, str | None]] = set()
+    for n, grupo, c_class in com_grupo:
+        if tp_pag_ant != "3":
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="prod.gPagAntecipado",
+                regra=f"{fonte}, regra 001 (rejeição 1026): gPagAntecipado não pode ser informado sem tpPagAnt 3",
+            )
+        valida = conferir_chave(
+            erros,
+            campo="prod.gPagAntecipado.chDFePagAnt",
+            chave=grupo.chDFePagAnt,
+            regra=f"{fonte}, regra 005 (rejeição 1030)",
+            modelo=modelo,
+            ano_minimo=ano_minimo,
+            ano_atual=ano_atual,
+            item=n,
+        )
+        if c_class.startswith("5"):
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="prod.cClass",
+                regra=f"{fonte}, regra 011 (rejeição 1036): item de antecipação não pode ter cClass de dedução",
+            )
+        if valida and grupo.chDFePagAnt[6:14] != cnpj_emit[:8]:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="prod.gPagAntecipado.chDFePagAnt",
+                regra=f"{fonte}, regra 014 (rejeição 1020): a nota de antecipação tem de ser do CNPJ-base do emitente",
+            )
+        par = (grupo.chDFePagAnt, grupo.nItemPagAnt)
+        if par in vistos:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="prod.gPagAntecipado",
+                regra=f"{fonte}, regra 015 (rejeição 1046): o par chave e nItemPagAnt não pode se repetir",
+            )
+        vistos.add(par)
+
+
+def escrever_pag_antecipado(prod: etree._Element, grupo: PagAntecipadoIn | None) -> None:
+    if grupo is None:
+        return
+    g = sub(prod, "gPagAntecipado")
+    sub(g, "chDFePagAnt", grupo.chDFePagAnt)
+    opcional(g, "nItemPagAnt", grupo.nItemPagAnt)
+
+
+def escrever_pgto_vinc(inf: etree._Element, grupo: PgtoVincIn | None) -> None:
+    """`pgtoVinc` depois de `total` (`nPag` e `idTransacao` são atributos do `pgto`)."""
+    if grupo is None:
+        return
+    g = sub(inf, "pgtoVinc")
+    for p in grupo.pgto:
+        pgto = sub(g, "pgto")
+        pgto.set("nPag", str(p.nPag))
+        pgto.set("idTransacao", p.idTransacao)
+        sub(pgto, "tpMeioPgto", p.tpMeioPgto)
+        sub(pgto, "CNPJReceb", p.CNPJReceb)
+        sub(pgto, "CNPJBasePSP", p.CNPJBasePSP)
+
+
+def escrever_resp_tec(inf: etree._Element, responsavel: ResponsavelTecnico | None) -> None:
+    """`gRespTec` (`TRespTec`): CNPJ, contato, e-mail e telefone do responsável técnico do tenant.
+
+    `idCSRT`/`hashCSRT` não saem: o Anexo I diz do `hashCSRT` "Implementação em futura NT" (NFGás campo 431, NFAg
+    319), e o `idCSRT` destes leiautes tem 3 dígitos (o da NF-e, que o cadastro guarda, tem 2).
+    """
+    if responsavel is None:
+        return
+    g = sub(inf, "gRespTec")
+    sub(g, "CNPJ", responsavel.cnpj)
+    sub(g, "xContato", responsavel.contato)
+    sub(g, "email", responsavel.email)
+    sub(g, "fone", responsavel.fone)
+
+
+def escrever_agregadora(
+    inf: etree._Element,
+    n: int,
+    *,
+    atributo: str,
+    chave: str | None,
+    item_anterior: str | None,
+    grupo: AgregadoraIn,
+) -> None:
+    """`det` do faturamento agregador: só `gAgregadora`, com a chave da nota agregada no atributo do `det`."""
+    from app.dfe_servicos.ibscbs import moeda
+
+    det = sub(inf, "det")
+    det.set("nItem", str(n))
+    # `conferir` já recusou o item da agregadora sem a chave da agregada (NFGás G49, NFAg regra 01 da NT 2026.004 §8).
+    assert chave is not None
+    det.set(atributo, chave)
+    if item_anterior is not None:
+        det.set("nItemAnt", item_anterior)
+    g = sub(det, "gAgregadora")
+    sub(g, "cClass", grupo.cClass)
+    sub(g, "vTotDFe", moeda(grupo.vTotDFe_cents))
+
+
 def conferir_municipio(erros: Coletor, campo: str, cmun: str) -> None:
     if municipio(cmun) is None:
         erros.add(CodigoErro.REGRA_LEIAUTE, campo=campo, regra="município inexistente (IBGE)")
 
 
 __all__ = [
+    "CHAVE_DFE",
     "DATA",
     "EMAIL",
     "NUMERO_MAXIMO",
@@ -305,25 +692,36 @@ __all__ = [
     "TP_EMIS_NORMAL",
     "TP_EMIS_OFFLINE",
     "VERSAO_PROCESSO",
+    "AgregadoraIn",
     "AutXmlIn",
+    "CompraGovIn",
     "Data",
     "DestIn",
     "EnderecoIn",
     "Identificacao",
     "InfAdicIn",
     "PixIn",
+    "ProcRefIbsCbsIn",
+    "ProcRefIn",
+    "ProcessoIn",
     "assinar_e_validar",
     "cnf_aleatorio",
+    "conferir_chave",
+    "conferir_compra_gov",
     "conferir_endereco",
     "conferir_municipio",
     "decimal_leiaute",
+    "escrever_agregadora",
     "escrever_autxml",
+    "escrever_compra_gov",
     "escrever_contingencia",
     "escrever_dest",
     "escrever_endereco",
     "escrever_infadic",
+    "escrever_proc_ref",
     "escrever_supl",
     "montar_chave",
+    "motivo_da_chave",
     "opcional",
     "sign_do_certificado",
     "sub",

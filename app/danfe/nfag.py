@@ -18,6 +18,10 @@ protocolo de autorização"):
 - §2.6: PIS, COFINS, TFS e TFU; §2.7: leituras por medidor (datas, leitura anterior e atual, consumo, origem);
   §2.9: histórico de consumo; §2.10: qualidade da água; §2.12: informações complementares (`infCpl`); §2.13:
   pagamento (referência, vencimento, `vTotDFe`, débito automático, código de barras e PIX).
+
+Acréscimo do motor, que o Anexo II não prevê (como o DANFE-COM): na NFAg substituta, a NFAg substituída (número, chave
+e motivo do `gSub`); na NFAg agregadora (`tpFat` 5), cada item é a NFAg agregada (`chNFAgAnt`) com o `vTotDFe` dela.
+Os dois saem do próprio XML (§2.1).
 """
 
 from __future__ import annotations
@@ -63,8 +67,9 @@ class DadosDanfag:
     data_autorizacao: str = ""
     emitente: list[tuple[str, str]] = field(default_factory=list)
     destinatario: list[tuple[str, str]] = field(default_factory=list)
+    referencias: list[tuple[str, str]] = field(default_factory=list)
     itens: list[tuple[str, str]] = field(default_factory=list)
-    tributos: list[tuple[str, str]] = field(default_factory=list)
+    tributos_e_taxas: list[tuple[str, str]] = field(default_factory=list)
     leituras: list[tuple[str, str]] = field(default_factory=list)
     historico: list[tuple[str, str]] = field(default_factory=list)
     qualidade: list[tuple[str, str]] = field(default_factory=list)
@@ -80,9 +85,20 @@ def _aliquota(no, tag: str) -> str:
 
 
 def _item(det) -> tuple[tuple[str, str], Decimal]:
+    agregadora = primeiro(det, "gAgregadora")
+    if agregadora is not None:
+        valor = _valor(agregadora, "vTotDFe")
+        return (
+            f"NFAg agregada {det.get('chNFAgAnt') or ''}",
+            f"cClass {_valor(agregadora, 'cClass')} / {moeda(valor)}",
+        ), Decimal(valor)
     prod = primeiro(det, "prod")
     ibscbs = navegar(det, "imposto/IBSCBS/gIBSCBS")
     sinal = -1 if _valor(prod, "cClass").startswith("5") else 1
+    # Item de devolução sai negativo (os totais o multiplicam por -1), com "Devolução" entre parênteses na descrição (Anexo II v1.02, seção dos itens).
+    devolucao = _valor(prod, "indDevolucao") == "1"
+    if devolucao:
+        sinal = -sinal
     colunas = [
         UNIDADES.get(_valor(prod, "uMed"), _valor(prod, "uMed")),
         _valor(prod, "qFaturada"),
@@ -97,7 +113,8 @@ def _item(det) -> tuple[tuple[str, str], Decimal]:
         ):
             no = primeiro(ibscbs, grupo)
             colunas.append(f"{_aliquota(no, aliquota)} {moeda(_valor(no, valor), sinal=sinal)}")
-    return (_valor(prod, "xProd"), " / ".join(colunas)), Decimal(_valor(prod, "vProd")) * sinal
+    descricao = _valor(prod, "xProd") + (" (Devolução)" if devolucao else "")
+    return (descricao, " / ".join(colunas)), Decimal(_valor(prod, "vProd")) * sinal
 
 
 def extrair_danfag(xml: bytes) -> DadosDanfag:
@@ -147,13 +164,22 @@ def extrair_danfag(xml: bytes) -> DadosDanfag:
         ),
         qr_code=_valor(nfag, "infNFAgSupl/qrCodNFAg"),
     )
+    g_sub = primeiro(inf, "gSub")
+    if g_sub is not None:
+        chave = _valor(g_sub, "chNFAg")
+        dados.referencias.append(
+            (
+                "SUBSTITUI A",
+                f"NFAg {int(chave[25:34])} chave {chave} motivo {_valor(g_sub, 'motSub')}",
+            )
+        )
     soma = Decimal(0)
     for det in filhos(inf, "det"):
         linha, valor = _item(det)
         dados.itens.append(linha)
         soma += valor
     dados.itens.append(("TOTAL", moeda(soma)))
-    dados.tributos = [
+    dados.tributos_e_taxas = [
         (rotulo, moeda(_valor(total, tag)))
         for rotulo, tag in (
             ("PIS", "vPIS"),
@@ -297,11 +323,13 @@ def _quadros(f: Folhas, dados: DadosDanfag) -> None:
             *_protocolo(dados),
         ],
     )
+    if dados.referencias:
+        f.bloco("REFERÊNCIA A OUTRO DOCUMENTO", dados.referencias)
     f.bloco(
         "ITENS DA FATURA (UNID. / QUANT. / PREÇO UNIT. R$ / VALOR R$ / IBS ESTADUAL / IBS MUNICIPAL / CBS)",
         dados.itens,
     )
-    f.bloco("TRIBUTOS E TAXAS", dados.tributos)
+    f.bloco("TRIBUTOS E TAXAS", dados.tributos_e_taxas)
     if dados.leituras:
         f.bloco("INFORMAÇÕES DAS LEITURAS", dados.leituras)
     if dados.historico:

@@ -16,24 +16,31 @@ livre com a mesma convenção de nomes e sufixos; a estrutura é conferida intei
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
-MILHAO = 1_000_000
-
-Centavos = Annotated[int, Field(ge=0, le=10**15)]
-Ppm = Annotated[int, Field(ge=0, le=MILHAO)]
-#: MVA pode passar de 100 % (ONB-013, item 1: até 10 000 000 ppm).
-PpmMva = Annotated[int, Field(ge=0, le=10 * MILHAO)]
-Decimal_ = Annotated[str, Field(pattern=r"^\d{1,15}(\.\d{1,10})?$")]
-Codigo = Annotated[str, Field(min_length=1, max_length=60)]
-Texto = Annotated[str, Field(min_length=1, max_length=2000)]
-
-
-class Estrito(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+from app.contrato_v2.tipos import (
+    MILHAO,
+    Centavos,
+    Codigo,
+    Decimal_,
+    Estrito,
+    Ppm,
+    PpmMva,
+    Texto,
+)
+from app.rtc.grupos import (
+    CbsSnIn,
+    DevTribIn,
+    DifIn,
+    IbsMunIn,
+    IbsSnIn,
+    IbsUfIn,
+    RedIn,
+    TribCompraGovIn,
+    TribRegularIn,
+)
 
 # ----------------------------------------------------------------------------------- ICMS
 
@@ -226,37 +233,6 @@ class IsIn(Estrito):
     vIS_cents: Centavos | None = None
 
 
-class DifIn(Estrito):
-    pDif_ppm: Ppm
-    vDif_cents: Centavos
-
-
-class DevTribIn(Estrito):
-    pDevTrib_ppm: Ppm | None = None
-    vDevTrib_cents: Centavos
-
-
-class RedIn(Estrito):
-    pRedAliq_ppm: Ppm
-    pAliqEfet_ppm: Ppm
-
-
-class IbsUfIn(Estrito):
-    pIBSUF_ppm: Ppm
-    gDif: DifIn | None = None
-    gDevTrib: DevTribIn | None = None
-    gRed: RedIn | None = None
-    vIBSUF_cents: Centavos
-
-
-class IbsMunIn(Estrito):
-    pIBSMun_ppm: Ppm
-    gDif: DifIn | None = None
-    gDevTrib: DevTribIn | None = None
-    gRed: RedIn | None = None
-    vIBSMun_cents: Centavos
-
-
 class AlcZfmCbsIn(Estrito):
     tpALCZFMCBS: str = Field(pattern=r"^\d$")
     nProcSuframa: Codigo | None = None
@@ -273,26 +249,6 @@ class CbsIn(Estrito):
     gRed: RedIn | None = None
     gALCZFMCBS: AlcZfmCbsIn | None = None
     vCBS_cents: Centavos
-
-
-class TribRegularIn(Estrito):
-    CSTReg: str = Field(pattern=r"^\d{3}$")
-    cClassTribReg: str = Field(pattern=r"^\d{6}$")
-    pAliqEfetRegIBSUF_ppm: Ppm
-    vTribRegIBSUF_cents: Centavos
-    pAliqEfetRegIBSMun_ppm: Ppm
-    vTribRegIBSMun_cents: Centavos
-    pAliqEfetRegCBS_ppm: Ppm
-    vTribRegCBS_cents: Centavos
-
-
-class TribCompraGovIn(Estrito):
-    pAliqIBSUF_ppm: Ppm
-    vTribIBSUF_cents: Centavos
-    pAliqIBSMun_ppm: Ppm
-    vTribIBSMun_cents: Centavos
-    pAliqCBS_ppm: Ppm
-    vTribCBS_cents: Centavos
 
 
 class RedBcIn(Estrito):
@@ -332,16 +288,6 @@ class AjusteCompetIn(Estrito):
     competApur: str = Field(pattern=r"^\d{4}-\d{2}$")
     vIBS_cents: Centavos
     vCBS_cents: Centavos
-
-
-class IbsSnIn(Estrito):
-    pIBSSN_ppm: Ppm
-    vIBSSN_cents: Centavos
-
-
-class CbsSnIn(Estrito):
-    pCBSSN_ppm: Ppm
-    vCBSSN_cents: Centavos
 
 
 class TribSnIn(Estrito):
@@ -556,13 +502,22 @@ class InfIntermedIn(Estrito):
 
 
 __all__ = [
+    "MILHAO",
+    "CbsSnIn",
     "Centavos",
+    "Codigo",
     "CofinsIn",
     "CofinsStIn",
+    "Decimal_",
     "DetPagIn",
+    "DevTribIn",
     "DiIn",
+    "DifIn",
     "Estrito",
     "IbsCbsIn",
+    "IbsMunIn",
+    "IbsSnIn",
+    "IbsUfIn",
     "IcmsIn",
     "IcmsUfDestIn",
     "IiIn",
@@ -576,5 +531,10 @@ __all__ = [
     "PisIn",
     "PisStIn",
     "Ppm",
+    "PpmMva",
+    "RedIn",
+    "Texto",
     "TranspIn",
+    "TribCompraGovIn",
+    "TribRegularIn",
 ]

@@ -27,7 +27,7 @@ MOMENTO = datetime.fromisoformat("2026-12-11T10:00:00-03:00")
 def _xml(documento: dict | None = None, *, protocolo: bool = False) -> bytes:
     emitente = EmitenteNFAgIn.model_validate(c.emitente())
     corpo = DocumentoNFAgIn.model_validate(documento or c.documento())
-    totais = conferir(emitente, corpo, dh_emissao=MOMENTO)
+    totais = conferir(emitente, corpo, dh_emissao=MOMENTO, ambiente="homologacao")
     identificacao = Identificacao(
         serie=1, numero=7, cnf="1234567", ambiente="2", dh_emissao=MOMENTO
     )
@@ -59,7 +59,12 @@ def test_secoes_do_anexo_ii_a_partir_do_xml() -> None:
         "m³ / 10.00 / 5,00 / 50,00 / 0,10% 0,05 / 0,00% 0,00 / 0,90% 0,45",
     )
     assert dados.itens[-1] == ("TOTAL", "50,00")
-    assert dict(dados.tributos) == {"PIS": "0,32", "COFINS": "1,50", "TFS": "0,00", "TFU": "0,00"}
+    assert dict(dados.tributos_e_taxas) == {
+        "PIS": "0,32",
+        "COFINS": "1,50",
+        "TFS": "0,00",
+        "TFU": "0,00",
+    }
     assert (
         dados.leituras[0][0] == "MEDIDOR HID-0001"
         and "consumo medido 10.00 m³" in dados.leituras[0][1]
@@ -73,7 +78,7 @@ def test_deducao_negativa_qualidade_e_banco() -> None:
     deducao = c.item()
     deducao["prod"].update(
         {
-            "cClass": "5100101",
+            "cClass": "5901001",
             "xProd": "DESCONTO",
             "qFaturada_dec": "1",
             "vItem_dec": "10",

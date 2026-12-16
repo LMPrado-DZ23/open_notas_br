@@ -35,7 +35,13 @@ NS = f"{{{c.NS}}}"
 
 
 def _pedido(**extra) -> dict:
-    return {"serie": 1, "emitente": c.emitente(), "documento": c.documento(), **extra}
+    return {
+        "serie": 1,
+        "dhEmi": c.DH_EMI,
+        "emitente": c.emitente(),
+        "documento": c.documento(),
+        **extra,
+    }
 
 
 @pytest.fixture(autouse=True)
@@ -328,8 +334,8 @@ class TestGeracao:
     @pytest.mark.parametrize(
         ("mudar", "codigo", "trecho"),
         [
-            (lambda d: d["ide"].update(finNFGas="3"), "CAPACIDADE_INDISPONIVEL", "finNFGas=3"),
-            (lambda d: d["ide"].update(tpFat="2"), "CAPACIDADE_INDISPONIVEL", "tpFat=2"),
+            (lambda d: d["ide"].update(finNFGas="3"), "REGRA_LEIAUTE", "G36 (rejeição 411"),
+            (lambda d: d["ide"].update(tpFat="2"), "REGRA_LEIAUTE", "G168 (rejeição 273"),
             (lambda d: d.pop("gFat"), "REGRA_LEIAUTE", "G167"),
             (lambda d: d.pop("gAgencia"), "REGRA_LEIAUTE", "G169"),
             (lambda d: d["det"][0]["prod"].update(vProd_cents=25010), "REGRA_LEIAUTE", "G58"),
@@ -373,7 +379,7 @@ class TestGeracao:
             (
                 lambda d: d["det"][0]["imposto"]["IBSCBS"]["gIBSCBS"].update(vIBS_cents=26),
                 "TRIBUTO_INCONSISTENTE",
-                "G96, rejeição 317",
+                "G96 (rejeição 317, p. 16)",
             ),
             (lambda d: d["total"].update(vNF_cents=24999), "TOTAL_DIVERGENTE", "vNF_cents"),
             (
@@ -444,7 +450,7 @@ class TestGeracao:
         deducao.pop("gTarif")
         deducao["prod"].update(
             {
-                "cClass": "5100101",
+                "cClass": "5001001",
                 "xProd": "DESCONTO TARIFA SOCIAL",
                 "qFaturada_dec": "1",
                 "vItem_dec": "10",

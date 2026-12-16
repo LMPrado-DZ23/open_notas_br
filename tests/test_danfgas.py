@@ -27,7 +27,7 @@ MOMENTO = datetime.fromisoformat("2026-12-11T10:00:00-03:00")
 def _xml(documento: dict | None = None, *, protocolo: bool = False) -> bytes:
     emitente = EmitenteNFGasIn.model_validate(c.emitente())
     corpo = DocumentoNFGasIn.model_validate(documento or c.documento())
-    totais = conferir(emitente, corpo, dh_emissao=MOMENTO)
+    totais = conferir(emitente, corpo, dh_emissao=MOMENTO, ambiente="homologacao")
     identificacao = Identificacao(
         serie=1, numero=7, cnf="1234567", ambiente="2", dh_emissao=MOMENTO
     )
@@ -63,7 +63,7 @@ def test_secoes_do_anexo_ii_a_partir_do_xml() -> None:
         "0,10% 0,25 / 0,00% 0,00 / 0,90% 2,25",
     )
     assert dados.itens[-1] == ("TOTAL", "250,00")
-    assert dict(dados.tributos) == {
+    assert dict(dados.tributos_e_taxas) == {
         "ICMS": "42,50",
         "PIS": "1,62",
         "COFINS": "7,50",
@@ -88,7 +88,7 @@ def test_deducao_negativa_banco_mensagens_e_medicao_sem_leitura() -> None:
     deducao["gTarif"] = None
     deducao["prod"].update(
         {
-            "cClass": "5100101",
+            "cClass": "5001001",
             "xProd": "DESCONTO",
             "qFaturada_dec": "1",
             "vItem_dec": "10",

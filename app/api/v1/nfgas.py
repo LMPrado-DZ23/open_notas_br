@@ -14,6 +14,8 @@ dublê. Produção é recusada salvo modelo `nfgas` habilitado no tenant **e** e
 
 from __future__ import annotations
 
+import dataclasses
+import functools
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -41,7 +43,17 @@ from app.nfgas.pedido import DocumentoNFGasIn, EmitenteNFGasIn, conferir
 from app.nfgas.perfil import PERFIL
 
 router = APIRouter(prefix="/nfgas", tags=["nfgas"])
-MOTOR = v1.Motor(perfil=PERFIL, conferir=conferir, gerar_documento=servico.gerar_documento)
+#: `POST /v1/nfgas` gera em homologação (`v1.gerar_xml`): o ambiente das regras é o dela. A emissão usa `_motor`.
+MOTOR = v1.Motor(
+    perfil=PERFIL,
+    conferir=functools.partial(conferir, ambiente="homologacao"),
+    gerar_documento=servico.gerar_documento,
+)
+
+
+def _motor(ambiente: str) -> v1.Motor:
+    """O motor com o ambiente do pedido nas regras do IBS/CBS (alíquotas da NT 2026.004 v1.02 §3)."""
+    return dataclasses.replace(MOTOR, conferir=functools.partial(conferir, ambiente=ambiente))
 
 
 class NFGasIn(Estrito):
@@ -169,7 +181,7 @@ async def emitir_nfgas(
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> NFGasOut:
     documento, contingencia = await v1.emitir(
-        MOTOR, pedido, tenant=tenant, db=db, transporte=transporte
+        _motor(pedido.ambiente), pedido, tenant=tenant, db=db, transporte=transporte
     )
     return NFGasOut(**await v1.saida(PERFIL, db, documento), contingencia=contingencia)
 

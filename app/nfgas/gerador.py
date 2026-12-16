@@ -7,10 +7,11 @@ já conferiu contra os informados. Chave, endereço, destinatário, QR Code e as
 
 Escolhas do XSD que este gerador decide, com a fonte:
 
-- o item vai em `det/gNormal` (faturamento normal, `tpFat` 1): o `gAgregadora` é do agregador e não é montado;
-- `ICMSTot` leva `vBCST`, `vST` e `vFCPST` zerados: o XSD os exige, e os grupos de ICMS com substituição tributária
-  (10, 60, 70) não são aceitos no pedido, então não há valor a somar;
-- `retTrib` do item não é montado e `vRetTribTot` sai zerado (nenhuma retenção federal é aceita);
+- o item vai em `det/gNormal` (faturamento normal e agregado, `tpFat` 1 e 2) ou em `det/gAgregadora` (agregador,
+  `tpFat` 3, com a chave da agregada no atributo `chNFGasAnt`);
+- `ICMSTot` leva `vBCST`, `vST` e `vFCPST` somados dos campos de mesmo nome dos itens (ICMS10 e ICMS70, os únicos
+  que os têm); sem ST ficam zerados, que o XSD exige;
+- `vRetTribTot` soma o `retTrib` dos itens (com o sinal do item) e `vNF` o desconta (G150);
 - `vTarifAplic` é `TDec_0908`: oito casas decimais exatas.
 """
 
@@ -24,49 +25,53 @@ from lxml import etree
 from app.core.fiscal import dh_emi
 from app.dfe_servicos.ibscbs import escrever_item, escrever_total, moeda, percentual
 from app.dfe_servicos.leiaute import (
+    TP_EMIS_OFFLINE,
     VERSAO_PROCESSO,
     Identificacao,
     assinar_e_validar,
     decimal_leiaute,
+    escrever_agregadora,
     escrever_autxml,
+    escrever_compra_gov,
     escrever_contingencia,
     escrever_dest,
     escrever_endereco,
     escrever_infadic,
+    escrever_pag_antecipado,
+    escrever_pgto_vinc,
+    escrever_proc_ref,
+    escrever_resp_tec,
     escrever_supl,
     montar_chave,
     opcional,
     sign_do_certificado,
     sub,
 )
-from app.nfgas import MODELO, NS, VERSAO
+from app.nfe.responsavel_tecnico import ResponsavelTecnico
+from app.nfgas import MODELO, NS, VERSAO, ErroNFGas
 from app.nfgas.pedido import (
     AgenciaIn,
+    DetAgregadoraNFGasIn,
     DetNFGasIn,
     DocumentoNFGasIn,
     EmitenteNFGasIn,
     FaturaIn,
     InstalacaoIn,
     MedidorIn,
+    SubstituicaoIn,
     Totais,
 )
 from app.nfgas.perfil import PERFIL
 
 
 def _grupo_icms(imposto: etree._Element, tag: str, grupo) -> None:
-    """`ICMS00`, `ICMS40` ou `ICMS90`, com os campos na ordem do XSD; sequência opcional ausente não sai."""
+    """Grupo de ICMS com os campos na ordem em que o modelo os declara, que é a do XSD; ausente não sai.
+
+    O sufixo diz a unidade: `_cents` vira reais, `_ppm` vira percentual, o resto sai como veio.
+    """
     g = sub(imposto, tag)
-    sub(g, "CST", grupo.CST)
-    for campo in (
-        "vBC_cents",
-        "pICMS_ppm",
-        "vICMS_cents",
-        "vICMSDeson_cents",
-        "cBenef",
-        "pFCP_ppm",
-        "vFCP_cents",
-    ):
-        valor = getattr(grupo, campo, None)
+    for campo in type(grupo).model_fields:
+        valor = getattr(grupo, campo)
         if valor is None:
             continue
         if campo.endswith("_cents"):
@@ -90,6 +95,11 @@ def _imposto(det: etree._Element, det_in: DetNFGasIn) -> None:
     for tag, grupo, campos in (
         ("PIS", imposto_in.PIS, ("CST", "vBC_cents", "pPIS_ppm", "vPIS_cents")),
         ("COFINS", imposto_in.COFINS, ("CST", "vBC_cents", "pCOFINS_ppm", "vCOFINS_cents")),
+        (
+            "retTrib",
+            imposto_in.retTrib,
+            ("vRetPIS_cents", "vRetCofins_cents", "vRetCSLL_cents", "vIRRF_cents"),
+        ),
         ("TxReg", imposto_in.TxReg, ("vBC_cents", "pTaxa_ppm", "vTaxa_cents")),
     ):
         if grupo is None:
@@ -108,6 +118,10 @@ def _imposto(det: etree._Element, det_in: DetNFGasIn) -> None:
 def _det(inf: etree._Element, n: int, det_in: DetNFGasIn) -> None:
     det = sub(inf, "det")
     det.set("nItem", str(n))
+    if det_in.chNFGasAnt is not None:
+        det.set("chNFGasAnt", det_in.chNFGasAnt)
+    if det_in.nItemAnt is not None:
+        det.set("nItemAnt", det_in.nItemAnt)
     normal = sub(det, "gNormal")
     for tarifa in det_in.gTarif or ():
         g = sub(normal, "gTarif")
@@ -123,6 +137,7 @@ def _det(inf: etree._Element, n: int, det_in: DetNFGasIn) -> None:
     if p.gMedicao is not None:
         medicao = sub(prod, "gMedicao")
         sub(medicao, "nMed", p.gMedicao.nMed)
+        opcional(medicao, "nContrat", p.gMedicao.nContrat)
         if p.gMedicao.gMedida is None:
             sub(medicao, "tpMotNaoLeitura", p.gMedicao.tpMotNaoLeitura)
             opcional(medicao, "xMotNaoLeitura", p.gMedicao.xMotNaoLeitura)
@@ -149,8 +164,24 @@ def _det(inf: etree._Element, n: int, det_in: DetNFGasIn) -> None:
     if p.vItemLiq_dec is not None and p.vProdLiq_cents is not None:
         sub(prod, "vItemLiq", decimal_leiaute(p.vItemLiq_dec))
         sub(prod, "vProdLiq", moeda(p.vProdLiq_cents))
+    opcional(prod, "indDevolucao", p.indDevolucao)
+    escrever_pag_antecipado(prod, p.gPagAntecipado)
     _imposto(normal, det_in)
+    if det_in.gProcRef is not None:
+        escrever_proc_ref(normal, det_in.gProcRef)
     opcional(normal, "infAdProd", det_in.infAdProd)
+
+
+def _substituicao(inf: etree._Element, grupo: SubstituicaoIn) -> None:
+    """`gSub`: a chave da NFGás substituída ou o grupo da NF em papel (`gNF`), e o motivo."""
+    g = sub(inf, "gSub")
+    if grupo.gNF is None:
+        sub(g, "chNFGas", grupo.chNFGas)
+    else:
+        papel = sub(g, "gNF")
+        for campo in ("CNPJ", "serie", "nNF", "CompetEmis", "CompetApur", "hash115"):
+            opcional(papel, campo, getattr(grupo.gNF, campo))
+    sub(g, "motSub", grupo.motSub)
 
 
 def _instalacao(inf: etree._Element, instalacao: InstalacaoIn) -> None:
@@ -194,15 +225,19 @@ def _total(inf: etree._Element, totais: Totais) -> None:
         ("vICMS", totais.vICMS),
         ("vICMSDeson", totais.vICMSDeson),
         ("vFCP", totais.vFCP),
-        ("vBCST", 0),
-        ("vST", 0),
-        ("vFCPST", 0),
+        ("vBCST", totais.vBCST),
+        ("vST", totais.vST),
+        ("vFCPST", totais.vFCPST),
     ):
         sub(icms, tag, moeda(valor))
-    # `retTrib` não é montado: as retenções do total são zero.
     retencoes = sub(total, "vRetTribTot")
-    for tag in ("vRetPIS", "vRetCofins", "vRetCSLL", "vIRRF"):
-        sub(retencoes, tag, moeda(0))
+    for tag, valor in (
+        ("vRetPIS", totais.vRetPIS),
+        ("vRetCofins", totais.vRetCofins),
+        ("vRetCSLL", totais.vRetCSLL),
+        ("vIRRF", totais.vIRRF),
+    ):
+        sub(retencoes, tag, moeda(valor))
     for tag, valor in (
         ("vCOFINS", totais.vCOFINS),
         ("vPIS", totais.vPIS),
@@ -261,8 +296,14 @@ def gerar(
     *,
     cuf: str,
     sign: Callable[[str], str] | None = None,
+    responsavel: ResponsavelTecnico | None = None,
 ) -> tuple[str, etree._Element]:
     """Monta o XML (sem assinatura) e devolve `(chave, raiz)`."""
+    if identificacao.tp_emis == TP_EMIS_OFFLINE and documento.ide.finNFGas != "0":
+        raise ErroNFGas(
+            "a emissão off-line só vale para a nota normal (finNFGas 0)",
+            regra=f"{PERFIL.moc} Anexo I, G08 (rejeição 419, p. 6)",
+        )
     chave = montar_chave(
         PERFIL,
         cuf=cuf,
@@ -294,6 +335,8 @@ def gerar(
     ):
         sub(ide, tag, valor)
     escrever_contingencia(ide, identificacao)
+    escrever_compra_gov(ide, documento.ide.gCompraGov)
+    opcional(ide, "tpPagAnt", documento.ide.tpPagAnt)
 
     emit = sub(inf, "emit")
     sub(emit, "CNPJ", emitente.CNPJ)
@@ -306,17 +349,37 @@ def gerar(
     escrever_dest(inf, documento.dest)
     if documento.instalacao is not None:
         _instalacao(inf, documento.instalacao)
+    if documento.gSub is not None:
+        _substituicao(inf, documento.gSub)
+    for volume in documento.gVolContrat or ():
+        g = sub(inf, "gVolContrat")
+        g.set("nContrat", volume.nContrat)
+        sub(g, "tpVolContrat", volume.tpVolContrat)
+        sub(g, "qUnidContrat", decimal_leiaute(volume.qUnidContrat_dec))
     for medidor in documento.gMed or ():
         _medidor(inf, medidor)
     for n, det_in in enumerate(documento.det, start=1):
-        _det(inf, n, det_in)
+        if isinstance(det_in, DetAgregadoraNFGasIn):
+            escrever_agregadora(
+                inf,
+                n,
+                atributo="chNFGasAnt",
+                chave=det_in.chNFGasAnt,
+                item_anterior=det_in.nItemAnt,
+                grupo=det_in.gAgregadora,
+            )
+        else:
+            _det(inf, n, det_in)
     _total(inf, totais)
-    # `conferir` exige `gFat` e `gAgencia` no faturamento normal, o único que o pedido aceita (G167 e G169).
-    assert documento.gFat is not None and documento.gAgencia is not None
-    _fatura(inf, documento.gFat)
-    _agencia(inf, documento.gAgencia)
+    escrever_pgto_vinc(inf, documento.pgtoVinc)
+    # `conferir` já decidiu fatura e agência pelo tipo de faturamento (G167 a G170).
+    if documento.gFat is not None:
+        _fatura(inf, documento.gFat)
+    if documento.gAgencia is not None:
+        _agencia(inf, documento.gAgencia)
     escrever_autxml(inf, documento.autXML)
     escrever_infadic(inf, documento.infAdic)
+    escrever_resp_tec(inf, responsavel)
     escrever_supl(
         PERFIL,
         raiz,
@@ -336,6 +399,7 @@ def gerar_assinado(
     certificado,
     *,
     cuf: str,
+    responsavel: ResponsavelTecnico | None = None,
 ) -> tuple[str, bytes]:
     """Gera, assina e **valida** no `nfgas_v1.00.xsd`. Fora do leiaute é `ErroNFGas`."""
     chave, raiz = gerar(
@@ -345,6 +409,7 @@ def gerar_assinado(
         totais,
         cuf=cuf,
         sign=sign_do_certificado(identificacao, certificado),
+        responsavel=responsavel,
     )
     return chave, assinar_e_validar(PERFIL, raiz, certificado)
 

@@ -35,7 +35,13 @@ NS = f"{{{c.NS}}}"
 
 
 def _pedido(**extra) -> dict:
-    return {"serie": 1, "emitente": c.emitente(), "documento": c.documento(), **extra}
+    return {
+        "serie": 1,
+        "dhEmi": c.DH_EMI,
+        "emitente": c.emitente(),
+        "documento": c.documento(),
+        **extra,
+    }
 
 
 @pytest.fixture(autouse=True)
@@ -222,9 +228,9 @@ class TestGeracao:
     @pytest.mark.parametrize(
         ("mudar", "codigo", "trecho"),
         [
-            (lambda d: d["ide"].update(finNFAg="3"), "CAPACIDADE_INDISPONIVEL", "finNFAg=3"),
-            (lambda d: d["ide"].update(tpFat="2"), "CAPACIDADE_INDISPONIVEL", "tpFat=2"),
-            (lambda d: d.pop("gFat"), "REGRA_LEIAUTE", "G67"),
+            (lambda d: d["ide"].update(finNFAg="3"), "REGRA_LEIAUTE", "G37 (rejeição 411"),
+            (lambda d: d["ide"].update(tpFat="2"), "REGRA_LEIAUTE", "G54 (rejeição 515"),
+            (lambda d: d.pop("gFat"), "REGRA_LEIAUTE", "regra 11 (rejeição 270"),
             (lambda d: d.pop("gAgencia"), "REGRA_LEIAUTE", "1068"),
             (lambda d: d["det"][0]["prod"].update(vProd_cents=5010), "REGRA_LEIAUTE", "G70"),
             (
@@ -293,7 +299,7 @@ class TestGeracao:
         deducao = c.item()
         deducao["prod"].update(
             {
-                "cClass": "5100101",
+                "cClass": "5901001",
                 "xProd": "DESCONTO TARIFA SOCIAL",
                 "qFaturada_dec": "1",
                 "vItem_dec": "10",
