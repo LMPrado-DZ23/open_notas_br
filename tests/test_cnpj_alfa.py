@@ -454,3 +454,26 @@ class TestIdentificadores:
         with pytest.raises(ErroDeCliente) as erro:
             cnpj_do_leiaute_numerico(EXEMPLO_NT, leiaute="X")
         assert erro.value.codigo is CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO
+
+    @pytest.mark.parametrize(
+        ("informado", "gravado"),
+        [
+            ("12.abc.345/01de-35", "12ABC34501DE35"),
+            ("11.222.333/0001-81", "11222333000181"),
+            ("11222333000100", "11222333000100"),  # só dígitos: o cadastro nunca conferiu o DV
+            (None, None),
+        ],
+    )
+    def test_cnpj_do_prestador_no_cadastro(
+        self, informado: str | None, gravado: str | None
+    ) -> None:
+        from app.tenants.schemas import TenantFiscalConfigIn
+
+        config = TenantFiscalConfigIn(municipio_ibge="5208707", cnpj_prestador=informado)
+        assert config.cnpj_prestador == gravado
+
+    def test_cnpj_do_prestador_com_letra_e_dv_errado_e_recusado(self) -> None:
+        from app.tenants.schemas import TenantFiscalConfigIn
+
+        with pytest.raises(ValueError, match="dígito verificador não confere"):
+            TenantFiscalConfigIn(municipio_ibge="5208707", cnpj_prestador="12ABC34501DE36")

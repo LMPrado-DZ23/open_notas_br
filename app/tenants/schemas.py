@@ -19,7 +19,7 @@ from app.db.models.enums import (
     ProvedorFiscal,
     StatusTenant,
 )
-from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, forma_cnpj, normalizar_cnpj
+from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, cnpj_valido, forma_cnpj, normalizar_cnpj
 
 #: Slug: minúsculas, dígitos e hífen; não começa nem termina com hífen.
 _PADRAO_SLUG = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
@@ -146,6 +146,11 @@ class TenantFiscalConfigIn(BaseModel):
         canonico = normalizar_cnpj(valor)
         if not forma_cnpj(canonico):
             raise ValueError(f"cnpj_prestador: {MENSAGEM_CNPJ_INVALIDO}")
+        # Com letra, o DV precisa conferir; o de dígitos segue como antes (o cadastro nunca o conferiu).
+        if not canonico.isdigit() and not cnpj_valido(canonico):
+            raise ValueError(
+                f"cnpj_prestador: {MENSAGEM_CNPJ_INVALIDO} (dígito verificador não confere)"
+            )
         return canonico
 
     @field_validator("uf")
