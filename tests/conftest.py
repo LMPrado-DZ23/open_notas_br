@@ -88,6 +88,29 @@ def dns_sem_rede(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def integra_contador_sem_rede_real(request, monkeypatch):
+    """Não há contrato com o Serpro (D30): nenhum teste do Integra Contador abre conexão de verdade.
+
+    O transporte real (`httpx.AsyncHTTPTransport`, mTLS) até pode ser construído; qualquer envio por ele falha o
+    teste. O simulador usa `httpx.MockTransport`, que não passa por aqui.
+    """
+    if not request.module.__name__.rsplit(".", 1)[-1].startswith("test_integra_contador"):
+        return
+    import httpx
+
+    original = httpx.AsyncHTTPTransport.handle_async_request
+
+    async def _proibido(self, pedido):
+        if pedido.url.host in ("127.0.0.1", "localhost", "::1"):
+            return await original(
+                self, pedido
+            )  # servidor local do próprio teste (mTLS), nunca o Serpro
+        raise AssertionError(f"teste do Integra Contador tentou rede real: {pedido.url.host}")
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", _proibido)
+
+
+@pytest.fixture(autouse=True)
 def lcr_sem_rede(monkeypatch):
     """Nenhum teste baixa LCR de verdade, e nenhum herda conferência em cache de outro.
 

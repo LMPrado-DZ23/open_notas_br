@@ -471,6 +471,16 @@ async def chamada_para(
     return Chamada(tenant, cliente, contribuinte, autor, token)
 
 
+def _inesperado(onde: str, exc: Exception, *, saiu: bool) -> ErroIntegra:
+    """Falha que o conector não previu (resposta do Serpro fora do formato, defeito). Só o **tipo** da exceção vai
+    adiante: o texto pode trazer dado do contribuinte (CNPJ, número de documento) e não vai nem à resposta nem ao
+    log. `saiu`: o pedido já foi enviado, então a escrita pode ter sido feita (indeterminada); sem envio é transitória."""
+    detalhe = f"{onde}: resposta ou processamento inesperado ({type(exc).__name__})"
+    if saiu:
+        return ResultadoIndeterminado(CodigoErro.INTEGRA_CONTADOR_RESULTADO_INDETERMINADO, detalhe)
+    return Inacessivel(CodigoErro.INTEGRA_CONTADOR_INACESSIVEL, detalhe)
+
+
 async def ler(chamada: Chamada, servico: catalogo.Servico, dados: dict[str, Any]) -> Resposta:
     """Pedido sem efeito na Receita (consulta, cálculo sem transmissão, relatório por protocolo): o erro do conector
     vira o do catálogo, e a resposta perdida é só falha de rede — não há o que reconciliar."""
@@ -485,6 +495,10 @@ async def ler(chamada: Chamada, servico: catalogo.Servico, dados: dict[str, Any]
         ) from erro
     except ErroIntegra as erro:
         raise erro_de_cliente(erro) from erro
+    except Exception as exc:
+        raise erro_de_cliente(
+            _inesperado(f"{servico.id_sistema}.{servico.id_servico}", exc, saiu=False)
+        ) from None
 
 
 # -- reconciliação por serviço ------------------------------------------------------------------------------------
@@ -713,15 +727,42 @@ def _concluir(
     return aplicar
 
 
+def _sem_prova_de_conclusao(
+    pedido: PedidoDeEscrita, resposta: Resposta, reconciliacao: Reconciliacao | None
+) -> ErroIntegra | None:
+    """O 200 só conclui com a prova que a página dá: o aceite (`Servico.aceite`, MIT) e o número que a escrita cria
+    (`Aviso-DASNSIMEI-1000x` vêm com HTTP 200 e sem declaração). Sem ela, indeterminada: só a consulta decide."""
+    rotulo = f"{pedido.servico.id_sistema}.{pedido.servico.id_servico}"
+    aceite = pedido.servico.aceite
+    if aceite and not any(aceite in m.codigo for m in resposta.mensagens):
+        detalhe = f"{rotulo}: 200 sem a mensagem de aceite {aceite}"
+    elif reconciliacao is not None and reconciliacao.numero(resposta.dados) is None:
+        detalhe = f"{rotulo}: 200 sem o número que a escrita cria"
+    else:
+        return None
+    return ResultadoIndeterminado(
+        CodigoErro.INTEGRA_CONTADOR_RESULTADO_INDETERMINADO,
+        detalhe,
+        http_status=resposta.http_status,
+        mensagens=resposta.mensagens,
+    )
+
+
 async def escrever(
     db: AsyncSession, tenant: Tenant, chamada: Chamada, pedido: PedidoDeEscrita
 ) -> OperacaoIntegraContador:
-    """Executa (ou devolve, se já executada) a escrita da chave. Erro do Serpro sobe já como `ErroDeCliente`."""
+    """Executa (ou devolve, se já executada) a escrita da chave. Erro do Serpro sobe já como `ErroDeCliente`.
+
+    Nada fica travado no banco durante a rede: a trava e a intenção (`enviando`, com o pedido) são commitadas antes de
+    qualquer chamada, e a linha só é relida com trava depois da resposta. A linha `enviando` é a reserva: duas
+    requisições com a mesma chave não chamam duas vezes (a segunda não envia e responde que há uma em andamento).
+    """
     autor = chamada.autor.numero if chamada.autor is not None else None
     operacao, enviar = await _travar_e_registrar(db, tenant, pedido, autor)
     if not enviar:
         return operacao
     operacao_id = operacao.id
+    rotulo = f"{pedido.servico.id_sistema}.{pedido.servico.id_servico}"
     reconciliacao = pedido.reconciliacao
     try:
         antes = (
@@ -729,9 +770,10 @@ async def escrever(
             if reconciliacao is not None and pedido.periodo is not None
             else {}
         )
-    except ErroIntegra as erro:
+    except Exception as exc:
+        erro = exc if isinstance(exc, ErroIntegra) else _inesperado(rotulo, exc, saiu=False)
         await _gravar(db, tenant, operacao_id, _desfecho("nao_enviada", erro))
-        raise erro_de_cliente(erro, operacao_id=str(operacao_id)) from erro
+        raise erro_de_cliente(erro, operacao_id=str(operacao_id)) from None
     if pedido.tipo_declaracao is not None:
         esperado = "retificadora" if antes["declaracoes"] else "original"
         if esperado != pedido.tipo_declaracao:
@@ -748,31 +790,14 @@ async def escrever(
     await _gravar(db, tenant, operacao_id, guardar_antes)
     try:
         resposta = await chamada(pedido.servico, pedido.dados)
-    except ErroIntegra as erro:
+        sem_prova = _sem_prova_de_conclusao(pedido, resposta, reconciliacao)
+    except Exception as exc:
+        erro = exc if isinstance(exc, ErroIntegra) else _inesperado(rotulo, exc, saiu=True)
         await _gravar(db, tenant, operacao_id, _desfecho(_situacao_do_erro(erro), erro))
-        raise erro_de_cliente(erro, operacao_id=str(operacao_id)) from erro
-    aceite = pedido.servico.aceite
-    if aceite and not any(aceite in m.codigo for m in resposta.mensagens):
-        # A página manda conferir o aceite: 200 sem ele não prova o envio, e só a consulta decide.
-        sem_aceite = ResultadoIndeterminado(
-            CodigoErro.INTEGRA_CONTADOR_RESULTADO_INDETERMINADO,
-            f"{pedido.servico.id_sistema}.{pedido.servico.id_servico}: 200 sem a mensagem de aceite {aceite}",
-            http_status=resposta.http_status,
-            mensagens=resposta.mensagens,
-        )
-        await _gravar(db, tenant, operacao_id, _desfecho("indeterminada", sem_aceite))
-        raise erro_de_cliente(sem_aceite, operacao_id=str(operacao_id)) from None
-    if reconciliacao is not None and reconciliacao.numero(resposta.dados) is None:
-        # 200 sem o número que a escrita cria (as `Aviso-DASNSIMEI-1000x` da página vêm com HTTP 200 e sem
-        # declaração): não prova a criação e não prova que nada foi gravado; só a consulta decide.
-        sem_numero = ResultadoIndeterminado(
-            CodigoErro.INTEGRA_CONTADOR_RESULTADO_INDETERMINADO,
-            f"{pedido.servico.id_sistema}.{pedido.servico.id_servico}: 200 sem o número que a escrita cria",
-            http_status=resposta.http_status,
-            mensagens=resposta.mensagens,
-        )
-        await _gravar(db, tenant, operacao_id, _desfecho("indeterminada", sem_numero))
-        raise erro_de_cliente(sem_numero, operacao_id=str(operacao_id)) from None
+        raise erro_de_cliente(erro, operacao_id=str(operacao_id)) from None
+    if sem_prova is not None:
+        await _gravar(db, tenant, operacao_id, _desfecho("indeterminada", sem_prova))
+        raise erro_de_cliente(sem_prova, operacao_id=str(operacao_id))
     return await _gravar(db, tenant, operacao_id, _concluir(resposta, reconciliacao))
 
 
@@ -859,6 +884,10 @@ async def reconciliar(
                 prova = await reconciliacao.prova(chamada, novos[-1], operacao.pedido)
         except ErroIntegra as erro:
             raise erro_de_cliente(erro, operacao_id=str(operacao.id)) from erro
+        except Exception as exc:
+            raise erro_de_cliente(
+                _inesperado(f"{operacao.id_servico}", exc, saiu=False), operacao_id=str(operacao.id)
+            ) from None
     elif not liberar_reenvio:
         raise ErroDeCliente(
             CodigoErro.INTEGRA_CONTADOR_RESULTADO_INDETERMINADO,

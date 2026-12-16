@@ -57,10 +57,15 @@ from app.versao import APP_VERSION
 ROTAS_COM_SEGREDO_NO_CORPO = frozenset(
     {
         "/v1/credenciais-municipais",
+        "/v1/me/integra-contador/credencial",
         "/v1/me/responsavel-tecnico/csrt",
         "/v2/nfce/credenciais/csc",
     }
 )
+
+#: Prefixos cujo corpo traz dado do contribuinte (CNPJ, CPF, declaração, XML assinado, termo do procurador): o `input`
+#: do 422 não é ecoado (ADR 0042). Prefixo, e não lista, para que rota nova do Integra Contador já nasça protegida.
+PREFIXOS_SEM_ECO_DO_CORPO = ("/v1/integra-contador/", "/v1/me/integra-contador/")
 
 logger = logging.getLogger(__name__)
 
@@ -532,7 +537,9 @@ def criar_app() -> FastAPI:
         from fastapi.encoders import jsonable_encoder
 
         erros = jsonable_encoder(exc.errors())
-        if request.url.path in ROTAS_COM_SEGREDO_NO_CORPO:
+        if request.url.path in ROTAS_COM_SEGREDO_NO_CORPO or request.url.path.startswith(
+            PREFIXOS_SEM_ECO_DO_CORPO
+        ):
             # O `input` do erro ecoaria o corpo (ou o valor do campo) — com o segredo dentro (ONB-073).
             erros = [{k: v for k, v in erro.items() if k not in {"input", "ctx"}} for erro in erros]
         problema = validacao("requisição inválida: confira os campos enviados").para_dict()

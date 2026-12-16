@@ -328,6 +328,9 @@ def _desfecho(operacao: OperacaoIntegraContador) -> IntegraOperacaoOut:
             operacao_id=str(operacao.id),
             mensagens=operacao.mensagens or [],
         )
+    if operacao.situacao == "enviando":
+        # A linha `enviando` é a reserva de uma requisição em voo: esta não envia, e a chamada original decide.
+        raise ErroDeCliente(CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO, operacao_id=str(operacao.id))
     raise ErroDeCliente(
         CodigoErro.INTEGRA_CONTADOR_RESULTADO_INDETERMINADO, operacao_id=str(operacao.id)
     )
@@ -491,7 +494,7 @@ class _Contexto:
                 self.tenant.id, obter_sessionmaker(), ao_medir=self._medido
             ),
         )
-        return await integra.chamada_para(
+        pronta = await integra.chamada_para(
             self.db,
             self.tenant,
             self.settings,
@@ -499,6 +502,9 @@ class _Contexto:
             _identificacao(contribuinte),
             _identificacao(autor) if autor is not None else None,
         )
+        # As leituras da credencial e do termo abriram transação; a rede não pode rodar com ela aberta.
+        await self.db.commit()
+        return pronta
 
     async def ler(
         self,
