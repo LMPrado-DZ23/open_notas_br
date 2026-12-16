@@ -67,13 +67,15 @@ class TestCatalogoCombinado:
         ]
         assert faltando == []
 
-    def test_nfe_e_nfce_continuam_como_o_acbr_gera(self) -> None:
+    def test_nfce_so_fica_no_acbr_onde_a_oficial_nao_cobre_e_nfe_saiu(self) -> None:
         terceiro, _ = _catalogo()
         gerado, _ = acbr.linhas_acbr()
-        alvo = {"55", "65"}
-        assert sorted((e for e in terceiro if e["modelo"] in alvo), key=_chave) == sorted(
-            (e for e in gerado if e["modelo"] in alvo), key=_chave
+        oficiais = acbr.chaves_com_nfe_oficial()
+        assert sorted((e for e in terceiro if e["modelo"] == "65"), key=_chave) == sorted(
+            (e for e in gerado if e["modelo"] == "65" and _chave(e) not in oficiais), key=_chave
         )
+        # NF-e (55): as seis linhas por UF e ambiente vêm da página oficial (`tests/test_nfe_endpoints_oficiais.py`).
+        assert not [e for e in terceiro if e["modelo"] == "55"]
 
     def test_arquivo_do_acbr_esta_em_dia(self) -> None:
         terceiro, _ = _catalogo()
@@ -82,6 +84,10 @@ class TestCatalogoCombinado:
         esperado = [e for e in gerado if not (e["modelo"] in {"57", "67"} and e["uf"] in ufs)]
         # MDF-e (58) sai inteiro: a página oficial dele cobre as 27 UFs.
         esperado = [e for e in esperado if e["modelo"] != "58"]
+        # NF-e (55) sai inteira: a oficial cobre os cinco serviços do ACBr nas 27 UFs e nos dois ambientes.
+        esperado = [e for e in esperado if e["modelo"] != "55"]
+        # NFC-e (65): sai só o que a página da NFC-e cobre (7 UF); o resto continua do ACBr.
+        esperado = [e for e in esperado if _chave(e) not in acbr.chaves_com_nfe_oficial()]
         assert sorted(terceiro, key=_chave) == sorted(esperado, key=_chave)
         assert acbr.sem_linhas_oficiais(gerado) == esperado
 

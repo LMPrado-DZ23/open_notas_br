@@ -23,6 +23,9 @@ NS = "http://www.portalfiscal.inf.br/nfe"
 CHAVE = "52261211222333000181550010000000011000000019"
 JUSTIFICATIVA = "mercadoria devolvida por divergencia de preco"
 
+#: A manifestação (`cOrgao` 90) vai à linha do Ambiente Nacional, não à UF da chave.
+pytestmark = pytest.mark.usefixtures("endpoint_an_manifestacao")
+
 
 def retorno_evento(*, cstat: str = "135", tipo: str = "210210") -> bytes:
     """Envelope SOAP: o `ClienteSefaz` desenvelopa a resposta; corpo cru vira erro de transporte."""

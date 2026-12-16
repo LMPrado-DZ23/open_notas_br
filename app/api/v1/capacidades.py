@@ -109,8 +109,6 @@ async def listar_capacidades(
         str | None, Query(description="55, 65, 57, 67, 58, nfse-nacional, nfse-municipal")
     ] = None,
     uf: Annotated[str | None, Query(min_length=2, max_length=2, description="sigla da UF")] = None,
-    # Mesma ordem de todo `Literal` de ambiente do app: o `typing` reaproveita `X | None` por igualdade, e a ordem
-    # do primeiro módulo importado viraria a do enum no OpenAPI (tests/test_openapi_sincronizado.py).
     ambiente: Annotated[Literal["homologacao", "producao"] | None, Query()] = None,
     tenant: Tenant = Depends(tenant_atual),
     sessao: AsyncSession = Depends(get_session),

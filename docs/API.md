@@ -15,6 +15,7 @@ Reprocessar Dlq
 | `item_id` | path | sim | string |  |
 | `tenant_id` | query | sim | string |  |
 | `consumidor_id` | query | não | string | Consumidor em nome de quem o replay é feito (ADR 0015). Informado, o item precisa ser dele: num tenant com vínculo, o item de um consumidor não é reprocessado em nome de outro |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 - `200`: Successful Response
@@ -27,6 +28,7 @@ Revoga a API key de um tenant (operação de plataforma)
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `tenant_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 - `204`: Successful Response
@@ -39,6 +41,7 @@ Habilita (ou desliga) a produção por modelo para um tenant (operador): contrat
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `tenant_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 Corpo: `application/json`: ProducaoIn
@@ -491,6 +494,7 @@ Cria um consumidor e a primeira credencial (operação de plataforma)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 Corpo: `application/json`: ConsumidorCreate
@@ -505,6 +509,7 @@ Emite credencial para um consumidor existente, inclusive o padrão (operação d
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `consumidor_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 Corpo: `application/json`: CredencialConsumidorIn
@@ -519,6 +524,7 @@ Suspende/reativa o consumidor e define a cota dele (operação de plataforma)
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `consumidor_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 Corpo: `application/json`: ConsumidorAjusteIn
@@ -791,6 +797,7 @@ Modalidades de contingência do modelo e o que o motor faz em cada uma
 |---|---|---|---|---|
 | `modelo` | path | sim | ModeloV2 |  |
 | `uf` | query | sim | string |  |
+| `ambiente` | query | não | homologacao\|producao | a SVC da NF-e pode mudar de um ambiente para o outro (PI); sem ele, a de produção |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -1997,6 +2004,7 @@ Cria um tenant e devolve a API key (uma única vez)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
+| `Authorization` | header | não | string |  |
 | `X-Admin-Token` | header | não | string | Token administrativo |
 
 Corpo: `application/json`: TenantCreate
@@ -2012,6 +2020,7 @@ Lista tenants (administrativo)
 |---|---|---|---|---|
 | `limite` | query | não | integer |  |
 | `deslocamento` | query | não | integer |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Token` | header | não | string | Token administrativo |
 
 - `200`: Successful Response

@@ -70,6 +70,8 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.transmissao import MODELO_MDFE as SLUG_MDFE
+from app.core.transmissao import exigir_producao_habilitada
 from app.core.ufs import sigla_de
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -287,6 +289,8 @@ async def registrar(
     if unico and ocupadas:
         # Já existe: devolve o que está gravado. Reenviar só renderia 631 ou a rejeição de "já cancelado".
         return _resposta(ocupadas[-1], chave=chave, aceito=True, duplicado=True)
+    # Produção (E9) depois da repetição, que só devolve o gravado, e antes do certificado e da rede.
+    exigir_producao_habilitada(tenant, modelo=SLUG_MDFE, ambiente=documento.ambiente)
     _exigir_autorizado_e_vivo(documento)
 
     registro_cert = await certificados.ativo(db, tenant_id)

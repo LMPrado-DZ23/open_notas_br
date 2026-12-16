@@ -3559,6 +3559,79 @@ fontes:
       SVRS vem do MOC MDF-e 3.00b §3.9 e é gravada separada no JSON extraído. A URL de QR Code publicada
       (`https://dfe-portal.svrs.rs.gov.br/mdfe/qrCode`) difere em esquema e caixa do exemplo do MOC §9.2.1
       (`http://.../mdfe/QRCode`); a regra F115 manda não considerar a caixa, e vale a página.
+  - id: F-NFE-WEBSERVICES-PORTAL-PRODUCAO
+    requisito: [REQ-2]
+    orgao: "Portal Nacional da NF-e (Receita Federal / ENCAT)"
+    titulo: "Portal NF-e — Relação de Serviços Web, produção (NF-e 4.00, autorizadores, SVC e Ambiente Nacional)"
+    url_pagina: "https://www.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo="
+    arquivo: sources/oficiais/webservices-nfe-2026-12-15/portal-nacional-producao.html
+    bytes: 56213
+    sha256: 22401dd2e7e6fe4dfa71e596d55e016908c941e9b3422b9909f56adfd4c9e6bf
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Fonte das URL de NFeInutilizacao, NFeConsultaProtocolo, NFeStatusServico, NFeAutorizacao, NFeRetAutorizacao e
+      NFeRecepcaoEvento (RecepcaoEvento 4.00) por autorizador, da relação UF -> autorizador (SVAN, SVRS e UF com tabela
+      própria), das UF de cada SVC e do Ambiente Nacional (NFeDistribuicaoDFe 1.00 e RecepcaoEvento 4.00), em produção.
+      Extração por `scripts/extrair_webservices_nfe.py` para `data/nfe_servicos_oficial.json` e
+      `data/endpoints_nfe_oficial.json`. Conteúdo igual ao da página de 2026-12-03 (`F-NFE-PORTAL-WEBSERVICES`).
+    limitacao: >
+      Só a NF-e (modelo 55): o endereço da NFC-e (65) não consta e não é presumido. URL de GO, MT, PR e parte de PE vêm
+      com `?wsdl`, removido pelo extrator.
+  - id: F-NFE-WEBSERVICES-PORTAL-HOMOLOGACAO
+    requisito: [REQ-2]
+    orgao: "Portal Nacional da NF-e (Receita Federal / ENCAT)"
+    titulo: "Portal NF-e de homologação — Relação de Serviços Web (NF-e 4.00, autorizadores, SVC e Ambiente Nacional)"
+    url_pagina: "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo="
+    arquivo: sources/oficiais/webservices-nfe-2026-12-15/portal-nacional-homologacao.html
+    bytes: 56309
+    sha256: 27159aa6aaefac6f74f00924da99c420d47244d5cebfb1db73463d88843a28f2
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Mesmo conteúdo estrutural da página de produção, para homologação. Traz o Ambiente Nacional de homologação em
+      `hom1.nfe.fazenda.gov.br` (NFeDistribuicaoDFe e RecepcaoEvento) e as UF por SVC de homologação, que diferem das de
+      produção (PI). Extração por `scripts/extrair_webservices_nfe.py`.
+    limitacao: "Só a NF-e (modelo 55). Mesmas ressalvas da página de produção."
+  - id: F-SVRS-NFE-SERVICOS
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal SVRS da NF-e — Serviços (Relação de Serviços Web por autorizador, produção e homologação)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Nfe/Servicos"
+    arquivo: sources/oficiais/webservices-nfe-2026-12-15/svrs-servicos.html
+    bytes: 104975
+    sha256: 572c7e1cfb20f1c15c5531831e5c0acb907aa3efc2c8ce22867499140e1e9cc1
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Segunda fonte das URL de NF-e dos 12 autorizadores de UF (AM, BA, GO, MG, MS, MT, PE, PR, RS, SP, SVAN, SVRS), nos
+      dois ambientes, sem `?wsdl`. O extrator exige que coincidam com as do Portal Nacional, serviço a serviço.
+    limitacao: >
+      Sem SVC-AN, SVC-RS e AN e sem a relação UF -> autorizador. Não lista NfeConsultaCadastro de todos os autorizadores.
+      Não cobre a NFC-e.
+  - id: F-SVRS-NFCE-SERVICOS
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal SVRS da NFC-e — Serviços (Relação de Serviços Web da NFC-e por autorizador, produção e homologação)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Nfce/Servicos"
+    arquivo: sources/oficiais/webservices-nfe-2026-12-15/svrs-nfce-servicos.html
+    bytes: 76221
+    sha256: eb3357174cb9ccecda6ad2d9034c9b6ef1c96b3407be4a66591efbca06d63f3d
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Fonte das URL de NFeAutorizacao, NFeRetAutorizacao, NFeInutilizacao, NFeConsultaProtocolo, NFeStatusServico e
+      RecepcaoEvento da NFC-e (modelo 65) de AM, GO, MS, MT, PR, RS e SP (tabela própria) e da SVRS, nos dois ambientes.
+      Extração por `scripts/extrair_webservices_nfe.py` para `data/nfe_servicos_oficial.json` e
+      `data/endpoints_nfe_oficial.json`.
+    limitacao: >
+      Não publica a relação UF -> autorizador: não diz quais UF a SVRS atende, e a da NF-e não vale para a NFC-e. Só as 7 UF
+      com tabela própria têm linha oficial; as outras 20 ficam com o ACBr (terceiro). Fonte que falta: relação UF ->
+      autorizador da NFC-e (Portal da NFC-e / ENCAT).
   - id: F-MT-LC87-1996
     requisito: [REQ-2]
     orgao: "Presidencia da Republica - Planalto"

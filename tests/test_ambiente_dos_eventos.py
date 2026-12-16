@@ -15,6 +15,8 @@ from app.db.models.enums import AmbienteFiscal
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from lxml import etree
 
+from tests.nfe_comum import habilitar_producao
+
 NS = "http://www.portalfiscal.inf.br/nfe"
 CHAVE = "52261211222333000181550010000000011000000019"
 URL = {"1": "https://producao.sefaz.invalida/ws", "2": "https://homologacao.sefaz.invalida/ws"}
@@ -34,20 +36,20 @@ def test_tp_amb_recusa_o_que_nao_e_nome_de_ambiente(valor: str) -> None:
         tp_amb(valor)
 
 
-async def _endpoints(sessao_db, servico: ServicoSefaz, *, modelo: str = "55") -> None:
+async def _endpoints(
+    sessao_db, servico: ServicoSefaz, *, modelo: str = "55", uf: str = "GO"
+) -> None:
     """Uma linha por ambiente, com URL distinta: o teste vê para qual o pedido foi."""
     from sqlalchemy import delete
 
     await sessao_db.execute(
-        delete(WebserviceSefaz).where(
-            WebserviceSefaz.servico == servico, WebserviceSefaz.uf == "GO"
-        )
+        delete(WebserviceSefaz).where(WebserviceSefaz.servico == servico, WebserviceSefaz.uf == uf)
     )
     for ambiente, url in URL.items():
         sessao_db.add(
             WebserviceSefaz(
                 modelo=modelo,
-                uf="GO",
+                uf=uf,
                 ambiente=ambiente,
                 servico=servico,
                 url=url,
@@ -85,7 +87,9 @@ async def test_manifestacao_vai_ao_endpoint_do_ambiente_com_o_tp_amb_dele(
 
     from tests.test_nfe_manifestacao_rota import retorno_evento
 
-    await _endpoints(sessao_db, ServicoSefaz.NFE_RECEPCAO_EVENTO)
+    await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "nfe")
+    # Manifestação (`cOrgao` 90): o endpoint é o do Ambiente Nacional, não o da UF da chave (GO).
+    await _endpoints(sessao_db, ServicoSefaz.NFE_RECEPCAO_EVENTO, uf="AN")
     enviados = _capturar(app_teste, nfe_manifestacao.obter_transporte, retorno_evento())
     try:
         await cliente.post(
@@ -108,6 +112,7 @@ async def test_evento_rtc_vai_ao_endpoint_do_ambiente_com_o_tp_amb_dele(
 
     from tests.eventos_rtc_comum import URL_SVRS, endpoints_svrs, retorno_evento
 
+    await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "nfe")
     # NT 2026.011, 2.1: o evento da reforma vai à SVRS (linha com autorizador SVRS), não à UF da chave (GO).
     await _endpoints(sessao_db, ServicoSefaz.NFE_RECEPCAO_EVENTO)
     await endpoints_svrs(sessao_db)
@@ -132,6 +137,7 @@ async def test_inutilizacao_vai_ao_endpoint_do_ambiente_com_o_tp_amb_dele(
 ) -> None:
     from tests.test_nfe_inutilizacao_rota import _corpo, _retorno
 
+    await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "nfe")
     await _endpoints(sessao_db, ServicoSefaz.NFE_INUTILIZACAO)
     enviados: list[tuple[str, bytes]] = []
 
