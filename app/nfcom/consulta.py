@@ -19,7 +19,6 @@ from app.dfe_servicos.consulta import (
     Situacao,
 )
 from app.nfcom.perfil import PERFIL
-from app.nfe.transporte import TransporteSOAP
 
 SERVICO = servicos_soap.NFCOM_CONSULTA
 
@@ -32,17 +31,12 @@ def interpretar(raiz: etree._Element) -> Situacao:
     return _nucleo.interpretar(PERFIL, raiz)
 
 
-async def consultar(transporte: TransporteSOAP, *, url: str, chave: str, tp_amb: str) -> Situacao:
-    return await _nucleo.consultar(PERFIL, transporte, url=url, chave=chave, tp_amb=tp_amb)
-
-
 __all__ = [
     "CSTAT_CANCELADA",
     "CSTAT_NAO_CONSTA",
     "SERVICO",
     "EventoConsultado",
     "Situacao",
-    "consultar",
     "interpretar",
     "montar",
 ]

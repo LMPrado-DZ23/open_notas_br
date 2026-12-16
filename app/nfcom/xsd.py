@@ -15,10 +15,6 @@ from app.dfe_servicos import xsd as _nucleo
 PASTA = "nfcom-1.00"
 
 
-def esquema(nome: str) -> etree.XMLSchema:
-    return _nucleo.esquema(PASTA, nome)
-
-
 def validar(xml: bytes | etree._Element, nome: str) -> None:
     """Valida no XSD `nome`; fora do leiaute é `ErroNFCom` com a primeira falha do validador."""
     from app.nfcom.perfil import PERFIL
@@ -26,4 +22,4 @@ def validar(xml: bytes | etree._Element, nome: str) -> None:
     _nucleo.validar(PERFIL, xml, nome)
 
 
-__all__ = ["PASTA", "esquema", "validar"]
+__all__ = ["PASTA", "validar"]

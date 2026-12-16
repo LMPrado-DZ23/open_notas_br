@@ -1,8 +1,9 @@
-"""Evento de cancelamento da NFCom (110111), pelo núcleo comum (`app.dfe_servicos.evento`).
+"""Eventos do emitente da NFCom pelo núcleo comum (`app.dfe_servicos.evento`): os nomes que os testes e o leiaute usam.
 
-MOC NFCom 1.00a, Visão Geral: §3.6.1 (o **único** evento do emitente é o cancelamento), §5.1.1 (`eventoNFCom`),
-§6.1 (`evCancNFCom`; regra L02, rejeição 636: `nSeqEvento` sempre 1) e §5.1.7 (135 registra e vincula, 136 sem
-vincular, 134 com a NFCom em outra situação; 631 duplicidade).
+MOC NFCom 1.00a, Visão Geral: §5.1.1 (`eventoNFCom`), §6.1 (`evCancNFCom`; L02: `nSeqEvento` 1) e §5.1.7 (135
+registra e vincula, 136 sem vincular, 134 com a NFCom em outra situação; 631 duplicidade). NT NFCom 2026.001 v1.01
+§3 e §4: vinculação do pagamento (110300) e o cancelamento dela (110301). Eventos de marcação do Fisco (§3.6.2):
+os do perfil.
 """
 
 from __future__ import annotations
@@ -27,7 +28,6 @@ from app.dfe_servicos.evento import (
     ResultadoEvento,
 )
 from app.nfcom.perfil import PERFIL
-from app.nfe.transporte import RespostaSefaz, TransporteSOAP
 
 SERVICO = servicos_soap.NFCOM_RECEPCAO_EVENTO
 #: MOC NFCom 1.00a §3.6.1 e §3.6.2: eventos de marcação do Fisco (código e descrição), do perfil.
@@ -49,20 +49,12 @@ def montar_cancelamento(
     )
 
 
-def assinar(xml: bytes, certificado) -> bytes:
-    return _nucleo.assinar(PERFIL, xml, certificado)
-
-
 def interpretar_retorno(raiz: etree._Element) -> ResultadoEvento:
     return _nucleo.interpretar_retorno(PERFIL, raiz)
 
 
 def montar_proc(evento_assinado: bytes, retorno: etree._Element) -> bytes:
     return _nucleo.montar_proc(PERFIL, evento_assinado, retorno)
-
-
-async def enviar(transporte: TransporteSOAP, *, url: str, evento_assinado: bytes) -> RespostaSefaz:
-    return await _nucleo.enviar(PERFIL, transporte, url=url, evento_assinado=evento_assinado)
 
 
 __all__ = [
@@ -79,8 +71,6 @@ __all__ = [
     "TIPO_CANCELAMENTO_VINCULACAO",
     "TIPO_VINCULACAO",
     "ResultadoEvento",
-    "assinar",
-    "enviar",
     "interpretar_retorno",
     "montar_cancelamento",
     "montar_proc",
