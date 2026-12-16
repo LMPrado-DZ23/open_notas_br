@@ -155,6 +155,33 @@ async def _concluir(cliente, cab: dict, **campos) -> dict:
 
 
 class TestConteudo:
+    async def test_manifestacao_entra_uma_vez_com_a_nota_guardada_para_dois_cnpj(
+        self, cliente, sessao_db, cenario
+    ) -> None:
+        """A mesma NF-e em dois CNPJ do tenant divide a manifestação, que é da chave (Codex, PR #223)."""
+        copia = recebido(cenario["tenant_a"], chave("55", 20))
+        copia.cnpj = "11222333000262"
+        outro_ambiente = NfeManifestacao(
+            tenant_id=cenario["tenant_a"],
+            chave=chave("55", 20),
+            tipo_evento="210200",
+            sequencia=1,
+            ambiente="1",
+            cstat="135",
+            xml_evento="<evento><confirmacao/></evento>",
+        )
+        sessao_db.add_all([copia, outro_ambiente])
+        await sessao_db.commit()
+
+        detalhe = await _concluir(cliente, cenario["a"]["cab"], documentos=["nfe"])
+
+        arquivo, _corpo, _resposta = await baixar(cliente, cenario["a"]["cab"], detalhe["id"])
+        da_nota = [i for i in manifesto(arquivo)["itens"] if i["chave"] == chave("55", 20)]
+        assert [i["tipo"] for i in da_nota].count("documento") == 2
+        eventos = [arquivo.read(i["arquivo"]) for i in da_nota if i["tipo"] == "evento"]
+        # Uma vez só, e a do outro ambiente não acompanha esta nota.
+        assert eventos == [b"<evento><ciencia/></evento>"]
+
     async def test_zip_tem_cada_xml_byte_a_byte_e_manifesto_conferivel(
         self, cliente, sessao_db, cenario
     ) -> None:

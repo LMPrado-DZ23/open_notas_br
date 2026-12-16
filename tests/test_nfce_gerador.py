@@ -97,6 +97,13 @@ def test_nfce_sem_url_de_consulta_por_chave_recusa() -> None:
         nota.validar()
 
 
+@pytest.mark.parametrize("tipo_emissao", ["6", "7"])
+def test_nfce_nao_tem_svc(tipo_emissao: str) -> None:
+    nota = _nota(tipo_emissao=tipo_emissao)
+    with pytest.raises(ErroDeNFe, match="NFC-e aceita tpEmis"):
+        nota.validar()
+
+
 def test_gerador_nfce_offline_monta_tpemis_chave_e_qrcode_assinado() -> None:
     # O dia faz parte do payload offline v3; fixe-o para o teste não mudar à
     # meia-noite e tornar a suíte intermitente.
