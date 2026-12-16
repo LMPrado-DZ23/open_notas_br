@@ -299,3 +299,24 @@ leitura. O que não tem página fica pendente na matriz com o documento que falt
 - Caixa postal e DTE, DCTFWeb e MIT, parcelamentos: têm
   página e ficam `NOT_STARTED` com `CONTRATO_SERPRO` até o próximo lote.
 - Contagem do uso por consumidor (ADR 0015): o uso é por tenant.
+
+### Regras transversais (mescla de 2026-12-16)
+
+- **Nada aberto nem travado no banco durante a rede.** A trava e a intenção (`enviando`, com o pedido) são commitadas
+  antes de qualquer chamada; as leituras da credencial e do termo também fecham a transação antes da rede (`_Contexto.chamada`).
+  A linha só é relida com trava depois da resposta (`_gravar`). Teste: o banco é medido de dentro do simulador, a cada ida
+  à rede (nenhuma transação aberta, nenhuma trava de aconselhamento).
+- **Reserva com dono.** A linha `enviando` é a reserva da chamada com custo ou efeito: a requisição igual (mesma chave) não
+  envia e responde `IDEMPOTENCIA_EM_ANDAMENTO` (409); passado `PRAZO_ENVIANDO` sem mudança, só a consulta e a decisão de quem
+  opera a liberam. Duas requisições iguais chamam o Serpro uma vez só.
+- **Resposta tardia não sobrescreve desfecho.** O desfecho só entra na linha ainda aberta (`_gravar`, com trava): a queda que
+  chega depois de a reconciliação concluir a operação não a desfaz.
+- **Texto de exceção fica fora.** Falha não prevista do conector (resposta fora do formato, defeito) vira
+  `INTEGRA_CONTADOR_INACESSIVEL` (nada enviado) ou `RESULTADO_INDETERMINADO` (já enviado) só com o **tipo** da exceção e
+  `from None`: o texto pode trazer CNPJ ou documento e não vai à resposta nem ao log. O 422 das rotas `/v1/integra-contador/*`
+  e `/v1/me/integra-contador/*` não ecoa o `input` do corpo; a credencial está em `ROTAS_COM_SEGREDO_NO_CORPO`.
+- **Produção e contratação desligadas por padrão.** O modelo `integra-contador` entra em `MODELOS_HABILITAVEIS` (o operador
+  habilita por tenant), a emissão e a transmissão exigem `INTEGRA_CONTADOR_TRANSMISSAO_HABILITADA` (desligada, `.env.example`
+  sem segredo) e teto e orçamento do dono. Não há contrato com o Serpro (D30): nenhum teste abre conexão real (guarda no
+  `conftest`).
+- **Migrations.** 0051 religada depois da 0070 e 0068 depois dela: a cabeça única é a 0068.
