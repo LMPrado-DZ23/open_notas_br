@@ -279,7 +279,7 @@ def test_evento_de_tributacao_do_simples_nacional_e_da_administracao_tributaria(
 
 
 def test_g65_diz_tpfat_1_mas_o_xsd_chama_o_faturamento_normal_de_0() -> None:
-    """A divergência que o ADR 0018 registra: vale o XSD (`TFatNFCom`), e o motor só emite tpFat 0."""
+    """A divergência que o ADR 0019 registra: vale o XSD (`TFatNFCom`), e o motor só emite tpFat 0."""
     anexo = _texto_pdf("MOC_NFCOM_Anexo-I_Leiaute-e-Regras-de-Validacao_v1.00a.pdf")
     xsd = (SCHEMAS / "nfcomTiposBasico_v1.00.xsd").read_text(encoding="utf-8")
 

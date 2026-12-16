@@ -201,6 +201,17 @@ class Lote:
 
 
 @dataclass(frozen=True, slots=True)
+class FiltroNfse:
+    """Escolha (`xsd:choice`) de `ConsultarNfseServicoPrestado` e `ConsultarNfseServicoTomado`: exatamente uma."""
+
+    numero_nfse: int | None = None
+    #: `PeriodoEmissao`: data inicial e final (inclusive).
+    emissao: tuple[date, date] | None = None
+    #: `PeriodoCompetencia`: data inicial e final (inclusive).
+    competencia: tuple[date, date] | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class PedidoCancelamento:
     """`tcInfPedidoCancelamento` com `tcIdentificacaoNfse`. `id_pedido` é o alvo da assinatura."""
 

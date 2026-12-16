@@ -343,7 +343,10 @@ deliberado — renumerar ADR aceita reescreveria histórico — mas é preciso s
 | [`0016-venda-preflight-responsavel-tecnico`](adr/0016-venda-preflight-responsavel-tecnico.md) | Venda → documento por regra da empresa, preflight por UF/município e infRespTec com CSRT no cofre | 2026-12-13 | aceita (V7 §10.2, §10.3 e §10.10) |
 | [`0017-nfse-leiaute-102-transicao`](adr/0017-nfse-leiaute-102-transicao.md) | NFS-e nacional: leiaute 1.02 por envio (endpoints v2 em produção), 1.01 só como escolha explícita na transição; Release 4 pendente de XSD | 2026-12-14 | aceita |
 | [`0018-teste-de-propriedade-hypothesis`](adr/0018-teste-de-propriedade-hypothesis.md) | Teste de propriedade e fuzz com `hypothesis` (dev), perfil `ci` determinístico e perfil `longo` manual | 2026-12-15 | aceita |
+| [`0019-nfcom-substituicao-e-ajuste`](adr/0019-nfcom-substituicao-e-ajuste.md) | NFCom: substituição, ajuste, cancelamento com prova e eventos do Simples Nacional | 2026-12-15 | aceita |
 | [`0035-nfag-nfgas-pacotes-e-vigencia`](adr/0035-nfag-nfgas-pacotes-e-vigencia.md) | NFAg e NFGás: PL NT2026.004 RTC 1.02, regras por data, SVRS para as 27 UFs e núcleo comum dos DF-e da SVRS | 2026-12-15 | aceita e implementada |
+| [`0040-cofre-cadeia-icp-brasil-e-revogacao`](adr/0040-cofre-cadeia-icp-brasil-e-revogacao.md) | Cofre do A1: cadeia ICP-Brasil com pacote oficial de hash conferido, revogação por LCR com proteção contra SSRF; indisponibilidade segue com aviso e trilha | 2026-12-15 | aceita (V7 §11) |
+| [`0041-trilha-auditoria-encadeada`](adr/0041-trilha-auditoria-encadeada.md) | Trilha de auditoria encadeada por HMAC por tenant, marco para o legado, dado pessoal fora do HMAC (compromisso com sal) para a eliminação da LGPD | 2026-12-15 | aceita (V7 §11) |
 
 Regra prática: decisão que muda **como o projeto é construído** (dependência, auth, observabilidade,
 ferramenta) vai para `docs/adr/`. Decisão que muda **o que o núcleo afirma sobre um XML** fica aqui,

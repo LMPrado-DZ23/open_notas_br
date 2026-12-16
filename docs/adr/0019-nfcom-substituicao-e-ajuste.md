@@ -1,4 +1,4 @@
-# ADR 0018 — NFCom: substituição, ajuste, cancelamento com prova e eventos do SN
+# ADR 0019 — NFCom: substituição, ajuste, cancelamento com prova e eventos do SN
 
 - **Estado:** aceito (com duas interpretações pendentes do dono, abaixo)
 - **Escopo:** `app/nfcom/pedido.py`, `app/nfcom/gerador.py`, `app/nfcom/servico.py`, `app/api/v1/nfcom.py`,

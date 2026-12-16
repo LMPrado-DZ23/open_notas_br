@@ -38,6 +38,7 @@ from lxml import etree
 from app.contingencia.assinatura import assinar_chave
 from app.core.fiscal import dh_emi
 from app.mdfe import documento, qrcode, rodoviario, validar
+from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from notasbr.chave import ChaveAcesso
 from notasbr.erros import ChaveInvalida
 
@@ -115,6 +116,8 @@ class DadosMDFe:
     tipo_emissao: str = "1"
     #: `sign` do QR Code em contingência (RSA-SHA1 da chave); `gerar_assinado` o produz com o certificado.
     sign_qrcode: str | None = None
+    #: `infRespTec` do tenant (V7 §10.10). `None` = tenant sem os dados: o grupo não sai. Nunca leva CSRT.
+    responsavel_tecnico: ResponsavelTecnico | None = None
 
 
 def _conferir_documento(dados: DadosMDFe) -> None:
@@ -278,6 +281,12 @@ def gerar(dados: DadosMDFe) -> etree._Element:
     _sub(tot, "vCarga", f"{dados.valor_carga:.2f}")
     _sub(tot, "cUnid", "01")
     _sub(tot, "qCarga", f"{dados.peso:.4f}")
+
+    # `infRespTec` depois de `autXML` e `infAdic`; `hashCSRT` sem cálculo definido para o MDF-e.
+    if dados.responsavel_tecnico is not None:
+        resp = _sub(inf, "infRespTec")
+        for tag, valor in dados.responsavel_tecnico.campos_sem_csrt().items():
+            _sub(resp, tag, valor)
 
     # Regra F114 (rejeição 480): `infMDFeSupl` depois de `infMDFe`, antes da assinatura (MOC §9.2.1 e §9.4).
     # O mesmo `tpAmb` do `ide`.

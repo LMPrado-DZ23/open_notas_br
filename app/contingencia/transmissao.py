@@ -39,10 +39,15 @@ from app.nfe.servico import interpretar_autorizacao
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 from app.nfgas.perfil import PERFIL as PERFIL_NFGAS
 
+#: Veredito de autorização (uso autorizado e autorizado fora de prazo) nos cinco modelos com contingência.
+CSTAT_AUTORIZADA = frozenset({"100", "150"})
+
 
 @dataclass(frozen=True, slots=True)
 class RetornoTransmissao:
-    """Desfecho de uma transmissão: autorizado só com protocolo e `proc` montado (A5)."""
+    """Desfecho de uma transmissão: autorizado só com veredito de autorização, protocolo e `proc` montado (A5).
+
+    Denegação (110, 301, 302...) traz protocolo e pode trazer o `proc`, e não é autorização."""
 
     cstat: str
     motivo: str | None
@@ -51,7 +56,7 @@ class RetornoTransmissao:
 
     @property
     def autorizada(self) -> bool:
-        return self.proc is not None and bool(self.protocolo)
+        return self.cstat in CSTAT_AUTORIZADA and self.proc is not None and bool(self.protocolo)
 
 
 @dataclass(frozen=True, slots=True)

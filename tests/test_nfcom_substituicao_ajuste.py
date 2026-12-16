@@ -1,6 +1,6 @@
 """NFCom de substituição (`finNFCom` 3) e de ajuste (`finNFCom` 4): grupo `gSub`, referência do ajuste por item
 (`chNFComAnt`/`nItemAnt`), regras G43 a G66 do Anexo I que se conferem sem o autorizador, L07 (524) no cancelamento,
-DANFE-COM com a referência, /v1 e /v2, idempotência e repetição (ADR 0018).
+DANFE-COM com a referência, /v1 e /v2, idempotência e repetição (ADR 0019).
 
 As regras que dependem de o autorizador conhecer a nota anterior (G48 a G52, G54 a G56, G60 a G63, G66 e o tpFat
 da anterior na G65) não são conferidas aqui, e o teste `test_regras_do_autorizador_nao_sao_conferidas_aqui` fixa isso.

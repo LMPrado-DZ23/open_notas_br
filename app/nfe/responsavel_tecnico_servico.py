@@ -28,13 +28,25 @@ def em_uso(gravados: Iterable[CsrtTenant]) -> dict[str, CsrtTenant]:
     return {c.uf: c for c in sorted(gravados, key=lambda c: (c.updated_at, c.id_csrt))}
 
 
+async def _dados(sessao: AsyncSession, tenant_id: uuid.UUID) -> ResponsavelTecnicoTenant | None:
+    return await sessao.scalar(
+        select(ResponsavelTecnicoTenant).where(ResponsavelTecnicoTenant.tenant_id == tenant_id)
+    )
+
+
+async def sem_csrt(sessao: AsyncSession, tenant_id: uuid.UUID) -> ResponsavelTecnico | None:
+    """Só os dados do grupo, sem abrir o cofre: para CT-e, CT-e OS e MDF-e, cujo XSD não define o `hashCSRT`."""
+    dados = await _dados(sessao, tenant_id)
+    if dados is None:
+        return None
+    return ResponsavelTecnico(dados.cnpj, dados.contato, dados.email, dados.fone)
+
+
 async def do_tenant(
     sessao: AsyncSession, tenant_id: uuid.UUID, *, uf: str
 ) -> ResponsavelTecnico | None:
     """`None` quando o tenant não configurou o responsável técnico: o grupo não sai (D23)."""
-    dados = await sessao.scalar(
-        select(ResponsavelTecnicoTenant).where(ResponsavelTecnicoTenant.tenant_id == tenant_id)
-    )
+    dados = await _dados(sessao, tenant_id)
     if dados is None:
         return None
     gravados = await sessao.scalars(
@@ -54,4 +66,4 @@ async def do_tenant(
     )
 
 
-__all__ = ["aad", "do_tenant", "em_uso"]
+__all__ = ["aad", "do_tenant", "em_uso", "sem_csrt"]

@@ -20,7 +20,7 @@ de cima para baixo:
 
 Referências a outros documentos (`gSub` da NFCom de substituição e `chNFComAnt`/`nItemAnt` do item de ajuste): o
 Anexo II não prevê campo para elas. Saem em um quadro próprio, "REFERÊNCIA A OUTRO DOCUMENTO", logo depois da
-identificação, só quando o XML as traz: acréscimo do motor, sem posição regulada pela fonte (ADR 0018).
+identificação, só quando o XML as traz: acréscimo do motor, sem posição regulada pela fonte (ADR 0019).
 
 A Divisão VIII é livre do emitente (boleto, detalhamento de chamadas) e não sai do XML: não é impressa.
 """

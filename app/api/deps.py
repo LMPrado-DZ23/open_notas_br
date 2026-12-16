@@ -50,6 +50,8 @@ ESCOPOS_ALTERNATIVOS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"^/v1/nfe/dfe/consultar$"), "recebidos"),
     (re.compile(r"^/v2/recebidos/sincronizar$"), "recebidos"),
     (re.compile(r"^/v2/recebidos/[^/]+/manifestacao$"), "recebidos"),
+    # Exportação em lote (ADR 0025): o acesso delegado do contador pede e cancela com `exportacao`, sem `emissao`.
+    (re.compile(r"^/v1/exportacoes(/[^/]+)?$"), "exportacao"),
 )
 
 
@@ -99,6 +101,12 @@ ROTAS_SO_DO_DONO: tuple[re.Pattern[str], ...] = (
     re.compile(r"^/v2/nfce/credenciais(/|$)"),
     re.compile(r"^/v2/webhooks(/|$)"),
 )
+
+
+#: Únicas rotas do **acesso delegado** (vínculo com `delegacao`, ADR 0025). Lista de permissão, não de bloqueio: rota
+#: nova não abre para o contador sem decisão. Fora dela, o delegado não emite, não cancela, não transmite e não vê
+#: certificado, CSC, credencial nem documento fora da exportação (que aplica documentos, direções e período dele).
+ROTAS_DO_DELEGADO: tuple[re.Pattern[str], ...] = (re.compile(r"^/v1/exportacoes(/|$)"),)
 
 
 async def consumidor_ativo(db: AsyncSession, consumidor_id: uuid.UUID) -> Consumidor:
@@ -154,6 +162,20 @@ def _recusar_rota_do_dono(caminho: str) -> None:
                 "procuração são do consumidor dono)"
             ),
         )
+
+
+def _recusar_fora_da_delegacao(vinculo: VinculoConsumidor, caminho: str) -> None:
+    if vinculo.delegacao is not None and not any(p.match(caminho) for p in ROTAS_DO_DELEGADO):
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe="acesso delegado só lê e exporta XML pelas rotas /v1/exportacoes",
+        )
+
+
+def vinculo_da_requisicao(request: Request) -> VinculoConsumidor | None:
+    """Vínculo cuja credencial autenticou a requisição, ou `None` (chave do próprio tenant)."""
+    vinculo = getattr(request.state, "vinculo", None)
+    return vinculo if isinstance(vinculo, VinculoConsumidor) else None
 
 
 async def marcar_consumidor(
@@ -221,6 +243,8 @@ async def tenant_atual(
         tenant, vinculo, consumidor = await _autenticar_chave_de_tenant(db, x_api_key)
         if vinculo is not None:
             _recusar_rota_do_dono(request.url.path)
+            _recusar_fora_da_delegacao(vinculo, request.url.path)
+        request.state.vinculo = vinculo
         _exigir_escopo(tenant, request.method, request.url.path)
         registrar_tenant_autenticado(request, tenant)
         await marcar_consumidor(request, db, consumidor, tenant.id, settings)

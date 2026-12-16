@@ -196,7 +196,7 @@ def test_reconciliacao_converte_o_nome_persistido() -> None:
 
 # ------------------------------------------------------------- (4) manifestação: classificação do erro
 async def test_manifestacao_com_retorno_fora_do_servico_e_retentavel_e_nao_grava(
-    cliente, app_teste, sessao_db, tenant_pronto
+    cliente, app_teste, sessao_db, tenant_pronto, endpoint_an_manifestacao
 ) -> None:
     """Achado (4): antes, raiz errada → `ErroValidacaoNFe` → `ErroTransporte` (retentável, 504, nada gravado).
     Agora o `desenvelopar` barra a raiz errada antes e o `ClienteSefaz` a converte no mesmo `ErroTransporte`: a

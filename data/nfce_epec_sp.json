@@ -1,0 +1,32 @@
+{
+  "fonte": "https://portal.fazenda.sp.gov.br/servicos/nfce/Paginas/WebServices.aspx",
+  "arquivo": "sources/oficiais/nfce-epec-sp-2026-12-15/WebServices-portal.html",
+  "sha256": "2d6d19773cc00dc3ef6900a6a0512712fd60efe5db11e5813c3f7274e0557b50",
+  "nota": "Transcrição literal da seção '1.2 WebService do ambiente de ... da contingência EPEC' de cada ambiente. URL como está na página, sem completar.",
+  "servicos": [
+    {
+      "servico": "RecepcaoEPEC",
+      "rotulo_na_fonte": "RecepcaoEPEC",
+      "ambiente": "2",
+      "url_na_fonte": "https://homologacao.nfce.epec.fazenda.sp.gov.br/EPECws/RecepcaoEPEC.asm"
+    },
+    {
+      "servico": "EPECStatusServico",
+      "rotulo_na_fonte": "NfeStatusServico2",
+      "ambiente": "2",
+      "url_na_fonte": "https://homologacao.nfce.epec.fazenda.sp.gov.br/EPECws/EPECStatusServico.asmx"
+    },
+    {
+      "servico": "RecepcaoEPEC",
+      "rotulo_na_fonte": "RecepcaoEPEC",
+      "ambiente": "1",
+      "url_na_fonte": "https://nfce.epec.fazenda.sp.gov.br/EPECws/RecepcaoEPEC.asm"
+    },
+    {
+      "servico": "EPECStatusServico",
+      "rotulo_na_fonte": "NfeStatusServico2",
+      "ambiente": "1",
+      "url_na_fonte": "https://nfce.epec.fazenda.sp.gov.br/EPECws/EPECStatusServico.asm"
+    }
+  ]
+}

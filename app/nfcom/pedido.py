@@ -12,7 +12,7 @@ Conferências, todas juntas antes de recusar (o cliente corrige tudo de uma vez)
 3. `REGRA_LEIAUTE` — regras do Anexo I conferíveis sem o autorizador, cada uma com a regra e a rejeição. Da NFCom
    de substituição e de ajuste (G43 a G66): G43, G44, G45, G46, G47, G53, G58, G59, G64 e G80 conferem aqui; as que
    dependem de o autorizador conhecer a nota anterior (G48 a G52, G54 a G56, G60 a G63, G66 e o tpFat da anterior
-   na G65) ficam com ele (`docs/adr/0018-nfcom-substituicao-e-ajuste.md`);
+   na G65) ficam com ele (`docs/adr/0019-nfcom-substituicao-e-ajuste.md`);
 4. `TRIBUTO_INCONSISTENTE` — `valor == arredonda_par(base x alíquota)` (ABNT NBR 5891, empate para o par) onde o
    leiaute define a fórmula (G99 a G104 e o grupo IBSCBS); o Anexo tolera R$ 0,10, o contrato exige o exato;
 5. `TOTAL_DIVERGENTE` — cada total informado é a soma dos itens com o sinal do `cClass` (§7.7 do MOC: código que
@@ -704,7 +704,7 @@ def _conferir_cabecalho(
             )
     _conferir_substituicao(erros, emitente, documento, hoje=hoje)
     # G78 (rejeição 270): faturamento normal exige gFat, salvo pré-pago ou cessão de meios de rede. A NFCom de ajuste
-    # não leva fatura (G80, rejeição 273): ver o ADR 0018 sobre a contradição entre as duas.
+    # não leva fatura (G80, rejeição 273): ver o ADR 0019 sobre a contradição entre as duas.
     if (
         documento.gFat is None
         and ide.finNFCom != "4"

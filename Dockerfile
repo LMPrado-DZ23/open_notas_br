@@ -40,6 +40,9 @@ COPY data ./data
 COPY sources/oficiais/lc123/simples-*.json ./sources/oficiais/lc123/
 # Simples de 2027 em diante (Anexos XVIII a XXII da LC 214/2025, extraídos): também lido em runtime pela prévia.
 COPY sources/oficiais/motor-tributario-3-2026-12-14/simples-*.json ./sources/oficiais/motor-tributario-3-2026-12-14/
+# Pacote oficial das ACs da ICP-Brasil (AC Raiz/ITI): âncoras da conferência do A1 no cofre (ADR 0040). O SHA-512
+# é conferido em runtime contra CERTIFICADO_ICP_PACOTE_SHA512; sem o arquivo, envio e uso de certificado falham.
+COPY sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/ACcompactado.zip ./sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/
 # Comandos operacionais: `python -m scripts.importar_catalogo`, `scripts.seed_municipios` e a verificação
 # de dados da imagem (`scripts.verificar_dados_imagem`, usada pelo CI).
 COPY scripts ./scripts

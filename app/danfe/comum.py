@@ -99,6 +99,10 @@ TEXTO_VIA_ESTABELECIMENTO = "Via do Estabelecimento"
 #: EPEC da NF-e (`tpEmis` 4): expressão do corpo do DANFE (MOC 7.0 Visão Geral §3.3.1 e Anexo III §2.1.4).
 TIPO_EMISSAO_EPEC = "4"
 TEXTO_EPEC = f"DANFE impresso em contingência {TRAVESSAO} EPEC regularmente recebida pela Receita Federal do Brasil"
+#: EPEC da NFC-e (SP): expressão do corpo do DANFE, literal da NT 2014.003 v1.01 da SEFAZ-SP, §03.1 ("DPEC" na fonte).
+TEXTO_EPEC_NFCE = (
+    f"DANFE impresso em contingência {TRAVESSAO} DPEC regularmente recebida pela SEFAZ autorizadora"
+)
 #: Rótulo do campo 2 do DANFE com EPEC (MOC 7.0 Anexo II §3.9.3).
 ROTULO_PROTOCOLO_EPEC = "PROTOCOLO DE AUTORIZAÇÃO DO EPEC"
 #: MDF-e off-line (`tpEmis` 2): "no local destinado a impressão do Protocolo de Autorização" (MOC MDF-e 3.00b
@@ -192,9 +196,10 @@ def contingencia_atual() -> InfoContingencia:
 
 
 def epec_registrado(documento: str, tipo_emissao: str, protocolo: str) -> bool:
-    """NF-e com EPEC registrado (protocolo e data/hora, Anexo II §3.9.3) e ainda sem a autorização de uso da NF-e."""
+    """NF-e ou NFC-e com EPEC registrado (protocolo e data/hora: Anexo II §3.9.3; NT 2014.003 §03.1a D) e ainda sem a
+    autorização de uso."""
     return (
-        documento == "nfe"
+        documento in {"nfe", "nfce"}
         and tipo_emissao == TIPO_EMISSAO_EPEC
         and not protocolo
         and bool(contingencia_atual().epec_protocolo)
@@ -249,7 +254,7 @@ def avisos_sem_valor_fiscal(
     if em_contingencia_offline(documento, tipo_emissao, protocolo):
         avisos.extend(TEXTO_CONTINGENCIA)
     elif epec_registrado(documento, tipo_emissao, protocolo):
-        avisos.append(TEXTO_EPEC)
+        avisos.append(TEXTO_EPEC_NFCE if documento == "nfce" else TEXTO_EPEC)
     elif mdfe_em_contingencia(documento, tipo_emissao, protocolo):
         avisos.append(TEXTO_MDFE_CONTINGENCIA)
     elif cte_em_contingencia(documento, tipo_emissao, protocolo):

@@ -38,6 +38,7 @@ from typing import cast
 from lxml import etree
 
 from app.contingencia.assinatura import assinar_chave
+from app.core.ambiente import ambiente_fiscal
 from app.core.fiscal import FUSO_BRASILIA, dh_emi
 from app.cte import (
     EMISSAO_OFFLINE,
@@ -67,6 +68,8 @@ from app.cte.comum import (
     sub,
     validar_icms,
 )
+from app.db.models.enums import AmbienteFiscal
+from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from notasbr.cadastros import cnpj_valido, cpf_valido
 from notasbr.chave import ChaveAcesso, chave_valida, codigo_uf
 from notasbr.erros import ChaveInvalida
@@ -312,6 +315,8 @@ class DadosCTe:
     #: `dhCont`/`xJust`: só no off-line, e obrigatórios nele (`conferir_dhcont_xjust`).
     dh_cont: datetime | None = None
     justificativa: str | None = None
+    #: `infRespTec` do tenant (V7 §10.10). `None` = tenant sem os dados: o grupo não sai. Nunca leva CSRT.
+    responsavel_tecnico: ResponsavelTecnico | None = None
 
     @property
     def todos_documentos_nfe(self) -> tuple[DocumentoNFe, ...]:
@@ -628,7 +633,11 @@ def _validar_valores(dados: DadosCTe, tomador: Pessoa) -> None:
     tributos = dados.ibscbs
     reforma.validar_regime(tributos, crt=dados.emitente.crt, regime=dados.emitente.regime_ibscbs)
     if tributos is not None:
-        reforma.validar(tributos, emissao=emissao.date(), homologacao=dados.ambiente == "2")
+        reforma.validar(
+            tributos,
+            emissao=emissao.date(),
+            homologacao=ambiente_fiscal(dados.ambiente) is AmbienteFiscal.HOMOLOGACAO,
+        )
         if tributos.doacao and dados.emitente.cnpj == tomador.documento:
             raise ValueError(
                 "NT CT-e 2026.004 §3, rejeição 1055: doação com CNPJ/CPF do emitente igual ao do tomador"
@@ -1071,6 +1080,12 @@ def gerar(dados: DadosCTe) -> etree._Element:
     _normal(inf, dados)
     for documento in dados.autorizados_xml:
         sub(sub(inf, "autXML"), "CNPJ" if len(documento) == 14 else "CPF", documento)
+
+    # `infRespTec` fecha o `infCte` (depois de `autXML`); `hashCSRT` sem cálculo definido para o CT-e.
+    if dados.responsavel_tecnico is not None:
+        resp = sub(inf, "infRespTec")
+        for tag, valor in dados.responsavel_tecnico.campos_sem_csrt().items():
+            sub(resp, tag, valor)
 
     # Regra H128 (rejeição 850): `infCTeSupl` depois de `infCte` e antes da assinatura (MOC §9.2.1 e §9.4).
     # O `tpAmb` do QR Code é o mesmo valor que vai no `ide`.
