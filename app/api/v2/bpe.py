@@ -76,7 +76,7 @@ from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.danfe import gerar as gerar_representacao
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -375,6 +375,7 @@ def montar_router(
             certificado=certificado,
             numero=numero,
             gerar=gerar,
+            em_voo=True,
         )
         registro.fiscal_document_id = documento.id
         registro.estado = "processando"
@@ -487,6 +488,7 @@ def montar_router(
         # Sem trava antes da rede: a ordem das travas é documento fiscal (relido pelo serviço depois da resposta), depois
         # registro v2 (`_retomar`). O estado é decidido de novo sobre o que estiver gravado.
         registro = await registro_obrigatorio(db, tenant, modelo, referencia)
+        exigir_escopo_de_consulta(tenant, ambiente=ambiente_do_contrato_v2(registro.ambiente))
         documento = await _documento(db, registro)
         if registro.estado not in A_RECONSULTAR or documento is None:
             return _saida(registro, documento)

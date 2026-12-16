@@ -32,7 +32,11 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.fiscal import FUSO_BRASILIA
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import (
+    exigir_escopo_de_consulta,
+    exigir_escopo_de_transmissao,
+    exigir_producao_habilitada,
+)
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.danfe import gerar as gerar_representacao
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
@@ -40,7 +44,7 @@ from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
-from app.nfe.reconciliacao import cstat_da_prova, tem_autorizacao
+from app.nfe.reconciliacao import cstat_da_prova, cstat_gravado, tem_autorizacao
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 
 router = APIRouter(prefix="/bpe", tags=["bpe"])
@@ -150,7 +154,9 @@ def saida(documento: FiscalDocument, *, proxima_acao: str | None = None) -> BPeO
         serie=int(documento.serie or 0),
         ambiente=str(documento.ambiente),
         tp_emis=_tp_emis(documento),
-        cstat=cstat_da_prova(documento),
+        # Cancelado ou substituído não devolve o 100 do protocolo: quem só olha o código o trataria como válido. O
+        # substituído devolve a situação que a consulta deu (102); o cancelado, vazio (o cancelamento está em `cancelado`).
+        cstat=documento.codigo_status or "" if substituido else cstat_gravado(documento),
         motivo=documento.mensagem_status,
         protocolo=documento.protocolo,
         autorizado=bool(documento.xml_autorizado) and not cancelado and not substituido,
@@ -185,6 +191,8 @@ async def _gerar(
     pedido: BPeIn,
     ambiente: AmbienteFiscal,
     contingencia: ContingenciaBPeIn | None = None,
+    *,
+    em_voo: bool = False,
 ) -> FiscalDocument:
     # A data do leiaute é a de Brasília: AAMM da chave, `dhEmi`, validade e o ano do `vTotDFe` (NT 2026.004 §4).
     momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
@@ -203,6 +211,7 @@ async def _gerar(
         dh_emissao=momento,
         certificado=certificado,
         contingencia=contingencia,
+        em_voo=em_voo,
     )
 
 
@@ -242,6 +251,7 @@ async def transmitir_gravado(
             db, documento, transporte=transporte, url=url, circuito=servico.circuito(uf, variante)
         )
     except CircuitoAberto as exc:
+        await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {uf}; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
@@ -295,7 +305,7 @@ async def emitir_bpe(
     exigir_escopo_de_transmissao(tenant)
     ambiente = AmbienteFiscal(pedido.ambiente)
     if ambiente is AmbienteFiscal.PRODUCAO:
-        servico.exigir_producao(tenant)
+        exigir_producao_habilitada(tenant, modelo=COMUM.slug, ambiente=ambiente)
     uf = pedido.emitente.enderEmit.UF
     if pedido.contingencia is not None:
         # Off-line: nada vai ao autorizador agora (MOC §12); o bilhete nasce com o prazo da regularização.
@@ -315,7 +325,7 @@ async def emitir_bpe(
     url = await servico.url_servico(
         db, uf=uf, ambiente=tp_amb(ambiente), servico=ServicoSefaz.BPE_RECEPCAO
     )
-    documento = await _gerar(db, tenant, pedido, ambiente)
+    documento = await _gerar(db, tenant, pedido, ambiente, em_voo=True)
     # Gravado antes do envio: uma queda depois de transmitir deixa o BP-e aqui, para a consulta resolver.
     await db.commit()
     return await transmitir_gravado(db, tenant, documento, transporte=transporte, url=url, uf=uf)
@@ -333,6 +343,8 @@ async def status_bpe(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> StatusBPeOut:
+    # Em produção o status também exige o escopo de emissão: consulta com efeito de sondagem do autorizador.
+    exigir_escopo_de_consulta(tenant, ambiente=AmbienteFiscal(ambiente))
     sigla = uf.upper()
     try:
         codigo_de(sigla)
@@ -390,6 +402,8 @@ async def consultar_documento(
     variante: Variante = COMUM,
 ) -> BPeOut:
     """Consulta a situação no autorizador e completa a prova; compartilhado com o TM e o TA."""
+    # Em produção a consulta exige o escopo de emissão, o mesmo da transmissão.
+    exigir_escopo_de_consulta(tenant, ambiente=AmbienteFiscal(documento.ambiente))
     chave = documento.chave
     url = await servico.url_servico(
         db,

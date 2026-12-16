@@ -46,6 +46,8 @@ def pedido(**extra) -> dict:
             "motor": "fiscal-engine:v1",
             "arredondamento": "nbr5891-half-even-v1",
         },
+        # Emissão no instante fixo dos testes: o embarque é relativo a ele, e o relógio não decide o resultado.
+        "dhEmi": c.MOMENTO.isoformat(),
         "emitente": c.emitente(),
         "documento": c.documento(),
     }

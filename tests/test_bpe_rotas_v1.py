@@ -347,7 +347,10 @@ class TestTransmissao:
             proc = autorizacao.montar_proc(documento.xml_assinado.encode(), retorno.protocolo_xml)
             await sessao_db.execute(
                 update(FiscalDocument).values(
-                    xml_autorizado=proc.decode(), protocolo=c.PROTOCOLO, codigo_status="100"
+                    xml_autorizado=proc.decode(),
+                    protocolo=c.PROTOCOLO,
+                    codigo_status="100",
+                    mensagem_status="Autorizado o uso do BP-e",
                 )
             )
             await sessao_db.commit()
@@ -361,7 +364,8 @@ class TestTransmissao:
         gravado = await _documento(sessao_db, resposta.json()["chave"])
         assert gravado.protocolo == c.PROTOCOLO
         # Nada da resposta atrasada entra na linha: nem o cStat, nem o motivo.
-        assert gravado.codigo_status == "100" and gravado.mensagem_status is None
+        assert gravado.codigo_status == "100"
+        assert gravado.mensagem_status == "Autorizado o uso do BP-e"
 
     async def test_queda_depois_que_outra_transacao_autorizou_nao_rebaixa(
         self, cliente, tenant, transporte_falso, sessao_db
@@ -558,7 +562,7 @@ class TestConsultaEStatus:
         cancelada = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
         assert cancelada.json()["cancelado"] is True and cancelada.json()["autorizado"] is False
         documento = await _documento(sessao_db, chave)
-        assert documento.codigo_status == "CANCELADA" and cancelada.json()["cstat"] == "100"
+        assert documento.codigo_status == "CANCELADA" and cancelada.json()["cstat"] == ""
 
     async def test_consulta_102_completa_a_prova_sem_dar_o_bilhete_por_autorizado(
         self, cliente, tenant, transporte_falso, sessao_db
@@ -619,7 +623,7 @@ class TestConsultaEStatus:
 
         assert resposta.json()["autorizado"] is False and resposta.json()["substituido"] is True
         situacao = await cliente.get(f"/v1/bpe/{chave}", headers=tenant["cabecalho"])
-        assert situacao.json()["substituido"] is True and situacao.json()["cstat"] == "100"
+        assert situacao.json()["substituido"] is True and situacao.json()["cstat"] == "102"
 
     async def test_consulta_de_outro_ambiente_nao_completa_a_prova(
         self, cliente, tenant, transporte_falso, sessao_db
@@ -759,25 +763,32 @@ class TestEventos:
             "cancelado"
         ] is False
 
-    async def test_631_aceita_sem_prova_e_a_consulta_completa(
+    async def test_631_sem_prova_nao_e_aceite_e_a_consulta_completa(
         self, cliente, tenant, transporte_falso, sessao_db
     ) -> None:
         chave = await _autorizado(cliente, tenant, transporte_falso)
         _autorizador(
             transporte_falso, evento=lambda corpo: c.ret_evento(chave, cstat="631", protocolo=None)
         )
-        aceito = await _evento(cliente, tenant, chave)
+        duplicidade = await _evento(cliente, tenant, chave)
+        # Duplicidade sem prova não é aceite: 504, a tentativa fica pendente com o retorno bruto e o BP-e não é
+        # marcado cancelado; a consulta (que traz o `procEventoBPe`) é quem fecha.
         assert (
-            aceito.json()["aceito"]
-            and aceito.json()["duplicado"]
-            and not aceito.json()["comprovado"]
+            duplicidade.status_code == 504
+            and duplicidade.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
         )
+        sessao_db.expire_all()
         registro = (await sessao_db.scalars(select(NfeEvento))).one()
-        registro.cstat = (
-            None  # desfecho ainda pendente para a consulta completar (como depois de um timeout)
+        assert (
+            registro.cstat is None
+            and registro.proc_evento is None
+            and registro.reservado_ate is None
         )
-        await sessao_db.commit()
+        assert registro.motivo is not None and registro.motivo.startswith(
+            "retorno do autorizador sem prova"
+        )
         assinado, id_registro = registro.xml_evento.encode(), registro.id
+        assert (await _documento(sessao_db, chave)).cancelado_em is None
 
         def proc(**campos) -> str:
             retorno = desenvelopar(c.ret_evento(chave, **campos), servicos_soap.BPE_RECEPCAO_EVENTO)
@@ -974,34 +985,6 @@ class TestEventos:
         sessao_db.expire_all()
         assert (await sessao_db.scalars(select(NfeEvento))).one().proc_evento is not None
 
-    async def test_outro_pedido_que_regrava_a_intencao_vence(
-        self, cliente, tenant, transporte_falso, sessao_db, monkeypatch
-    ) -> None:
-        """A trava cai no commit da intenção; se outro pedido grava a própria intenção nesse intervalo, este
-        desiste sem transmitir."""
-        from app.bpe import servico
-
-        chave = await _autorizado(cliente, tenant, transporte_falso)
-        enviados: list[dict] = []
-        _autorizador(transporte_falso, evento=lambda corpo: c.ret_evento(chave), enviados=enviados)
-        original = servico.travar
-        chamadas = {"n": 0}
-
-        async def travar_com_outro_pedido(db, tenant_id, chave_trava):
-            chamadas["n"] += 1
-            if chamadas["n"] == 2:
-                await sessao_db.execute(update(NfeEvento).values(xml_evento="<outro/>"))
-                await sessao_db.commit()
-            await original(db, tenant_id, chave_trava)
-
-        monkeypatch.setattr(servico, "travar", travar_com_outro_pedido)
-        resposta = await _evento(cliente, tenant, chave)
-
-        assert (
-            resposta.status_code == 409 and resposta.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
-        )
-        assert enviados == []
-
     async def test_sequencia_maxima_da_poltrona(
         self, cliente, tenant, transporte_falso, sessao_db
     ) -> None:
@@ -1087,7 +1070,7 @@ class TestEventos:
         self, cliente, tenant, transporte_falso, sessao_db
     ) -> None:
         """A consulta trava o documento, não a chave do evento: se ela grava a prova do cancelamento enquanto este
-        pedido espera a resposta (que então é 631), a prova fica."""
+        pedido espera a resposta (que então é 631), a prova fica e a resposta tardia não a troca."""
         chave = await _autorizado(cliente, tenant, transporte_falso)
 
         async def consulta_ganha(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
@@ -1107,11 +1090,14 @@ class TestEventos:
         transporte_falso["impl"] = consulta_ganha
         resposta = await _evento(cliente, tenant, chave)
 
-        assert resposta.status_code == 200, resposta.text
-        assert resposta.json()["duplicado"] is True and resposta.json()["comprovado"] is True
+        # O desfecho que a consulta gravou vale: a resposta tardia (631 sem prova) não o sobrescreve, e este pedido
+        # responde que o evento já foi concluído.
+        assert resposta.status_code == 409, resposta.text
+        assert resposta.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
         sessao_db.expire_all()
         registro = (await sessao_db.scalars(select(NfeEvento))).one()
         assert registro.cstat == "135" and registro.protocolo_evento == c.PROTOCOLO_EVENTO
+        assert registro.proc_evento is not None
 
 
 class TestUfSemAutorizadorPublicado:
@@ -1163,6 +1149,7 @@ class TestUfSemAutorizadorPublicado:
                 "motor": "fiscal-engine:v1",
                 "arredondamento": "nbr5891-half-even-v1",
             },
+            "dhEmi": c.MOMENTO.isoformat(),
             "emitente": self._goias(),
             "documento": self._viagem_em_goias(),
         }
@@ -1238,35 +1225,6 @@ class TestEventoSerializadoPorBilhete:
         assert resposta.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
         assert enviados == []
         assert (await sessao_db.scalars(select(NfeEvento))).all() == []
-
-    async def test_cancelamento_concluido_antes_de_retomar_a_trava_nao_transmite(
-        self, cliente, tenant, transporte_falso, sessao_db, monkeypatch
-    ) -> None:
-        from app.bpe import servico
-
-        chave = await _autorizado(cliente, tenant, transporte_falso)
-        enviados: list[dict] = []
-        _autorizador(transporte_falso, evento=lambda corpo: c.ret_evento(chave), enviados=enviados)
-        original = servico.travar
-        chamadas = {"n": 0}
-
-        async def cancela_no_intervalo(db, tenant_id, chave_trava):
-            chamadas["n"] += 1
-            if chamadas["n"] == 2:
-                await sessao_db.execute(
-                    update(FiscalDocument).values(cancelado_em=datetime.now(UTC))
-                )
-                await sessao_db.commit()
-            await original(db, tenant_id, chave_trava)
-
-        monkeypatch.setattr(servico, "travar", cancela_no_intervalo)
-        resposta = await _evento(
-            cliente, tenant, chave, "nao_embarque", justificativa=JUSTIFICATIVA
-        )
-
-        assert resposta.status_code == 409, resposta.text
-        assert resposta.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
-        assert enviados == []
 
 
 class TestEventoUnicoComparaOPedido:

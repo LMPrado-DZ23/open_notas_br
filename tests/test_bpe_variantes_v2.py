@@ -56,6 +56,7 @@ def pedido(var: str, **extra) -> dict:
             "motor": "fiscal-engine:v1",
             "arredondamento": "nbr5891-half-even-v1",
         },
+        "dhEmi": c.MOMENTO.isoformat(),
         "emitente": base["emitente"],
         "documento": base["documento"],
     }
