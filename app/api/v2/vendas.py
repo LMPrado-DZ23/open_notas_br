@@ -281,6 +281,11 @@ async def _disparar(
     registro.gatilho = gatilho
     registro.regra = {"posicao": posicao, **regra}
     registro.regras_versao = versao
+    # A trilha entra **depois** da emissão: `registrar` trava a cabeça da cadeia do tenant até o commit, e a emissão
+    # chama a rede (SEFAZ, SEFIN ou prefeitura). Registrar antes seguraria a trava durante a espera, e um autorizador
+    # lento pararia toda operação do tenant que audita. A atomicidade é a mesma: recusa local da emissão desfaz a
+    # transação inteira, a venda e este evento juntos.
+    await _emitir(db, tenant, venda, modelo, emissao)
     await auditoria.registrar(
         db,
         acao="v2.venda.documento",
@@ -291,7 +296,6 @@ async def _disparar(
         resultado=f"{modelo}:{gatilho}:r{posicao}",
         detalhe={"modelo": modelo},
     )
-    await _emitir(db, tenant, venda, modelo, emissao)
 
 
 @router.post(
