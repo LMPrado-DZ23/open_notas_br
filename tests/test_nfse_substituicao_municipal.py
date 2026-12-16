@@ -354,13 +354,18 @@ class TestConcorrenciaEIdempotencia:
         self, cliente, sessao_db, prestador, transporte
     ) -> None:
         original = await _original(cliente, prestador)
-        transporte.pausa_s = (
-            0.4  # segura o primeiro pedido dentro do município enquanto o segundo chega
-        )
+        # O pedido que chega ao município fica lá até a outra requisição responder: evento, não `sleep`.
+        respondida = asyncio.Event()
+        transporte.segurar("SubstituirNfse", respondida.wait)
+
+        async def substituir(chave: str):
+            try:
+                return await _substituir(cliente, prestador, original, chave=chave)
+            finally:
+                respondida.set()
 
         primeira, segunda = await asyncio.gather(
-            _substituir(cliente, prestador, original, chave="subst-conc-aaaa"),
-            _substituir(cliente, prestador, original, chave="subst-conc-bbbb"),
+            substituir("subst-conc-aaaa"), substituir("subst-conc-bbbb")
         )
 
         assert sorted([primeira.status_code, segunda.status_code]) == [201, 409]
@@ -944,7 +949,7 @@ class TestTrocaAConfirmar:
     ) -> None:
         original, substituta = await self._a_confirmar(cliente, sessao_db, prestador, transporte)
         transporte.respostas["ConsultarNfsePorRps"] = [consulta_ok(numero_nfse(1), rps=1)]
-        transporte.pausa_s = 0.3
+        transporte.segurar("ConsultarNfsePorRps", asyncio.Barrier(2).wait)
 
         primeira, segunda = await asyncio.gather(
             cliente.post(f"/v1/emissoes/{substituta}/reconciliar", headers=cabecalho(prestador)),

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -214,6 +215,10 @@ def dados_do_envio(corpo: bytes, operacao: Operacao) -> etree._Element:
     return dados_enviados({"corpo": corpo}, operacao)[1]
 
 
+#: Teto de `TransporteMunicipal.segurar`: estoura se a outra requisição nunca chegar (regressão), não por lentidão.
+PRAZO_DA_ESPERA_S = 60
+
+
 class TransporteMunicipal:
     """Dublê do webservice: uma fila de respostas por operação; registra cada envio.
 
@@ -227,8 +232,15 @@ class TransporteMunicipal:
             for operacao, itens in respostas.items()
         }
         self.envios: list[dict[str, Any]] = []
-        #: Segundos de espera dentro de cada chamada (para provar concorrência de requisições).
-        self.pausa_s = 0.0
+        self.esperas: dict[str, Callable[[], Awaitable[object]]] = {}
+
+    def segurar(self, operacao: str, espera: Callable[[], Awaitable[object]]) -> None:
+        """Cada chamada `operacao` fica na rede até `espera()` terminar (uma barreira, um evento).
+
+        A ordem entre requisições simultâneas sai de evento, não de relógio: um `sleep` "suficiente" deixa de
+        bastar numa máquina carregada. O prazo só transforma em falha uma espera que nunca se cumpre.
+        """
+        self.esperas[operacao] = espera
 
     def operacoes(self) -> list[str]:
         return [envio["operacao"] for envio in self.envios]
@@ -245,8 +257,10 @@ class TransporteMunicipal:
                 "credencial": credencial,
             }
         )
-        if self.pausa_s:
-            await asyncio.sleep(self.pausa_s)
+        espera = self.esperas.get(operacao)
+        if espera is not None:
+            async with asyncio.timeout(PRAZO_DA_ESPERA_S):
+                await espera()
         fila = self.respostas[operacao]
         item = fila.pop(0) if len(fila) > 1 else fila[0]
         if isinstance(item, BaseException):

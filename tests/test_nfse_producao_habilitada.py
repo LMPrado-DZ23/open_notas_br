@@ -34,7 +34,12 @@ from app.nfse.adapter import SefinMockAdapter
 from app.nfse.constants import FUSO_BR
 from sqlalchemy import func, select
 
-from tests.apoio_abrasf204 import envelope_soap, lista_servicos, retorno_substituicao
+from tests.apoio_abrasf204 import (
+    CNPJ_PRESTADOR,
+    envelope_soap,
+    lista_servicos,
+    retorno_substituicao,
+)
 from tests.apoio_emissao_municipal import (
     TransporteMunicipal,
     cancelamento_ok,
@@ -74,6 +79,17 @@ def ambiente_teste(app_teste):
         SubstituirNfse=envelope_soap(Operacao.SUBSTITUIR_NFSE, retorno_substituicao()),
         ConsultarNfsePorFaixa=envelope_soap(
             Operacao.CONSULTAR_NFSE_POR_FAIXA, lista_servicos("ConsultarNfseFaixaResposta", 1)
+        ),
+        ConsultarNfseServicoPrestado=envelope_soap(
+            Operacao.CONSULTAR_NFSE_SERVICO_PRESTADO,
+            lista_servicos("ConsultarNfseServicoPrestadoResposta", 1),
+        ),
+        # Na consulta de tomadas o consulente (o tenant) é o tomador de cada nota.
+        ConsultarNfseServicoTomado=envelope_soap(
+            Operacao.CONSULTAR_NFSE_SERVICO_TOMADO,
+            lista_servicos("ConsultarNfseServicoTomadoResposta", 1).replace(
+                "<Cpf>12345678909</Cpf>", f"<Cnpj>{CNPJ_PRESTADOR}</Cnpj>"
+            ),
         ),
     )
     app_teste.dependency_overrides[emissoes.obter_transporte_municipal] = lambda: municipal
@@ -236,10 +252,19 @@ async def _substituir(cliente, tenant, invoice_id: str, corpo: dict[str, str]):
     )
 
 
-async def _consultar_faixa(cliente, tenant, ambiente: str):
+#: Consulta municipal → (filtro, operação ABRASF que ela usa).
+CONSULTAS: dict[str, tuple[dict[str, Any], str]] = {
+    "prestadas": ({"numero_nfse": 1}, "ConsultarNfseServicoPrestado"),
+    "tomadas": ({"numero_nfse": 1}, "ConsultarNfseServicoTomado"),
+    "faixa": ({"numero_inicial": 1, "numero_final": 5}, "ConsultarNfsePorFaixa"),
+}
+
+
+async def _consultar_em_producao(cliente, tenant, consulta: str):
+    filtro, _ = CONSULTAS[consulta]
     return await cliente.get(
-        "/v1/nfse/municipal/faixa",
-        params={"ambiente": ambiente, "numero_inicial": 1, "numero_final": 5},
+        f"/v1/nfse/municipal/{consulta}",
+        params={"ambiente": "producao", **filtro},
         headers=_cab(tenant),
     )
 
@@ -549,32 +574,34 @@ class TestMunicipal:
         assert ambiente_teste.operacoes() == ["GerarNfse", "SubstituirNfse"]
         assert certificados_abertos == ["emissao", "substituicao"]
 
+    @pytest.mark.parametrize("consulta", sorted(CONSULTAS))
     @pytest.mark.parametrize("escopos", [None, ["leitura"]])
     async def test_consulta_em_producao_exige_o_escopo_de_emissao(
-        self, cliente, sessao_db, ambiente_teste, certificados_abertos, escopos
+        self, cliente, sessao_db, ambiente_teste, certificados_abertos, escopos, consulta
     ) -> None:
         """Consultar a produção usa o A1 contra o município: a régua da consulta da NF-e, antes do certificado."""
         tenant = await self._prestador(cliente, sessao_db)
         await _escopos(sessao_db, tenant, escopos)
 
-        resposta = await _consultar_faixa(cliente, tenant, "producao")
+        resposta = await _consultar_em_producao(cliente, tenant, consulta)
 
         assert resposta.status_code == 403, resposta.text
         assert resposta.json()["codigo"] == "ESCOPO_INSUFICIENTE"
         assert ambiente_teste.envios == []
         assert certificados_abertos == []
 
+    @pytest.mark.parametrize("consulta", sorted(CONSULTAS))
     async def test_consulta_em_producao_com_escopo_de_emissao_nao_depende_de_habilitacao(
-        self, cliente, sessao_db, ambiente_teste, certificados_abertos
+        self, cliente, sessao_db, ambiente_teste, certificados_abertos, consulta
     ) -> None:
         """Consultar não emite, não cancela nem consome número: não passa pela habilitação do modelo."""
         tenant = await self._prestador(cliente, sessao_db)
         await _escopos(sessao_db, tenant, ["leitura", "emissao"])
 
-        resposta = await _consultar_faixa(cliente, tenant, "producao")
+        resposta = await _consultar_em_producao(cliente, tenant, consulta)
 
         assert resposta.status_code == 200, resposta.text
-        assert ambiente_teste.operacoes() == ["ConsultarNfsePorFaixa"]
+        assert ambiente_teste.operacoes() == [CONSULTAS[consulta][1]]
         assert certificados_abertos == ["consulta_nfse_municipal"]
 
 

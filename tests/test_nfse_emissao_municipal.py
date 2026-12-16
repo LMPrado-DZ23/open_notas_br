@@ -871,7 +871,8 @@ class TestReconciliacaoSemTrava:
     ) -> None:
         invoice_id = await self._processando(cliente, sessao_db, prestador, transporte)
         transporte.respostas["ConsultarNfsePorRps"] = [consulta_ok()]
-        transporte.pausa_s = 0.3
+        # Barreira, não `sleep`: as duas se encontram na rede, por mais que a segunda demore a chegar.
+        transporte.segurar("ConsultarNfsePorRps", asyncio.Barrier(2).wait)
 
         primeira, segunda = await asyncio.gather(
             cliente.post(f"/v1/emissoes/{invoice_id}/reconciliar", headers=cabecalho(prestador)),
