@@ -93,6 +93,15 @@ def _pedido(uf: str, ambiente: str) -> dict:
     if uf == "SP":
         # Em SP o registry do QR Code só aceita as URLs da página oficial da SEFAZ-SP.
         corpo["nfce"] = dict(URLS_SP)
+    elif uf == "AM":
+        # A linha do AM no Portal Nacional não é utilizável (endereço sem esquema): vale a URL do pedido.
+        corpo["nfce"] = {
+            "url_qrcode": "https://nfce.example.invalid/qrcode",
+            "url_consulta": "www.sefaz.am.gov.br/nfce/consulta",
+        }
+    else:
+        # As demais UFs: o motor preenche as URLs pela fonte oficial vigente.
+        corpo["nfce"] = {}
     return corpo
 
 

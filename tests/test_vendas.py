@@ -42,8 +42,8 @@ from tests.nfe_comum import tenant_com_escopo
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 NFCE = {
-    "url_qrcode": "https://nfce.example.invalid/qrcode",
-    "url_consulta": "https://nfce.example.invalid/consulta",
+    "url_qrcode": "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+    "url_consulta": "www.sefaz.go.gov.br/nfce/consulta",
 }
 
 

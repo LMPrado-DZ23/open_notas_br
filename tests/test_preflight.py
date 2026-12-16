@@ -138,9 +138,22 @@ class TestUf:
         item = _itens(saida)["credenciamento"]
         assert item["situacao"] == "falta" and "D25" in item["detalhe"]
 
+    async def test_csc_nao_se_aplica_ao_qrcode_v3(self, cliente, tenant_pronto) -> None:
+        """O v3 (padrão) não usa CSC: sem CSC gravado, o item não falta e a NFC-e está pronta."""
+        cab = tenant_pronto["cabecalho"]
+        saida = await _preflight(cliente, cab, modelo="nfce", ambiente="homologacao", uf="GO")
+        assert _situacao(saida, "csc") == "nao_se_aplica"
+        assert "v3" in _itens(saida)["csc"]["detalhe"]
+        explicito = await _preflight(
+            cliente, cab, modelo="nfce", ambiente="homologacao", uf="GO", versao_qrcode="3"
+        )
+        assert _situacao(explicito, "csc") == "nao_se_aplica"
+
     async def test_csc_da_nfce_falta_ate_ser_gravado(self, cliente, tenant_pronto) -> None:
         cab = tenant_pronto["cabecalho"]
-        antes = await _preflight(cliente, cab, modelo="nfce", ambiente="homologacao", uf="GO")
+        antes = await _preflight(
+            cliente, cab, modelo="nfce", ambiente="homologacao", uf="GO", versao_qrcode="2"
+        )
         assert (
             _itens(antes)["csc"]["situacao"] == "falta"
             and _itens(antes)["csc"]["dependencia"] == "CSC"
@@ -149,9 +162,13 @@ class TestUf:
         assert (
             await cliente.put("/v2/nfce/credenciais/csc", json=CSC, headers=cab)
         ).status_code == 200
-        depois = await _preflight(cliente, cab, modelo="nfce", ambiente="homologacao", uf="GO")
+        depois = await _preflight(
+            cliente, cab, modelo="nfce", ambiente="homologacao", uf="GO", versao_qrcode="2"
+        )
         assert _situacao(depois, "csc") == "ok" and depois["pronto"] is True
-        simulado = await _preflight(cliente, cab, modelo="nfce", ambiente="simulacao", uf="GO")
+        simulado = await _preflight(
+            cliente, cab, modelo="nfce", ambiente="simulacao", uf="GO", versao_qrcode="2"
+        )
         assert _situacao(simulado, "csc") == "nao_se_aplica"
 
     async def test_pr_exige_o_grupo_e_o_csrt_na_nfe(self, cliente, tenant_pronto) -> None:

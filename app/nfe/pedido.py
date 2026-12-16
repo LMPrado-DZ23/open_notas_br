@@ -144,8 +144,21 @@ class PedidoNfceIn(PedidoNfeIn):
     """Contrato próprio da NFC-e, incluindo lote assíncrono testável localmente."""
 
     modelo: Literal["65"] = "65"
-    url_qrcode: str = Field(min_length=1, max_length=1000)
-    url_consulta: str = Field(min_length=21, max_length=85)
+    url_qrcode: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=1000,
+        description=(
+            "endereço do QR Code da UF; omitido, o motor usa o da fonte oficial vigente (app/nfe/qrcode_uf.py); "
+            "informado, tem de estar na fonte (recusa antes de numerar), salvo UF sem linha utilizável"
+        ),
+    )
+    url_consulta: str | None = Field(
+        default=None,
+        min_length=21,
+        max_length=85,
+        description="urlChave da UF; omitida, sai a da fonte oficial, como a página mostra",
+    )
     # `9` (off-line) não está no campo herdado ("1", "4", "6", "7"): o mypy recusa o estreitamento, e alargar a
     # base mudaria o contrato da NF-e (que não aceita `9`). Sem forma limpa, o ignore fica só aqui.
     tipo_emissao: Literal["1", "4", "9"] = "1"  # type: ignore[assignment]

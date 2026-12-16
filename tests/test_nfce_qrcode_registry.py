@@ -37,40 +37,107 @@ SP_QR = "https://www.nfce.fazenda.sp.gov.br/qrcode"
 SP_CONSULTA = "https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica"
 
 
+GO_NOVA = "https://nfeweb.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe"
+GO_ANTIGA = "http://nfe.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe"
+GO_CONSULTA = "www.sefaz.go.gov.br/nfce/consulta"
+
+
 def _conferir(**trocas):
     dados = {
         "uf": "GO",
         "tp_amb": "1",
         "versao": "3",
-        "url_qrcode": "https://nfe.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+        "url_qrcode": GO_NOVA,
         "url_consulta": "https://www.sefaz.go.gov.br/nfce/consulta",
         "tp_emis": "1",
         "pessoa_fisica": False,
         "hoje": DEPOIS,
     }
     dados.update(trocas)
-    return qrcode_uf.conferir(**dados)
+    return qrcode_uf.resolver(**dados)
 
 
 def test_registry_tem_as_27_ufs_com_v3_e_v2_e_fonte_em_cada_linha() -> None:
-    assert set(qrcode_uf.REGISTRY) == set(siglas())
-    for regra in qrcode_uf.REGISTRY.values():
+    assert set(qrcode_uf.registry()) == set(siglas())
+    for regra in qrcode_uf.registry().values():
         assert [v.versao for v in regra.versoes] == ["3", "2"]
         assert all(v.fonte.startswith("NT 2025.001 v1.03") for v in regra.versoes)
-        assert regra.fonte_url
+        assert set(regra.urls_consulta) == {"1", "2"}
     # v2 sem data de fim: a NT diz "Futuramente (sem data definida)" (§02.1).
     assert qrcode_uf.V2.ate is None
 
 
-def test_so_sp_tem_url_com_fonte_e_as_outras_dizem_que_nao_ha() -> None:
-    com_url = {uf for uf, regra in qrcode_uf.REGISTRY.items() if regra.urls_qrcode}
-    assert com_url == {"SP"}
+def test_so_am_e_ma_ficam_sem_url_utilizavel_e_dizem_por_que() -> None:
+    sem_url = {
+        (uf, ambiente)
+        for uf, regra in qrcode_uf.registry().items()
+        for ambiente in ("1", "2")
+        if ambiente not in regra.urls_qrcode
+    }
+    assert sem_url == {("AM", "1"), ("AM", "2"), ("MA", "1"), ("MA", "2")}
+    assert "sem esquema" in qrcode_uf.regra("AM").motivos["1"]
+    assert "espaço" in qrcode_uf.regra("MA").motivos["2"]
     assert qrcode_uf.regra("sp").fonte_url == qrcode_uf.FONTE_URL_SP
-    assert qrcode_uf.regra("GO").fonte_url == qrcode_uf.SEM_FONTE_URL
+    assert qrcode_uf.regra("GO").fonte_url == qrcode_uf.FONTE_URL_NACIONAL
 
 
-def test_uf_sem_fonte_usa_a_url_do_pedido_sem_adivinhar() -> None:
-    assert _conferir(url_qrcode="https://qualquer.exemplo/qr").uf == "GO"
+def test_uf_sem_linha_utilizavel_usa_a_url_do_pedido_e_sem_ela_recusa() -> None:
+    urls = _conferir(uf="AM", url_qrcode="https://qualquer.exemplo/qr", url_consulta=None)
+    assert urls.url_qrcode == "https://qualquer.exemplo/qr"
+    assert urls.url_consulta == "www.sefaz.am.gov.br/nfce/consulta"
+    with pytest.raises(qrcode_uf.QrCodeRecusado, match="sem URL do QR Code utilizável para AM"):
+        _conferir(uf="AM", url_qrcode=None)
+
+
+def test_sem_url_no_pedido_o_motor_preenche_pela_fonte_vigente() -> None:
+    urls = _conferir(url_qrcode=None, url_consulta=None)
+    assert (urls.url_qrcode, urls.url_consulta) == (GO_NOVA, GO_CONSULTA)
+
+
+def test_urlchave_confere_sem_o_esquema_e_sai_como_veio() -> None:
+    assert _conferir(url_consulta=GO_CONSULTA).url_consulta == GO_CONSULTA
+    assert _conferir().url_consulta == "https://www.sefaz.go.gov.br/nfce/consulta"
+    with pytest.raises(qrcode_uf.QrCodeRecusado, match="consulta pela chave de GO"):
+        _conferir(url_consulta="www.sefaz.go.gov.br/outra/consulta")
+
+
+@pytest.mark.parametrize(
+    ("dia", "aceitas"),
+    [
+        (date(2025, 6, 15), {GO_ANTIGA}),
+        # Produção de GO (v2, que não depende da implantação do v3): na sobreposição que a página publica (a
+        # partir de 16/06, até 30/08), as duas valem.
+        (date(2025, 6, 16), {GO_ANTIGA, GO_NOVA}),
+        (date(2025, 8, 30), {GO_ANTIGA, GO_NOVA}),
+        (date(2025, 8, 31), {GO_NOVA}),
+    ],
+)
+def test_vigencia_da_pagina_decide_a_url_aceita(dia, aceitas) -> None:
+    for url in (GO_ANTIGA, GO_NOVA):
+        if url in aceitas:
+            assert _conferir(versao="2", url_qrcode=url, hoje=dia).url_qrcode == url
+        else:
+            with pytest.raises(qrcode_uf.QrCodeRecusado, match="fora da fonte oficial"):
+                _conferir(versao="2", url_qrcode=url, hoje=dia)
+
+
+def test_vigencia_em_producao_de_go() -> None:
+    # v3 exige 01/09/2025 em produção: a antiga de produção (até 30/08) já não vale com o v3.
+    with pytest.raises(qrcode_uf.QrCodeRecusado, match="fora da fonte oficial"):
+        _conferir(url_qrcode=GO_ANTIGA, hoje=date(2025, 9, 1))
+    assert _conferir(url_qrcode=None, hoje=date(2025, 9, 1)).url_qrcode == GO_NOVA
+
+
+def test_sem_url_vigente_na_data_recusa(monkeypatch) -> None:
+    vencida = qrcode_uf.RegraQrUf(
+        uf="GO",
+        versoes=(qrcode_uf.V3, qrcode_uf.V2),
+        urls_qrcode={"1": (qrcode_uf.UrlVigente(GO_ANTIGA, ate=date(2025, 1, 1)),)},
+        urls_consulta={"1": (GO_CONSULTA,)},
+    )
+    monkeypatch.setitem(qrcode_uf.registry(), "GO", vencida)
+    with pytest.raises(qrcode_uf.QrCodeRecusado, match="nenhuma URL do QR Code de GO"):
+        _conferir(url_qrcode=None)
 
 
 @pytest.mark.parametrize(
@@ -113,9 +180,14 @@ def test_sp_recusa_url_fora_da_fonte(trocas, trecho) -> None:
     ("tp_amb", "primeiro_dia"), [("1", date(2025, 9, 1)), ("2", date(2025, 6, 2))]
 )
 def test_v3_vale_a_partir_da_implantacao_da_nt(tp_amb, primeiro_dia) -> None:
-    _conferir(tp_amb=tp_amb, hoje=primeiro_dia)
+    _conferir(tp_amb=tp_amb, url_qrcode=None, url_consulta=None, hoje=primeiro_dia)
     with pytest.raises(qrcode_uf.QrCodeRecusado, match="fora da vigência"):
-        _conferir(tp_amb=tp_amb, hoje=date.fromordinal(primeiro_dia.toordinal() - 1))
+        _conferir(
+            tp_amb=tp_amb,
+            url_qrcode=None,
+            url_consulta=None,
+            hoje=date.fromordinal(primeiro_dia.toordinal() - 1),
+        )
 
 
 def test_versao_com_data_de_fim_e_recusada_depois_dela(monkeypatch) -> None:
@@ -127,8 +199,16 @@ def test_versao_com_data_de_fim_e_recusada_depois_dela(monkeypatch) -> None:
         fonte="fonte",
         aceita_pessoa_fisica=False,
     )
+    atual = qrcode_uf.regra("GO")
     monkeypatch.setitem(
-        qrcode_uf.REGISTRY, "GO", qrcode_uf.RegraQrUf(uf="GO", versoes=(qrcode_uf.V3, encerrada))
+        qrcode_uf.registry(),
+        "GO",
+        qrcode_uf.RegraQrUf(
+            uf="GO",
+            versoes=(qrcode_uf.V3, encerrada),
+            urls_qrcode=atual.urls_qrcode,
+            urls_consulta=atual.urls_consulta,
+        ),
     )
     _conferir(versao="2", hoje=date(2026, 1, 1))
     with pytest.raises(qrcode_uf.QrCodeRecusado, match="fora da vigência"):

@@ -31,6 +31,7 @@ import hashlib
 import os
 import re
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
@@ -489,9 +490,10 @@ async def emitir_documento(
     numeracao_v2.conferir_numero_explicito(pedido)
     convertido = converter(pedido, modelo_codigo=str(cfg.codigo))
     if pedido.nfce is not None:
-        # QR Code v3 (o /v2 não monta o v2) e URLs da UF conferidos no registry antes de numerar.
+        # QR Code v3 (o /v2 não monta o v2) e URLs da UF conferidos no registry antes de numerar; sem URL no pedido,
+        # as da fonte entram na nota.
         try:
-            qrcode_uf.conferir(
+            urls = qrcode_uf.resolver(
                 uf=pedido.emitente.uf,
                 tp_amb=tp_amb_do_contrato_v2(pedido.ambiente),
                 versao="3",
@@ -503,6 +505,12 @@ async def emitir_documento(
             )
         except qrcode_uf.QrCodeRecusado as exc:
             raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+        convertido = replace(
+            convertido,
+            pedido=convertido.pedido.model_copy(
+                update={"url_qrcode": urls.url_qrcode, "url_consulta": urls.url_consulta}
+            ),
+        )
     numero: int | None = pedido.numero
     documento_anterior: FiscalDocument | None = None
     descartados: tuple[uuid.UUID, ...] = ()

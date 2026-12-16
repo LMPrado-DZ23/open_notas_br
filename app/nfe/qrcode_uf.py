@@ -13,19 +13,32 @@ Versões, iguais para as 27 UFs:
   O motor monta o v2 só na emissão normal (tpEmis 1): a off-line sai sempre em v3, assinada pelo A1 do cofre (§02.1: o
   controle por assinatura é "unicamente para as NFC-e emitidas em Contingência").
 
-URL pública (QR Code e consulta pela chave, `urlChave`): o Manual DANFE NFC-e v6.0 §4.4 remete ao Portal Nacional
-da NFC-e (nfce.encat.org, "URL por UF utilizada QR code"), que não está em `sources/oficiais/`. Só SP tem a página
-oficial da própria UF baixada; nas outras UFs o motor **não adivinha**: usa a URL do pedido como veio, e a linha
-diz que não há fonte. Com fonte, URL do pedido fora da lista é recusada antes de reservar número.
+URL pública do QR Code e da consulta pela chave (`urlChave`), por UF e ambiente:
+
+- **Portal Nacional da NFC-e** (`data/nfce_qrcode_uf.json`, gerado por `scripts.extrair_qrcode_nfce` das páginas
+  versionadas em `sources/oficiais/nfce-qrcode-uf-2026-12-15/`), com a vigência que a página publica ("até" e
+  "a partir de": GO, MG, PB, RJ e RN). No período em que dois endereços valem, os dois são aceitos;
+- **SP**: a página da própria SEFAZ-SP (`URLS_SP`); a conferência com o Portal Nacional está no JSON;
+- **linha não utilizável** (endereço sem esquema, com espaço, truncado ou com parâmetro de exemplo: AM e MA): o motor
+  não conserta nem adivinha; usa a URL do pedido como veio, e sem ela recusa.
+
+Com a fonte, a URL do pedido tem de estar entre as vigentes na data de emissão (recusa antes de numerar); sem URL no
+pedido, o motor preenche com a primeira vigente. A `urlChave` sai como a página mostra (com ou sem esquema) e é
+conferida sem o esquema.
 """
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from datetime import date
+from functools import cache
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from app.core.ufs import siglas
+
+ARQUIVO = Path(__file__).resolve().parents[2] / "data" / "nfce_qrcode_uf.json"
 
 FONTE_V3 = (
     "NT 2025.001 v1.03, Histórico de Alterações (p. 2), versão 1.01: RV ZX02-220 removida, v3 em todas as UF; "
@@ -39,9 +52,9 @@ FONTE_URL_SP = (
     "SEFAZ-SP, Portal NFC-e, URL WebServices (sources/oficiais/nfce-epec-sp-2026-12-15/URLWebServices.html), "
     "itens 2 (URL QR Code) e 3 (Consulta Pública)"
 )
-SEM_FONTE_URL = (
-    "Manual DANFE NFC-e v6.0 §4.4 remete ao Portal Nacional da NFC-e (nfce.encat.org/desenvolvedor/qrcode), "
-    "não baixado: a URL do pedido é usada como veio"
+FONTE_URL_NACIONAL = (
+    "Portal Nacional da NFC-e: URL por UF utilizada no QR Code e Consulte sua Nota "
+    "(sources/oficiais/nfce-qrcode-uf-2026-12-15, data/nfce_qrcode_uf.json)"
 )
 
 
@@ -61,13 +74,32 @@ class VersaoQr:
 
 
 @dataclass(frozen=True, slots=True)
+class UrlVigente:
+    url: str
+    desde: date | None = None
+    ate: date | None = None
+
+    def vale_em(self, dia: date) -> bool:
+        return (self.desde is None or dia >= self.desde) and (self.ate is None or dia <= self.ate)
+
+
+@dataclass(frozen=True, slots=True)
 class RegraQrUf:
     uf: str
     versoes: tuple[VersaoQr, ...]
-    #: URLs oficiais por `tpAmb`; vazio quando não há fonte para a UF.
-    urls_qrcode: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    #: Endereços do QR Code por `tpAmb`; ausente quando a linha da fonte não é utilizável (`motivos`).
+    urls_qrcode: dict[str, tuple[UrlVigente, ...]] = field(default_factory=dict)
+    #: `urlChave` por `tpAmb`, como a fonte mostra.
     urls_consulta: dict[str, tuple[str, ...]] = field(default_factory=dict)
-    fonte_url: str = SEM_FONTE_URL
+    #: Por que a linha do QR Code de um ambiente não é utilizável (texto da fonte e motivo).
+    motivos: dict[str, str] = field(default_factory=dict)
+    fonte_url: str = FONTE_URL_NACIONAL
+
+
+@dataclass(frozen=True, slots=True)
+class UrlsDoQr:
+    url_qrcode: str
+    url_consulta: str
 
 
 V3 = VersaoQr(
@@ -85,7 +117,8 @@ V2 = VersaoQr(
     aceita_pessoa_fisica=False,
 )
 
-_URLS_SP: dict[str, dict[str, tuple[str, ...]]] = {
+#: Página da SEFAZ-SP: URL QR Code (item 2) e Consulta Pública (item 3), por `tpAmb`.
+URLS_SP: dict[str, dict[str, tuple[str, ...]]] = {
     "qrcode": {
         "1": (
             "https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica/Paginas/ConsultaQRCode.aspx",
@@ -106,47 +139,74 @@ _URLS_SP: dict[str, dict[str, tuple[str, ...]]] = {
 }
 
 
+def _dia(valor: str | None) -> date | None:
+    return date.fromisoformat(valor) if valor else None
+
+
+def _da_fonte(uf: str, dado: dict) -> RegraQrUf:
+    qrcode: dict[str, tuple[UrlVigente, ...]] = {}
+    motivos: dict[str, str] = {}
+    for ambiente, linha in dado["qrcode"].items():
+        if linha["utilizavel"]:
+            qrcode[ambiente] = tuple(
+                UrlVigente(u["url"], _dia(u["desde"]), _dia(u["ate"])) for u in linha["urls"]
+            )
+        else:
+            motivos[ambiente] = f"{linha['motivo']} (página: {linha['texto']!r})"
+    consulta = {ambiente: tuple(urls) for ambiente, urls in dado["consulta"].items()}
+    return RegraQrUf(
+        uf=uf, versoes=(V3, V2), urls_qrcode=qrcode, urls_consulta=consulta, motivos=motivos
+    )
+
+
 def _regras() -> dict[str, RegraQrUf]:
-    regras = {uf: RegraQrUf(uf=uf, versoes=(V3, V2)) for uf in sorted(siglas())}
+    dados = json.loads(ARQUIVO.read_text(encoding="utf-8"))["ufs"]
+    regras = {uf: _da_fonte(uf, dados[uf]) for uf in sorted(siglas())}
     regras["SP"] = RegraQrUf(
         uf="SP",
         versoes=(V3, V2),
-        urls_qrcode=_URLS_SP["qrcode"],
-        urls_consulta=_URLS_SP["consulta"],
+        urls_qrcode={
+            ambiente: tuple(UrlVigente(url) for url in urls)
+            for ambiente, urls in URLS_SP["qrcode"].items()
+        },
+        urls_consulta=URLS_SP["consulta"],
         fonte_url=FONTE_URL_SP,
     )
     return regras
 
 
-REGISTRY: dict[str, RegraQrUf] = _regras()
+@cache
+def registry() -> dict[str, RegraQrUf]:
+    """As 27 UFs, lidas do JSON gerado na primeira consulta (o extrator importa este módulo antes de o JSON existir)."""
+    return _regras()
 
 
 def regra(uf: str) -> RegraQrUf:
     try:
-        return REGISTRY[uf.upper()]
+        return registry()[uf.upper()]
     except KeyError as exc:
         raise QrCodeRecusado(f"UF {uf!r} desconhecida: sem regra de QR Code") from exc
 
 
 def _base(url: str) -> str:
-    """URL sem a query (`?p=`) nem a barra final: é o endereço que a fonte publica."""
+    """URL sem a query (`?p=`), sem o `?` e sem a barra final: é o endereço que a fonte publica."""
     partes = urlsplit(url)
     return f"{partes.scheme}://{partes.netloc}{partes.path}".rstrip("/")
 
 
-def conferir(
-    *,
-    uf: str,
-    tp_amb: str,
-    versao: str,
-    url_qrcode: str,
-    url_consulta: str,
-    tp_emis: str,
-    pessoa_fisica: bool,
-    hoje: date,
-) -> RegraQrUf:
-    """Confere versão e URLs do pedido contra o registry; recusa com a fonte. Nada aqui reserva número."""
-    linha = regra(uf)
+def _sem_esquema(url: str) -> str:
+    """`urlChave` comparada sem o esquema: a página mostra a maioria sem ele."""
+    sem = url.split("://", 1)[-1]
+    return sem.rstrip("/").lower()
+
+
+def _bases(urls: tuple[UrlVigente, ...], dia: date) -> tuple[str, ...]:
+    return tuple(_base(u.url) for u in urls if u.vale_em(dia))
+
+
+def _conferir_versao(
+    linha: RegraQrUf, *, tp_amb: str, versao: str, tp_emis: str, pessoa_fisica: bool, hoje: date
+) -> None:
     if tp_emis != "1" and versao != "3":
         raise QrCodeRecusado(
             "o QR Code v2 só é montado na emissão normal (tpEmis 1): a off-line sai em v3, assinada pelo "
@@ -164,29 +224,84 @@ def conferir(
             f"QR Code v{versao} fora da vigência em {linha.uf} (tpAmb {tp_amb}) em {hoje:%d/%m/%Y} "
             f"({definicao.fonte})"
         )
-    for rotulo, url, oficiais in (
-        ("QR Code", url_qrcode, linha.urls_qrcode.get(tp_amb, ())),
-        ("consulta pela chave", url_consulta, linha.urls_consulta.get(tp_amb, ())),
-    ):
-        if oficiais and _base(url) not in oficiais:
+
+
+def _url_qrcode(linha: RegraQrUf, tp_amb: str, pedida: str | None, hoje: date) -> str:
+    urls = linha.urls_qrcode.get(tp_amb)
+    if urls is None:
+        # Linha da fonte não utilizável: nada é consertado; vale a URL do pedido, e sem ela não há o que usar.
+        if pedida is None:
             raise QrCodeRecusado(
-                f"URL de {rotulo} de {linha.uf} (tpAmb {tp_amb}) fora da fonte oficial: use uma de "
-                f"{', '.join(oficiais)} ({linha.fonte_url})"
+                f"sem URL do QR Code utilizável para {linha.uf} (tpAmb {tp_amb}): "
+                f"{linha.motivos.get(tp_amb, 'linha ausente')}; informe url_qrcode"
             )
-    return linha
+        return pedida
+    vigentes = _bases(urls, hoje)
+    if not vigentes:
+        raise QrCodeRecusado(
+            f"nenhuma URL do QR Code de {linha.uf} (tpAmb {tp_amb}) vigente em {hoje:%d/%m/%Y} ({linha.fonte_url})"
+        )
+    if pedida is None:
+        return vigentes[0]
+    if _base(pedida) not in vigentes:
+        raise QrCodeRecusado(
+            f"URL de QR Code de {linha.uf} (tpAmb {tp_amb}) fora da fonte oficial em {hoje:%d/%m/%Y}: use uma de "
+            f"{', '.join(vigentes)} ({linha.fonte_url})"
+        )
+    return pedida
+
+
+def _url_consulta(linha: RegraQrUf, tp_amb: str, pedida: str | None) -> str:
+    oficiais = linha.urls_consulta[tp_amb]
+    if pedida is None:
+        return oficiais[0]
+    if _sem_esquema(pedida) not in {_sem_esquema(url) for url in oficiais}:
+        raise QrCodeRecusado(
+            f"URL de consulta pela chave de {linha.uf} (tpAmb {tp_amb}) fora da fonte oficial: use uma de "
+            f"{', '.join(oficiais)} ({linha.fonte_url})"
+        )
+    return pedida
+
+
+def resolver(
+    *,
+    uf: str,
+    tp_amb: str,
+    versao: str,
+    url_qrcode: str | None,
+    url_consulta: str | None,
+    tp_emis: str,
+    pessoa_fisica: bool,
+    hoje: date,
+) -> UrlsDoQr:
+    """Confere versão e URLs do pedido contra o registry e devolve as URLs da nota (as do pedido ou as da fonte).
+
+    Recusa com a fonte citada; nada aqui reserva número."""
+    linha = regra(uf)
+    _conferir_versao(
+        linha, tp_amb=tp_amb, versao=versao, tp_emis=tp_emis, pessoa_fisica=pessoa_fisica, hoje=hoje
+    )
+    return UrlsDoQr(
+        url_qrcode=_url_qrcode(linha, tp_amb, url_qrcode, hoje),
+        url_consulta=_url_consulta(linha, tp_amb, url_consulta),
+    )
 
 
 __all__ = [
+    "ARQUIVO",
+    "FONTE_URL_NACIONAL",
     "FONTE_URL_SP",
     "FONTE_V2",
     "FONTE_V3",
-    "REGISTRY",
-    "SEM_FONTE_URL",
+    "URLS_SP",
     "V2",
     "V3",
     "QrCodeRecusado",
     "RegraQrUf",
+    "UrlVigente",
+    "UrlsDoQr",
     "VersaoQr",
-    "conferir",
+    "registry",
     "regra",
+    "resolver",
 ]
