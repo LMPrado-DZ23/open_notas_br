@@ -1,34 +1,45 @@
-"""Montagem da DPS (Declaração de Prestação de Serviço) — leiaute 1.01.
+"""Montagem da DPS (Declaração de Prestação de Serviço) — leiautes 1.01 e 1.02.
 
-Estrutura e ordem dos elementos seguem a implementação de referência em Python
-analisada em `docs/REFERENCIAS.md` (seção 7). O construtor **valida forma**
-(dígitos, faixa, obrigatoriedade estrutural) e deixa a validação semântica para a
-SEFIN, que responde com código de rejeição. Reprovar localmente o que a SEFIN
-aceitaria é pior do que receber a rejeição: esconde a regra real.
+Estrutura e ordem dos elementos seguem os XSD oficiais versionados (`src/notasbr/schemas/nfse-1.01` e
+`nfse-1.02`). O construtor **valida forma** (dígitos, faixa, obrigatoriedade estrutural, as fórmulas que a
+NT 009 escreve por extenso) e deixa a validação semântica para a SEFIN, que responde com código de rejeição.
+Reprovar localmente o que a SEFIN aceitaria é pior do que receber a rejeição: esconde a regra real.
 
 Ponto que muda o desenho: **a DPS não carrega alíquotas nem valores de IBS/CBS.**
 Ela declara `CST`, `cClassTrib`, `cIndOp` e `indDest`; a SEFIN calcula e devolve
 os valores em `infNFSe/IBSCBS`. Por isso o motor tributário alimenta a simulação
 e a conferência, não o XML enviado.
+
+**Versão do leiaute** (ADR 0017): `DpsInput.versao_leiaute` fixa a versão; sem ela, vale
+`app.nfse.leiaute.versao_para_emissao`. A versão muda o atributo `versao`, o limite de `gAjusteBCLocImoveis` e a
+ordem de `condominios/gDesconto` (NT 009 v1.02, item 2.19).
+
+Grupos da NT 009 montados aqui, com o item da NT v1.02 que os define: `vAjusteBC` (2.3 e 2.13), `atvEvento/cMun`
+(2.14), `IBSCBS/imovel` (2.6, fato gerador 99.03), `IBSCBS/bensMoveis` (2.7, 99.04) e `IBSCBS/condominios`
+(2.15 e 2.19, 99.05).
+
+Substituição: o grupo `subst` (`chSubstda`, `cMotivo`, `xMotivo`) e a competência fixa (`d_compet`) da substituta.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from xml.etree import ElementTree as ET
 
 from app.core.ambiente import tp_amb
 from app.db.models.enums import AmbienteFiscal
 from app.nfse.constants import (
+    LEIAUTE_NT009,
     NS_NFSE,
     SERIE_API_MAX,
     SERIE_API_MIN,
-    VERSAO_LEIAUTE,
+    VersaoLeiaute,
     leiaute,
 )
+from app.nfse.leiaute import perfil, versao_para_emissao
 from notasbr.cadastros import apenas_digitos, normalizar_cnpj
 
 ET.register_namespace("", NS_NFSE)
@@ -53,6 +64,35 @@ TP_EMIT = frozenset({"1", "2", "3"})
 PAIS_BRASIL_ISO3166_1 = "BR"
 
 VER_APLIC_PADRAO = "notasbr-1.0"
+
+# Domínios dos grupos da NT 009, copiados dos `xs:enumeration` de `tiposSimples_v1.02.xsd` (iguais no 1.01).
+#: `tpAjusteBC` (`TSRTCTpAjusteBC`, NT 009 v1.02 item 2.3): 1, 3 e 4 foram descontinuados na unificação.
+TP_AJUSTE_BC = frozenset(
+    {"2", "5", "6", "7", "8", "9", "99", "101", "102", "103", "104", "105", "199"}
+)
+#: `tipoChaveDFe` (`TSRTCTipoChaveDFe`): 1 NFS-e, 2 NF-e, 3 CT-e, 9 outro.
+TIPO_CHAVE_DFE = frozenset({"1", "2", "3", "9"})
+#: `tpAjusteBCLocImoveis` (`TSAjusteBCLocImoveis`, item 2.6).
+TP_AJUSTE_LOC_IMOVEIS = frozenset({"01", "02", "03", "04", "99"})
+#: `tpCobranca` (`TSRTCTpCobranca`, item 2.15).
+TP_COBRANCA_CONDOMINIO = frozenset({"01", "02", "03", "04", "05", "99"})
+#: `tpDetCobranca` (`TSRTCTpDetCobranca`, item 2.15): 001 a 036 e 999.
+TP_DET_COBRANCA_CONDOMINIO = frozenset({f"{n:03d}" for n in range(1, 37)} | {"999"})
+#: `tpDesconto` (`TSRTCTpDesconto`): 1 incondicionado, 2 condicionado.
+TP_DESCONTO_CONDOMINIO = frozenset({"1", "2"})
+#: Subitens da lista em que `atvEvento/cMun` pode ser informado (NT 009 v1.02 item 2.14): 12.13 e 17.10.
+SUBITENS_MUNICIPIO_EVENTO = frozenset({"1213", "1710"})
+#: Subitem das operações condominiais (NT 009 v1.02 item 2.15, código 99.05.01).
+SUBITEM_CONDOMINIOS = "9905"
+#: `cMotivo` da substituição (`TSCodJustSubst` de `tiposSimples_v1.01.xsd` e `_v1.02.xsd`, iguais).
+MOTIVOS_SUBSTITUICAO = frozenset({"01", "02", "03", "04", "05", "99"})
+#: Limites de ocorrência do XSD (`maxOccurs`).
+MAX_DOCUMENTOS_AJUSTE_BC = 1000
+MAX_UNIDADES_IMOBILIARIAS = 99
+MAX_BENS_MOVEIS = 1000
+MAX_COBRANCAS_CONDOMINIO = 20
+MAX_DETALHES_COBRANCA = 20
+MAX_DESCONTOS_CONDOMINIO = 10
 
 
 class ErroDps(Exception):
@@ -128,6 +168,206 @@ class ComercioExterior:
 
 
 @dataclass(slots=True)
+class EnderecoExteriorSimples:
+    """`TCEnderExtSimples`: endereço no exterior sem país (o país vem de outro campo)."""
+
+    codigo_postal: str
+    cidade: str
+    estado_provincia: str
+
+
+@dataclass(slots=True)
+class EnderecoSimples:
+    """`TCEnderecoSimples`: CEP **ou** endereço no exterior, mais logradouro, número e bairro."""
+
+    logradouro: str
+    numero: str
+    bairro: str
+    cep: str | None = None
+    exterior: EnderecoExteriorSimples | None = None
+    complemento: str | None = None
+
+
+@dataclass(slots=True)
+class AtividadeEvento:
+    """Grupo `serv/atvEvento` (`TCAtvEvento`). `c_mun` é o município do evento (NT 009 v1.02 item 2.14)."""
+
+    nome: str
+    dt_ini: date
+    dt_fim: date
+    c_mun: str | None = None
+    id_atv_evt: str | None = None
+    endereco: EnderecoSimples | None = None
+
+
+@dataclass(slots=True)
+class DfeNacional:
+    """`docAjusteBC/dFeNacional`: documento do repositório nacional."""
+
+    tipo_chave: str
+    chave: str
+    x_tipo_chave: str | None = None
+
+
+@dataclass(slots=True)
+class DocFiscalOutro:
+    """`docAjusteBC/docFiscalOutro`: documento fiscal fora do repositório nacional."""
+
+    c_mun: str
+    numero: str
+    descricao: str
+
+
+@dataclass(slots=True)
+class DocOutro:
+    """`docAjusteBC/docOutro`: documento não fiscal."""
+
+    numero: str
+    descricao: str
+
+
+@dataclass(slots=True)
+class DocumentoAjusteBC:
+    """`TCDocAjusteBC` (NT 009 v1.02 item 2.3): um documento que ajusta a base de cálculo."""
+
+    tp_ajuste: str
+    v_tot_doc: Decimal
+    v_ajuste_aplic: Decimal
+    dfe_nacional: DfeNacional | None = None
+    doc_fiscal_outro: DocFiscalOutro | None = None
+    doc_outro: DocOutro | None = None
+    x_tp_ajuste: str | None = None
+    dt_emi_doc: date | None = None
+    dt_comp_doc: date | None = None
+    fornecedor: Tomador | None = None
+
+
+@dataclass(slots=True)
+class AjusteBC:
+    """Grupo `valores/vAjusteBC` (`TCInfoAjusteBC`, NT 009 v1.02 itens 2.3 e 2.13).
+
+    `p_ajuste_issqn` e `v_ajuste_issqn` são alternativos (`xs:choice`). `v_ajuste_ibscbs_comext` aceita valor
+    negativo (`TSDec15V2Neg`): o item 2.13 prevê ajuste positivo ou negativo da base do IBS/CBS no comércio exterior.
+    """
+
+    p_ajuste_issqn: Decimal | None = None
+    v_ajuste_issqn: Decimal | None = None
+    documentos: list[DocumentoAjusteBC] = field(default_factory=list)
+    v_ajuste_ibscbs_comext: Decimal | None = None
+
+
+@dataclass(slots=True)
+class LocacaoImovel:
+    """`imovel/gLocacao` (`TCRTCLocacaoImovel`, item 2.6): locação, cessão onerosa ou arrendamento."""
+
+    p_copropriedade: Decimal
+    v_tot_oper: Decimal
+    v_desc_incond_tot: Decimal | None = None
+    v_desc_cond_tot: Decimal | None = None
+    d_venc_orig: date | None = None
+
+
+@dataclass(slots=True)
+class EnderecoImovel:
+    """`TCEnderImovel`: endereço da unidade imobiliária sem CIB."""
+
+    cep: str
+    logradouro: str
+    numero: str
+    complemento: str | None = None
+    bairro: str | None = None
+
+
+@dataclass(slots=True)
+class AjusteLocacaoImovel:
+    """`gAjusteBCLocImoveis` (`TCRTCValoresBCImoveis`): parcela fora da base do IBS/CBS."""
+
+    tp_ajuste: str
+    valor: Decimal
+    descricao: str | None = None
+
+
+@dataclass(slots=True)
+class UnidadeImobiliaria:
+    """`imovel/gUnidImob` (`TCRTCUnidadesImobiliarias`): CIB **ou** endereço."""
+
+    c_cib: str | None = None
+    endereco: EnderecoImovel | None = None
+    insc_imob_fisc: str | None = None
+    ajustes: list[AjusteLocacaoImovel] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class Imovel:
+    """Grupo `IBSCBS/imovel` (`TCRTCInfoImovel`, item 2.6)."""
+
+    c_mun: str
+    locacao: LocacaoImovel | None = None
+    unidades: list[UnidadeImobiliaria] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class BemMovel:
+    """Uma ocorrência de `IBSCBS/bensMoveis` (`TCRTCInfoBensMoveis`, item 2.7, fato gerador 99.04)."""
+
+    ncm: str
+    descricao: str
+    quantidade: int
+
+
+@dataclass(slots=True)
+class DetalheCobrancaCondominio:
+    """`gCobranca/gDetCobranca` (`TCRTCDetCobrancaCondominio`)."""
+
+    tp_detalhe: str
+    valor: Decimal
+    descricao: str | None = None
+
+
+@dataclass(slots=True)
+class CobrancaCondominio:
+    """`condominios/gCobranca` (`TCRTCCobrancaCondominio`)."""
+
+    tp_cobranca: str
+    valor: Decimal
+    descricao: str | None = None
+    detalhes: list[DetalheCobrancaCondominio] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class DescontoCondominio:
+    """`condominios/gDesconto` (`TCRTCDescontoCondominio`); a ordem dos campos muda no 1.02 (item 2.19)."""
+
+    tp_desconto: str
+    descricao: str
+    valor: Decimal
+
+
+@dataclass(slots=True)
+class Condominios:
+    """Grupo `IBSCBS/condominios` (`TCRTCInfoCondominios`, item 2.15, código 99.05.01)."""
+
+    d_venc_orig: date
+    cobrancas: list[CobrancaCondominio]
+    descontos: list[DescontoCondominio] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class Substituicao:
+    """Grupo `infDPS/subst` (`TCSubstituicao`): a NFS-e que esta DPS substitui.
+
+    O Sistema Nacional cancela a substituída ao gerar a substituta e registra ele mesmo o evento 105102 (Anexo II
+    v1.02, aba "TIPO EVENTOS DE NFSe": autor "MEmis"); o emitente só informa a chave e o motivo na DPS.
+    """
+
+    chave: str
+    #: `TSCodJustSubst`: 01, 02, 03, 04, 05 ou 99.
+    c_motivo: str
+    #: `TSMotivo` (15 a 255), obrigatório com `cMotivo` 99 (regra E0078 do Anexo I v1.02).
+    x_motivo: str | None = None
+
+
+@dataclass(slots=True)
 class Tributacao:
     """Grupo `valores/trib`."""
 
@@ -155,6 +395,9 @@ class Ibscbs:
     ind_final: str | None = None  # 0 = não, 1 = sim (consumidor final)
     tp_oper: str | None = None
     destinatario: Tomador | None = None
+    imovel: Imovel | None = None
+    bens_moveis: list[BemMovel] = field(default_factory=list)
+    condominios: Condominios | None = None
 
 
 @dataclass(slots=True)
@@ -182,6 +425,23 @@ class DpsInput:
     intermediario: Tomador | None = None
     c_pais_prestacao: str | None = None
     comercio_exterior: ComercioExterior | None = None
+    #: Versão do leiaute desta DPS. `None` = `versao_para_emissao(ambiente, dh_emi)`, que lê
+    #: `NFSE_VERSAO_LEIAUTE_PRODUCAO` — a mesma chave que o serviço de emissão usa para escolher o endpoint (ADR 0017).
+    versao_leiaute: VersaoLeiaute | None = None
+    ajuste_bc: AjusteBC | None = None
+    atv_evento: AtividadeEvento | None = None
+    #: NFS-e substituída por esta DPS (`subst`).
+    substituicao: Substituicao | None = None
+    #: `dCompet`. `None` = a data de `dh_emi`. A substituta mantém a competência da substituída (regras E0059 a
+    #: E0064 do Anexo I: a data de competência não muda na substituição).
+    d_compet: date | None = None
+
+
+def versao_da_dps(entrada: DpsInput) -> VersaoLeiaute:
+    """Versão do leiaute da DPS: a fixada na entrada ou a da regra de emissão."""
+    if entrada.versao_leiaute is not None:
+        return entrada.versao_leiaute
+    return versao_para_emissao(entrada.ambiente, entrada.dh_emi)
 
 
 # ---------------------------------------------------------------------------
@@ -204,12 +464,16 @@ def id_dps(c_mun: str, documento: str, serie: str | int, n_dps: int) -> str:
     return f"DPS{c_mun}{tp_insc}{doc.zfill(14)}{int(serie):05d}{int(n_dps):015d}"
 
 
+def _em_centavos(valor: Decimal) -> Decimal:
+    """Arredondamento de todo valor escrito no XML."""
+    return valor.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
 def formatar_decimal(valor: Decimal | None) -> str | None:
     """Formata com 2 casas e ponto decimal, como o leiaute exige."""
     if valor is None:
         return None
-    quantizado = valor.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    return f"{quantizado:.2f}"
+    return f"{_em_centavos(valor):.2f}"
 
 
 def _decimal(valor: object | None) -> Decimal | None:
@@ -346,7 +610,227 @@ def _validar(entrada: DpsInput) -> None:
         if ibs.ind_dest not in {"0", "1"}:
             raise ErroDps(f"indDest inválido: {ibs.ind_dest!r} (0 ou 1)")
         if ibs.destinatario is not None:
+            if not (ibs.destinatario.nome or "").strip():
+                raise ErroDps("nome do destinatário é obrigatório quando informado (dest/xNome)")
             _validar_endereco(ibs.destinatario.endereco, "destinatário")
+
+
+def _validar_substituicao(subst: Substituicao, versao: VersaoLeiaute) -> None:
+    """Forma do grupo `subst`: chave no padrão da versão da DPS, motivo do domínio e descrição no tamanho."""
+    if not perfil(versao).chave_valida(subst.chave):
+        raise ErroDps(
+            f"chSubstda fora do padrão TSChaveNFSe do leiaute {versao.value}: a NFS-e substituída não pode ser "
+            "referenciada por uma DPS desta versão"
+        )
+    if subst.c_motivo not in MOTIVOS_SUBSTITUICAO:
+        raise ErroDps(
+            f"cMotivo da substituição inválido: {subst.c_motivo!r} (01, 02, 03, 04, 05 ou 99)"
+        )
+    if subst.x_motivo is None:
+        if subst.c_motivo == "99":
+            raise ErroDps("cMotivo 99 exige xMotivo (regra E0078 do Anexo I)")
+        return
+    if not 15 <= len(subst.x_motivo.strip()) <= 255:
+        raise ErroDps("xMotivo da substituição tem de 15 a 255 caracteres (TSMotivo)")
+
+
+def _validar_grupos_nt009(entrada: DpsInput, versao: VersaoLeiaute, nt009: bool) -> None:
+    """Forma dos grupos da NT 009 que a biblioteca monta (itens 2.3, 2.6, 2.7, 2.13, 2.14 e 2.15 da v1.02)."""
+    ibs = entrada.ibscbs
+    grupos_ibscbs = ibs is not None and (
+        ibs.imovel is not None or bool(ibs.bens_moveis) or ibs.condominios is not None
+    )
+    if not nt009 and (
+        entrada.ajuste_bc is not None or entrada.atv_evento is not None or grupos_ibscbs
+    ):
+        raise ErroDps(
+            "vAjusteBC, atvEvento, imovel, bensMoveis e condominios são grupos da NT 009: o leiaute "
+            "anterior não os declara"
+        )
+    if entrada.ajuste_bc is not None:
+        _validar_ajuste_bc(entrada.ajuste_bc)
+    if entrada.atv_evento is not None:
+        _validar_atv_evento(entrada.atv_evento, entrada.c_trib_nac)
+    if ibs is None:
+        return
+    if ibs.imovel is not None:
+        _validar_imovel(ibs.imovel, versao)
+    if len(ibs.bens_moveis) > MAX_BENS_MOVEIS:
+        raise ErroDps(
+            f"bensMoveis aceita até {MAX_BENS_MOVEIS} ocorrências (NT 009 v1.02 item 2.7)"
+        )
+    for bem in ibs.bens_moveis:
+        if not re.fullmatch(r"\d{8}", bem.ncm or ""):
+            raise ErroDps(f"cNCMBemMovel inválido: {bem.ncm!r} (8 dígitos)")
+        if not (bem.descricao or "").strip():
+            raise ErroDps("xNCMBemMovel é obrigatório em bensMoveis")
+        # `TSNum3Dig` (XSD 1.02): `[0-9]{1}[0-9]{0,2}`, inteiro de até 3 dígitos. Fração não é truncada: é recusada.
+        if isinstance(bem.quantidade, bool) or not isinstance(bem.quantidade, int):
+            raise ErroDps(f"qtdNCMBemMovel é inteiro (TSNum3Dig): {bem.quantidade!r}")
+        if not 1 <= bem.quantidade <= 999:
+            raise ErroDps(f"qtdNCMBemMovel fora da faixa 1 a 999: {bem.quantidade!r}")
+    if ibs.condominios is not None:
+        _validar_condominios(entrada, ibs)
+
+
+def _nao_negativo(valor: Decimal | None, campo: str) -> Decimal | None:
+    numero = _decimal(valor)
+    if numero is not None and numero < 0:
+        raise ErroDps(f"{campo} não pode ser negativo")
+    return numero
+
+
+def _validar_ajuste_bc(ajuste: AjusteBC) -> None:
+    if ajuste.p_ajuste_issqn is not None and ajuste.v_ajuste_issqn is not None:
+        raise ErroDps("vAjusteBC: informe pAjusteBCISSQN ou vAjusteBCISSQN, não ambos (xs:choice)")
+    percentual = _nao_negativo(ajuste.p_ajuste_issqn, "pAjusteBCISSQN")
+    if percentual is not None and percentual > 100:
+        raise ErroDps("pAjusteBCISSQN é percentual: até 100")
+    _nao_negativo(ajuste.v_ajuste_issqn, "vAjusteBCISSQN")
+    _decimal(ajuste.v_ajuste_ibscbs_comext)
+    if len(ajuste.documentos) > MAX_DOCUMENTOS_AJUSTE_BC:
+        raise ErroDps(f"vAjusteBC/documentos aceita até {MAX_DOCUMENTOS_AJUSTE_BC} docAjusteBC")
+    for doc in ajuste.documentos:
+        if doc.tp_ajuste not in TP_AJUSTE_BC:
+            raise ErroDps(
+                f"tpAjusteBC inválido: {doc.tp_ajuste!r}; os tipos 1, 3 e 4 foram descontinuados "
+                "(NT 009 v1.02 item 2.3)"
+            )
+        total = _nao_negativo(doc.v_tot_doc, "vTotDoc")
+        aplicado = _nao_negativo(doc.v_ajuste_aplic, "vAjusteAplic")
+        if total is None or aplicado is None:
+            raise ErroDps("docAjusteBC exige vTotDoc e vAjusteAplic")
+        if aplicado > total:
+            raise ErroDps("vAjusteAplic deve ser menor ou igual a vTotDoc (NT 009 v1.02 item 2.3)")
+        origens = [
+            o for o in (doc.dfe_nacional, doc.doc_fiscal_outro, doc.doc_outro) if o is not None
+        ]
+        if len(origens) != 1:
+            raise ErroDps(
+                "docAjusteBC exige exatamente um entre dFeNacional, docFiscalOutro e docOutro"
+            )
+        if doc.dfe_nacional is not None and doc.dfe_nacional.tipo_chave not in TIPO_CHAVE_DFE:
+            raise ErroDps(f"tipoChaveDFe inválido: {doc.dfe_nacional.tipo_chave!r} (1, 2, 3 ou 9)")
+        if doc.doc_fiscal_outro is not None and not _RE_MUNICIPIO.match(
+            doc.doc_fiscal_outro.c_mun or ""
+        ):
+            raise ErroDps(f"cMunDocFiscal inválido: {doc.doc_fiscal_outro.c_mun!r} (7 dígitos)")
+        if doc.fornecedor is not None:
+            documento = normalizar_cnpj(doc.fornecedor.documento or "")
+            if len(documento) not in (11, 14):
+                raise ErroDps("fornec exige CNPJ ou CPF do fornecedor (docAjusteBC/fornec)")
+            _validar_endereco(doc.fornecedor.endereco, "fornecedor")
+
+
+def _validar_atv_evento(evento: AtividadeEvento, c_trib_nac: str) -> None:
+    if not (evento.nome or "").strip():
+        raise ErroDps("atvEvento/xNome é obrigatório")
+    if evento.dt_fim < evento.dt_ini:
+        raise ErroDps("atvEvento: dtFim anterior a dtIni")
+    if (evento.id_atv_evt is None) == (evento.endereco is None):
+        raise ErroDps("atvEvento exige idAtvEvt ou end, um dos dois (xs:choice)")
+    if evento.c_mun is not None:
+        if not _RE_MUNICIPIO.match(evento.c_mun):
+            raise ErroDps(f"atvEvento/cMun inválido: {evento.c_mun!r} (7 dígitos)")
+        if c_trib_nac[:4] not in SUBITENS_MUNICIPIO_EVENTO:
+            raise ErroDps(
+                "atvEvento/cMun só vale para os subitens 12.13 e 17.10 (NT 009 v1.02 item 2.14); "
+                f"cTribNac {c_trib_nac!r}"
+            )
+    if evento.endereco is not None:
+        end = evento.endereco
+        if (end.cep is None) == (end.exterior is None):
+            raise ErroDps("endereço do evento exige CEP ou endereço no exterior, um dos dois")
+        if end.cep is not None and len(apenas_digitos(end.cep)) != 8:
+            raise ErroDps(f"CEP do evento inválido: {end.cep!r}")
+
+
+def _validar_imovel(imovel: Imovel, versao: VersaoLeiaute) -> None:
+    if not _RE_MUNICIPIO.match(imovel.c_mun or ""):
+        raise ErroDps(f"imovel/cMun inválido: {imovel.c_mun!r} (7 dígitos)")
+    if imovel.locacao is not None:
+        copropriedade = _nao_negativo(imovel.locacao.p_copropriedade, "pCopropriedade")
+        if copropriedade is None or not 0 < copropriedade <= 100:
+            raise ErroDps(
+                "pCopropriedade é percentual maior que 0 e até 100 (NT 009 v1.02 item 2.6)"
+            )
+        _nao_negativo(imovel.locacao.v_tot_oper, "vTotOper")
+        _nao_negativo(imovel.locacao.v_desc_incond_tot, "vDescIncondTot")
+        _nao_negativo(imovel.locacao.v_desc_cond_tot, "vDescCondTot")
+    if len(imovel.unidades) > MAX_UNIDADES_IMOBILIARIAS:
+        raise ErroDps(f"gUnidImob aceita até {MAX_UNIDADES_IMOBILIARIAS} unidades (item 2.6)")
+    limite = perfil(versao).max_ajustes_loc_imoveis
+    for unidade in imovel.unidades:
+        if (unidade.c_cib is None) == (unidade.endereco is None):
+            raise ErroDps("gUnidImob exige cCIB ou end, um dos dois (xs:choice)")
+        if unidade.c_cib is not None and len(unidade.c_cib) != 8:
+            raise ErroDps(f"cCIB tem 8 caracteres: {unidade.c_cib!r}")
+        if unidade.endereco is not None and len(apenas_digitos(unidade.endereco.cep)) != 8:
+            raise ErroDps(f"CEP do imóvel inválido: {unidade.endereco.cep!r}")
+        if len(unidade.ajustes) > limite:
+            raise ErroDps(
+                f"gAjusteBCLocImoveis aceita até {limite} ocorrências por unidade no leiaute "
+                f"{versao.value}"
+            )
+        for ajuste in unidade.ajustes:
+            if ajuste.tp_ajuste not in TP_AJUSTE_LOC_IMOVEIS:
+                raise ErroDps(f"tpAjusteBCLocImoveis inválido: {ajuste.tp_ajuste!r}")
+            _nao_negativo(ajuste.valor, "vAjusteBCLocImoveis")
+
+
+def _soma(valores: list[Decimal]) -> Decimal:
+    """Soma dos valores como saem no XML: cada um arredondado antes, não o total."""
+    return sum((_em_centavos(Decimal(str(v))) for v in valores), Decimal(0))
+
+
+def _validar_condominios(entrada: DpsInput, ibs: Ibscbs) -> None:
+    """Item 2.15 da NT 009 v1.02: grupo exclusivo do 99.05, com `imovel` obrigatório e as fórmulas de valor."""
+    condominios = ibs.condominios
+    assert condominios is not None
+    if not entrada.c_trib_nac.startswith(SUBITEM_CONDOMINIOS):
+        raise ErroDps(
+            "condominios é exclusivo das operações condominiais (código 99.05.01, NT 009 v1.02 item "
+            f"2.15); cTribNac {entrada.c_trib_nac!r}"
+        )
+    if ibs.imovel is None:
+        raise ErroDps("operação condominial exige o grupo imovel (NT 009 v1.02 item 2.15)")
+    if not 1 <= len(condominios.cobrancas) <= MAX_COBRANCAS_CONDOMINIO:
+        raise ErroDps(f"condominios exige de 1 a {MAX_COBRANCAS_CONDOMINIO} gCobranca")
+    if len(condominios.descontos) > MAX_DESCONTOS_CONDOMINIO:
+        raise ErroDps(f"condominios aceita até {MAX_DESCONTOS_CONDOMINIO} gDesconto")
+    for cobranca in condominios.cobrancas:
+        if cobranca.tp_cobranca not in TP_COBRANCA_CONDOMINIO:
+            raise ErroDps(f"tpCobranca inválido: {cobranca.tp_cobranca!r}")
+        _nao_negativo(cobranca.valor, "vCobranca")
+        if len(cobranca.detalhes) > MAX_DETALHES_COBRANCA:
+            raise ErroDps(f"gCobranca aceita até {MAX_DETALHES_COBRANCA} gDetCobranca")
+        for detalhe in cobranca.detalhes:
+            if detalhe.tp_detalhe not in TP_DET_COBRANCA_CONDOMINIO:
+                raise ErroDps(f"tpDetCobranca inválido: {detalhe.tp_detalhe!r}")
+            _nao_negativo(detalhe.valor, "vDetCobranca")
+    for desconto in condominios.descontos:
+        if desconto.tp_desconto not in TP_DESCONTO_CONDOMINIO:
+            raise ErroDps(f"tpDesconto inválido: {desconto.tp_desconto!r} (1 ou 2)")
+        if not (desconto.descricao or "").strip():
+            raise ErroDps("gDesconto/xTpDesconto é obrigatório")
+        _nao_negativo(desconto.valor, "vDesconto")
+
+    # Fórmulas do item 2.15 (OBS2 de vServ, vDescIncond e vDescCond): a DPS do 99.05 é a soma das cobranças.
+    v_serv = _soma([entrada.valor])
+    if v_serv != _soma([c.valor for c in condominios.cobrancas]):
+        raise ErroDps(
+            "no subitem 99.05, vServ deve ser a soma de vCobranca (NT 009 v1.02 item 2.15)"
+        )
+    for tipo, informado, campo in (
+        ("1", entrada.v_desc_incond, "vDescIncond"),
+        ("2", entrada.v_desc_cond, "vDescCond"),
+    ):
+        esperado = _soma([d.valor for d in condominios.descontos if d.tp_desconto == tipo])
+        if _soma([informado or Decimal(0)]) != esperado:
+            raise ErroDps(
+                f"no subitem 99.05, {campo} deve ser a soma de vDesconto do tipo {tipo} "
+                "(NT 009 v1.02 item 2.15)"
+            )
 
 
 def _validar_endereco(endereco: Endereco | EnderecoExterior | None, papel: str) -> None:
@@ -379,37 +863,180 @@ def _validar_endereco(endereco: Endereco | EnderecoExterior | None, papel: str) 
 # ---------------------------------------------------------------------------
 # Blocos
 # ---------------------------------------------------------------------------
-def _pessoa(pai: ET.Element, tag: str, pessoa: Tomador) -> None:
-    """Bloco de pessoa (tomador/destinatário/intermediário)."""
+def _pessoa(pai: ET.Element, tag: str, pessoa: Tomador, *, max_nome: int = 300) -> None:
+    """Bloco de pessoa (tomador/destinatário/intermediário/fornecedor).
+
+    Ordem do XSD (`TCInfoPessoa` e `TCRTCInfoDest`): documento, `xNome`, `end`, `fone`, `email`. O `email` vinha
+    antes de `end` e o XSD recusava a DPS que tivesse os dois — a validação de endereço do tomador e do
+    destinatário (NT 009 v1.02 item 2.10) depende de o endereço ir na posição certa. `xNome` do destinatário tem
+    até 150 caracteres (`TSDesc150`); o das demais pessoas, 300.
+    """
     elemento = _sub(pai, tag)
     doc = normalizar_cnpj(pessoa.documento) if pessoa.documento else ""
     if doc and len(doc) == 14:
         _sub(elemento, "CNPJ", doc)
     elif doc and len(doc) == 11:
         _sub(elemento, "CPF", doc)
-    _opt(elemento, "xNome", pessoa.nome.strip()[:300])
+    _opt(elemento, "xNome", pessoa.nome.strip()[:max_nome])
+    _endereco(elemento, pessoa.endereco)
     _opt(elemento, "email", pessoa.email)
 
-    if isinstance(pessoa.endereco, Endereco):
-        end = _sub(elemento, "end")
+
+def _endereco(elemento: ET.Element, endereco: Endereco | EnderecoExterior | None) -> None:
+    """`end` (`TCEndereco`): `endNac` ou `endExt`, depois logradouro, número, complemento e bairro."""
+    if endereco is None:
+        return
+    end = _sub(elemento, "end")
+    if isinstance(endereco, Endereco):
         nac = _sub(end, "endNac")
-        _sub(nac, "cMun", pessoa.endereco.codigo_municipio)
-        _sub(nac, "CEP", apenas_digitos(pessoa.endereco.cep))
-        _sub(end, "xLgr", pessoa.endereco.logradouro.strip()[:255])
-        _sub(end, "nro", pessoa.endereco.numero.strip()[:60])
-        _opt(end, "xCpl", pessoa.endereco.complemento)
-        _sub(end, "xBairro", pessoa.endereco.bairro.strip()[:60])
-    elif isinstance(pessoa.endereco, EnderecoExterior):
-        end = _sub(elemento, "end")
+        _sub(nac, "cMun", endereco.codigo_municipio)
+        _sub(nac, "CEP", apenas_digitos(endereco.cep))
+    else:
         ext = _sub(end, "endExt")
-        _sub(ext, "cPais", pessoa.endereco.codigo_pais)
-        _sub(ext, "cEndPost", pessoa.endereco.codigo_postal)
-        _sub(ext, "xCidade", pessoa.endereco.cidade)
-        _sub(ext, "xEstProvReg", pessoa.endereco.estado_provincia)
-        _sub(end, "xLgr", pessoa.endereco.logradouro.strip()[:255])
-        _sub(end, "nro", pessoa.endereco.numero.strip()[:60])
-        _opt(end, "xCpl", pessoa.endereco.complemento)
-        _sub(end, "xBairro", pessoa.endereco.bairro.strip()[:60])
+        _sub(ext, "cPais", endereco.codigo_pais)
+        _sub(ext, "cEndPost", endereco.codigo_postal)
+        _sub(ext, "xCidade", endereco.cidade)
+        _sub(ext, "xEstProvReg", endereco.estado_provincia)
+    _sub(end, "xLgr", endereco.logradouro.strip()[:255])
+    _sub(end, "nro", endereco.numero.strip()[:60])
+    _opt(end, "xCpl", endereco.complemento)
+    _sub(end, "xBairro", endereco.bairro.strip()[:60])
+
+
+def _data(valor: date | None) -> str | None:
+    return valor.isoformat() if valor is not None else None
+
+
+def _ajuste_bc(pai: ET.Element, ajuste: AjusteBC) -> None:
+    """`valores/vAjusteBC` (NT 009 v1.02 itens 2.3 e 2.13), na ordem de `TCInfoAjusteBC`."""
+    grupo = _sub(pai, "vAjusteBC")
+    _opt(grupo, "pAjusteBCISSQN", formatar_decimal(_decimal(ajuste.p_ajuste_issqn)))
+    _opt(grupo, "vAjusteBCISSQN", formatar_decimal(_decimal(ajuste.v_ajuste_issqn)))
+    if ajuste.documentos:
+        documentos = _sub(grupo, "documentos")
+        for doc in ajuste.documentos:
+            item = _sub(documentos, "docAjusteBC")
+            _sub(item, "tpAjusteBC", doc.tp_ajuste)
+            _opt(item, "xTpAjusteBC", doc.x_tp_ajuste)
+            _sub(item, "vTotDoc", formatar_decimal(_decimal(doc.v_tot_doc)))
+            _sub(item, "vAjusteAplic", formatar_decimal(_decimal(doc.v_ajuste_aplic)))
+            _opt(item, "dtEmiDoc", _data(doc.dt_emi_doc))
+            _opt(item, "dtCompDoc", _data(doc.dt_comp_doc))
+            if doc.dfe_nacional is not None:
+                dfe = _sub(item, "dFeNacional")
+                _sub(dfe, "tipoChaveDFe", doc.dfe_nacional.tipo_chave)
+                _opt(dfe, "xTipoChaveDFe", doc.dfe_nacional.x_tipo_chave)
+                _sub(dfe, "chaveDFe", doc.dfe_nacional.chave)
+            elif doc.doc_fiscal_outro is not None:
+                fiscal = _sub(item, "docFiscalOutro")
+                _sub(fiscal, "cMunDocFiscal", doc.doc_fiscal_outro.c_mun)
+                _sub(fiscal, "nDocFiscal", doc.doc_fiscal_outro.numero)
+                _sub(fiscal, "xDocFiscal", doc.doc_fiscal_outro.descricao)
+            else:
+                assert doc.doc_outro is not None
+                outro = _sub(item, "docOutro")
+                _sub(outro, "nDoc", doc.doc_outro.numero)
+                _sub(outro, "xDoc", doc.doc_outro.descricao)
+            if doc.fornecedor is not None:
+                _pessoa(item, "fornec", doc.fornecedor)
+    _opt(
+        grupo,
+        "vAjusteBCIBSCBSComExt",
+        formatar_decimal(_decimal(ajuste.v_ajuste_ibscbs_comext)),
+    )
+
+
+def _atv_evento(pai: ET.Element, evento: AtividadeEvento) -> None:
+    """`serv/atvEvento` (`TCAtvEvento`), com o município do evento do item 2.14."""
+    grupo = _sub(pai, "atvEvento")
+    _sub(grupo, "xNome", evento.nome.strip()[:255])
+    _sub(grupo, "dtIni", evento.dt_ini.isoformat())
+    _sub(grupo, "dtFim", evento.dt_fim.isoformat())
+    _opt(grupo, "cMun", evento.c_mun)
+    if evento.id_atv_evt is not None:
+        _sub(grupo, "idAtvEvt", evento.id_atv_evt)
+        return
+    end = evento.endereco
+    assert end is not None
+    elemento = _sub(grupo, "end")
+    if end.cep is not None:
+        _sub(elemento, "CEP", apenas_digitos(end.cep))
+    else:
+        assert end.exterior is not None
+        ext = _sub(elemento, "endExt")
+        _sub(ext, "cEndPost", end.exterior.codigo_postal)
+        _sub(ext, "xCidade", end.exterior.cidade)
+        _sub(ext, "xEstProvReg", end.exterior.estado_provincia)
+    _sub(elemento, "xLgr", end.logradouro.strip()[:255])
+    _sub(elemento, "nro", end.numero.strip()[:60])
+    _opt(elemento, "xCpl", end.complemento)
+    _sub(elemento, "xBairro", end.bairro.strip()[:60])
+
+
+def _imovel(pai: ET.Element, imovel: Imovel) -> None:
+    """`IBSCBS/imovel` (NT 009 v1.02 item 2.6)."""
+    grupo = _sub(pai, "imovel")
+    _sub(grupo, "cMun", imovel.c_mun)
+    if imovel.locacao is not None:
+        loc = imovel.locacao
+        locacao = _sub(grupo, "gLocacao")
+        _sub(locacao, "pCopropriedade", formatar_decimal(_decimal(loc.p_copropriedade)))
+        _sub(locacao, "vTotOper", formatar_decimal(_decimal(loc.v_tot_oper)))
+        _opt(locacao, "vDescIncondTot", formatar_decimal(_decimal(loc.v_desc_incond_tot)))
+        _opt(locacao, "vDescCondTot", formatar_decimal(_decimal(loc.v_desc_cond_tot)))
+        _opt(locacao, "dVencOrig", _data(loc.d_venc_orig))
+    for unidade in imovel.unidades:
+        elemento = _sub(grupo, "gUnidImob")
+        _opt(elemento, "inscImobFisc", unidade.insc_imob_fisc)
+        if unidade.c_cib is not None:
+            _sub(elemento, "cCIB", unidade.c_cib)
+        else:
+            assert unidade.endereco is not None
+            end = _sub(elemento, "end")
+            _sub(end, "CEP", apenas_digitos(unidade.endereco.cep))
+            _sub(end, "xLgr", unidade.endereco.logradouro.strip()[:255])
+            _sub(end, "nro", unidade.endereco.numero.strip()[:60])
+            _opt(end, "xCpl", unidade.endereco.complemento)
+            _opt(end, "xBairro", unidade.endereco.bairro)
+        for ajuste in unidade.ajustes:
+            item = _sub(elemento, "gAjusteBCLocImoveis")
+            _sub(item, "tpAjusteBCLocImoveis", ajuste.tp_ajuste)
+            _opt(item, "xTpAjusteBCLocImoveis", ajuste.descricao)
+            _sub(item, "vAjusteBCLocImoveis", formatar_decimal(_decimal(ajuste.valor)))
+
+
+def _bens_moveis(pai: ET.Element, bens: list[BemMovel]) -> None:
+    """`IBSCBS/bensMoveis` (item 2.7): uma ocorrência por bem locado."""
+    for bem in bens:
+        grupo = _sub(pai, "bensMoveis")
+        _sub(grupo, "cNCMBemMovel", bem.ncm)
+        _sub(grupo, "xNCMBemMovel", bem.descricao.strip()[:150])
+        _sub(grupo, "qtdNCMBemMovel", str(bem.quantidade))
+
+
+def _condominios(pai: ET.Element, condominios: Condominios, versao: VersaoLeiaute) -> None:
+    """`IBSCBS/condominios` (item 2.15); `gDesconto` na ordem da versão (item 2.19)."""
+    grupo = _sub(pai, "condominios")
+    _sub(grupo, "dVencOrig", condominios.d_venc_orig.isoformat())
+    for cobranca in condominios.cobrancas:
+        elemento = _sub(grupo, "gCobranca")
+        _sub(elemento, "tpCobranca", cobranca.tp_cobranca)
+        _opt(elemento, "xTpCobranca", cobranca.descricao)
+        _sub(elemento, "vCobranca", formatar_decimal(_decimal(cobranca.valor)))
+        for detalhe in cobranca.detalhes:
+            item = _sub(elemento, "gDetCobranca")
+            _sub(item, "tpDetCobranca", detalhe.tp_detalhe)
+            _opt(item, "xTpDetCobranca", detalhe.descricao)
+            _sub(item, "vDetCobranca", formatar_decimal(_decimal(detalhe.valor)))
+    for desconto in condominios.descontos:
+        elemento = _sub(grupo, "gDesconto")
+        campos = {
+            "tpDesconto": desconto.tp_desconto,
+            "xTpDesconto": desconto.descricao.strip()[:150],
+            "vDesconto": formatar_decimal(_decimal(desconto.valor)),
+        }
+        for nome in perfil(versao).ordem_desconto_condominio:
+            _sub(elemento, nome, campos[nome])
 
 
 def _prestador(pai: ET.Element, prestador: Prestador) -> None:
@@ -485,8 +1112,8 @@ def _comercio_exterior(pai: ET.Element, dados: ComercioExterior) -> None:
     _opt(grupo, "nContCambio", dados.n_cont_cambio)
 
 
-def _ibscbs(pai: ET.Element, entrada: DpsInput, nt009: bool) -> None:
-    """Grupo IBS/CBS: classificação apenas, sem alíquota nem valor."""
+def _ibscbs(pai: ET.Element, entrada: DpsInput, nt009: bool, versao: VersaoLeiaute) -> None:
+    """Grupo IBS/CBS: classificação e os grupos dos novos fatos geradores, sem alíquota nem valor."""
     ibs = entrada.ibscbs
     assert ibs is not None
 
@@ -497,6 +1124,12 @@ def _ibscbs(pai: ET.Element, entrada: DpsInput, nt009: bool) -> None:
     _opt(grupo, "indFinal", ibs.ind_final)
     _sub(grupo, "cIndOp", ibs.c_ind_op)
     _opt(grupo, "tpOper", ibs.tp_oper)
+    # Ordem de `TCRTCInfoIBSCBS`: ..., tpOper, gRefNFSe, tpEnteGov, imovel, bensMoveis, condominios, valores.
+    if ibs.imovel is not None:
+        _imovel(grupo, ibs.imovel)
+    _bens_moveis(grupo, ibs.bens_moveis)
+    if ibs.condominios is not None:
+        _condominios(grupo, ibs.condominios, versao)
     # `indDest` e `dest` **não** pertencem a este grupo: no leiaute oficial
     # (`TCRTCInfoIBSCBS` x `infDPS`) eles ficam em `infDPS`, depois de `toma`. Emiti-los aqui
     # fazia o XSD oficial recusar a DPS inteira — e o fixture antigo, adaptado, aceitava.
@@ -512,12 +1145,19 @@ def _ibscbs(pai: ET.Element, entrada: DpsInput, nt009: bool) -> None:
 # Construção
 # ---------------------------------------------------------------------------
 def construir_dps(entrada: DpsInput) -> ET.Element:
-    """Monta o elemento `DPS` completo, não assinado."""
+    """Monta o elemento `DPS` completo, não assinado, na versão de leiaute da entrada (ADR 0017)."""
     _validar(entrada)
+    versao = versao_da_dps(entrada)
+    # O 1.02 nasceu do XSD 1.01 da NT 009: a estrutura é a da NT 009 em qualquer data.
+    nt009 = (
+        versao is VersaoLeiaute.V1_02 or leiaute(entrada.ambiente, entrada.dh_emi) == LEIAUTE_NT009
+    )
+    _validar_grupos_nt009(entrada, versao, nt009)
+    if entrada.substituicao is not None:
+        _validar_substituicao(entrada.substituicao, versao)
 
-    nt009 = leiaute(entrada.ambiente, entrada.dh_emi) == "v1_01_nt009"
     raiz = ET.Element(f"{{{NS_NFSE}}}DPS")
-    raiz.set("versao", VERSAO_LEIAUTE)
+    raiz.set("versao", versao.value)
 
     inf = _sub(raiz, "infDPS")
     inf.set(
@@ -530,11 +1170,17 @@ def construir_dps(entrada: DpsInput) -> ET.Element:
     _sub(inf, "verAplic", entrada.ver_aplic)
     _sub(inf, "serie", str(int(entrada.serie)))
     _sub(inf, "nDPS", str(int(entrada.n_dps)))
-    _sub(inf, "dCompet", entrada.dh_emi.date().isoformat())
+    _sub(inf, "dCompet", (entrada.d_compet or entrada.dh_emi.date()).isoformat())
     _sub(inf, "tpEmit", entrada.tp_emit)
     if nt009:
         _sub(inf, "finNFSe", "0")
     _sub(inf, "cLocEmi", entrada.c_mun_emissor)
+    if entrada.substituicao is not None:
+        # `subst` vem depois de `cLocEmi` e antes de `prest` (`TCInfDPS`, XSD 1.01 e 1.02).
+        grupo = _sub(inf, "subst")
+        _sub(grupo, "chSubstda", entrada.substituicao.chave)
+        _sub(grupo, "cMotivo", entrada.substituicao.c_motivo)
+        _opt(grupo, "xMotivo", (entrada.substituicao.x_motivo or "").strip())
 
     _prestador(inf, entrada.prestador)
     if entrada.tomador is not None:
@@ -551,7 +1197,7 @@ def construir_dps(entrada: DpsInput) -> ET.Element:
         )
         _sub(inf, "indDest", ind_dest)
         if entrada.ibscbs is not None and entrada.ibscbs.destinatario is not None:
-            _pessoa(inf, "dest", entrada.ibscbs.destinatario)
+            _pessoa(inf, "dest", entrada.ibscbs.destinatario, max_nome=150)
     if entrada.intermediario is not None:
         _pessoa(inf, "interm", entrada.intermediario)
 
@@ -575,6 +1221,8 @@ def construir_dps(entrada: DpsInput) -> ET.Element:
 
     if entrada.comercio_exterior is not None:
         _comercio_exterior(servico, entrada.comercio_exterior)
+    if entrada.atv_evento is not None:
+        _atv_evento(servico, entrada.atv_evento)
 
     valores = _sub(inf, "valores")
     prestacao = _sub(valores, "vServPrest")
@@ -584,11 +1232,13 @@ def construir_dps(entrada: DpsInput) -> ET.Element:
         descontos = _sub(valores, "vDescCondIncond")
         _opt(descontos, "vDescIncond", formatar_decimal(_decimal(entrada.v_desc_incond)))
         _opt(descontos, "vDescCond", formatar_decimal(_decimal(entrada.v_desc_cond)))
+    if entrada.ajuste_bc is not None:
+        _ajuste_bc(valores, entrada.ajuste_bc)
 
     _tributos(valores, entrada)
 
     if entrada.ibscbs is not None:
-        _ibscbs(inf, entrada, nt009)
+        _ibscbs(inf, entrada, nt009, versao)
 
     return raiz
 

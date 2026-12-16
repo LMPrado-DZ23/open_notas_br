@@ -5,12 +5,25 @@
 | 55 | 6 / 7 | SVC-AN / SVC-RS | a própria SVC | não há: a SVC já autoriza | MOC 7.0 Anexo III §2.1.3.5 e §2.3.1 |
 | 55 | 4 | EPEC | AN registra o evento; a NF-e vai depois à SEFAZ de origem | 168 h (bloqueio do EPEC pendente) | MOC 7.0 §3.3.1 e §3.3.8 |
 | 65 | 9 | off-line | SEFAZ da UF, depois | fim do 1º dia útil seguinte à emissão | MOC 7.0 Anexo IV §2 e §3 |
+| 65 | 4 | EPEC (só SP) | RecepcaoEPEC da SEFAZ-SP registra o evento; a NFC-e vai depois à SEFAZ-SP | 24 h; depois a autorização sai "fora de prazo" (150) | NT 2014.003 §03.1 e §04; MOC 7.0 Anexo I B09-50 |
+| 57, 67 | 2 | off-line | SEFAZ autorizadora, depois | 168 h; depois disso a autorização sai "fora de prazo" (150) | NT CT-e 2026.004 v1.02 §6 |
+| 57, 67 | 7 / 8 | SVC-RS / SVC-SP | a própria SVC | não há: a SVC já autoriza | MOC CT-e 4.00 §11.2 c) e §11.3.3 |
 | 58 | 2 | off-line | SEFAZ (SVRS), depois | 168 h a partir da emissão | MOC MDF-e 3.00b §11.1 |
 
-O que fica **fora**, com motivo: CT-e (57) e CT-e OS (67) — sem emissão, rota nem perfil de transmissão neste
-lote; a contingência deles entra com migration própria (o `CHECK` de `modelo` só aceita 55, 58 e 65).
-FS/FS-DA da NF-e (tpEmis 2/5) e EPEC da NFC-e (tpEmis 4) também não estão no escopo deste lote; o modelo 65 nunca aceita SVC e o 55 nunca aceita off-line (Anexo IV §2: "não sendo aceita esta modalidade de
-contingência, em nenhuma hipótese, para a NF-e").
+O que fica **fora**, com motivo:
+
+- EPEC da NFC-e (tpEmis 4) fora de SP: "a critério da UF" (MOC 7.0 Anexo I, regra B22-60, rejeição 714) e só a
+  SEFAZ-SP o mantém (NT 2016.002 v1.61); recusado no pedido (`app.nfe.pedido`). Em SP, o que a fonte ainda não
+  resolve para transmitir está em `app.contingencia.nfce_epec`.
+- FS/FS-DA da NF-e (tpEmis 2/5) não estão no escopo; o modelo 65 nunca aceita SVC e o
+  55 nunca aceita off-line (Anexo IV §2: "não sendo aceita esta modalidade de contingência, em nenhuma hipótese,
+  para a NF-e").
+- EPEC do CT-e (tpEmis 4) e FS-DA (tpEmis 5) do CT-e e do CT-e OS: "O tipo de emissão (tpEmis) deixa de aceitar
+  o valor 5" (FS-DA) e "O evento EPEC deixa de ser aceito pelo ambiente de autorização, mas o CTe com
+  tipo de emissão EPEC continua sendo recepcionado para que os eventos já registrados possam ser conciliados"
+  (NT CT-e 2026.004 v1.02 §6, produção em 14/12/2026). O CT-e OS nunca teve EPEC (MOC CT-e 4.00 §11.3.4, "Apenas
+  modelo 57"). Este motor não registrou EPEC de CT-e antes da NT, então não há CT-e em EPEC a conciliar.
+- `dhCont`/`xJust` só no off-line (NT 2026.004 §6, regras G008/G009 e H004/H005, rejeições 586 e 587); na SVC não.
 
 **Dia útil (NFC-e):** o manual não traz calendário de feriados, e o repositório não tem tabela oficial de feriados
 por UF. O prazo conta só sábado e domingo como dias não úteis — isso **antecipa** o limite em véspera de feriado,
@@ -23,15 +36,25 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
+from functools import cache
 from pathlib import Path
 
 from app.core.fiscal import FUSO_BRASILIA
 
 RAIZ = Path(__file__).resolve().parents[2]
 ARQUIVO_SVC_NFE = RAIZ / "data" / "contingencia_uf.json"
+ARQUIVO_SVC_CTE = RAIZ / "data" / "contingencia_cte_uf.json"
+#: Mapa UF -> SVC da NF-e **por ambiente**, gerado por `scripts.extrair_webservices_nfe` das páginas oficiais de produção
+#: e de homologação (chave `contingencia`): as duas listas não são iguais (PI: SVC-AN em produção, SVC-RS em homologação).
+ARQUIVO_SVC_NFE_POR_AMBIENTE = RAIZ / "data" / "nfe_servicos_oficial.json"
 
-#: 168 horas: MDF-e (MOC MDF-e 3.00b §11.1) e EPEC da NF-e (MOC 7.0 §3.3.8).
+#: 168 horas: MDF-e (MOC MDF-e 3.00b §11.1), EPEC da NF-e (MOC 7.0 §3.3.8) e off-line do CT-e/CT-e OS (NT CT-e
+#: 2026.004 v1.02 §6, regra G103/H077: depois disso a autorização sai com cStat 150, fora de prazo).
 SETE_DIAS = timedelta(hours=168)
+#: 24 horas: NFC-e em contingência (tpEmis 4 ou 9) transmitida depois disso sai "150 - autorizado fora de prazo" (MOC
+#: 7.0 Anexo I, regra B09-50, exceção 2). A NT 2014.003 manda observar o "prazo limite definido na legislação" (§03.1
+#: e §04) sem dizer qual; o da SEFAZ-SP não está nas fontes, e este é o único número que elas dão.
+UM_DIA = timedelta(hours=24)
 
 AUTORIZADOR_NORMAL = "normal"
 
@@ -43,6 +66,11 @@ class ContingenciaInvalida(ValueError):
 def mais_168_horas(emissao: datetime) -> datetime:
     """Emissão + 168 horas (o fuso do instante é preservado)."""
     return emissao + SETE_DIAS
+
+
+def mais_24_horas(emissao: datetime) -> datetime:
+    """Emissão + 24 horas (o fuso do instante é preservado)."""
+    return emissao + UM_DIA
 
 
 def fim_do_primeiro_dia_util_seguinte(emissao: datetime) -> datetime:
@@ -114,6 +142,78 @@ _MODALIDADES: tuple[Modalidade, ...] = (
         prazo_regra="fim do primeiro dia útil subsequente à emissão (MOC 7.0 Anexo IV §2 e §3)",
     ),
     Modalidade(
+        "65",
+        "4",
+        "EPEC",
+        "NT 2014.003 v1.01 (SEFAZ-SP) §03.1, §03.1a e §04; só SP (NT 2016.002 v1.61)",
+        transmissao_posterior=True,
+        exige_justificativa=True,
+        evento_previo=True,
+        prazo=mais_24_horas,
+        prazo_regra=(
+            "24 h da emissão: depois a autorização sai fora de prazo, cStat 150 (MOC 7.0 Anexo I, regra B09-50); "
+            "EPEC pendente além do prazo bloqueia novos EPEC do emitente (NT 2014.003 §04.2)"
+        ),
+    ),
+    Modalidade(
+        "57",
+        "2",
+        "off-line",
+        "NT CT-e 2026.004 v1.02 §6",
+        transmissao_posterior=True,
+        exige_justificativa=True,
+        prazo=mais_168_horas,
+        prazo_regra=(
+            "168 h a partir da emissão; depois disso a autorização sai fora de prazo, cStat 150 (NT CT-e 2026.004 "
+            "v1.02 §6, regra G103)"
+        ),
+    ),
+    Modalidade(
+        "57",
+        "7",
+        "SVC-RS",
+        "MOC CT-e 4.00 §11.2 c) e §11.3.3",
+        transmissao_posterior=False,
+        exige_justificativa=False,
+    ),
+    Modalidade(
+        "57",
+        "8",
+        "SVC-SP",
+        "MOC CT-e 4.00 §11.2 c) e §11.3.3",
+        transmissao_posterior=False,
+        exige_justificativa=False,
+    ),
+    Modalidade(
+        "67",
+        "2",
+        "off-line",
+        "NT CT-e 2026.004 v1.02 §6",
+        transmissao_posterior=True,
+        exige_justificativa=True,
+        prazo=mais_168_horas,
+        prazo_regra=(
+            "168 h a partir da emissão; depois disso a autorização sai fora de prazo, cStat 150 (NT CT-e 2026.004 "
+            "v1.02 §6, regra H077)"
+        ),
+    ),
+    Modalidade(
+        "67",
+        "7",
+        "SVC-RS",
+        "MOC CT-e 4.00 §11.2 c) e §11.3.3",
+        transmissao_posterior=False,
+        exige_justificativa=False,
+    ),
+    Modalidade(
+        "67",
+        "8",
+        "SVC-SP",
+        "MOC CT-e 4.00 §11.2 c) e §11.3.3",
+        transmissao_posterior=False,
+        exige_justificativa=False,
+    ),
+    Modalidade(
         "58",
         "2",
         "off-line",
@@ -144,24 +244,49 @@ def _lista(arquivo: Path, campo: str) -> frozenset[str]:
     return frozenset(dados[campo])
 
 
-def svc_da_uf(modelo: str, uf: str) -> tuple[str, str]:
+@cache
+def _svc_nfe_por_ambiente() -> dict[str, dict[str, frozenset[str]]]:
+    """`{tpAmb: {"SVC-AN": UFs, "SVC-RS": UFs}}` do arquivo gerado pelo extrator."""
+    dados = json.loads(ARQUIVO_SVC_NFE_POR_AMBIENTE.read_text(encoding="utf-8"))["contingencia"]
+    return {
+        amb: {svc: frozenset(ufs) for svc, ufs in listas.items()} for amb, listas in dados.items()
+    }
+
+
+def svc_da_uf(modelo: str, uf: str, ambiente: str | None = None) -> tuple[str, str]:
     """`(nome da SVC, tpEmis)` que atende a UF no modelo, pela página oficial do portal do documento.
 
-    NF-e: `data/contingencia_uf.json` (portal NF-e). UF fora do mapa é recusada: mandar o documento para a SVC
-    errada é rejeição certa.
+    NF-e: com `ambiente` (`tpAmb` "1" ou "2"), a lista da página oficial **daquele ambiente**
+    (`data/nfe_servicos_oficial.json`); sem ele, `data/contingencia_uf.json`, que é a de produção. CT-e e CT-e OS:
+    `data/contingencia_cte_uf.json` (portal CT-e; as páginas de produção e de homologação trazem a mesma lista, e
+    `ambiente` não muda nada). UF fora do mapa é recusada: mandar o documento para a SVC errada é rejeição certa (MOC
+    CT-e 4.00, Anexo I, regra G011, rejeição 516).
     """
     sigla = uf.strip().upper()
-    if modelo == "55":
+    if modelo == "55" and ambiente is not None:
+        listas = _svc_nfe_por_ambiente().get(ambiente)
+        if listas is None:
+            raise ContingenciaInvalida(f"tpAmb {ambiente!r} inválido: use '1' ou '2'")
+        if sigla in listas["SVC-AN"]:
+            return "SVC-AN", "6"
+        if sigla in listas["SVC-RS"]:
+            return "SVC-RS", "7"
+    elif modelo == "55":
         if sigla in _lista(ARQUIVO_SVC_NFE, "svc_an"):
             return "SVC-AN", "6"
         if sigla in _lista(ARQUIVO_SVC_NFE, "svc_rs"):
             return "SVC-RS", "7"
+    elif modelo in {"57", "67"}:
+        if sigla in _lista(ARQUIVO_SVC_CTE, "svc_rs"):
+            return "SVC-RS", "7"
+        if sigla in _lista(ARQUIVO_SVC_CTE, "svc_sp"):
+            return "SVC-SP", "8"
     raise ContingenciaInvalida(f"UF {uf!r} sem SVC mapeada para o modelo {modelo}")
 
 
-def conferir_svc(modelo: str, uf: str, tp_emis: str) -> str:
-    """Confere que o `tpEmis` pedido é o da SVC que atende a UF e devolve o nome da SVC."""
-    nome, esperado = svc_da_uf(modelo, uf)
+def conferir_svc(modelo: str, uf: str, tp_emis: str, ambiente: str | None = None) -> str:
+    """Confere que o `tpEmis` pedido é o da SVC que atende a UF (no ambiente, na NF-e) e devolve o nome da SVC."""
+    nome, esperado = svc_da_uf(modelo, uf, ambiente)
     if tp_emis != esperado:
         raise ContingenciaInvalida(
             f"a UF {uf.upper()} usa a {nome} (tpEmis {esperado}) no modelo {modelo}; "
@@ -180,10 +305,12 @@ __all__ = [
     "AUTORIZADOR_NORMAL",
     "MODALIDADES",
     "SETE_DIAS",
+    "UM_DIA",
     "ContingenciaInvalida",
     "Modalidade",
     "conferir_svc",
     "fim_do_primeiro_dia_util_seguinte",
+    "mais_24_horas",
     "mais_168_horas",
     "modalidade",
     "prazo_de",

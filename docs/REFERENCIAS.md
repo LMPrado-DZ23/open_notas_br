@@ -104,6 +104,14 @@ implementar contra o contrato que consigo verificar (v1.01) e registrar a versã
 como parâmetro explícito no gerador, de modo que a migração para v1.02 seja troca
 de template, não reescrita. Precisa de validação humana qual versão vale.
 
+**Atualização de 2026-12-14 (NT 008 v1.03, fonte `F-NFSE-NT008-V1.03`):** a NT 008 está na versão 1.03
+(02/12/2026). Conferida contra o gerador e o oráculo: (a) o cabeçalho passa a "DANFSe v2.1" (item 2.4.3) —
+ajustado em `app/danfse/render.py`; (b) os campos novos do DANFSe Padrão são os do Simples Nacional
+(`regApIBSCBSSN`, `cAtvSN`, bloco 2.1.11 com `vReceitaBrutaSN` e `gTribSN`), ausentes do XSD v1.02 — dependem da
+Release 4 (ADR 0017); (c) o DANFSe Especial (seção 3, fatos geradores 99.02 a 99.05) é layout novo que o gerador
+oficial fixado no oráculo (`calculadora-rtc-gerador-danfse` tag 1.0.0, 22/10/2026, única tag em 14/12/2026) não
+implementa: sem oráculo, fica pendente. Nota 99.0x continua saindo no DANFSe Padrão.
+
 ### 3.1 Oráculos do DANFSe (2026-12-12)
 
 Dois geradores de terceiros conferem o nosso DANFSe no CI, sobre as mesmas fixtures
@@ -1422,7 +1430,7 @@ Investigação completa em `docs/INVESTIGACAO-WSDL-DFE.md`. Resumo do que tem pe
   `nfeDistDFeInteresse`, `SOAPAction` = namespace/operação, entrada `nfeDadosMsg` dentro de
   `nfeDistDFeInteresse`, retorno `nfeDistDFeInteresseResult` (NFePHP `c5a9a64a…`, Zeus DFe.NET `41acf9c2…`).
 
-**Sem fonte lida:** endpoint de homologação do AN (`hom.nfe.fazenda.gov.br`) — informado pelo dono.
+**Fonte lida em 2026-12-15:** endpoint de homologação do AN é `hom1.nfe.fazenda.gov.br` (página oficial de homologação, `sources/oficiais/webservices-nfe-2026-12-15`); o `hom.nfe.fazenda.gov.br` informado pelo dono antes não consta nela e foi trocado.
 
 O **WSDL oficial não foi obtido**: `hom` e `www1` respondem **403** a cliente automatizado (GET e POST, com e sem
 cookies/Referer); `www.nfe.fazenda.gov.br` responde 404. O handshake TLS conclui nas duas pontas e o servidor
@@ -1569,6 +1577,18 @@ Envelope: cada `e1121xx_v1.00.xsd` declara **só `detEvento`** — validar o `en
 A URL vem da tabela `webservices_sefaz` (`NFeRecepcaoEvento`) — **sem linha cadastrada, a rota recusa** com
 `TRANSMISSAO_NAO_DISPONIVEL` (status 501, origem `INTERNO`) em vez de inventar host.
 
+**Atualização de 2026-12-15 — o catálogo passou a ter o endereço de `NFeRecepcaoEvento`.** Até então
+`data/endpoints_nfe_acbr.json` não trazia nenhuma linha do serviço (o conversor grafava a chave do INI errada) e
+cancelamento, carta de correção, manifestação e eventos da RTC respondiam 501 em qualquer UF. Agora
+`data/endpoints_nfe_oficial.json` traz as 27 UF x 2 ambientes, extraído das páginas oficiais "Relação de Serviços Web"
+(Portal Nacional, produção e homologação, e Portal SVRS; `sources/oficiais/webservices-nfe-2026-12-15/`) por
+`scripts/extrair_webservices_nfe.py`. O autorizador de cada UF é o da seção da página (10 UF próprias, MA na SVAN, 16
+na SVRS). Os eventos da RTC usam a linha de `autorizador = 'SVRS'` (um único endereço por ambiente) e o 211122 usa o
+AN. A NF-e autorizada na SVC (`tpEmis` 6/7) é consultada e cancelada na SVC (Anexo III §2.1.3.4 c, f); CC-e fica no normal. A manifestação do destinatário usa a linha `AN` (`cOrgao` 90), não a UF da chave. NFC-e (65): a página oficial da NFC-e
+(Portal SVRS) cobre AM, GO, MS, MT, PR, RS e SP, e o evento do 65 sai dela nessas UF; nas outras 20 não há relação UF ->
+autorizador oficial da NFC-e e vale a linha de terceiro (ACBr), sem herdar a do 55 nem a SVRS. Testes: `tests/test_nfe_endpoints_oficiais.py` e
+`tests/test_nfe_eventos_endpoints_rotas.py`.
+
 Persistência em `nfe_eventos_rtc` (migration **0022**), única por
 `tenant + chave + tipo + sequência`. Guarda o **XML assinado** — é a evidência do que foi enviado.
 
@@ -1634,3 +1654,59 @@ estão ativos em cada ambiente. O comunicado de 04/12, atualizado em 07/12, anun
 Produção para 08/12 e endpoints v1.02 novos com convivência temporária dos v1.01; a página de atualizações
 consultada em 08/12 ainda listava Release 3 em Produção Restrita em 07/12. Registramos essa diferença como
 estado operacional não confirmado e não fizemos chamadas de emissão, consulta, cancelamento ou transmissão.
+
+## 36. NT 2025.002-RTC v1.61, NT 2026.011-RTC v1.00, NT 2026.010 v1.10 e PL 010i v1.02 (2026-12-14)
+
+Fontes em `sources/oficiais/nfe-rtc-v161-2026-12-14/` (manifesto: `F-NFE-NT-2025-002-RTC-V1-61`,
+`F-NFE-NT-2026-011-RTC-V1-00`, `F-NFE-NT-2026-010-V1-10`, `F-XSD-NFE-PL-010I-V1-02`), baixadas pelo dono do portal da
+NF-e. Nada foi transmitido.
+
+**Schemas.** O PL 010i v1.02 troca `leiauteNFe_v4.00.xsd` e `DFeTiposBasicos_v1.00.xsd` (os outros três da pasta `NFe/`
+são byte-idênticos aos do 010h) e os 16 schemas de evento RTC, e traz quatro eventos novos (`e211122`, `e211134`,
+`e412150`, `e412154`). Única mudança que invalida XML que o 010h aceitava: `gTransfCred/competApur` obrigatório (ADR-020).
+
+**Diff v1.53 → v1.61 (item da NT → arquivo → teste).**
+
+| Item | Vigência | Código | Teste |
+|---|---|---|---|
+| campos novos `nDPI`, `indBemMovelUsado` 2/3, `gRedBC`, `indTransicao408`, `competApur`, `dPerda`, `xDecPag` | etapa 1 (14/12/2026) | `app/contrato_v2/grupos.py`, `pedido.py` | `tests/test_nfe_rtc_v161.py` (XML validado no PL 010i) |
+| `vItem` (VB01) e `vNFTot` (W60), fórmula VB01-10 e soma W60-10 | já (campos); obrigatórios na etapa 3 | `app/nfe/totais.py` (`valor_item`, `vNFTot`), `pedido.py` | idem |
+| `vBCIBSCBS` facultativo (W35-10 removida) | etapa 1 | o motor continua informando o total (soma dos itens), o que o XSD aceita | suíte existente |
+| UB16a-10 (1308) | etapa 1 | `app/contrato_v2/regras_rtc.py` | idem |
+| UB122a-05 (215, literal do `xDecPag`) | etapa 1 | XSD (enumeração) | idem |
+| N11-10 (966) alterada | v1.61, imediata | `regras_rtc.py` | idem |
+| W11-10 e W16-10 (exceção do `nDPI`) alteradas | v1.61, imediata | `app/nfe/totais.py` | idem |
+| I07-10/20/30, UB16a-20/30, UB16b-10, UB16c-10, UB56a-10/20, UB118a-20/30/40 | etapa 2: 22/02/2027 hom., 22/03/2027 prod. | `regras_rtc.py` | idem, véspera e dia |
+| VB01-05 (1137), W60-05 (1004), I17c-10, UB12-05, UB122-20/30/40 | etapa 3: 29/03/2027 hom., 26/04/2027 prod. | `regras_rtc.py` | idem, véspera e dia |
+
+**Pendências nomeadas (sem fonte versionada ou sem grupo montado).** Tabela de Indicadores de CST e tabela de
+`cClassTrib` com `ind_g*` (UB62-10, UB120-20, UB116-40, UB118a-10, UB18-20, UB37-20); tabela de Crédito Presumido com
+"Apropria via NF" e `indDecPag` (UB122-10, UB122-12 da v1.61, UB122a-10/20); Tabela de Combustíveis Monofásicos
+(N12-110, UB89b-10, UB99b-10, estas duas também "implementação futura"); nota de crédito e de débito (`finNFe` 5/6 seguem
+`409 CAPACIDADE_INDISPONIVEL`, então `tpNFDebito` 09 e a B25.1-30/1289 dos tipos 03 e 08 não têm onde ser aplicadas);
+grupos ainda não montados: `emit`/`dest` `gIdentificacaoAdicional`, `gContranotaPR`, `cCIBObra` (C24 a C27, E22, E23),
+`DFeReferenciado` com `indRefPerda` (VC01 a VC04) e `det/gPagAntecipado` (VD01 a VD03); `comb/identProd` (o grupo
+`comb` não é montado). A v1.61 removeu UB62a-10 e UB63-10, que o motor não aplicava.
+
+**Motor tributário (não alterado neste lote).** A v1.60 cria a redução de base dos arts. 406/407 (`gRedBC`) e o
+enquadramento do art. 408 (`indTransicao408`, CBS com alíquota zero aceita); o cálculo de `app/tributario/` não produz
+esses grupos nem a base reduzida.
+
+**Eventos (NT 2026.011 v1.00).** Substitui a parte de eventos da NT 2025.002. Implementados: 112110 a 112150 (agora
+citando a NT nova; o 112110 ganhou a P01-01/1354, produção só em 2028) e os novos 211122 (AN, `cOrgao` 91, autor 1
+ou 2, um `gCreditoCBS` por item) e 211134 (autor destinatário, `indAceitacao`), com geração, XSD, envio pelo transporte
+falso e `procEventoNFe` (`montar_proc_evento`), recusados antes de 11/01/2027 (homologação) e 18/01/2027 (produção).
+Pendentes: 412150 e 412154 (autor Fisco); 112124, 112160, 211114, 211118, 211144, 211154, 211158, 211170, 211180 e
+211190 (produção em 05/04/2027, **sem schema** no PL 010i v1.02); 2111xx/2121xx anteriores (sem modelo de dados). A
+rota `POST /v1/nfe/{chave}/eventos-rtc` aceita 112110 a 112150, 211122 e 211134 (`tipo_autor`, `uf_autor`,
+`ind_aceitacao` e `creditos_cbs` validados na entrada). Destino pela seção 2.1 da NT 2026.011: o 211122 vai à
+linha `AN` da tabela de serviços; os demais (112110 a 112150 e 211134, todos na lista da 2.1) à linha com
+`autorizador = 'SVRS'`, nunca à UF da chave. Sem a linha (ou com URLs diferentes para a SVRS), recusa com
+`TRANSMISSAO_NAO_DISPONIVEL`. O `cOrgao` continua sendo a UF da chave (P08 da parte genérica, seção 2.32:
+"Informar o código da UF para este evento"). `uf_autor` só com `tpAutor` 2.
+
+**DANFE (NT 2026.010 v1.10).** Não havia implementação da v1.00 no DANFE A4. Entrou o bloco "Total do IBS/CBS/IS"
+(item 4.1) e o "VALOR TOTAL DA NOTA" pelo `vNFTot` quando informado (4.11, novo na v1.10). Pendentes: campos do
+emitente (4.2), colunas de IBS/CBS/IS por item (4.3) com as regras de monofásico Ad Rem e do IS (4.4 e 4.5, novas na
+v1.10), quadros facultativos (4.6), QR Code no modelo 55 (4.7) e os valores comerciais transitórios (4.8 a 4.10), que
+não estão no XML e a NT não autoriza inventar.

@@ -20,12 +20,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
+from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.transmissao import MODELO_NFE as SLUG_NFE
+from app.core.transmissao import exigir_producao_habilitada
 from app.core.ufs import sigla_de
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
-from app.nfe.eventos_rtc import EVENTOS, ErroEventoRTC
+from app.nfe.eventos_rtc import AMBIENTE_NACIONAL, EVENTOS, ErroEventoRTC
 from app.nfe.eventos_rtc_servico import (
     EventoRTCRecusado,
     eventos_da_chave,
@@ -39,7 +42,22 @@ from app.rbac.permissoes import Permissao
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
 MODELO_NFE = "55"
-TipoEventoRTC = Literal["112110", "112120", "112130", "112140", "112150"]
+TipoEventoRTC = Literal["112110", "112120", "112130", "112140", "112150", "211122", "211134"]
+#: NT 2026.011 v1.00, seção 2.1 (p. 6): "Os eventos desta NT serão autorizados na SVRS (SEFAZ Virtual do Rio Grande do
+#: Sul), com exceção do evento 211122 [...], que será autorizado no Ambiente Nacional da NF-e". Todos os tipos desta
+#: rota estão na lista da seção 2.1: 112110 a 112150 e 211134 vão à SVRS; o 211122 vai ao AN (linha `AN`). O endpoint
+#: da SVRS é a linha de `NFeRecepcaoEvento` (modelo 55) com `autorizador = 'SVRS'`, nunca a UF da chave.
+UF_AMBIENTE_NACIONAL = "AN"
+AUTORIZADOR_SVRS = "SVRS"
+
+
+class CreditoCbsIn(BaseModel):
+    """`gCreditoCBS` do 211122 (NT 2026.011, 2.13): um por item da NF-e."""
+
+    numero_item: str = Field(pattern=r"^[1-9][0-9]{0,2}$", description="nItem da NF-e (1 a 990)")
+    valor: Decimal = Field(
+        ge=0, max_digits=15, decimal_places=2, description="vCredCBS, até 2 casas"
+    )
 
 
 async def obter_transporte(
@@ -58,7 +76,9 @@ class EventoRTCIn(BaseModel):
     tipo: TipoEventoRTC = Field(
         description=(
             "112110 efetivo pagamento; 112120 importação ALC/ZFM; 112130 perecimento no transporte do "
-            "fornecedor; 112140 fornecimento não realizado; 112150 nova previsão de entrega"
+            "fornecedor; 112140 fornecimento não realizado; 112150 nova previsão de entrega; 211122 "
+            "crédito de CBS na devolução de venda anterior a 2027 (Ambiente Nacional); 211134 aceite de crédito "
+            "por nota de débito (NT 2026.011 v1.00)"
         )
     )
     numero_item: str | None = Field(
@@ -81,6 +101,21 @@ class EventoRTCIn(BaseModel):
     ind_quitacao: str | None = Field(default=None, max_length=1, description="só 112110")
     data_previsao_entrega: str | None = Field(
         default=None, max_length=10, description="só 112150, no formato AAAA-MM-DD"
+    )
+    tipo_autor: Literal["1", "2"] | None = Field(
+        default=None,
+        description="211122 e 211134: 1 emitente, 2 destinatário (obrigatório no 211122; o 211134 é sempre 2)",
+    )
+    uf_autor: str | None = Field(
+        default=None,
+        pattern=r"^[A-Z]{2}$",
+        description="UF do autor quando ele é o destinatário (tpAutor 2): vira o cOrgaoAutor",
+    )
+    ind_aceitacao: Literal["0", "1"] | None = Field(
+        default=None, description="só 211134: 0 não aceite, 1 aceite"
+    )
+    creditos_cbs: list[CreditoCbsIn] | None = Field(
+        default=None, min_length=1, max_length=990, description="só 211122: crédito de CBS por item"
     )
     ambiente: Literal["1", "2"] = "2"
 
@@ -131,6 +166,32 @@ async def _url_evento(db: AsyncSession, *, uf: str, ambiente: str) -> str:
     return url
 
 
+async def _url_svrs(db: AsyncSession, *, ambiente: str) -> str:
+    """Endpoint de eventos da SVRS (NT 2026.011, 2.1): única URL das linhas com `autorizador = 'SVRS'`.
+
+    Sem linha, ou com URLs diferentes entre as linhas (tabela incoerente), recusa: não escolhe host (A4).
+    """
+    urls = set(
+        await db.scalars(
+            select(WebserviceSefaz.url).where(
+                WebserviceSefaz.modelo == MODELO_NFE,
+                WebserviceSefaz.ambiente == ambiente,
+                WebserviceSefaz.servico == ServicoSefaz.NFE_RECEPCAO_EVENTO,
+                WebserviceSefaz.autorizador == AUTORIZADOR_SVRS,
+            )
+        )
+    )
+    if len(urls) != 1:
+        raise ErroDeCliente(
+            CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
+            detalhe=(
+                f"sem endpoint único de eventos da SVRS no ambiente {ambiente} ({len(urls)} cadastrado(s)): os "
+                "eventos da reforma são autorizados na SVRS (NT 2026.011, 2.1) e o host não é inventado"
+            ),
+        )
+    return urls.pop()
+
+
 def _chave_valida(chave: str) -> str:
     if len(chave) != 44 or not chave.isdigit():
         raise ErroDeCliente(
@@ -161,6 +222,7 @@ async def registrar_evento_rtc(
 ) -> EventoRTCOut:
     _chave_valida(chave)
     tenant = _tenant_do_sujeito(sujeito)
+    exigir_producao_habilitada(tenant, modelo=SLUG_NFE, ambiente=ambiente_fiscal(pedido.ambiente))
 
     registro_certificado = await certificados.ativo(db, tenant.id)
     if registro_certificado is None:
@@ -177,7 +239,18 @@ async def registrar_evento_rtc(
         )
 
     uf = sigla_de(chave[:2])
-    url = await _url_evento(db, uf=uf, ambiente=pedido.ambiente)
+    url = (
+        await _url_evento(db, uf=UF_AMBIENTE_NACIONAL, ambiente=pedido.ambiente)
+        if pedido.tipo in AMBIENTE_NACIONAL
+        else await _url_svrs(db, ambiente=pedido.ambiente)
+    )
+    creditos = (
+        {credito.numero_item: credito.valor for credito in pedido.creditos_cbs}
+        if pedido.creditos_cbs is not None
+        else None
+    )
+    if pedido.creditos_cbs is not None and len(creditos or {}) != len(pedido.creditos_cbs):
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe="creditos_cbs repete numero_item")
 
     try:
         resultado = await registrar(
@@ -200,6 +273,10 @@ async def registrar_evento_rtc(
             valor_cbs_estorno=pedido.valor_cbs_estorno,
             ind_quitacao=pedido.ind_quitacao,
             data_previsao_entrega=pedido.data_previsao_entrega,
+            tipo_autor=pedido.tipo_autor,
+            uf_autor=pedido.uf_autor,
+            ind_aceitacao=pedido.ind_aceitacao,
+            creditos_cbs=creditos,
         )
     except ErroEventoRTC as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc

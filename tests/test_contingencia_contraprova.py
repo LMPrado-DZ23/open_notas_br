@@ -12,7 +12,7 @@
 | 10 | a fatura da NFC-e off-line fecha `AUTORIZADA`/`REJEITADA` como na emissão normal |
 | 11 | `/v1/nfce/gerar` off-line devolve a contingência e grava trilha |
 | 13 | `proc` de desenho com `versao`; XML assinado ausente é erro do catálogo |
-| C1 | CT-e (57) e CT-e OS (67) não têm contingência neste lote: o banco recusa a linha |
+| C1 | o `CHECK` de modelo (migration 0047) aceita CT-e (57) e CT-e OS (67) e recusa modelo sem contingência |
 | C4 | EPEC só conta registrado com protocolo e data/hora juntos (MOC 7.0 Anexo II §3.9.3) |
 """
 
@@ -85,10 +85,11 @@ async def endpoints_nfce(sessao_db):
 async def endpoints(sessao_db):
     from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 
-    for uf, servico, url in (
-        ("GO", ServicoSefaz.NFE_AUTORIZACAO_SVC, URL_SVC),
-        ("GO", ServicoSefaz.NFE_STATUS_SVC, URL_SVC_STATUS),
-        ("AN", ServicoSefaz.NFE_RECEPCAO_EVENTO, URL_AN),
+    # As linhas da SVC dizem qual SVC atende a UF (sem isso o endereço é recusado: `contingencia.svc.url_na_svc`).
+    for uf, servico, url, autorizador in (
+        ("GO", ServicoSefaz.NFE_AUTORIZACAO_SVC, URL_SVC, "SVC-RS"),
+        ("GO", ServicoSefaz.NFE_STATUS_SVC, URL_SVC_STATUS, "SVC-RS"),
+        ("AN", ServicoSefaz.NFE_RECEPCAO_EVENTO, URL_AN, "AN"),
     ):
         sessao_db.add(
             WebserviceSefaz(
@@ -100,6 +101,7 @@ async def endpoints(sessao_db):
                 versao_soap="1.2",
                 versao_layout="4.00",
                 fonte_url="https://www.nfe.fazenda.gov.br/portal/webServices.aspx",
+                autorizador=autorizador,
             )
         )
     await sessao_db.commit()
@@ -339,7 +341,9 @@ async def test_mdfe_duplicidade_manda_consultar_e_o_documento_autorizado_sincron
     documento = await sessao_db.scalar(
         select(FiscalDocument).where(FiscalDocument.chave == CHAVE_MDFE)
     )
+    # No MDF-e a prova é o XML, que a consulta grava junto com o protocolo.
     documento.protocolo = "958260000000077"
+    documento.xml_autorizado = "<mdfeProc/>"
     await sessao_db.commit()
 
     async def proibido(*, url, corpo, timeout_s):
@@ -366,9 +370,9 @@ def test_autorizada_nao_regride() -> None:
 
 
 @pytest.mark.parametrize(
-    ("chave_no_retorno", "status"), [(None, "pendente"), ("outra", "epec_recusado")]
+    ("chave_no_retorno", "status"), [(None, "pendente"), ("outra", "pendente")]
 )
-async def test_epec_573_sem_chave_e_aceito_e_com_outra_chave_e_recusado(
+async def test_epec_573_sem_chave_ou_com_outra_chave_fica_a_confirmar(
     cliente, tenant_pronto, endpoints, roteador: Roteador, chave_no_retorno, status
 ) -> None:
     async def responde(*, url, corpo, timeout_s):
@@ -384,7 +388,10 @@ async def test_epec_573_sem_chave_e_aceito_e_com_outra_chave_e_recusado(
     resposta = await cliente.post(
         "/v1/nfe/emitir", json=_pedido("4"), headers=_cab(tenant_pronto, f"cp-573-{status}")
     )
+    # 573 só conta como duplicidade deste EPEC com a chave presente e igual (29f3ba8,
+    # tests/test_epec_identificacao_retorno.py): sem ela, ou com outra, a linha fica pendente sem protocolo.
     assert resposta.json()["contingencia"]["status"] == status
+    assert resposta.json()["contingencia"]["epec_protocolo"] is None
 
 
 # ---------------------------------------------------------------- item 9
@@ -442,21 +449,25 @@ def test_proc_de_desenho_leva_a_versao_do_leiaute() -> None:
 
 
 def test_modelo_sem_perfil_de_transmissao_e_erro_de_dominio() -> None:
+    """Modelo sem contingência com transmissão posterior não tem perfil."""
     with pytest.raises(ErroDeCliente) as erro:
-        perfil_de("57")
+        perfil_de("99")
     assert erro.value.codigo.value == "CONTINGENCIA_NAO_SUPORTADA"
 
 
-# ---------------------------------------------------------------- C1: só 55, 58 e 65 têm linha
+# ---------------------------------------------------------------- C1: 55, 57, 58, 65 e 67 têm linha
 
 
-@pytest.mark.parametrize("modelo", ["57", "67"])
-async def test_banco_recusa_linha_de_cte_e_cteos(
-    cliente, tenant_pronto, endpoints_nfce, sessao_db, modelo: str
+@pytest.mark.parametrize(("modelo", "aceito"), [("57", True), ("67", True), ("59", False)])
+async def test_check_de_modelo_aceita_cte_e_cteos(
+    cliente, tenant_pronto, endpoints_nfce, sessao_db, modelo: str, aceito: bool
 ) -> None:
     await _emitir_offline(cliente, tenant_pronto, f"c1-banco-{modelo}")
     linha = await sessao_db.scalar(select(DocumentoContingencia))
     linha.modelo = modelo
+    if aceito:
+        await sessao_db.commit()
+        return
     with pytest.raises(IntegrityError, match="ck_documentos_contingencia_modelo"):
         await sessao_db.commit()
     await sessao_db.rollback()

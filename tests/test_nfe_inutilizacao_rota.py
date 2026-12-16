@@ -17,6 +17,7 @@ Não se prova aceitação pela SEFAZ: transporte falso não é evidência fiscal
 from __future__ import annotations
 
 import asyncio
+import re
 import uuid
 
 import pytest
@@ -58,6 +59,28 @@ def _retorno(cstat: str = "102", protocolo: str = "135260000000099", modelo: str
         + f'<retInutNFe xmlns="{NS}" versao="4.00">{conteudo}</retInutNFe>'.encode()
         + b"</soap:Body></soap:Envelope>"
     )
+
+
+class TestRetornoSemIdentificacao:
+    """102 sem a faixa ou sem o protocolo não prova a inutilização: os campos são opcionais no XSD, não na prova."""
+
+    @pytest.mark.parametrize(
+        "tag", ["tpAmb", "cUF", "ano", "CNPJ", "mod", "serie", "nNFIni", "nNFFin", "nProt"]
+    )
+    async def test_102_sem_um_campo_da_faixa_nao_grava_e_pede_repeticao(
+        self, cliente, tenant_pronto, sessao_db, transporte_falso, tag
+    ) -> None:
+        inteiro = _retorno()
+        transporte_falso["resposta"] = re.sub(rf"<{tag}>[^<]*</{tag}>".encode(), b"", inteiro)
+        assert transporte_falso["resposta"] != inteiro
+
+        resposta = await cliente.post(
+            "/v1/nfe/inutilizacao", json=_corpo(), headers=tenant_pronto["cabecalho"]
+        )
+
+        assert resposta.status_code == 504, resposta.text
+        assert f"sem {tag}" in resposta.json()["detail"]
+        assert (await sessao_db.scalars(select(NfeInutilizacao))).all() == []
 
 
 class TestCaminhoFeliz:

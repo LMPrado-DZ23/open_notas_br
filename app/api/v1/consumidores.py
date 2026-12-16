@@ -16,12 +16,14 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.admin_auth import exigir_chave_admin
+from app.api.admin_operador import exigir_operador_da_plataforma
 from app.consumidores import service
 from app.consumidores.deps import exigir_escopo_consumidor
 from app.consumidores.schemas import (
+    ConsumidorAjusteIn,
     ConsumidorCreate,
     ConsumidorCriadoOut,
     ConsumidorOut,
@@ -43,10 +45,13 @@ from app.consumidores.schemas import (
 from app.consumidores.service import AcessoConsumidor, Relacao
 from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.db.models.ops import WebhookDelivery
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.tenants.schemas import TenantCreate
 from app.tenants.service import SlugJaExiste
+from app.webhooks import service as webhook_service
+from app.webhooks.schemas import EntregaOut, WebhookConfigIn, WebhookConfigOut
 
 HTTP_404 = 404
 HTTP_409 = 409
@@ -60,6 +65,9 @@ _leitura = exigir_escopo_consumidor("leitura")
 _tenants = exigir_escopo_consumidor("tenants")
 _vinculos = exigir_escopo_consumidor("vinculos")
 _credenciais = exigir_escopo_consumidor("credenciais")
+_webhooks = exigir_escopo_consumidor("webhooks")
+#: Página da lista de entregas do consumidor: a mesma da lista do tenant.
+LIMITE_ENTREGAS = 200
 
 
 def _http(exc: service.ErroConsumidor) -> Exception:
@@ -98,7 +106,7 @@ def _credencial_emitida(credencial: object, chave: str) -> CredencialConsumidorE
     response_model=ConsumidorCriadoOut,
     status_code=status.HTTP_201_CREATED,
     summary="Cria um consumidor e a primeira credencial (operação de plataforma)",
-    dependencies=[Depends(exigir_chave_admin)],
+    dependencies=[Depends(exigir_operador_da_plataforma)],
 )
 async def criar_consumidor(
     dados: ConsumidorCreate, db: AsyncSession = Depends(get_session)
@@ -131,7 +139,7 @@ async def criar_consumidor(
     status_code=status.HTTP_201_CREATED,
     summary="Emite credencial para um consumidor existente, inclusive o padrão (operação de plataforma)",
     description="Aceita qualquer escopo válido: é o caminho para ampliar escopo de um consumidor.",
-    dependencies=[Depends(exigir_chave_admin)],
+    dependencies=[Depends(exigir_operador_da_plataforma)],
 )
 async def emitir_credencial_admin(
     consumidor_id: uuid.UUID, dados: CredencialConsumidorIn, db: AsyncSession = Depends(get_session)
@@ -154,6 +162,50 @@ async def emitir_credencial_admin(
     )
     await db.commit()
     return _credencial_emitida(credencial, chave)
+
+
+@router_admin.patch(
+    "/{consumidor_id}",
+    response_model=ConsumidorOut,
+    summary="Suspende/reativa o consumidor e define a cota dele (operação de plataforma)",
+    description=(
+        "Suspender desliga a credencial do consumidor e **todas** as chaves dos tenants dele (dono) e as "
+        "credenciais de vínculo que ele usa; reativar religa. A cota (`limite_requisicoes_por_minuto`) vale para "
+        "o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração."
+    ),
+    dependencies=[Depends(exigir_operador_da_plataforma)],
+)
+async def ajustar_consumidor(
+    consumidor_id: uuid.UUID, dados: ConsumidorAjusteIn, db: AsyncSession = Depends(get_session)
+) -> ConsumidorOut:
+    try:
+        consumidor = await service.obter_consumidor(db, consumidor_id)
+    except service.ErroConsumidor as exc:
+        raise _http(exc) from exc
+    status_anterior, limite_anterior = consumidor.status, consumidor.limite_requisicoes_por_minuto
+    if dados.status is not None:
+        consumidor.status = dados.status
+    if "limite_requisicoes_por_minuto" in dados.model_fields_set:
+        consumidor.limite_requisicoes_por_minuto = dados.limite_requisicoes_por_minuto
+    # Antes e depois na trilha: suspender e mudar cota são atos de plataforma que precisam ser reconstituíveis.
+    # Cota nula (padrão da configuração) sai como `padrao`, não some do detalhe.
+    await auditoria.registrar(
+        db,
+        acao="consumidor.ajustar",
+        recurso_tipo="consumidor",
+        recurso_id=str(consumidor.id),
+        ator="admin",
+        resultado=consumidor.status,
+        consumidor_id=consumidor.id,
+        detalhe={
+            "status_anterior": status_anterior,
+            "status_novo": consumidor.status,
+            "limite_anterior": limite_anterior or "padrao",
+            "limite_novo": consumidor.limite_requisicoes_por_minuto or "padrao",
+        },
+    )
+    await db.commit()
+    return ConsumidorOut.model_validate(consumidor)
 
 
 # ---------------------------------------------------------------------------
@@ -251,6 +303,128 @@ async def revogar_credencial(
     )
     await db.commit()
     return CredencialConsumidorOut.model_validate(credencial)
+
+
+# ---------------------------------------------------------------------------
+# Webhook do consumidor
+# ---------------------------------------------------------------------------
+
+
+def _webhook_out(acesso: AcessoConsumidor, segredo: str | None, aviso: str) -> WebhookConfigOut:
+    return WebhookConfigOut(
+        url=acesso.consumidor.webhook_url,
+        tem_segredo=acesso.consumidor.webhook_secret_selado is not None,
+        segredo=segredo,
+        aviso=aviso,
+    )
+
+
+@router.post(
+    "/webhook",
+    response_model=WebhookConfigOut,
+    summary="Configura o webhook do consumidor e devolve o segredo uma única vez",
+    description=(
+        "O webhook do consumidor recebe os avisos dos documentos que **ele** criou pela credencial de vínculo, "
+        "enquanto o vínculo estiver ativo, assinados com o segredo dele. Avisos de documentos do dono do tenant e "
+        "avisos do tenant (certificado, documento recebido) não chegam aqui: continuam só no webhook do tenant."
+    ),
+)
+async def configurar_webhook(
+    dados: WebhookConfigIn,
+    acesso: AcessoConsumidor = Depends(_webhooks),
+    db: AsyncSession = Depends(get_session),
+) -> WebhookConfigOut:
+    try:
+        segredo = await webhook_service.configurar_endpoint(
+            db, acesso.consumidor, dados.url, rotacionar=dados.rotacionar_segredo
+        )
+    except webhook_service.ErroWebhook as exc:
+        await db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await auditoria.registrar(
+        db,
+        acao="consumidor.webhook.configurar",
+        recurso_tipo="consumidor",
+        recurso_id=str(acesso.consumidor.id),
+        ator=acesso.credencial.prefixo,
+        resultado="rotacionado" if segredo and dados.rotacionar_segredo else "configurado",
+    )
+    await db.commit()
+    return _webhook_out(
+        acesso,
+        segredo,
+        "guarde este segredo agora: ele não será exibido novamente"
+        if segredo
+        else "segredo já existia; use rotacionar_segredo=true para gerar outro",
+    )
+
+
+@router.get(
+    "/webhook",
+    response_model=WebhookConfigOut,
+    summary="Mostra o webhook do consumidor (sem expor o segredo)",
+)
+async def ver_webhook(acesso: AcessoConsumidor = Depends(_leitura)) -> WebhookConfigOut:
+    return _webhook_out(acesso, None, "o segredo não é recuperável; rotacione se perdeu")
+
+
+@router.post(
+    "/webhook/confirmar-rotacao",
+    response_model=WebhookConfigOut,
+    summary="Confirma que o receptor já usa o segredo novo: o anterior deixa de valer",
+)
+async def confirmar_rotacao_webhook(
+    acesso: AcessoConsumidor = Depends(_webhooks), db: AsyncSession = Depends(get_session)
+) -> WebhookConfigOut:
+    confirmada = webhook_service.confirmar_rotacao(acesso.consumidor)
+    # Descartar o segredo anterior encerra a janela de rotação antes das 72 h: ato sobre credencial, vai para a trilha.
+    await auditoria.registrar(
+        db,
+        acao="consumidor.webhook.confirmar_rotacao",
+        recurso_tipo="consumidor",
+        recurso_id=str(acesso.consumidor.id),
+        ator=acesso.credencial.prefixo,
+        resultado="confirmada" if confirmada else "sem_rotacao",
+    )
+    await db.commit()
+    return _webhook_out(
+        acesso,
+        None,
+        "segredo anterior descartado: só o atual assina as entregas"
+        if confirmada
+        else "não havia rotação em andamento",
+    )
+
+
+@router.get(
+    "/webhook/entregas",
+    response_model=list[EntregaOut],
+    summary="Entregas de webhook destinadas a este consumidor",
+)
+async def listar_entregas(
+    limite: int = Query(default=50, ge=1, le=LIMITE_ENTREGAS),
+    acesso: AcessoConsumidor = Depends(_leitura),
+    db: AsyncSession = Depends(get_session),
+) -> list[EntregaOut]:
+    """Só as entregas cujo destino é o endpoint **deste** consumidor — nunca as do tenant nem as de outro."""
+    entregas = await db.scalars(
+        select(WebhookDelivery)
+        .where(WebhookDelivery.consumidor_id == acesso.consumidor.id)
+        .order_by(WebhookDelivery.created_at.desc(), WebhookDelivery.id)
+        .limit(limite)
+    )
+    return [
+        EntregaOut(
+            id=e.id,
+            tipo_evento=e.tipo_evento,
+            url_destino=e.url_destino,
+            status=e.status.value,
+            tentativas=e.tentativas,
+            codigo_http=e.codigo_http,
+            ultimo_erro=e.ultimo_erro,
+        )
+        for e in entregas
+    ]
 
 
 # ---------------------------------------------------------------------------

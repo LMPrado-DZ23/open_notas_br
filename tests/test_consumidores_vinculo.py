@@ -544,6 +544,10 @@ _CATALOGOS = [
     "GET /v1/cadastro/nfse/municipios",
     "GET /v1/erros",
     "GET /v1/erros/{codigo}",
+    "GET /v1/rejeicoes",
+    "GET /v1/rejeicoes/{modelo}/{codigo}",
+    "GET /v1/capacidades",
+    "GET /v1/nfce/epec/servicos",
     "GET /v1/cnpj/{cnpj}",
     "GET /v1/tax/aliquotas",
     "GET /v1/tax/aliquotas/{ano}",
@@ -565,6 +569,14 @@ _CATALOGOS = [
 #: API_SERVICE), e `/v2/{modelo}/series/{serie}` mostra o próximo número, que quem emite precisa saber.
 _OPERACOES = [
     "GET /v1/eu",
+    # Exportação em lote (ADR 0025): operação sobre documentos; o vinculado só enxerga o que o vínculo dele pediu
+    # (`tests/test_exportacao_delegacao.py`). É também a única área do acesso delegado.
+    "POST /v1/exportacoes",
+    "GET /v1/exportacoes",
+    "GET /v1/exportacoes/{exportacao_id}",
+    "DELETE /v1/exportacoes/{exportacao_id}",
+    "GET /v1/exportacoes/{exportacao_id}/arquivo",
+    "POST /mcp",
     "POST /v1/fretes/cotacao",
     "POST /v1/emissoes",
     "GET /v1/emissoes",
@@ -574,6 +586,13 @@ _OPERACOES = [
     "GET /v1/emissoes/{invoice_id}/representacao",
     "POST /v1/emissoes/{invoice_id}/cancelamento",
     "POST /v1/emissoes/{invoice_id}/eventos",
+    "POST /v1/nfse/lotes-rps",
+    "GET /v1/nfse/lotes-rps/{lote_id}",
+    "POST /v1/nfse/lotes-rps/{lote_id}/consultar",
+    "POST /v1/emissoes/{invoice_id}/substituicao",
+    "GET /v1/nfse/municipal/prestadas",
+    "GET /v1/nfse/municipal/tomadas",
+    "GET /v1/nfse/municipal/faixa",
     "POST /v1/tax/simular",
     "GET /v1/tax/audit",
     "GET /v1/tax/audit/{registro_id}",
@@ -603,6 +622,7 @@ _OPERACOES = [
     "POST /v1/nfce/{chave}/regularizacao/simular",
     "POST /v1/nfce/{chave}/cancelamento",
     "GET /v1/nfce/{chave}/cancelamento",
+    "POST /v1/nfce/{chave}/cancelamento-substituicao",
     "POST /v1/nfce/{chave}/cancelamento/preparar",
     "POST /v1/nfce/{chave}/cancelamento/simular",
     "POST /v1/nfce/{chave}/recibo",
@@ -672,6 +692,10 @@ _OPERACOES = [
     "GET /v2/recebidos/{chave}/xml",
     "GET /v2/recebidos/{chave}/pdf",
     "POST /v2/recebidos/{chave}/manifestacao",
+    "POST /v2/vendas",
+    "GET /v2/vendas/{referencia}",
+    "POST /v2/vendas/{referencia}/pagamento-confirmado",
+    "GET /v2/preflight",
 ]
 
 #: Chave, cofre (A1, CSC, credencial municipal, OAuth de frete e a situação dela), webhook, configuração fiscal,
@@ -710,6 +734,12 @@ _ADMINISTRACAO = [
     "POST /v2/webhooks/entregas/{entrega_id}/reprocessar",
     "PUT /v2/nfce/credenciais/csc",
     "GET /v2/nfce/credenciais/csc",
+    "PUT /v1/me/responsavel-tecnico",
+    "GET /v1/me/responsavel-tecnico",
+    "PUT /v1/me/responsavel-tecnico/csrt",
+    "DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}",
+    "PUT /v1/me/regras-documento",
+    "GET /v1/me/regras-documento",
 ]
 
 CLASSIFICACAO_DO_VINCULADO: dict[str, str] = {

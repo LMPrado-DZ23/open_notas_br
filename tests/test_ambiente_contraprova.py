@@ -125,10 +125,11 @@ async def test_url_da_reconsulta_v2_segue_o_ambiente_do_registro(
 async def test_emissao_monta_a_nota_no_ambiente_pedido(
     rota, modelo, codigo, cliente, sessao_db, tenant_pronto, transporte_falso
 ) -> None:
-    from tests.nfe_comum import autorizar_enviado
+    from tests.nfe_comum import autorizar_enviado, habilitar_producao
     from tests.test_nfce_emitir_rota import _pedido_nfce
     from tests.test_nfe_emissao_servico import PEDIDO
 
+    await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "nfe", "nfce")
     await _endpoints(sessao_db, ServicoSefaz.NFE_AUTORIZACAO, modelo=modelo)
     enviados: list[tuple[str, bytes]] = []
 
@@ -138,6 +139,8 @@ async def test_emissao_monta_a_nota_no_ambiente_pedido(
 
     transporte_falso["impl"] = gravar_e_autorizar
     pedido = {**(PEDIDO if modelo == "55" else _pedido_nfce()), "ambiente": codigo}
+    # O endereço do QR Code muda com o ambiente: omitido, o motor usa o oficial da UF.
+    pedido.pop("url_qrcode", None)
 
     resposta = await cliente.post(
         rota,

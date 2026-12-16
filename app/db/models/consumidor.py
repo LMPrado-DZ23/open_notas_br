@@ -27,6 +27,7 @@ from __future__ import annotations
 import enum
 import uuid
 from datetime import date, datetime
+from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -36,6 +37,8 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
+    LargeBinary,
     String,
     UniqueConstraint,
     Uuid,
@@ -45,12 +48,27 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.consumidores import contexto as contexto_consumidor
 from app.db.base import Base, MixinId, MixinTimestamps
 
 #: Consumidor ao qual a migration 0043 atribui todo tenant pré-existente. Id fixo e conhecido: é o
 #: `server_default` de `tenants.consumidor_id`, o que mantém o `INSERT` de código antigo válido.
 CONSUMIDOR_PADRAO_ID = uuid.UUID("00000000-0000-4000-8000-000000000001")
 CONSUMIDOR_PADRAO_SLUG = "padrao"
+
+
+def consumidor_de_origem(*, ondelete: str = "SET NULL") -> Mapped[uuid.UUID | None]:
+    """Coluna `consumidor_id` de atribuição (migration 0045): o consumidor que originou a linha.
+
+    O valor padrão é o consumidor que a autenticação desta requisição resolveu (`app.consumidores.contexto`), ou o
+    que o worker restaurou do trabalho que está processando. Assim os pontos que criam documento, lote ou item de
+    DLQ não mudam de assinatura, e nenhum deles pode esquecer a atribuição. Fora de contexto fica nulo.
+    """
+    return mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("consumidores.id", ondelete=ondelete),
+        default=contexto_consumidor.atual,
+    )
 
 
 class StatusConsumidor(enum.StrEnum):
@@ -68,8 +86,25 @@ class Consumidor(Base, MixinId, MixinTimestamps):
     status: Mapped[str] = mapped_column(
         String(16), nullable=False, server_default=StatusConsumidor.ATIVO.value
     )
+    #: Cota de requisições autenticadas por minuto, somada em todos os tenants que o consumidor opera (dono ou
+    #: vinculado). Nula = padrão da configuração (`RATE_LIMIT_POR_MINUTO`, só com `RATE_LIMIT_HABILITADO`);
+    #: preenchida vale mesmo com o limitador global desligado. Definida pela plataforma, nunca pelo consumidor.
+    limite_requisicoes_por_minuto: Mapped[int | None] = mapped_column(Integer)
+    #: Webhook **do consumidor**: recebe os avisos dos documentos que ele criou pela credencial de vínculo. O dono
+    #: do tenant continua recebendo tudo no webhook do tenant. Segredo selado como o do tenant (AES-256-GCM, AAD
+    #: `consumidor:<id>:webhook`), com o anterior valendo na janela de rotação.
+    webhook_url: Mapped[str | None] = mapped_column(String(500))
+    webhook_secret_selado: Mapped[bytes | None] = mapped_column(LargeBinary)
+    webhook_secret_anterior_selado: Mapped[bytes | None] = mapped_column(LargeBinary)
+    webhook_secret_rotacionado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    __table_args__ = (CheckConstraint("status IN ('ativo', 'suspenso')", name="status"),)
+    __table_args__ = (
+        CheckConstraint("status IN ('ativo', 'suspenso')", name="status"),
+        CheckConstraint(
+            "limite_requisicoes_por_minuto IS NULL OR limite_requisicoes_por_minuto > 0",
+            name="limite_positivo",
+        ),
+    )
 
 
 class CredencialConsumidor(Base, MixinId, MixinTimestamps):
@@ -137,6 +172,9 @@ class Estabelecimento(Base, MixinId, MixinTimestamps):
             ondelete="CASCADE",
         ),
         Index("ix_estabelecimentos_empresa", "empresa_id"),
+        # Alvo da FK composta do escopo de RBAC (`usuario_papeis`, 0045): o papel aponta para estabelecimento do
+        # **mesmo** tenant.
+        UniqueConstraint("id", "tenant_id", name="uq_estabelecimentos_id_tenant"),
     )
 
 
@@ -164,8 +202,24 @@ class VinculoConsumidor(Base, MixinId, MixinTimestamps):
     chave_prefixo: Mapped[str | None] = mapped_column(String(16))
     chave_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
     chave_emitida_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Prazo do vínculo (ADR 0025): vencido, a credencial deixa de autenticar como se tivesse sido revogada.
+    expira_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Acesso delegado (o "módulo do contador", ADR 0025): `{"documentos", "direcoes", "inicio", "fim"}`. Com ela,
+    #: o vínculo só lê e exporta (escopos `leitura`/`exportacao`) e só alcança as rotas de exportação.
+    #: `none_as_null`: sem delegação é SQL `NULL` (não o JSON `null`), que é o que os `CHECK` abaixo testam.
+    delegacao: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
 
     __table_args__ = (
+        # O acesso delegado nunca emite, cancela nem transmite: o banco recusa escopo de escrita nele, e recusa
+        # `exportacao` fora dele (exportar sem a restrição de documentos da delegação).
+        CheckConstraint(
+            "delegacao IS NULL OR NOT (escopos ?| array['emissao', 'eventos', 'recebidos'])",
+            name="delegacao_somente_leitura",
+        ),
+        CheckConstraint(
+            "delegacao IS NOT NULL OR NOT (escopos ? 'exportacao')",
+            name="exportacao_so_delegada",
+        ),
         # Um vínculo ativo por par: autorizar de novo sem revogar é conflito, não duplicata silenciosa.
         Index(
             "uq_vinculos_consumidor_ativo",

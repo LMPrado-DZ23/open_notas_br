@@ -18,7 +18,7 @@ Este documento lista o que **existe com evidência** e o que **não existe** com
 | Rotação e revogação de chave | **OK** | `POST /v1/me/rotacionar-chave` | rotação com escopos |
 | MFA para operações humanas críticas | **EM IMPLEMENTAÇÃO** | ADR-015 | o motor **não coleta fator**: valida `amr`/`acr` de token de identidade emitido pelo provedor; serviços usam credencial própria |
 | RBAC granular no backend | **EM IMPLEMENTAÇÃO** | ADR-014, ADR-015 | 11 perfis iniciais, deny-by-default, autorização só no backend (inclusive workers, filas e storage); `SUPER_ADMIN` e gestão de usuários via API |
-| Auth administrativa | **OK (com ressalva)** | ADR-013, `app/api/admin_auth.py`, `tests/test_admin_auth.py` | três caminhos explícitos; **sem** token e sem flag → 404 em qualquer ambiente. RBAC/MFA seguem pendentes |
+| Auth administrativa | **OK (com ressalva)** | ADR-013, `app/api/admin_auth.py`, `app/api/admin_operador.py`, `tests/test_admin_auth.py`, `tests/test_admin_producao.py` | em produção, só `SUPER_ADMIN` pelo token com MFA recente (ADR-014; janela `ADMIN_MFA_JANELA_MINUTOS`, padrão 15) em toda rota de plataforma, que grava ou lê outras empresas; a aplicação não sobe com `ADMIN_API_KEY` nem `ADMIN_BOOTSTRAP_ABERTO=true`; `ADMIN_HABILITADO=false` esconde todas (404, por inventário). Ressalva: o `X-Admin-Token` segue criando a primeira empresa |
 
 ## 2. Entrada e parsing
 
@@ -82,8 +82,8 @@ Nada de backend foi removido: RBAC, escopos, auditoria, rate limit, LGPD e reten
 
 ## 7. Resumo do que a F7 precisa fechar
 
-1. **MFA** e **RBAC** para administração (bloqueado por decisão de produto/F14);
-2. substituição da **auth administrativa estática** (ADR-0001);
+1. **MFA** e **RBAC** para administração: feito nas rotas de plataforma (`SUPER_ADMIN` + MFA recente); falta o MFA nas demais operações humanas críticas de tenant;
+2. substituição da **auth administrativa estática** (ADR-0001): feita em produção; resta o token de bootstrap da primeira empresa;
 3. **allowlist de host** do autorizador em código, não só na tabela;
 4. **ligar** o rate limit com cota medida (F15);
 5. **retenção fiscal** com prazo citado e **LGPD** (exportação/eliminação);

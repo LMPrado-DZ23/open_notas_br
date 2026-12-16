@@ -15,27 +15,35 @@ fila morta.
 from __future__ import annotations
 
 import uuid
-from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.admin_auth import exigir_chave_admin
+from app.api.admin_operador import exigir_operador_da_plataforma
 from app.core import auditoria
+from app.core.modelos_producao import MODELOS_HABILITAVEIS, ModeloHabilitavel
 from app.db.session import get_session
+from app.webhooks import service as webhook_service
 from app.worker import dlq as dlq_service
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
-exigir_admin = exigir_chave_admin
+exigir_admin = exigir_operador_da_plataforma
 
 
 @router.post("/dlq/{item_id}/replay", dependencies=[Depends(exigir_admin)])
 async def reprocessar_dlq(
     item_id: uuid.UUID,
     tenant_id: uuid.UUID,
+    consumidor_id: uuid.UUID | None = Query(
+        default=None,
+        description=(
+            "Consumidor em nome de quem o replay é feito (ADR 0015). Informado, o item precisa ser dele: "
+            "num tenant com vínculo, o item de um consumidor não é reprocessado em nome de outro"
+        ),
+    ),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     """Marca o item para replay.
@@ -46,11 +54,24 @@ async def reprocessar_dlq(
 
     Não executa a tarefa: quem reexecuta é o worker. Aqui se decide se o replay é
     legítimo (o serviço recusa replay duplo e item descartado).
+
+    Item de outro tenant, de outro consumidor (quando `consumidor_id` vem) ou inexistente dão o **mesmo** 409, sem
+    nada do item no corpo.
     """
     try:
-        item = await dlq_service.preparar_replay(db, tenant_id=tenant_id, item_id=item_id)
+        item = await dlq_service.preparar_replay(
+            db, tenant_id=tenant_id, item_id=item_id, consumidor_id=consumidor_id
+        )
     except dlq_service.ErroDLQ as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    if item.fila == webhook_service.FILA_AVISO_VINCULADO:
+        # Aviso ao vinculado que nem virou entrega: o replay o refaz agora (o worker de webhook entrega). Sem vínculo
+        # ativo, nada muda — nem a marca de reprocessado.
+        try:
+            await webhook_service.reenfileirar_aviso_do_vinculado(db, item)
+        except webhook_service.ErroWebhook as exc:
+            await db.rollback()
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     # Ação de plataforma atravessa tenant: sem trilha persistida, "quem reprocessou" só existe em log,
     # que rotaciona. A tabela de auditoria é append-only por trigger — é o lugar certo.
     await auditoria.registrar(
@@ -61,10 +82,12 @@ async def reprocessar_dlq(
         tenant_id=tenant_id,
         ator="admin",
         resultado=str(item.status),
+        consumidor_id=item.consumidor_id,
     )
     await db.commit()
     return {
         "id": str(item.id),
+        "consumidor_id": str(item.consumidor_id) if item.consumidor_id else None,
         "fila": item.fila,
         "status": str(item.status),
         "tentativas": item.tentativas,
@@ -112,15 +135,22 @@ async def revogar_chave_do_tenant(
 
 
 class ProducaoIn(BaseModel):
-    """Modelos do contrato v2 com produção habilitada (ONB-070). Lista vazia desliga a produção."""
+    """Modelos com produção habilitada (ONB-070). Lista vazia desliga a produção.
 
-    modelos: list[Literal["nfe", "nfce"]] = Field(max_length=2)
+    Vale para toda transmissão com efeito fiscal em produção, no `/v1` e no `/v2`: emissão, eventos,
+    cancelamento, inutilização, contingência (EPEC, transmissão posterior) e manifestação. `nfe`, `nfce`,
+    `cte`, `cteos` e `mdfe` para os documentos da SEFAZ; `nfse-nacional`/`nfse-municipal` para a NFS-e
+    (`/v1/emissoes`, integrações, lotes, cancelamento e eventos). Sem o modelo aqui, a produção dele é recusada
+    com `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de reservar número, abrir o certificado ou conectar.
+    """
+
+    modelos: list[ModeloHabilitavel] = Field(max_length=len(MODELOS_HABILITAVEIS))
 
 
 @router.put(
     "/tenants/{tenant_id}/producao",
     dependencies=[Depends(exigir_admin)],
-    summary="Habilita (ou desliga) a produção do contrato v2 por modelo para um tenant (operador)",
+    summary="Habilita (ou desliga) a produção por modelo para um tenant (operador): contrato v2 e NFS-e",
 )
 async def habilitar_producao(
     tenant_id: uuid.UUID,
@@ -128,7 +158,8 @@ async def habilitar_producao(
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     """Ato do dono (ONB-070), executado pelo operador. Não basta: a chave do tenant ainda precisa do escopo
-    `producao` (ONB-074), e o v2 só transmite produção depois da homologação real (ONB-106)."""
+    `producao` (ONB-074), e o v2 só transmite produção depois da homologação real (ONB-106). Para a NFS-e
+    (`nfse-nacional`, `nfse-municipal`) as duas chaves bastam."""
     from app.db.models.tenant import Tenant
 
     tenant = await db.get(Tenant, tenant_id)

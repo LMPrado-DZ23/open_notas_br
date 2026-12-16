@@ -91,6 +91,8 @@ class Settings(BaseSettings):
     oidc_tolerancia_s: int = 30
     #: Claim que carrega o tenant. Provedores divergem; o padrão é `tenant`.
     oidc_claim_tenant: str = "tenant"
+    #: Valores de `acr` que o provedor usa para MFA, separados por vírgula. Vazio: só `amr` prova MFA.
+    oidc_acr_mfa: str = ""
     #: Desenvolvimento: libera `/v1/tenants` sem token. **Padrão fechado** — precisa ser escrito no ambiente,
     #: e cada uso avisa no log. Em produção, deixar ligado é criar empresa por qualquer um.
     admin_bootstrap_aberto: bool = False
@@ -106,6 +108,10 @@ class Settings(BaseSettings):
     sefin_permitir_host_nao_oficial: bool = False
     #: Hosts/IPs HTTPS exatos autorizados para espelho de homologação, separados por vírgula.
     sefin_hosts_override_allowlist: str = ""
+    #: Leiaute da NFS-e nacional em **produção** a partir de 08/12/2026 (ADR 0017): `1.02` (padrão, endpoints v2)
+    #: ou `1.01` (endpoints antigos, só enquanto o portal os mantiver — data de desligamento não publicada). A
+    #: Produção Restrita só publica o 1.01 e não é afetada por esta chave.
+    nfse_versao_leiaute_producao: Literal["1.01", "1.02"] = "1.02"
     #: `sefin` = cliente real (padrão). `mock` = dublê determinístico, para
     #: demonstrar o fluxo sem certificado real e rodar a suíte em CI.
     # -- Frete / etiqueta de envio (Melhor Envio) -----------------------
@@ -125,10 +131,27 @@ class Settings(BaseSettings):
     #: configurada a rota responde 404, não 403. Ver docs/adr/0001-admin-auth.md.
     admin_habilitado: bool = False
     admin_api_key: str | None = None
+    #: Janela da evidência de MFA (`amr`/`acr` + `auth_time` do token) exigida do `SUPER_ADMIN` em toda rota de
+    #: plataforma (ADR-014, `docs/DECISOES.md`: MFA obrigatório para operação humana crítica). Em minutos.
+    admin_mfa_janela_minutos: int = Field(default=15, ge=1, le=1440)
 
     #: Diretório dos XSD usados em tempo de execução para validar antes de transmitir.
     #: Vazio = resolve o pacote instalado (`notasbr/schemas`). Só preencha para apontar outro conjunto.
     nfe_schemas_dir: str = ""
+
+    #: Exportação de XML em lote (ADR 0025). Pedidos ativos (pendentes ou em processamento) por tenant: o limite é
+    #: do tenant inteiro, somando dono e acessos delegados — um contador não ocupa o worker do outro sem teto.
+    exportacao_max_ativas_por_tenant: int = 2
+    #: Documentos candidatos por exportação. Acima disso o pedido falha na coleta e pede um período menor.
+    exportacao_max_documentos: int = 50_000
+    #: Horas em que o ZIP pronto fica disponível; depois a cópia é apagada (o XML fiscal nunca é).
+    exportacao_validade_horas: int = 168
+    #: Tamanho de cada parte do ZIP guardado e do bloco lido no download.
+    exportacao_parte_bytes: int = 1024 * 1024
+    #: Prazo da trava de processamento; vencida sem renovação (worker caiu), outro worker retoma.
+    exportacao_trava_segundos: int = 120
+    #: Tentativas de processamento antes de o pedido virar `falhou`.
+    exportacao_max_tentativas: int = 5
 
     rate_limit_habilitado: bool = False
     rate_limit_por_minuto: int = 60
@@ -266,3 +289,13 @@ def validar_ambiente_de_execucao(conf: Settings) -> None:
         )
     if conf.is_production and conf.sefin_permitir_host_nao_oficial:
         raise ValueError("SEFIN_PERMITIR_HOST_NAO_OFICIAL=true não é permitido em produção.")
+    if conf.is_production and conf.admin_bootstrap_aberto:
+        raise ValueError(
+            "ADMIN_BOOTSTRAP_ABERTO=true não é permitido em produção: qualquer um criaria empresa. "
+            "Use ADMIN_API_TOKEN para a primeira empresa e, depois, um usuário SUPER_ADMIN."
+        )
+    if conf.is_production and conf.admin_api_key:
+        raise ValueError(
+            "ADMIN_API_KEY (chave estática) não é aceita em produção: a administração da plataforma passa "
+            "pelo token de identidade com o papel SUPER_ADMIN (docs/SEGURANCA/admin-producao.md)."
+        )

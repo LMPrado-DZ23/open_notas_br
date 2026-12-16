@@ -1,12 +1,15 @@
 """Documento emitido em contingência: o que foi emitido fora do fluxo normal e o que falta para regularizar.
 
-Uma linha por chave (tenant + chave), para os modelos com contingência implementada (55, 58 e 65; o CT-e entra em lote próprio, com migration):
+Uma linha por chave (tenant + chave), para os modelos com contingência implementada (55, 57, 58, 65 e 67; o
+`CHECK` de 57 e 67 vem da migration 0047):
 
 | Modelo | `tpEmis` | O que a linha guarda | Fonte |
 |---|---|---|---|
 | NF-e 55 | 6 / 7 (SVC-AN / SVC-RS) | autorização obtida na SVC; nada a transmitir depois | MOC 7.0 Anexo III §2.1.3 e §2.3.1 |
 | NF-e 55 | 4 (EPEC) | protocolo do EPEC no AN e o prazo de conciliação (168 h) | MOC 7.0 §3.3 e §3.3.8 |
 | NFC-e 65 | 9 (off-line) | prazo até o fim do 1º dia útil seguinte à emissão | MOC 7.0 Anexo IV §2 e §4 |
+| CT-e 57 e CT-e OS 67 | 2 (off-line) | `dhCont`/`xJust` e o prazo de 168 h (depois, autorização fora de prazo, 150) | NT CT-e 2026.004 v1.02 §6 |
+| CT-e 57 e CT-e OS 67 | 7 / 8 (SVC-RS / SVC-SP) | autorização obtida na SVC; nada a transmitir depois | MOC CT-e 4.00 §11.3.3 |
 | MDF-e 58 | 2 (off-line) | prazo de 168 h a partir da emissão | MOC MDF-e 3.00b §11.1 |
 
 A linha **não é prova fiscal**: a autorização continua sendo o protocolo e o `proc` no `FiscalDocument`. Ela
@@ -29,6 +32,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     Uuid,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -64,7 +68,7 @@ class DocumentoContingencia(Base, MixinId, MixinTimestamps):
     modelo: Mapped[str] = mapped_column(String(2), nullable=False)
     chave: Mapped[str] = mapped_column(String(44), nullable=False)
     tp_emis: Mapped[str] = mapped_column(String(1), nullable=False)
-    #: UF do autorizador normal (NF-e/NFC-e: emitente; MDF-e: início da viagem).
+    #: UF do autorizador normal (NF-e/NFC-e/CT-e/CT-e OS: emitente; MDF-e: início da viagem).
     uf: Mapped[str] = mapped_column(String(2), nullable=False)
     #: `tpAmb` do XML: 1 = produção, 2 = homologação.
     ambiente: Mapped[str] = mapped_column(String(1), nullable=False)
@@ -88,6 +92,10 @@ class DocumentoContingencia(Base, MixinId, MixinTimestamps):
     epec_motivo: Mapped[str | None] = mapped_column(String(500))
     epec_protocolo: Mapped[str | None] = mapped_column(String(20))
     epec_registrado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Reserva do worker de regularização (até quando) ou a próxima tentativa (espera crescente); migration 0075.
+    proxima_tentativa: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Quando saiu o aviso `contingencia.prazo_vencido`; o aviso não se repete.
+    prazo_avisado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         ForeignKeyConstraint(
@@ -97,7 +105,7 @@ class DocumentoContingencia(Base, MixinId, MixinTimestamps):
             ondelete="CASCADE",
         ),
         UniqueConstraint("tenant_id", "chave", name="uq_documentos_contingencia_tenant_chave"),
-        CheckConstraint("modelo IN ('55','58','65')", name="modelo"),
+        CheckConstraint("modelo IN ('55','57','58','65','67')", name="modelo"),
         CheckConstraint("tp_emis IN ('2','4','5','6','7','8','9')", name="tp_emis"),
         CheckConstraint("ambiente IN ('1','2')", name="ambiente"),
         CheckConstraint(
@@ -105,6 +113,13 @@ class DocumentoContingencia(Base, MixinId, MixinTimestamps):
             name="status",
         ),
         Index("ix_documentos_contingencia_tenant_status", "tenant_id", "status"),
+        Index(
+            "ix_documentos_contingencia_regularizacao",
+            "proxima_tentativa",
+            postgresql_where=text(
+                "modelo = '65' AND tp_emis = '9' AND status IN ('pendente', 'sem_confirmacao')"
+            ),
+        ),
     )
 
 

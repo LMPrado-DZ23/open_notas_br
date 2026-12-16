@@ -1,0 +1,440 @@
+"""Regularização da NFC-e off-line (tpEmis 9) pelo worker: fila das pendentes, reserva por prazo, espera crescente.
+
+O mesmo desenho da entrega de webhook (`app.webhooks.service.processar_pendentes`): o item é escolhido com
+`FOR UPDATE SKIP LOCKED`, reservado (`proxima_tentativa` = agora + `RESERVA`) e a reserva vai para o banco num
+commit **antes** da rede. Nada fica travado durante o envio; outro worker não pega o item reservado; o worker que cai
+no meio devolve o item quando a reserva vence.
+
+Regras, cada uma com a razão:
+
+- **prazo legal**: a NFC-e off-line tem de chegar ao autorizador até o fim do primeiro dia útil seguinte à emissão
+  (MOC 7.0 Anexo IV §2 e §3; `app.contingencia.regras`). Vencido o prazo, sai uma vez o aviso
+  `contingencia.prazo_vencido`, e a transmissão continua (a autorização sai "fora de prazo", 150, regra B09-50);
+- **sem desfecho conhecido, consulta antes de reenviar**: antes de cada envio a linha passa a `sem_confirmacao`. Se a
+  resposta não volta (ou o worker cai), o próximo passo consulta a chave: autorizada, a linha acompanha; "não
+  consta" (217), transmite; qualquer outra resposta, espera e consulta de novo. Nunca reenvia às cegas;
+- **espera crescente** entre tentativas (`ESPERAS`), como no webhook;
+- **trava de produção e escopo**: o worker não transmite em nome de tenant que a rota recusaria
+  (`exigir_escopo_de_emissao`, `exigir_producao_habilitada`); o item espera a maior espera;
+- **rejeitada não volta à fila**: rejeição é veredito; a correção é outro documento (a rota manual continua valendo).
+
+Ordem das travas na gravação, depois da rede: trava `contingencia:{chave}` (a mesma da rota de transmissão), linha,
+documento — a mesma ordem da rota, para não haver impasse entre as duas.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.contingencia import desfecho
+from app.contingencia import servico as contingencia
+from app.contingencia.transmissao import perfil_de
+from app.core.ambiente import ambiente_fiscal
+from app.core.catalogo_erros import ErroDeCliente
+from app.core.circuit import CircuitoAberto
+from app.core.idempotencia import travar
+from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.transmissao import MODELO_NFCE as SLUG_NFCE
+from app.core.transmissao import exigir_escopo_de_emissao, exigir_producao_habilitada
+from app.db.documento_travado import reler_com_trava
+from app.db.models.contingencia import (
+    STATUS_AUTORIZADA,
+    STATUS_PENDENTE,
+    STATUS_SEM_CONFIRMACAO,
+    DocumentoContingencia,
+)
+from app.db.models.invoice import FiscalDocument
+from app.db.models.tenant import Tenant
+from app.db.models.webservice_sefaz import ServicoSefaz
+from app.nfe import reconciliacao
+from app.nfe.nfeproc_verificacao import NfeProcInvalido
+from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from app.nfe.validacao import ErroValidacaoNFe
+from app.webhooks import service as webhooks
+
+logger = logging.getLogger(__name__)
+
+MODELO = "65"
+TPEMIS_OFFLINE = "9"
+#: Por quanto tempo o item fica com o worker que o pegou. Maior que o tempo de uma rodada (envio com timeout,
+#: consulta e gravação); se o worker cair, o item volta à fila quando ela vence.
+RESERVA = timedelta(minutes=5)
+#: Espera crescente entre tentativas sem desfecho (1, 5, 15 e 60 min); a última se repete.
+ESPERAS = (
+    timedelta(minutes=1),
+    timedelta(minutes=5),
+    timedelta(minutes=15),
+    timedelta(hours=1),
+)
+ATOR = "worker:regularizacao-nfce"
+AVISO_PRAZO = "contingencia.prazo_vencido"
+#: "Rejeição: NF-e não consta na base de dados da SEFAZ" (MOC 7.0 Anexo I): pode transmitir.
+CSTAT_NAO_CONSTA = "217"
+#: O que a consulta devolve sem veredito (queda, recusa do envelope, resposta fora do leiaute ou `nfeProc` que não
+#: confere): espera e consulta de novo. O resto é inesperado e fica visível na linha (`_anotar_falha`).
+_ERROS_DA_CONSULTA = (ErroTransporte, ErroSefazDefinitivo, ErroValidacaoNFe, NfeProcInvalido)
+
+
+def espera(tentativas: int) -> timedelta:
+    return ESPERAS[min(max(tentativas, 1), len(ESPERAS)) - 1]
+
+
+def _relogio() -> datetime:
+    return datetime.now(UTC)
+
+
+async def reservar(sessao: AsyncSession, agora: datetime) -> DocumentoContingencia | None:
+    """A NFC-e off-line mais antiga livre e vencida, reservada até `agora + RESERVA` (sem commit)."""
+    linha: DocumentoContingencia | None = await sessao.scalar(
+        select(DocumentoContingencia)
+        .where(
+            DocumentoContingencia.modelo == MODELO,
+            DocumentoContingencia.tp_emis == TPEMIS_OFFLINE,
+            DocumentoContingencia.status.in_((STATUS_PENDENTE, STATUS_SEM_CONFIRMACAO)),
+            or_(
+                DocumentoContingencia.proxima_tentativa.is_(None),
+                DocumentoContingencia.proxima_tentativa <= agora,
+            ),
+        )
+        .order_by(
+            DocumentoContingencia.proxima_tentativa.asc().nulls_first(),
+            DocumentoContingencia.emitido_em.asc(),
+            DocumentoContingencia.chave.asc(),
+        )
+        .limit(1)
+        .with_for_update(skip_locked=True)
+    )
+    if linha is not None:
+        linha.proxima_tentativa = agora + RESERVA
+    return linha
+
+
+async def _reler(
+    sessao: AsyncSession, tenant_id: uuid.UUID, chave: str
+) -> tuple[DocumentoContingencia, FiscalDocument]:
+    """Depois da rede: trava da chave, linha e documento, nessa ordem (a da rota de transmissão)."""
+    await travar(sessao, tenant_id, f"contingencia:{chave}")
+    linha = await contingencia.obter(sessao, tenant_id=tenant_id, chave=chave, para_atualizar=True)
+    # Inalcançável sem linha: só o CASCADE do tenant a apaga, e com ela o documento.
+    assert linha is not None
+    documento = await reler_com_trava(
+        sessao, tenant_id, FiscalDocument.id == linha.fiscal_document_id
+    )
+    assert documento is not None
+    return linha, documento
+
+
+async def _adiar(
+    sessao: AsyncSession, tenant_id: uuid.UUID, chave: str, agora: datetime, motivo: str
+) -> str:
+    linha, _documento = await _reler(sessao, tenant_id, chave)
+    linha.proxima_tentativa = agora + espera(linha.tentativas)
+    await sessao.commit()
+    logger.info("regularizacao_nfce_adiada", extra={"chave": chave, "motivo": motivo})
+    return "adiadas"
+
+
+async def _avisar_prazo(
+    sessao: AsyncSession, tenant: Tenant, linha: DocumentoContingencia, agora: datetime
+) -> int:
+    prazo = linha.prazo_transmissao
+    if prazo is None or agora <= prazo or linha.prazo_avisado_em is not None:
+        return 0
+    await webhooks.enfileirar(
+        sessao,
+        tenant,
+        tipo_evento=AVISO_PRAZO,
+        payload={
+            "chave": linha.chave,
+            "modelo": linha.modelo,
+            "prazo_transmissao": prazo.isoformat(),
+            "prazo_regra": contingencia.para_saida(linha, agora=agora).prazo_regra,
+        },
+    )
+    linha.prazo_avisado_em = agora
+    return 1
+
+
+async def _uma(
+    sessao: AsyncSession,
+    linha: DocumentoContingencia,
+    *,
+    transporte: TransporteSOAP,
+    agora: datetime,
+    contagem: dict[str, int],
+) -> str:
+    tenant_id, chave = linha.tenant_id, linha.chave
+    tenant = await sessao.get(Tenant, tenant_id)
+    assert tenant is not None  # a linha tem chave estrangeira com CASCADE para o tenant
+    contagem["avisos"] += await _avisar_prazo(sessao, tenant, linha, agora)
+    try:
+        # A mesma trava da rota: o worker não transmite o que o tenant não poderia transmitir.
+        exigir_escopo_de_emissao(tenant)
+        exigir_producao_habilitada(
+            tenant, modelo=SLUG_NFCE, ambiente=ambiente_fiscal(linha.ambiente)
+        )
+    except ErroDeCliente as exc:
+        linha.proxima_tentativa = agora + ESPERAS[-1]
+        await sessao.commit()
+        logger.info(
+            "regularizacao_nfce_bloqueada", extra={"chave": chave, "codigo": exc.codigo.value}
+        )
+        return "bloqueadas"
+
+    # Relido com trava (linha, depois documento: a ordem da rota): outra transação pode tê-lo autorizado agora.
+    documento = await reler_com_trava(
+        sessao, tenant_id, FiscalDocument.id == linha.fiscal_document_id
+    )
+    assert documento is not None and documento.xml_assinado
+    if await desfecho.sincronizar(
+        sessao, ator=ATOR, tenant_id=tenant_id, linha=linha, documento=documento
+    ):
+        return "autorizadas"
+    perfil = perfil_de(MODELO)
+    try:
+        url = await contingencia.url_do_servico(
+            sessao,
+            uf=linha.uf,
+            modelo=MODELO,
+            ambiente=linha.ambiente,
+            servico=perfil.servico,
+            rotulo="autorização de NFC-e",
+        )
+        url_consulta = await contingencia.url_do_servico(
+            sessao,
+            uf=linha.uf,
+            modelo=MODELO,
+            ambiente=linha.ambiente,
+            servico=ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+            rotulo="consulta de NFC-e",
+        )
+    except ErroDeCliente:
+        linha.proxima_tentativa = agora + ESPERAS[-1]
+        await sessao.commit()
+        return "bloqueadas"
+    sem_desfecho = linha.status == STATUS_SEM_CONFIRMACAO
+    status_antes = linha.status
+    uf, ambiente, assinado = linha.uf, linha.ambiente, documento.xml_assinado.encode("utf-8")
+    # Reserva gravada: daqui em diante nada fica travado até a resposta.
+    await sessao.commit()
+
+    if sem_desfecho:
+        # Pode já estar no autorizador: consulta a chave antes de qualquer reenvio.
+        try:
+            consultado = await reconciliacao.reconciliar(
+                sessao,
+                tenant_id=tenant_id,
+                chave=chave,
+                transporte=transporte,
+                url=url_consulta,
+                ambiente=ambiente,
+                modelo_esperado=MODELO,
+            )
+        except _ERROS_DA_CONSULTA as exc:
+            await sessao.rollback()
+            return await _adiar(
+                sessao, tenant_id, chave, agora, f"consulta sem desfecho: {exc!r}"[:200]
+            )
+        if consultado.autorizada or consultado.cancelada:
+            linha, documento = await _reler(sessao, tenant_id, chave)
+            await desfecho.sincronizar(
+                sessao, ator=ATOR, tenant_id=tenant_id, linha=linha, documento=documento
+            )
+            return "autorizadas"
+        if consultado.cstat != CSTAT_NAO_CONSTA:
+            return await _adiar(sessao, tenant_id, chave, agora, f"consulta: {consultado.cstat}")
+
+    # Antes da rede, a linha diz que há envio sem desfecho: se o worker cair, quem pegar o item consulta antes.
+    linha, documento = await _reler(sessao, tenant_id, chave)
+    linha.status = STATUS_SEM_CONFIRMACAO
+    linha.transmitido_em = agora
+    await sessao.commit()
+
+    try:
+        resposta = await executar(
+            registro_padrao,
+            chave_sefaz(uf, perfil.circuito),
+            lambda: perfil.enviar(transporte, url, assinado),
+            erros_transitorios=(ErroTransporte,),
+        )
+    except (CircuitoAberto, ErroSefazDefinitivo) as exc:
+        # Nada foi autorizado: circuito aberto não envia; SOAP Fault recusa o envelope. A linha volta ao que era.
+        linha, _documento = await _reler(sessao, tenant_id, chave)
+        linha.status = status_antes
+        linha.proxima_tentativa = agora + espera(linha.tentativas + 1)
+        await sessao.commit()
+        logger.info(
+            "regularizacao_nfce_sem_envio", extra={"chave": chave, "erro": type(exc).__name__}
+        )
+        return "adiadas"
+    except ErroTransporte as exc:
+        linha, documento = await _reler(sessao, tenant_id, chave)
+        if await desfecho.sincronizar(
+            sessao, ator=ATOR, tenant_id=tenant_id, linha=linha, documento=documento
+        ):
+            return "autorizadas"
+        contingencia.anotar_sem_confirmacao(linha, motivo=str(exc) or "sem resposta")
+        documento.codigo_status = "SEM_CONF"
+        linha.proxima_tentativa = agora + espera(linha.tentativas)
+        await sessao.commit()
+        return "sem_confirmacao"
+
+    retorno = perfil.interpretar(resposta, assinado, chave)
+    linha, documento = await _reler(sessao, tenant_id, chave)
+    if await desfecho.sincronizar(
+        sessao, ator=ATOR, tenant_id=tenant_id, linha=linha, documento=documento
+    ):
+        return "autorizadas"
+    await desfecho.gravar_retorno(
+        sessao,
+        ator=ATOR,
+        tenant_id=tenant_id,
+        tipo_documento=perfil.tipo_documento,
+        linha=linha,
+        documento=documento,
+        retorno=retorno,
+    )
+    pendente = linha.status == STATUS_SEM_CONFIRMACAO
+    linha.proxima_tentativa = agora + espera(linha.tentativas) if pendente else None
+    await sessao.commit()
+    if linha.status == STATUS_AUTORIZADA:
+        return "autorizadas"
+    return "sem_confirmacao" if pendente else "rejeitadas"
+
+
+async def _anotar_falha(
+    sessao: AsyncSession, linha_id: uuid.UUID, agora: datetime, exc: Exception
+) -> None:
+    linha = await sessao.scalar(
+        select(DocumentoContingencia).where(DocumentoContingencia.id == linha_id).with_for_update()
+    )
+    if linha is None:
+        # O documento (e a linha, em cascata) saiu durante a rodada: não há o que anotar.
+        return
+    # Frase estável com o tipo só: o texto da exceção pode trazer XML, chave ou documento, e o GET devolve o motivo.
+    # O detalhe fica no log (`logger.exception` de quem chamou).
+    linha.ultimo_motivo = (
+        f"falha inesperada no worker ({type(exc).__name__}); detalhe no log do worker"
+    )
+    linha.proxima_tentativa = agora + ESPERAS[-1]
+    await sessao.commit()
+
+
+async def regularizar_agora(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    chave: str,
+    transporte: TransporteSOAP,
+    relogio: Callable[[], datetime] = _relogio,
+) -> DocumentoContingencia | None:
+    """O mesmo passo do worker para uma chave do tenant, agora (`POST /v1/nfce/{chave}/regularizacao`).
+
+    Respeita a reserva e a espera da linha: item com outro worker ou ainda na espera não sai de novo, e a resposta é o
+    estado gravado. Devolve a linha relida, ou `None` se a chave não é NFC-e off-line deste tenant."""
+    agora = relogio()
+    linha: DocumentoContingencia | None = await sessao.scalar(
+        select(DocumentoContingencia)
+        .where(
+            DocumentoContingencia.tenant_id == tenant_id,
+            DocumentoContingencia.chave == chave,
+            DocumentoContingencia.modelo == MODELO,
+            DocumentoContingencia.tp_emis == TPEMIS_OFFLINE,
+            DocumentoContingencia.status.in_((STATUS_PENDENTE, STATUS_SEM_CONFIRMACAO)),
+            or_(
+                DocumentoContingencia.proxima_tentativa.is_(None),
+                DocumentoContingencia.proxima_tentativa <= agora,
+            ),
+        )
+        .with_for_update(skip_locked=True)
+    )
+    if linha is not None:
+        linha.proxima_tentativa = agora + RESERVA
+        linha_id = linha.id
+        contagem = dict.fromkeys(("avisos",), 0)
+        try:
+            await _uma(sessao, linha, transporte=transporte, agora=agora, contagem=contagem)
+        except Exception as exc:
+            logger.exception("regularizacao_nfce_inesperada", extra={"chave": chave})
+            await sessao.rollback()
+            await _anotar_falha(sessao, linha_id, agora, exc)
+    await sessao.rollback()
+    return await sessao.scalar(
+        select(DocumentoContingencia)
+        .where(
+            DocumentoContingencia.tenant_id == tenant_id,
+            DocumentoContingencia.chave == chave,
+            DocumentoContingencia.modelo == MODELO,
+            DocumentoContingencia.tp_emis == TPEMIS_OFFLINE,
+        )
+        .execution_options(populate_existing=True)
+    )
+
+
+def _transporte_do_tenant(sessao: AsyncSession, tenant_id: uuid.UUID) -> TransporteSOAP:
+    """mTLS com o A1 do próprio tenant, aberto só no primeiro envio (`app.nfe.transporte_tenant`)."""
+    from app.nfe.transporte_tenant import TransporteDoTenant
+
+    return TransporteDoTenant(sessao, tenant_id)
+
+
+async def processar_pendentes(
+    sessao: AsyncSession,
+    *,
+    transporte_de: Callable[[AsyncSession, uuid.UUID], TransporteSOAP] = _transporte_do_tenant,
+    limite: int = 20,
+    relogio: Callable[[], datetime] = _relogio,
+) -> dict[str, int]:
+    """Até `limite` NFC-e off-line, uma por vez, cada uma com commits próprios. Devolve a contagem por desfecho.
+
+    O transporte é o do tenant dono do item (`transporte_de`): o certificado de um tenant nunca transmite o
+    documento de outro."""
+    contagem = {
+        "autorizadas": 0,
+        "rejeitadas": 0,
+        "sem_confirmacao": 0,
+        "adiadas": 0,
+        "bloqueadas": 0,
+        "falhas": 0,
+        "avisos": 0,
+    }
+    for _ in range(limite):
+        agora = relogio()
+        linha = await reservar(sessao, agora)
+        if linha is None:
+            break
+        chave, linha_id = linha.chave, linha.id
+        try:
+            desfecho_item = await _uma(
+                sessao,
+                linha,
+                transporte=transporte_de(sessao, linha.tenant_id),
+                agora=agora,
+                contagem=contagem,
+            )
+        except Exception as exc:
+            # Isolamento por item: a fila segue. A linha guarda o motivo (visível em GET /v1/contingencia/{chave}) e
+            # espera a maior espera; a que ficou em `sem_confirmacao` é consultada antes de qualquer reenvio.
+            logger.exception("regularizacao_nfce_inesperada", extra={"chave": chave})
+            await sessao.rollback()
+            await _anotar_falha(sessao, linha_id, agora, exc)
+            desfecho_item = "falhas"
+        contagem[desfecho_item] += 1
+    return contagem
+
+
+__all__ = [
+    "AVISO_PRAZO",
+    "ESPERAS",
+    "RESERVA",
+    "espera",
+    "processar_pendentes",
+    "regularizar_agora",
+    "reservar",
+]

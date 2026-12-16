@@ -17,6 +17,7 @@ from sqlalchemy import func, select
 
 from tests.contrato_v2_comum import cabecalho, pedido, referencia
 from tests.nfe_comum import retorno_stat, tenant_com_escopo
+from tests.test_nfce_inutilizacao_integracao import ret_inut
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 JUSTIFICATIVA = "Numeracao pulada por falha no sistema do emissor"
@@ -105,6 +106,9 @@ async def test_inutilizacao_recusada_vira_estado_e_nao_retransmite(
     assert resposta.status_code == 201, resposta.text
     assert resposta.json()["estado"] == "rejeitada"
     assert resposta.json()["rejeicao"]["cStat"] == "241"
+    assert (
+        resposta.json()["rejeicao"]["orientacao"]["causa"] == "Um número da faixa já foi utilizado"
+    )
 
     async def proibido(*, url, corpo, timeout_s):
         raise AssertionError("não devia retransmitir")
@@ -145,10 +149,32 @@ async def test_resposta_ilegivel_tambem_fica_incerta(cliente, tenant_pronto, tra
     assert resposta.status_code == 504 and resposta.json()["pode_ter_sido_processada"] is True
 
 
-async def test_protocolo_ausente_nao_e_homologada_e_faixa_gravada_e_o_mesmo_fato(
+async def test_homologacao_sem_protocolo_nao_grava_prova_e_a_repeticao_resolve(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    """102 sem `nProt` não prova nada: incerto e repetível, em vez de faixa gravada e incerta para sempre."""
+    _responde(transporte_falso, _ret_inut(cstat="102", nprot=None))
+    corpo = _pedido_inut(ambiente="homologacao")
+    primeira = await _inutilizar(cliente, tenant_pronto, corpo)
+    assert primeira.status_code == 504, primeira.text
+    assert primeira.json()["pode_ter_sido_processada"] is True
+    assert await sessao_db.scalar(select(func.count()).select_from(NfeInutilizacao)) == 0
+    gravado = await sessao_db.scalar(
+        select(InutilizacaoV2.estado).where(InutilizacaoV2.referencia == corpo["referencia"])
+    )
+    assert gravado == "situacao_incerta"
+
+    _responde(transporte_falso, ret_inut(modelo="55", serie="40", inicial="10", final="12"))
+    segunda = await _inutilizar(cliente, tenant_pronto, corpo)
+    assert segunda.status_code == 201, segunda.text
+    assert segunda.json()["estado"] == "homologada"
+    assert segunda.json()["prova"]["cStat"] == "102"
+
+
+async def test_ja_inutilizada_sem_protocolo_fica_incerta_e_faixa_gravada_e_o_mesmo_fato(
     cliente, tenant_pronto, transporte_falso
 ):
-    _responde(transporte_falso, _ret_inut(cstat="102", nprot=None))
+    _responde(transporte_falso, _ret_inut(cstat="256", nprot=None))
     corpo = _pedido_inut(ambiente="homologacao")
     primeira = await _inutilizar(cliente, tenant_pronto, corpo)
     assert primeira.json()["estado"] == "situacao_incerta"
@@ -157,7 +183,7 @@ async def test_protocolo_ausente_nao_e_homologada_e_faixa_gravada_e_o_mesmo_fato
     assert segunda.status_code == 201 and segunda.json()["estado"] == "situacao_incerta"
     # Outra referência para a mesma faixa liga ao mesmo fato.
     outra = await _inutilizar(cliente, tenant_pronto, {**corpo, "referencia": referencia()})
-    assert outra.json()["prova"]["cStat"] == "102"
+    assert outra.json()["prova"]["cStat"] == "256"
 
 
 async def test_circuito_aberto_nao_grava_nada(cliente, tenant_pronto, sessao_db):
@@ -326,6 +352,18 @@ async def test_contingencia_da_nfe_lista_svc_e_epec_com_transmissao(cliente, ten
     assert all(m["transmite"] for m in dados["modalidades"])
     assert "app/nfe/epec.py" in capacidades["contingencia.epec"]["no_motor"]
     assert "tipo_emissao 7" in capacidades["contingencia.svc_rs"]["no_motor"]
+
+
+@pytest.mark.parametrize(
+    ("ambiente", "svc"), [(None, "SVC-AN"), ("producao", "SVC-AN"), ("homologacao", "SVC-RS")]
+)
+async def test_contingencia_diz_a_svc_do_ambiente(cliente, tenant_pronto, ambiente, svc):
+    """O PI usa uma SVC em produção e outra em homologação (páginas oficiais)."""
+    filtros = {"uf": "PI"} | ({"ambiente": ambiente} if ambiente else {})
+    resposta = await cliente.get(
+        "/v2/nfe/contingencia", params=filtros, headers=tenant_pronto["cabecalho"]
+    )
+    assert resposta.json()["autorizador_contingencia"] == svc
 
 
 async def test_contingencia_da_nfce_e_offline_local(cliente, tenant_pronto):

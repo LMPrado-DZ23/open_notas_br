@@ -10,6 +10,9 @@ Fluxo que este módulo fecha (o item mais caro da F1):
 
 Regra A5 respeitada por construção: o documento só vira autorizado quando a consulta traz `protNFe`. Sem
 protocolo não há autorização — nem otimismo.
+
+Resposta atrasada não degrada: outra transação pode autorizar (e até cancelar) o documento enquanto a consulta
+espera a rede. Por isso o documento é relido com trava depois da resposta, e prova já gravada prevalece.
 """
 
 from __future__ import annotations
@@ -21,8 +24,9 @@ from lxml import etree
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import servicos_soap
+from app.core import rejeicoes, servicos_soap
 from app.core.ambiente import tp_amb
+from app.db.documento_travado import reler_com_trava
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.nfe.consulta import (
@@ -40,6 +44,16 @@ from app.nfe.transporte import ClienteSefaz, TransporteSOAP
 from app.nfe.validacao import MAX_XML_BYTES, ErroValidacaoNFe, _parse_xml
 
 NS = "http://www.portalfiscal.inf.br/nfe"
+TIPOS_TRANSPORTE = frozenset({TipoDocumento.CTE, TipoDocumento.CTE_OS, TipoDocumento.MDFE})
+MODELO_DO_TIPO: dict[str, str] = {
+    TipoDocumento.NFE: "55",
+    TipoDocumento.NFCE: "65",
+    TipoDocumento.CTE: "57",
+    TipoDocumento.CTE_OS: "67",
+    TipoDocumento.MDFE: "58",
+}
+#: Tipo gravado de cada modelo da NF-e 4.00 (55 e 65): reconciliação, recibo e a rota de recibo usam este.
+TIPO_DO_MODELO: dict[str, TipoDocumento] = {"55": TipoDocumento.NFE, "65": TipoDocumento.NFCE}
 
 
 class DocumentoNaoEncontrado(Exception):
@@ -55,6 +69,8 @@ class ResultadoReconciliacao:
     protocolo: str | None
     xml_autorizado: bytes | None
     documento_id: uuid.UUID
+    #: Cancelada por outra requisição durante a consulta: tem prova, mas não é autorizada.
+    cancelada: bool = False
 
 
 def montar_procnfe(nfe_assinada: bytes, protocolo_xml: bytes) -> bytes:
@@ -92,15 +108,77 @@ def _verificar_procnfe(documento: FiscalDocument, protocolo_xml: bytes) -> NfePr
     )
 
 
+def tem_autorizacao(documento: FiscalDocument) -> bool:
+    """Há prova de autorização gravada: nenhuma resposta posterior de consulta, recibo ou envio a substitui.
+
+    Vale também para o documento cancelado, que guarda a prova da autorização.
+
+    No transporte (CT-e, CT-e OS, MDF-e) só o XML é prova: a autorização grava XML e protocolo juntos, e há linha
+    antiga de documento rejeitado com o `nProt` da rejeição em `protocolo`.
+    """
+    if documento.tipo_documento in TIPOS_TRANSPORTE:
+        return bool(documento.xml_autorizado)
+    return bool(documento.protocolo or documento.xml_autorizado)
+
+
+def foi_cancelada(documento: FiscalDocument) -> bool:
+    """Cancelamento registrado: rótulo na NF-e/NFC-e (`evento_servico.registrar` e o v2), data no transporte."""
+    return documento.codigo_status == "CANCELADA" or documento.cancelado_em is not None
+
+
+def autorizacao_vigente(documento: FiscalDocument) -> bool:
+    """Autorizado e não cancelado: o que as respostas chamam de autorizado. MDF-e encerrado continua autorizado."""
+    return tem_autorizacao(documento) and not foi_cancelada(documento)
+
+
+def motivo_gravado(documento: FiscalDocument) -> str | None:
+    """`xMotivo` gravado; o cancelamento do transporte não o troca, e ele ainda diria "autorizado"."""
+    return "documento cancelado" if documento.cancelado_em else documento.mensagem_status
+
+
+def cstat_da_prova(documento: FiscalDocument) -> str:
+    """`cStat` do protocolo gravado (`protNFe`, `protMDFe`...); sem ele no XML, o `codigo_status` da linha.
+
+    O rótulo interno (`AUTORIZADA`, `CANCELADA`) nunca sai daqui: não é `cStat`. Sem código, devolve vazio.
+    `NAO_CONSTA` só é gravado quando a consulta responde 217, e é esse o código que sai.
+    """
+    if documento.xml_autorizado:
+        raiz = _parse_xml(documento.xml_autorizado.encode("utf-8"), contexto="proc gravado")
+        cstat = raiz.findtext(".//{*}infProt/{*}cStat")
+        if cstat:
+            return cstat
+    codigo = documento.codigo_status or ""
+    if codigo == "NAO_CONSTA":
+        return CSTAT_NAO_CONSTA
+    return codigo if codigo.isdigit() else ""
+
+
+def cstat_gravado(documento: FiscalDocument) -> str:
+    """`cStat` que as respostas montadas do gravado devolvem: vazio na cancelada, onde o 100/150 do protocolo faria
+    o cliente que só olha o código tratá-la como válida."""
+    return "" if foi_cancelada(documento) else cstat_da_prova(documento)
+
+
+def veredito_gravado(documento: FiscalDocument, cstat: str | None = None) -> bool:
+    """O código gravado (ou `cstat`) é veredito sobre o documento (`rejeicoes.decide_o_documento`)."""
+    codigo = cstat_da_prova(documento) if cstat is None else cstat
+    return rejeicoes.decide_o_documento(MODELO_DO_TIPO.get(documento.tipo_documento, ""), codigo)
+
+
+def consulta_registra(tipo_documento: str, cstat: str) -> bool:
+    """A consulta sem autorização só grava o que decide sobre o documento (denegação) e o 217, que fica como
+    informação; o resto (serviço, consumo indevido, recusa do pedido de consulta) não apaga o `SEM_CONF`."""
+    return cstat == CSTAT_NAO_CONSTA or rejeicoes.decide_o_documento(
+        MODELO_DO_TIPO.get(tipo_documento, ""), cstat, consulta=True
+    )
+
+
 async def _documento(
     sessao: AsyncSession, *, tenant_id: uuid.UUID, chave: str, modelo_esperado: str
 ) -> FiscalDocument:
     if modelo_da_chave(chave) != modelo_esperado:
         raise DocumentoNaoEncontrado(chave)
-    tipo_esperado = {
-        "55": TipoDocumento.NFE,
-        "65": TipoDocumento.NFCE,
-    }.get(modelo_esperado)
+    tipo_esperado = TIPO_DO_MODELO.get(modelo_esperado)
     if tipo_esperado is None:
         raise ValueError(f"modelo fiscal não suportado para reconciliação: {modelo_esperado!r}")
 
@@ -138,6 +216,15 @@ async def reconciliar(
 ) -> ResultadoReconciliacao:
     """Consulta a situação da chave e atualiza o documento.
 
+    Se outra transação autorizou o documento durante a consulta, nada é gravado e o resultado descreve a
+    autorização que está no banco (`autorizada=True`, com o protocolo, o XML e o `cStat` dela), seja qual for a
+    resposta da consulta.
+
+    Se essa transação também já o cancelou, é `cancelada=True` e `autorizada=False`, com a mesma prova e `cStat`
+    vazio: o banco não guarda o código de situação da nota cancelada.
+
+    Se o documento foi removido, ou a chave passou a outro documento, é `DocumentoNaoEncontrado`.
+
     `ambiente` é o `tpAmb` da consulta, sem padrão: tem de ser o do documento gravado (`ambiente_do_documento`),
     e a divergência é recusada antes de qualquer envio.
 
@@ -151,7 +238,7 @@ async def reconciliar(
     ambiente_documento = _tp_ambiente_documento(documento)
     if ambiente != ambiente_documento:
         raise ValueError("ambiente da consulta diverge do ambiente persistido do documento")
-    if documento.protocolo or documento.xml_autorizado:
+    if tem_autorizacao(documento):
         raise ValueError("documento já possui evidência persistida de autorização")
 
     pedido = montar_consSitNFe(chave=chave, ambiente=ambiente)
@@ -172,16 +259,39 @@ async def reconciliar(
         if protocolo_chave != chave:
             raise ValueError("protocolo de consulta pertence a outra chave")
 
+    atual = await reler_com_trava(
+        sessao, tenant_id, FiscalDocument.id == documento.id, FiscalDocument.chave == chave
+    )
+    if atual is None:
+        raise DocumentoNaoEncontrado(chave)
+    documento = atual
+    if tem_autorizacao(documento):
+        await sessao.commit()
+        cancelada = foi_cancelada(documento)
+        return ResultadoReconciliacao(
+            chave=chave,
+            cstat=cstat_gravado(documento),
+            motivo=documento.mensagem_status,
+            autorizada=not cancelada,
+            cancelada=cancelada,
+            protocolo=documento.protocolo,
+            xml_autorizado=(
+                documento.xml_autorizado.encode("utf-8") if documento.xml_autorizado else None
+            ),
+            documento_id=documento.id,
+        )
+
     xml_autorizado: bytes | None = None
     if situacao.autorizada and situacao.protocolo_xml and documento.xml_assinado:
         xml_autorizado = _verificar_procnfe(documento, situacao.protocolo_xml).xml_original
 
-    documento.codigo_status = (
-        "AUTORIZADA"
-        if xml_autorizado
-        else ("NAO_CONSTA" if situacao.cstat == CSTAT_NAO_CONSTA else situacao.cstat[:10])
-    )
-    documento.mensagem_status = (situacao.motivo or "")[:500] or None
+    if xml_autorizado or consulta_registra(documento.tipo_documento, situacao.cstat):
+        documento.codigo_status = (
+            "AUTORIZADA"
+            if xml_autorizado
+            else ("NAO_CONSTA" if situacao.cstat == CSTAT_NAO_CONSTA else situacao.cstat[:10])
+        )
+        documento.mensagem_status = (situacao.motivo or "")[:500] or None
     if xml_autorizado:
         documento.protocolo = situacao.protocolo
         documento.xml_autorizado = xml_autorizado.decode("utf-8")
@@ -199,44 +309,59 @@ async def reconciliar(
 
 
 __all__ = [
+    "TIPO_DO_MODELO",
     "DocumentoNaoEncontrado",
     "ResultadoReconciliacao",
     "ambiente_do_documento",
     "aplicar_recibo",
+    "autorizacao_vigente",
+    "consulta_registra",
+    "cstat_da_prova",
+    "cstat_gravado",
+    "foi_cancelada",
     "montar_procnfe",
+    "motivo_gravado",
     "reconciliar",
+    "tem_autorizacao",
+    "veredito_gravado",
 ]
 
 
 async def aplicar_recibo(
-    sessao: AsyncSession, *, tenant_id: uuid.UUID, resultado: ResultadoRecibo
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    resultado: ResultadoRecibo,
+    modelo: str = "55",
 ) -> list[uuid.UUID]:
     """Aplica o desfecho de um lote assíncrono aos documentos do tenant.
 
     Só atualiza chave que pertence ao tenant — o retorno da SEFAZ pode trazer chaves de outros emitentes
-    quando o recibo é de lote compartilhado, e gravar isso seria escrever documento alheio.
+    quando o recibo é de lote compartilhado, e gravar isso seria escrever documento alheio. Só atualiza
+    chave do `modelo` consultado (55 ou 65): o recibo é do autorizador daquele modelo.
 
     Devolve os ids dos documentos que passaram a autorizados.
     """
+    tipo = TIPO_DO_MODELO[modelo]
     autorizados: list[uuid.UUID] = []
-    for item in resultado.resultados:
+    # Ordem fixa: dois recibos com as mesmas notas travam as linhas na mesma sequência, sem deadlock.
+    for item in sorted(resultado.resultados, key=lambda resposta: resposta.chave):
         try:
-            modelo = modelo_da_chave(item.chave)
+            modelo_da_chave_item = modelo_da_chave(item.chave)
         except ErroValidacaoNFe:
             continue
-        if modelo != "55":
+        if modelo_da_chave_item != modelo:
             continue
 
-        documento = await sessao.scalar(
-            select(FiscalDocument).where(
-                FiscalDocument.tenant_id == tenant_id,
-                FiscalDocument.chave == item.chave,
-                FiscalDocument.tipo_documento == TipoDocumento.NFE,
-            )
+        documento = await reler_com_trava(
+            sessao,
+            tenant_id,
+            FiscalDocument.chave == item.chave,
+            FiscalDocument.tipo_documento == tipo,
         )
         if documento is None:
             continue
-        if documento.protocolo or documento.xml_autorizado:
+        if tem_autorizacao(documento):
             # Uma resposta tardia de recibo não pode degradar uma autorização já
             # persistida nem separar o protocolo do artefato processado.
             continue
@@ -258,6 +383,8 @@ async def aplicar_recibo(
             documento.protocolo = item.protocolo
             documento.xml_autorizado = xml_autorizado.decode("utf-8")
             autorizados.append(documento.id)
+        # A mesma chave pode vir de novo no lote, e reler descarta o que não foi enviado ao banco.
+        await sessao.flush()
 
     await sessao.commit()
     return autorizados

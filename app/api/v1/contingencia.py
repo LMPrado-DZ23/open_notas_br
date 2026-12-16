@@ -1,13 +1,16 @@
-"""`/v1/contingencia` — regularização dos documentos emitidos em contingência (NF-e, NFC-e e MDF-e).
+"""`/v1/contingencia` — regularização dos documentos emitidos em contingência (NF-e, NFC-e, CT-e, CT-e OS e MDF-e).
 
 O documento nasce nas rotas de emissão de cada modelo (`/v1/nfe/emitir`, `/v1/nfce/emitir`, `/v1/nfce/gerar`,
-`/v1/transportes/mdfe/emitir`) com o `tpEmis` da contingência. Daqui em diante o caminho é comum:
+`/v1/transportes/cte/emitir`, `/v1/transportes/cte-os/emitir`, `/v1/transportes/mdfe/emitir`) com o `tpEmis` da
+contingência. Daqui em diante o caminho é comum:
 
 - `GET /v1/contingencia` lista o que está em contingência, com o prazo do manual e `fora_do_prazo`;
 - `POST /v1/contingencia/{chave}/transmitir` envia ao autorizador **normal** o XML gravado na emissão, com a mesma
-  chave (MOC 7.0 Anexo IV §3; Anexo III §2.3.1; MOC MDF-e 3.00b §11.1). Documento autorizado na SVC não é
-  retransmitido ("As NF-e emitidas com uma das SVC não precisam ser transmitidas para a SEFAZ de origem");
-- `POST /v1/contingencia/{chave}/epec` (re)envia o EPEC da NF-e ao AN — repetir é seguro: `573` é "já registrado";
+  chave (MOC 7.0 Anexo IV §3; Anexo III §2.3.1; MOC MDF-e 3.00b §11.1; MOC CT-e 4.00 §11.3.4). Documento autorizado
+  na SVC não é retransmitido ("As NF-e emitidas com uma das SVC não precisam ser transmitidas para a SEFAZ de
+  origem"; no CT-e, "não existe necessidade de transmissão do CTe para SEFAZ de origem", MOC CT-e 4.00 §11.2 c));
+- `POST /v1/contingencia/{chave}/epec` (re)envia o EPEC da NF-e ao AN — repetir é seguro: `573` é "já registrado".
+  O EPEC do CT-e deixou de ser aceito (NT CT-e 2026.004 v1.02 §6, rejeição 629);
 - `GET /v1/contingencia/{chave}/representacao` imprime o documento em contingência (antes da autorização, com o
   texto que o manual manda), ou o autorizado depois.
 
@@ -27,25 +30,37 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
-from app.api.v1.nfe_emissao import _exigir_escopo_de_transmissao, obter_transporte
+from app.api.v1.nfe_emissao import obter_transporte
 from app.certificates import service as certificados
+from app.contingencia import desfecho, regras
 from app.contingencia import nfe as contingencia_nfe
-from app.contingencia import regras
 from app.contingencia import servico as contingencia
-from app.contingencia.transmissao import CSTAT_DUPLICIDADE, perfil_de
+from app.contingencia.transmissao import perfil_de
 from app.core import auditoria
+from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.transmissao import (
+    exigir_escopo_de_transmissao,
+    exigir_producao_habilitada,
+    modelo_do_codigo,
+)
 from app.danfe import gerar as gerar_representacao
 from app.danfe.comum import InfoContingencia, data_hora_completa
+from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import STATUS, STATUS_AUTORIZADA, DocumentoContingencia
-from app.db.models.enums import StatusFatura
-from app.db.models.invoice import FiscalDocument, Invoice
+from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
+from app.nfe.reconciliacao import (
+    autorizacao_vigente,
+    cstat_gravado,
+    motivo_gravado,
+    tem_autorizacao,
+)
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 
 router = APIRouter(prefix="/contingencia", tags=["contingencia"])
@@ -61,6 +76,8 @@ _REPRESENTACAO: dict[str, tuple[str, str, str, str, str]] = {
     "55": ("nfe", "danfe", "nfeProc", "http://www.portalfiscal.inf.br/nfe", "4.00"),
     "65": ("nfce", "cupom", "nfeProc", "http://www.portalfiscal.inf.br/nfe", "4.00"),
     "58": ("mdfe", "damdfe", "mdfeProc", "http://www.portalfiscal.inf.br/mdfe", "3.00"),
+    "57": ("cte", "dacte", "cteProc", "http://www.portalfiscal.inf.br/cte", "4.00"),
+    "67": ("cteos", "dacte_os", "cteOSProc", "http://www.portalfiscal.inf.br/cte", "4.00"),
 }
 
 
@@ -91,13 +108,20 @@ async def _linha(db: AsyncSession, tenant: Tenant, chave: str, *, para_atualizar
     return linha
 
 
-async def _documento(db: AsyncSession, linha: DocumentoContingencia) -> FiscalDocument:
-    documento = await db.scalar(
-        select(FiscalDocument).where(
-            FiscalDocument.tenant_id == linha.tenant_id,
-            FiscalDocument.id == linha.fiscal_document_id,
+async def _documento(
+    db: AsyncSession, linha: DocumentoContingencia, *, para_atualizar: bool = False
+) -> FiscalDocument:
+    if para_atualizar:
+        documento = await reler_com_trava(
+            db, linha.tenant_id, FiscalDocument.id == linha.fiscal_document_id
         )
-    )
+    else:
+        documento = await db.scalar(
+            select(FiscalDocument).where(
+                FiscalDocument.tenant_id == linha.tenant_id,
+                FiscalDocument.id == linha.fiscal_document_id,
+            )
+        )
     # Inalcançável: a chave estrangeira composta (tenant_id, fiscal_document_id) com CASCADE impede a linha órfã.
     assert documento is not None
     return documento
@@ -112,52 +136,26 @@ def _xml_assinado(documento: FiscalDocument) -> bytes:
     return documento.xml_assinado.encode("utf-8")
 
 
-async def _atualizar_fatura(
-    db: AsyncSession, documento: FiscalDocument, status: StatusFatura
-) -> None:
-    """A fatura da emissão em contingência fecha no mesmo estado que a emissão normal deixaria."""
-    if documento.invoice_id is None:
-        return
-    fatura = await db.get(Invoice, documento.invoice_id)
-    # Inalcançável sem fatura: `fiscal_documents.invoice_id` tem FK com CASCADE para `invoices`.
-    assert fatura is not None
-    fatura.status = status
-
-
 async def _sincronizar(
     db: AsyncSession, tenant: Tenant, linha: DocumentoContingencia, documento: FiscalDocument
 ) -> bool:
-    """Documento autorizado por outro caminho (reconciliação/consulta depois de uma duplicidade): a linha
-    acompanha. Devolve `True` se a linha está autorizada."""
-    if linha.status == STATUS_AUTORIZADA:
-        return True
-    if not documento.protocolo:
-        return False
-    contingencia.anotar_autorizada_por_consulta(linha)
-    await _atualizar_fatura(db, documento, StatusFatura.AUTORIZADA)
-    await auditoria.registrar(
-        db,
-        acao="contingencia.sincronizar",
-        recurso_tipo=documento.tipo_documento,
-        recurso_id=linha.chave,
-        ator=tenant.api_key_prefix,
-        tenant_id=tenant.id,
-        resultado="autorizada",
-        detalhe={"chave": linha.chave, "modelo": linha.modelo, "protocolo": documento.protocolo},
+    return await desfecho.sincronizar(
+        db, ator=tenant.api_key_prefix, tenant_id=tenant.id, linha=linha, documento=documento
     )
-    await db.commit()
-    return True
 
 
-def _como_consultar(linha: DocumentoContingencia) -> str:
-    """Rota que consulta a chave e grava o `proc` quando o autorizador acusa duplicidade."""
-    if linha.modelo == "58":
-        return (
-            f"GET /v1/transportes/consulta?documento=mdfe&chave={linha.chave}&uf={linha.uf}"
-            f"&ambiente={linha.ambiente}"
-        )
-    rota = "nfce" if linha.modelo == "65" else "nfe"
-    return f"POST /v1/{rota}/{linha.chave}/reconciliar?uf={linha.uf}"
+def _ja_autorizada(
+    linha: DocumentoContingencia, documento: FiscalDocument
+) -> TransmissaoContingenciaOut:
+    vigente = autorizacao_vigente(documento)
+    return TransmissaoContingenciaOut(
+        contingencia=contingencia.para_saida(linha),
+        cstat=cstat_gravado(documento),
+        motivo=linha.ultimo_motivo if vigente else motivo_gravado(documento),
+        protocolo=documento.protocolo,
+        autorizado=vigente,
+        ja_autorizado=True,
+    )
 
 
 @router.get(
@@ -167,7 +165,7 @@ def _como_consultar(linha: DocumentoContingencia) -> str:
 )
 async def listar(
     status: StatusContingencia | None = None,
-    modelo: Literal["55", "58", "65"] | None = None,
+    modelo: Literal["55", "57", "58", "65", "67"] | None = None,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> list[contingencia.ContingenciaOut]:
@@ -206,7 +204,7 @@ async def transmitir(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> TransmissaoContingenciaOut:
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     # Duas transmissões da mesma chave ao mesmo tempo: a segunda espera e vê o desfecho da primeira.
     await travar(db, tenant.id, f"contingencia:{chave}")
     linha = await _linha(db, tenant, chave, para_atualizar=True)
@@ -216,20 +214,17 @@ async def transmitir(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=(
                 f"documento emitido na {regra.nome}: a SVC já é o autorizador e não há transmissão posterior "
-                "(MOC 7.0 Anexo III §2.3.1)"
+                f"({regra.fonte})"
             ),
             proxima_acao=f"consulte GET /v1/contingencia/{chave}",
         )
     documento = await _documento(db, linha)
     if await _sincronizar(db, tenant, linha, documento):
-        return TransmissaoContingenciaOut(
-            contingencia=contingencia.para_saida(linha),
-            cstat=documento.codigo_status or linha.ultimo_cstat or "",
-            motivo=linha.ultimo_motivo,
-            protocolo=documento.protocolo,
-            autorizado=True,
-            ja_autorizado=True,
-        )
+        return _ja_autorizada(linha, documento)
+    # Produção (E9) depois de devolver a autorização já gravada e antes da rede.
+    exigir_producao_habilitada(
+        tenant, modelo=modelo_do_codigo(linha.modelo), ambiente=ambiente_fiscal(linha.ambiente)
+    )
 
     perfil = perfil_de(linha.modelo)
     assinado = _xml_assinado(documento)
@@ -264,6 +259,9 @@ async def transmitir(
             motivo=str(exc),
         ) from exc
     except ErroTransporte as exc:
+        documento = await _documento(db, linha, para_atualizar=True)
+        if await _sincronizar(db, tenant, linha, documento):
+            return _ja_autorizada(linha, documento)
         contingencia.anotar_sem_confirmacao(linha, motivo=str(exc) or "sem resposta")
         documento.codigo_status = "SEM_CONF"
         await auditoria.registrar(
@@ -286,51 +284,29 @@ async def transmitir(
         ) from exc
 
     retorno = perfil.interpretar(resposta, assinado, chave)
-    fora_do_prazo = contingencia.para_saida(linha).fora_do_prazo
-    documento.codigo_status = retorno.cstat[:10]
-    documento.mensagem_status = (retorno.motivo or "")[:500] or None
-    proxima_acao: str | None = None
-    proc = retorno.proc if retorno.autorizada else None
-    if proc is not None:
-        contingencia.anotar_tentativa(
-            linha, cstat=retorno.cstat, motivo=retorno.motivo, autorizada=True
-        )
-        documento.protocolo = retorno.protocolo
-        documento.xml_autorizado = proc.decode("utf-8")
-        await _atualizar_fatura(db, documento, StatusFatura.AUTORIZADA)
-    elif retorno.cstat in CSTAT_DUPLICIDADE:
-        # 204: a mesma chave já está no autorizador (MOC 7.0 Anexo I 2B08-20; MOC MDF-e Anexo I F82) — o
-        # documento pode estar AUTORIZADO lá. Não é rejeição: consultar a chave e gravar o `proc`.
-        proxima_acao = f"consulte a situação e grave a prova: {_como_consultar(linha)}"
-        contingencia.anotar_duplicidade(linha, cstat=retorno.cstat, motivo=retorno.motivo)
-    else:
-        contingencia.anotar_tentativa(
-            linha, cstat=retorno.cstat, motivo=retorno.motivo, autorizada=False
-        )
-        await _atualizar_fatura(db, documento, StatusFatura.REJEITADA)
-    await auditoria.registrar(
+    # A reconciliação pela chave não passa pela trava desta rota: pode ter autorizado durante o envio.
+    documento = await _documento(db, linha, para_atualizar=True)
+    if await _sincronizar(db, tenant, linha, documento):
+        return _ja_autorizada(linha, documento)
+    proxima_acao = await desfecho.gravar_retorno(
         db,
-        acao="contingencia.transmitir",
-        recurso_tipo=perfil.tipo_documento,
-        recurso_id=chave,
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
-        resultado="autorizada" if proc is not None else retorno.cstat,
-        detalhe={
-            "chave": chave,
-            "modelo": linha.modelo,
-            "tp_emis": linha.tp_emis,
-            "cstat": retorno.cstat,
-            "fora_do_prazo": fora_do_prazo,
-        },
+        tipo_documento=perfil.tipo_documento,
+        linha=linha,
+        documento=documento,
+        retorno=retorno,
     )
+    gravou_autorizacao = linha.status == STATUS_AUTORIZADA and tem_autorizacao(documento)
+    protocolo_gravado = documento.protocolo
     await db.commit()
     return TransmissaoContingenciaOut(
         contingencia=contingencia.para_saida(linha),
         cstat=retorno.cstat,
         motivo=retorno.motivo,
-        protocolo=retorno.protocolo if proc is not None else None,
-        autorizado=proc is not None,
+        # A5: autorizado só com o protocolo e o `proc` gravados no documento, não pelo que o retorno diz de si.
+        protocolo=protocolo_gravado if gravou_autorizacao else None,
+        autorizado=gravou_autorizacao,
         proxima_acao=proxima_acao,
     )
 
@@ -350,13 +326,19 @@ async def enviar_epec(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> contingencia.ContingenciaOut:
-    _exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_transmissao(tenant)
     await travar(db, tenant.id, f"contingencia:{chave}")
     linha = await _linha(db, tenant, chave, para_atualizar=True)
-    if not regras.modalidade(linha.modelo, linha.tp_emis).evento_previo or linha.modelo != "55":
+    exigir_producao_habilitada(
+        tenant, modelo=modelo_do_codigo(linha.modelo), ambiente=ambiente_fiscal(linha.ambiente)
+    )
+    if not regras.modalidade(linha.modelo, linha.tp_emis).evento_previo:
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
-            detalhe="EPEC só existe para NF-e emitida com tpEmis 4 (MOC 7.0 §3.3)",
+            detalhe=(
+                "EPEC só existe para NF-e emitida com tpEmis 4 (MOC 7.0 §3.3); o do CT-e deixou de ser aceito "
+                "(NT CT-e 2026.004 v1.02 §6)"
+            ),
             proxima_acao=f"consulte GET /v1/contingencia/{chave}",
         )
     if linha.status == STATUS_AUTORIZADA:
@@ -398,7 +380,7 @@ def _embrulhar(xml_assinado: bytes, raiz: str, ns: str, versao: str) -> bytes:
 
 @router.get(
     "/{chave}/representacao",
-    summary="DANFE, DANFE NFC-e ou DAMDFE do documento em contingência",
+    summary="DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência",
     response_class=Response,
     responses={
         200: {"content": {"application/pdf": {}}, "description": "PDF"},

@@ -7,6 +7,7 @@ Contra Postgres real e o app inteiro; a única coisa trocada é o transporte do 
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -43,7 +44,10 @@ from tests.apoio_emissao_municipal import (
     gerar_recusado,
     registrar_municipio,
     remover_municipio,
+    sondar_travas,
+    travada,
 )
+from tests.test_emissoes_ramos import habilitar_producao_nfse
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 N = f"{{{NS_NFSE}}}"
@@ -122,6 +126,33 @@ async def _config(sessao, tenant) -> TenantFiscalConfig:
 
 
 class TestEmissao:
+    async def test_rota_municipal_nao_depende_da_versao_nacional(
+        self, cliente, prestador, transporte, monkeypatch
+    ) -> None:
+        """A escolha do leiaute nacional (ADR 0017) só roda na rota nacional: falhar nela não trava a ABRASF."""
+        from app.nfse import servico
+
+        def falha(*_a, **_k):
+            raise ValueError("versão nacional indisponível")
+
+        monkeypatch.setattr(servico, "versao_para_emissao", falha)
+        resposta = await emitir(cliente, prestador, "municipal-sem-versao-nacional")
+        assert resposta.status_code == 201, resposta.text
+        assert transporte.operacoes() == ["GerarNfse"]
+
+    async def test_nota_municipal_nao_carrega_versao_do_leiaute_nacional(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        """Nenhum registro da nota ABRASF leva `versao_leiaute`/`leiaute` (ADR 0017 é só da rota nacional)."""
+        resposta = await emitir(cliente, prestador, "municipal-sem-leiaute-nacional")
+        assert resposta.status_code == 201, resposta.text
+        invoice_id = resposta.json()["invoice_id"]
+        for evento in await _eventos(sessao_db, invoice_id):
+            for bloco in (evento.requisicao or {}, evento.resposta or {}):
+                assert "versao_leiaute" not in bloco and "leiaute" not in bloco, evento.tipo
+        documento = await _documento(sessao_db, invoice_id)
+        assert "versao_leiaute" not in (documento.resposta_bruta or {})
+
     async def test_emite_pelo_municipio_e_persiste_a_nfse(
         self, cliente, sessao_db, prestador, transporte
     ) -> None:
@@ -295,6 +326,7 @@ class TestRecusaAntesDeEnviar:
         )
         await enviar_certificado(cliente, tenant, gerar_pfx(), SENHA)
         await registrar_municipio(sessao_db, "9999951", homologado=False)
+        await habilitar_producao_nfse(sessao_db, tenant)
 
         resposta = await emitir(cliente, tenant, "producao-0001", ambiente="producao")
 
@@ -802,3 +834,108 @@ class TestServico:
         assert resposta.data_processamento == "2026-12-10T15:00:00"
         assert duble.operacoes() == ["CancelarNfse"]
         assert fatura.status is StatusFatura.CANCELADA
+
+
+class TestReconciliacaoSemTrava:
+    """A reconciliação municipal pergunta ao município sem trava e relê a fatura travada para gravar.
+
+    Mesma regra da nacional (`app/nfse/servico.py::reconciliar_emissao`): trava não atravessa a rede.
+    """
+
+    async def _processando(self, cliente, sessao_db, prestador, transporte) -> uuid.UUID:
+        transporte.respostas["GerarNfse"] = [ErroTransporteAbrasf("conexão caiu")]
+        resposta = await emitir(cliente, prestador, "reconc-trava-0001")
+        assert resposta.status_code == 502, resposta.text
+        return (await sessao_db.execute(select(Invoice.id))).scalar_one()
+
+    async def test_consulta_ao_municipio_sem_a_fatura_travada(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        invoice_id = await self._processando(cliente, sessao_db, prestador, transporte)
+        transporte.respostas["ConsultarNfsePorRps"] = [consulta_ok()]
+
+        async def sonda() -> bool:
+            return await travada(sessao_db, Invoice, invoice_id)
+
+        achados = sondar_travas(transporte, "ConsultarNfsePorRps", sonda)
+
+        concluida = await cliente.post(
+            f"/v1/emissoes/{invoice_id}/reconciliar", headers=cabecalho(prestador)
+        )
+
+        assert concluida.json()["status"] == StatusFatura.AUTORIZADA.value, concluida.text
+        assert achados == [False]
+
+    async def test_duas_reconciliacoes_simultaneas_gravam_uma_vez(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        invoice_id = await self._processando(cliente, sessao_db, prestador, transporte)
+        transporte.respostas["ConsultarNfsePorRps"] = [consulta_ok()]
+        # Barreira, não `sleep`: as duas se encontram na rede, por mais que a segunda demore a chegar.
+        transporte.segurar("ConsultarNfsePorRps", asyncio.Barrier(2).wait)
+
+        primeira, segunda = await asyncio.gather(
+            cliente.post(f"/v1/emissoes/{invoice_id}/reconciliar", headers=cabecalho(prestador)),
+            cliente.post(f"/v1/emissoes/{invoice_id}/reconciliar", headers=cabecalho(prestador)),
+        )
+
+        # As duas perguntam ao município; só a primeira a travar a fatura depois da resposta grava, e a outra
+        # devolve o que está gravado.
+        assert (primeira.status_code, segunda.status_code) == (200, 200)
+        assert primeira.json()["status"] == segunda.json()["status"] == "authorized"
+        assert transporte.operacoes().count("ConsultarNfsePorRps") == 3
+        sessao_db.expire_all()
+        documentos = (
+            (
+                await sessao_db.execute(
+                    select(FiscalDocument).where(FiscalDocument.invoice_id == invoice_id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(documentos) == 1
+        tipos = [e.tipo for e in await _eventos(sessao_db, str(invoice_id))]
+        assert tipos.count("autorizada") == 1
+
+    async def test_resposta_atrasada_nao_grava_segundo_documento(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        invoice_id = await self._processando(cliente, sessao_db, prestador, transporte)
+        transporte.respostas["ConsultarNfsePorRps"] = [consulta_ok()]
+        original = transporte.enviar
+        primeira_vez = [True]
+        estava_travada: list[bool] = []
+
+        async def enviar(**kwargs):
+            if kwargs["acao_soap"].endswith("/ConsultarNfsePorRps") and primeira_vez.pop():
+                primeira_vez.append(False)
+                estava_travada.append(await travada(sessao_db, Invoice, invoice_id))
+                if not estava_travada[-1]:
+                    # Outra reconciliação, inteira, enquanto esta espera o município.
+                    outra = await cliente.post(
+                        f"/v1/emissoes/{invoice_id}/reconciliar", headers=cabecalho(prestador)
+                    )
+                    assert outra.json()["status"] == "authorized", outra.text
+            return await original(**kwargs)
+
+        transporte.enviar = enviar
+
+        atrasada = await cliente.post(
+            f"/v1/emissoes/{invoice_id}/reconciliar", headers=cabecalho(prestador)
+        )
+
+        assert estava_travada == [False]
+        assert atrasada.status_code == 200, atrasada.text
+        assert atrasada.json()["status"] == "authorized"
+        sessao_db.expire_all()
+        documentos = (
+            (
+                await sessao_db.execute(
+                    select(FiscalDocument).where(FiscalDocument.invoice_id == invoice_id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(documentos) == 1

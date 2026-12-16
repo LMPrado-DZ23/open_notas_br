@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from app.core.errors import BASE_URI, OrigemErro, Problema
+from app.core.modelos_producao import MODELOS_HABILITAVEIS
 
 
 class CodigoErro(StrEnum):
@@ -32,6 +33,8 @@ class CodigoErro(StrEnum):
     ESCOPO_INSUFICIENTE = "ESCOPO_INSUFICIENTE"
     #: O tenant não tem certificado A1 ativo — nada que exija assinatura pode seguir.
     CERTIFICADO_AUSENTE = "CERTIFICADO_AUSENTE"
+    #: NFC-e com QR Code v2 sem CSC/`idToken` da UF e do ambiente no cofre (ONB-080): nada foi numerado.
+    CSC_AUSENTE = "CSC_AUSENTE"
     #: O certificado ativo está fora da validade declarada.
     CERTIFICADO_VENCIDO = "CERTIFICADO_VENCIDO"
     #: Mais de um certificado A1 ativo para o tenant: assinar ou conectar com um deles seria escolher às cegas.
@@ -136,6 +139,20 @@ class CodigoErro(StrEnum):
     #: NFS-e nacional com `c_ind_op` fora do catálogo do indicador de operação (Anexo VII) ou fora de
     #: vigência na data da DPS. `situacao` (`inexistente` | `fora_de_vigencia`) vai no corpo.
     NFSE_CINDOP_INVALIDO = "NFSE_CINDOP_INVALIDO"
+    #: Venda/pedido → documento (V7 §10.2): a referência não tem venda registrada neste tenant.
+    VENDA_NAO_ENCONTRADA = "VENDA_NAO_ENCONTRADA"
+    #: CSRT (NT 2018.005 §2.2): a UF já tem 5 CSRT gravados; o sexto exige revogar um antes.
+    CSRT_LIMITE_DA_UF = "CSRT_LIMITE_DA_UF"
+    #: Exportação em lote (ADR 0025): pedido inexistente, de outro tenant ou de outro solicitante (mesma resposta).
+    EXPORTACAO_NAO_ENCONTRADA = "EXPORTACAO_NAO_ENCONTRADA"
+    #: O tenant já tem o máximo de exportações em andamento.
+    EXPORTACAO_LIMITE = "EXPORTACAO_LIMITE"
+    #: O ZIP ainda não está pronto (ou o pedido falhou ou foi cancelado).
+    EXPORTACAO_NAO_CONCLUIDA = "EXPORTACAO_NAO_CONCLUIDA"
+    #: O ZIP passou do prazo e foi apagado; o XML fiscal continua guardado.
+    EXPORTACAO_EXPIRADA = "EXPORTACAO_EXPIRADA"
+    #: O pedido do acesso delegado sai dos documentos, direções ou período que o tenant concedeu.
+    EXPORTACAO_FORA_DA_DELEGACAO = "EXPORTACAO_FORA_DA_DELEGACAO"
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,6 +184,15 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Certificado digital ausente",
         mensagem="o tenant não tem certificado A1 ativo",
         proxima_acao="envie o A1 em POST /v1/me/certificados e ative com POST /v1/me/certificados/{id}/ativar",
+    ),
+    CodigoErro.CSC_AUSENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="CSC da NFC-e ausente",
+        mensagem="o QR Code v2 da NFC-e exige o CSC da UF e do ambiente, e o cofre não tem nenhum",
+        proxima_acao=(
+            "grave o CSC em PUT /v2/nfce/credenciais/csc, ou emita com versao_qrcode 3, que não usa CSC"
+        ),
     ),
     CodigoErro.CERTIFICADO_AMBIGUO: Definicao(
         origem=OrigemErro.VALIDACAO,
@@ -526,7 +552,10 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         status=403,
         titulo="Produção não habilitada",
         mensagem="o tenant não tem produção habilitada para este modelo",
-        proxima_acao="use `simulacao` ou `homologacao`; produção depende de habilitação do dono",
+        proxima_acao=(
+            "use `homologacao` (ou `simulacao` no /v2); produção depende de habilitação do dono por modelo "
+            f"({', '.join(MODELOS_HABILITAVEIS)}) e do escopo `producao` na chave"
+        ),
     ),
     CodigoErro.AUTORIZADOR_TIMEOUT: Definicao(
         origem=OrigemErro.SEFAZ,
@@ -557,6 +586,59 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Entrega de webhook não encontrada",
         mensagem="não há entrega de webhook com este identificador para este tenant",
         proxima_acao="liste GET /v1/me/webhook/entregas e use o id de uma entrega deste tenant",
+    ),
+    CodigoErro.VENDA_NAO_ENCONTRADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=404,
+        titulo="Venda não encontrada",
+        mensagem="não há venda com esta referência para este tenant",
+        proxima_acao="registre a venda em POST /v2/vendas antes de confirmar o pagamento",
+    ),
+    CodigoErro.EXPORTACAO_NAO_ENCONTRADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=404,
+        titulo="Exportação não encontrada",
+        mensagem="não há exportação com este identificador para esta credencial",
+        proxima_acao="liste GET /v1/exportacoes e use o id de um pedido feito por esta credencial",
+    ),
+    CodigoErro.EXPORTACAO_LIMITE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=429,
+        titulo="Limite de exportações em andamento",
+        mensagem="o tenant já tem o máximo de exportações pendentes ou em processamento; nada foi criado",
+        proxima_acao="aguarde uma exportação terminar (GET /v1/exportacoes) ou cancele uma em DELETE /v1/exportacoes/{id}",
+        retryable=True,
+    ),
+    CodigoErro.EXPORTACAO_NAO_CONCLUIDA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Exportação sem arquivo pronto",
+        mensagem="o ZIP desta exportação não está pronto: ela está pendente, em processamento, falhou ou foi cancelada",
+        proxima_acao="acompanhe `estado` e `progresso` em GET /v1/exportacoes/{id}; se falhou, peça de novo",
+    ),
+    CodigoErro.EXPORTACAO_EXPIRADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=410,
+        titulo="Exportação expirada",
+        mensagem="o ZIP passou do prazo de disponibilidade e foi apagado; o XML fiscal continua guardado",
+        proxima_acao="peça a exportação de novo em POST /v1/exportacoes",
+    ),
+    CodigoErro.EXPORTACAO_FORA_DA_DELEGACAO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=403,
+        titulo="Exportação fora do acesso delegado",
+        mensagem="o pedido inclui documento, direção ou período que o tenant não concedeu a este acesso",
+        proxima_acao="consulte a delegação do vínculo e peça só o que ela cobre; ampliar é ato do tenant",
+    ),
+    CodigoErro.CSRT_LIMITE_DA_UF: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Limite de CSRT da UF",
+        mensagem="a UF já tem 5 CSRT gravados (NT 2018.005 §2.2); nada foi alterado",
+        proxima_acao=(
+            "apague um CSRT revogado em DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt} "
+            "ou regrave um idCSRT existente"
+        ),
     ),
     CodigoErro.DISTRIBUICAO_EM_ESPERA: Definicao(
         origem=OrigemErro.SEFAZ,

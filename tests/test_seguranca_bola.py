@@ -47,6 +47,7 @@ ROTAS_PUBLICAS: dict[str, str] = {
     "GET /v1/municipios/{codigo_ibge}": "cadastro público de municípios",
     "GET /v1/cadastro/credenciamento/{uf}": "tabela pública de credenciamento por UF",
     "GET /v1/erros/{codigo}": "catálogo de erros do produto",
+    "GET /v1/rejeicoes/{modelo}/{codigo}": "catálogo de rejeições do autorizador, tabela oficial",
     "GET /v1/cnpj/{cnpj}": "consulta pública de CNPJ",
     "GET /v1/tax/aliquotas/{ano}": "tabela legal de alíquotas",
     "GET /v1/tax/classificacoes/{codigo}": "catálogo de classificação tributária",
@@ -64,6 +65,8 @@ ROTAS_ADMIN: dict[str, str] = {
     "PUT /v1/admin/tenants/{tenant_id}/producao": "produção do v2 habilitada pelo operador (ONB-070)",
     "POST /v1/admin/consumidores/{consumidor_id}/credenciais": "credencial de consumidor emitida pelo operador "
     "(ADR 0015)",
+    "PATCH /v1/admin/consumidores/{consumidor_id}": "suspensão e cota do consumidor definidas pelo operador "
+    "(ADR 0015, 2ª fatia)",
 }
 
 
@@ -246,6 +249,8 @@ class TestAtaque:
             ("referencia_v2", lambda i: f"/v2/nfe/documentos/{i}/eventos/cancelamento/1/xml"),
             ("recebido", lambda i: f"/v2/recebidos/{i}"),
             ("recebido", lambda i: f"/v2/recebidos/{i}/xml"),
+            ("exportacao", lambda i: f"/v1/exportacoes/{i}"),
+            ("exportacao", lambda i: f"/v1/exportacoes/{i}/arquivo"),
         ]
         for recurso, montar in caminhos:
             resposta = await cliente.get(montar(ids[recurso][0]), headers=cab)

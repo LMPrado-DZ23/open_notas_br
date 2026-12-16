@@ -54,6 +54,15 @@ async def criar_consumidor(
     }
 
 
+async def ajustar_consumidor(cliente, consumidor: dict, **campos: Any) -> dict:
+    """Operação de plataforma: suspender/reativar e definir a cota (`PATCH /v1/admin/consumidores/{id}`)."""
+    resposta = await cliente.patch(
+        f"/v1/admin/consumidores/{consumidor['id']}", json=campos, headers=CAB_ADMIN
+    )
+    assert resposta.status_code == 200, resposta.text
+    return resposta.json()
+
+
 async def criar_tenant(cliente, consumidor: dict, *, escopos: list[str] | None = None) -> dict:
     """Tenant do consumidor; com `escopos`, a chave do tenant é rotacionada para escopo explícito."""
     resposta = await cliente.post(

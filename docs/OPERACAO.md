@@ -24,6 +24,10 @@ precisa do mesmo cuidado do banco: acesso restrito e criptografia em repouso no 
 
 ## 2. Backup
 
+> **Use o script**: `python -m scripts.backup_restore ... backup` faz o dump, o hash de cada XML e o manifesto, e
+> o `restaurar` confere o resultado (contagens, XML, numeração). Procedimento, RPO e RTO medidos em
+> [`docs/runbooks/restore-backup.md`](runbooks/restore-backup.md). O comando abaixo é o `pg_dump` cru.
+
 ```bash
 # Lógico, comprimido, com o schema inteiro.
 pg_dump --format=custom --no-owner --file=notasbr-$(date +%F).dump "$DATABASE_URL"
@@ -38,6 +42,9 @@ Regras que vêm do desenho do sistema:
 3. Frequência e retenção: **decisão do operador**. O sistema não impõe nem sugere periodicidade.
 
 ## 3. Restore
+
+> Preferir `python -m scripts.backup_restore ... restaurar`, que restaura num banco novo e confere (ver §2).
+> Os passos abaixo são o caminho manual.
 
 ```bash
 createdb notasbr_restaurado
@@ -110,7 +117,7 @@ reenviar A1 e regravar segredos à mão. Esse caminho continua válido como últ
 | Emissão retorna **503 com `Retry-After`** | circuito aberto: a SEFAZ falhou repetidamente | aguardar o `Retry-After`; conferir `GET /health/circuitos` e `opennotas_circuito_estado` em `/metrics` |
 | Emissão retorna **502** com `cStat` | rejeição ou erro do autorizador | ler `cStat`/`xMotivo` no corpo; rejeição fiscal **não** deve ser repetida |
 | Webhooks parados | `opennotas_worker_batimento 0` ou `worker.ok: false` em `/health` | subir/reiniciar o worker; conferir Redis |
-| Job falhando sempre | item em `dlq` | `POST /v1/admin/dlq/{id}/replay?tenant_id=…` com `X-Admin-Key` (rota **404** se `ADMIN_HABILITADO=false`) |
+| Job falhando sempre | item em `dlq` | `POST /v1/admin/dlq/{id}/replay?tenant_id=…` com `Authorization: Bearer` de um `SUPER_ADMIN` (em produção) ou `X-Admin-Key` (fora de produção); rota **404** se `ADMIN_HABILITADO=false` — ver `docs/SEGURANCA/admin-producao.md` |
 | Rate limit não bloqueia | Redis indisponível | **fail-open por desenho** (`app/core/ratelimit.py`: storage fora ⇒ permite) |
 | Certificado não abre | chave-mestra trocada ou ausente | reenviar o A1 (ver 5.2) |
 

@@ -36,6 +36,7 @@ from app.db.models.enums import (
     StatusWebhook,
     TipoDocumento,
 )
+from app.db.models.exportacao import Exportacao, ExportacaoItem, ExportacaoParte
 from app.db.models.frete import FreteCredencial
 from app.db.models.invoice import (
     FiscalDocument,
@@ -48,6 +49,7 @@ from app.db.models.municipio import MunicipioNFSe
 from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
 from app.db.models.nfce_regularizacao import NfceRegularizacao
+from app.db.models.nfse_lote_municipal import NfseLoteMunicipal, StatusLoteMunicipal
 from app.db.models.numeracao import NumeracaoNFe
 from app.db.models.ops import BatchJob, TaxAssessment, WebhookDelivery
 from app.db.models.procuracao import Procuracao
@@ -58,8 +60,10 @@ from app.db.models.rbac import (
     Usuario,
     UsuarioPapel,
 )
+from app.db.models.responsavel_tecnico import CsrtTenant, ResponsavelTecnicoTenant
 from app.db.models.tax import CalculoAudit, TenantAliquotaIbsCbs
 from app.db.models.tenant import Tenant, TenantCertificate, TenantFiscalConfig
+from app.db.models.vendas import RegrasDocumento, Venda
 from app.db.models.webservice_sefaz import WebserviceSefaz
 
 __all__ = [
@@ -72,6 +76,7 @@ __all__ = [
     "CredencialConsumidor",
     "CredencialMunicipalTenant",
     "CredencialServico",
+    "CsrtTenant",
     "DistribuicaoDfeControle",
     "DistribuicaoDfeDocumento",
     "DocumentoContingencia",
@@ -80,6 +85,9 @@ __all__ = [
     "Empresa",
     "Estabelecimento",
     "EventoV2",
+    "Exportacao",
+    "ExportacaoItem",
+    "ExportacaoParte",
     "FiscalDocument",
     "FreteCredencial",
     "Invoice",
@@ -91,6 +99,7 @@ __all__ = [
     "NfceRegularizacao",
     "NfeEventoRTC",
     "NfeManifestacao",
+    "NfseLoteMunicipal",
     "NumeracaoNFe",
     "OrigemFatura",
     "Papel",
@@ -98,11 +107,14 @@ __all__ = [
     "Procuracao",
     "ProvedorFiscal",
     "ProvedorGuia",
+    "RegrasDocumento",
+    "ResponsavelTecnicoTenant",
     "StatusApuracao",
     "StatusCancelamentoNfce",
     "StatusConsultaReciboNfce",
     "StatusFatura",
     "StatusLote",
+    "StatusLoteMunicipal",
     "StatusRegularizacao",
     "StatusTenant",
     "StatusWebhook",
@@ -115,6 +127,7 @@ __all__ = [
     "UsoConsumidor",
     "Usuario",
     "UsuarioPapel",
+    "Venda",
     "VinculoConsumidor",
     "WebhookDelivery",
     "WebserviceSefaz",

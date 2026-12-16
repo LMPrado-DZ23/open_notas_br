@@ -30,6 +30,7 @@ from signxml import (
 )
 
 from app.certificates.cofre import CertificadoA1
+from app.core import xml_seguro
 from app.nfse.constants import NS_DSIG
 
 logger = logging.getLogger(__name__)
@@ -209,7 +210,9 @@ def exigir_documento_integro(
     """
     dados = xml if isinstance(xml, bytes) else etree.tostring(xml)
     try:
-        raiz = etree.fromstring(dados)
+        raiz = xml_seguro.ler_xml_externo(dados)
+    except xml_seguro.XmlComDtd as exc:
+        raise ErroAssinatura("XML com DOCTYPE: recusado (ADR 0013)") from exc
     except etree.XMLSyntaxError as exc:
         raise ErroAssinatura(f"XML mal formado: {exc}") from exc
 

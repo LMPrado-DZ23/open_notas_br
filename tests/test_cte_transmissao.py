@@ -22,6 +22,7 @@ from uuid import UUID
 import pytest
 from lxml import etree
 
+from tests.nfe_comum import habilitar_producao
 from tests.test_transporte_schemas import cte
 
 NS_CTE = "http://www.portalfiscal.inf.br/cte"
@@ -215,9 +216,10 @@ class TestRecusas:
         assert resposta.status_code == 422
 
     async def test_ambiente_de_producao_sem_endpoint_e_501(
-        self, cliente, tenant_pronto, endpoint_cte, transporte_falso
+        self, cliente, sessao_db, tenant_pronto, endpoint_cte, transporte_falso
     ) -> None:
         """Produção sem credenciamento tem de recusar antes de qualquer chamada externa (A6)."""
+        await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "cte")
         resposta = await cliente.post(
             "/v1/transportes/cte/emitir",
             json={**cte(data_emissao="2026-11-26T12:00:00"), "ambiente": "producao"},
@@ -338,8 +340,11 @@ def _capturar_envios(transporte_falso) -> list[tuple[str, bytes]]:
 
     async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
         dados = etree.fromstring(corpo).find(".//{*}cteDadosMsg")
-        enviados.append((url, gzip.decompress(base64.b64decode(dados.text))))
-        return ret_cte()
+        cte_enviado = gzip.decompress(base64.b64decode(dados.text))
+        enviados.append((url, cte_enviado))
+        # O protocolo responde pelo ambiente do CT-e enviado: o de outro `tpAmb` não prova nada (A5).
+        tp_amb = etree.fromstring(cte_enviado).findtext(".//{*}ide/{*}tpAmb")
+        return ret_cte().replace(b"<tpAmb>2</tpAmb>", f"<tpAmb>{tp_amb}</tpAmb>".encode())
 
     transporte_falso["impl"] = impl
     return enviados
@@ -373,6 +378,7 @@ class TestAmbienteDeEmissao:
         from app.db.models.invoice import FiscalDocument
         from sqlalchemy import select
 
+        await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "cte")
         enviados = _capturar_envios(transporte_falso)
         resposta = await cliente.post(
             "/v1/transportes/cte/emitir",

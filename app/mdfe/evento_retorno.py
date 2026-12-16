@@ -24,6 +24,8 @@ from dataclasses import dataclass
 
 from lxml import etree
 
+from app.core import xml_seguro
+
 NS = "http://www.portalfiscal.inf.br/mdfe"
 VERSAO = "3.00"
 CSTAT_REGISTRADO = frozenset({"134", "135", "136"})
@@ -55,10 +57,10 @@ class ResultadoEventoMDFe:
 
 def _raiz(dados: bytes | etree._Element) -> etree._Element:
     if isinstance(dados, bytes):
-        if b"<!DOCTYPE" in dados.upper():
-            raise ErroRetornoEventoMDFe("resposta com DOCTYPE: recusada (ADR-005)")
         try:
-            raiz = etree.fromstring(dados)
+            raiz = xml_seguro.ler_xml_externo(dados)
+        except xml_seguro.XmlComDtd as exc:
+            raise ErroRetornoEventoMDFe("resposta com DOCTYPE: recusada (ADR 0013)") from exc
         except etree.XMLSyntaxError as exc:
             raise ErroRetornoEventoMDFe(f"resposta mal formada: {exc}") from exc
     else:

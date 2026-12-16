@@ -30,12 +30,16 @@ from app.db.models.enums import (
     StatusWebhook,
     TipoDocumento,
 )
+from app.db.models.exportacao import Exportacao, ExportacaoParte
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.municipio import MunicipioNFSe, ProvedorNFSe
 from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
 from app.db.models.nfce_regularizacao import NfceRegularizacao
+from app.db.models.nfse_lote_municipal import NfseLoteMunicipal, StatusLoteMunicipal
 from app.db.models.ops import WebhookDelivery
+from app.db.models.responsavel_tecnico import CsrtTenant
+from app.db.models.vendas import Venda
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 
 from notasbr.chave import montar_chave
@@ -79,6 +83,8 @@ class Caso:
     #: Parâmetros de caminho com valor fixo (o `{modelo}` do `/v2`, o `{tipo}`/`{sequencia}` do evento): só
     #: o que sobra recebe o identificador atacado.
     fixos: dict[str, str] = field(default_factory=dict)
+    #: Cabeçalhos próprios do caso (o `Idempotency-Key` que a rota exige antes de olhar o recurso).
+    cabecalhos: dict[str, str] = field(default_factory=dict)
 
 
 _JUSTIFICATIVA = "Cliente desistiu da compra antes da entrega"
@@ -102,6 +108,14 @@ CASOS: dict[str, Caso] = {
     "POST /v1/emissoes/{invoice_id}/eventos": Caso(
         "invoice", json={"codigo": "202201", "campos": {}}
     ),
+    "POST /v1/emissoes/{invoice_id}/substituicao": Caso(
+        "invoice",
+        json={"valor": "10.00", "descricao": "Servico refeito", "codigo_cancelamento": "1"},
+        cabecalhos={"Idempotency-Key": "bola-substituicao-0001"},
+    ),
+    # Lote de RPS da NFS-e municipal
+    "GET /v1/nfse/lotes-rps/{lote_id}": Caso("lote_rps"),
+    "POST /v1/nfse/lotes-rps/{lote_id}/consultar": Caso("lote_rps"),
     # Certificados
     "POST /v1/me/certificados/{certificado_id}/ativar": Caso("certificado"),
     "DELETE /v1/me/certificados/{certificado_id}": Caso("certificado"),
@@ -148,6 +162,13 @@ CASOS: dict[str, Caso] = {
     "POST /v1/nfce/{chave}/regularizacao/simular": Caso("nfce", json=_SIMULADO),
     "POST /v1/nfce/{chave}/cancelamento": Caso("nfce", json={"justificativa": _JUSTIFICATIVA}),
     "GET /v1/nfce/{chave}/cancelamento": Caso("nfce"),
+    "POST /v1/nfce/{chave}/cancelamento-substituicao": Caso(
+        "nfce",
+        json={
+            "justificativa": _JUSTIFICATIVA,
+            "chave_substituta": "52261211222333000181650010000000991000000009",
+        },
+    ),
     "POST /v1/nfce/{chave}/cancelamento/preparar": Caso("nfce"),
     "POST /v1/nfce/{chave}/cancelamento/simular": Caso("nfce", json=_SIMULADO),
     "POST /v1/nfce/{chave}/recibo": Caso("nfce", json={"recibo": "521234567890123"}),
@@ -236,6 +257,18 @@ CASOS.update(
         "GET /v2/recebidos/{chave}/xml": Caso("recebido"),
         "GET /v2/recebidos/{chave}/pdf": Caso("recebido"),
         "POST /v2/recebidos/{chave}/manifestacao": Caso("recebido", json={"tipo": "ciencia"}),
+        # Venda → documento (ADR 0016): a referência é da venda do tenant; a de A é igual a inexistente para B.
+        "GET /v2/vendas/{referencia}": Caso("venda"),
+        "POST /v2/vendas/{referencia}/pagamento-confirmado": Caso("venda"),
+        # Apagar CSRT é idempotente (204 com ou sem o registro): B apaga no próprio espaço, e a foto prova
+        # que o CSRT PR/01 de A continua lá.
+        # Exportação em lote (ADR 0025): o id é do pedido de A; de B (ou inexistente) é o mesmo 404.
+        "GET /v1/exportacoes/{exportacao_id}": Caso("exportacao"),
+        "DELETE /v1/exportacoes/{exportacao_id}": Caso("exportacao"),
+        "GET /v1/exportacoes/{exportacao_id}/arquivo": Caso("exportacao"),
+        "DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}": Caso(
+            "csrt", espera_404=False, fixos={"uf": "PR"}
+        ),
     }
 )
 
@@ -301,6 +334,34 @@ async def cenario(cliente, app_teste, sessao_db):
                     fonte_url="https://www.nfe.fazenda.gov.br/portal/",
                 )
             )
+    # Eventos da reforma (NT 2026.011, 2.1): autorizados na SVRS, não na UF da chave.
+    sessao_db.add(
+        WebserviceSefaz(
+            uf="RS",
+            ambiente="2",
+            modelo="55",
+            servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+            url="https://homologacao.svrs.invalida/ws",
+            versao_soap="1.2",
+            versao_layout="1.00",
+            fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+            autorizador="SVRS",
+        )
+    )
+    # Manifestação do destinatário (cOrgao 90): Ambiente Nacional, não a UF da chave.
+    sessao_db.add(
+        WebserviceSefaz(
+            uf="AN",
+            ambiente="2",
+            modelo="55",
+            servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+            url="https://homologacao.an.invalida/ws",
+            versao_soap="1.2",
+            versao_layout="1.00",
+            fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+            autorizador="AN",
+        )
+    )
     sessao_db.add(
         MunicipioNFSe(
             codigo_ibge="5200258",
@@ -474,8 +535,56 @@ async def cenario(cliente, app_teste, sessao_db):
         situacao="autorizada",
         xml_completo="<nfeProc/>",
     )
-    sessao_db.add_all([documento_v2, nfe_evento, entrega_a, recebido_a])
+    lote_rps_a = NfseLoteMunicipal(
+        tenant_id=tenant_a,
+        idempotency_key="bola-lote-rps-0001",
+        codigo_ibge="5200258",
+        ambiente=AmbienteFiscal.HOMOLOGACAO,
+        numero_lote=1,
+        status=StatusLoteMunicipal.ENVIADO,
+        protocolo="PROTO-BOLA",
+        itens=[
+            {"invoice_id": invoice_id, "rps": {"numero": 1, "serie": "A1", "tipo": 1}},
+        ],
+        payload={},
+        prestador={"cnpj": CNPJ, "inscricao_municipal": "12345"},
+    )
+    referencia_venda = uuid.uuid4().hex
+    venda_a = Venda(
+        tenant_id=tenant_a,
+        referencia=referencia_venda,
+        hash_pedido="0" * 64,
+        estado="aguardando_gatilho",
+        corpo={},
+    )
+    csrt_a = CsrtTenant(tenant_id=tenant_a, uf="PR", id_csrt="01", csrt_selado=b"\x00")
+    exportacao_a = Exportacao(
+        tenant_id=tenant_a,
+        solicitante="nb_a",
+        inicio=datetime(2026, 1, 1, tzinfo=UTC),
+        fim=datetime(2026, 12, 31, tzinfo=UTC),
+        documentos=["nfe"],
+        direcoes=["emitidos"],
+        situacoes=["autorizado"],
+        incluir_eventos=True,
+        hash_pedido="0" * 64,
+        estado="concluida",
+        etapa="fim",
+        corte_em=datetime(2026, 12, 1, tzinfo=UTC),
+        partes=1,
+        arquivo_bytes=4,
+        arquivo_sha256="0" * 64,
+        expira_em=datetime(2099, 1, 1, tzinfo=UTC),
+    )
+    sessao_db.add_all(
+        [documento_v2, nfe_evento, entrega_a, recebido_a, venda_a, csrt_a, lote_rps_a, exportacao_a]
+    )
     await sessao_db.flush()
+    sessao_db.add(
+        ExportacaoParte(
+            exportacao_id=exportacao_a.id, tenant_id=tenant_a, numero=0, dados=b"PK\x05\x06"
+        )
+    )
     sessao_db.add(
         EventoV2(
             tenant_id=tenant_a,
@@ -500,6 +609,7 @@ async def cenario(cliente, app_teste, sessao_db):
             "credencial": ("5200258", "3550308"),
             "apuracao": (apuracao.json()["id"], str(uuid.uuid4())),
             "lote": (lote.json()["id"], str(uuid.uuid4())),
+            "lote_rps": (str(lote_rps_a.id), str(uuid.uuid4())),
             "laudo": (laudos.json()["itens"][0]["id"], str(uuid.uuid4())),
             "trace": (invoice_id, str(uuid.uuid4())),
             "nfe": (chave_nfe, _chave("55", 91)),
@@ -513,6 +623,9 @@ async def cenario(cliente, app_teste, sessao_db):
             "entrega_v2": (str(entrega_a.id), str(uuid.uuid4())),
             "aliquota_ano": ("2027", "2028"),
             "recebido": (chave_recebida, _chave("55", 96)),
+            "venda": (referencia_venda, uuid.uuid4().hex),
+            "csrt": ("01", "99"),
+            "exportacao": (str(exportacao_a.id), str(uuid.uuid4())),
         },
     }
     registro_padrao.resetar()
@@ -529,5 +642,9 @@ async def _chamar(cliente, rota: str, caso: Caso, ident: str, cabecalho: dict[st
     else:
         caminho = re.sub(r"\{[^}]+\}", ident, molde)
     return await cliente.request(
-        metodo, caminho, json=caso.json, params=params or None, headers=cabecalho
+        metodo,
+        caminho,
+        json=caso.json,
+        params=params or None,
+        headers={**cabecalho, **caso.cabecalhos},
     )

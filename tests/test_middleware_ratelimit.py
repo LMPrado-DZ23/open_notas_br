@@ -9,7 +9,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 
-def app_com_limite(limite: int = 3, habilitado: bool = True) -> FastAPI:
+def app_com_limite(
+    limite: int = 3, habilitado: bool = True, armazenamento: ArmazenamentoMemoria | None = None
+) -> FastAPI:
     app = FastAPI()
     app.add_middleware(
         MiddlewareRateLimit,
@@ -18,7 +20,7 @@ def app_com_limite(limite: int = 3, habilitado: bool = True) -> FastAPI:
             rate_limit_habilitado=habilitado,
             rate_limit_por_minuto=limite,
         ),
-        armazenamento=ArmazenamentoMemoria(),
+        armazenamento=armazenamento or ArmazenamentoMemoria(),
     )
 
     @app.get("/v1/x")
@@ -79,10 +81,30 @@ class TestIsencao:
 
 
 class TestChave:
-    def test_tenants_distintos_nao_compartilham_cota(self) -> None:
-        cliente = TestClient(app_com_limite(limite=1))
-        assert cliente.get("/v1/x", headers={"X-API-Key": "chave-aaa"}).status_code == 200
-        # Outra chave: cota própria.
-        assert cliente.get("/v1/x", headers={"X-API-Key": "chave-bbb"}).status_code == 200
-        # Primeira chave estourou.
-        assert cliente.get("/v1/x", headers={"X-API-Key": "chave-aaa"}).status_code == 429
+    """Requisição com chave não é contada pelo prefixo (ADR 0015, 2ª fatia): o prefixo é público, e contar por ele
+    deixava qualquer um esgotar a cota de outro consumidor com chave falsa. A cota de quem autentica é do
+    consumidor (`tests/test_consumidores_cota.py`); a de quem não autentica é do IP, contada depois."""
+
+    def test_chave_que_nao_autentica_conta_no_ip_depois_de_executar(self) -> None:
+        armazenamento = ArmazenamentoMemoria()
+        cliente = TestClient(app_com_limite(limite=1, armazenamento=armazenamento))
+
+        primeira = cliente.get("/v1/x", headers={"X-API-Key": "chave-aaa"})
+        segunda = cliente.get("/v1/x", headers={"X-API-Key": "chave-bbb"})
+
+        # Rota que não autentica: o middleware não barra (quem recusa chave inválida é a autenticação), mas conta.
+        assert (primeira.status_code, segunda.status_code) == (200, 200)
+        assert primeira.headers["X-RateLimit-Remaining"] == "0"
+        assert segunda.headers["X-RateLimit-Remaining"] == "0"
+
+    def test_prefixos_diferentes_nao_ganham_cota_nova(self) -> None:
+        """Antes, cada prefixo inventado ganhava uma cota própria: variar a chave era passe livre."""
+        armazenamento = ArmazenamentoMemoria()
+        cliente = TestClient(app_com_limite(limite=2, armazenamento=armazenamento))
+
+        for indice in range(3):
+            cliente.get("/v1/x", headers={"X-API-Key": f"chave-{indice:03d}"})
+
+        assert len(armazenamento._dados) == 1, "uma cota só: a do IP"
+        [(total, _)] = armazenamento._dados.values()
+        assert total == 3

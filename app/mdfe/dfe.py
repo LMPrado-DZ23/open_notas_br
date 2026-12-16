@@ -32,7 +32,7 @@ from functools import lru_cache
 
 from lxml import etree
 
-from app.core import servicos_soap
+from app.core import servicos_soap, xml_seguro
 from app.core.schemas import raiz_schemas
 from app.nfe.dfe import DocumentoDFe, descomprimir_doc_zip
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
@@ -124,10 +124,10 @@ async def consultar(sefaz: ClienteSefaz, *, url: str, xml_pedido: bytes) -> Resp
 
 def _raiz(dados: bytes | etree._Element) -> etree._Element:
     if isinstance(dados, bytes):
-        if b"<!DOCTYPE" in dados.upper():
-            raise ErroDistribuicao("resposta com DOCTYPE: recusada (ADR-005)")
         try:
-            raiz = etree.fromstring(dados, etree.XMLParser(resolve_entities=False, no_network=True))
+            raiz = xml_seguro.ler_xml_externo(dados)
+        except xml_seguro.XmlComDtd as exc:
+            raise ErroDistribuicao("resposta com DOCTYPE: recusada (ADR 0013)") from exc
         except etree.XMLSyntaxError as exc:
             raise ErroDistribuicao(f"resposta mal formada: {exc}") from exc
     else:
@@ -176,8 +176,8 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoDistMDFe:
 def chave_do_xml(xml: bytes) -> str | None:
     """Chave do MDF-e no documento recebido: `chMDFe` (evento, protocolo) ou o `Id` de `infMDFe`."""
     try:
-        raiz = etree.fromstring(xml, etree.XMLParser(resolve_entities=False, no_network=True))
-    except etree.XMLSyntaxError:
+        raiz = xml_seguro.ler_xml_externo(xml)
+    except (etree.XMLSyntaxError, xml_seguro.XmlComDtd):
         return None
     achado = raiz.findtext(f".//{{{NS}}}chMDFe")
     if achado is None:

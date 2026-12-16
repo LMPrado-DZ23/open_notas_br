@@ -12,6 +12,9 @@ A ordem importa e é a mesma do leiaute:
 
 Autorização só existe com **protocolo** do autorizador; `cStat 107` (serviço em operação) e resposta de mock
 não são autorização (A5). O `procNFe` persistido é o XML de distribuição (NFe + protNFe), que é a prova.
+
+Enquanto o envio espera a rede, a reconciliação pode autorizar o mesmo documento. O desfecho do envio só é gravado
+depois de reler a linha com trava, e nunca por cima de uma autorização.
 """
 
 from __future__ import annotations
@@ -29,14 +32,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import servicos_soap
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.db.documento_travado import reler_com_trava
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument
-from app.nfe import numeracao
-from app.nfe.assinatura import assinar_nfe
+from app.nfe import numeracao, responsavel_tecnico_servico
+from app.nfe.assinatura import gerar_e_assinar_nfe
 from app.nfe.base import NS_NFE, VERSAO, NotaFiscal
-from app.nfe.gerador import gerar_nfe
 from app.nfe.lote import montar_enviNFe
 from app.nfe.pedido import PedidoNfceIn, PedidoNfeIn, _extrair_chave, montar_nota
+from app.nfe.reconciliacao import cstat_gravado, foi_cancelada, tem_autorizacao
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 from app.nfe.validacao import validar_xsd
 
@@ -62,6 +66,8 @@ class ResultadoEmissao:
     motivo: str | None
     xml_autorizado: bytes | None
     documento_id: uuid.UUID
+    #: Autorizada e cancelada por outras requisições durante o envio: não é autorizada nem rejeitada.
+    cancelada: bool = False
 
 
 def _texto(elemento: etree._Element, tag: str) -> str | None:
@@ -154,6 +160,11 @@ async def emitir(
     `ajustar_nota` recebe a nota já montada e antes do XML (o contrato v2 põe ali os tributos prontos e o
     `dhEmi`). `ao_persistir` recebe o documento com `id` antes do commit que antecede o envio: é o que
     permite ao chamador ligar o seu registro ao documento mesmo que o envio estoure no meio.
+
+    Se a reconciliação autorizou o documento durante o envio, o resultado é todo o da autorização gravada, seja
+    qual for a resposta do envio. Se também já foi cancelado, é `cancelada=True` e `autorizada=False`, com `cStat`
+    vazio. Sem resposta (queda de rede), o documento fica como está, mas o erro de
+    transporte sobe mesmo assim: quem emitiu tem de consultar a situação.
     """
     if isinstance(pedido, PedidoNfceIn) and pedido.tipo_emissao == "9":
         raise ErroDeCliente(
@@ -168,9 +179,13 @@ async def emitir(
     nota: NotaFiscal = montar_nota(pedido, numero=numero, serie=serie, permitir_nfce=eh_nfce)
     # `tpAmb` do XML pela fonte única: o enum da API usa palavra; o leiaute usa dígito.
     nota.ambiente = tp_amb(ambiente)
+    # `infRespTec` em toda nota do tenant que configurou o responsável técnico (V7 §10.10, NT 2018.005).
+    nota.responsavel_tecnico = await responsavel_tecnico_servico.do_tenant(
+        sessao, tenant_id, uf=nota.emitente.uf
+    )
     if ajustar_nota is not None:
         ajustar_nota(nota)
-    assinada = assinar_nfe(gerar_nfe(nota), certificado)
+    assinada = gerar_e_assinar_nfe(nota, certificado)
     validar_xsd(assinada)
 
     # A chave nasce dentro do gerador (com `cnf` aleatório); ler do XML é a fonte única.
@@ -198,6 +213,7 @@ async def emitir(
     sincrono = pedido.sincrono if isinstance(pedido, PedidoNfceIn) else True
     envelope = montar_enviNFe([assinada], id_lote=str(numero), sincrono=sincrono)
 
+    deste_documento = (FiscalDocument.id == documento.id, FiscalDocument.chave == chave)
     try:
         resposta = await ClienteSefaz(transporte).chamar(
             url=url,
@@ -208,14 +224,45 @@ async def emitir(
         # Envio sem confirmação: o documento fica em PROCESSANDO de propósito. A reconciliação consulta a
         # situação antes de qualquer reenvio — reenviar às cegas é como se cria duplicidade.
         # `codigo_status` é VARCHAR(10): sentinela curto, motivo completo em `mensagem_status`.
-        documento.codigo_status = "SEM_CONF"
-        documento.mensagem_status = f"envio sem confirmação: {type(exc).__name__}"[:500]
+        # Documento já autorizado pela reconciliação, ou removido: nada a gravar, e a falha sobe igual.
+        atual = await reler_com_trava(sessao, tenant_id, *deste_documento)
+        if atual is not None and not tem_autorizacao(atual):
+            atual.codigo_status = "SEM_CONF"
+            atual.mensagem_status = f"envio sem confirmação: {type(exc).__name__}"[:500]
         await sessao.commit()
         raise
 
     retorno = interpretar_autorizacao(resposta, assinada, chave)
     cstat, motivo, recibo = retorno.cstat, retorno.motivo, retorno.recibo
     protocolo, procnfe = retorno.protocolo, retorno.procnfe
+
+    atual = await reler_com_trava(sessao, tenant_id, *deste_documento)
+    if atual is None:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+            detalhe=(
+                f"o documento {chave} foi removido durante o envio; o autorizador respondeu {cstat or 'sem cStat'} "
+                "e nada foi gravado"
+            ),
+        )
+    documento = atual
+    if tem_autorizacao(documento):
+        cancelada = foi_cancelada(documento)
+        return ResultadoEmissao(
+            chave=chave,
+            numero=numero,
+            serie=serie,
+            cstat=cstat_gravado(documento),
+            autorizada=not cancelada,
+            cancelada=cancelada,
+            protocolo=documento.protocolo,
+            recibo=documento.recibo,
+            motivo=documento.mensagem_status,
+            xml_autorizado=(
+                documento.xml_autorizado.encode("utf-8") if documento.xml_autorizado else None
+            ),
+            documento_id=documento.id,
+        )
 
     documento.codigo_status = cstat[:10]
     documento.mensagem_status = (motivo or "")[:500] or None

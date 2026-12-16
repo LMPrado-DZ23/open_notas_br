@@ -48,11 +48,32 @@ CHAVES_PERMITIDAS = frozenset(
         "ano",
         "aliquota_cbs",
         "aliquota_ibs",
+        # Ajuste de plataforma do consumidor (ADR 0015, 2ª fatia): situação e cota antes e depois. São parâmetros da
+        # conta definidos pela plataforma, não dado de cliente.
+        "status_anterior",
+        "status_novo",
+        "limite_anterior",
+        "limite_novo",
         # Contingência: `tpEmis` (faz parte da chave de acesso), quem autorizou (SVC-AN, SVC-RS, normal) e se a
         # transmissão saiu depois do prazo do manual. Identificadores públicos do leiaute, não dado de cliente.
         "tp_emis",
         "autorizador",
         "fora_do_prazo",
+        # Cancelamento por substituição da NFC-e (110112): chave de acesso da substituta (`chNFeRef`), identificador
+        # público do documento como a própria `chave`.
+        "chave_substituta",
+        # Acesso delegado e exportação em lote (ADR 0025): o que foi concedido (escopos, documentos, direções,
+        # janela e prazo) e o que saiu (quantidade de itens, tamanho e SHA-256 do ZIP). Parâmetros do pedido, não
+        # dado de cliente: nenhuma chave de acesso nem conteúdo de XML entra aqui.
+        "escopos",
+        "documentos",
+        "direcoes",
+        "periodo_inicio",
+        "periodo_fim",
+        "expira_em",
+        "itens",
+        "bytes",
+        "sha256",
     }
 )
 

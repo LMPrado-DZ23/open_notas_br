@@ -4,7 +4,7 @@
 > O gate roda `--check` e reprova se esta página divergir, se uma fonte citada não estiver em
 > `sources/manifest.yaml`, ou se um caminho de implementação/teste não existir.
 
-**17 requisitos.** Todo requisito `obrigatório` tem fonte oficial registrada; requisito interno (regra de engenharia, não norma fiscal) declara `—` de propósito e não é
+**19 requisitos.** Todo requisito `obrigatório` tem fonte oficial registrada; requisito interno (regra de engenharia, não norma fiscal) declara `—` de propósito e não é
 tratado como lacuna.
 
 | Requisito | Descrição | Fonte oficial | Implementação | Teste | Evidência | Ambiente |
@@ -26,12 +26,14 @@ tratado como lacuna.
 | `R-015` | IBS/CBS no XML da NF-e: recusa explícita enquanto faltar PL oficial com hash | [`F-NT-009-V1.01`](../sources/manifest.yaml) | [`app/nfe/reforma.py`](../app/nfe/reforma.py) | [`tests/test_nfe_reforma.py`](../tests/test_nfe_reforma.py) | — | local |
 | `R-016` | Prazo de guarda de documento fiscal citado de fonte oficial (CTN art. 173: 5 anos) | [`F-CTN-L5172`](../sources/manifest.yaml) | [`app/core/retencao.py`](../app/core/retencao.py) | [`tests/test_retencao.py`](../tests/test_retencao.py) | — | local |
 | `R-017` | Não aplicabilidade da inutilização no CT-e modelo 57, leiaute 4.00 | [`F-NT-CTE-2023-001-V1-03`](../sources/manifest.yaml) | [`docs/cte-inutilizacao-4.00-bloqueio.md`](../docs/cte-inutilizacao-4.00-bloqueio.md) | — | [`sources/oficiais/insumos-2026-12-06/cte/esquemas/PL_CTe_400_NT2026.001_v1.01_corrigido.zip`](../sources/oficiais/insumos-2026-12-06/cte/esquemas/PL_CTe_400_NT2026.001_v1.01_corrigido.zip) | local |
+| `R-018` | infRespTec na NF-e/NFC-e/CT-e/CT-e OS/MDF-e e hashCSRT = base64(SHA-1(CSRT + chave)) na NF-e/NFC-e, até 5 CSRT por UF | [`F-INS-nfe-nt-2018-005-v-1-52`](../sources/manifest.yaml) | [`app/nfe/responsavel_tecnico.py`](../app/nfe/responsavel_tecnico.py) | [`tests/test_responsavel_tecnico.py`](../tests/test_responsavel_tecnico.py) | — | local |
+| `R-019` | Preflight por UF: credenciamento da NF-e por tipo e UFs sem confirmação oficial bloqueando | [`F-INS-raiz-credenciamento-uf-e-municipios`](../sources/manifest.yaml) | [`app/api/v2/preflight.py`](../app/api/v2/preflight.py) | [`tests/test_preflight.py`](../tests/test_preflight.py) | — | local |
 
 ## Contagem por ambiente
 
 | Ambiente | Requisitos |
 |---|---|
-| local | 15 |
+| local | 17 |
 | produção restrita | 2 |
 
 ## Observações registradas
@@ -47,6 +49,8 @@ tratado como lacuna.
 - `R-015` — quando o PL entrar em sources/, a recusa vira emissão e este requisito muda
 - `R-016` — o teste lê o arquivo do CTN e confere a letra do art. 173
 - `R-017` — NT registra desativação; MOC 4.00 e pacote oficial 4.00 corroboram; escopo não inclui NF-e/NFC-e
+- `R-018` — o teste confere o sha256 da NT e o exemplo do §2.4; CT-e, CT-e OS e MDF-e sem hashCSRT: o XSD deles deixa o cálculo para futura NT (tests/test_responsavel_tecnico_transportes.py)
+- `R-019` — levantamento sobre fontes oficiais; RJ, SE, RR, AL, AP, PA e PB pendentes de confirmação
 
 ## Lacunas conhecidas (declaradas, não escondidas)
 

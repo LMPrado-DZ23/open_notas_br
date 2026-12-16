@@ -36,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.certificates import service as certificados
 from app.core.ambiente import tp_amb
 from app.core.config import Settings, get_settings
+from app.core.transmissao import MODELO_NFSE_NACIONAL, exigir_producao_habilitada
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant
 from app.nfse.adapter import RespostaEvento, SefinAdapter
@@ -54,6 +55,8 @@ logger = logging.getLogger(__name__)
 
 #: Tipo com rota dedicada: muda status e tem validação de motivo própria.
 CANCELAMENTO = "101101"
+#: Registrado pelo Sistema Nacional quando gera a substituta (Anexo II v1.02, autor "MEmis"), nunca pelo emitente.
+CANCELAMENTO_POR_SUBSTITUICAO = "105102"
 
 
 class ErroDeEvento(Exception):
@@ -93,6 +96,11 @@ def validar_tipo(codigo: str, *, permitir_oficio: bool = False) -> None:
             "cancelamento tem rota própria (POST /v1/emissoes/{id}/cancelamento): "
             "ele muda o status da nota e valida o motivo. Usar a rota dedicada."
         )
+    if codigo == CANCELAMENTO_POR_SUBSTITUICAO:
+        raise TipoReservado(
+            "o cancelamento por substituição (105102) é registrado pelo Sistema Nacional ao gerar a substituta: "
+            "use POST /v1/emissoes/{id}/substituicao, que envia a DPS com o grupo subst"
+        )
     tipo = obter_tipo(codigo)  # levanta se não existir
     if not permitir_oficio and codigo not in TIPOS_DO_CONTRIBUINTE:
         raise EventoNaoAplicavel(
@@ -123,6 +131,8 @@ async def registrar(
             "NFS-e municipal ABRASF 2.04 não tem os eventos do leiaute nacional; cancelamento é "
             "POST /v1/emissoes/{id}/cancelamento e os demais eventos não existem no padrão 2.04"
         )
+    exigir_producao_habilitada(tenant, modelo=MODELO_NFSE_NACIONAL, ambiente=documento.ambiente)
+    versao = alvo.versao_leiaute
 
     registro_cert = await certificados.ativo(sessao, tenant.id)
     if registro_cert is None:
@@ -147,6 +157,7 @@ async def registrar(
             campos=campos,
             ambiente=tp_amb(documento.ambiente),
             dh_evento=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00"),
+            versao=versao,
         )
         assinado = assinar_pedido_evento(pedido_xml, certificado)
     except ErroDeEventoCatalogo:
@@ -166,6 +177,7 @@ async def registrar(
             base_url=conf.sefin_base_url or None,
             adn_base_url=None,
             permitir_host_nao_oficial=bool(conf.sefin_permitir_host_nao_oficial),
+            versao_leiaute=versao,
         )
 
     try:
@@ -198,6 +210,7 @@ async def registrar(
                 "chave": chave,
                 "cnpj_autor": certificado.cnpj,
                 "id_pedido": f"PRE{chave}{codigo}",
+                "versao_leiaute": versao.value,
             },
             resposta={"data_processamento": resposta.data_processamento},
         )
@@ -257,5 +270,7 @@ def tipos_disponiveis(*, incluir_oficio: bool = False) -> list[str]:
     from app.nfse.eventos_tipos import TIPOS_EVENTO
 
     if incluir_oficio:
-        return sorted(c for c in TIPOS_EVENTO if c != CANCELAMENTO)
+        return sorted(
+            c for c in TIPOS_EVENTO if c not in (CANCELAMENTO, CANCELAMENTO_POR_SUBSTITUICAO)
+        )
     return sorted(c for c in TIPOS_DO_CONTRIBUINTE if c != CANCELAMENTO)

@@ -3,7 +3,8 @@
 Os manuais são unânimes: superado o problema, o documento vai ao autorizador normal sem mudar a chave — "deve-se
 manter a mesma chave de acesso, inclusive com a manutenção do mesmo código numérico original" (MOC 7.0 Anexo IV
 §3; MOC MDF-e 3.00b §11.1); "A Chave de Acesso desta NF-e é exatamente a mesma Chave de Acesso do EPEC" (MOC 7.0
-§3.3.1). Por isso aqui não se gera nada: lê-se o `xml_assinado` gravado na emissão e envia-se como está.
+§3.3.1); no CT-e e no CT-e OS off-line, o mesmo XML vai depois à SEFAZ autorizadora (NT CT-e 2026.004 v1.02 §6),
+e depois de 168 h a autorização sai "fora de prazo" (150, regra G103/H077), que continua sendo autorização. Por isso aqui não se gera nada: lê-se o `xml_assinado` gravado na emissão e envia-se como está.
 
 Cada modelo muda só o que é dele — serviço da tabela oficial, envelope e leitura do retorno. O resto (trava,
 circuito, erros, gravação) é comum e fica na rota `/v1/contingencia/{chave}/transmitir`.
@@ -18,6 +19,10 @@ from lxml import etree
 
 from app.core import servicos_soap
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.cte import autorizacao as cte_autorizacao
+from app.cte.transmissao import enviar as enviar_cte
+from app.cteos import autorizacao as cteos_autorizacao
+from app.cteos.transmissao import enviar as enviar_cteos
 from app.db.models.enums import TipoDocumento
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.mdfe import autorizacao as mdfe_autorizacao
@@ -26,10 +31,15 @@ from app.nfe.lote import montar_enviNFe
 from app.nfe.servico import interpretar_autorizacao
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 
+#: Veredito de autorização (uso autorizado e autorizado fora de prazo) nos cinco modelos com contingência.
+CSTAT_AUTORIZADA = frozenset({"100", "150"})
+
 
 @dataclass(frozen=True, slots=True)
 class RetornoTransmissao:
-    """Desfecho de uma transmissão: autorizado só com protocolo e `proc` montado (A5)."""
+    """Desfecho de uma transmissão: autorizado só com veredito de autorização, protocolo e `proc` montado (A5).
+
+    Denegação (110, 301, 302...) traz protocolo e pode trazer o `proc`, e não é autorização."""
 
     cstat: str
     motivo: str | None
@@ -38,7 +48,7 @@ class RetornoTransmissao:
 
     @property
     def autorizada(self) -> bool:
-        return self.proc is not None and bool(self.protocolo)
+        return self.cstat in CSTAT_AUTORIZADA and self.proc is not None and bool(self.protocolo)
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,24 +87,92 @@ def _interpretar_nfe(resposta: RespostaSefaz, assinado: bytes, chave: str) -> Re
 
 
 def _tp_amb(xml: bytes) -> str | None:
-    """`tpAmb` do MDF-e assinado ou do `protMDFe`: um só lugar, o primeiro `tpAmb` do documento."""
+    """`tpAmb` do documento assinado ou do protocolo: um só lugar, o primeiro `tpAmb` do XML."""
     return etree.fromstring(xml).findtext(".//{*}tpAmb")
+
+
+def prova_da_chave(
+    *, chave_retorno: str | None, protocolo_xml: bytes | None, chave: str, ambiente: str | None
+) -> bool:
+    """Só o protocolo da chave enviada, no `tpAmb` do documento, prova a autorização (A5).
+
+    Protocolo de outra chave ou de outro ambiente não prova este documento, como na NF-e
+    (`interpretar_autorizacao` só aceita o `protNFe` da chave enviada).
+    """
+    return (
+        protocolo_xml is not None and chave_retorno == chave and _tp_amb(protocolo_xml) == ambiente
+    )
+
+
+def _protocolo_da_chave(
+    *,
+    cstat: str,
+    motivo: str | None,
+    chave_retorno: str | None,
+    protocolo: str | None,
+    protocolo_xml: bytes | None,
+    proc: Callable[[], bytes | None],
+    validar_proc: Callable[[bytes], None],
+    assinado: bytes,
+    chave: str,
+) -> RetornoTransmissao:
+    """Retorno da transmissão posterior: sem `prova_da_chave`, nada de protocolo nem `proc`."""
+    if not prova_da_chave(
+        chave_retorno=chave_retorno,
+        protocolo_xml=protocolo_xml,
+        chave=chave,
+        ambiente=_tp_amb(assinado),
+    ):
+        return RetornoTransmissao(cstat, motivo, None, None)
+    montado = proc()
+    if montado is not None:
+        validar_proc(montado)
+    return RetornoTransmissao(cstat, motivo, protocolo, montado)
 
 
 def _interpretar_mdfe(resposta: RespostaSefaz, assinado: bytes, chave: str) -> RetornoTransmissao:
     resultado = mdfe_autorizacao.interpretar_retorno(resposta.elemento)
-    if (
-        resultado.protocolo_xml is None
-        or resultado.chave != chave
-        or _tp_amb(resultado.protocolo_xml) != _tp_amb(assinado)
-    ):
-        # Protocolo de outra chave ou de outro ambiente não prova este documento: nada de `proc` (A5), como na
-        # NF-e (`interpretar_autorizacao` só aceita o `protNFe` da chave enviada).
-        return RetornoTransmissao(resultado.cstat, resultado.motivo, None, None)
-    proc = resultado.proc(assinado)
-    if proc is not None:
-        mdfe_autorizacao.validar_proc(proc)
-    return RetornoTransmissao(resultado.cstat, resultado.motivo, resultado.protocolo, proc)
+    return _protocolo_da_chave(
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        chave_retorno=resultado.chave,
+        protocolo=resultado.protocolo,
+        protocolo_xml=resultado.protocolo_xml,
+        proc=lambda: resultado.proc(assinado),
+        validar_proc=mdfe_autorizacao.validar_proc,
+        assinado=assinado,
+        chave=chave,
+    )
+
+
+def _interpretar_cteos(resposta: RespostaSefaz, assinado: bytes, chave: str) -> RetornoTransmissao:
+    resultado = cteos_autorizacao.interpretar_retorno(resposta.elemento)
+    return _protocolo_da_chave(
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        chave_retorno=resultado.chave,
+        protocolo=resultado.protocolo,
+        protocolo_xml=resultado.protocolo_xml,
+        proc=lambda: resultado.proc(assinado),
+        validar_proc=cteos_autorizacao.validar_proc,
+        assinado=assinado,
+        chave=chave,
+    )
+
+
+def _interpretar_cte(resposta: RespostaSefaz, assinado: bytes, chave: str) -> RetornoTransmissao:
+    resultado = cte_autorizacao.interpretar_retorno(resposta.elemento)
+    return _protocolo_da_chave(
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        chave_retorno=resultado.chave,
+        protocolo=resultado.protocolo,
+        protocolo_xml=resultado.protocolo_xml,
+        proc=lambda: resultado.procnfe(assinado),
+        validar_proc=cte_autorizacao.validar_proc,
+        assinado=assinado,
+        chave=chave,
+    )
 
 
 PERFIS: dict[str, PerfilTransmissao] = {
@@ -116,6 +194,26 @@ PERFIS: dict[str, PerfilTransmissao] = {
         _enviar_nfe,
         _interpretar_nfe,
     ),
+    "57": PerfilTransmissao(
+        "57",
+        TipoDocumento.CTE.value,
+        "CT-e",
+        ServicoSefaz.CTE_RECEPCAO_SINC,
+        "cte",
+        lambda transporte, url, assinado: enviar_cte(transporte, url=url, cte_assinado=assinado),
+        _interpretar_cte,
+    ),
+    "67": PerfilTransmissao(
+        "67",
+        TipoDocumento.CTE_OS.value,
+        "CT-e OS",
+        ServicoSefaz.CTE_RECEPCAO_OS,
+        "cteos",
+        lambda transporte, url, assinado: enviar_cteos(
+            transporte, url=url, cteos_assinado=assinado
+        ),
+        _interpretar_cteos,
+    ),
     "58": PerfilTransmissao(
         "58",
         TipoDocumento.MDFE.value,
@@ -128,14 +226,15 @@ PERFIS: dict[str, PerfilTransmissao] = {
 }
 
 
-#: Duplicidade da mesma chave: NF-e/NFC-e "204 Duplicidade de NF-e" (MOC 7.0 Anexo I, regra 2B08-20) e MDF-e
-#: "204 Duplicidade de MDFe [nProt][dhAut]" (MOC MDF-e 3.00b Anexo I, regra F82). O documento pode estar autorizado:
+#: Duplicidade da mesma chave: NF-e/NFC-e "204 Duplicidade de NF-e" (MOC 7.0 Anexo I, regra 2B08-20), MDF-e
+#: "204 Duplicidade de MDFe [nProt][dhAut]" (MOC MDF-e 3.00b Anexo I, regra F82) e CT-e "204 Duplicidade de CTe
+#: [nProt][dhAut]" (MOC CT-e 4.00 Anexo I, regra G158). O documento pode estar autorizado:
 #: o desfecho é por consulta da chave, nunca rejeição. 539 (mesmo número, outra chave) é rejeição de verdade.
 CSTAT_DUPLICIDADE = frozenset({"204"})
 
 
 def perfil_de(modelo: str) -> PerfilTransmissao:
-    """Perfil do modelo, ou erro de domínio: só 55, 58 e 65 têm transmissão aqui."""
+    """Perfil do modelo, ou erro de domínio: 55, 57, 58, 65 e 67 têm transmissão posterior aqui."""
     perfil = PERFIS.get(modelo)
     if perfil is None:
         raise ErroDeCliente(
@@ -145,4 +244,11 @@ def perfil_de(modelo: str) -> PerfilTransmissao:
     return perfil
 
 
-__all__ = ["CSTAT_DUPLICIDADE", "PERFIS", "PerfilTransmissao", "RetornoTransmissao", "perfil_de"]
+__all__ = [
+    "CSTAT_DUPLICIDADE",
+    "PERFIS",
+    "PerfilTransmissao",
+    "RetornoTransmissao",
+    "perfil_de",
+    "prova_da_chave",
+]

@@ -9,14 +9,28 @@ on:
 permissions:
   contents: read
 
+# Imagens: nada vem direto do Docker Hub, que limita acessos por IP e derruba o job antes do primeiro passo (429).
+# PostgreSQL e Redis saem do espelho oficial das Docker Official Images na Amazon; BuildKit, QEMU e a base do
+# `Dockerfile`, do espelho do Docker Hub no Google. O conteúdo é o mesmo (mesmo digest).
+
+env:
+  # Só os repositórios do Ubuntu: a máquina do GitHub traz também os de terceiros (Microsoft e outros), que o projeto
+  # não usa, e um 403 em qualquer um deles reprova o `apt-get update` inteiro.
+  APT_UBUNTU: >-
+    -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
+    -o Dir::Etc::sourceparts=-
+    -o Acquire::Retries=3
+
 jobs:
   testes:
     name: Testes e lint
-    runs-on: ubuntu-latest
+    # Fixo no 24.04 (noble): o PostgreSQL 16 do servidor está no repositório oficial dele; o 26.04, que
+    # virou `ubuntu-latest`, não tem `postgresql-client-16`.
+    runs-on: ubuntu-24.04
 
     services:
       postgres:
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: notasbr
           POSTGRES_PASSWORD: notasbr
@@ -29,7 +43,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
       redis:
-        image: redis:7-alpine
+        image: public.ecr.aws/docker/library/redis:7-alpine
         ports:
           - 6379:6379
         options: >-
@@ -60,8 +74,17 @@ jobs:
       # Instalar os headers resolve o build em vez de mascarar o erro (§79). Só CI: runtime não muda.
       - name: Bibliotecas de sistema para compilar lxml
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxml2-dev libxslt1-dev
+          sudo apt-get $APT_UBUNTU update
+          sudo apt-get $APT_UBUNTU install -y --no-install-recommends libxml2-dev libxslt1-dev
+
+      # `tests/test_backup_restore.py` roda `pg_dump`/`pg_restore` de verdade contra o serviço PostgreSQL 16 acima.
+      # Cliente na MESMA versão major do servidor: um `pg_dump` mais novo grava comandos que o servidor 16
+      # recusa no restore. O runner traz o cliente mais novo no PATH; `OPS_PG_BIN` aponta o da versão certa.
+      - name: Cliente PostgreSQL 16 (pg_dump e pg_restore)
+        run: |
+          sudo apt-get $APT_UBUNTU update
+          sudo apt-get $APT_UBUNTU install -y --no-install-recommends postgresql-client-16
+          echo "OPS_PG_BIN=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
 
       - name: Instalar dependências
         run: |
@@ -130,6 +153,13 @@ jobs:
       - name: Construir o oráculo oficial do DANFSe
         run: python -m scripts.oraculo_danfse_oficial
 
+      # Propriedade e fuzz (ADR 0018), perfil `ci`: semente fixa e poucos exemplos, o mesmo commit gera sempre os
+      # mesmos casos. Passo próprio para a falha aparecer com nome; a suíte abaixo roda os mesmos testes com cobertura.
+      - name: Propriedade e fuzz (hypothesis, perfil ci)
+        env:
+          HYPOTHESIS_PROFILE: ci
+        run: pytest tests/test_propriedade_*.py --no-cov -p no:cacheprovider
+
       - name: Testes com cobertura
         run: pytest --cov=app --cov=notasbr --cov-report=term-missing
 
@@ -168,8 +198,8 @@ jobs:
       # Instalar os headers resolve o build em vez de mascarar o erro (§79). Só CI: runtime não muda.
       - name: Bibliotecas de sistema para compilar lxml
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxml2-dev libxslt1-dev
+          sudo apt-get $APT_UBUNTU update
+          sudo apt-get $APT_UBUNTU install -y --no-install-recommends libxml2-dev libxslt1-dev
 
       - name: Instalar dependências
         run: |
@@ -204,14 +234,24 @@ jobs:
       - name: Comparar campos do DANFSe com o oráculo MIT
         run: npm test --prefix tests/danfse_oracle
 
+  # Imagem para as duas arquiteturas que o projeto promete (V7 E15): AMD64 e ARM64. Cada plataforma é
+  # construída **e executada** (a ARM64 sob QEMU): imagem que só compila não prova que o Python, o `lxml`, o
+  # `cryptography` e o `asyncpg` de dentro funcionam naquela arquitetura. Nada é publicado: sem `push`, sem
+  # login em registro; a imagem existe só no runner (`--load`).
   imagem-docker:
-    name: Imagem Docker
+    name: Imagem Docker (${{ matrix.plataforma }})
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
-    # Mesmos serviços do job de testes: o app da imagem fala com eles pela rede do host.
+    strategy:
+      fail-fast: false
+      matrix:
+        plataforma: [linux/amd64, linux/arm64]
+
+    # O smoke cria um banco descartável neste PostgreSQL e conversa com este Redis pela rede do host.
     services:
       postgres:
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: notasbr
           POSTGRES_PASSWORD: notasbr
@@ -224,7 +264,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
       redis:
-        image: redis:7-alpine
+        image: public.ecr.aws/docker/library/redis:7-alpine
         ports:
           - 6379:6379
         options: >-
@@ -242,56 +282,52 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Emulação só quando a plataforma não é a do runner.
+      - name: Emulação ARM64 (QEMU)
+        if: matrix.plataforma == 'linux/arm64'
+        uses: docker/setup-qemu-action@v4
+        with:
+          image: mirror.gcr.io/tonistiigi/binfmt:latest
+          platforms: arm64
+
+      - uses: docker/setup-buildx-action@v4
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # O smoke só precisa do cliente do banco; o app roda dentro da imagem, não aqui.
+      - name: Dependências do smoke
+        run: python -m pip install asyncpg "sqlalchemy>=2"
+
       # O defeito que este job existe para pegar: a imagem sobia sem `data/` e sem as tabelas do Simples
       # (o `Dockerfile` copiava só `app/`, `src/` e o Alembic) e quebrava em runtime com
       # FileNotFoundError, coisa que nenhum teste no checkout enxerga, porque lá os arquivos existem.
-      - name: Construir a imagem
-        run: docker build --tag "$IMAGEM" .
+      - name: Construir a imagem (${{ matrix.plataforma }}), sem publicar
+        run: docker buildx build --platform "${{ matrix.plataforma }}" --load --tag "$IMAGEM" .
 
       - name: Tamanho da imagem
         run: |
           bytes=$(docker image inspect "$IMAGEM" --format '{{.Size}}')
           mb=$((bytes / 1000000))
           echo "imagem: ${mb} MB (teto ${TAMANHO_MAXIMO_MB} MB)"
-          docker run --rm "$IMAGEM" python --version
+          docker run --rm --platform "${{ matrix.plataforma }}" "$IMAGEM" python --version
           test "$mb" -le "$TAMANHO_MAXIMO_MB"
 
-      - name: Migrações dentro da imagem
+      # Banco descartável VAZIO -> `alembic upgrade head` e `alembic check` dentro da imagem -> API sobe ->
+      # `/health` 200 com banco e Redis ok -> `/version`, `/metrics` -> dados de runtime conferidos como o
+      # usuário sem privilégio da imagem. Detalhes e limites em `scripts/smoke_imagem.py`.
+      - name: Smoke da imagem (${{ matrix.plataforma }})
         run: |
-          docker run --rm --network host \
-            -e ENVIRONMENT=test -e NFSE_ADAPTER=mock \
-            -e DATABASE_URL=postgresql+asyncpg://notasbr:notasbr@127.0.0.1:5432/notasbr \
-            -e REDIS_URL=redis://127.0.0.1:6379/0 \
-            "$IMAGEM" alembic upgrade head
-
-      - name: Subir a API a partir da imagem
-        run: |
-          docker run -d --name api --network host \
-            -e ENVIRONMENT=test -e NFSE_ADAPTER=mock \
-            -e DATABASE_URL=postgresql+asyncpg://notasbr:notasbr@127.0.0.1:5432/notasbr \
-            -e REDIS_URL=redis://127.0.0.1:6379/0 \
-            "$IMAGEM"
-
-      - name: Esperar /health/live
-        run: |
-          for _ in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:8080/health/live; then
-              echo
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "a API não respondeu em /health/live"
-          docker logs api
-          exit 1
-
-      # Roda como o usuário sem privilégio da imagem (`notasbr`): confere também as permissões de leitura.
-      - name: Smoke dos dados dentro do container
-        run: |
-          docker exec api python -m scripts.verificar_dados_imagem
-          # A cópia de `app` no site-packages não tem `data/` ao lado; /srv precisa ganhar em qualquer cwd.
-          docker exec --workdir / api python -c "import app; assert app.__file__.startswith('/srv/'), app.__file__"
-
-      - name: Logs da API
-        if: failure()
-        run: docker logs api || true
+          python -m scripts.smoke_imagem \
+            --imagem "$IMAGEM" \
+            --plataforma "${{ matrix.plataforma }}" \
+            --rede host \
+            --admin-url postgresql://notasbr:notasbr@127.0.0.1:5432/notasbr \
+            --redis-url redis://127.0.0.1:6379/0 \
+            --espera 300

@@ -91,6 +91,8 @@ _LINHAS = [
         )
     ),
     ("55", "AN", ServicoSefaz.NFE_DISTRIBUICAO),
+    # Manifestação do destinatário (cOrgao 90): Ambiente Nacional, não a UF da chave.
+    ("55", "AN", ServicoSefaz.NFE_RECEPCAO_EVENTO),
     ("57", "GO", ServicoSefaz.CTE_RECEPCAO_SINC),
     ("57", "GO", ServicoSefaz.CTE_RECEPCAO_EVENTO),
     ("58", "GO", ServicoSefaz.MDFE_RECEPCAO_SINC),
@@ -118,6 +120,20 @@ async def endpoints(sessao_db, servidor) -> None:
                 fonte_url="https://www.nfe.fazenda.gov.br/portal/",
             )
         )
+    # Eventos da reforma (NT 2026.011, 2.1): a rota usa a linha da SVRS, não a da UF da chave.
+    sessao_db.add(
+        WebserviceSefaz(
+            modelo="55",
+            uf="RS",
+            ambiente="2",
+            servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+            url=servidor.url(f"ws/{ServicoSefaz.NFE_RECEPCAO_EVENTO.value}"),
+            versao_soap="1.2",
+            versao_layout="1.00",
+            fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+            autorizador="SVRS",
+        )
+    )
     await sessao_db.commit()
 
 
@@ -591,8 +607,8 @@ def _dependencia(nome: str):
             lambda: {
                 **PEDIDO,
                 "modelo": "65",
-                "url_qrcode": "https://nfce.example.invalid/qrcode",
-                "url_consulta": "https://nfce.example.invalid/consulta",
+                "url_qrcode": "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+                "url_consulta": "www.sefaz.go.gov.br/nfce/consulta",
             },
         ),
         ("emissao", "/v1/transportes/cte/emitir", lambda: cte(data_emissao="2026-11-26T12:00:00")),

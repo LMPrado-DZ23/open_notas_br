@@ -95,6 +95,15 @@ ROTAS_COM_METODO = {
         "/v1/tributario/codigos/${encodeURIComponent(grupo)}",
     ),
     "/v1/tributario/grupos": ("gruposFiscais", "/v1/tributario/grupos"),
+    # NFS-e: substituição e reconciliação (o guia do Brizu usa as duas pelo SDK).
+    "/v1/emissoes/{invoice_id}/substituicao": (
+        "substituirEmissao",
+        "/v1/emissoes/${encodeURIComponent(invoiceId)}/substituicao",
+    ),
+    "/v1/emissoes/{invoice_id}/reconciliar": (
+        "reconciliarEmissao",
+        "/v1/emissoes/${encodeURIComponent(invoiceId)}/reconciliar",
+    ),
     "/v1/nfe/{chave}/cancelar": ("cancelarNfe", "/v1/nfe/${encodeURIComponent(chave)}/cancelar"),
     "/v1/nfe/{chave}/carta-correcao": (
         "cartaCorrecaoNfe",
@@ -114,6 +123,11 @@ ROTAS_COM_METODO = {
     "/v1/nfce/{chave}/cancelamento": (
         "enfileirarCancelamentoNfce",
         "/v1/nfce/${encodeURIComponent(chave)}/cancelamento",
+    ),
+    "/v1/nfce/epec/servicos": ("servicosEpecNfce", "/v1/nfce/epec/servicos"),
+    "/v1/nfce/{chave}/cancelamento-substituicao": (
+        "cancelarNfcePorSubstituicao",
+        "/v1/nfce/${encodeURIComponent(chave)}/cancelamento-substituicao",
     ),
     "/v1/nfce/{chave}/cancelamento/preparar": (
         "prepararCancelamentoNfce",
@@ -227,10 +241,26 @@ ROTAS_COM_METODO = {
         "manifestarRecebido",
         "/v2/recebidos/${encodeURIComponent(chave)}/manifestacao",
     ),
+    "/v2/vendas": ("registrarVenda", "/v2/vendas"),
+    "/v2/vendas/{referencia}": ("venda", "/v2/vendas/${encodeURIComponent(referencia)}"),
+    "/v2/vendas/{referencia}/pagamento-confirmado": (
+        "confirmarPagamento",
+        "/v2/vendas/${encodeURIComponent(referencia)}/pagamento-confirmado",
+    ),
+    "/v2/preflight": ("preflight", "/v2/preflight?"),
+    "/v1/exportacoes": ("solicitarExportacao", "/v1/exportacoes"),
+    "/v1/exportacoes/{exportacao_id}": (
+        "exportacao",
+        "/v1/exportacoes/${encodeURIComponent(exportacaoId)}",
+    ),
+    "/v1/exportacoes/{exportacao_id}/arquivo": (
+        "baixarExportacao",
+        "/v1/exportacoes/${encodeURIComponent(exportacaoId)}/arquivo",
+    ),
 }
 
 #: Famílias cujas rotas o cliente tipado precisa cobrir. NF-e era a única verificada.
-FAMILIAS = ("/v1/nfe/", "/v1/nfce/", "/v1/transportes/", "/v2/recebidos")
+FAMILIAS = ("/v1/nfe/", "/v1/nfce/", "/v1/transportes/", "/v2/recebidos", "/v1/exportacoes")
 
 
 class TestRotas:

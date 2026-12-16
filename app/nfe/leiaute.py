@@ -3,7 +3,7 @@
 **Fonte única: o XSD.** Ordem dos grupos, obrigatoriedade (`minOccurs`), repetição (`maxOccurs`), escolhas
 (`xs:choice`), sequências opcionais aninhadas, enumerações, padrões (`xs:pattern`) e tamanhos
 (`minLength`/`maxLength`) vêm de `leiauteNFe_v4.00.xsd` + `tiposBasico_v4.00.xsd` +
-`DFeTiposBasicos_v1.00.xsd` (pacote PL 010h, os mesmos arquivos que `app.nfe.validacao` usa para validar o
+`DFeTiposBasicos_v1.00.xsd` (pacote PL 010i v1.02, os mesmos arquivos que `app.nfe.validacao` usa para validar o
 XML assinado). Nenhuma lista de tags, de CST por grupo ou de ordem é escrita à mão neste módulo: quem
 precisa de um domínio (por exemplo, os CST aceitos pelo grupo `ICMS40`) pergunta a `enumeracao()`.
 
@@ -24,6 +24,7 @@ O XSD não diz o significado das regras de negócio (MOC 7.0, Anexo I, seção 4
 
 from __future__ import annotations
 
+import base64
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -53,13 +54,27 @@ class TipoSimples:
     padroes: tuple[tuple[re.Pattern[str], ...], ...]
     tamanho_minimo: int | None
     tamanho_maximo: int | None
+    #: Derivado de `xs:base64Binary`: o tamanho conta os **octetos** decodificados, não os caracteres (XSD 1.0,
+    #: parte 2, §4.3.1). É o caso do `hashCSRT` (`length 20`: 20 bytes do SHA-1, 28 caracteres em base64).
+    binario: bool = False
+
+    def _tamanho(self, texto: str) -> int | None:
+        if not self.binario:
+            return len(texto)
+        try:
+            return len(base64.b64decode(texto, validate=True))
+        except ValueError:  # `binascii.Error` (alfabeto/padding) e texto fora do ASCII
+            return None
 
     def aceita(self, texto: str) -> bool:
         if self.enumeracao is not None and texto not in self.enumeracao:
             return False
-        if self.tamanho_minimo is not None and len(texto) < self.tamanho_minimo:
+        tamanho = self._tamanho(texto)
+        if tamanho is None:
             return False
-        if self.tamanho_maximo is not None and len(texto) > self.tamanho_maximo:
+        if self.tamanho_minimo is not None and tamanho < self.tamanho_minimo:
+            return False
+        if self.tamanho_maximo is not None and tamanho > self.tamanho_maximo:
             return False
         return all(any(p.fullmatch(texto) for p in passo) for passo in self.padroes)
 
@@ -181,6 +196,7 @@ class _Leitor:
             padroes=herdado.padroes + ((padroes,) if padroes else ()),
             tamanho_minimo=minimo,
             tamanho_maximo=maximo,
+            binario=herdado.binario or base == "xs:base64Binary",
         )
 
     def simples_nomeado(self, nome: str) -> TipoSimples:

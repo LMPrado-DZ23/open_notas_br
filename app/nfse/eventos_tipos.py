@@ -2,7 +2,10 @@
 
 **O que este módulo codifica**: a *estrutura* que o schema exige — nome do grupo,
 campos, obrigatoriedade e tipo de cada campo. Isso é `[CONFIRMADO]`, porque veio de
-`tiposEventos_v1.01.xsd` (versionado em `src/notasbr/schemas/nfse-1.01/`).
+`tiposEventos_v1.01.xsd` e `tiposEventos_v1.02.xsd` (versionados em `src/notasbr/schemas/nfse-1.01/` e
+`nfse-1.02/`). Os 16 tipos e seus campos são os mesmos nas duas versões; mudam os padrões da chave
+(`TSChaveNFSe`) e da referência a evento (`TSIdNumEvento`), que no 1.02 levam a série da DPS e o código
+alfanumérico (NT 009 v1.02, item 2.17) — por isso as duas restrições vêm de `app.nfse.leiaute.perfil`.
 
 **O que este módulo NÃO codifica**: o significado de negócio de cada evento. As
 descrições em `descricao` são `[INFERIDO]` do nome do grupo e do uso corrente, não
@@ -21,7 +24,8 @@ import re
 from dataclasses import dataclass
 from typing import TypedDict
 
-from app.nfse.constants import NS_NFSE, VERSAO_LEIAUTE
+from app.nfse.constants import NS_NFSE, VersaoLeiaute
+from app.nfse.leiaute import perfil
 
 
 #: Restrições lidas do schema, por tipo de campo.
@@ -42,9 +46,7 @@ class RestricaoCampo(TypedDict, total=False):
 RESTRICOES: dict[str, RestricaoCampo] = {
     "TSMotivo": {"min": 15, "max": 255},
     "TSCPF": {"pattern": r"[0-9]{11}"},
-    "TSChaveNFSe": {"pattern": r"[0-9]{6}[0-9A-Z]{14}[0-9]{30}"},
     "TSNumProcAdmAnaliseFiscalCanc": {"pattern": r"[0-9]{1,30}"},
-    "TSIdNumEvento": {"pattern": r"[0-9]{8}(1[0-9]{14}|2[0-9A-Z]{14})[0-9]{33}"},
     "TSCodJustCanc": {"enum": ("1", "2", "9")},
     "TSCodJustSubst": {"enum": ("01", "02", "03", "04", "05", "99")},
     "TSCodJustAnaliseFiscalCanc": {"enum": ("1", "2", "9")},
@@ -53,6 +55,16 @@ RESTRICOES: dict[str, RestricaoCampo] = {
     "TSCodMotivoRejeicao": {"enum": ("1", "2", "3", "4", "5", "9")},
     "TSCodigoEventoNFSe": {"enum": ("e101101", "e105102", "e105104", "e105105", "e305101")},
 }
+
+
+def restricoes(versao: VersaoLeiaute = VersaoLeiaute.V1_01) -> dict[str, RestricaoCampo]:
+    """Restrições dos tipos simples na versão do leiaute: as fixas mais chave e referência a evento."""
+    regra = perfil(versao)
+    return {
+        **RESTRICOES,
+        "TSChaveNFSe": {"pattern": regra.padrao_chave},
+        "TSIdNumEvento": {"pattern": regra.padrao_id_num_evento},
+    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,10 +211,11 @@ TIPOS_EVENTO: dict[str, TipoEvento] = {
     ),
 }
 
-#: Tipos operados pelo contribuinte (os demais são de ofício/fisco).
+#: Tipos operados pelo contribuinte (os demais são de ofício/fisco). O 105102 não está aqui: quem o registra é o
+#: Sistema Nacional, ao gerar a substituta de uma DPS com `subst` (Anexo II v1.02, aba "TIPO EVENTOS DE NFSe",
+#: autor "MEmis"); a substituição é `POST /v1/emissoes/{id}/substituicao`.
 TIPOS_DO_CONTRIBUINTE = (
     "101101",
-    "105102",
     "202201",
     "203202",
     "204203",
@@ -241,20 +254,22 @@ def obter_tipo(codigo: str) -> TipoEvento:
     achado = TIPOS_EVENTO.get(codigo)
     if achado is None:
         raise ErroDeEventoCatalogo(
-            f"tipo de evento {codigo!r} não existe no leiaute 1.01. "
+            f"tipo de evento {codigo!r} não existe nos leiautes 1.01 e 1.02. "
             f"Disponíveis: {', '.join(sorted(TIPOS_EVENTO))}"
         )
     return achado
 
 
-def validar_campo(nome_campo: str, tipo: str, valor: str) -> None:
+def validar_campo(
+    nome_campo: str, tipo: str, valor: str, versao: VersaoLeiaute = VersaoLeiaute.V1_01
+) -> None:
     """Valida um valor contra as restrições do schema, com mensagem local.
 
     Por que validar aqui se o XSD valida: a mensagem do lxml fala em *facet* e
     número de linha do XML gerado, o que não ajuda quem preencheu o formulário.
     Aqui a mensagem diz o campo e a regra.
     """
-    regra = RESTRICOES.get(tipo, {})
+    regra = restricoes(versao).get(tipo, {})
 
     if valor is None or str(valor).strip() == "":
         raise ErroDeEventoCatalogo(f"campo {nome_campo} não pode ser vazio")
@@ -299,19 +314,23 @@ def construir_evento(
     ambiente: str,
     dh_evento: str,
     ver_aplic: str = "notasbr-1.0",
+    versao: VersaoLeiaute = VersaoLeiaute.V1_01,
 ) -> bytes:
     """Monta o `pedRegEvento` genérico, validando os campos do catálogo.
 
     `dh_evento` já vem formatada (`AAAA-MM-DDTHH:MM:SS+00:00`) — quem converte é o
-    chamador, que sabe o fuso do fato.
+    chamador, que sabe o fuso do fato. `versao` é a da NFS-e a que o evento se refere (ADR 0017).
     """
     tipo = obter_tipo(codigo)
     if ambiente not in ("1", "2"):
         raise ErroDeEventoCatalogo("tpAmb deve ser '1' ou '2'")
     if not re.fullmatch(r"[0-9A-Z]{12}[0-9]{2}", cnpj_autor):
         raise ErroDeEventoCatalogo(f"CNPJAutor inválido: {cnpj_autor!r}")
-    if not re.fullmatch(r"[0-9]{6}[0-9A-Z]{14}[0-9]{30}", chave):
-        raise ErroDeEventoCatalogo("chave da NFS-e fora do padrão do leiaute")
+    regra = perfil(versao)
+    if not regra.chave_valida(chave):
+        raise ErroDeEventoCatalogo(
+            f"chave da NFS-e fora do padrão do leiaute {regra.versao.value}: {regra.padrao_chave}"
+        )
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}([-+]\d{2}:\d{2})", dh_evento):
         raise ErroDeEventoCatalogo(
             "dhEvento deve ser AAAA-MM-DDTHH:MM:SS±HH:MM "
@@ -329,7 +348,7 @@ def construir_evento(
 
     for definicao in tipo.campos:
         if definicao.nome in campos:
-            validar_campo(definicao.nome, definicao.tipo, campos[definicao.nome])
+            validar_campo(definicao.nome, definicao.tipo, campos[definicao.nome], versao)
 
     # `xDesc` não é texto livre: o schema enumera uma descrição por tipo de evento.
     # Emitir a oficial é obrigatório; deixar o chamador escrever produz recusa.
@@ -339,7 +358,7 @@ def construir_evento(
 
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
-        f'<pedRegEvento xmlns="{NS_NFSE}" versao="{VERSAO_LEIAUTE}">'
+        f'<pedRegEvento xmlns="{NS_NFSE}" versao="{regra.versao.value}">'
         f'<infPedReg Id="PRE{chave}{codigo}">'
         f"<tpAmb>{ambiente}</tpAmb>"
         f"<verAplic>{_escapar(ver_aplic)}</verAplic>"

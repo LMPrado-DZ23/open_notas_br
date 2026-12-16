@@ -26,6 +26,7 @@ from sqlalchemy import select
 
 from notasbr.chave import ChaveAcesso
 from tests.cteos_comum import CHAVE, NS, pedido, ret_cteos
+from tests.nfe_comum import habilitar_producao
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 URL_FALSA = "https://autorizador.invalido/ws/CTeRecepcaoOSV4"
@@ -304,9 +305,12 @@ class TestEmissao:
         assert etree.fromstring(proc).tag == f"{{{NS}}}cteOSProc"
 
     async def test_producao_vai_com_tpamb_1(
-        self, cliente, tenant_pronto, transporte_falso, endpoint_falso
+        self, cliente, sessao_db, tenant_pronto, transporte_falso, endpoint_falso
     ) -> None:
-        enviados = _capturar(transporte_falso, ret_cteos())
+        await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "cteos")
+        # O protocolo de produção vem com tpAmb 1: o de outro ambiente não prova o documento (A5).
+        producao = ret_cteos().replace(b"<tpAmb>2</tpAmb>", b"<tpAmb>1</tpAmb>")
+        enviados = _capturar(transporte_falso, producao)
         resposta = await cliente.post(
             "/v1/transportes/cte-os/emitir",
             json={**pedido(), "ambiente": "producao"},
