@@ -13,8 +13,9 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -206,6 +207,17 @@ async def revogar_credencial(
 # ---------------------------------------------------------------------------
 
 
+def vinculo_vigente() -> ColumnElement[bool]:
+    """Vínculo que vale agora: não revogado e dentro do prazo (ADR 0025). Um lugar só, usado em todo filtro.
+
+    O prazo é comparado com o relógio do banco (`now()`), o mesmo da revogação: vencer é revogar sem ato.
+    """
+    return and_(
+        VinculoConsumidor.revogado_em.is_(None),
+        or_(VinculoConsumidor.expira_em.is_(None), VinculoConsumidor.expira_em > func.now()),
+    )
+
+
 def _alcancaveis(consumidor_id: uuid.UUID) -> Select[Tenant, bool]:
     """Tenants que o consumidor alcança, com `True` quando é o dono. O filtro de consumidor está **no SQL**."""
     vinculo_ativo = (
@@ -213,7 +225,7 @@ def _alcancaveis(consumidor_id: uuid.UUID) -> Select[Tenant, bool]:
         .where(
             VinculoConsumidor.tenant_id == Tenant.id,
             VinculoConsumidor.consumidor_id == consumidor_id,
-            VinculoConsumidor.revogado_em.is_(None),
+            vinculo_vigente(),
         )
         .exists()
     )
@@ -382,8 +394,13 @@ async def autorizar_vinculo(
     consumidor_slug: str,
     escopos: Sequence[str],
     autorizado_por: str,
+    expira_em: datetime | None = None,
+    delegacao: dict[str, Any] | None = None,
 ) -> VinculoConsumidor:
-    """O **tenant** autoriza outro consumidor a operar sobre ele. Credencial só sai depois, para o consumidor."""
+    """O **tenant** autoriza outro consumidor a operar sobre ele. Credencial só sai depois, para o consumidor.
+
+    `delegacao` faz do vínculo um acesso delegado de leitura e exportação (ADR 0025); `expira_em` é o prazo.
+    """
     consumidor = await sessao.scalar(select(Consumidor).where(Consumidor.slug == consumidor_slug))
     if consumidor is None:
         raise RecursoNaoEncontrado("consumidor não encontrado")
@@ -394,6 +411,8 @@ async def autorizar_vinculo(
         tenant_id=tenant.id,
         escopos=list(escopos),
         autorizado_por=autorizado_por,
+        expira_em=expira_em,
+        delegacao=delegacao,
     )
     try:
         async with sessao.begin_nested():
@@ -466,7 +485,7 @@ async def emitir_credencial_de_vinculo(
         .where(
             VinculoConsumidor.id == vinculo_id,
             VinculoConsumidor.consumidor_id == consumidor_id,
-            VinculoConsumidor.revogado_em.is_(None),
+            vinculo_vigente(),
         )
         # Trava a linha até o commit da rota: duas emissões simultâneas viram uma fila, e a chave que fica
         # valendo é a da última a gravar — a outra resposta traz uma chave já substituída, como o contrato diz.
@@ -486,7 +505,7 @@ async def vinculo_por_hash(sessao: AsyncSession, chave_hash: str) -> VinculoCons
     """Vínculo **ativo** dono da credencial, para a autenticação de chave de tenant."""
     return await sessao.scalar(
         select(VinculoConsumidor).where(
-            VinculoConsumidor.chave_hash == chave_hash, VinculoConsumidor.revogado_em.is_(None)
+            VinculoConsumidor.chave_hash == chave_hash, vinculo_vigente()
         )
     )
 

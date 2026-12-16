@@ -41,7 +41,6 @@ from app.ctesimp.gerador import (
     Entrega,
 )
 from app.ctesimp.gerador import Municipio as MunicipioEntrega
-from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from notasbr.chave import ChaveAcesso
 from notasbr.erros import ChaveInvalida
 
@@ -240,10 +239,9 @@ class CTeSimplificadoIn(BaseModel):
         grupo = grupos.get(self.modal)
         return None if grupo is None else grupo.dominio()
 
-    def para_dominio(
-        self, *, ambiente: str, responsavel_tecnico: ResponsavelTecnico | None = None
-    ) -> DadosCTeSimp:
-        """Converte para o domínio. `ambiente` é o `tpAmb` escolhido pela rota; o responsável técnico é o do tenant."""
+    def para_dominio(self, *, ambiente: str) -> DadosCTeSimp:
+        """Converte para o domínio. `ambiente` é o `tpAmb` escolhido pela rota, nunca o corpo; o responsável técnico
+        do tenant entra depois (`app.api.v1.transportes.com_responsavel_tecnico`)."""
         if self.numero is None or self.chave is None:
             raise ValueError("número e chave devem ser preenchidos antes de converter para domínio")
         return DadosCTeSimp(
@@ -285,7 +283,6 @@ class CTeSimplificadoIn(BaseModel):
             observacoes_contribuinte=tuple(o.para_dominio() for o in self.observacoes_contribuinte),
             observacoes_fisco=tuple(o.para_dominio() for o in self.observacoes_fisco),
             autorizados_xml=tuple(self.autorizados_xml),
-            responsavel_tecnico=responsavel_tecnico,
         )
 
 

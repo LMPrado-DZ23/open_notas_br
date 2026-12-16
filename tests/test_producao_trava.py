@@ -20,7 +20,7 @@ Três travas, para que um lote futuro não reabra o buraco:
 
 Consultas que não gravam efeito fiscal (situação, status, recibo, distribuição DF-e, reconciliação) seguem a regra
 que a NFS-e já tinha: não passam pela habilitação do modelo. Consultar não emite, não cancela nem queima número; a
-consulta de produção continua exigindo o escopo de emissão onde já exigia (`ambiente_da_consulta`).
+consulta de produção exige o escopo de emissão (`exigir_escopo_de_consulta`: NF-e, NFC-e e as consultas ABRASF).
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.documento_recebido import DocumentoRecebido, EventoRecebido
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
+from app.db.models.nfce_cancelamento import NfceCancelamento
 from sqlalchemy import func, select
 
 from notasbr.chave import montar_chave
@@ -65,6 +66,9 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "nfe_emissao.emitir_nfe": ("nfe", AQUI),
     "nfce.emitir_nfce": ("nfce", AQUI),
     "nfce.gerar_nfce_assinada": ("nfce", AQUI),
+    "nfce.cancelar_nfce": ("nfce", AQUI),
+    "nfce.regularizar_nfce": ("nfce", AQUI),
+    "nfce_substituicao.cancelar_por_substituicao": ("nfce", AQUI),
     "nfe_eventos.cancelar_nfe": ("nfe", AQUI),
     "nfe_eventos.carta_correcao_nfe": ("nfe", AQUI),
     "nfe_inutilizacao.inutilizar_numeracao": ("nfe/nfce", AQUI),
@@ -101,6 +105,11 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "emissoes.emitir": ("nfse-nacional/nfse-municipal", PROVA_NFSE),
     "emissoes.cancelar_emissao": ("nfse-nacional/nfse-municipal", PROVA_NFSE),
     "emissoes.registrar_evento": ("nfse-nacional", PROVA_NFSE),
+    # Substituição cancela uma nota e gera outra: trava em `substituicao.substituir` (nacional) e
+    # `substituicao_municipal.substituir` (SubstituirNfse), pelo documento substituído.
+    "emissoes_substituicao.substituir_nfse": ("nfse-nacional/nfse-municipal", PROVA_NFSE),
+    # Lote ABRASF (RecepcionarLoteRps): trava em `lote_municipal.enviar`, antes do certificado e do número.
+    "nfse_lotes_rps.enviar_lote": ("nfse-municipal", PROVA_NFSE),
     # Lote e integrações gravam a fatura sem `ambiente` (homologação) e emitem por `servico.emitir`, que tem a
     # trava: se um dia aceitarem produção, a recusa já está no caminho (`test_o_lote_chega_ao_servico_com_a_trava`).
     "lotes.criar_lote": ("nfse-nacional/nfse-municipal", "servico.emitir"),
@@ -131,6 +140,19 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
     "transportes_mdfe_nao_encerrados.consultar_nao_encerrados": "consulta de MDF-e não encerrados",
     "transportes_mdfe_dfe.consultar_distribuicao": "distribuição DF-e do MDF-e: leitura",
     "emissoes.reconciliar_emissao": "NFS-e: consulta pelo id da DPS (a régua de origem desta decisão)",
+    "nfse_lotes_rps.consultar_lote": (
+        "ConsultarLoteRps/ConsultarNfsePorRps do lote já enviado (que passou pela trava): grava as notas que o "
+        "município já gerou; não reenvia RPS, não cancela nem numera"
+    ),
+    "nfse_municipal.consultar_prestadas": (
+        "ConsultarNfseServicoPrestado: leitura (produção exige escopo de emissão, `exigir_escopo_de_consulta`)"
+    ),
+    "nfse_municipal.consultar_tomadas": (
+        "ConsultarNfseServicoTomado: leitura (produção exige escopo de emissão, `exigir_escopo_de_consulta`)"
+    ),
+    "nfse_municipal.consultar_faixa": (
+        "ConsultarNfsePorFaixa: leitura (produção exige escopo de emissão, `exigir_escopo_de_consulta`)"
+    ),
     "emissoes.consultar_emissao": "leitura local",
     "emissoes.listar_emissoes": "leitura local",
     "emissoes.baixar_danfse": "representação local",
@@ -160,7 +182,13 @@ TAREFAS: dict[str, str] = {
     "entregar_webhooks": "sem autorizador",
     "avisar_certificados_vencendo": "sem autorizador",
     "reconciliar_emissao_pendentes": "consulta da NFS-e pendente (sem efeito fiscal)",
+    "processar_exportacoes": "sem autorizador: monta o ZIP com o XML já guardado",
+    "expirar_exportacoes": "sem autorizador",
     "processar_lote": "transmite: `lote_service.processar` → `servico.emitir` (trava; hoje só homologação)",
+    "regularizar_nfce_offline": (
+        "transmite a NFC-e off-line: `regularizacao_nfce._uma` chama `exigir_producao_habilitada` antes da rede "
+        "(tests/test_nfce_regularizacao_worker.py)"
+    ),
 }
 
 _MODULOS_QUE_MONTAM_TRANSPORTE = ("app.nfse.adapter", "app.nfse.factory")
@@ -242,6 +270,35 @@ def test_o_lote_chega_ao_servico_com_a_trava() -> None:
     assert _chama(lote_service._processar_linha, "emitir")
     assert _chama(integracoes._processar, "emitir")
     assert _chama(servico.emitir, "exigir_producao_habilitada")
+
+
+def test_a_regularizacao_da_nfce_chega_a_trava() -> None:
+    """`regularizar_nfce_offline` (worker) → `processar_pendentes` → `_uma`, que confere a trava antes da rede."""
+    from app.contingencia import regularizacao_nfce
+    from app.worker import main
+
+    assert _chama(main.regularizar_nfce_offline, "processar_pendentes")
+    assert _chama(regularizacao_nfce.processar_pendentes, "_uma")
+    assert _chama(regularizacao_nfce._uma, "exigir_producao_habilitada")
+    assert _chama(regularizacao_nfce._uma, "exigir_escopo_de_transmissao")
+
+
+def test_substituicao_lote_rps_e_consultas_abrasf_chegam_as_travas() -> None:
+    """A prova pela rota está em `tests/test_nfse_producao_habilitada.py`; aqui, o caminho de cada rota até a trava:
+    a substituição (nacional e municipal) e o lote de RPS em `exigir_producao_habilitada`, as consultas ABRASF em
+    `exigir_escopo_de_consulta`."""
+    from app.api.v1 import emissoes_substituicao, nfse_lotes_rps, nfse_municipal
+    from app.nfse import consulta_municipal, lote_municipal, substituicao, substituicao_municipal
+
+    assert _chama(emissoes_substituicao.substituir_nfse, "substituir")
+    assert _chama(emissoes_substituicao.substituir_nfse, "substituir_municipal")
+    assert _chama(nfse_municipal.substituir_municipal, "substituir")
+    assert _chama(substituicao.substituir, "exigir_producao_habilitada")
+    assert _chama(substituicao_municipal.substituir, "exigir_producao_habilitada")
+    assert _chama(nfse_lotes_rps.enviar_lote, "enviar")
+    assert _chama(lote_municipal.enviar, "exigir_producao_habilitada")
+    assert _chama(nfse_municipal._consultar, "preparar")
+    assert _chama(consulta_municipal.preparar, "exigir_escopo_de_consulta")
 
 
 def test_vendas_chegam_as_travas_da_emissao() -> None:
@@ -344,13 +401,14 @@ CHAVES = {
     "mdfe": _chave("58", 4),
     "nfce_offline": _chave("65", 5, "9"),
     "nfe_epec": _chave("55", 6, "4"),
+    "nfce": _chave("65", 7),
 }
 
 _NFCE = {
     **PEDIDO,
     "modelo": "65",
-    "url_qrcode": "https://nfce.example.invalid/qrcode",
-    "url_consulta": "https://nfce.example.invalid/consulta",
+    "url_qrcode": "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+    "url_consulta": "www.sefaz.go.gov.br/nfce/consulta",
     "ambiente": "1",
 }
 
@@ -378,6 +436,21 @@ PEDIDOS: dict[str, tuple[str, str, dict[str, Any]]] = {
         "POST",
         f"/v1/nfe/{CHAVES['nfe']}/cancelar",
         {"justificativa": JUSTIFICATIVA},
+    ),
+    "nfce.regularizar_nfce": (
+        "POST",
+        f"/v1/nfce/{CHAVES['nfce_offline']}/regularizacao?uf=GO",
+        {},
+    ),
+    "nfce.cancelar_nfce": (
+        "POST",
+        f"/v1/nfce/{CHAVES['nfce']}/cancelamento",
+        {"justificativa": JUSTIFICATIVA},
+    ),
+    "nfce_substituicao.cancelar_por_substituicao": (
+        "POST",
+        f"/v1/nfce/{CHAVES['nfce']}/cancelamento-substituicao",
+        {"justificativa": JUSTIFICATIVA, "chave_substituta": CHAVES["nfce_offline"]},
     ),
     "nfe_eventos.carta_correcao_nfe": (
         "POST",
@@ -617,7 +690,7 @@ def _documento(
     )
 
 
-async def _contar(sessao) -> tuple[int, int, int, int, int]:
+async def _contar(sessao) -> tuple[int, ...]:
     sessao.expire_all()
     return (
         await sessao.scalar(select(func.count()).select_from(FiscalDocument)),
@@ -625,6 +698,8 @@ async def _contar(sessao) -> tuple[int, int, int, int, int]:
         await sessao.scalar(select(func.count()).select_from(Invoice)),
         await sessao.scalar(select(func.count()).select_from(DocumentoContingencia)),
         await sessao.scalar(select(func.count()).select_from(EventoRecebido)),
+        # Nem a intenção do cancelamento da NFC-e é gravada antes da trava.
+        await sessao.scalar(select(func.count()).select_from(NfceCancelamento)),
     )
 
 
@@ -681,6 +756,7 @@ async def tenant_de_producao(cliente, app_teste, sessao_db, monkeypatch):
     sessao_db.add_all(
         [
             _documento(tenant_id, TipoDocumento.NFE, CHAVES["nfe"]),
+            _documento(tenant_id, TipoDocumento.NFCE, CHAVES["nfce"]),
             _documento(tenant_id, TipoDocumento.CTE, CHAVES["cte"]),
             _documento(tenant_id, TipoDocumento.CTE_OS, CHAVES["cteos"]),
             _documento(tenant_id, TipoDocumento.MDFE, CHAVES["mdfe"]),

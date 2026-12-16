@@ -32,6 +32,8 @@ async def _tabela_existe() -> bool:
         await conexao.close()
 
 
+#: A revisão logo antes da 0070 na cadeia (0047, 0048, 0056, 0075, 0064, 0070).
+ANTERIOR = "0064"
 TABELAS_DA_RESERVA = ("nfe_eventos", "eventos_recebido")
 
 
@@ -111,13 +113,13 @@ def test_migration_0070_sobe_confere_e_recusa_descer_com_dado() -> None:
 
     _rodar(_semear())
     try:
-        recusada = _alembic("downgrade", "0047")
+        recusada = _alembic("downgrade", ANTERIOR)
         assert recusada.returncode != 0
         assert "downgrade recusado" in recusada.stderr + recusada.stdout
         assert _rodar(_tabela_existe())
 
         _rodar(_apagar_eventos())
-        assert _alembic("downgrade", "0047").returncode == 0
+        assert _alembic("downgrade", ANTERIOR).returncode == 0
         assert not _rodar(_tabela_existe())
         assert _rodar(_colunas_de_reserva()) == set()
         assert _alembic("upgrade", "head").returncode == 0

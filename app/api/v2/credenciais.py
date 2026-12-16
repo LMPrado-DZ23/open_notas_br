@@ -29,16 +29,12 @@ from app.core.vault import obter_cofre
 from app.db.models.contrato_v2 import CredencialNfce
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
+from app.nfe.csc import aad
 
 router = APIRouter(tags=["contrato-v2"])
 
 ID_TOKEN = re.compile(r"^[1-9][0-9]{0,5}$")
 CSC = re.compile(r"^[A-Za-z0-9]{16,36}$")
-
-
-def aad(tenant_id: object, uf: str, codigo_ambiente: str) -> bytes:
-    """Contexto da selagem: o blob só abre no mesmo tenant, UF e ambiente (`tpAmb`)."""
-    return f"tenant:{tenant_id}:nfce-csc:{uf}:{codigo_ambiente}".encode()
 
 
 class CscIn(BaseModel):

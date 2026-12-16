@@ -4,7 +4,8 @@ Administração do tenant: está sob `/v1/me`, então só a chave do dono grava 
 403, `app.api.deps.ROTAS_SO_DO_DONO`).
 
 - **Dados do grupo ZD** (CNPJ, contato, e-mail, telefone): conferidos contra o tipo do XSD do leiaute 4.00 e o
-  dígito do CNPJ (regra ZD02-10) antes de gravar. Configurados, vão em toda NF-e e NFC-e do tenant.
+  dígito do CNPJ (regra ZD02-10) antes de gravar. Configurados, vão em todo documento do tenant: NF-e, NFC-e,
+  CT-e, CT-e OS e MDF-e (nestes três sem `idCSRT`/`hashCSRT`: o XSD deixa o cálculo para futura NT).
 - **CSRT** (16 a 36 alfanuméricos, NT 2018.005 §2.1): só de escrita. Vai para o cofre selado (AES-256-GCM, AAD =
   tenant + UF + `idCSRT`) e nunca volta em resposta, log, auditoria ou erro — nem na recusa de formato. No máximo
   5 por UF (§2.2): o sexto é `409 CSRT_LIMITE_DA_UF`; a contagem é serializada por UF com trava no banco.
@@ -130,7 +131,10 @@ async def _saida(db: AsyncSession, tenant: Tenant) -> ResponsavelTecnicoOut:
 @router.put(
     ROTA,
     response_model=ResponsavelTecnicoOut,
-    summary="Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e/NFC-e do tenant",
+    summary=(
+        "Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e, NFC-e, CT-e, CT-e OS "
+        "e MDF-e do tenant"
+    ),
     responses={422: {"description": "Campo fora do tipo do XSD ou CNPJ com dígito inválido"}},
 )
 async def gravar_responsavel(

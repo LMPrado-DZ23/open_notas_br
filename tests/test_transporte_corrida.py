@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from dataclasses import dataclass
 from types import SimpleNamespace
 
 import pytest
@@ -24,6 +25,13 @@ from app.db.session import obter_sessionmaker
 from tests.trava_controlada import ate, controlar_trava
 
 CHAVE = "35261211222333000181570010000000011000000019"
+
+
+@dataclass(frozen=True)
+class DadosMinimos:
+    """O que o fluxo lê do documento: o grupo do responsável técnico, preenchido antes de assinar."""
+
+    responsavel_tecnico: object | None = None
 
 
 @pytest.fixture
@@ -101,7 +109,7 @@ async def test_duas_transmissoes_simultaneas(tenant_transporte, monkeypatch) -> 
                 uf="SP",
                 ambiente=AmbienteFiscal.HOMOLOGACAO,
                 assinar=lambda _d, _c: b"<cte/>",
-                para_dominio=object(),
+                para_dominio=DadosMinimos(),
                 transmitir=transmitir,
                 interpretar=interpretar,
                 montar_proc=lambda _r, _a: b"<cteProc/>",

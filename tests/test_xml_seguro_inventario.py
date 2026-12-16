@@ -59,7 +59,6 @@ EXCECOES: dict[tuple[str, str], str] = {
     ("app/cte/__init__.py", "_validador"): _XSD,
     ("app/cte/__init__.py", "validar"): _GERADO,
     ("app/cte/autorizacao.py", "montar_proc"): _GERADO + "; o protocolo já foi lido por `_raiz`",
-    ("app/cte/evento_prestacao.py", "protocolos_cancelados"): _GUARDADO,
     ("app/cte/evento_retorno.py", "montar_proc"): _GERADO + "; o retorno já foi lido por `_raiz`",
     ("app/mdfe/__init__.py", "_validador"): _XSD,
     ("app/mdfe/__init__.py", "validar"): _GERADO,

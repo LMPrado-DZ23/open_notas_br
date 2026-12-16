@@ -34,6 +34,7 @@ from app.api.v1.transportes import (
     MEDIA_XML,
     _certificado_do_tenant,
     _identidade_documento,
+    com_responsavel_tecnico,
     exigir_certificado_do_emitente,
     recusa_de_leiaute,
 )
@@ -56,7 +57,7 @@ from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
-from app.nfe import numeracao, responsavel_tecnico_servico
+from app.nfe import numeracao
 from app.nfe.pedido import ContingenciaIn
 from app.nfe.transporte import ErroSefazDefinitivo, TransporteSOAP
 
@@ -134,14 +135,13 @@ async def gerar_cte_simplificado(
     payload = await _identidade_documento(
         payload, tenant=tenant, sessao=sessao, modelo=numeracao.MODELO_CTE
     )
-    responsavel = await responsavel_tecnico_servico.contato_do_tenant(sessao, tenant.id)
     # Geração local, sem transmissão: o documento sai e fica em homologação (`tpAmb=2`).
     ambiente = AmbienteFiscal.HOMOLOGACAO
     try:
-        xml = gerar_assinado(
-            payload.para_dominio(ambiente=tp_amb(ambiente), responsavel_tecnico=responsavel),
-            certificado,
+        dados = await com_responsavel_tecnico(
+            payload.para_dominio(ambiente=tp_amb(ambiente)), sessao=sessao, tenant=tenant
         )
+        xml = gerar_assinado(dados, certificado)
     except ErroCTeSimp as exc:
         # XSD do documento ou do modal recusou: `REGRA_LEIAUTE`, e o número reservado volta com o rollback.
         raise recusa_de_leiaute(exc, regra=REGRA_XSD) from exc
@@ -183,9 +183,7 @@ async def emitir_cte_simplificado(
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> DocumentoEmitidoOut:
     ambiente = _ambiente(pedido.ambiente)
-    # Só o contato do responsável técnico (leitura do banco, sem cofre): nada de certificado nem rede antes do fluxo.
-    responsavel = await responsavel_tecnico_servico.contato_do_tenant(db, tenant.id)
-    dados = pedido.para_dominio(ambiente=tp_amb(ambiente), responsavel_tecnico=responsavel)
+    dados = pedido.para_dominio(ambiente=tp_amb(ambiente))
     return await _fluxo(
         db=db,
         tenant=tenant,

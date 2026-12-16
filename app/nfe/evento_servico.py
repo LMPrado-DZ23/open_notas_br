@@ -34,16 +34,20 @@ from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.nfe.evento import (
     TP_CANCELAMENTO,
+    TP_CANCELAMENTO_SUBSTITUICAO,
     TP_CARTA_CORRECAO,
     Evento,
     assinar_evento,
     cancelamento,
+    cancelamento_substituicao,
     carta_correcao,
     interpretar_retorno,
     montar_env_evento,
     montar_evento,
     validar_env_evento,
+    validar_env_evento_substituicao,
 )
+from app.nfe.reconciliacao import foi_cancelada
 from app.nfe.transporte import (
     ClienteSefaz,
     ErroSefazDefinitivo,
@@ -56,7 +60,7 @@ from app.nfe.validacao import ErroValidacaoNFe
 CSTAT_SUCESSO = frozenset({"135"})
 CSTAT_JA_REGISTRADO = frozenset({"573"})
 #: Eventos que cancelam a nota. O 573 deles só cancela com a prova da consulta de situação.
-TIPOS_CANCELAMENTO = frozenset({TP_CANCELAMENTO})
+TIPOS_CANCELAMENTO = frozenset({TP_CANCELAMENTO, TP_CANCELAMENTO_SUBSTITUICAO})
 
 
 class DocumentoNaoEncontrado(Exception):
@@ -65,6 +69,10 @@ class DocumentoNaoEncontrado(Exception):
 
 class DocumentoNaoAutorizado(Exception):
     """Só documento com protocolo pode receber evento — não há o que cancelar sem autorização."""
+
+
+class DocumentoJaCancelado(Exception):
+    """Outra requisição cancelou a nota enquanto esta esperava a vez: nada é enviado de novo."""
 
 
 class EventoRecusado(Exception):
@@ -155,6 +163,32 @@ async def gravar_prova(
     return registro
 
 
+async def cancelamento_com_prova(
+    sessao: AsyncSession, documento_id: uuid.UUID, tipo: str
+) -> NfeEvento | None:
+    """O evento `tipo` que cancelou o documento, com prova gravada (registrado e com protocolo); senão `None`.
+
+    É o que a repetição de um cancelamento devolve quando `registrar` recusa com `DocumentoJaCancelado`.
+    """
+    gravados = (
+        await sessao.scalars(
+            select(NfeEvento)
+            .where(
+                NfeEvento.fiscal_document_id == documento_id,
+                NfeEvento.tipo_evento == tipo,
+                NfeEvento.cstat.in_(reconsulta.CSTAT_EVENTO_REGISTRADO),
+                NfeEvento.protocolo_evento.is_not(None),
+            )
+            .order_by(NfeEvento.sequencia)
+        )
+    ).all()
+    return gravados[0] if gravados else None
+
+
+def _trava(tipo: str) -> str:
+    return "cancelamento" if tipo in TIPOS_CANCELAMENTO else tipo
+
+
 def _evento(
     *,
     tipo: str,
@@ -164,7 +198,19 @@ def _evento(
     sequencia: int,
     texto: str,
     quando: datetime,
+    chave_substituta: str | None = None,
 ) -> Evento:
+    if tipo == TP_CANCELAMENTO_SUBSTITUICAO:
+        return cancelamento_substituicao(
+            chave=documento.chave or "",
+            cnpj=cnpj,
+            protocolo=documento.protocolo or "",
+            justificativa=texto,
+            chave_substituta=chave_substituta or "",
+            tp_amb=tp_amb,
+            sequencia=sequencia,
+            quando=quando,
+        )
     if tipo == TP_CANCELAMENTO:
         return cancelamento(
             chave=documento.chave or "",
@@ -199,17 +245,20 @@ async def registrar(
     transporte: TransporteSOAP,
     quando: datetime | None = None,
     tipo_documento: str = "nfe",
+    chave_substituta: str | None = None,
     url_consulta: str | None = None,
 ) -> ResultadoRegistro:
     """Registra o evento no autorizador e persiste a prova.
 
-    O envelope sai do registro (`servicos_soap.NFE_RECEPCAO_EVENTO`).
+    O envelope sai do registro (`servicos_soap.NFE_RECEPCAO_EVENTO`). No cancelamento por substituição (110112) as
+    regras da NT 2018.004 já foram conferidas por quem chama (`app.nfe.cancelamento_substituicao`); aqui o envelope
+    passa também no schema próprio do evento.
 
-    O 573 de um cancelamento não traz prova própria: a consulta de situação em `url_consulta` busca o evento
-    registrado. Com a prova, a nota é cancelada como no 135; sem ela (ou sem consulta), o 573 fica gravado e o
-    resultado diz `cancelamento_a_confirmar`.
+    O 573 de um cancelamento (110111 ou 110112) não traz prova própria: a consulta de situação em `url_consulta`
+    busca o evento registrado. Com a prova, a nota é cancelada como no 135; sem ela (ou sem consulta), o 573 fica
+    gravado e o resultado diz `cancelamento_a_confirmar`.
     """
-    if tipo not in {TP_CANCELAMENTO, TP_CARTA_CORRECAO}:
+    if tipo not in {TP_CANCELAMENTO, TP_CARTA_CORRECAO, TP_CANCELAMENTO_SUBSTITUICAO}:
         raise ValueError(f"tipo de evento não suportado: {tipo}")
 
     documento = (
@@ -227,11 +276,21 @@ async def registrar(
         raise DocumentoNaoAutorizado(chave)
 
     # Duas chamadas simultâneas leem o mesmo `max(sequencia)` e calculam a mesma sequência; o UNIQUE
-    # evita duplicata, mas o segundo chamador leva 500. Serializa por (chave, tipo) antes de ler.
-    await travar(sessao, tenant_id, f"evento:{chave}:{tipo}")
+    # evita duplicata, mas o segundo chamador leva 500. Serializa por (chave, tipo) antes de ler. Os dois
+    # cancelamentos (110111 e 110112) dividem a mesma trava: só um deles pode tirar a nota de circulação.
+    await travar(sessao, tenant_id, f"evento:{chave}:{_trava(tipo)}")
+    if tipo in TIPOS_CANCELAMENTO:
+        # O segundo pedido espera a trava e relê a nota. Cancelada pelo primeiro (por qualquer dos dois eventos),
+        # nada sai: outro envio seria 573, 594 ou rejeição por nota cancelada.
+        await sessao.refresh(documento)
+        if foi_cancelada(documento):
+            raise DocumentoJaCancelado(chave)
 
-    proxima = (
-        (
+    if tipo == TP_CANCELAMENTO_SUBSTITUICAO:
+        # NT 2018.004, regra P15-10 (594): o 110112 só existe com nSeqEvento 1, mesmo depois de um 573 gravado.
+        proxima = 1
+    else:
+        ultima = (
             await sessao.execute(
                 select(func.coalesce(func.max(NfeEvento.sequencia), 0)).where(
                     NfeEvento.fiscal_document_id == documento.id,
@@ -239,8 +298,7 @@ async def registrar(
                 )
             )
         ).scalar_one()
-        or 0
-    ) + 1
+        proxima = (ultima or 0) + 1
     # O `UNIQUE` do banco é a garantia final; este `flush` só antecipa o conflito dentro da transação.
     await sessao.flush()
 
@@ -253,10 +311,13 @@ async def registrar(
         sequencia=proxima,
         texto=texto,
         quando=momento,
+        chave_substituta=chave_substituta,
     )
     assinado = assinar_evento(montar_evento(evento), certificado)
     envelope = montar_env_evento([assinado], id_lote=id_lote)
     validar_env_evento(envelope)
+    if tipo == TP_CANCELAMENTO_SUBSTITUICAO:
+        validar_env_evento_substituicao(envelope)
 
     cliente = ClienteSefaz(transporte)
     resposta: RespostaSefaz = await cliente.chamar(
@@ -304,18 +365,31 @@ async def registrar(
                 ja_estava_registrado=True,
             )
 
-    registro = NfeEvento(
-        tenant_id=tenant_id,
-        fiscal_document_id=documento.id,
-        tipo_evento=tipo,
-        sequencia=proxima,
-        cstat=cstat,
-        motivo=motivo,
-        protocolo_evento=protocolo,
-        xml_evento=assinado.decode("utf-8"),
-        proc_evento=(desfecho.evento_xml.decode("utf-8") if desfecho.evento_xml else None),
+    # 110112 com sequência fixa: um 573 já gravado (sem prova) dá lugar ao novo desfecho na mesma linha.
+    registro = (
+        await sessao.scalar(
+            select(NfeEvento).where(
+                NfeEvento.fiscal_document_id == documento.id,
+                NfeEvento.tipo_evento == tipo,
+                NfeEvento.sequencia == proxima,
+            )
+        )
+        if tipo == TP_CANCELAMENTO_SUBSTITUICAO
+        else None
     )
-    sessao.add(registro)
+    if registro is None:
+        registro = NfeEvento(
+            tenant_id=tenant_id,
+            fiscal_document_id=documento.id,
+            tipo_evento=tipo,
+            sequencia=proxima,
+        )
+        sessao.add(registro)
+    registro.cstat = cstat
+    registro.motivo = motivo
+    registro.protocolo_evento = protocolo
+    registro.xml_evento = assinado.decode("utf-8")
+    registro.proc_evento = desfecho.evento_xml.decode("utf-8") if desfecho.evento_xml else None
 
     if cstat in CSTAT_SUCESSO and tipo in TIPOS_CANCELAMENTO:
         await _cancelar(sessao, documento, motivo=motivo)
@@ -338,10 +412,12 @@ __all__ = [
     "CSTAT_JA_REGISTRADO",
     "CSTAT_SUCESSO",
     "TIPOS_CANCELAMENTO",
+    "DocumentoJaCancelado",
     "DocumentoNaoAutorizado",
     "DocumentoNaoEncontrado",
     "EventoRecusado",
     "ResultadoRegistro",
+    "cancelamento_com_prova",
     "gravar_prova",
     "registrar",
 ]

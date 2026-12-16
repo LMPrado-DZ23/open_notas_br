@@ -9,14 +9,20 @@ from __future__ import annotations
 
 import re
 import uuid
-from datetime import date, datetime
-from typing import Literal
+from datetime import UTC, date, datetime
+from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.consumidores.escopos import ESCOPOS_CONSUMIDOR, EscopoConsumidor, EscopoVinculo
+from app.consumidores.escopos import (
+    ESCOPOS_CONSUMIDOR,
+    ESCOPOS_DELEGADOS,
+    EscopoConsumidor,
+    EscopoVinculo,
+)
 from app.consumidores.service import Relacao
 from app.core.ufs import siglas
+from app.exportacao.tipos import Direcao, Documento
 from notasbr.cadastros import cnpj_valido, normalizar_cnpj
 
 _PADRAO_SLUG = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$")
@@ -171,16 +177,73 @@ class EstabelecimentoOut(BaseModel):
     created_at: datetime
 
 
+class DelegacaoIn(BaseModel):
+    """Acesso delegado (o "módulo do contador", ADR 0025): o que o terceiro pode ler e exportar.
+
+    Sem `inicio`/`fim`, qualquer período; com eles, a exportação pedida precisa caber na janela.
+    """
+
+    documentos: list[Documento] = Field(..., min_length=1)
+    direcoes: list[Direcao] = Field(..., min_length=1)
+    inicio: AwareDatetime | None = None
+    fim: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def _validar_janela(self) -> Self:
+        if self.inicio is not None and self.fim is not None and self.fim < self.inicio:
+            raise ValueError("`fim` da delegação é anterior ao `inicio`")
+        return self
+
+    def para_banco(self) -> dict[str, object]:
+        return {
+            "documentos": sorted(set(self.documentos)),
+            "direcoes": sorted(set(self.direcoes)),
+            "inicio": self.inicio.astimezone(UTC).isoformat() if self.inicio else None,
+            "fim": self.fim.astimezone(UTC).isoformat() if self.fim else None,
+        }
+
+
 class VinculoIn(BaseModel):
-    """O tenant autoriza outro consumidor. `escopos` precisa de pelo menos um: vínculo sem escopo não serve."""
+    """O tenant autoriza outro consumidor. `escopos` precisa de pelo menos um: vínculo sem escopo não serve.
+
+    Com `delegacao`, é **acesso delegado** (ADR 0025): só `leitura` e `exportacao`, só as rotas de exportação, só os
+    documentos, direções e período da delegação. `exportacao` exige `delegacao`. `expira_em` vale para qualquer
+    vínculo: vencido, a credencial deixa de autenticar.
+    """
 
     consumidor: str = Field(..., min_length=2, max_length=64, examples=["brizu"])
     escopos: list[EscopoVinculo] = Field(..., min_length=1)
+    expira_em: AwareDatetime | None = Field(
+        default=None, description="Prazo do vínculo; vencido, a credencial deixa de valer"
+    )
+    delegacao: DelegacaoIn | None = None
 
     @field_validator("consumidor")
     @classmethod
     def _validar_slug(cls, valor: str) -> str:
         return _slug(valor)
+
+    @field_validator("expira_em")
+    @classmethod
+    def _validar_prazo(cls, valor: AwareDatetime | None) -> AwareDatetime | None:
+        if valor is not None and valor <= datetime.now(UTC):
+            raise ValueError("`expira_em` precisa estar no futuro")
+        return valor
+
+    @model_validator(mode="after")
+    def _validar_delegacao(self) -> Self:
+        if self.delegacao is not None:
+            fora = sorted(set(self.escopos) - ESCOPOS_DELEGADOS)
+            if fora:
+                raise ValueError(
+                    "acesso delegado só aceita os escopos `leitura` e `exportacao`; recusados: "
+                    + ", ".join(fora)
+                )
+        elif "exportacao" in self.escopos:
+            raise ValueError(
+                "o escopo `exportacao` só existe no acesso delegado: informe `delegacao`"
+            )
+        return self
 
 
 class VinculoOut(BaseModel):
@@ -195,6 +258,8 @@ class VinculoOut(BaseModel):
     revogado_em: datetime | None = None
     chave_prefixo: str | None = None
     chave_emitida_em: datetime | None = None
+    expira_em: datetime | None = None
+    delegacao: dict[str, object] | None = None
 
 
 class VinculoCredencialOut(VinculoOut):

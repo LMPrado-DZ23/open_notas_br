@@ -93,6 +93,45 @@ homologados (testados) : 0
 UFs com autorização cadastrada: 0/27 (0.0%)
 ```
 
+## NF-e (55) pela fonte oficial (2026-12-15)
+
+As páginas "Relação de Serviços Web" do Portal Nacional (produção e homologação) e do Portal SVRS ficam em
+`sources/oficiais/webservices-nfe-2026-12-15/` (hash em `ORIGEM.md` e em `sources/manifest.yaml`). O extrator
+`scripts/extrair_webservices_nfe.py` (`--apply` grava, `--check` confere) gera:
+
+- `data/nfe_servicos_oficial.json`: autorizador, ambiente, modelo, serviço, versão e URL; UF -> autorizador; UF por SVC
+  (por ambiente: o PI muda de SVC entre produção e homologação); conferência contra a SVRS; anomalias (`?wsdl` removido);
+- `data/endpoints_nfe_oficial.json`: 324 linhas (27 UF x 2 ambientes x 6 serviços do enum), formato de `scripts.importar_catalogo`.
+
+Carga, nesta ordem: `data/endpoints_nfe_acbr.json` (terceiro: NFC-e e o que a oficial não cobre), `data/endpoints_nfe_oficial.json`
+(a oficial prevalece por chave `uf, modelo, ambiente, serviço`; `scripts.converter_acbr_nfe` já tira do ACBr o que ela cobre)
+e `data/endpoints_an.json` (`scripts.registrar_endpoints_an`: Ambiente Nacional, que não é UF). O AN de homologação é
+`hom1.nfe.fazenda.gov.br`, como a página oficial publica.
+
+**NFC-e (65):** a página oficial da NFC-e (`svrs-nfce-servicos.html`, `/Nfce/Servicos`) traz tabelas de AM, GO, MS, MT, PR,
+RS, SP e SVRS e **não diz quais UF a SVRS atende**; a relação da NF-e não vale para o 65 (BA, MA, MG e PE, por exemplo,
+são próprios na NF-e e não aparecem na NFC-e). Só as 7 UF com tabela própria têm linha oficial de NFC-e (84 linhas); as
+outras 20 ficam com a linha de terceiro do ACBr (`fonte_url` do ACBr), que passou a trazer o evento depois de corrigida a
+grafia da chave no conversor (`recepcaoevento_4.00`). Fonte que falta: relação UF -> autorizador da NFC-e (Portal da NFC-e /
+ENCAT). Cancelamento por substituição da NFC-e não existe no projeto.
+
+Comparado com o ACBr: nenhuma divergência na NF-e (270 linhas dos cinco serviços e 54 do evento do INI); na NFC-e só o AM
+de homologação (6 linhas, `nfce-services-nac` no ACBr, `nfce-services` na oficial, que o sped-nfe também traz), e vale a
+oficial. Pendências, com o documento que falta: `NfeConsultaCadastro` sem valor no enum; `NFeAutorizacaoSVC` e
+`NFeStatusServicoSVC` por UF (o dado está no JSON, a carga não); SVC de homologação (`data/contingencia_uf.json` é o mapa
+de produção).
+
+### NF-e na SVC (2026-12-15)
+
+`data/endpoints_nfe_oficial.json` traz também 216 linhas da SVC-AN e da SVC-RS (27 UF × 2 ambientes × 4 serviços:
+`NFeAutorizacaoSVC`, `NFeStatusServicoSVC`, `NFeConsultaProtocoloSVC`, `NFeRecepcaoEventoSVC`), com `autorizador` =
+`SVC-AN`/`SVC-RS`, tiradas das tabelas SVC-AN/SVC-RS das páginas oficiais e da lista de UF de **cada** ambiente. Produção
+confere com `data/contingencia_uf.json`; em homologação o PI está na SVC-RS (a linha diz qual). Sem inutilização nem
+CC-e na SVC (MOC 7.0 Anexo III §2.1.3.4 d, e). Os dois serviços novos do enum não pedem migration (`VARCHAR(32)` sem
+CHECK). Consulta (`GET /v1/nfe/{chave}/situacao`, `POST .../reconciliar`) e cancelamento (`POST .../cancelar`) de chave
+com `tpEmis` 6/7 vão à SVC que a autorizou, com o circuito dela (`app/contingencia/svc.py`); CC-e continua no
+autorizador normal. Pendência: retorno de recibo na SVC (§2.1.3.4 b), sem linha e sem rota (a emissão é síncrona).
+
 ## Ordem recomendada de onboarding
 
 1. **Uma UF em homologação**, começando por `NFeStatusServico` — é a chamada mais barata e

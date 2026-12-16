@@ -183,3 +183,19 @@ def test_nfce_assinada_valida_no_xsd_oficial(certificado_local) -> None:
     assinada = assinar_nfe(gerar_nfe(_nota()), certificado_local)
     schema = etree.XMLSchema(etree.parse(str(raiz_schemas() / "nfe-4.00" / "nfe_v4.00.xsd")))
     assert schema.validate(etree.fromstring(assinada)), str(schema.error_log)
+
+
+@pytest.mark.parametrize("tipo_emissao", ["1", "9"])
+def test_qrcode_v2_sem_csc_ou_fora_da_emissao_normal_recusa(tipo_emissao) -> None:
+    """Defesa no gerador: o v2 só com o CSC do cofre e na emissão normal (a rota recusa antes de numerar)."""
+    contingencia = (
+        {
+            "dh_contingencia": datetime(2026, 12, 1, 8, 0, tzinfo=UTC),
+            "justificativa_contingencia": "SEFAZ sem resposta no PDV",
+        }
+        if tipo_emissao == "9"
+        else {}
+    )
+    nota = _nota(versao_qrcode="2", tipo_emissao=tipo_emissao, **contingencia)
+    with pytest.raises(ErroDeNFe, match="QR Code v2 só na NFC-e de emissão normal"):
+        gerar_nfe(nota, assinar_qrcode=lambda conteudo: "YQ==")

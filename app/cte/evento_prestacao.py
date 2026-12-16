@@ -43,6 +43,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.core.resiliencia import executar
+from app.core.xml_seguro import parser_endurecido
 from app.cte import NS
 from app.cte import evento_registro as registro
 from app.cte import eventos_prestacao as ev
@@ -99,7 +100,7 @@ def protocolos_cancelados(
     """Protocolos que um cancelamento registrado já anulou: o `nProtCE`/`nProtIE` gravado no evento enviado."""
     anulados: set[str] = set()
     for item in registrados(eventos, tipo_cancelamento):
-        raiz = etree.fromstring((item.xml_evento or "").encode("utf-8"))
+        raiz = etree.fromstring((item.xml_evento or "").encode("utf-8"), parser_endurecido())
         anulados.add((raiz.findtext(f".//{{{NS}}}{tag}") or "").strip())
     return frozenset(anulados)
 

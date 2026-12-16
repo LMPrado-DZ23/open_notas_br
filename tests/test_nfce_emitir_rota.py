@@ -20,8 +20,8 @@ def _pedido_nfce(**extra):
     return {
         **PEDIDO,
         "modelo": "65",
-        "url_qrcode": "https://nfce.example.invalid/qrcode",
-        "url_consulta": "https://nfce.example.invalid/consulta",
+        "url_qrcode": "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+        "url_consulta": "www.sefaz.go.gov.br/nfce/consulta",
         **extra,
     }
 

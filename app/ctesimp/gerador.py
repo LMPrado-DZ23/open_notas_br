@@ -732,10 +732,8 @@ def gerar(dados: DadosCTeSimp) -> etree._Element:
     responsavel = dados.responsavel_tecnico
     if responsavel is not None:
         resp = sub(inf, "infRespTec")
-        sub(resp, "CNPJ", responsavel.cnpj)
-        sub(resp, "xContato", responsavel.contato)
-        sub(resp, "email", responsavel.email)
-        sub(resp, "fone", responsavel.fone)
+        for tag, valor in responsavel.campos_sem_csrt().items():
+            sub(resp, tag, valor)
 
     # G117 (850): `infCTeSupl` depois de `infCte` e antes da assinatura; G118/G119 (851, 852) e G120/G121 (853,
     # 854; NT 2026.004 §6, G215): URL do autorizador, chave e `sign` só no off-line, como no CT-e.

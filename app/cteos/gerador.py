@@ -54,6 +54,7 @@ from app.cte.comum import (
 from app.cte.comum import IcmsOS as Icms
 from app.cte.comum import decimal_formatado as _decimal
 from app.cteos import MODELO, NS, VERSAO, TipoServicoOS, validar
+from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from notasbr.chave import ChaveAcesso, codigo_uf
 from notasbr.erros import ChaveInvalida
 
@@ -175,6 +176,8 @@ class DadosCTeOS:
     justificativa: str | None = None
     #: `sign` do QR Code no off-line (RSA-SHA1 da chave); `gerar_assinado` o produz com o certificado.
     sign_qrcode: str | None = None
+    #: `infRespTec` do tenant (V7 §10.10). `None` = tenant sem os dados: o grupo não sai. Nunca leva CSRT.
+    responsavel_tecnico: ResponsavelTecnico | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -475,6 +478,11 @@ def gerar(dados: DadosCTeOS) -> etree._Element:
 
     _impostos(inf, dados)
     _normal(inf, dados)
+    # `infRespTec` fecha o `infCte` (depois de `autXML`); `hashCSRT` sem cálculo definido para o CT-e OS.
+    if dados.responsavel_tecnico is not None:
+        resp = sub(inf, "infRespTec")
+        for tag, valor in dados.responsavel_tecnico.campos_sem_csrt().items():
+            sub(resp, tag, valor)
     # Regra H128 (rejeição 850): `infCTeSupl` depois de `infCte`, antes da assinatura (MOC §9.2.1 e §9.4).
     qr = qrcode.montar(
         chave=dados.chave,

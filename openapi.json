@@ -1051,6 +1051,93 @@
         }
       }
     },
+    "/v1/admin/auditoria/integridade": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Confere a trilha de auditoria encadeada e aponta o primeiro elo quebrado (ADR 0041)",
+        "description": "Recalcula o HMAC de cada elo e confere sequência, encadeamento, cabeça e o marco das linhas antigas.\n\nOperação de plataforma: atravessa tenants e por isso exige a chave de admin. Só lê. O `ultimo_hash` de cada\ncadeia no corpo é o valor a guardar fora do banco para detectar, depois, cauda apagada com cabeça acertada.",
+        "operationId": "integridade_da_auditoria_v1_admin_auditoria_integridade_get",
+        "parameters": [
+          {
+            "name": "cadeia_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Só esta cadeia (o `tenant_id`; eventos sem tenant estão na cadeia de UUID nulo)",
+              "title": "Cadeia Id"
+            },
+            "description": "Só esta cadeia (o `tenant_id`; eventos sem tenant estão na cadeia de UUID nulo)"
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "name": "X-Admin-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Integridade Da Auditoria V1 Admin Auditoria Integridade Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/admin/tenants/{tenant_id}/revogar-chave": {
       "post": {
         "tags": [
@@ -3761,6 +3848,324 @@
         }
       }
     },
+    "/v1/exportacoes": {
+      "post": {
+        "tags": [
+          "exportacoes"
+        ],
+        "summary": "Pede a exportação de XML em lote (processada pelo worker)",
+        "operationId": "solicitar_exportacao_v1_exportacoes_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportacaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportacaoOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Pedido igual deste solicitante já vigente: o mesmo pedido, sem criar outro"
+          },
+          "403": {
+            "description": "Pedido fora do acesso delegado (EXPORTACAO_FORA_DA_DELEGACAO)"
+          },
+          "429": {
+            "description": "O tenant já tem o máximo de exportações em andamento"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "exportacoes"
+        ],
+        "summary": "Exportações que esta credencial alcança",
+        "operationId": "listar_exportacoes_v1_exportacoes_get",
+        "parameters": [
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limite"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExportacaoOut"
+                  },
+                  "title": "Response Listar Exportacoes V1 Exportacoes Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/exportacoes/{exportacao_id}": {
+      "get": {
+        "tags": [
+          "exportacoes"
+        ],
+        "summary": "Estado, progresso, contagem e arquivo da exportação",
+        "operationId": "detalhar_exportacao_v1_exportacoes__exportacao_id__get",
+        "parameters": [
+          {
+            "name": "exportacao_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Exportacao Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportacaoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "exportacoes"
+        ],
+        "summary": "Cancela a exportação e apaga a cópia gerada (o XML fiscal não é tocado)",
+        "operationId": "cancelar_exportacao_v1_exportacoes__exportacao_id__delete",
+        "parameters": [
+          {
+            "name": "exportacao_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Exportacao Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportacaoOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/exportacoes/{exportacao_id}/arquivo": {
+      "get": {
+        "tags": [
+          "exportacoes"
+        ],
+        "summary": "Baixa o ZIP da exportação (XML byte a byte e manifesto.json com SHA-256 de cada um)",
+        "operationId": "baixar_exportacao_v1_exportacoes__exportacao_id__arquivo_get",
+        "parameters": [
+          {
+            "name": "exportacao_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Exportacao Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ZIP com os XML e o manifesto",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "409": {
+            "description": "Exportação ainda não concluída (ou falhou, ou foi cancelada)"
+          },
+          "410": {
+            "description": "Exportação expirada: o ZIP foi apagado"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me/certificados": {
       "post": {
         "tags": [
@@ -4759,6 +5164,828 @@
         }
       }
     },
+    "/v1/emissoes/{invoice_id}/substituicao": {
+      "post": {
+        "tags": [
+          "emissao"
+        ],
+        "summary": "Substitui a NFS-e por outra (DPS com `subst` no nacional, SubstituirNfse no municipal), idempotente por Idempotency-Key",
+        "description": "A substituta é uma fatura nova; a substituída só vira `cancelled` quando o autorizador confirma a troca.",
+        "operationId": "substituir_nfse_v1_emissoes__invoice_id__substituicao_post",
+        "parameters": [
+          {
+            "name": "invoice_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invoice Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__nfse__schemas__SubstituicaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmissaoOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "A Idempotency-Key já havia criado a substituta"
+          },
+          "403": {
+            "description": "AMBIENTE_PRODUCAO_NAO_HABILITADO ou ESCOPO_INSUFICIENTE; recusado antes de qualquer envio"
+          },
+          "404": {
+            "description": "Emissão inexistente ou de outro tenant"
+          },
+          "409": {
+            "description": "NFS-e não substituível (cancelada, já substituída, com substituta sem desfecho, fora do prazo, com confirmação registrada), chave reutilizada com outro corpo ou sem procuração"
+          },
+          "422": {
+            "description": "Configuração, certificado, DPS ou RPS inválido, `codigo_cancelamento` fora do domínio do caminho (nacional ou municipal) ou campo que a regra do Anexo I não deixa mudar (E0059 a E0064)"
+          },
+          "502": {
+            "description": "A SEFIN ou o município recusou ou não confirmou a substituição"
+          }
+        }
+      }
+    },
+    "/v1/nfse/lotes-rps": {
+      "post": {
+        "tags": [
+          "nfse-municipal"
+        ],
+        "summary": "Envia um lote de RPS ao município (RecepcionarLoteRps, assíncrono)",
+        "description": "Cada item vira uma fatura. Um único erro de leiaute (ou do município) rejeita o lote inteiro.",
+        "operationId": "enviar_lote_v1_nfse_lotes_rps_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128,
+              "description": "Chave idempotente por tenant: a mesma chave devolve o lote que já existe, sem reenviar.",
+              "title": "Idempotency-Key"
+            },
+            "description": "Chave idempotente por tenant: a mesma chave devolve o lote que já existe, sem reenviar."
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoteRpsIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoteRpsOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "A Idempotency-Key já havia criado este lote"
+          },
+          "409": {
+            "description": "Chave reutilizada com outro conteúdo, certificado ambíguo ou sem procuração"
+          },
+          "422": {
+            "description": "Rota não municipal, configuração, certificado ou RPS inválido"
+          }
+        }
+      }
+    },
+    "/v1/nfse/lotes-rps/{lote_id}": {
+      "get": {
+        "tags": [
+          "nfse-municipal"
+        ],
+        "summary": "Situação do lote de RPS e de cada item, sem consultar o município",
+        "operationId": "detalhar_lote_v1_nfse_lotes_rps__lote_id__get",
+        "parameters": [
+          {
+            "name": "lote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Lote Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoteRpsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Lote inexistente ou de outro tenant"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfse/lotes-rps/{lote_id}/consultar": {
+      "post": {
+        "tags": [
+          "nfse-municipal"
+        ],
+        "summary": "Consulta o município (ConsultarLoteRps) e conclui as notas do lote já processado",
+        "description": "Uma consulta por chamada. `enviado` com situação 1 ou 2 é \"ainda na fila\": consulte de novo.\n\nLote `ambiguo` (a recepção não teve desfecho legível) é perguntado por RPS. Lote já concluído devolve o\nestado gravado, sem falar com o município.",
+        "operationId": "consultar_lote_v1_nfse_lotes_rps__lote_id__consultar_post",
+        "parameters": [
+          {
+            "name": "lote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Lote Id"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoteRpsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Lote inexistente ou de outro tenant"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfse/municipal/prestadas": {
+      "get": {
+        "tags": [
+          "nfse-municipal"
+        ],
+        "summary": "NFS-e prestadas pelo tenant no município (ConsultarNfseServicoPrestado)",
+        "description": "Exatamente um filtro: `numero_nfse`, o par `emissao_de`/`emissao_ate` ou o par de competência.",
+        "operationId": "consultar_prestadas_v1_nfse_municipal_prestadas_get",
+        "parameters": [
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AmbienteFiscal",
+              "description": "Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão"
+            },
+            "description": "Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão"
+          },
+          {
+            "name": "municipio_ibge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{7}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Obrigatório com mais de um município configurado",
+              "title": "Municipio Ibge"
+            },
+            "description": "Obrigatório com mais de um município configurado"
+          },
+          {
+            "name": "numero_nfse",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Numero Nfse"
+            }
+          },
+          {
+            "name": "emissao_de",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Emissao De"
+            }
+          },
+          {
+            "name": "emissao_ate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Emissao Ate"
+            }
+          },
+          {
+            "name": "competencia_de",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Competencia De"
+            }
+          },
+          {
+            "name": "competencia_ate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Competencia Ate"
+            }
+          },
+          {
+            "name": "tomador_documento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tomador Documento"
+            }
+          },
+          {
+            "name": "intermediario_documento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Intermediario Documento"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 999999,
+              "minimum": 1,
+              "default": 1,
+              "title": "Pagina"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultaNfseOut"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "O município não respondeu no leiaute"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfse/municipal/tomadas": {
+      "get": {
+        "tags": [
+          "nfse-municipal"
+        ],
+        "summary": "NFS-e em que o tenant é tomador ou intermediário (ConsultarNfseServicoTomado)",
+        "description": "O consulente é o próprio tenant e cada nota devolvida tem de tê-lo como tomador ou intermediário.\n\nSó o prestador pode restringir o resultado: não há `tomador`/`intermediario` livres, porque o tomador\ndesta consulta é, por construção, quem consulta.",
+        "operationId": "consultar_tomadas_v1_nfse_municipal_tomadas_get",
+        "parameters": [
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AmbienteFiscal",
+              "description": "Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão"
+            },
+            "description": "Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão"
+          },
+          {
+            "name": "municipio_ibge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{7}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Obrigatório com mais de um município configurado",
+              "title": "Municipio Ibge"
+            },
+            "description": "Obrigatório com mais de um município configurado"
+          },
+          {
+            "name": "numero_nfse",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Numero Nfse"
+            }
+          },
+          {
+            "name": "emissao_de",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Emissao De"
+            }
+          },
+          {
+            "name": "emissao_ate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Emissao Ate"
+            }
+          },
+          {
+            "name": "competencia_de",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Competencia De"
+            }
+          },
+          {
+            "name": "competencia_ate",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Competencia Ate"
+            }
+          },
+          {
+            "name": "prestador_documento",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Prestador Documento"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 999999,
+              "minimum": 1,
+              "default": 1,
+              "title": "Pagina"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultaNfseOut"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "O município não respondeu no leiaute"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfse/municipal/faixa": {
+      "get": {
+        "tags": [
+          "nfse-municipal"
+        ],
+        "summary": "NFS-e do tenant entre dois números (ConsultarNfsePorFaixa)",
+        "operationId": "consultar_faixa_v1_nfse_municipal_faixa_get",
+        "parameters": [
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AmbienteFiscal",
+              "description": "Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão"
+            },
+            "description": "Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão"
+          },
+          {
+            "name": "numero_inicial",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Numero Inicial"
+            }
+          },
+          {
+            "name": "numero_final",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Numero Final"
+            }
+          },
+          {
+            "name": "municipio_ibge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{7}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Obrigatório com mais de um município configurado",
+              "title": "Municipio Ibge"
+            },
+            "description": "Obrigatório com mais de um município configurado"
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 999999,
+              "minimum": 1,
+              "default": 1,
+              "title": "Pagina"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultaNfseOut"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "O município não respondeu no leiaute"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/cnpj/{cnpj}": {
       "get": {
         "tags": [
@@ -5434,7 +6661,7 @@
         "tags": [
           "responsavel-tecnico"
         ],
-        "summary": "Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e/NFC-e do tenant",
+        "summary": "Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e, NFC-e, CT-e, CT-e OS e MDF-e do tenant",
         "operationId": "gravar_responsavel_v1_me_responsavel_tecnico_put",
         "parameters": [
           {
@@ -6260,6 +7487,61 @@
         }
       }
     },
+    "/v1/nfce/epec/servicos": {
+      "get": {
+        "tags": [
+          "nfce"
+        ],
+        "summary": "Serviços do EPEC da NFC-e (SEFAZ-SP): endereço da fonte e pendências (não consulta a SEFAZ)",
+        "operationId": "servicos_epec_nfce_v1_nfce_epec_servicos_get",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServicoEpecOut"
+                  },
+                  "title": "Response Servicos Epec Nfce V1 Nfce Epec Servicos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/nfce/emitir": {
       "post": {
         "tags": [
@@ -6401,9 +7683,9 @@
         "tags": [
           "nfce"
         ],
-        "summary": "Enfileira NFC-e offline para regularização local, sem transmissão",
-        "description": "Registra a intenção de regularização, sem abrir transporte ou certificado.",
-        "operationId": "enfileirar_regularizacao_nfce_v1_nfce__chave__regularizacao_post",
+        "summary": "Regulariza agora a NFC-e off-line, pelo mesmo caminho do worker (transmite com a mesma chave)",
+        "description": "Uma operação só com o worker (`app.contingencia.regularizacao_nfce.regularizar_agora`).\n\nAté 15/12/2026 esta rota gravava uma intenção local, sem transmitir, ao lado do worker. Agora ela dá o passo do\nworker para esta chave: reserva por prazo (item com outro worker ou na espera não sai de novo), consulta antes de\nreenviar o que ficou sem desfecho, trava de produção e escopo. A resposta mantém o contrato: `status` `pending`,\n`processing` (enviada sem desfecho), `rejected` ou `authorized`; `autorizada` e `protocolo` só com a prova gravada.",
+        "operationId": "regularizar_nfce_v1_nfce__chave__regularizacao_post",
         "parameters": [
           {
             "name": "chave",
@@ -6453,6 +7735,12 @@
               }
             }
           },
+          "403": {
+            "description": "Produção não habilitada para o tenant"
+          },
+          "404": {
+            "description": "Não há NFC-e off-line com esta chave para o tenant"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -6469,7 +7757,7 @@
         "tags": [
           "nfce"
         ],
-        "summary": "Consulta o estado local da regularização NFC-e",
+        "summary": "Estado da regularização da NFC-e off-line (a linha que o worker e a rota de transmissão atualizam)",
         "operationId": "consultar_regularizacao_nfce_v1_nfce__chave__regularizacao_get",
         "parameters": [
           {
@@ -6600,9 +7888,9 @@
         "tags": [
           "nfce"
         ],
-        "summary": "Enfileira intenção local de cancelamento NFC-e, sem transmissão",
-        "description": "Registra a intenção sobre uma NFC-e já autorizada, sem abrir transporte.",
-        "operationId": "enfileirar_cancelamento_nfce_v1_nfce__chave__cancelamento_post",
+        "summary": "Cancela a NFC-e (evento 110111) — transmite ao autorizador, com a prova gravada",
+        "description": "Mesmo serviço do `/v1/nfe/{chave}/cancelar` e do `/v2` (`app.nfe.evento_servico.registrar`).\n\nAté 15/12/2026 esta rota só gravava a intenção local, sem transmitir. Agora ela grava a intenção (quem pediu,\ncom que justificativa) e transmite o 110111 com o endereço de evento do modelo 65 da UF do emitente:\n\n- 135: `registrado` e `autorizada` true, `cstat` e `protocolo` do evento, a nota fica cancelada e o webhook\n  `nfce.cancelada` sai;\n- 573: a consulta de situação busca a prova; sem ela, `cancelamento_a_confirmar` e a nota não muda;\n- rejeição: 422 com o `cStat` literal; queda: 504, e repetir o mesmo pedido é seguro;\n- repetição depois do cancelamento: o evento gravado volta (`ja_estava_registrado`), nada é enviado;\n- NFC-e cancelada por substituição (110112): 409, nada é enviado.",
+        "operationId": "cancelar_nfce_v1_nfce__chave__cancelamento_post",
         "parameters": [
           {
             "name": "chave",
@@ -6653,15 +7941,17 @@
               }
             }
           },
+          "404": {
+            "description": "NFC-e inexistente para este tenant"
+          },
+          "409": {
+            "description": "Outra justificativa já pedida, ou NFC-e cancelada por outro evento (110112)"
+          },
           "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
+            "description": "NFC-e sem autorização, ou evento recusado pela autoridade (cStat literal)"
+          },
+          "504": {
+            "description": "Autorizador inacessível; repetir o mesmo pedido é seguro"
           }
         }
       },
@@ -6669,7 +7959,8 @@
         "tags": [
           "nfce"
         ],
-        "summary": "Consulta a intenção local de cancelamento NFC-e",
+        "summary": "Cancelamento da NFC-e: o pedido e a situação real do evento 110111 (prova gravada)",
+        "description": "Os mesmos campos do `POST`, pela situação gravada: `registrado` e `autorizada` só com o 110111 registrado com\nprova; `cancelamento_a_confirmar` quando o último retorno foi 573 e a prova ainda não veio.",
         "operationId": "consultar_cancelamento_nfce_v1_nfce__chave__cancelamento_get",
         "parameters": [
           {
@@ -7212,6 +8503,81 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/v1/nfce/{chave}/cancelamento-substituicao": {
+      "post": {
+        "tags": [
+          "nfce"
+        ],
+        "summary": "Cancela a NFC-e por substituição (evento 110112, NT 2018.004) — transmite ao autorizador",
+        "operationId": "cancelar_por_substituicao_v1_nfce__chave__cancelamento_substituicao_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chave"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelamentoSubstituicaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelamentoSubstituicaoOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Já estava registrado: nada foi enviado de novo"
+          },
+          "404": {
+            "description": "NFC-e inexistente para este tenant"
+          },
+          "409": {
+            "description": "Prazo de 168 h vencido ou NFC-e sem autorização / já cancelada"
+          },
+          "422": {
+            "description": "Regra da NT 2018.004 violada ou evento recusado pela autoridade"
+          },
+          "504": {
+            "description": "Autorizador inacessível; repetir é seguro"
           }
         }
       }
@@ -9230,6 +10596,22 @@
               "title": "Ambiente"
             },
             "description": "tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422"
+          },
+          {
+            "name": "modelo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "55",
+                "65"
+              ],
+              "type": "string",
+              "description": "Modelo do lote: 55 (NF-e, padrão) ou 65 (NFC-e emitida com sincrono=false)",
+              "default": "55",
+              "title": "Modelo"
+            },
+            "description": "Modelo do lote: 55 (NF-e, padrão) ou 65 (NFC-e emitida com sincrono=false)"
           },
           {
             "name": "X-API-Key",
@@ -13950,7 +15332,7 @@
         "tags": [
           "contrato-v2"
         ],
-        "summary": "Pede um evento (cancelamento, carta de correção) com prova",
+        "summary": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova",
         "operationId": "pedir_evento_v2__modelo__documentos__referencia__eventos_post",
         "parameters": [
           {
@@ -14518,6 +15900,28 @@
               "maxLength": 2,
               "title": "Uf"
             }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "a SVC da NF-e pode mudar de um ambiente para o outro (PI); sem ele, a de produção",
+              "title": "Ambiente"
+            },
+            "description": "a SVC da NF-e pode mudar de um ambiente para o outro (PI); sem ele, a de produção"
           },
           {
             "name": "X-API-Key",
@@ -16030,6 +17434,22 @@
             "description": "série da NF-e/NFC-e; na NFS-e a série é a da configuração fiscal do município"
           },
           {
+            "name": "versao_qrcode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "2",
+                "3"
+              ],
+              "type": "string",
+              "description": "versão do QR Code da NFC-e que será emitida: o CSC só é conferido no v2",
+              "default": "3",
+              "title": "Versao Qrcode"
+            },
+            "description": "versão do QR Code da NFC-e que será emitida: o CSC só é conferido no v2"
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -16236,6 +17656,68 @@
         "title": "AereoIn",
         "description": "`infModal/aereo` (Anexo I, item 3.2)."
       },
+      "AjusteBCIn": {
+        "properties": {
+          "p_ajuste_issqn": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Ajuste Issqn"
+          },
+          "v_ajuste_issqn": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "V Ajuste Issqn"
+          },
+          "documentos": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentoAjusteBCIn"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Documentos"
+          },
+          "v_ajuste_ibscbs_comext": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "V Ajuste Ibscbs Comext",
+            "description": "Ajuste da base do IBS/CBS no comércio exterior; aceita negativo (item 2.13)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AjusteBCIn",
+        "description": "`valores/vAjusteBC` (itens 2.3 e 2.13): percentual **ou** valor do ajuste do ISSQN, e os documentos."
+      },
       "AjusteCompetIn": {
         "properties": {
           "competApur": {
@@ -16264,6 +17746,54 @@
           "vCBS_cents"
         ],
         "title": "AjusteCompetIn"
+      },
+      "AjusteLocacaoImovelIn": {
+        "properties": {
+          "tp_ajuste": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "99"
+            ],
+            "title": "Tp Ajuste"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "descricao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descricao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tp_ajuste",
+          "valor"
+        ],
+        "title": "AjusteLocacaoImovelIn",
+        "description": "`gAjusteBCLocImoveis`: até 1000 por unidade no 1.01 e 10 no 1.02 (conferido na montagem)."
       },
       "AlcZfmCbsIn": {
         "properties": {
@@ -16959,6 +18489,34 @@
         "title": "AquaviarioIn",
         "description": "`infModal/aquav` (Anexo I, item 3.4)."
       },
+      "ArquivoOut": {
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "partes": {
+            "type": "integer",
+            "title": "Partes"
+          },
+          "download": {
+            "type": "string",
+            "title": "Download"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bytes",
+          "sha256",
+          "partes",
+          "download"
+        ],
+        "title": "ArquivoOut"
+      },
       "ArtigoPerigosoIn": {
         "properties": {
           "numero_onu": {
@@ -17009,6 +18567,70 @@
         ],
         "title": "ArtigoPerigosoIn"
       },
+      "AtividadeEventoIn": {
+        "properties": {
+          "nome": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Nome"
+          },
+          "dt_ini": {
+            "type": "string",
+            "format": "date",
+            "title": "Dt Ini"
+          },
+          "dt_fim": {
+            "type": "string",
+            "format": "date",
+            "title": "Dt Fim"
+          },
+          "c_mun": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "C Mun"
+          },
+          "id_atv_evt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id Atv Evt"
+          },
+          "endereco": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnderecoEventoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nome",
+          "dt_ini",
+          "dt_fim"
+        ],
+        "title": "AtividadeEventoIn",
+        "description": "`serv/atvEvento`: `id_atv_evt` **ou** `endereco`; `c_mun` só nos subitens 12.13 e 17.10 (item 2.14)."
+      },
       "AutorizacaoOut": {
         "properties": {
           "url": {
@@ -17058,6 +18680,36 @@
           "codigo_agencia"
         ],
         "title": "BancoIn"
+      },
+      "BemMovelIn": {
+        "properties": {
+          "ncm": {
+            "type": "string",
+            "pattern": "^[0-9]{8}$",
+            "title": "Ncm"
+          },
+          "descricao": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Descricao"
+          },
+          "quantidade": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Quantidade"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ncm",
+          "descricao",
+          "quantidade"
+        ],
+        "title": "BemMovelIn",
+        "description": "Uma ocorrência de `IBSCBS/bensMoveis` (item 2.7, fato gerador 99.04)."
       },
       "Body_criar_lote_v1_lotes_post": {
         "properties": {
@@ -17685,7 +19337,7 @@
           "substituicao": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/SubstituicaoIn"
+                "$ref": "#/components/schemas/app__cte__schemas__SubstituicaoIn"
               },
               {
                 "type": "null"
@@ -18880,7 +20532,7 @@
           "substituicao": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/SubstituicaoIn"
+                "$ref": "#/components/schemas/app__cte__schemas__SubstituicaoIn"
               },
               {
                 "type": "null"
@@ -19357,7 +21009,7 @@
           "substituicao": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/SubstituicaoIn"
+                "$ref": "#/components/schemas/app__cte__schemas__SubstituicaoIn"
               },
               {
                 "type": "null"
@@ -20036,7 +21688,7 @@
           "substituicao": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/SubstituicaoIn"
+                "$ref": "#/components/schemas/app__cte__schemas__SubstituicaoIn"
               },
               {
                 "type": "null"
@@ -20447,7 +22099,7 @@
             "maxLength": 255,
             "minLength": 15,
             "title": "Justificativa",
-            "description": "15 a 255 caracteres (MOC 7.0 §4.9.1); apenas intenção local"
+            "description": "15 a 255 caracteres (MOC 7.0 §4.9.1); vai inteira no xJust do evento 110111"
           }
         },
         "additionalProperties": false,
@@ -20537,6 +22189,48 @@
               }
             ],
             "title": "Evento Preparado Em"
+          },
+          "tipo_evento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo Evento",
+            "description": "110111 quando o evento foi transmitido"
+          },
+          "sequencia": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sequencia",
+            "description": "nSeqEvento do evento transmitido"
+          },
+          "registrado": {
+            "type": "boolean",
+            "title": "Registrado",
+            "description": "true quando o cancelamento está registrado no autorizador, com prova",
+            "default": false
+          },
+          "ja_estava_registrado": {
+            "type": "boolean",
+            "title": "Ja Estava Registrado",
+            "description": "true quando nada foi enviado agora (repetição) ou o autorizador respondeu 573 com a prova",
+            "default": false
+          },
+          "cancelamento_a_confirmar": {
+            "type": "boolean",
+            "title": "Cancelamento A Confirmar",
+            "description": "true quando o autorizador respondeu 573 e a consulta não trouxe a prova: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo",
+            "default": false
           }
         },
         "type": "object",
@@ -20549,7 +22243,7 @@
           "simulada"
         ],
         "title": "CancelamentoNfceOut",
-        "description": "Estado local; nunca afirma cancelamento aceito pela SEFAZ."
+        "description": "Cancelamento da NFC-e. `autorizada` e `registrado` só com o evento registrado e a prova gravada."
       },
       "CancelamentoNfceSimuladaIn": {
         "properties": {
@@ -20618,6 +22312,104 @@
           "chave"
         ],
         "title": "CancelamentoOut"
+      },
+      "CancelamentoSubstituicaoIn": {
+        "properties": {
+          "justificativa": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 15,
+            "title": "Justificativa",
+            "description": "xJust, 15 a 255 caracteres (NT 2018.004 P30)"
+          },
+          "chave_substituta": {
+            "type": "string",
+            "pattern": "^[0-9]{44}$",
+            "title": "Chave Substituta",
+            "description": "chave da NFC-e emitida em contingência off-line para a mesma operação (chNFeRef, P31)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "justificativa",
+          "chave_substituta"
+        ],
+        "title": "CancelamentoSubstituicaoIn"
+      },
+      "CancelamentoSubstituicaoOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "chave_substituta": {
+            "type": "string",
+            "title": "Chave Substituta"
+          },
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento",
+            "default": "110112"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "cstat": {
+            "type": "string",
+            "title": "Cstat",
+            "description": "cStat literal da autoridade (135 registrado, 573 duplicidade)"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "registrado": {
+            "type": "boolean",
+            "title": "Registrado",
+            "description": "true quando o evento está registrado no autorizador"
+          },
+          "ja_estava_registrado": {
+            "type": "boolean",
+            "title": "Ja Estava Registrado",
+            "description": "true quando nada foi enviado agora: o evento já estava registrado (repetição) ou o autorizador respondeu 573",
+            "default": false
+          },
+          "cancelamento_a_confirmar": {
+            "type": "boolean",
+            "title": "Cancelamento A Confirmar",
+            "description": "true quando o autorizador diz que o evento já consta (573), mas a consulta de situação não trouxe a prova: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "chave_substituta",
+          "sequencia",
+          "cstat",
+          "registrado"
+        ],
+        "title": "CancelamentoSubstituicaoOut"
       },
       "CapacidadesOut": {
         "properties": {
@@ -21206,6 +22998,62 @@
         ],
         "title": "CoberturaOut"
       },
+      "CobrancaCondominioIn": {
+        "properties": {
+          "tp_cobranca": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "05",
+              "99"
+            ],
+            "title": "Tp Cobranca"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "descricao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descricao"
+          },
+          "detalhes": {
+            "items": {
+              "$ref": "#/components/schemas/DetalheCobrancaIn"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Detalhes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tp_cobranca",
+          "valor"
+        ],
+        "title": "CobrancaCondominioIn"
+      },
       "CodigosOut": {
         "properties": {
           "tag": {
@@ -21588,6 +23436,40 @@
         ],
         "title": "CondicaoIn"
       },
+      "CondominiosIn": {
+        "properties": {
+          "d_venc_orig": {
+            "type": "string",
+            "format": "date",
+            "title": "D Venc Orig"
+          },
+          "cobrancas": {
+            "items": {
+              "$ref": "#/components/schemas/CobrancaCondominioIn"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Cobrancas"
+          },
+          "descontos": {
+            "items": {
+              "$ref": "#/components/schemas/DescontoCondominioIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Descontos"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "d_venc_orig",
+          "cobrancas"
+        ],
+        "title": "CondominiosIn",
+        "description": "`IBSCBS/condominios` (item 2.15, subitem 99.05): `valor` da emissão = soma das cobranças; exige `imovel`."
+      },
       "CondutorIn": {
         "properties": {
           "nome": {
@@ -21853,6 +23735,42 @@
         },
         "type": "object",
         "title": "ConsultaIn"
+      },
+      "ConsultaNfseOut": {
+        "properties": {
+          "pagina": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pagina"
+          },
+          "notas": {
+            "items": {
+              "$ref": "#/components/schemas/NotaMunicipalOut"
+            },
+            "type": "array",
+            "title": "Notas"
+          },
+          "mensagens": {
+            "items": {
+              "$ref": "#/components/schemas/MensagemMunicipioOut"
+            },
+            "type": "array",
+            "title": "Mensagens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "notas",
+          "mensagens"
+        ],
+        "title": "ConsultaNfseOut",
+        "description": "Página de NFS-e (até 50) ou as mensagens do município quando ele não achou nada."
       },
       "ConsultaOut": {
         "properties": {
@@ -23270,6 +25188,69 @@
         ],
         "title": "CsrtOut"
       },
+      "DelegacaoIn": {
+        "properties": {
+          "documentos": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "nfe",
+                "nfce",
+                "nfse",
+                "cte",
+                "cteos",
+                "mdfe"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Documentos"
+          },
+          "direcoes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "emitidos",
+                "recebidos"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Direcoes"
+          },
+          "inicio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inicio"
+          },
+          "fim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fim"
+          }
+        },
+        "type": "object",
+        "required": [
+          "documentos",
+          "direcoes"
+        ],
+        "title": "DelegacaoIn",
+        "description": "Acesso delegado (o \"módulo do contador\", ADR 0025): o que o terceiro pode ler e exportar.\n\nSem `inicio`/`fim`, qualquer período; com eles, a exportação pedida precisa caber na janela."
+      },
       "DesacordoIn": {
         "properties": {
           "observacao": {
@@ -23341,6 +25322,45 @@
         ],
         "title": "DescargaIn",
         "description": "`infMunDescarga`. CT-e (`infCTe`) para o prestador de serviço de transporte; NF-e (`infNFe`) para o carga\nprópria e para quem emitirá CT-e globalizado (MOC, F14 a F16). Ao menos uma chave por município (F26)."
+      },
+      "DescontoCondominioIn": {
+        "properties": {
+          "tp_desconto": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Tp Desconto",
+            "description": "1 incondicionado, 2 condicionado"
+          },
+          "descricao": {
+            "type": "string",
+            "maxLength": 150,
+            "minLength": 1,
+            "title": "Descricao"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tp_desconto",
+          "descricao",
+          "valor"
+        ],
+        "title": "DescontoCondominioIn"
       },
       "DesoneracaoIn": {
         "properties": {
@@ -23730,6 +25750,48 @@
         ],
         "title": "DetPagIn"
       },
+      "DetalheCobrancaIn": {
+        "properties": {
+          "tp_detalhe": {
+            "type": "string",
+            "pattern": "^(0(0[1-9]|[12][0-9]|3[0-6])|999)$",
+            "title": "Tp Detalhe",
+            "description": "001 a 036 ou 999"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "descricao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descricao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tp_detalhe",
+          "valor"
+        ],
+        "title": "DetalheCobrancaIn"
+      },
       "DevTribIn": {
         "properties": {
           "pDevTrib_ppm": {
@@ -23758,6 +25820,47 @@
           "vDevTrib_cents"
         ],
         "title": "DevTribIn"
+      },
+      "DfeNacionalIn": {
+        "properties": {
+          "tipo_chave": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3",
+              "9"
+            ],
+            "title": "Tipo Chave"
+          },
+          "chave": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Chave"
+          },
+          "x_tipo_chave": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X Tipo Chave"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipo_chave",
+          "chave"
+        ],
+        "title": "DfeNacionalIn",
+        "description": "`dFeNacional`: documento do repositório nacional (1 NFS-e, 2 NF-e, 3 CT-e, 9 outro)."
       },
       "DiIn": {
         "properties": {
@@ -24058,6 +26161,195 @@
           "valor"
         ],
         "title": "DispositivoValePedagioIn"
+      },
+      "DocFiscalOutroIn": {
+        "properties": {
+          "c_mun": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "C Mun"
+          },
+          "numero": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Numero"
+          },
+          "descricao": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Descricao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "c_mun",
+          "numero",
+          "descricao"
+        ],
+        "title": "DocFiscalOutroIn",
+        "description": "`docFiscalOutro`: documento fiscal fora do repositório nacional."
+      },
+      "DocOutroIn": {
+        "properties": {
+          "numero": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Numero"
+          },
+          "descricao": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Descricao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "numero",
+          "descricao"
+        ],
+        "title": "DocOutroIn",
+        "description": "`docOutro`: documento não fiscal."
+      },
+      "DocumentoAjusteBCIn": {
+        "properties": {
+          "tp_ajuste": {
+            "type": "string",
+            "enum": [
+              "2",
+              "5",
+              "6",
+              "7",
+              "8",
+              "9",
+              "99",
+              "101",
+              "102",
+              "103",
+              "104",
+              "105",
+              "199"
+            ],
+            "title": "Tp Ajuste",
+            "description": "`tpAjusteBC`; 1, 3 e 4 foram descontinuados (item 2.3)"
+          },
+          "x_tp_ajuste": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 150,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X Tp Ajuste"
+          },
+          "v_tot_doc": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "V Tot Doc"
+          },
+          "v_ajuste_aplic": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "V Ajuste Aplic",
+            "description": "Menor ou igual a `v_tot_doc`"
+          },
+          "dt_emi_doc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dt Emi Doc"
+          },
+          "dt_comp_doc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dt Comp Doc"
+          },
+          "dfe_nacional": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DfeNacionalIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "doc_fiscal_outro": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocFiscalOutroIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "doc_outro": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocOutroIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fornecedor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FornecedorIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tp_ajuste",
+          "v_tot_doc",
+          "v_ajuste_aplic"
+        ],
+        "title": "DocumentoAjusteBCIn",
+        "description": "`docAjusteBC` (NT 009 v1.02 item 2.3): exatamente um entre `dfe_nacional`, `doc_fiscal_outro` e `doc_outro`."
       },
       "DocumentoAnteriorIn": {
         "properties": {
@@ -24888,6 +27180,16 @@
               }
             ],
             "title": "Xml Autorizado"
+          },
+          "substituicao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VinculoSubstituicaoOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -24902,6 +27204,66 @@
       },
       "EmissaoIn": {
         "properties": {
+          "ajuste_bc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AjusteBCIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`valores/vAjusteBC` (itens 2.3 e 2.13)"
+          },
+          "atividade_evento": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AtividadeEventoIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`serv/atvEvento` (item 2.14)"
+          },
+          "imovel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImovelIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`IBSCBS/imovel` (item 2.6)"
+          },
+          "bens_moveis": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BemMovelIn"
+                },
+                "type": "array",
+                "maxItems": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bens Moveis",
+            "description": "`IBSCBS/bensMoveis` (item 2.7)"
+          },
+          "condominios": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CondominiosIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`IBSCBS/condominios` (itens 2.15 e 2.19)"
+          },
           "idempotency_key": {
             "anyOf": [
               {
@@ -25390,6 +27752,102 @@
         ],
         "title": "EncerramentoMDFeIn"
       },
+      "EnderecoEventoIn": {
+        "properties": {
+          "logradouro": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Logradouro"
+          },
+          "numero": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Numero"
+          },
+          "bairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Bairro"
+          },
+          "cep": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{5}-?[0-9]{3}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cep"
+          },
+          "exterior": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnderecoExteriorSimplesIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "complemento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 156,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complemento"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "logradouro",
+          "numero",
+          "bairro"
+        ],
+        "title": "EnderecoEventoIn",
+        "description": "`atvEvento/end`: CEP **ou** endereço no exterior."
+      },
+      "EnderecoExteriorSimplesIn": {
+        "properties": {
+          "codigo_postal": {
+            "type": "string",
+            "maxLength": 11,
+            "minLength": 1,
+            "title": "Codigo Postal"
+          },
+          "cidade": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Cidade"
+          },
+          "estado_provincia": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Estado Provincia"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "codigo_postal",
+          "cidade",
+          "estado_provincia"
+        ],
+        "title": "EnderecoExteriorSimplesIn"
+      },
       "EnderecoFerroviaIn": {
         "properties": {
           "logradouro": {
@@ -25469,6 +27927,61 @@
           "uf"
         ],
         "title": "EnderecoFerroviaIn"
+      },
+      "EnderecoImovelIn": {
+        "properties": {
+          "cep": {
+            "type": "string",
+            "pattern": "^[0-9]{5}-?[0-9]{3}$",
+            "title": "Cep"
+          },
+          "logradouro": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Logradouro"
+          },
+          "numero": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Numero"
+          },
+          "complemento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 156,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complemento"
+          },
+          "bairro": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bairro"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "cep",
+          "logradouro",
+          "numero"
+        ],
+        "title": "EnderecoImovelIn"
       },
       "EnderecoIn": {
         "properties": {
@@ -27171,6 +29684,252 @@
         ],
         "title": "EventoV2Out"
       },
+      "ExportacaoIn": {
+        "properties": {
+          "inicio": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Inicio",
+            "description": "Início do período (data de emissão), com fuso"
+          },
+          "fim": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fim",
+            "description": "Fim do período (inclusive), com fuso"
+          },
+          "documentos": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "nfe",
+                    "nfce",
+                    "nfse",
+                    "cte",
+                    "cteos",
+                    "mdfe"
+                  ]
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Documentos"
+          },
+          "direcoes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "emitidos",
+                    "recebidos"
+                  ]
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direcoes"
+          },
+          "situacoes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "autorizado",
+                    "cancelado",
+                    "denegado",
+                    "rejeitado",
+                    "pendente"
+                  ]
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Situacoes"
+          },
+          "incluir_eventos": {
+            "type": "boolean",
+            "title": "Incluir Eventos",
+            "description": "Inclui cancelamento, carta de correção e demais eventos",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "inicio",
+          "fim"
+        ],
+        "title": "ExportacaoIn",
+        "description": "Pedido de exportação. Sem `documentos`/`direcoes`, vale tudo o que a credencial alcança."
+      },
+      "ExportacaoOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "estado": {
+            "type": "string",
+            "title": "Estado"
+          },
+          "etapa": {
+            "type": "string",
+            "title": "Etapa"
+          },
+          "solicitante": {
+            "type": "string",
+            "title": "Solicitante"
+          },
+          "acesso_delegado": {
+            "type": "boolean",
+            "title": "Acesso Delegado"
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Inicio"
+          },
+          "fim": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fim"
+          },
+          "documentos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Documentos"
+          },
+          "direcoes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Direcoes"
+          },
+          "situacoes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Situacoes"
+          },
+          "incluir_eventos": {
+            "type": "boolean",
+            "title": "Incluir Eventos"
+          },
+          "corte_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Corte Em"
+          },
+          "criada_em": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Criada Em"
+          },
+          "progresso": {
+            "$ref": "#/components/schemas/ProgressoOut"
+          },
+          "tentativas": {
+            "type": "integer",
+            "title": "Tentativas"
+          },
+          "erro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erro"
+          },
+          "contagem": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contagem"
+          },
+          "arquivo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArquivoOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "concluida_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concluida Em"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "estado",
+          "etapa",
+          "solicitante",
+          "acesso_delegado",
+          "inicio",
+          "fim",
+          "documentos",
+          "direcoes",
+          "situacoes",
+          "incluir_eventos",
+          "corte_em",
+          "criada_em",
+          "progresso",
+          "tentativas"
+        ],
+        "title": "ExportacaoOut"
+      },
       "FaixaOut": {
         "properties": {
           "inicio": {
@@ -27527,6 +30286,30 @@
           "sha256"
         ],
         "title": "FonteRejeicaoOut"
+      },
+      "FornecedorIn": {
+        "properties": {
+          "documento": {
+            "type": "string",
+            "pattern": "^[0-9./-]{11,18}$",
+            "title": "Documento",
+            "description": "CNPJ ou CPF"
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Nome"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "documento",
+          "nome"
+        ],
+        "title": "FornecedorIn",
+        "description": "`fornec`: quem forneceu o documento que ajusta a base."
       },
       "FretamentoIn": {
         "properties": {
@@ -29695,6 +32478,40 @@
         ],
         "title": "IiIn"
       },
+      "ImovelIn": {
+        "properties": {
+          "c_mun": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "C Mun"
+          },
+          "locacao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocacaoImovelIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unidades": {
+            "items": {
+              "$ref": "#/components/schemas/UnidadeImobiliariaIn"
+            },
+            "type": "array",
+            "maxItems": 99,
+            "title": "Unidades"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "c_mun"
+        ],
+        "title": "ImovelIn",
+        "description": "`IBSCBS/imovel` (item 2.6, fato gerador 99.03)."
+      },
       "ImpostoDevolIn": {
         "properties": {
           "pDevol_ppm": {
@@ -31108,6 +33925,57 @@
         ],
         "title": "ItemIn"
       },
+      "ItemLoteRpsOut": {
+        "properties": {
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Invoice Id"
+          },
+          "rps_numero": {
+            "type": "integer",
+            "title": "Rps Numero"
+          },
+          "rps_serie": {
+            "type": "string",
+            "title": "Rps Serie"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StatusFatura"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "erro": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erro"
+          }
+        },
+        "type": "object",
+        "required": [
+          "invoice_id",
+          "rps_numero",
+          "rps_serie",
+          "status"
+        ],
+        "title": "ItemLoteRpsOut",
+        "description": "Situação da fatura de um RPS do lote."
+      },
       "ItemNbsOut": {
         "properties": {
           "codigo": {
@@ -31227,6 +34095,97 @@
           "detalhe"
         ],
         "title": "ItemOut"
+      },
+      "ItemRpsIn": {
+        "properties": {
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "descricao": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Descricao"
+          },
+          "competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Competencia",
+            "description": "AAAA-MM; vazio usa a data atual"
+          },
+          "tomador_documento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Documento"
+          },
+          "tomador_nome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Nome"
+          },
+          "tomador_email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "email"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Email"
+          },
+          "referencia_externa": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencia Externa"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valor",
+          "descricao"
+        ],
+        "title": "ItemRpsIn",
+        "description": "Um serviço do lote. Mesmos campos de negócio de `EmissaoIn`; a chave, o ambiente e o município são do lote."
       },
       "ItemSimulacaoIn": {
         "properties": {
@@ -32079,6 +35038,85 @@
         ],
         "title": "ListaRejeicoesOut"
       },
+      "LocacaoImovelIn": {
+        "properties": {
+          "p_copropriedade": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "P Copropriedade"
+          },
+          "v_tot_oper": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "V Tot Oper"
+          },
+          "v_desc_incond_tot": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "V Desc Incond Tot"
+          },
+          "v_desc_cond_tot": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "V Desc Cond Tot"
+          },
+          "d_venc_orig": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Venc Orig"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "p_copropriedade",
+          "v_tot_oper"
+        ],
+        "title": "LocacaoImovelIn",
+        "description": "`imovel/gLocacao` (item 2.6)."
+      },
       "LocalIn": {
         "properties": {
           "municipio_ibge": {
@@ -32342,6 +35380,130 @@
           "falhas"
         ],
         "title": "LoteOut"
+      },
+      "LoteRpsIn": {
+        "properties": {
+          "ambiente": {
+            "$ref": "#/components/schemas/AmbienteFiscal",
+            "default": "homologacao"
+          },
+          "municipio_ibge": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Municipio Ibge",
+            "description": "Obrigatório quando o tenant tem configuração fiscal para mais de um município."
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ItemRpsIn"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Itens"
+          },
+          "sincrono": {
+            "type": "boolean",
+            "title": "Sincrono",
+            "description": "`RecepcionarLoteRpsSincrono`: as NFS-e voltam na própria chamada, sem protocolo para consultar. O padrão é o assíncrono (`RecepcionarLoteRps`).",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "itens"
+        ],
+        "title": "LoteRpsIn",
+        "description": "Lote de RPS para `RecepcionarLoteRps` (ABRASF 2.04): um único erro rejeita o lote inteiro."
+      },
+      "LoteRpsOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StatusLoteMunicipal"
+          },
+          "municipio_ibge": {
+            "type": "string",
+            "title": "Municipio Ibge"
+          },
+          "ambiente": {
+            "$ref": "#/components/schemas/AmbienteFiscal"
+          },
+          "numero_lote": {
+            "type": "integer",
+            "title": "Numero Lote"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "situacao_municipio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Situacao Municipio",
+            "description": "`tsSituacaoLoteRps`: 1 não recebido, 2 não processado, 3 com erro, 4 com sucesso"
+          },
+          "mensagem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mensagem"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ItemLoteRpsOut"
+            },
+            "type": "array",
+            "title": "Itens"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "description": "True quando a Idempotency-Key já tinha criado este lote.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "municipio_ibge",
+          "ambiente",
+          "numero_lote",
+          "itens"
+        ],
+        "title": "LoteRpsOut",
+        "description": "Lote de RPS: o protocolo do município, a situação do lote e a de cada item."
       },
       "MDFeIn": {
         "properties": {
@@ -33170,6 +36332,35 @@
         ],
         "title": "MemoriaRegimeOut"
       },
+      "MensagemMunicipioOut": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "mensagem": {
+            "type": "string",
+            "title": "Mensagem"
+          },
+          "correcao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correcao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "mensagem"
+        ],
+        "title": "MensagemMunicipioOut"
+      },
       "MetodoDifal": {
         "type": "string",
         "enum": [
@@ -33645,24 +36836,36 @@
       "NfceV2In": {
         "properties": {
           "url_qrcode": {
-            "type": "string",
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Url Qrcode"
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url Qrcode",
+            "description": "omitida, o motor usa a da fonte oficial vigente da UF (app/nfe/qrcode_uf.py)"
           },
           "url_consulta": {
-            "type": "string",
-            "maxLength": 85,
-            "minLength": 21,
-            "title": "Url Consulta"
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 85,
+                "minLength": 21
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url Consulta",
+            "description": "urlChave; omitida, sai a da fonte oficial, como a página mostra"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "url_qrcode",
-          "url_consulta"
-        ],
         "title": "NfceV2In",
         "description": "Dados próprios da NFC-e: URLs públicas da UF para o QR Code v3 e a consulta pela chave."
       },
@@ -33901,6 +37104,69 @@
           "numero"
         ],
         "title": "NotaDoContainerIn"
+      },
+      "NotaMunicipalOut": {
+        "properties": {
+          "numero": {
+            "type": "string",
+            "title": "Numero"
+          },
+          "codigo_verificacao": {
+            "type": "string",
+            "title": "Codigo Verificacao"
+          },
+          "data_emissao": {
+            "type": "string",
+            "title": "Data Emissao"
+          },
+          "cancelada": {
+            "type": "boolean",
+            "title": "Cancelada"
+          },
+          "prestador": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prestador",
+            "description": "CNPJ ou CPF do prestador da nota"
+          },
+          "rps_numero": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rps Numero"
+          },
+          "rps_serie": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rps Serie"
+          }
+        },
+        "type": "object",
+        "required": [
+          "numero",
+          "codigo_verificacao",
+          "data_emissao",
+          "cancelada"
+        ],
+        "title": "NotaMunicipalOut",
+        "description": "Uma NFS-e municipal devolvida por consulta (leitura; nada é gravado)."
       },
       "ObservacaoIn": {
         "properties": {
@@ -34923,6 +38189,7 @@
             "type": "string",
             "enum": [
               "1",
+              "4",
               "9"
             ],
             "title": "Tipo Emissao",
@@ -34939,21 +38206,47 @@
             ]
           },
           "url_qrcode": {
-            "type": "string",
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Url Qrcode"
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url Qrcode",
+            "description": "endereço do QR Code da UF; omitido, o motor usa o da fonte oficial vigente (app/nfe/qrcode_uf.py); informado, tem de estar na fonte (recusa antes de numerar), salvo UF sem linha utilizável"
           },
           "url_consulta": {
-            "type": "string",
-            "maxLength": 85,
-            "minLength": 21,
-            "title": "Url Consulta"
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 85,
+                "minLength": 21
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url Consulta",
+            "description": "urlChave da UF; omitida, sai a da fonte oficial, como a página mostra"
           },
           "sincrono": {
             "type": "boolean",
             "title": "Sincrono",
             "default": true
+          },
+          "versao_qrcode": {
+            "type": "string",
+            "enum": [
+              "2",
+              "3"
+            ],
+            "title": "Versao Qrcode",
+            "description": "Versão do QR Code (NT 2025.001): 3 (padrão, sem CSC; aceita em todas as UFs) ou 2 (só emissão normal, com o CSC da UF e do ambiente lido do cofre: PUT /v2/nfce/credenciais/csc; sem ele, CSC_AUSENTE)",
+            "default": "3"
           },
           "assinatura_qrcode": {
             "anyOf": [
@@ -34974,9 +38267,7 @@
         "required": [
           "emitente",
           "destinatario",
-          "itens",
-          "url_qrcode",
-          "url_consulta"
+          "itens"
         ],
         "title": "PedidoNfceIn",
         "description": "Contrato próprio da NFC-e, incluindo lote assíncrono testável localmente."
@@ -36249,6 +39540,24 @@
         ],
         "title": "ProdutoPredominanteIn",
         "description": "`prodPred`: obrigatório para `tipo_emitente` 1 e 3 (F54); com NCM e lotação na carga lotação (F55, F55a)."
+      },
+      "ProgressoOut": {
+        "properties": {
+          "total_itens": {
+            "type": "integer",
+            "title": "Total Itens"
+          },
+          "itens_processados": {
+            "type": "integer",
+            "title": "Itens Processados"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_itens",
+          "itens_processados"
+        ],
+        "title": "ProgressoOut"
       },
       "ProprietarioIn": {
         "properties": {
@@ -37687,7 +40996,18 @@
             "title": "Chave"
           },
           "status": {
-            "$ref": "#/components/schemas/StatusRegularizacao"
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "simulated",
+              "not_found",
+              "rejected",
+              "error",
+              "authorized"
+            ],
+            "title": "Status",
+            "description": "pending: na fila; processing: enviada sem desfecho (o worker consulta antes de reenviar); rejected; authorized: autorizada com prova; simulated/not_found/error: só no retorno sintético (/simular)"
           },
           "cstat": {
             "type": "string",
@@ -37739,7 +41059,7 @@
           "simulada"
         ],
         "title": "RegularizacaoOut",
-        "description": "Estado operacional; nunca afirma autorização fiscal."
+        "description": "Estado da regularização da NFC-e off-line; `autorizada` só com o protocolo gravado no documento."
       },
       "RegularizacaoSimuladaIn": {
         "properties": {
@@ -38610,6 +41930,49 @@
         ],
         "title": "SerieOut"
       },
+      "ServicoEpecOut": {
+        "properties": {
+          "servico": {
+            "type": "string",
+            "title": "Servico",
+            "description": "RecepcaoEPEC ou EPECStatusServico"
+          },
+          "ambiente": {
+            "$ref": "#/components/schemas/AmbienteFiscal"
+          },
+          "uf": {
+            "type": "string",
+            "title": "Uf",
+            "default": "SP"
+          },
+          "url_na_fonte": {
+            "type": "string",
+            "title": "Url Na Fonte",
+            "description": "como está na página de WebServices da NFC-e da SEFAZ-SP"
+          },
+          "utilizavel": {
+            "type": "boolean",
+            "title": "Utilizavel",
+            "description": "false: o motor recusa usar o serviço e diz por quê"
+          },
+          "pendencias": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Pendencias"
+          }
+        },
+        "type": "object",
+        "required": [
+          "servico",
+          "ambiente",
+          "url_na_fonte",
+          "utilizavel",
+          "pendencias"
+        ],
+        "title": "ServicoEpecOut"
+      },
       "SimplesIn": {
         "properties": {
           "permite_credito": {
@@ -39028,6 +42391,18 @@
         "title": "StatusFatura",
         "description": "Ciclo de vida da fatura que originará o documento fiscal."
       },
+      "StatusLoteMunicipal": {
+        "type": "string",
+        "enum": [
+          "enviando",
+          "enviado",
+          "processado",
+          "rejeitado",
+          "ambiguo"
+        ],
+        "title": "StatusLoteMunicipal",
+        "description": "Onde o lote está. `ENVIANDO`, `ENVIADO` e `AMBIGUO` aceitam nova consulta ao município."
+      },
       "StatusOut": {
         "properties": {
           "autorizado": {
@@ -39089,19 +42464,6 @@
           "proximo_passo"
         ],
         "title": "StatusOut"
-      },
-      "StatusRegularizacao": {
-        "type": "string",
-        "enum": [
-          "pending",
-          "processing",
-          "simulated",
-          "not_found",
-          "rejected",
-          "error"
-        ],
-        "title": "StatusRegularizacao",
-        "description": "Estado operacional da fila local de NFC-e offline.\n\nEstes valores não são autorização fiscal. A autorização continua sendo\nprovada somente por protocolo no `FiscalDocument`."
       },
       "StatusServicoOut": {
         "properties": {
@@ -39183,27 +42545,6 @@
           "suspended"
         ],
         "title": "StatusTenant"
-      },
-      "SubstituicaoIn": {
-        "properties": {
-          "chave": {
-            "type": "string",
-            "pattern": "^[0-9]{44}$",
-            "title": "Chave"
-          },
-          "altera_tomador": {
-            "type": "boolean",
-            "title": "Altera Tomador",
-            "default": false
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "chave"
-        ],
-        "title": "SubstituicaoIn",
-        "description": "`infCteSub`: chave do CT-e substituído; `altera_tomador` marca a substituição para trocar o tomador."
       },
       "TenantCreate": {
         "properties": {
@@ -41247,6 +44588,58 @@
         ],
         "title": "UfResumoOut"
       },
+      "UnidadeImobiliariaIn": {
+        "properties": {
+          "c_cib": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 8,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "C Cib"
+          },
+          "endereco": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnderecoImovelIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "insc_imob_fisc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Insc Imob Fisc"
+          },
+          "ajustes": {
+            "items": {
+              "$ref": "#/components/schemas/AjusteLocacaoImovelIn"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Ajustes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UnidadeImobiliariaIn",
+        "description": "`gUnidImob`: `c_cib` **ou** `endereco`."
+      },
       "UsoCertificadoOut": {
         "properties": {
           "id": {
@@ -41843,6 +45236,30 @@
             ],
             "title": "Chave Emitida Em"
           },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          },
+          "delegacao": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delegacao"
+          },
           "api_key": {
             "type": "string",
             "title": "Api Key",
@@ -41879,12 +45296,36 @@
                 "leitura",
                 "emissao",
                 "eventos",
-                "recebidos"
+                "recebidos",
+                "exportacao"
               ]
             },
             "type": "array",
             "minItems": 1,
             "title": "Escopos"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em",
+            "description": "Prazo do vínculo; vencido, a credencial deixa de valer"
+          },
+          "delegacao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DelegacaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -41893,7 +45334,7 @@
           "escopos"
         ],
         "title": "VinculoIn",
-        "description": "O tenant autoriza outro consumidor. `escopos` precisa de pelo menos um: vínculo sem escopo não serve."
+        "description": "O tenant autoriza outro consumidor. `escopos` precisa de pelo menos um: vínculo sem escopo não serve.\n\nCom `delegacao`, é **acesso delegado** (ADR 0025): só `leitura` e `exportacao`, só as rotas de exportação, só os\ndocumentos, direções e período da delegação. `exportacao` exige `delegacao`. `expira_em` vale para qualquer\nvínculo: vencido, a credencial deixa de autenticar."
       },
       "VinculoOut": {
         "properties": {
@@ -41962,6 +45403,30 @@
               }
             ],
             "title": "Chave Emitida Em"
+          },
+          "expira_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expira Em"
+          },
+          "delegacao": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delegacao"
           }
         },
         "type": "object",
@@ -41974,6 +45439,73 @@
           "created_at"
         ],
         "title": "VinculoOut"
+      },
+      "VinculoSubstituicaoOut": {
+        "properties": {
+          "substitui_invoice_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Invoice Id",
+            "description": "Fatura da NFS-e que esta substituiu."
+          },
+          "substitui_chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Chave"
+          },
+          "substituida_por_invoice_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substituida Por Invoice Id",
+            "description": "Fatura da NFS-e que substituiu esta."
+          },
+          "substituida_por_chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substituida Por Chave"
+          },
+          "situacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Situacao",
+            "description": "`substituida`: o autorizador cancelou esta nota pela substituta; `a_confirmar`: a substituta existe, mas o cancelamento desta ainda não foi confirmado; `aguardando_autorizador`: a substituta ainda não tem desfecho."
+          }
+        },
+        "type": "object",
+        "title": "VinculoSubstituicaoOut",
+        "description": "As duas pontas de uma substituição, vistas de qualquer uma delas."
       },
       "VivoOut": {
         "properties": {
@@ -43532,6 +47064,27 @@
         "title": "ParcelaIn",
         "description": "`gIBSUF`, `gIBSMun` ou `gCBS`."
       },
+      "app__cte__schemas__SubstituicaoIn": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "pattern": "^[0-9]{44}$",
+            "title": "Chave"
+          },
+          "altera_tomador": {
+            "type": "boolean",
+            "title": "Altera Tomador",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chave"
+        ],
+        "title": "SubstituicaoIn",
+        "description": "`infCteSub`: chave do CT-e substituído; `altera_tomador` marca a substituição para trocar o tomador."
+      },
       "app__cte__schemas__ValoresIbsCbsIn": {
         "properties": {
           "base": {
@@ -43914,6 +47467,121 @@
         ],
         "title": "DocumentoOut",
         "description": "Documento fiscal gerado."
+      },
+      "app__nfse__schemas__SubstituicaoIn": {
+        "properties": {
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "descricao": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Descricao"
+          },
+          "competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Competencia",
+            "description": "AAAA-MM. NFS-e nacional: a substituta mantém a competência da substituída (regras E0059 a E0064 do Anexo I); vazio usa a dela, e outro mês é recusado."
+          },
+          "tomador_documento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Documento"
+          },
+          "tomador_nome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Nome"
+          },
+          "tomador_email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "email"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Email"
+          },
+          "referencia_externa": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencia Externa"
+          },
+          "codigo_cancelamento": {
+            "type": "string",
+            "pattern": "^(0[1-5]|99|[1-5])$",
+            "title": "Codigo Cancelamento",
+            "description": "NFS-e nacional: `cMotivo` da substituição (`TSCodJustSubst`): 01 desenquadramento do Simples Nacional, 02 enquadramento no Simples Nacional, 03 inclusão retroativa de imunidade/isenção, 04 exclusão retroativa de imunidade/isenção, 05 rejeição pelo tomador ou intermediário responsável pelo recolhimento, 99 outros. NFS-e municipal ABRASF 2.04: `tsCodigoCancelamentoNfse` de 1 a 5.",
+            "examples": [
+              "99"
+            ]
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 15
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo",
+            "description": "NFS-e nacional: `xMotivo` (15 a 255 caracteres), obrigatório com `codigo_cancelamento` 99."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valor",
+          "descricao",
+          "codigo_cancelamento"
+        ],
+        "title": "SubstituicaoIn",
+        "description": "Substituição de NFS-e: o serviço da nota nova (a substituta) e o motivo da troca.\n\nContrato único de `POST /v1/emissoes/{id}/substituicao`, para a NFS-e nacional e a municipal ABRASF 2.04: os\ncampos de negócio são os de `EmissaoIn`; o ambiente, o município e o prestador são os da nota substituída.\nO domínio de `codigo_cancelamento` depende do leiaute da nota substituída e é conferido por ele."
       },
       "app__tax__schemas__CatalogoOut": {
         "properties": {

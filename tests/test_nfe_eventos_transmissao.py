@@ -126,9 +126,10 @@ class TestCancelamento:
         # Assinatura do evento: o schema exige `Signature` dentro de `evento`.
         assert b"Signature" in envelope
 
-    async def test_573_e_sucesso_idempotente(
+    async def test_573_sem_prova_e_idempotente_e_fica_a_confirmar(
         self, cliente, tenant_pronto, sessao_db, transporte_falso
     ) -> None:
+        """Sem endpoint de consulta, o 573 não traz prova: nada é reenviado, e não se diz registrado."""
         tenant_id = uuid.UUID(tenant_pronto["tenant"]["id"])
         await _documento(sessao_db, tenant_id)
         transporte_falso["resposta"] = retorno_evento(
@@ -141,7 +142,8 @@ class TestCancelamento:
 
         assert resposta.status_code == 200, resposta.text
         assert resposta.json()["ja_estava_registrado"] is True
-        assert resposta.json()["registrado"] is True
+        assert resposta.json()["registrado"] is False
+        assert resposta.json()["cancelamento_a_confirmar"] is True
 
     async def test_recusa_vira_erro_com_cstat(
         self, cliente, tenant_pronto, sessao_db, transporte_falso

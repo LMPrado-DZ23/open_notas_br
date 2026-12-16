@@ -1,7 +1,7 @@
 """eventos de quem recebeu o documento: tomador do CT-e e do CT-e OS (610110/610111) e contratante do MDF-e (110117)
 
 Revision ID: 0070
-Revises: 0047
+Revises: 0064
 Create Date: 2026-12-15
 
 Só tabela nova e vazia: `eventos_recebido` guarda o evento do tomador (CT-e) ou do contratante (MDF-e), com o `procEventoCTe` de prova, pendurado em
@@ -11,8 +11,8 @@ Nenhuma tabela existente muda: o upgrade é seguro com qualquer volume e o códi
 O downgrade **recusa** quando há linha: apagar o evento esconderia um desacordo que pode já estar registrado no
 fisco. Vazia, desfaz.
 
-`down_revision` é a 0047, a última desta linha; o integrador, ao juntar as linhas, reaponta a cadeia para a cabeça
-que existir (o número 0070 é o reservado a este lote).
+`down_revision` é a 0064, a cabeça da cadeia ao integrar (0047, 0048, 0056, 0075, 0064, 0070); o número 0070 é o
+reservado a este lote. Também acrescenta `nfe_eventos.reservado_ate` (reserva da tentativa de evento em voo).
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0070"
-down_revision: str | None = "0047"
+down_revision: str | None = "0064"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -52,6 +52,8 @@ MODELO_DO_TIPO: dict[str, str] = {
     TipoDocumento.CTE_OS: "67",
     TipoDocumento.MDFE: "58",
 }
+#: Tipo gravado de cada modelo da NF-e 4.00 (55 e 65): reconciliação, recibo e a rota de recibo usam este.
+TIPO_DO_MODELO: dict[str, TipoDocumento] = {"55": TipoDocumento.NFE, "65": TipoDocumento.NFCE}
 
 
 class DocumentoNaoEncontrado(Exception):
@@ -176,10 +178,7 @@ async def _documento(
 ) -> FiscalDocument:
     if modelo_da_chave(chave) != modelo_esperado:
         raise DocumentoNaoEncontrado(chave)
-    tipo_esperado = {
-        "55": TipoDocumento.NFE,
-        "65": TipoDocumento.NFCE,
-    }.get(modelo_esperado)
+    tipo_esperado = TIPO_DO_MODELO.get(modelo_esperado)
     if tipo_esperado is None:
         raise ValueError(f"modelo fiscal não suportado para reconciliação: {modelo_esperado!r}")
 
@@ -310,6 +309,7 @@ async def reconciliar(
 
 
 __all__ = [
+    "TIPO_DO_MODELO",
     "DocumentoNaoEncontrado",
     "ResultadoReconciliacao",
     "ambiente_do_documento",
@@ -328,30 +328,36 @@ __all__ = [
 
 
 async def aplicar_recibo(
-    sessao: AsyncSession, *, tenant_id: uuid.UUID, resultado: ResultadoRecibo
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    resultado: ResultadoRecibo,
+    modelo: str = "55",
 ) -> list[uuid.UUID]:
     """Aplica o desfecho de um lote assíncrono aos documentos do tenant.
 
     Só atualiza chave que pertence ao tenant — o retorno da SEFAZ pode trazer chaves de outros emitentes
-    quando o recibo é de lote compartilhado, e gravar isso seria escrever documento alheio.
+    quando o recibo é de lote compartilhado, e gravar isso seria escrever documento alheio. Só atualiza
+    chave do `modelo` consultado (55 ou 65): o recibo é do autorizador daquele modelo.
 
     Devolve os ids dos documentos que passaram a autorizados.
     """
+    tipo = TIPO_DO_MODELO[modelo]
     autorizados: list[uuid.UUID] = []
     # Ordem fixa: dois recibos com as mesmas notas travam as linhas na mesma sequência, sem deadlock.
     for item in sorted(resultado.resultados, key=lambda resposta: resposta.chave):
         try:
-            modelo = modelo_da_chave(item.chave)
+            modelo_da_chave_item = modelo_da_chave(item.chave)
         except ErroValidacaoNFe:
             continue
-        if modelo != "55":
+        if modelo_da_chave_item != modelo:
             continue
 
         documento = await reler_com_trava(
             sessao,
             tenant_id,
             FiscalDocument.chave == item.chave,
-            FiscalDocument.tipo_documento == TipoDocumento.NFE,
+            FiscalDocument.tipo_documento == tipo,
         )
         if documento is None:
             continue
