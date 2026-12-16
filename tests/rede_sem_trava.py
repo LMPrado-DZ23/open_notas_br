@@ -192,13 +192,13 @@ def _embrulhar(
     return conferido
 
 
-@pytest.fixture(autouse=True)
-def rede_sem_trava(monkeypatch: pytest.MonkeyPatch) -> Iterator[Vigia]:
-    """Liga o vigia em todo ponto de rede e falha o teste que chamou a rede com o banco travado."""
-    vigia = Vigia()
-    modos = {m for m in os.environ.get("REDE_SEM_TRAVA", "").split(",") if m}
+def modos_do_ambiente() -> set[str]:
+    return {m for m in os.environ.get("REDE_SEM_TRAVA", "").split(",") if m}
+
+
+def ligar(monkeypatch: pytest.MonkeyPatch, vigia: Vigia, modos: set[str]) -> None:
+    """Põe o vigia em cada ponto de rede (tudo desfeito pelo `monkeypatch` e pelo `desligar`)."""
     if "desligado" in modos:
-        yield vigia
         return
 
     import app.main  # noqa: F401 - carrega os módulos que importam `em_thread`
@@ -243,13 +243,7 @@ def rede_sem_trava(monkeypatch: pytest.MonkeyPatch) -> Iterator[Vigia]:
             monkeypatch.setattr(modulo, "em_thread", em_thread)
 
     monkeypatch.setattr(
-        httpx.AsyncClient,
-        "send",
-        _embrulhar(
-            httpx.AsyncClient.send,
-            vigia,
-            _pedido_http,
-        ),
+        httpx.AsyncClient, "send", _embrulhar(httpx.AsyncClient.send, vigia, _pedido_http)
     )
 
     # LCR: o dublê de `lcr_sem_rede` (ou o do teste) troca `revogacao.transporte`; o vigia entra no `_lcr`, só quando
@@ -264,12 +258,25 @@ def rede_sem_trava(monkeypatch: pytest.MonkeyPatch) -> Iterator[Vigia]:
 
     monkeypatch.setattr(revogacao, "_lcr", lcr_vigiada)
 
+
+def desligar(vigia: Vigia) -> None:
+    event.remove(Pool, "checkout", vigia.conexoes.ao_pegar)
+    event.remove(Pool, "checkin", vigia.conexoes.ao_devolver)
+
+
+@pytest.fixture(autouse=True)
+def rede_sem_trava(monkeypatch: pytest.MonkeyPatch) -> Iterator[Vigia]:
+    """Liga o vigia em todo ponto de rede e falha o teste que chamou a rede com o banco travado."""
+    vigia = Vigia()
+    modos = modos_do_ambiente()
+    ligar(monkeypatch, vigia, modos)
     try:
         yield vigia
     finally:
-        event.remove(Pool, "checkout", vigia.conexoes.ao_pegar)
-        event.remove(Pool, "checkin", vigia.conexoes.ao_devolver)
-    _concluir(vigia, modos)
+        if "desligado" not in modos:
+            desligar(vigia)
+    if "desligado" not in modos:
+        _concluir(vigia, modos)
 
 
 def _concluir(vigia: Vigia, modos: set[str]) -> None:

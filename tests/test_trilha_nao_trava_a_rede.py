@@ -197,7 +197,7 @@ async def test_registrar_a_parte_confirma_mesmo_que_a_operacao_desfaca(
     """Fato que aconteceu fica na trilha, encadeado e íntegro, ainda que a transação de quem pediu seja desfeita."""
     from app.core import auditoria_cadeia
 
-    await auditoria.registrar_a_parte(
+    evento = await auditoria.registrar_a_parte(
         sessao_db,
         acao="teste.a_parte",
         recurso_tipo="teste",
@@ -205,6 +205,9 @@ async def test_registrar_a_parte_confirma_mesmo_que_a_operacao_desfaca(
         tenant_id=tenant_id,
         resultado="indeterminada",
     )
+    # O evento devolvido segue legível depois do commit da transação própria (elo e campos, sem recarregar).
+    assert (evento.acao, evento.resultado, evento.seq) == ("teste.a_parte", "indeterminada", 1)
+    assert len(evento.hash) == 64
     await auditoria.registrar(
         sessao_db, acao="teste.na_operacao", recurso_tipo="teste", ator="teste", tenant_id=tenant_id
     )
