@@ -11,13 +11,13 @@ go-live de `docs/ROADMAP.md` apontam para cá.
 
 | Métrica | Valor |
 |---|---|
-| Commit | `e4bb312` (e4bb312838aa09293a5b8f753a22fd8714a65627) |
-| Data da medição | 2026-12-15 |
-| Testes coletados | 10801 |
-| Rotas na API | 196 |
-| Tabelas ORM | 52 |
-| Migrations | 47 (head `0047`) |
-| Escopo fiscal universal V7 | 84.38%; 225 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 162/192, 33 N/A oficiais |
+| Commit | `2ff4c6c` (2ff4c6cc236b36af5c90ae73ce9a70f2e5185efd) |
+| Data da medição | 2026-12-16 |
+| Testes coletados | 13620 |
+| Rotas na API | 279 |
+| Tabelas ORM | 60 |
+| Migrations | 56 (head `0075`) |
+| Escopo fiscal universal V7 | 86.77%; 313 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 223/257, 56 N/A oficiais |
 
 Cobertura de linha e ramo é piso de configuração (`fail_under = 100`, `branch = true`): o gate reprova
 se cair. O número não é medido aqui porque uma segunda execução da suíte dentro do gate custaria minutos
@@ -43,18 +43,21 @@ externo. `HOMOLOGATED` exige protocolo real; `NOT_APPLICABLE` exige fonte que di
 
 | Documento/domínio | Células | Implementadas | Em andamento | Não iniciadas | Homologadas |
 |---|---|---|---|---|---|
-| **NFS-e nacional** | 23 | 15 | 1 | 1 | 6 |
-| **NFS-e municipal (ABRASF)** | 20 | 12 | 2 | 6 | 0 |
+| **NFS-e nacional** | 25 | 17 | 1 | 1 | 6 |
+| **NFS-e municipal (ABRASF)** | 25 | 19 | 0 | 2 | 0 |
 | **NF-e (55)** | 17 | 17 | 0 | 0 | 0 |
-| **NFC-e (65)** | 17 | 14 | 0 | 1 | 0 |
-| **CT-e (57)** | 20 | 14 | 0 | 0 | 0 |
-| **CT-e OS (67)** | 20 | 13 | 1 | 0 | 0 |
-| **MDF-e (58)** | 17 | 12 | 0 | 0 | 0 |
+| **NFC-e (65)** | 19 | 16 | 0 | 1 | 0 |
+| **CT-e (57)** | 37 | 30 | 0 | 1 | 0 |
+| **CT-e OS (67)** | 23 | 16 | 1 | 0 | 0 |
+| **MDF-e (58)** | 20 | 15 | 0 | 0 | 0 |
+| **NFCom (62)** | 20 | 13 | 0 | 0 | 0 |
+| **NFAg (75)** | 18 | 12 | 0 | 0 | 0 |
+| **NFGás (76)** | 18 | 12 | 0 | 0 | 0 |
 | **NFS-e municipal por padrão** | 3 | 0 | 0 | 3 | 0 |
 | **Recebidas e tomadas** | 7 | 4 | 2 | 1 | 0 |
 | **Motor tributário universal** | 48 | 36 | 4 | 0 | 0 |
 | **Multiconsumidor** | 14 | 14 | 0 | 0 | 0 |
-| **Capacidades de backend (V7 §10)** | 10 | 8 | 1 | 1 | 0 |
+| **Capacidades de backend (V7 §10)** | 10 | 9 | 1 | 0 | 0 |
 | **Operação e escala (V7 E15)** | 9 | 6 | 0 | 3 | 0 |
 
 ## Tabelas fiscais oficiais

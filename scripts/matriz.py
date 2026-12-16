@@ -2125,7 +2125,10 @@ _CELULAS_NFCOM = (
             "POST /v1/nfcom e /v2/nfcom/documentos: XML conferido campo a campo contra o pedido (tags do leiaute + "
             "sufixo de unidade, ONB-011/012), chave do MOC §2.1.3 (cNF de 7, nSiteAutoriz 0), xMun do IBGE, totais "
             "somados com o sinal do cClass (§7.7) e conferidos (TOTAL_DIVERGENTE), base x alíquota NBR 5891 "
-            "(TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar "
+            "(TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar; tabelas da "
+            "SVRS por app.rtc (app/tax/data/tabelas_rtc_svrs.json): cClass da NFCom (G83, G87, G88, G89; cofaturamento "
+            "409 pela G100, sem CNPJLD) e CST/cClassTrib vigentes, compatíveis e permitidos na NFCom (NT 2025.001 RTC "
+            "v1.14a, regras 002, 003, 004 e 004-a) "
             "(tests/test_nfcom_pedido.py, tests/test_nfcom_gerador.py). Fora: tpFat 1/2, "
             "ICMSUFDest, retTrib e gDif/gDevTrib/gRed (409 CAPACIDADE_INDISPONIVEL)"
             + _NOTA_UFS_NFCOM
@@ -2465,7 +2468,8 @@ _CELULAS_NFAG = (
         nota=(
             "evento 110111 sequência 1 (§6.1, L02) no eventoNFAg/evCancNFAg; 135 grava procEventoNFAg válido e "
             "cancela; 631 não é aceite (a repetição consulta, nunca reenvia; só o procEvento vinculado prova); repetição reenvia o mesmo evento assinado e outra justificativa é 409; L06/L07/L09 recusados sem ir à rede "
-            "(tests/test_dfe_servicos_prova.py); repetição não reenvia; intenção gravada antes do envio; /v2 ONB-040/041/052, inclusive o "
+            "(tests/test_dfe_servicos_prova.py; L07 com a substituta emitida de verdade pela v1 e pela v2, finNF* 3 e gSub, "
+            "tests/test_dfe_servicos_fisco.py); repetição não reenvia; intenção gravada antes do envio; /v2 ONB-040/041/052, inclusive o "
             "cancelamento pedido pela v2 de nota já cancelada pela v1 (tests/test_nfag_v2.py)"
         ),
     ),
@@ -2614,7 +2618,7 @@ _CELULAS_NFGAS = (
             "p. 23), gVolContrat e gProcRef (só estrutura: o Anexo não tem regra G de cálculo), TxReg, total com ICMSTot (vBCST, vST e vFCPST somados dos "
             "itens), gFat, gAgencia com gHistCons, "
             "autXML; totais com o sinal do cClass (§7.6), NBR 5891 nos tributos e regras G19-G25, G58, G66-G67, "
-            "G84, G94, G96, G107, G125-G150, G167 e G169 antes de montar; vTotDFe = vNF em 2026. Fora: finNFGas 3, tpFat 2 e 3, "
+            "G84, G94, G96, G107, G125-G150, G167 e G169 antes de montar; vTotDFe = vNF em 2026. Fora: "
             "nenhum grupo com fonte recusado (tpPagAnt 3 com gPagAntecipado e 820008, NT 2026.002 §9; pgtoVinc, NT "
             "2026.001 §2; gRespTec sem CSRT, futura NT); SVRS para as "
             "27 UFs (ADR 0035); códigos das rejeições G125 a G138 lidos por coordenadas na linha da regra (p. 21 do Anexo I)"
@@ -2690,7 +2694,8 @@ _CELULAS_NFGAS = (
         nota=(
             "evento 110111 sequência 1 (§6.1, L02) no eventoNFGas/evCancNFGas; 135 grava procEventoNFGas válido e "
             "cancela; 631 não é aceite (a repetição consulta, nunca reenvia; só o procEvento vinculado prova); repetição reenvia o mesmo evento assinado e outra justificativa é 409; L06/L07/L09 recusados sem ir à rede "
-            "(tests/test_dfe_servicos_prova.py); repetição não reenvia; intenção gravada antes do envio; retorno que não traz chave, tipo e "
+            "(tests/test_dfe_servicos_prova.py; L07 com a substituta emitida de verdade pela v1 e pela v2, finNF* 3 e gSub, "
+            "tests/test_dfe_servicos_fisco.py); repetição não reenvia; intenção gravada antes do envio; retorno que não traz chave, tipo e "
             "sequência deste evento não prova nada (fica pendente, a consulta fecha: "
             "tests/test_nfgas_prova_evento.py); /v2 ONB-040/041/052, inclusive o cancelamento pedido pela v2 de "
             "nota já cancelada pela v1 (tests/test_nfgas_v2.py)"
