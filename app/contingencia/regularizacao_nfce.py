@@ -317,7 +317,11 @@ async def _anotar_falha(
     if linha is None:
         # O documento (e a linha, em cascata) saiu durante a rodada: não há o que anotar.
         return
-    linha.ultimo_motivo = f"falha inesperada no worker ({type(exc).__name__}): {exc}"[:500]
+    # Frase estável com o tipo só: o texto da exceção pode trazer XML, chave ou documento, e o GET devolve o motivo.
+    # O detalhe fica no log (`logger.exception` de quem chamou).
+    linha.ultimo_motivo = (
+        f"falha inesperada no worker ({type(exc).__name__}); detalhe no log do worker"
+    )
     linha.proxima_tentativa = agora + ESPERAS[-1]
     await sessao.commit()
 

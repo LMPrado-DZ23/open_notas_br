@@ -476,7 +476,10 @@ async def test_falha_inesperada_isola_o_item(
     linha = await _linha(chave)
     assert linha.status == "sem_confirmacao"
     assert linha.proxima_tentativa == agora + worker.ESPERAS[-1]
-    assert linha.ultimo_motivo.startswith("falha inesperada no worker (RuntimeError)")
+    # Só a frase estável com o tipo: o texto da exceção ("retorno ilegível") fica no log, nunca na resposta.
+    assert (
+        linha.ultimo_motivo == "falha inesperada no worker (RuntimeError); detalhe no log do worker"
+    )
     estado = await cliente.get(f"/v1/contingencia/{chave}", headers=tenant_pronto["cabecalho"])
     assert "falha inesperada" in estado.json()["ultimo_motivo"]
     assert sum((await _rodar(sefaz, agora + timedelta(minutes=59))).values()) == 0
@@ -501,7 +504,10 @@ async def test_erro_da_consulta_fora_da_lista_conhecida_fica_visivel(
 
     assert (contagem["falhas"], contagem["adiadas"]) == (1, 0)
     linha = await _linha(chave)
-    assert "outra chave" in linha.ultimo_motivo and sefaz.envios[chave] == 1
+    assert (
+        linha.ultimo_motivo == "falha inesperada no worker (ValueError); detalhe no log do worker"
+    )
+    assert sefaz.envios[chave] == 1
 
 
 async def test_a_linha_que_sumiu_durante_a_rodada_nao_trava_a_anotacao(
@@ -772,7 +778,10 @@ async def test_rota_falha_inesperada_fica_na_linha(
     resposta = await _regularizar(cliente, tenant_pronto["cabecalho"], chave)
 
     assert resposta.status_code == 200
-    assert resposta.json()["motivo"].startswith("falha inesperada no worker (RuntimeError)")
+    assert (
+        resposta.json()["motivo"]
+        == "falha inesperada no worker (RuntimeError); detalhe no log do worker"
+    )
 
 
 async def test_rota_outro_tenant_e_chave_desconhecida(
@@ -797,3 +806,23 @@ async def test_regularizar_agora_de_chave_que_nao_e_off_line(sessao_db, tenant_p
         transporte=Transporte(Sefaz()),
     )
     assert linha is None
+
+
+async def test_texto_da_excecao_nao_vaza_para_o_motivo(
+    cliente, tenant_pronto, endpoints_nfce, sefaz, transporte_falso, monkeypatch
+) -> None:
+    """O texto da exceção pode trazer XML, chave ou documento: a resposta só tem o tipo."""
+    transporte_falso["impl"] = sefaz
+    (chave,) = await _emitir(cliente, tenant_pronto["cabecalho"])
+    segredo = f"<NFe><infNFe Id='NFe{chave}'><dest><CPF>11144477735</CPF></dest></infNFe></NFe>"
+
+    async def explode(*_args, **_kwargs):
+        raise RuntimeError(segredo)
+
+    monkeypatch.setattr(worker, "_uma", explode)
+
+    resposta = await _regularizar(cliente, tenant_pronto["cabecalho"], chave)
+    estado = await cliente.get(f"/v1/contingencia/{chave}", headers=tenant_pronto["cabecalho"])
+
+    for texto in (resposta.text, estado.text):
+        assert "11144477735" not in texto and "<NFe>" not in texto

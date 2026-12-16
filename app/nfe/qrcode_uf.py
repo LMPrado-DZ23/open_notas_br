@@ -235,6 +235,11 @@ def _url_qrcode(linha: RegraQrUf, tp_amb: str, pedida: str | None, hoje: date) -
                 f"sem URL do QR Code utilizável para {linha.uf} (tpAmb {tp_amb}): "
                 f"{linha.motivos.get(tp_amb, 'linha ausente')}; informe url_qrcode"
             )
+        partes = urlsplit(pedida)
+        if partes.scheme not in {"http", "https"} or not partes.hostname:
+            raise QrCodeRecusado(
+                f"URL do QR Code de {linha.uf} (tpAmb {tp_amb}) precisa ser http ou https com host"
+            )
         return pedida
     vigentes = _bases(urls, hoje)
     if not vigentes:
@@ -255,6 +260,11 @@ def _url_consulta(linha: RegraQrUf, tp_amb: str, pedida: str | None) -> str:
     oficiais = linha.urls_consulta[tp_amb]
     if pedida is None:
         return oficiais[0]
+    esquema = pedida.split("://", 1)[0].lower() if "://" in pedida else ""
+    if esquema not in {"", "http", "https"}:
+        raise QrCodeRecusado(
+            f"URL de consulta pela chave de {linha.uf} (tpAmb {tp_amb}) só sem esquema, http ou https"
+        )
     if _sem_esquema(pedida) not in {_sem_esquema(url) for url in oficiais}:
         raise QrCodeRecusado(
             f"URL de consulta pela chave de {linha.uf} (tpAmb {tp_amb}) fora da fonte oficial: use uma de "

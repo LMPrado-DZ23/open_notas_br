@@ -532,3 +532,52 @@ async def test_retorno_que_se_diz_autorizado_sem_proc_nao_autoriza(
     documento = await sessao_db.scalar(select(FiscalDocument).where(FiscalDocument.chave == chave))
     await sessao_db.refresh(documento)
     assert documento.protocolo is None and documento.xml_autorizado is None
+
+
+async def test_denegacao_com_protocolo_e_proc_nao_vira_autorizada(
+    cliente, tenant_pronto, endpoints_nfce, transporte_falso, sessao_db, monkeypatch
+) -> None:
+    """A5: os três juntos (veredito de autorização, proc e protocolo). 110 com proc e protocolo é denegação."""
+    from app.api.v1 import contingencia as rota
+    from app.contingencia.transmissao import RetornoTransmissao
+
+    chave = (await _emitir_offline(cliente, tenant_pronto))["chave"]
+    transporte_falso["impl"] = autorizar_com_protocolo_completo
+    perfil = rota.perfil_de("65")
+
+    def denegada(_resposta, _assinado, _chave):
+        return RetornoTransmissao(
+            cstat="110", motivo="Uso Denegado", protocolo="135260000000001", proc=b"<nfeProc/>"
+        )
+
+    monkeypatch.setattr(
+        rota,
+        "perfil_de",
+        lambda _m: perfil.__class__(
+            **{
+                **{c: getattr(perfil, c) for c in perfil.__dataclass_fields__},
+                "interpretar": denegada,
+            }
+        ),
+    )
+
+    resposta = await cliente.post(
+        f"/v1/contingencia/{chave}/transmitir", headers=tenant_pronto["cabecalho"]
+    )
+
+    assert resposta.status_code == 200, resposta.text
+    assert (resposta.json()["autorizado"], resposta.json()["cstat"]) == (False, "110")
+    assert resposta.json()["contingencia"]["status"] != "autorizada"
+    documento = await sessao_db.scalar(select(FiscalDocument).where(FiscalDocument.chave == chave))
+    await sessao_db.refresh(documento)
+    assert documento.protocolo is None and documento.xml_autorizado is None
+
+
+def test_retorno_so_autoriza_com_os_tres() -> None:
+    from app.contingencia.transmissao import RetornoTransmissao
+
+    assert RetornoTransmissao("100", None, "1", b"<p/>").autorizada
+    assert RetornoTransmissao("150", None, "1", b"<p/>").autorizada
+    assert not RetornoTransmissao("110", None, "1", b"<p/>").autorizada
+    assert not RetornoTransmissao("100", None, None, b"<p/>").autorizada
+    assert not RetornoTransmissao("100", None, "1", None).autorizada

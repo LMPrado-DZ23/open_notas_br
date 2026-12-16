@@ -277,3 +277,22 @@ def test_v3_offline_segue_o_modelo_da_tabela_7() -> None:
     )
     assert url == f"{EXEMPLO_BASE}{CHAVE_OFFLINE}|3|1|02|60.90|||{ASSINATURA_EXEMPLO}"
     assert len(base64.b64decode(ASSINATURA_EXEMPLO, validate=True)) == 128
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["javascript://www.sefaz.go.gov.br/nfce/consulta", "file://www.sefaz.go.gov.br/nfce/consulta"],
+)
+def test_urlchave_com_esquema_estranho_e_recusada_mesmo_com_o_endereco_oficial(url) -> None:
+    with pytest.raises(qrcode_uf.QrCodeRecusado, match="só sem esquema, http ou https"):
+        _conferir(url_consulta=url)
+    for aceita in (GO_CONSULTA, "http://" + GO_CONSULTA, "HTTPS://" + GO_CONSULTA):
+        assert _conferir(url_consulta=aceita).url_consulta == aceita
+
+
+@pytest.mark.parametrize(
+    "url", ["javascript://alert(1)", "ftp://sefaz.am.gov.br/qr", "https://", "sefaz.am.gov.br/qr"]
+)
+def test_uf_sem_linha_utilizavel_exige_http_ou_https_com_host(url) -> None:
+    with pytest.raises(qrcode_uf.QrCodeRecusado, match="http ou https com host"):
+        _conferir(uf="AM", url_qrcode=url, url_consulta=None)
