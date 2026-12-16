@@ -1,7 +1,7 @@
 """DC-e (modelo 99): numeração por assinante, série e ambiente; protocolo de 16 dígitos; '99' na contingência
 
 Revision ID: 0055
-Revises: 0047
+Revises: 0070
 Create Date: 2026-12-15
 
 1. `numeracao_dce` nasce vazia: contador por tenant, CNPJ de quem assina, série (0 a 909) e `tpAmb` (ver
@@ -29,7 +29,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0055"
-down_revision: str | None = "0047"
+down_revision: str | None = "0070"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

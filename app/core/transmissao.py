@@ -1,6 +1,6 @@
 """Regras de acesso comuns a toda rota que fala com o autorizador.
 
-Duas travas, nomes públicos, um só lugar — antes `_exigir_escopo_de_transmissao` era privada de
+Três travas, nomes públicos, um só lugar — antes `_exigir_escopo_de_transmissao` era privada de
 `app.api.v1.nfe_emissao` e importada por NFC-e, CT-e OS, MDF-e e /v2 (nome privado atravessando módulo,
 o que `tests/test_transmissao_regras.py` agora proíbe):
 
@@ -8,7 +8,9 @@ o que `tests/test_transmissao_regras.py` agora proíbe):
 - :func:`exigir_producao_habilitada`: produção é flag **desligada por padrão**, por tenant, documento e
   ambiente (MASTER_MISSION E9, §11 e §14). Exige a habilitação do modelo pelo operador
   (`tenant.producao_modelos`, `PUT /v1/admin/tenants/{id}/producao`) **e** o escopo `producao` na chave.
-  Homologação não passa por aqui.
+  Homologação não passa por aqui;
+- :func:`exigir_escopo_de_consulta`: consultar a produção usa o A1 do tenant contra o autorizador de produção,
+  então exige o escopo de transmissão mesmo numa leitura (`GET`). Homologação não passa por aqui.
 """
 
 from __future__ import annotations
@@ -16,14 +18,41 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.modelos_producao import (
+    MODELO_CTE,
+    MODELO_CTEOS,
+    MODELO_DCE,
+    MODELO_MDFE,
+    MODELO_NFCE,
+    MODELO_NFE,
+    MODELO_NFSE_MUNICIPAL,
+    MODELO_NFSE_NACIONAL,
+    MODELOS_HABILITAVEIS,
+)
 from app.db.models.enums import AmbienteFiscal
 
 if TYPE_CHECKING:
     from app.db.models.tenant import Tenant
 
-#: Modelos da NFS-e na lista `tenant.producao_modelos` (mesmos slugs de `ModeloV2`).
-MODELO_NFSE_NACIONAL = "nfse-nacional"
-MODELO_NFSE_MUNICIPAL = "nfse-municipal"
+
+#: Código do modelo (`mod` do leiaute, coluna `modelo` de `webservices_sefaz`) → slug.
+_MODELO_DO_CODIGO = {
+    "55": MODELO_NFE,
+    "65": MODELO_NFCE,
+    "57": MODELO_CTE,
+    "67": MODELO_CTEOS,
+    "58": MODELO_MDFE,
+    "99": MODELO_DCE,
+}
+
+
+def modelo_do_codigo(codigo: str) -> str:
+    """`mod` ("55", "65", "57", "67", "58", "99") → slug de `producao_modelos`.
+
+    Código fora da tabela volta como está: nenhum slug habilitável coincide com ele, então a produção é recusada
+    (falha fechada) e a homologação segue.
+    """
+    return _MODELO_DO_CODIGO.get(codigo, codigo)
 
 
 def exigir_escopo_de_transmissao(tenant: Tenant) -> None:
@@ -67,3 +96,39 @@ def exigir_producao_habilitada(
             detalhe="ambiente=producao exige o escopo `producao` na chave de API",
             escopo_exigido="producao",
         )
+
+
+def exigir_escopo_de_consulta(tenant: Tenant, *, ambiente: AmbienteFiscal | str) -> None:
+    """Em produção, a consulta exige escopo declarado (`exigir_escopo_de_transmissao`) e `emissao` na lista.
+
+    Falha fechada como :func:`exigir_producao_habilitada`: só a homologação sai cedo.
+    """
+    if ambiente == AmbienteFiscal.HOMOLOGACAO:
+        return
+    exigir_escopo_de_transmissao(tenant)
+    escopos = tenant.api_key_escopos or []
+    if "emissao" not in escopos:
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe="consulta em produção exige o escopo `emissao`, o mesmo da transmissão",
+            escopo_exigido="emissao",
+            escopos=sorted(escopos),
+        )
+
+
+#: Re-exportados: quem trava importa os slugs daqui; a lista mora em `app.core.modelos_producao`.
+__all__ = [
+    "MODELOS_HABILITAVEIS",
+    "MODELO_CTE",
+    "MODELO_CTEOS",
+    "MODELO_DCE",
+    "MODELO_MDFE",
+    "MODELO_NFCE",
+    "MODELO_NFE",
+    "MODELO_NFSE_MUNICIPAL",
+    "MODELO_NFSE_NACIONAL",
+    "exigir_escopo_de_consulta",
+    "exigir_escopo_de_transmissao",
+    "exigir_producao_habilitada",
+    "modelo_do_codigo",
+]

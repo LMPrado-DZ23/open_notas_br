@@ -72,8 +72,9 @@ depende dela).
   têm (`TSOpSimpNac` = 1, 2, 3). Implementar agora seria emitir XML que o XSD publicado recusa. Depende da
   publicação do XSD/Anexo da Release 4. Idem `gPgtoVinc` (2.8) e as notas de ajuste `gIBSCBSAjuste`/
   `tpNFSeDebito`/`tpNFSeCredito` (2.2).
-- **Exposição dos grupos da NT 009 em `/v1/emissoes`**: a biblioteca monta, a rota ainda não recebe (contrato novo,
-  lote próprio).
+- ~~**Exposição dos grupos da NT 009 em `/v1/emissoes`**~~ **Feita**: `ajuste_bc`, `atividade_evento`, `imovel`,
+  `bens_moveis` e `condominios` no contrato (`GruposNt009In`, `app/nfse/grupos_nt009.py`), conferidos na montagem
+  antes da reserva de número; a rota municipal ABRASF os recusa.
 - **Regras de validação da SEFIN** que dependem de cadastro (endereço do tomador/destinatário contra o CNPJ/CPF,
   local de incidência do 17.05 pelo item 2.10) e de arredondamento não especificado (99.03: `vServ` =
   `pCopropriedade` × `vTotOper`): ficam com a SEFIN.

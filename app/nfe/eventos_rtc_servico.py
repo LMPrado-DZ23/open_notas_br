@@ -12,7 +12,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -22,6 +22,7 @@ from app.core import servicos_soap
 from app.core.fiscal import dh_emi
 from app.core.idempotencia import travar
 from app.db.models import NfeEventoRTC
+from app.nfe import eventos_rtc
 from app.nfe.evento_servico import CSTAT_JA_REGISTRADO, CSTAT_SUCESSO
 from app.nfe.eventos_rtc import (
     EVENTOS,
@@ -100,7 +101,7 @@ async def registrar(
 
     await travar(sessao, tenant_id, chave)
     sequencia = await _proxima_sequencia(sessao, tenant_id=tenant_id, chave=chave, tipo=tipo)
-    momento = quando or datetime.now(UTC)
+    momento = quando or eventos_rtc._agora()
     evento = montar_evento(
         tipo=tipo,
         chave=chave,

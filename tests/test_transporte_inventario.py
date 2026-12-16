@@ -254,8 +254,8 @@ def test_nenhum_envio_direto_ao_autorizador_sem_action() -> None:
     assert not sem_acao, f"enviar_ao_servico sem soap_action/soap_versao: {sem_acao}"
 
 
-def test_as_tres_recepcoes_compactadas_levam_a_entrada_do_registro() -> None:
-    """CT-e 57, CT-e OS 67 e MDF-e 58 vão por `recepcao_compactada.enviar`, que envelopa pelo registro: cada chamada
+def test_as_recepcoes_compactadas_levam_a_entrada_do_registro() -> None:
+    """CT-e 57, CT-e Simplificado (57), CT-e OS 67 e MDF-e 58 vão por `recepcao_compactada.enviar`, que envelopa pelo registro: cada chamada
     informa a entrada do módulo do serviço (`servico=SERVICO`), nunca namespace, elemento ou action soltos."""
     chamadores: dict[str, set[str]] = {}
     for relativo, arvore in _arvores():
@@ -271,6 +271,7 @@ def test_as_tres_recepcoes_compactadas_levam_a_entrada_do_registro() -> None:
     assert set(chamadores) == {
         "cte/transmissao.py",
         "cteos/transmissao.py",
+        "ctesimp/transmissao.py",
         "mdfe/transmissao.py",
     }
     for relativo, palavras in chamadores.items():

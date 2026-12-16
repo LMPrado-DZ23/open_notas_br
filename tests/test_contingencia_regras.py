@@ -242,6 +242,114 @@ def test_conferir_svc() -> None:
         regras.conferir_svc("55", "SP", "7")
 
 
+# --- SVC da NF-e por ambiente (páginas oficiais de produção e de homologação) --------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("uf", "ambiente", "esperado"),
+    [
+        ("PI", "1", ("SVC-AN", "6")),
+        ("PI", "2", ("SVC-RS", "7")),
+        ("SP", "1", ("SVC-AN", "6")),
+        ("SP", "2", ("SVC-AN", "6")),
+        ("GO", "1", ("SVC-RS", "7")),
+        ("GO", "2", ("SVC-RS", "7")),
+    ],
+)
+def test_svc_da_uf_da_nfe_pelo_ambiente(uf: str, ambiente: str, esperado: tuple[str, str]) -> None:
+    assert regras.svc_da_uf("55", uf, ambiente) == esperado
+
+
+def test_so_o_pi_muda_de_svc_entre_producao_e_homologacao() -> None:
+    mudam = {
+        uf
+        for uf in sorted(UFS_BR)
+        if regras.svc_da_uf("55", uf, "1") != regras.svc_da_uf("55", uf, "2")
+    }
+    assert mudam == {"PI"}
+
+
+def test_producao_por_ambiente_e_o_arquivo_de_producao_do_projeto() -> None:
+    for uf in UFS_BR:
+        assert regras.svc_da_uf("55", uf, "1") == regras.svc_da_uf("55", uf)
+
+
+@pytest.mark.parametrize("ambiente", ["1", "2"])
+def test_uf_fora_da_pagina_do_ambiente_e_recusada(ambiente: str) -> None:
+    with pytest.raises(regras.ContingenciaInvalida, match="sem SVC"):
+        regras.svc_da_uf("55", "ZZ", ambiente)
+
+
+def test_ambiente_invalido_e_recusado() -> None:
+    with pytest.raises(regras.ContingenciaInvalida, match="tpAmb"):
+        regras.svc_da_uf("55", "PI", "3")
+
+
+def test_conferir_svc_da_nfe_usa_o_ambiente() -> None:
+    assert regras.conferir_svc("55", "PI", "7", "2") == "SVC-RS"
+    assert regras.conferir_svc("55", "PI", "6", "1") == "SVC-AN"
+    with pytest.raises(regras.ContingenciaInvalida, match="SVC-RS"):
+        regras.conferir_svc("55", "PI", "6", "2")
+    with pytest.raises(regras.ContingenciaInvalida, match="SVC-AN"):
+        regras.conferir_svc("55", "PI", "7", "1")
+
+
+def test_ambiente_nao_muda_o_cte() -> None:
+    """As páginas de produção e de homologação do portal CT-e trazem as mesmas linhas de SVC e as mesmas listas."""
+    import re
+    from pathlib import Path
+
+    def linhas(ambiente: str) -> list[str]:
+        pasta = Path("sources/oficiais/cte-distdfe-2026-12-13")
+        texto = (pasta / f"cte-portal-webservices-{ambiente}.aspx").read_text(
+            encoding="utf-8", errors="replace"
+        )
+        texto = " ".join(re.sub(r"<[^>]+>", " ", texto).split())
+        inicio = texto.index("Estados que utilizam a SVSP")
+        fim = texto.index("Autorizadores de contingência")
+        fim = texto.index("Sefaz Mato Grosso - (MT)", fim)
+        return [texto[inicio:fim]]
+
+    assert linhas("producao") == linhas("homologacao")
+    for uf in ("SP", "GO", "MG"):
+        assert (
+            regras.svc_da_uf("57", uf, "2")
+            == regras.svc_da_uf("57", uf, "1")
+            == regras.svc_da_uf("57", uf)
+        )
+
+
+UFS_BR = [
+    "AC",
+    "AL",
+    "AM",
+    "AP",
+    "BA",
+    "CE",
+    "DF",
+    "ES",
+    "GO",
+    "MA",
+    "MG",
+    "MS",
+    "MT",
+    "PA",
+    "PB",
+    "PE",
+    "PI",
+    "PR",
+    "RJ",
+    "RN",
+    "RO",
+    "RR",
+    "RS",
+    "SC",
+    "SE",
+    "SP",
+    "TO",
+]
+
+
 # --- domínio da NF-e: `dhCont`/`xJust` (MOC 7.0 Anexo III §2.1.3.5 e §2.1.4; Anexo IV §3) -----------------
 
 

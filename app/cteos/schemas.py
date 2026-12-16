@@ -10,26 +10,26 @@ são informados pelo chamador; a API não calcula tributo.
 from __future__ import annotations
 
 from datetime import date
-from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
 
+from app.cte.pedido_comum import (
+    UF_OU_EXTERIOR,
+    ComponenteIn,
+    Dinheiro,
+    EnderecoIn,
+    LocalIn,
+    Quantidade,
+    Texto60,
+)
+from app.cte.pedido_comum import IcmsOSIn as IcmsIn
 from app.cteos import MODELO, TipoServicoOS
 from app.cteos.gerador import (
-    Componente,
     DadosCTeOS,
     DocumentoReferenciado,
     Emitente,
-    Endereco,
     Fretamento,
-    Icms00,
-    Icms20,
-    Icms45,
-    Icms90,
-    IcmsOutraUF,
-    IcmsSN,
-    Local,
     ModalRodoviarioOS,
     Tomador,
     TributosFederais,
@@ -37,45 +37,6 @@ from app.cteos.gerador import (
 )
 from notasbr.chave import ChaveAcesso
 from notasbr.erros import ChaveInvalida
-
-#: Siglas de `TUF_sem_EX` (emitente e endereços); `TUf` acrescenta `EX` (exterior).
-UF = Literal[
-    "AC", "AL", "AM", "AP", "BA", "CE", "DF", "ES", "GO", "MA", "MG", "MS", "MT", "PA", "PB",
-    "PE", "PI", "PR", "RJ", "RN", "RO", "RR", "RS", "SC", "SE", "SP", "TO",
-]  # fmt: skip
-UF_OU_EXTERIOR = UF | Literal["EX"]
-
-#: `TDec_1302`: até 13 inteiros e 2 decimais.
-Dinheiro = Annotated[Decimal, Field(ge=0, max_digits=15, decimal_places=2)]
-#: `TDec_0302`: até 3 inteiros e 2 decimais (alíquotas e percentuais de redução).
-Percentual = Annotated[Decimal, Field(ge=0, max_digits=5, decimal_places=2)]
-#: `TDec_1104`: até 11 inteiros e 4 decimais.
-Quantidade = Annotated[Decimal, Field(ge=0, max_digits=15, decimal_places=4)]
-Texto60 = Annotated[str, Field(min_length=2, max_length=60)]
-Municipio = Annotated[str, Field(pattern=r"^\d{7}$")]
-
-
-class EnderecoIn(BaseModel):
-    logradouro: Texto60
-    numero: str = Field(min_length=1, max_length=60)
-    complemento: str | None = Field(default=None, min_length=1, max_length=60)
-    bairro: Texto60
-    municipio_ibge: Municipio
-    municipio: Texto60
-    uf: UF
-    cep: str | None = Field(default=None, pattern=r"^\d{8}$")
-
-    def para_dominio(self) -> Endereco:
-        return Endereco(
-            logradouro=self.logradouro,
-            numero=self.numero,
-            complemento=self.complemento,
-            bairro=self.bairro,
-            municipio_ibge=self.municipio_ibge,
-            municipio=self.municipio,
-            uf=self.uf,
-            cep=self.cep,
-        )
 
 
 class EmitenteOSIn(BaseModel):
@@ -113,7 +74,7 @@ class TomadorIn(BaseModel):
     nome_fantasia: Texto60 | None = None
     fone: str | None = Field(default=None, pattern=r"^\d{6,14}$")
     endereco: EnderecoIn
-    email: str | None = Field(default=None, max_length=60, pattern=r"^[^@]+@[^\.]+\..+$")
+    email: str | None = Field(default=None, max_length=60, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
 
     @model_validator(mode="after")
     def _um_documento(self) -> TomadorIn:
@@ -132,98 +93,6 @@ class TomadorIn(BaseModel):
             fone=self.fone,
             email=self.email,
         )
-
-
-class LocalIn(BaseModel):
-    municipio_ibge: Municipio
-    municipio: Texto60
-    uf: UF_OU_EXTERIOR
-
-    def para_dominio(self) -> Local:
-        return Local(municipio_ibge=self.municipio_ibge, municipio=self.municipio, uf=self.uf)
-
-
-class ComponenteIn(BaseModel):
-    nome: str = Field(min_length=1, max_length=15)
-    valor: Dinheiro
-
-    def para_dominio(self) -> Componente:
-        return Componente(nome=self.nome, valor=self.valor)
-
-
-class Icms00In(BaseModel):
-    grupo: Literal["ICMS00"]
-    base: Dinheiro
-    aliquota: Percentual
-    valor: Dinheiro
-
-    def para_dominio(self) -> Icms00:
-        return Icms00(base=self.base, aliquota=self.aliquota, valor=self.valor)
-
-
-class Icms20In(BaseModel):
-    grupo: Literal["ICMS20"]
-    reducao_base: Percentual
-    base: Dinheiro
-    aliquota: Percentual
-    valor: Dinheiro
-
-    def para_dominio(self) -> Icms20:
-        return Icms20(
-            reducao_base=self.reducao_base, base=self.base, aliquota=self.aliquota, valor=self.valor
-        )
-
-
-class Icms45In(BaseModel):
-    grupo: Literal["ICMS45"]
-    cst: Literal["40", "41", "51"]
-
-    def para_dominio(self) -> Icms45:
-        return Icms45(cst=self.cst)
-
-
-class Icms90In(BaseModel):
-    grupo: Literal["ICMS90"]
-    reducao_base: Percentual | None = None
-    base: Dinheiro
-    aliquota: Percentual
-    valor: Dinheiro
-    credito: Dinheiro | None = None
-
-    def para_dominio(self) -> Icms90:
-        return Icms90(
-            base=self.base,
-            aliquota=self.aliquota,
-            valor=self.valor,
-            reducao_base=self.reducao_base,
-            credito=self.credito,
-        )
-
-
-class IcmsOutraUFIn(BaseModel):
-    grupo: Literal["ICMSOutraUF"]
-    reducao_base: Percentual | None = None
-    base: Dinheiro
-    aliquota: Percentual
-    valor: Dinheiro
-
-    def para_dominio(self) -> IcmsOutraUF:
-        return IcmsOutraUF(
-            base=self.base, aliquota=self.aliquota, valor=self.valor, reducao_base=self.reducao_base
-        )
-
-
-class IcmsSNIn(BaseModel):
-    grupo: Literal["ICMSSN"]
-
-    def para_dominio(self) -> IcmsSN:
-        return IcmsSN()
-
-
-IcmsIn = Annotated[
-    Icms00In | Icms20In | Icms45In | Icms90In | IcmsOutraUFIn | IcmsSNIn,
-    Field(discriminator="grupo"),
-]
 
 
 class TributosFederaisIn(BaseModel):

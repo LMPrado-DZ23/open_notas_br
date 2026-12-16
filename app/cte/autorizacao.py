@@ -5,6 +5,12 @@ protocolo. `cStat 100` é autorização de verdade; `cStat 103`/`105` são lote 
 autorizam nada (A5).
 
 O `cteProc` é o par CT-e assinado + `protCTe` — é o documento que vale como prova e o que o DACTE consome.
+
+**CT-e Simplificado** (NT CT-e 2024.002 v1.05 §2.1): mesmo modelo 57, recepção própria (`retCTeSimp`, mesmos campos
+do `retCTe`) e o mesmo `protCTe` ("O CTe simplificado é do mesmo modelo do CTe, diferenciado apenas pelo tipo,
+portanto eles irão utilizar o mesmo protCTe", §2.1.3). A prova é o `cteSimpProc` (`procCTeSimp_v4.00.xsd`, nome da
+tag corrigido na v1.05, §2.1.4). Por isso a leitura do retorno, a montagem e a validação do `proc` são as daqui,
+escolhidas pela raiz do documento: consulta, reconciliação e contingência do modelo 57 servem aos dois.
 """
 
 from __future__ import annotations
@@ -21,6 +27,11 @@ NS = "http://www.portalfiscal.inf.br/cte"
 VERSAO = "4.00"
 CSTAT_AUTORIZADA = {"100", "150"}
 CSTAT_EM_PROCESSAMENTO = {"103", "105"}
+#: Raiz do retorno da recepção: CT-e (`retCTe`) e CT-e Simplificado (`retCTeSimp`).
+RAIZES_DO_RETORNO = (f"{{{NS}}}retCTe", f"{{{NS}}}retCTeSimp")
+#: Raiz do CT-e Simplificado assinado e a do `proc` dele.
+TAG_CTE_SIMP = f"{{{NS}}}CTeSimp"
+TAG_PROC_SIMP = f"{{{NS}}}cteSimpProc"
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,11 +62,11 @@ def _raiz(dados: bytes | etree._Element) -> etree._Element:
     else:
         raiz = dados
 
-    if raiz.tag == f"{{{NS}}}retCTe":
+    if raiz.tag in RAIZES_DO_RETORNO:
         return raiz
-    internos = raiz.xpath(".//cte:retCTe", namespaces={"cte": NS})
+    internos = raiz.xpath(".//cte:retCTe | .//cte:retCTeSimp", namespaces={"cte": NS})
     if not internos:
-        raise ErroValidacaoNFe("resposta não é retCTe")
+        raise ErroValidacaoNFe("resposta não é retCTe nem retCTeSimp")
     return internos[0]
 
 
@@ -101,9 +112,14 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoCTe:
 
 
 def montar_proc(cte_assinado: bytes, protocolo: bytes) -> bytes:
-    """Junta CT-e assinado e `protCTe` em `cteProc`, na ordem que o schema exige."""
-    raiz = etree.Element(f"{{{NS}}}cteProc", nsmap={None: NS}, versao=VERSAO)
-    raiz.append(etree.fromstring(cte_assinado))
+    """Junta o documento assinado e o `protCTe` no `proc` dele (`cteProc` ou `cteSimpProc`), na ordem do schema."""
+    documento = etree.fromstring(cte_assinado)
+    raiz = etree.Element(
+        TAG_PROC_SIMP if documento.tag == TAG_CTE_SIMP else f"{{{NS}}}cteProc",
+        nsmap={None: NS},
+        versao=VERSAO,
+    )
+    raiz.append(documento)
     raiz.append(etree.fromstring(protocolo))
     return etree.tostring(raiz, encoding="utf-8", xml_declaration=True)
 
@@ -114,21 +130,24 @@ def validar_proc(xml: bytes, *, schemas_dir=None) -> None:
     `app.nfe.validacao.validar_xml` monta `nfe-{versao}`; para CT-e/MDF-e a pasta é `cte-4.00`/`mdfe-3.00`,
     então a validação aqui é direta no schema certo — em vez de adaptar a convenção da NF-e e errar o caminho.
     """
-    alvo = (schemas_dir or (raiz_schemas() / "cte-4.00")) / "procCTe_v4.00.xsd"
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
+    documento = etree.fromstring(xml, parser)
+    # `cteSimpProc` no XSD dele; qualquer outra raiz vai ao do `cteProc`, que a recusa.
+    arquivo = "procCTeSimp_v4.00.xsd" if documento.tag == TAG_PROC_SIMP else "procCTe_v4.00.xsd"
+    alvo = (schemas_dir or (raiz_schemas() / "cte-4.00")) / arquivo
     if not alvo.is_file():
         raise ErroValidacaoNFe(f"schema ausente: {alvo}")
-    parser = etree.XMLParser(resolve_entities=False, no_network=True)
     schema = etree.XMLSchema(etree.parse(str(alvo), parser))
-    documento = etree.fromstring(xml, parser)
     if not schema.validate(documento):
-        raise ErroValidacaoNFe(
-            f"documento recusado por {'"procCTe_v4.00.xsd"'}: {schema.error_log.last_error}"
-        )
+        raise ErroValidacaoNFe(f'documento recusado por "{arquivo}": {schema.error_log.last_error}')
 
 
 __all__ = [
     "CSTAT_AUTORIZADA",
     "CSTAT_EM_PROCESSAMENTO",
+    "RAIZES_DO_RETORNO",
+    "TAG_CTE_SIMP",
+    "TAG_PROC_SIMP",
     "ResultadoCTe",
     "interpretar_retorno",
     "montar_proc",

@@ -14,6 +14,7 @@ import pytest
 from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
 from app.nfe import inutilizacao_servico
+from lxml import etree
 
 from tests.trava_controlada import ate, controlar_trava
 
@@ -65,7 +66,15 @@ def _dubles(
             # A primeira segura a trava "na rede" até o teste ver a segunda esperando.
             na_rede.set()
             await liberar.wait()
-        return SimpleNamespace(elemento=b"<ret/>")
+        # A homologação só vale com a faixa inteira identificada.
+        return SimpleNamespace(
+            elemento=etree.fromstring(
+                b'<retInutNFe xmlns="http://www.portalfiscal.inf.br/nfe"><infInut>'
+                b"<tpAmb>2</tpAmb><cStat>102</cStat><cUF>35</cUF><ano>26</ano><CNPJ>11222333000181</CNPJ>"
+                b"<mod>55</mod><serie>1</serie><nNFIni>10</nNFIni><nNFFin>12</nNFFin>"
+                b"<nProt>135260000000099</nProt></infInut></retInutNFe>"
+            )
+        )
 
     monkeypatch.setattr(inutilizacao_servico.ClienteSefaz, "chamar", chamar)
 

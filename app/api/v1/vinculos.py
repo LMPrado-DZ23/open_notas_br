@@ -19,6 +19,7 @@ from app.api.deps import tenant_atual
 from app.consumidores import service
 from app.consumidores.schemas import VinculoIn, VinculoOut
 from app.core import auditoria
+from app.db.models.consumidor import VinculoConsumidor
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 
@@ -26,6 +27,19 @@ HTTP_404 = 404
 HTTP_409 = 409
 
 router = APIRouter(prefix="/me/vinculos", tags=["consumidores"])
+
+
+def _detalhe_da_concessao(vinculo: VinculoConsumidor) -> dict[str, object]:
+    """O que foi concedido, para a trilha: escopos, prazo e, no acesso delegado, documentos, direções e janela."""
+    delegacao = vinculo.delegacao or {}
+    return {
+        "escopos": ",".join(sorted(vinculo.escopos)),
+        "expira_em": vinculo.expira_em.isoformat() if vinculo.expira_em else None,
+        "documentos": ",".join(delegacao.get("documentos") or []) or None,
+        "direcoes": ",".join(delegacao.get("direcoes") or []) or None,
+        "periodo_inicio": delegacao.get("inicio"),
+        "periodo_fim": delegacao.get("fim"),
+    }
 
 
 @router.post(
@@ -46,6 +60,8 @@ async def autorizar_vinculo(
             consumidor_slug=dados.consumidor,
             escopos=dados.escopos,
             autorizado_por=tenant.api_key_prefix,
+            expira_em=dados.expira_em,
+            delegacao=dados.delegacao.para_banco() if dados.delegacao else None,
         )
     except service.RecursoNaoEncontrado as exc:
         raise HTTPException(status_code=HTTP_404, detail=str(exc)) from exc
@@ -58,7 +74,8 @@ async def autorizar_vinculo(
         recurso_id=str(vinculo.id),
         tenant_id=tenant.id,
         ator=tenant.api_key_prefix,
-        resultado="autorizado",
+        resultado="delegado" if vinculo.delegacao else "autorizado",
+        detalhe=_detalhe_da_concessao(vinculo),
     )
     await db.commit()
     return VinculoOut.model_validate(vinculo)
@@ -96,6 +113,7 @@ async def revogar_vinculo(
         tenant_id=tenant.id,
         ator=tenant.api_key_prefix,
         resultado="revogado",
+        detalhe=_detalhe_da_concessao(vinculo),
     )
     await db.commit()
     return VinculoOut.model_validate(vinculo)

@@ -1,4 +1,8 @@
-"""Contrato local da fila de regularização NFC-e offline, sem rede fiscal."""
+"""Regularização da NFC-e off-line pela rota (mesmo caminho do worker) e a intenção local do sandbox (/simular, EPEC).
+
+Desde 15/12/2026 o `POST /v1/nfce/{chave}/regularizacao` dá o passo do worker (`tests/test_nfce_regularizacao_worker.py`
+prova a transmissão); aqui, sem endpoint, ele não transmite e a resposta mantém o contrato.
+"""
 
 from __future__ import annotations
 
@@ -20,8 +24,8 @@ def _pedido_nfce(**extra: object) -> dict:
     return {
         **PEDIDO,
         "modelo": "65",
-        "url_qrcode": "https://nfce.example.invalid/qrcode",
-        "url_consulta": "https://nfce.example.invalid/consulta",
+        "url_qrcode": "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+        "url_consulta": "www.sefaz.go.gov.br/nfce/consulta",
         **extra,
     }
 
@@ -54,7 +58,7 @@ async def _gerar_offline(cliente, tenant_pronto) -> str:
     return resposta.json()["chave"]
 
 
-async def test_enfileira_nfce_offline_com_isolamento_e_idempotencia(
+async def test_sem_endpoint_a_regularizacao_espera_sem_transmitir(
     cliente, tenant_pronto, sessao_db, transporte_falso
 ) -> None:
     chave = await _gerar_offline(cliente, tenant_pronto)
@@ -71,7 +75,7 @@ async def test_enfileira_nfce_offline_com_isolamento_e_idempotencia(
     assert primeira.status_code == 200, primeira.text
     assert segunda.status_code == 200, segunda.text
     assert primeira.json()["status"] == StatusRegularizacao.PENDENTE.value
-    assert primeira.json()["simulada"] is False
+    assert primeira.json()["simulada"] is False and primeira.json()["autorizada"] is False
     assert segunda.json()["chave"] == chave
     assert transporte_falso["impl"] is None
     consulta = await cliente.get(
@@ -80,10 +84,19 @@ async def test_enfileira_nfce_offline_com_isolamento_e_idempotencia(
     )
     assert consulta.status_code == 200, consulta.text
     assert consulta.json()["status"] == StatusRegularizacao.PENDENTE.value
+    # A intenção local do sandbox não nasce aqui: a operação é a do worker.
     quantidade = await sessao_db.scalar(
         select(func.count()).select_from(NfceRegularizacao).where(NfceRegularizacao.chave == chave)
     )
-    assert quantidade == 1
+    assert quantidade == 0
+
+
+async def test_uf_diferente_da_do_emitente_e_recusada(cliente, tenant_pronto) -> None:
+    chave = await _gerar_offline(cliente, tenant_pronto)
+    resposta = await cliente.post(
+        f"/v1/nfce/{chave}/regularizacao?uf=SP", headers=tenant_pronto["cabecalho"]
+    )
+    assert resposta.status_code == 422 and resposta.json()["codigo"] == "PEDIDO_INVALIDO"
 
 
 async def test_consulta_regularizacao_exige_tenant_da_chave(cliente, tenant_pronto) -> None:
@@ -125,8 +138,9 @@ async def test_regularizacao_recusa_nota_online(cliente, tenant_pronto) -> None:
         headers=tenant_pronto["cabecalho"],
     )
 
-    assert fila.status_code == 422
-    assert fila.json()["codigo"] == "PEDIDO_INVALIDO"
+    # NFC-e on-line não tem regularização de contingência.
+    assert fila.status_code == 404
+    assert fila.json()["codigo"] == "DOCUMENTO_NAO_ENCONTRADO"
 
 
 async def test_simulacao_100_nunca_autoriza_documento(cliente, tenant_pronto, sessao_db) -> None:
@@ -158,9 +172,8 @@ async def test_retorno_epec_persiste_e_nao_autoriza_documento(
     cliente, tenant_pronto, sessao_db
 ) -> None:
     chave = await _gerar_offline(cliente, tenant_pronto)
-    await cliente.post(
-        f"/v1/nfce/{chave}/regularizacao?uf=GO",
-        headers=tenant_pronto["cabecalho"],
+    await regularizacao_offline.enfileirar(
+        sessao_db, tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]), chave=chave, uf="GO"
     )
     retorno = interpretar_retorno(_retorno_epec(chave=chave))
     linha = await regularizacao_offline.registrar_retorno_epec(
@@ -185,9 +198,8 @@ async def test_retorno_epec_rejeitado_fica_rastreado_sem_autorizar(
     cliente, tenant_pronto, sessao_db
 ) -> None:
     chave = await _gerar_offline(cliente, tenant_pronto)
-    await cliente.post(
-        f"/v1/nfce/{chave}/regularizacao?uf=GO",
-        headers=tenant_pronto["cabecalho"],
+    await regularizacao_offline.enfileirar(
+        sessao_db, tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]), chave=chave, uf="GO"
     )
     linha = await regularizacao_offline.registrar_retorno_epec(
         sessao_db,
@@ -229,9 +241,8 @@ async def test_retorno_epec_rejeita_cstat_invalido_em_vez_de_truncar(
     cliente, tenant_pronto, sessao_db
 ) -> None:
     chave = await _gerar_offline(cliente, tenant_pronto)
-    await cliente.post(
-        f"/v1/nfce/{chave}/regularizacao?uf=GO",
-        headers=tenant_pronto["cabecalho"],
+    await regularizacao_offline.enfileirar(
+        sessao_db, tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]), chave=chave, uf="GO"
     )
     retorno = ResultadoEPEC(
         cstat_lote="1280",
@@ -273,9 +284,8 @@ async def test_retorno_epec_rejeita_fila_ausente_e_documento_inconsistente(
     cliente, tenant_pronto, sessao_db, monkeypatch
 ) -> None:
     chave = await _gerar_offline(cliente, tenant_pronto)
-    await cliente.post(
-        f"/v1/nfce/{chave}/regularizacao?uf=GO",
-        headers=tenant_pronto["cabecalho"],
+    await regularizacao_offline.enfileirar(
+        sessao_db, tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]), chave=chave, uf="GO"
     )
     retorno = interpretar_retorno(_retorno_epec(chave=chave))
 
@@ -521,3 +531,22 @@ async def test_fk_da_fila_impede_vinculo_cruzado_entre_tenants(
     with pytest.raises(IntegrityError):
         await sessao_db.commit()
     await sessao_db.rollback()
+
+
+async def test_simulacao_de_nfce_ja_autorizada_e_recusada(
+    cliente, tenant_pronto, sessao_db
+) -> None:
+    """O sandbox não cria intenção para documento com prova de autorização."""
+    chave = await _gerar_offline(cliente, tenant_pronto)
+    documento = await sessao_db.scalar(select(FiscalDocument).where(FiscalDocument.chave == chave))
+    documento.protocolo = "152260000000001"
+    await sessao_db.commit()
+
+    resposta = await cliente.post(
+        f"/v1/nfce/{chave}/regularizacao/simular",
+        json={"cstat": "100"},
+        headers=tenant_pronto["cabecalho"],
+    )
+
+    assert resposta.status_code == 404, resposta.text
+    assert resposta.json()["codigo"] == "DOCUMENTO_NAO_ENCONTRADO"
