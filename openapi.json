@@ -42161,8 +42161,20 @@
           "sem_confirmacao": {
             "type": "boolean",
             "title": "Sem Confirmacao",
-            "description": "o envio ficou sem desfecho comprovado (sem resposta ou autorização sem protocolo válido): consulte a chave antes de qualquer reenvio",
+            "description": "o envio ficou sem desfecho comprovado (sem resposta, autorização sem protocolo válido ou duplicidade, 204 e 539): consulte a chave antes de qualquer reenvio",
             "default": false
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao",
+            "description": "com `sem_confirmacao`: a rota que consulta a chave e decide"
           },
           "contingencia": {
             "anyOf": [
@@ -42384,8 +42396,20 @@
           "sem_confirmacao": {
             "type": "boolean",
             "title": "Sem Confirmacao",
-            "description": "o envio ficou sem desfecho comprovado (sem resposta ou autorização sem protocolo válido): consulte a chave antes de qualquer reenvio",
+            "description": "o envio ficou sem desfecho comprovado (sem resposta, autorização sem protocolo válido ou duplicidade, 204 e 539): consulte a chave antes de qualquer reenvio",
             "default": false
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao",
+            "description": "com `sem_confirmacao`: a rota que consulta a chave e decide"
           },
           "contingencia": {
             "anyOf": [
@@ -42607,8 +42631,20 @@
           "sem_confirmacao": {
             "type": "boolean",
             "title": "Sem Confirmacao",
-            "description": "o envio ficou sem desfecho comprovado (sem resposta ou autorização sem protocolo válido): consulte a chave antes de qualquer reenvio",
+            "description": "o envio ficou sem desfecho comprovado (sem resposta, autorização sem protocolo válido ou duplicidade, 204 e 539): consulte a chave antes de qualquer reenvio",
             "default": false
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao",
+            "description": "com `sem_confirmacao`: a rota que consulta a chave e decide"
           },
           "contingencia": {
             "anyOf": [

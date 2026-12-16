@@ -279,13 +279,13 @@ async def test_rejeicao_e_cancelamento_voltam_gravados_e_fecham_a_fatura(
         doc,
         transporte_falso,
         lambda corpo: doc.ret_autorizacao(
-            doc.comum.chave_do_envio(corpo), cstat="539", com_protocolo=False
+            doc.comum.chave_do_envio(corpo), cstat="407", com_protocolo=False
         ),
     )
     rejeitada = await _emitir(cliente, tenant, doc)
     repetida = await _emitir(cliente, tenant, doc)
 
-    assert rejeitada.json()["cstat"] == "539", rejeitada.text
+    assert rejeitada.json()["cstat"] == "407", rejeitada.text
     assert repetida.json() == {**rejeitada.json(), "ja_existia": True}
     assert len(enviados) == 1 and (await _todos(Invoice))[0].status is StatusFatura.REJEITADA
 

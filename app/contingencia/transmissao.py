@@ -71,7 +71,8 @@ class PerfilTransmissao:
     enviar: Callable[[TransporteSOAP, str, bytes], Awaitable[RespostaSefaz]]
     interpretar: Callable[[RespostaSefaz, bytes, str], RetornoTransmissao]
     #: `cStat` de autorização que chegou sem prova que confere (protocolo de outra chave ou ambiente, fora do
-    #: tamanho ou do XSD): o documento pode estar autorizado, e o desfecho é por consulta, nunca rejeição.
+    #: tamanho ou do XSD), ou a duplicidade do modelo além do 204 (o 539 do núcleo): o documento pode estar autorizado,
+    #: e o desfecho é por consulta, nunca rejeição.
     autorizacao_sem_prova: frozenset[str] = frozenset()
 
 
@@ -233,7 +234,8 @@ def _do_nucleo(perfil: Perfil) -> PerfilTransmissao:
         perfil.slug,
         enviar,
         interpretar,
-        autorizacao_sem_prova=nucleo_autorizacao.CSTAT_AUTORIZADA,
+        autorizacao_sem_prova=nucleo_autorizacao.CSTAT_AUTORIZADA
+        | nucleo_autorizacao.CSTAT_INCERTA,
     )
 
 

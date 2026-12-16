@@ -50,6 +50,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.dfe_servicos import ErroLeiaute, Perfil, consulta, evento, xsd
 from app.dfe_servicos.autorizacao import (
     CSTAT_AUTORIZADA,
+    CSTAT_INCERTA,
     Resultado,
     interpretar_retorno,
     montar_proc,
@@ -235,6 +236,12 @@ def fechado(documento: FiscalDocument) -> bool:
     return tem_autorizacao(documento) or documento.cancelado_em is not None
 
 
+def sem_confirmacao(documento: FiscalDocument) -> bool:
+    """O envio ficou sem desfecho comprovado: sem resposta, autorização sem protocolo válido ou duplicidade (204 e
+    539: o documento pode existir no autorizador). Só a consulta da chave decide."""
+    return not fechado(documento) and documento.codigo_status in CSTAT_INCERTA | {SEM_CONFIRMACAO}
+
+
 async def anotar_falha(
     perfil: Perfil,
     db: AsyncSession,
@@ -260,7 +267,7 @@ async def acompanhar_fatura(db: AsyncSession, documento: FiscalDocument) -> None
         await fechar_fatura(db, documento, StatusFatura.CANCELADA)
     elif tem_autorizacao(documento):
         await fechar_fatura(db, documento, StatusFatura.AUTORIZADA)
-    elif documento.codigo_status not in (None, SEM_CONFIRMACAO):
+    elif documento.codigo_status is not None and not sem_confirmacao(documento):
         await fechar_fatura(db, documento, StatusFatura.REJEITADA)
 
 
@@ -1093,6 +1100,7 @@ __all__ = [
     "prova_listada",
     "recusa_de_leiaute",
     "reler",
+    "sem_confirmacao",
     "sem_fonte",
     "situacao_fiscal",
     "transmitir",

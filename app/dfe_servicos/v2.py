@@ -71,7 +71,11 @@ from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.dfe_servicos import Perfil, evento, servico, vinculacao
-from app.dfe_servicos.autorizacao import CSTAT_AUTORIZADA, CSTAT_INCERTA
+from app.dfe_servicos.autorizacao import (
+    CSTAT_AUTORIZADA,
+    CSTAT_INCERTA,
+    NUMERO_GUARDADO_NO_AUTORIZADOR,
+)
 from app.dfe_servicos.consulta import CSTAT_NAO_CONSTA, Status, consultar_status
 from app.dfe_servicos.simulador import SefazSimulada, url_simulador
 from app.dfe_servicos.v1 import EventoFiscoOut, eventos_fisco
@@ -249,11 +253,13 @@ async def _numero_reaproveitado(
         )
     )
     # Rejeição não consome o número no autorizador (§4.2.6); o mesmo emitente (a numeração é por CNPJ: o número de
-    # outra filial sairia de novo na sequência desta), a mesma série e o mesmo ambiente.
+    # outra filial sairia de novo na sequência desta), a mesma série e o mesmo ambiente. Número que o autorizador
+    # guardou (cancelada, substituída ou em duplicidade na base dele) não volta: a tentativa nova ganha outro.
     if (
         documento is None
         or ja_reaproveitado is not None
         or documento.protocolo
+        or documento.codigo_status in NUMERO_GUARDADO_NO_AUTORIZADOR
         or (documento.chave or "")[6:20] != pedido.emitente.CNPJ
         or documento.serie != str(pedido.serie)
         or anterior.ambiente != pedido.ambiente

@@ -124,6 +124,7 @@ def campos_saida(perfil: Perfil, documento: FiscalDocument) -> dict[str, Any]:
     cancelamento: nem autorizado nem cancelado até a reconsulta trazer o evento.
     """
     incerta = servico.encerrado_sem_prova(documento)
+    sem_confirmacao = servico.sem_confirmacao(documento)
     return {
         "chave": documento.chave or "",
         "numero": int(documento.numero or 0),
@@ -135,7 +136,10 @@ def campos_saida(perfil: Perfil, documento: FiscalDocument) -> dict[str, Any]:
         "autorizado": bool(documento.xml_autorizado) and not incerta,
         "cancelado": documento.cancelado_em is not None,
         "situacao_incerta": incerta,
-        "sem_confirmacao": documento.codigo_status == servico.SEM_CONFIRMACAO,
+        "sem_confirmacao": sem_confirmacao,
+        "proxima_acao": (
+            f"POST /v1/{perfil.slug}/{documento.chave}/consultar" if sem_confirmacao else None
+        ),
     }
 
 

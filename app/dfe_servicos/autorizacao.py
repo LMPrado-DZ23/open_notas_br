@@ -17,8 +17,13 @@ from app.core.xml_seguro import parser_endurecido
 from app.dfe_servicos import Perfil, xsd
 
 CSTAT_AUTORIZADA = frozenset({"100", "150"})
-#: Duplicidade (rejeições 539 e 204): o documento pode existir no autorizador — nem rejeição nem autorização.
+#: Duplicidade, "Validações de Banco de Dados" do Anexo I (539 e 204: NFCom 1.00a G39/G40, NFAg 1.00l G33/G34, NFGás
+#: 1.00g G32/G33): o documento pode existir no autorizador — nem rejeição nem autorização.
 CSTAT_INCERTA = frozenset({"204", "539"})
+#: O autorizador guarda o número: 218 "já está cancelada na base de dados da SEFAZ" e 224 "já está substituída" (NFCom
+#: G41/G42, NFAg G35/G36, NFGás G34/G35), as situações 101 (cancelada) e 102 (substituída) e a duplicidade. A tentativa
+#: nova não o reaproveita.
+NUMERO_GUARDADO_NO_AUTORIZADOR = frozenset({"218", "224", "101", "102"}) | CSTAT_INCERTA
 PROTOCOLO = re.compile(r"[0-9]{16}")
 
 
@@ -85,6 +90,7 @@ def montar_proc(perfil: Perfil, assinado: bytes, protocolo_xml: bytes) -> bytes:
 __all__ = [
     "CSTAT_AUTORIZADA",
     "CSTAT_INCERTA",
+    "NUMERO_GUARDADO_NO_AUTORIZADOR",
     "PROTOCOLO",
     "Resultado",
     "interpretar_retorno",

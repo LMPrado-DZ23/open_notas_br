@@ -102,8 +102,11 @@ class NFGasOut(BaseModel):
     )
     sem_confirmacao: bool = Field(
         default=False,
-        description="o envio ficou sem desfecho comprovado (sem resposta ou autorização sem protocolo válido): "
-        "consulte a chave antes de qualquer reenvio",
+        description="o envio ficou sem desfecho comprovado (sem resposta, autorização sem protocolo válido ou "
+        "duplicidade, 204 e 539): consulte a chave antes de qualquer reenvio",
+    )
+    proxima_acao: str | None = Field(
+        default=None, description="com `sem_confirmacao`: a rota que consulta a chave e decide"
     )
     contingencia: ContingenciaOut | None = Field(
         default=None,
