@@ -12,6 +12,7 @@ português, código não.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import urllib.error
 import urllib.request
@@ -846,6 +847,51 @@ class Cliente:
                 f"/v1/transportes/status?documento={documento}&uf={uf}&ambiente={ambiente}",
             )
         )
+
+    # --- exportação de XML em lote (ADR 0025) ---------------------------------------------------
+
+    def solicitar_exportacao(self, *, inicio: str, fim: str, **filtros: Any) -> dict[str, Any]:
+        """`POST /v1/exportacoes` — pede o ZIP do período (data de emissão, com fuso).
+
+        `filtros`: `documentos`, `direcoes`, `situacoes`, `incluir_eventos`. Pedido igual já vigente devolve o mesmo
+        pedido. Com a credencial do acesso delegado (contador), só o que a delegação cobre.
+        """
+        return self._json(
+            self._pedir("POST", "/v1/exportacoes", corpo={"inicio": inicio, "fim": fim, **filtros})
+        )
+
+    def exportacoes(self, *, limite: int = 50) -> list[dict[str, Any]]:
+        """`GET /v1/exportacoes` — pedidos que esta credencial alcança, do mais novo para o mais antigo."""
+        dados = json.loads(
+            self._pedir("GET", f"/v1/exportacoes?limite={limite}").corpo.decode("utf-8")
+        )
+        if not isinstance(dados, list):
+            raise ErroDeRede("a API respondeu sem lista de exportações")
+        return [dict(item) for item in dados]
+
+    def exportacao(self, exportacao_id: str) -> dict[str, Any]:
+        """`GET /v1/exportacoes/{id}` — estado, progresso, contagem e arquivo."""
+        return self._json(self._pedir("GET", f"/v1/exportacoes/{exportacao_id}"))
+
+    def cancelar_exportacao(self, exportacao_id: str) -> dict[str, Any]:
+        """`DELETE /v1/exportacoes/{id}` — cancela e apaga a cópia gerada (o XML fiscal fica)."""
+        return self._json(self._pedir("DELETE", f"/v1/exportacoes/{exportacao_id}"))
+
+    def baixar_exportacao(self, exportacao_id: str) -> bytes:
+        """`GET /v1/exportacoes/{id}/arquivo` — o ZIP, conferido contra o SHA-256 que a API declarou."""
+        resposta = self._pedir(
+            "GET",
+            f"/v1/exportacoes/{exportacao_id}/arquivo",
+            cabecalhos={"Accept": "application/zip"},
+        )
+        if not resposta.corpo.startswith(b"PK"):
+            raise ErroDeRede("a API respondeu sem ZIP")
+        declarado = {k.lower(): v for k, v in resposta.cabecalhos.items()}.get("x-arquivo-sha256")
+        if declarado and hashlib.sha256(resposta.corpo).hexdigest() != declarado:
+            raise ErroDeRede(
+                "o ZIP recebido não confere com o SHA-256 declarado (download incompleto?)"
+            )
+        return resposta.corpo
 
 
 __all__ = [

@@ -1,7 +1,7 @@
 """regularização da NFC-e off-line pelo worker: reserva por prazo e aviso de prazo vencido
 
 Revision ID: 0075
-Revises: 0047
+Revises: 0056
 Create Date: 2026-12-15
 
 Duas colunas em `documentos_contingencia`, as duas anuláveis (linha antiga continua válida):
@@ -22,7 +22,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0075"
-down_revision: str | None = "0047"
+down_revision: str | None = "0056"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

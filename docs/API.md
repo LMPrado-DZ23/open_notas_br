@@ -1112,6 +1112,25 @@ Corpo: `application/json`: EventoIn
 - `409`: Emissão sem documento autorizado
 - `422`: Tipo reservado, de ofício ou campo inválido
 
+### `POST /v1/emissoes/{invoice_id}/substituicao`
+
+Substitui a NFS-e por outra (DPS com `subst` no nacional, SubstituirNfse no municipal), idempotente por Idempotency-Key
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `invoice_id` | path | sim | string |  |
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: SubstituicaoIn
+
+- `201`: Successful Response
+- `200`: A Idempotency-Key já havia criado a substituta
+- `403`: AMBIENTE_PRODUCAO_NAO_HABILITADO ou ESCOPO_INSUFICIENTE; recusado antes de qualquer envio
+- `404`: Emissão inexistente ou de outro tenant
+- `409`: NFS-e não substituível (cancelada, já substituída, com substituta sem desfecho, fora do prazo, com confirmação registrada), chave reutilizada com outro corpo ou sem procuração
+- `422`: Configuração, certificado, DPS ou RPS inválido, `codigo_cancelamento` fora do domínio do caminho (nacional ou municipal) ou campo que a regra do Anexo I não deixa mudar (E0059 a E0064)
+- `502`: A SEFIN ou o município recusou ou não confirmou a substituição
+
 ## erros
 
 ### `GET /v1/erros`
@@ -1134,6 +1153,66 @@ Detalha um código de erro do catálogo
 | `codigo` | path | sim | string |  |
 
 - `200`: Successful Response
+- `422`: Validation Error
+
+## exportacoes
+
+### `POST /v1/exportacoes`
+
+Pede a exportação de XML em lote (processada pelo worker)
+
+Corpo: `application/json`: ExportacaoIn
+
+- `201`: Successful Response
+- `200`: Pedido igual deste solicitante já vigente: o mesmo pedido, sem criar outro
+- `403`: Pedido fora do acesso delegado (EXPORTACAO_FORA_DA_DELEGACAO)
+- `429`: O tenant já tem o máximo de exportações em andamento
+- `422`: Validation Error
+
+### `GET /v1/exportacoes`
+
+Exportações que esta credencial alcança
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `limite` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/exportacoes/{exportacao_id}`
+
+Estado, progresso, contagem e arquivo da exportação
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `exportacao_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `DELETE /v1/exportacoes/{exportacao_id}`
+
+Cancela a exportação e apaga a cópia gerada (o XML fiscal não é tocado)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `exportacao_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/exportacoes/{exportacao_id}/arquivo`
+
+Baixa o ZIP da exportação (XML byte a byte e manifesto.json com SHA-256 de cada um)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `exportacao_id` | path | sim | string |  |
+
+- `200`: ZIP com os XML e o manifesto
+- `409`: Exportação ainda não concluída (ou falhou, ou foi cancelada)
+- `410`: Exportação expirada: o ZIP foi apagado
 - `422`: Validation Error
 
 ## frete
@@ -1840,6 +1919,104 @@ Consulta o status do serviço de autorização de NF-e (não emite)
 | `ambiente` | query | não | 1\|2 |  |
 
 - `200`: Successful Response
+- `422`: Validation Error
+
+## nfse-municipal
+
+### `POST /v1/nfse/lotes-rps`
+
+Envia um lote de RPS ao município (RecepcionarLoteRps, assíncrono)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string | Chave idempotente por tenant: a mesma chave devolve o lote que já existe, sem reenviar. |
+
+Corpo: `application/json`: LoteRpsIn
+
+- `201`: Successful Response
+- `200`: A Idempotency-Key já havia criado este lote
+- `409`: Chave reutilizada com outro conteúdo, certificado ambíguo ou sem procuração
+- `422`: Rota não municipal, configuração, certificado ou RPS inválido
+
+### `GET /v1/nfse/lotes-rps/{lote_id}`
+
+Situação do lote de RPS e de cada item, sem consultar o município
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `lote_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Lote inexistente ou de outro tenant
+- `422`: Validation Error
+
+### `POST /v1/nfse/lotes-rps/{lote_id}/consultar`
+
+Consulta o município (ConsultarLoteRps) e conclui as notas do lote já processado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `lote_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Lote inexistente ou de outro tenant
+- `422`: Validation Error
+
+### `GET /v1/nfse/municipal/prestadas`
+
+NFS-e prestadas pelo tenant no município (ConsultarNfseServicoPrestado)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ambiente` | query | sim | AmbienteFiscal | Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão |
+| `municipio_ibge` | query | não | string | Obrigatório com mais de um município configurado |
+| `numero_nfse` | query | não | integer |  |
+| `emissao_de` | query | não | string |  |
+| `emissao_ate` | query | não | string |  |
+| `competencia_de` | query | não | string |  |
+| `competencia_ate` | query | não | string |  |
+| `tomador_documento` | query | não | string |  |
+| `intermediario_documento` | query | não | string |  |
+| `pagina` | query | não | integer |  |
+
+- `200`: Successful Response
+- `502`: O município não respondeu no leiaute
+- `422`: Validation Error
+
+### `GET /v1/nfse/municipal/tomadas`
+
+NFS-e em que o tenant é tomador ou intermediário (ConsultarNfseServicoTomado)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ambiente` | query | sim | AmbienteFiscal | Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão |
+| `municipio_ibge` | query | não | string | Obrigatório com mais de um município configurado |
+| `numero_nfse` | query | não | integer |  |
+| `emissao_de` | query | não | string |  |
+| `emissao_ate` | query | não | string |  |
+| `competencia_de` | query | não | string |  |
+| `competencia_ate` | query | não | string |  |
+| `prestador_documento` | query | não | string |  |
+| `pagina` | query | não | integer |  |
+
+- `200`: Successful Response
+- `502`: O município não respondeu no leiaute
+- `422`: Validation Error
+
+### `GET /v1/nfse/municipal/faixa`
+
+NFS-e do tenant entre dois números (ConsultarNfsePorFaixa)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ambiente` | query | sim | AmbienteFiscal | Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão |
+| `numero_inicial` | query | sim | integer |  |
+| `numero_final` | query | sim | integer |  |
+| `municipio_ibge` | query | não | string | Obrigatório com mais de um município configurado |
+| `pagina` | query | não | integer |  |
+
+- `200`: Successful Response
+- `502`: O município não respondeu no leiaute
 - `422`: Validation Error
 
 ## preflight

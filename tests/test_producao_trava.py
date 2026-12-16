@@ -20,7 +20,7 @@ Três travas, para que um lote futuro não reabra o buraco:
 
 Consultas que não gravam efeito fiscal (situação, status, recibo, distribuição DF-e, reconciliação) seguem a regra
 que a NFS-e já tinha: não passam pela habilitação do modelo. Consultar não emite, não cancela nem queima número; a
-consulta de produção continua exigindo o escopo de emissão onde já exigia (`ambiente_da_consulta`).
+consulta de produção exige o escopo de emissão (`exigir_escopo_de_consulta`: NF-e, NFC-e e as consultas ABRASF).
 """
 
 from __future__ import annotations
@@ -90,6 +90,11 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "emissoes.emitir": ("nfse-nacional/nfse-municipal", PROVA_NFSE),
     "emissoes.cancelar_emissao": ("nfse-nacional/nfse-municipal", PROVA_NFSE),
     "emissoes.registrar_evento": ("nfse-nacional", PROVA_NFSE),
+    # Substituição cancela uma nota e gera outra: trava em `substituicao.substituir` (nacional) e
+    # `substituicao_municipal.substituir` (SubstituirNfse), pelo documento substituído.
+    "emissoes_substituicao.substituir_nfse": ("nfse-nacional/nfse-municipal", PROVA_NFSE),
+    # Lote ABRASF (RecepcionarLoteRps): trava em `lote_municipal.enviar`, antes do certificado e do número.
+    "nfse_lotes_rps.enviar_lote": ("nfse-municipal", PROVA_NFSE),
     # Lote e integrações gravam a fatura sem `ambiente` (homologação) e emitem por `servico.emitir`, que tem a
     # trava: se um dia aceitarem produção, a recusa já está no caminho (`test_o_lote_chega_ao_servico_com_a_trava`).
     "lotes.criar_lote": ("nfse-nacional/nfse-municipal", "servico.emitir"),
@@ -120,6 +125,19 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
     "transportes_mdfe_nao_encerrados.consultar_nao_encerrados": "consulta de MDF-e não encerrados",
     "transportes_mdfe_dfe.consultar_distribuicao": "distribuição DF-e do MDF-e: leitura",
     "emissoes.reconciliar_emissao": "NFS-e: consulta pelo id da DPS (a régua de origem desta decisão)",
+    "nfse_lotes_rps.consultar_lote": (
+        "ConsultarLoteRps/ConsultarNfsePorRps do lote já enviado (que passou pela trava): grava as notas que o "
+        "município já gerou; não reenvia RPS, não cancela nem numera"
+    ),
+    "nfse_municipal.consultar_prestadas": (
+        "ConsultarNfseServicoPrestado: leitura (produção exige escopo de emissão, `exigir_escopo_de_consulta`)"
+    ),
+    "nfse_municipal.consultar_tomadas": (
+        "ConsultarNfseServicoTomado: leitura (produção exige escopo de emissão, `exigir_escopo_de_consulta`)"
+    ),
+    "nfse_municipal.consultar_faixa": (
+        "ConsultarNfsePorFaixa: leitura (produção exige escopo de emissão, `exigir_escopo_de_consulta`)"
+    ),
     "emissoes.consultar_emissao": "leitura local",
     "emissoes.listar_emissoes": "leitura local",
     "emissoes.baixar_danfse": "representação local",
@@ -149,6 +167,8 @@ TAREFAS: dict[str, str] = {
     "entregar_webhooks": "sem autorizador",
     "avisar_certificados_vencendo": "sem autorizador",
     "reconciliar_emissao_pendentes": "consulta da NFS-e pendente (sem efeito fiscal)",
+    "processar_exportacoes": "sem autorizador: monta o ZIP com o XML já guardado",
+    "expirar_exportacoes": "sem autorizador",
     "processar_lote": "transmite: `lote_service.processar` → `servico.emitir` (trava; hoje só homologação)",
     "regularizar_nfce_offline": (
         "transmite a NFC-e off-line: `regularizacao_nfce._uma` chama `exigir_producao_habilitada` antes da rede "
@@ -246,6 +266,24 @@ def test_a_regularizacao_da_nfce_chega_a_trava() -> None:
     assert _chama(regularizacao_nfce.processar_pendentes, "_uma")
     assert _chama(regularizacao_nfce._uma, "exigir_producao_habilitada")
     assert _chama(regularizacao_nfce._uma, "exigir_escopo_de_transmissao")
+
+
+def test_substituicao_lote_rps_e_consultas_abrasf_chegam_as_travas() -> None:
+    """A prova pela rota está em `tests/test_nfse_producao_habilitada.py`; aqui, o caminho de cada rota até a trava:
+    a substituição (nacional e municipal) e o lote de RPS em `exigir_producao_habilitada`, as consultas ABRASF em
+    `exigir_escopo_de_consulta`."""
+    from app.api.v1 import emissoes_substituicao, nfse_lotes_rps, nfse_municipal
+    from app.nfse import consulta_municipal, lote_municipal, substituicao, substituicao_municipal
+
+    assert _chama(emissoes_substituicao.substituir_nfse, "substituir")
+    assert _chama(emissoes_substituicao.substituir_nfse, "substituir_municipal")
+    assert _chama(nfse_municipal.substituir_municipal, "substituir")
+    assert _chama(substituicao.substituir, "exigir_producao_habilitada")
+    assert _chama(substituicao_municipal.substituir, "exigir_producao_habilitada")
+    assert _chama(nfse_lotes_rps.enviar_lote, "enviar")
+    assert _chama(lote_municipal.enviar, "exigir_producao_habilitada")
+    assert _chama(nfse_municipal._consultar, "preparar")
+    assert _chama(consulta_municipal.preparar, "exigir_escopo_de_consulta")
 
 
 def test_vendas_chegam_as_travas_da_emissao() -> None:

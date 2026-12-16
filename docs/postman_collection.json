@@ -1585,7 +1585,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"consumidor\": \"brizu\",\n  \"escopos\": [\n    \"\"\n  ]\n}",
+              "raw": "{\n  \"consumidor\": \"brizu\",\n  \"escopos\": [\n    \"\"\n  ],\n  \"expira_em\": \"\",\n  \"delegacao\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2746,7 +2746,7 @@
             "description": "Emite a NFS-e de forma idempotente.\n\nA chave aceita dois lugares por compatibilidade: o header `Idempotency-Key`\n(contrato novo, recomendado) e o campo `idempotency_key` do body (clientes\nexistentes). Se os dois vierem e divergirem, **o header vence** — header é o\ncontrato explícito, e escolher o body permitiria que um cliente com proxy que\ninjeta header mudasse a chave sem perceber. Se nenhum vier, 422: sem chave não\nhá como garantir que um reenvio não duplique a nota.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"idempotency_key\": \"dz23-venda-8842\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"homologacao\",\n  \"municipio_ibge\": \"\"\n}",
+              "raw": "{\n  \"ajuste_bc\": {},\n  \"atividade_evento\": {},\n  \"imovel\": {},\n  \"bens_moveis\": [\n    {}\n  ],\n  \"condominios\": {},\n  \"idempotency_key\": \"dz23-venda-8842\",\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"origem\": \"api\",\n  \"ambiente\": \"homologacao\",\n  \"municipio_ibge\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3069,6 +3069,45 @@
             },
             "description": "Escolhe a representação pelo tipo do documento.\n\nPedir representação inexistente devolve 422 com a lista do que existe — nunca\num PDF incompleto, que pareceria válido."
           }
+        },
+        {
+          "name": "Substitui a NFS-e por outra (DPS com `subst` no nacional, SubstituirNfse no municipal), idempotente por Idempotency-Key",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/emissoes/{invoice_id}/substituicao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "emissoes",
+                "{invoice_id}",
+                "substituicao"
+              ]
+            },
+            "description": "A substituta é uma fatura nova; a substituída só vira `cancelled` quando o autorizador confirma a troca.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"valor\": 0,\n  \"descricao\": \"\",\n  \"competencia\": \"\",\n  \"tomador_documento\": \"\",\n  \"tomador_nome\": \"\",\n  \"tomador_email\": \"\",\n  \"referencia_externa\": \"\",\n  \"codigo_cancelamento\": \"99\",\n  \"motivo\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
         }
       ]
     },
@@ -3127,6 +3166,164 @@
                 "v1",
                 "erros",
                 "{codigo}"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "exportacoes",
+      "item": [
+        {
+          "name": "Pede a exportação de XML em lote (processada pelo worker)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/exportacoes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "exportacoes"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"inicio\": \"\",\n  \"fim\": \"\",\n  \"documentos\": [\n    \"\"\n  ],\n  \"direcoes\": [\n    \"\"\n  ],\n  \"situacoes\": [\n    \"\"\n  ],\n  \"incluir_eventos\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Exportações que esta credencial alcança",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/exportacoes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "exportacoes"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Estado, progresso, contagem e arquivo da exportação",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/exportacoes/{exportacao_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "exportacoes",
+                "{exportacao_id}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Cancela a exportação e apaga a cópia gerada (o XML fiscal não é tocado)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/exportacoes/{exportacao_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "exportacoes",
+                "{exportacao_id}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Baixa o ZIP da exportação (XML byte a byte e manifesto.json com SHA-256 de cada um)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/exportacoes/{exportacao_id}/arquivo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "exportacoes",
+                "{exportacao_id}",
+                "arquivo"
               ]
             },
             "description": ""
@@ -5207,6 +5404,200 @@
               ]
             },
             "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "nfse-municipal",
+      "item": [
+        {
+          "name": "Envia um lote de RPS ao município (RecepcionarLoteRps, assíncrono)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfse/lotes-rps",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfse",
+                "lotes-rps"
+              ]
+            },
+            "description": "Cada item vira uma fatura. Um único erro de leiaute (ou do município) rejeita o lote inteiro.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ambiente\": \"homologacao\",\n  \"municipio_ibge\": \"\",\n  \"itens\": [\n    {}\n  ],\n  \"sincrono\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Situação do lote de RPS e de cada item, sem consultar o município",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfse/lotes-rps/{lote_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfse",
+                "lotes-rps",
+                "{lote_id}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Consulta o município (ConsultarLoteRps) e conclui as notas do lote já processado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfse/lotes-rps/{lote_id}/consultar",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfse",
+                "lotes-rps",
+                "{lote_id}",
+                "consultar"
+              ]
+            },
+            "description": "Uma consulta por chamada. `enviado` com situação 1 ou 2 é \"ainda na fila\": consulte de novo.\n\nLote `ambiguo` (a recepção não teve desfecho legível) é perguntado por RPS. Lote já concluído devolve o\nestado gravado, sem falar com o município."
+          }
+        },
+        {
+          "name": "NFS-e do tenant entre dois números (ConsultarNfsePorFaixa)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfse/municipal/faixa",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfse",
+                "municipal",
+                "faixa"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "NFS-e prestadas pelo tenant no município (ConsultarNfseServicoPrestado)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfse/municipal/prestadas",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfse",
+                "municipal",
+                "prestadas"
+              ]
+            },
+            "description": "Exatamente um filtro: `numero_nfse`, o par `emissao_de`/`emissao_ate` ou o par de competência."
+          }
+        },
+        {
+          "name": "NFS-e em que o tenant é tomador ou intermediário (ConsultarNfseServicoTomado)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfse/municipal/tomadas",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfse",
+                "municipal",
+                "tomadas"
+              ]
+            },
+            "description": "O consulente é o próprio tenant e cada nota devolvida tem de tê-lo como tomador ou intermediário.\n\nSó o prestador pode restringir o resultado: não há `tomador`/`intermediario` livres, porque o tomador\ndesta consulta é, por construção, quem consulta."
           }
         }
       ]

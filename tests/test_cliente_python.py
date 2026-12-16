@@ -12,6 +12,7 @@ O transporte é injetado, então o teste fala com um dublê — nenhum socket, n
 
 from __future__ import annotations
 
+import hashlib
 import json
 
 import pytest
@@ -752,3 +753,57 @@ class TestNfceETransportes:
         transporte = TransporteFalso(corpo={"cstat": "100"})
         _cliente(transporte).status_transporte("cte", "SP")
         assert "/v1/transportes/status" in transporte.ultima["url"]
+
+
+class TestExportacao:
+    """Exportação de XML em lote (ADR 0025): pedido, acompanhamento, cancelamento e download conferido."""
+
+    def test_pedido_lista_detalhe_e_cancelamento(self) -> None:
+        transporte = TransporteFalso(corpo={"id": "e1", "estado": "pendente"})
+        cliente = _cliente(transporte)
+        assert (
+            cliente.solicitar_exportacao(
+                inicio="2026-01-01T00:00:00Z", fim="2026-01-31T23:59:59Z", documentos=["nfe"]
+            )["estado"]
+            == "pendente"
+        )
+        assert transporte.ultima["metodo"] == "POST"
+        assert json.loads(transporte.ultima["corpo"]) == {
+            "inicio": "2026-01-01T00:00:00Z",
+            "fim": "2026-01-31T23:59:59Z",
+            "documentos": ["nfe"],
+        }
+        cliente.exportacao("e1")
+        assert transporte.ultima["url"].endswith("/v1/exportacoes/e1")
+        cliente.cancelar_exportacao("e1")
+        assert transporte.ultima["metodo"] == "DELETE"
+        lista = _cliente(TransporteFalso(corpo=json.dumps([{"id": "e1"}]).encode()))
+        assert lista.exportacoes(limite=5) == [{"id": "e1"}]
+        with pytest.raises(ErroDeRede):
+            _cliente(TransporteFalso(corpo={"id": "e1"})).exportacoes()
+
+    def test_download_confere_o_sha256_declarado(self) -> None:
+        zip_ok = b"PK\x05\x06" + b"\x00" * 18
+
+        def transporte(cabecalho: str | None, devolvido: bytes):
+            def chamar(metodo, url, *, corpo, cabecalhos, timeout):
+                return Resposta(
+                    status=200,
+                    corpo=devolvido,
+                    cabecalhos={"X-Arquivo-SHA256": cabecalho} if cabecalho else {},
+                )
+
+            return chamar
+
+        certo = hashlib.sha256(zip_ok).hexdigest()
+        cliente = Cliente("https://api.exemplo.com", "k", transporte=transporte(certo, zip_ok))
+        assert cliente.baixar_exportacao("e1") == zip_ok
+        assert Cliente("https://a.b", "k", transporte=transporte(None, zip_ok)).baixar_exportacao(
+            "e1"
+        )
+        with pytest.raises(ErroDeRede, match="SHA-256"):
+            Cliente("https://a.b", "k", transporte=transporte("0" * 64, zip_ok)).baixar_exportacao(
+                "e1"
+            )
+        with pytest.raises(ErroDeRede, match="sem ZIP"):
+            Cliente("https://a.b", "k", transporte=transporte(None, b"{}")).baixar_exportacao("e1")

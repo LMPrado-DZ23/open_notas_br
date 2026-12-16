@@ -984,7 +984,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfse_nacional.py",
           "fonte": "",
-          "nota": "POST /v1/emissoes: a DPS que sai para o dublê da SEFIN é conferida campo a campo contra pedido e configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute 1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da NT 009 (vAjusteBC, atvEvento/cMun, imovel, bensMoveis, condominios) só na biblioteca"
+          "nota": "POST /v1/emissoes: a DPS que sai para o dublê da SEFIN é conferida campo a campo contra pedido e configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute 1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py)"
         },
         {
           "capacidade": "validação XSD",
@@ -1065,6 +1065,18 @@
           "evidencia": "tests/test_cancelamento.py",
           "fonte": "",
           "nota": "ciclo real (1.01): emitir → consultar → cancelar. 1.02: pedido na versão da nota, chave com série e código alfanumérico, validado no pedRegEvento_v1.02.xsd (local)"
+        },
+        {
+          "capacidade": "cancelamento",
+          "escopo": {
+            "operacao": "substituição"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "AUTORIZACAO_DO_DONO",
+          "evidencia": "tests/test_nfse_substituicao_nacional.py",
+          "fonte": "",
+          "nota": "POST /v1/emissoes/{id}/substituicao: DPS com subst (chSubstda, cMotivo, xMotivo) e a competência da substituída, validada no DPS_v1.01.xsd; o 105102 é do Sistema Nacional (Anexo II v1.02, autor MEmis) e o motor nunca o envia. Regras locais do Anexo I v1.02 (E0042, E0046, E0050 com teto de 2 anos, E0059 a E0064, E0070/E0072, E0078); substituta gravada antes da rede, antiga cancelada só com a substituta autorizada trazendo a chave dela, nenhuma trava durante a rede, uma substituta por vez; prova do 105102 guardada; webhooks nfse.autorizada (com substitui) e nfse.substituida; DANFSe da substituta com a chave substituída; as duas pontas em GET /v1/emissoes/{id}. Só com o dublê da SEFIN: nenhuma substituição real em Produção Restrita"
         },
         {
           "capacidade": "carta de correção",
@@ -1156,7 +1168,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_nfse_leiaute_102_servico.py",
           "fonte": "",
-          "nota": "emissão em produção a partir de 08/12/2026 sai 1.02 (NFSE_VERSAO_LEIAUTE_PRODUCAO, 1.01 só como escolha explícita); evento autorizada registra versão, série na chave e emitRepres. Grupos da NT 009 montados e validados no XSD só na biblioteca; /v1/emissoes ainda não os recebe"
+          "nota": "emissão em produção a partir de 08/12/2026 sai 1.02 (NFSE_VERSAO_LEIAUTE_PRODUCAO, 1.01 só como escolha explícita); evento autorizada registra versão, série na chave e emitRepres. Grupos da NT 009 montados e validados no XSD e recebidos em /v1/emissoes (ajuste_bc, atividade_evento, imovel, bens_moveis, condominios)"
         },
         {
           "capacidade": "validação XSD",
@@ -1205,6 +1217,19 @@
           "evidencia": "tests/test_nfse_leiaute_102_servico.py",
           "fonte": "",
           "nota": "pedido na versão da nota (chave com série e código alfanumérico), validado no pedRegEvento_v1.02.xsd"
+        },
+        {
+          "capacidade": "cancelamento",
+          "escopo": {
+            "versao": "1.02",
+            "operacao": "substituição"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "AUTORIZACAO_DO_DONO",
+          "evidencia": "tests/test_nfse_substituicao_102.py",
+          "fonte": "",
+          "nota": "substituta em produção sai 1.02 e valida no DPS_v1.02.xsd, para nota 1.02 e para nota 1.01 (a chave do 1.01 cabe no TSChaveNFSe do 1.02); nota 1.02 com DPS 1.01 é recusada antes do envio; trava de produção antes de tudo. Só com o dublê da SEFIN"
         },
         {
           "capacidade": "geração",
@@ -1277,22 +1302,22 @@
         {
           "capacidade": "autorização assíncrona",
           "escopo": {},
-          "implementacao": "IN_PROGRESS",
-          "validacao": "TESTED_LOCAL",
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
           "dependencia": "CONTRATO_MUNICIPAL",
-          "evidencia": "tests/test_abrasf204_driver.py",
+          "evidencia": "tests/test_nfse_lote_municipal.py",
           "fonte": "",
-          "nota": "RecepcionarLoteRps[Sincrono] no driver, fora do fluxo: o lote ABRASF é tudo-ou-nada e o /v1/lotes é linha a linha com falha parcial (cada linha vai por GerarNfse)"
+          "nota": "POST /v1/nfse/lotes-rps: RecepcionarLoteRps com RPS e lote assinados e validados no XSD antes de sair (um erro rejeita o lote inteiro, manual 5.2), protocolo persistido (nfse_lotes_municipais) e desfecho ambíguo consultado por RPS antes de qualquer conclusão, sem reenvio. O lote síncrono tem célula própria. cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
         },
         {
           "capacidade": "consulta de recibo",
           "escopo": {},
-          "implementacao": "IN_PROGRESS",
-          "validacao": "TESTED_LOCAL",
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
           "dependencia": "CONTRATO_MUNICIPAL",
-          "evidencia": "tests/test_abrasf204_driver.py",
+          "evidencia": "tests/test_nfse_lote_municipal.py",
           "fonte": "",
-          "nota": "ConsultarLoteRps no driver, fora do fluxo: depende do lote assíncrono, que não é ligado"
+          "nota": "POST /v1/nfse/lotes-rps/{id}/consultar: ConsultarLoteRps pelo protocolo, uma consulta por chamada até a situação 3 ou 4 (1 e 2 mantêm o lote enviado); as NFS-e são conferidas contra os RPS enviados. O 2.04 não tem ConsultarSituacaoLoteRps: a situação vem na própria ConsultarLoteRpsResposta. cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
         },
         {
           "capacidade": "consulta por chave/situação",
@@ -1317,41 +1342,41 @@
         {
           "capacidade": "carta de correção",
           "escopo": {},
-          "implementacao": "NOT_STARTED",
+          "implementacao": "NOT_APPLICABLE",
           "validacao": "NONE",
-          "dependencia": "CONTRATO_MUNICIPAL",
-          "evidencia": "",
-          "fonte": "",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_abrasf204_escopo_wsdl.py",
+          "fonte": "WSDL oficial ABRASF 2.04 (sources/oficiais/abrasf-nfse-2.04/ABRASF-NFSe-2.04-wsdl.zip, nfse.wsdl): o portType tem só GerarNfse, RecepcionarLoteRps, RecepcionarLoteRpsSincrono, CancelarNfse, SubstituirNfse, ConsultarLoteRps, ConsultarNfsePorRps, ConsultarNfseServicoPrestado, ConsultarNfseServicoTomado e ConsultarNfsePorFaixa; o manual 2.04 lista as mesmas funcionalidades (7.2.1 a 7.2.10); o padrão não tem carta de correção: a NFS-e gerada não é alterada, só cancelada ou substituída (manual 5.1; SubstituirNfse, 7.2.5)",
           "nota": ""
         },
         {
           "capacidade": "inutilização",
           "escopo": {},
-          "implementacao": "NOT_STARTED",
+          "implementacao": "NOT_APPLICABLE",
           "validacao": "NONE",
-          "dependencia": "CONTRATO_MUNICIPAL",
-          "evidencia": "",
-          "fonte": "",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_abrasf204_escopo_wsdl.py",
+          "fonte": "WSDL oficial ABRASF 2.04 (sources/oficiais/abrasf-nfse-2.04/ABRASF-NFSe-2.04-wsdl.zip, nfse.wsdl): o portType tem só GerarNfse, RecepcionarLoteRps, RecepcionarLoteRpsSincrono, CancelarNfse, SubstituirNfse, ConsultarLoteRps, ConsultarNfsePorRps, ConsultarNfseServicoPrestado, ConsultarNfseServicoTomado e ConsultarNfsePorFaixa; o manual 2.04 lista as mesmas funcionalidades (7.2.1 a 7.2.10); o padrão não tem inutilização: a numeração do RPS é do contribuinte (manual 5.2) e não é reservada junto à administração",
           "nota": ""
         },
         {
           "capacidade": "manifestação do destinatário",
           "escopo": {},
-          "implementacao": "NOT_STARTED",
+          "implementacao": "NOT_APPLICABLE",
           "validacao": "NONE",
-          "dependencia": "CONTRATO_MUNICIPAL",
-          "evidencia": "",
-          "fonte": "",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_abrasf204_escopo_wsdl.py",
+          "fonte": "WSDL oficial ABRASF 2.04 (sources/oficiais/abrasf-nfse-2.04/ABRASF-NFSe-2.04-wsdl.zip, nfse.wsdl): o portType tem só GerarNfse, RecepcionarLoteRps, RecepcionarLoteRpsSincrono, CancelarNfse, SubstituirNfse, ConsultarLoteRps, ConsultarNfsePorRps, ConsultarNfseServicoPrestado, ConsultarNfseServicoTomado e ConsultarNfsePorFaixa; o manual 2.04 lista as mesmas funcionalidades (7.2.1 a 7.2.10); o padrão não tem manifestação do destinatário: o tomador só aparece nas consultas de serviços tomados (manual 7.2.9)",
           "nota": ""
         },
         {
           "capacidade": "distribuição DF-e",
           "escopo": {},
-          "implementacao": "NOT_STARTED",
+          "implementacao": "NOT_APPLICABLE",
           "validacao": "NONE",
-          "dependencia": "CONTRATO_MUNICIPAL",
-          "evidencia": "",
-          "fonte": "",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_abrasf204_escopo_wsdl.py",
+          "fonte": "WSDL oficial ABRASF 2.04 (sources/oficiais/abrasf-nfse-2.04/ABRASF-NFSe-2.04-wsdl.zip, nfse.wsdl): o portType tem só GerarNfse, RecepcionarLoteRps, RecepcionarLoteRpsSincrono, CancelarNfse, SubstituirNfse, ConsultarLoteRps, ConsultarNfsePorRps, ConsultarNfseServicoPrestado, ConsultarNfseServicoTomado e ConsultarNfsePorFaixa; o manual 2.04 lista as mesmas funcionalidades (7.2.1 a 7.2.10); o padrão não tem distribuição por NSU: só consultas por filtro (ConsultarNfseServicoPrestado, ServicoTomado e PorFaixa, manual 7.2.8 a 7.2.10), que não distribuem documentos e ficam nas células de consulta (serviços prestados, tomados e faixa)",
           "nota": ""
         },
         {
@@ -1360,19 +1385,19 @@
           "implementacao": "NOT_STARTED",
           "validacao": "NONE",
           "dependencia": "CONTRATO_MUNICIPAL",
-          "evidencia": "",
+          "evidencia": "tests/test_abrasf204_escopo_wsdl.py",
           "fonte": "",
-          "nota": ""
+          "nota": "o manual 2.04 (capítulo 4) prevê o RPS como contingência, a critério de cada administração municipal, com conversão em NFS-e no prazo da legislação municipal: o prazo e a circulação do RPS são do município e não estão em fonte versionada. A conversão (lote de RPS) existe em POST /v1/nfse/lotes-rps; emitir RPS com o webservice fora do ar não está implementado"
         },
         {
           "capacidade": "representação (PDF)",
           "escopo": {},
           "implementacao": "NOT_STARTED",
           "validacao": "NONE",
-          "dependencia": "NONE",
+          "dependencia": "CONTRATO_MUNICIPAL",
           "evidencia": "tests/test_nfse_emissao_municipal.py",
           "fonte": "",
-          "nota": "DANFSe nacional recusado (422) para a nota ABRASF: com o XML 2.04 sairia em branco; não há leiaute oficial de representação municipal no repositório"
+          "nota": "o manual 2.04 define só o XML (a nota fica \"disponível para consulta e visualização\", 6.1.1 e 6.1.7) e nenhum leiaute de impressão: cada prefeitura tem o seu, e nenhum está em fonte versionada, então nenhum é inventado. DANFSe nacional recusado (422) para a nota ABRASF: com o XML 2.04 sairia em branco"
         },
         {
           "capacidade": "armazenamento",
@@ -1435,6 +1460,76 @@
           "evidencia": "tests/test_nfse_emissao_municipal.py",
           "fonte": "",
           "nota": "CancelarNfse por POST /v1/emissoes/{id}/cancelamento; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
+        },
+        {
+          "capacidade": "emissão municipal por padrão",
+          "escopo": {
+            "versao": "2.04",
+            "padrao": "ABRASF",
+            "operacao": "substituição"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CONTRATO_MUNICIPAL",
+          "evidencia": "tests/test_nfse_substituicao_municipal.py",
+          "fonte": "",
+          "nota": "SubstituirNfse por POST /v1/emissoes/{id}/substituicao: pedido e RPS assinados, XSD antes de sair, trava da fatura (uma substituição por vez), desfecho ambíguo consultado por RPS antes de qualquer reenvio e antiga cancelada só depois da consulta dela, laudo e métrica como a emissão; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
+        },
+        {
+          "capacidade": "emissão municipal por padrão",
+          "escopo": {
+            "versao": "2.04",
+            "padrao": "ABRASF",
+            "operacao": "lote síncrono"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CONTRATO_MUNICIPAL",
+          "evidencia": "tests/test_nfse_lote_municipal.py",
+          "fonte": "",
+          "nota": "RecepcionarLoteRpsSincrono por POST /v1/nfse/lotes-rps com sincrono=true: as notas voltam na chamada, conferidas contra os RPS enviados; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
+        },
+        {
+          "capacidade": "consulta municipal por padrão",
+          "escopo": {
+            "versao": "2.04",
+            "padrao": "ABRASF",
+            "operacao": "serviços prestados"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CONTRATO_MUNICIPAL",
+          "evidencia": "tests/test_nfse_consultas_municipais.py",
+          "fonte": "",
+          "nota": "ConsultarNfseServicoPrestado por GET /v1/nfse/municipal/prestadas (leitura); cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
+        },
+        {
+          "capacidade": "consulta municipal por padrão",
+          "escopo": {
+            "versao": "2.04",
+            "padrao": "ABRASF",
+            "operacao": "serviços tomados"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CONTRATO_MUNICIPAL",
+          "evidencia": "tests/test_nfse_consultas_municipais.py",
+          "fonte": "",
+          "nota": "ConsultarNfseServicoTomado por GET /v1/nfse/municipal/tomadas (leitura); cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
+        },
+        {
+          "capacidade": "consulta municipal por padrão",
+          "escopo": {
+            "versao": "2.04",
+            "padrao": "ABRASF",
+            "operacao": "faixa de NFS-e"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CONTRATO_MUNICIPAL",
+          "evidencia": "tests/test_nfse_consultas_municipais.py",
+          "fonte": "",
+          "nota": "ConsultarNfsePorFaixa por GET /v1/nfse/municipal/faixa (leitura); cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
         }
       ]
     }
