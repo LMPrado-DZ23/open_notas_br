@@ -292,6 +292,9 @@ async def test_queda_de_rede_e_504_e_a_repeticao_com_573_nao_inventa_prova(
     repetida = await _cancelar(cliente, tenant_pronto, chave, substituta)
     assert repetida.status_code == 201, repetida.text
     assert repetida.json()["cstat"] == "573" and repetida.json()["ja_estava_registrado"] is True
+    # Sem a prova (não há consulta do modelo 65 aqui), não é registro: a confirmar.
+    assert repetida.json()["registrado"] is False
+    assert repetida.json()["cancelamento_a_confirmar"] is True
     # Ponto de junção com claude/respostas-repeticao: hoje o 573 não traz prova e a nota não muda.
     assert (await _documento(sessao_db, chave)).codigo_status != "CANCELADA"
     assert (

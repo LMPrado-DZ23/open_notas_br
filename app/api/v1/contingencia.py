@@ -59,6 +59,7 @@ from app.nfe.reconciliacao import (
     autorizacao_vigente,
     cstat_gravado,
     motivo_gravado,
+    tem_autorizacao,
 )
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 
@@ -296,13 +297,16 @@ async def transmitir(
         documento=documento,
         retorno=retorno,
     )
+    gravou_autorizacao = linha.status == STATUS_AUTORIZADA and tem_autorizacao(documento)
+    protocolo_gravado = documento.protocolo
     await db.commit()
     return TransmissaoContingenciaOut(
         contingencia=contingencia.para_saida(linha),
         cstat=retorno.cstat,
         motivo=retorno.motivo,
-        protocolo=retorno.protocolo if retorno.autorizada else None,
-        autorizado=retorno.autorizada,
+        # A5: autorizado só com o protocolo e o `proc` gravados no documento, não pelo que o retorno diz de si.
+        protocolo=protocolo_gravado if gravou_autorizacao else None,
+        autorizado=gravou_autorizacao,
         proxima_acao=proxima_acao,
     )
 

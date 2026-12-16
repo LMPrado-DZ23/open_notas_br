@@ -66,6 +66,7 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "nfce.emitir_nfce": ("nfce", AQUI),
     "nfce.gerar_nfce_assinada": ("nfce", AQUI),
     "nfce.cancelar_nfce": ("nfce", AQUI),
+    "nfce.regularizar_nfce": ("nfce", AQUI),
     "nfce_substituicao.cancelar_por_substituicao": ("nfce", AQUI),
     "nfe_eventos.cancelar_nfe": ("nfe", AQUI),
     "nfe_eventos.carta_correcao_nfe": ("nfe", AQUI),
@@ -353,8 +354,8 @@ CHAVES = {
 _NFCE = {
     **PEDIDO,
     "modelo": "65",
-    "url_qrcode": "https://nfce.example.invalid/qrcode",
-    "url_consulta": "https://nfce.example.invalid/consulta",
+    "url_qrcode": "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+    "url_consulta": "www.sefaz.go.gov.br/nfce/consulta",
     "ambiente": "1",
 }
 
@@ -367,6 +368,11 @@ PEDIDOS: dict[str, tuple[str, str, dict[str, Any]]] = {
         "POST",
         f"/v1/nfe/{CHAVES['nfe']}/cancelar",
         {"justificativa": JUSTIFICATIVA},
+    ),
+    "nfce.regularizar_nfce": (
+        "POST",
+        f"/v1/nfce/{CHAVES['nfce_offline']}/regularizacao?uf=GO",
+        {},
     ),
     "nfce.cancelar_nfce": (
         "POST",

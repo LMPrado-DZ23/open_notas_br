@@ -92,7 +92,8 @@ async def gravar_retorno(
     documento.codigo_status = retorno.cstat[:10]
     documento.mensagem_status = (retorno.motivo or "")[:500] or None
     proxima_acao: str | None = None
-    proc = retorno.proc if retorno.autorizada else None
+    # Autorizado só com protocolo e `proc` montado (A5): sem os dois, o retorno não autoriza nada.
+    proc = retorno.proc if retorno.proc is not None and retorno.protocolo else None
     if proc is not None:
         contingencia.anotar_tentativa(
             linha, cstat=retorno.cstat, motivo=retorno.motivo, autorizada=True

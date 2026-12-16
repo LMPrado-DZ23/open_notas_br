@@ -206,10 +206,10 @@ async def test_573_sem_prova_fica_a_confirmar_e_nao_cancela(
 
     assert resposta.status_code == 200, resposta.text
     corpo = resposta.json()
-    # Como no `/v1/nfe`: o autorizador diz que consta (`registrado`), mas sem prova nada é dado como cancelado.
+    # Registrado só com a prova gravada (igual no /v1/nfe e no 110112): sem ela, a confirmar.
     assert (corpo["cancelamento_a_confirmar"], corpo["registrado"], corpo["autorizada"]) == (
         True,
-        True,
+        False,
         False,
     )
     assert corpo["cstat"] == "573"
@@ -290,3 +290,49 @@ async def test_cancelada_por_substituicao_enquanto_esperava_a_trava_e_409(
     assert resposta.status_code == 409, resposta.text
     assert resposta.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
     assert sefaz.eventos == []
+
+
+async def test_get_traz_a_situacao_real_do_evento(
+    cliente, tenant_pronto, sessao_db, endpoints, sefaz
+) -> None:
+    """GET com os mesmos campos do POST: registrado e autorizada só com a prova; 573 sem prova fica a confirmar."""
+    cab = tenant_pronto["cabecalho"]
+    registrada, a_confirmar = (
+        await _autorizada(cliente, tenant_pronto, sessao_db),
+        await _autorizada(cliente, tenant_pronto, sessao_db),
+    )
+    assert (await _cancelar(cliente, cab, registrada)).status_code == 200
+    sefaz.cstat = "573"
+    assert (await _cancelar(cliente, cab, a_confirmar)).status_code == 200
+
+    gravada = (await cliente.get(f"/v1/nfce/{registrada}/cancelamento", headers=cab)).json()
+    pendente = (await cliente.get(f"/v1/nfce/{a_confirmar}/cancelamento", headers=cab)).json()
+
+    assert (gravada["registrado"], gravada["autorizada"], gravada["cstat"]) == (True, True, "135")
+    assert (gravada["tipo_evento"], gravada["sequencia"]) == ("110111", 1)
+    assert gravada["protocolo"] == "135260000000099"
+    assert (pendente["registrado"], pendente["autorizada"]) == (False, False)
+    assert pendente["cancelamento_a_confirmar"] is True and pendente["tipo_evento"] == "110111"
+
+
+async def test_v2_no_qrcode_com_epec_e_recusado_antes_de_numerar(
+    cliente, tenant_pronto, sessao_db
+) -> None:
+    """QR Code v2 só na emissão normal: com tpEmis 4 (EPEC, SP) ou 9 a recusa vem antes do número."""
+    from tests.test_nfce_epec_sp import _pedido_sp
+
+    corpo = _pedido_sp(versao_qrcode="2")
+    resposta = await cliente.post(
+        "/v1/nfce/emitir",
+        json=corpo,
+        headers={
+            **tenant_pronto["cabecalho"],
+            "Idempotency-Key": f"qr2-epec-{uuid.uuid4().hex[:8]}",
+        },
+    )
+
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+    assert "só é montado na emissão normal" in resposta.json()["detail"]
+    documentos = await sessao_db.scalar(select(func.count()).select_from(FiscalDocument))
+    assert documentos == 0

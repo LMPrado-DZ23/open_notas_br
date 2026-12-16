@@ -920,7 +920,8 @@ async def test_573_sem_prova_diz_que_o_cancelamento_esta_a_confirmar(
 
     assert resposta.status_code == 200, resposta.text
     dados = resposta.json()
-    assert (dados["registrado"], dados["ja_estava_registrado"]) == (True, True)
+    # Sem a prova da consulta, o 573 não é registro: `registrado` falso e o cancelamento a confirmar.
+    assert (dados["registrado"], dados["ja_estava_registrado"]) == (False, True)
     assert dados["cancelamento_a_confirmar"] is True
     assert nfe_autorizada.consultas == (0 if consulta == "sem_endpoint" else 1)
     # Nada afirma o cancelamento: a nota e a fatura seguem como estavam, e o 573 fica gravado com o retorno dele

@@ -318,7 +318,9 @@ async def _registrar(
         cstat=resultado.cstat,
         motivo=resultado.motivo,
         protocolo=resultado.protocolo,
-        registrado=resultado.registrado or resultado.ja_estava_registrado,
+        # Registrado só com a prova gravada: o 573 sem ela fica `cancelamento_a_confirmar`, não registrado.
+        registrado=resultado.registrado
+        or (resultado.ja_estava_registrado and not resultado.cancelamento_a_confirmar),
         ja_estava_registrado=resultado.ja_estava_registrado,
         cancelamento_a_confirmar=resultado.cancelamento_a_confirmar,
     )

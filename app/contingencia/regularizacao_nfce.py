@@ -44,6 +44,7 @@ from app.core.transmissao import MODELO_NFCE as SLUG_NFCE
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import (
+    STATUS_AUTORIZADA,
     STATUS_PENDENTE,
     STATUS_SEM_CONFIRMACAO,
     DocumentoContingencia,
@@ -52,6 +53,7 @@ from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nfe import reconciliacao
+from app.nfe.nfeproc_verificacao import NfeProcInvalido
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 from app.webhooks import service as webhooks
@@ -74,14 +76,9 @@ ATOR = "worker:regularizacao-nfce"
 AVISO_PRAZO = "contingencia.prazo_vencido"
 #: "Rejeição: NF-e não consta na base de dados da SEFAZ" (MOC 7.0 Anexo I): pode transmitir.
 CSTAT_NAO_CONSTA = "217"
-_ERROS_DA_CONSULTA = (
-    ErroTransporte,
-    ErroSefazDefinitivo,
-    ErroValidacaoNFe,
-    CircuitoAberto,
-    ValueError,
-    reconciliacao.DocumentoNaoEncontrado,
-)
+#: O que a consulta devolve sem veredito (queda, recusa do envelope, resposta fora do leiaute ou `nfeProc` que não
+#: confere): espera e consulta de novo. O resto é inesperado e fica visível na linha (`_anotar_falha`).
+_ERROS_DA_CONSULTA = (ErroTransporte, ErroSefazDefinitivo, ErroValidacaoNFe, NfeProcInvalido)
 
 
 def espera(tentativas: int) -> timedelta:
@@ -190,10 +187,9 @@ async def _uma(
         )
         return "bloqueadas"
 
-    documento = await sessao.scalar(
-        select(FiscalDocument).where(
-            FiscalDocument.tenant_id == tenant_id, FiscalDocument.id == linha.fiscal_document_id
-        )
+    # Relido com trava (linha, depois documento: a ordem da rota): outra transação pode tê-lo autorizado agora.
+    documento = await reler_com_trava(
+        sessao, tenant_id, FiscalDocument.id == linha.fiscal_document_id
     )
     assert documento is not None and documento.xml_assinado
     if await desfecho.sincronizar(
@@ -307,9 +303,74 @@ async def _uma(
     pendente = linha.status == STATUS_SEM_CONFIRMACAO
     linha.proxima_tentativa = agora + espera(linha.tentativas) if pendente else None
     await sessao.commit()
-    if retorno.autorizada:
+    if linha.status == STATUS_AUTORIZADA:
         return "autorizadas"
     return "sem_confirmacao" if pendente else "rejeitadas"
+
+
+async def _anotar_falha(
+    sessao: AsyncSession, linha_id: uuid.UUID, agora: datetime, exc: Exception
+) -> None:
+    linha = await sessao.scalar(
+        select(DocumentoContingencia).where(DocumentoContingencia.id == linha_id).with_for_update()
+    )
+    if linha is None:
+        # O documento (e a linha, em cascata) saiu durante a rodada: não há o que anotar.
+        return
+    linha.ultimo_motivo = f"falha inesperada no worker ({type(exc).__name__}): {exc}"[:500]
+    linha.proxima_tentativa = agora + ESPERAS[-1]
+    await sessao.commit()
+
+
+async def regularizar_agora(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    chave: str,
+    transporte: TransporteSOAP,
+    relogio: Callable[[], datetime] = _relogio,
+) -> DocumentoContingencia | None:
+    """O mesmo passo do worker para uma chave do tenant, agora (`POST /v1/nfce/{chave}/regularizacao`).
+
+    Respeita a reserva e a espera da linha: item com outro worker ou ainda na espera não sai de novo, e a resposta é o
+    estado gravado. Devolve a linha relida, ou `None` se a chave não é NFC-e off-line deste tenant."""
+    agora = relogio()
+    linha: DocumentoContingencia | None = await sessao.scalar(
+        select(DocumentoContingencia)
+        .where(
+            DocumentoContingencia.tenant_id == tenant_id,
+            DocumentoContingencia.chave == chave,
+            DocumentoContingencia.modelo == MODELO,
+            DocumentoContingencia.tp_emis == TPEMIS_OFFLINE,
+            DocumentoContingencia.status.in_((STATUS_PENDENTE, STATUS_SEM_CONFIRMACAO)),
+            or_(
+                DocumentoContingencia.proxima_tentativa.is_(None),
+                DocumentoContingencia.proxima_tentativa <= agora,
+            ),
+        )
+        .with_for_update(skip_locked=True)
+    )
+    if linha is not None:
+        linha.proxima_tentativa = agora + RESERVA
+        linha_id = linha.id
+        contagem = dict.fromkeys(("avisos",), 0)
+        try:
+            await _uma(sessao, linha, transporte=transporte, agora=agora, contagem=contagem)
+        except Exception as exc:
+            logger.exception("regularizacao_nfce_inesperada", extra={"chave": chave})
+            await sessao.rollback()
+            await _anotar_falha(sessao, linha_id, agora, exc)
+    await sessao.rollback()
+    return await sessao.scalar(
+        select(DocumentoContingencia)
+        .where(
+            DocumentoContingencia.tenant_id == tenant_id,
+            DocumentoContingencia.chave == chave,
+            DocumentoContingencia.modelo == MODELO,
+            DocumentoContingencia.tp_emis == TPEMIS_OFFLINE,
+        )
+        .execution_options(populate_existing=True)
+    )
 
 
 def _transporte_do_tenant(sessao: AsyncSession, tenant_id: uuid.UUID) -> TransporteSOAP:
@@ -344,7 +405,7 @@ async def processar_pendentes(
         linha = await reservar(sessao, agora)
         if linha is None:
             break
-        chave = linha.chave
+        chave, linha_id = linha.chave, linha.id
         try:
             desfecho_item = await _uma(
                 sessao,
@@ -353,11 +414,12 @@ async def processar_pendentes(
                 agora=agora,
                 contagem=contagem,
             )
-        except Exception:
-            # Isolamento por item: a reserva já gravada vence sozinha, e a linha em `sem_confirmacao` é consultada
-            # antes de qualquer reenvio.
+        except Exception as exc:
+            # Isolamento por item: a fila segue. A linha guarda o motivo (visível em GET /v1/contingencia/{chave}) e
+            # espera a maior espera; a que ficou em `sem_confirmacao` é consultada antes de qualquer reenvio.
             logger.exception("regularizacao_nfce_inesperada", extra={"chave": chave})
             await sessao.rollback()
+            await _anotar_falha(sessao, linha_id, agora, exc)
             desfecho_item = "falhas"
         contagem[desfecho_item] += 1
     return contagem
@@ -369,5 +431,6 @@ __all__ = [
     "RESERVA",
     "espera",
     "processar_pendentes",
+    "regularizar_agora",
     "reservar",
 ]

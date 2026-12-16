@@ -471,9 +471,87 @@ async def test_falha_inesperada_isola_o_item(
 
     assert (await _rodar(sefaz, agora))["falhas"] == 1
 
-    # A linha diz que há envio sem desfecho: a próxima rodada consulta antes de qualquer reenvio.
+    # A linha diz que há envio sem desfecho (a próxima rodada consulta antes de qualquer reenvio), guarda o motivo
+    # visível em GET /v1/contingencia/{chave} e espera a maior espera: a fila não repete o erro a cada rodada.
     linha = await _linha(chave)
-    assert linha.status == "sem_confirmacao" and linha.proxima_tentativa == agora + worker.RESERVA
+    assert linha.status == "sem_confirmacao"
+    assert linha.proxima_tentativa == agora + worker.ESPERAS[-1]
+    assert linha.ultimo_motivo.startswith("falha inesperada no worker (RuntimeError)")
+    estado = await cliente.get(f"/v1/contingencia/{chave}", headers=tenant_pronto["cabecalho"])
+    assert "falha inesperada" in estado.json()["ultimo_motivo"]
+    assert sum((await _rodar(sefaz, agora + timedelta(minutes=59))).values()) == 0
+
+
+async def test_erro_da_consulta_fora_da_lista_conhecida_fica_visivel(
+    cliente, tenant_pronto, endpoints_nfce, sefaz, monkeypatch
+) -> None:
+    """Só queda, recusa do envelope e resposta fora do leiaute adiam; outro erro (aqui, resposta de outra chave) não
+    vira 'sem veredito' silencioso: a linha anota a falha."""
+    (chave,) = await _emitir(cliente, tenant_pronto["cabecalho"])
+    agora = await _agora(chave)
+    sefaz.modo = "cair"
+    await _rodar(sefaz, agora)
+
+    async def outra_chave(*_args, **_kwargs):
+        raise ValueError("resposta de consulta pertence a outra chave")
+
+    monkeypatch.setattr(worker.reconciliacao, "reconciliar", outra_chave)
+
+    contagem = await _rodar(sefaz, agora + timedelta(minutes=1))
+
+    assert (contagem["falhas"], contagem["adiadas"]) == (1, 0)
+    linha = await _linha(chave)
+    assert "outra chave" in linha.ultimo_motivo and sefaz.envios[chave] == 1
+
+
+async def test_a_linha_que_sumiu_durante_a_rodada_nao_trava_a_anotacao(
+    cliente, tenant_pronto, endpoints_nfce, sefaz, monkeypatch
+) -> None:
+    (chave,) = await _emitir(cliente, tenant_pronto["cabecalho"])
+    agora = await _agora(chave)
+
+    async def some(sessao, linha, **_kwargs):
+        await sessao.delete(linha)
+        await sessao.commit()
+        raise RuntimeError("documento apagado")
+
+    monkeypatch.setattr(worker, "_uma", some)
+
+    assert (await _rodar(sefaz, agora))["falhas"] == 1
+
+
+async def test_documento_relido_com_trava_antes_de_sincronizar(
+    cliente, tenant_pronto, endpoints_nfce, sefaz
+) -> None:
+    """Outra sessão autoriza a nota e segura a linha do documento: o worker espera a trava, relê e só sincroniza."""
+    from sqlalchemy import text
+
+    (chave,) = await _emitir(cliente, tenant_pronto["cabecalho"])
+    agora = await _agora(chave)
+    async with obter_sessionmaker()() as outra:
+        await outra.execute(
+            update(FiscalDocument)
+            .where(FiscalDocument.chave == chave)
+            .values(protocolo="152260000000780", xml_autorizado="<nfeProc/>")
+        )
+        tarefa = asyncio.create_task(_rodar(sefaz, agora))
+        # Espera o worker ficar bloqueado na linha do documento (sem relógio: a condição, não um tempo).
+        async with obter_sessionmaker()() as observador:
+            for _ in range(10_000):
+                esperando = await observador.scalar(
+                    text(
+                        "select count(*) from pg_stat_activity "
+                        "where wait_event_type = 'Lock' and datname = current_database()"
+                    )
+                )
+                if esperando or tarefa.done():
+                    break
+                await asyncio.sleep(0)
+        await outra.commit()
+    contagem = await tarefa
+
+    assert contagem["autorizadas"] == 1
+    assert sefaz.envios == Counter(), "documento lido sem trava: a nota autorizada saiu de novo"
 
 
 # ------------------------------------------------------------------ prazo, produção, escopo, tenant
@@ -611,3 +689,111 @@ def test_o_transporte_padrao_e_o_mtls_do_tenant() -> None:
     from app.nfe.transporte_tenant import TransporteDoTenant
 
     assert isinstance(worker._transporte_do_tenant(object(), uuid.uuid4()), TransporteDoTenant)
+
+
+# ------------------------------------------------------------------ POST /v1/nfce/{chave}/regularizacao
+
+
+async def _regularizar(cliente, cab: dict, chave: str, uf: str = "GO"):
+    return await cliente.post(f"/v1/nfce/{chave}/regularizacao?uf={uf}", headers=cab)
+
+
+async def test_rota_regulariza_pelo_caminho_do_worker(
+    cliente, tenant_pronto, endpoints_nfce, sefaz, transporte_falso
+) -> None:
+    transporte_falso["impl"] = sefaz
+    (chave,) = await _emitir(cliente, tenant_pronto["cabecalho"])
+    sefaz.antes_de_responder = None
+
+    resposta = await _regularizar(cliente, tenant_pronto["cabecalho"], chave)
+
+    assert resposta.status_code == 200, resposta.text
+    corpo = resposta.json()
+    assert (corpo["status"], corpo["autorizada"], corpo["simulada"]) == ("authorized", True, False)
+    assert corpo["protocolo"] and corpo["tentativas"] == 1
+    assert sefaz.envios == Counter({chave: 1})
+    # Repetir não transmite de novo, e a consulta diz o mesmo.
+    de_novo = await _regularizar(cliente, tenant_pronto["cabecalho"], chave)
+    assert de_novo.json()["status"] == "authorized" and sefaz.envios[chave] == 1
+    consulta = await cliente.get(
+        f"/v1/nfce/{chave}/regularizacao", headers=tenant_pronto["cabecalho"]
+    )
+    assert consulta.json() == de_novo.json()
+    # A rodada do worker não encontra mais nada.
+    assert sum((await _rodar(sefaz, await _agora(chave))).values()) == 0
+
+
+async def test_rota_respeita_a_reserva_de_outro_worker(
+    cliente, tenant_pronto, endpoints_nfce, sefaz, transporte_falso
+) -> None:
+    transporte_falso["impl"] = sefaz
+    (chave,) = await _emitir(cliente, tenant_pronto["cabecalho"])
+    async with obter_sessionmaker()() as outra:
+        await outra.execute(
+            update(DocumentoContingencia)
+            .where(DocumentoContingencia.chave == chave)
+            .values(proxima_tentativa=func.now() + timedelta(minutes=5))
+        )
+        await outra.commit()
+
+    resposta = await _regularizar(cliente, tenant_pronto["cabecalho"], chave)
+
+    assert resposta.status_code == 200 and resposta.json()["status"] == "pending"
+    assert sefaz.envios == Counter()
+
+
+async def test_rota_com_rejeicao_e_queda(
+    cliente, tenant_pronto, endpoints_nfce, sefaz, transporte_falso
+) -> None:
+    transporte_falso["impl"] = sefaz
+    (queda, rejeicao) = await _emitir(cliente, tenant_pronto["cabecalho"], quantas=2)
+    sefaz.modo = "cair"
+    caiu = await _regularizar(cliente, tenant_pronto["cabecalho"], queda)
+    assert caiu.json()["status"] == "processing" and caiu.json()["autorizada"] is False
+    sefaz.modo = "rejeitar"
+    rejeitada = await _regularizar(cliente, tenant_pronto["cabecalho"], rejeicao)
+    assert (rejeitada.json()["status"], rejeitada.json()["cstat"]) == ("rejected", "225")
+    # Rejeitada é veredito: repetir não transmite.
+    await _regularizar(cliente, tenant_pronto["cabecalho"], rejeicao)
+    assert sefaz.envios[rejeicao] == 1
+
+
+async def test_rota_falha_inesperada_fica_na_linha(
+    cliente, tenant_pronto, endpoints_nfce, sefaz, transporte_falso, monkeypatch
+) -> None:
+    transporte_falso["impl"] = sefaz
+    (chave,) = await _emitir(cliente, tenant_pronto["cabecalho"])
+
+    async def explode(*_args, **_kwargs):
+        raise RuntimeError("inesperado")
+
+    monkeypatch.setattr(worker, "_uma", explode)
+
+    resposta = await _regularizar(cliente, tenant_pronto["cabecalho"], chave)
+
+    assert resposta.status_code == 200
+    assert resposta.json()["motivo"].startswith("falha inesperada no worker (RuntimeError)")
+
+
+async def test_rota_outro_tenant_e_chave_desconhecida(
+    cliente, tenant_pronto, endpoints_nfce, sefaz, transporte_falso
+) -> None:
+    transporte_falso["impl"] = sefaz
+    (chave,) = await _emitir(cliente, tenant_pronto["cabecalho"])
+    outro = await tenant_com_escopo(cliente)
+
+    resposta = await _regularizar(cliente, outro["cabecalho"], chave)
+    consulta = await cliente.get(f"/v1/nfce/{chave}/regularizacao", headers=outro["cabecalho"])
+
+    assert resposta.status_code == 404 and consulta.status_code == 404
+    assert sefaz.envios == Counter()
+
+
+async def test_regularizar_agora_de_chave_que_nao_e_off_line(sessao_db, tenant_pronto) -> None:
+    linha = await worker.regularizar_agora(
+        sessao_db,
+        tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]),
+        chave="5" * 44,
+        transporte=Transporte(Sefaz()),
+    )
+    assert linha is None
