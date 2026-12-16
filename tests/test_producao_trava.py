@@ -59,6 +59,7 @@ JUSTIFICATIVA = "Cliente desistiu da compra antes da entrega"
 #: os testes que já provavam a trava daquela família.
 AQUI = "aqui"
 PROVA_NFSE = "tests/test_nfse_producao_habilitada.py"
+PROVA_BPE = "tests/test_bpe_producao.py"
 PROVA_V2 = "tests/test_contrato_v2_credenciais.py (_exigir_producao: habilitação, escopo e 409 até ONB-106)"
 
 #: Rota (`módulo.função`) que transmite com efeito fiscal → (modelo, prova).
@@ -101,6 +102,15 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "transportes_eventos_mdfe.pagamento_operacao_mdfe": ("mdfe", AQUI),
     "transportes_eventos_mdfe.alteracao_pagamento_mdfe": ("mdfe", AQUI),
     "transportes_eventos_mdfe.confirmacao_servico_mdfe": ("mdfe", AQUI),
+    # BP-e (normal, TM e TA): a trava está na rota, antes do certificado, do número, da linha e da rede, e no serviço
+    # do evento (pelo ambiente do documento gravado); a prova pela API é `tests/test_bpe_producao.py`.
+    "bpe.emitir_bpe": ("bpe", PROVA_BPE),
+    "bpe.registrar_evento_bpe": ("bpe", PROVA_BPE),
+    "bpe_variantes.emitir": ("bpe-tm/bpe-ta", PROVA_BPE),
+    "bpe_variantes.registrar_evento": ("bpe-tm/bpe-ta", PROVA_BPE),
+    # `/v2/bpe*`: `exigir_ambiente` → `_exigir_producao` (409 até a homologação real) e, no evento, o serviço.
+    "bpe.emitir": ("bpe/bpe-tm/bpe-ta", PROVA_V2),
+    "bpe.pedir_evento": ("bpe/bpe-tm/bpe-ta", PROVA_BPE),
     # NFS-e: a trava está no serviço (`servico.emitir`, `cancelamento`, `eventos`).
     "emissoes.emitir": ("nfse-nacional/nfse-municipal", PROVA_NFSE),
     "emissoes.cancelar_emissao": ("nfse-nacional/nfse-municipal", PROVA_NFSE),
@@ -115,7 +125,7 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "lotes.criar_lote": ("nfse-nacional/nfse-municipal", "servico.emitir"),
     "integracoes.dz23_venda": ("nfse-nacional/nfse-municipal", "servico.emitir"),
     "integracoes.brizu_atendimento": ("nfse-nacional/nfse-municipal", "servico.emitir"),
-    # Contrato v2: `_exigir_ambiente` → `_exigir_producao` (habilitação, escopo e 409 até a homologação real).
+    # Contrato v2: `exigir_ambiente` → `_exigir_producao` (habilitação, escopo e 409 até a homologação real).
     "documentos.emitir_documento": ("v2", PROVA_V2),
     "operacoes.inutilizar_faixa": ("v2", PROVA_V2),
     "recebidos.manifestar": ("v2", PROVA_V2),
@@ -166,6 +176,10 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
     "lotes.ver_webhook": "leitura local",
     "lotes.confirmar_rotacao_webhook": "configuração de webhook do tenant",
     "lotes.listar_entregas": "leitura local",
+    "bpe.status_bpe": "status do serviço do BP-e: consulta (produção exige escopo de emissão, `exigir_escopo_de_consulta`)",
+    "bpe.consultar_bpe": "situação do BP-e: consulta (produção exige escopo de emissão, `exigir_escopo_de_consulta`)",
+    "bpe_variantes.consultar": "situação do BP-e TM/TA: consulta (produção exige escopo de emissão)",
+    "bpe.reconsultar": "consulta a situação do BP-e v2 gravado (produção exige escopo de emissão)",
     "documentos.reconsultar_documento": "consulta a situação do documento v2 gravado",
     "documentos.reconsultar_evento": "consulta a situação do evento v2 gravado",
     "operacoes.status_servico": "status do serviço: consulta",
@@ -303,7 +317,7 @@ def test_substituicao_lote_rps_e_consultas_abrasf_chegam_as_travas() -> None:
 
 def test_vendas_chegam_as_travas_da_emissao() -> None:
     """`registrar_venda` e `confirmar_pagamento` → `_disparar` → `_emitir` → `documentos.emitir_documento`
-    (`_exigir_ambiente` → `_exigir_producao`) ou `emissoes.emitir_nfse` → `servico.emitir` (trava da NFS-e)."""
+    (`exigir_ambiente` → `_exigir_producao`) ou `emissoes.emitir_nfse` → `servico.emitir` (trava da NFS-e)."""
     from app.api.v1 import emissoes as rota_nfse
     from app.api.v2 import documentos, vendas
     from app.nfse import servico
@@ -313,8 +327,8 @@ def test_vendas_chegam_as_travas_da_emissao() -> None:
     assert _chama(vendas._disparar, "_emitir")
     assert _chama(vendas._emitir, "emitir_documento")
     assert _chama(vendas._emitir, "emitir_nfse")
-    assert _chama(documentos.emitir_documento, "_exigir_ambiente")
-    assert _chama(documentos._exigir_ambiente, "_exigir_producao")
+    assert _chama(documentos.emitir_documento, "exigir_ambiente")
+    assert _chama(documentos.exigir_ambiente, "_exigir_producao")
     assert _chama(rota_nfse.emitir_nfse, "emitir")
     assert _chama(servico.emitir, "exigir_producao_habilitada")
 
@@ -373,7 +387,15 @@ def test_catalogo_orienta_com_a_mesma_lista() -> None:
 
 @pytest.mark.parametrize(
     ("codigo", "slug"),
-    [("55", "nfe"), ("65", "nfce"), ("57", "cte"), ("67", "cteos"), ("58", "mdfe"), ("99", "99")],
+    [
+        ("55", "nfe"),
+        ("65", "nfce"),
+        ("57", "cte"),
+        ("67", "cteos"),
+        ("58", "mdfe"),
+        ("63", "bpe"),
+        ("99", "99"),
+    ],
 )
 def test_modelo_do_codigo(codigo: str, slug: str) -> None:
     """Código fora da tabela volta cru: nenhum slug habilitável coincide com ele (falha fechada)."""

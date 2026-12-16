@@ -44,7 +44,7 @@ from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import FUSO_BRASILIA
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.danfe import gerar as gerar_representacao
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -113,6 +113,8 @@ def montar_router(
         pedido: PedidoIn,
         ambiente: AmbienteFiscal,
         contingencia: ContingenciaBPeIn | None = None,
+        *,
+        em_voo: bool = False,
     ) -> FiscalDocument:
         momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
         totais = conferir(
@@ -131,6 +133,7 @@ def montar_router(
             certificado=certificado,
             contingencia=contingencia,
             gerar=gerar,
+            em_voo=em_voo,
         )
 
     @router.post(
@@ -176,7 +179,7 @@ def montar_router(
         exigir_escopo_de_transmissao(tenant)
         ambiente = AmbienteFiscal(pedido.ambiente)
         if ambiente is AmbienteFiscal.PRODUCAO:
-            servico.exigir_producao(tenant, variante)
+            exigir_producao_habilitada(tenant, modelo=variante.slug, ambiente=ambiente)
         uf = pedido.emitente.enderEmit.UF
         if pedido.contingencia is not None:
             documento = await gerar_documento(db, tenant, pedido, ambiente, pedido.contingencia)
@@ -197,7 +200,7 @@ def montar_router(
         url = await servico.url_servico(
             db, uf=uf, ambiente=tp_amb(ambiente), servico=variante.servico_sefaz
         )
-        documento = await gerar_documento(db, tenant, pedido, ambiente)
+        documento = await gerar_documento(db, tenant, pedido, ambiente, em_voo=True)
         await db.commit()
         return await transmitir_gravado(
             db, tenant, documento, transporte=transporte, url=url, uf=uf, variante=variante

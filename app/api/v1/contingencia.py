@@ -111,6 +111,13 @@ async def _linha(db: AsyncSession, tenant: Tenant, chave: str, *, para_atualizar
     return linha
 
 
+def _slug_do_modelo(linha: DocumentoContingencia, documento: FiscalDocument) -> str:
+    """Slug de `producao_modelos`: o do modelo, e no 63 o da variante (BP-e normal, TM ou TA) pela raiz do XML."""
+    if linha.modelo == "63":
+        return da_raiz(documento.xml_assinado).slug
+    return modelo_do_codigo(linha.modelo)
+
+
 async def _documento(
     db: AsyncSession, linha: DocumentoContingencia, *, para_atualizar: bool = False
 ) -> FiscalDocument:
@@ -226,7 +233,7 @@ async def transmitir(
         return _ja_autorizada(linha, documento)
     # Produção (E9) depois de devolver a autorização já gravada e antes da rede.
     exigir_producao_habilitada(
-        tenant, modelo=modelo_do_codigo(linha.modelo), ambiente=ambiente_fiscal(linha.ambiente)
+        tenant, modelo=_slug_do_modelo(linha, documento), ambiente=ambiente_fiscal(linha.ambiente)
     )
 
     assinado = _xml_assinado(documento)
