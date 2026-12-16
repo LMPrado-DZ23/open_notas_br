@@ -21,7 +21,6 @@ LINK = "<a href=\"#\" onclick=\"download_arquivo_estatico('CTE', 3, '{arquivo}')
 #: Nenhuma fonte do manifesto cita estes identificadores para o CT-e.
 NOVAS_DA_PAGINA_SALVA = {
     "2024.003",
-    "2023.002",
     "2022.001",
     "2020.001",
     "2021.001",

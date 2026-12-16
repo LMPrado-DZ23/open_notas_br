@@ -110,7 +110,7 @@ async def listar_capacidades(
         Query(description="55, 65, 57, 67, 58, 62, 75, 76, nfse-nacional, nfse-municipal"),
     ] = None,
     uf: Annotated[str | None, Query(min_length=2, max_length=2, description="sigla da UF")] = None,
-    ambiente: Annotated[Literal["producao", "homologacao"] | None, Query()] = None,
+    ambiente: Annotated[Literal["homologacao", "producao"] | None, Query()] = None,
     tenant: Tenant = Depends(tenant_atual),
     sessao: AsyncSession = Depends(get_session),
 ) -> CapacidadesOut:

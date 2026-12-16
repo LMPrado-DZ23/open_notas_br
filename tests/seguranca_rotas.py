@@ -170,6 +170,28 @@ CASOS: dict[str, Caso] = {
         "cte",
         json={"correcoes": [{"grupo": "ide", "campo": "natOp", "valor": "PRESTACAO DE SERVICO"}]},
     ),
+    "POST /v1/transportes/cte/{chave}/registro-multimodal": Caso(
+        "cte", json={"registro": "TRANSBORDO NO PORTO DE SANTOS"}
+    ),
+    "POST /v1/transportes/cte/{chave}/comprovante-entrega": Caso(
+        "cte",
+        json={
+            "data_hora": "2026-12-01T10:00:00-03:00",
+            "documento_recebedor": "12345678",
+            "nome_recebedor": "RECEBEDOR TESTE",
+            "imagem_base64": "aW1hZ2Vt",
+            "data_hora_hash": "2026-12-01T10:05:00-03:00",
+        },
+    ),
+    "POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar": Caso(
+        "cte", json={"protocolo_comprovante": "135260000000002"}
+    ),
+    "POST /v1/transportes/cte/{chave}/insucesso-entrega": Caso(
+        "cte", json={"data_hora_tentativa": "2026-12-01T10:00:00-03:00", "motivo": "1"}
+    ),
+    "POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar": Caso(
+        "cte", json={"protocolo_insucesso": "135260000000002"}
+    ),
     "GET /v1/transportes/consulta": Caso(
         "cte",
         espera_404=False,
@@ -184,6 +206,23 @@ CASOS: dict[str, Caso] = {
         "cteos",
         json={"correcoes": [{"grupo": "compl", "campo": "xObs", "valor": "OBSERVACAO"}]},
     ),
+    "POST /v1/transportes/cte-os/{chave}/gtv": Caso(
+        "cteos",
+        json={
+            "guias": [
+                {
+                    "numero": "1001",
+                    "identificador": "AIDF1",
+                    "data_emissao": "2026-12-01",
+                    "digito": "7",
+                    "quantidade": "3",
+                    "especies": [{"tipo": "1"}],
+                    "remetente": {"nome": "BANCO REMETENTE", "uf": "GO", "cnpj": "11222333000181"},
+                    "destinatario": {"nome": "LOJA DESTINO", "uf": "DF", "cpf": "11144477735"},
+                }
+            ]
+        },
+    ),
     "GET /v1/transportes/cte-os/{chave}": Caso("cteos"),
     "GET /v1/transportes/cte-os/{chave}/xml": Caso("cteos"),
     # MDF-e
@@ -194,6 +233,36 @@ CASOS: dict[str, Caso] = {
     "POST /v1/transportes/mdfe/{chave}/condutores": Caso(
         "mdfe", json={"nome": "CONDUTOR DE TESTE", "cpf": "11144477735"}
     ),
+    "POST /v1/transportes/mdfe/{chave}/pagamento-operacao": Caso(
+        "mdfe",
+        json={
+            "quantidade_viagens": 1,
+            "numero_viagem": 1,
+            "pagamentos": [
+                {
+                    "cnpj": "11222333000181",
+                    "componentes": [{"tipo": "04", "valor": "10.00"}],
+                    "valor_contrato": "10.00",
+                    "forma_pagamento": "0",
+                    "pix": "chave-pix-do-frete",
+                }
+            ],
+        },
+    ),
+    "POST /v1/transportes/mdfe/{chave}/alteracao-pagamento": Caso(
+        "mdfe",
+        json={
+            "pagamento": {
+                "cnpj": "11222333000181",
+                "componentes": [{"tipo": "04", "valor": "10.00"}],
+                "valor_contrato": "10.00",
+                "forma_pagamento": "0",
+                "pix": "chave-pix-do-frete",
+            }
+        },
+    ),
+    # Confirmação do serviço: o MDF-e é o que o tenant recebeu (contratante); o de outro tenant é inexistente.
+    "POST /v1/transportes/mdfe/{chave}/confirmacao-servico": Caso("recebido_mdfe", json={}),
     "POST /v1/transportes/mdfe/{chave}/dfe": Caso(
         "mdfe",
         json={
@@ -328,6 +397,20 @@ CASOS.update(
         "GET /v2/nfcom/documentos/{referencia}/eventos-fisco": Caso("referencia_nfcom"),
         "GET /v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
             "referencia_nfcom", fixos={"tipo": "cancelamento", "sequencia": "1"}
+        ),
+        # Desacordo do tomador: o documento é o CT-e (ou CT-e OS) que o tenant recebeu; o de outro tenant é igual
+        # a inexistente.
+        "POST /v1/transportes/cte/{chave}/desacordo": Caso(
+            "recebido_cte", json={"observacao": "MERCADORIA NAO FOI ENTREGUE"}
+        ),
+        "POST /v1/transportes/cte/{chave}/desacordo/cancelar": Caso(
+            "recebido_cte", json={"protocolo_desacordo": "135260000000002"}
+        ),
+        "POST /v1/transportes/cte-os/{chave}/desacordo": Caso(
+            "recebido_cteos", json={"observacao": "SERVICO NAO FOI PRESTADO"}
+        ),
+        "POST /v1/transportes/cte-os/{chave}/desacordo/cancelar": Caso(
+            "recebido_cteos", json={"protocolo_desacordo": "135260000000002"}
         ),
         # Venda → documento (ADR 0016): a referência é da venda do tenant; a de A é igual a inexistente para B.
         "GET /v2/vendas/{referencia}": Caso("venda"),
@@ -630,6 +713,38 @@ async def cenario(cliente, app_teste, sessao_db):
         calculo={},
         sequencia_aviso=0,
     )
+    chave_mdfe_recebido = _chave("58", 97)
+    chave_cte_recebido = _chave("57", 98)
+    chave_cteos_recebido = _chave("67", 99)
+    recebidos_cte_a = [
+        DocumentoRecebido(
+            tenant_id=tenant_a,
+            modelo="cte",
+            direcao="recebido",
+            cnpj=CNPJ,
+            ambiente="2",
+            chave=chave_documento,
+            nsu=f"00000000000000{indice}",
+            tipo="completo",
+            situacao="autorizada",
+            xml_completo="<cteProc/>",
+        )
+        for indice, chave_documento in ((2, chave_cte_recebido), (3, chave_cteos_recebido))
+    ]
+    recebidos_cte_a.append(
+        DocumentoRecebido(
+            tenant_id=tenant_a,
+            modelo="mdfe",
+            direcao="recebido",
+            cnpj=CNPJ,
+            ambiente="2",
+            chave=chave_mdfe_recebido,
+            nsu="000000000000004",
+            tipo="completo",
+            situacao="autorizada",
+            xml_completo="<mdfeProc/>",
+        )
+    )
     referencia_venda = uuid.uuid4().hex
     venda_a = Venda(
         tenant_id=tenant_a,
@@ -649,6 +764,7 @@ async def cenario(cliente, app_teste, sessao_db):
             entrega_a,
             recebido_a,
             venda_a,
+            *recebidos_cte_a,
             csrt_a,
         ]
     )
@@ -696,6 +812,9 @@ async def cenario(cliente, app_teste, sessao_db):
             "entrega_v2": (str(entrega_a.id), str(uuid.uuid4())),
             "aliquota_ano": ("2027", "2028"),
             "recebido": (chave_recebida, _chave("55", 96)),
+            "recebido_cte": (chave_cte_recebido, _chave("57", 95)),
+            "recebido_cteos": (chave_cteos_recebido, _chave("67", 95)),
+            "recebido_mdfe": (chave_mdfe_recebido, _chave("58", 95)),
             "venda": (referencia_venda, uuid.uuid4().hex),
             "csrt": ("01", "99"),
         },

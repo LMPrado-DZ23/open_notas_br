@@ -1,4 +1,5 @@
-"""Eventos do emitente do MDF-e 3.00: cancelamento, encerramento, inclusão de condutor e de DF-e.
+"""Eventos do MDF-e 3.00: cancelamento, encerramento, inclusão de condutor e de DF-e (emitente), pagamento da
+operação (110116, emitente) e confirmação do serviço (110117, **contratante**).
 
 Tudo aqui vem de duas fontes, e nenhuma é a memória:
 
@@ -9,6 +10,9 @@ Tudo aqui vem de duas fontes, e nenhuma é a memória:
 | encerramento `110112` | `evEncMDFe`, `descEvento` = `Encerramento` | `evEncMDFe_v3.00.xsd` |
 | inclusão de condutor `110114` | `evIncCondutorMDFe`, `descEvento` = `Inclusao Condutor` | `evIncCondutorMDFe_v3.00.xsd` |
 | inclusão de DF-e `110115` | `evIncDFeMDFe`, `descEvento` = `Inclusao DF-e` | `evInclusaoDFeMDFe_v3.00.xsd` |
+| pagamento da operação `110116` | `evPagtoOperMDFe`, `descEvento` = `Pagamento Operacao MDF-e` | `evPagtoOperMDFe_v3.00.xsd` (MOC 6.5) |
+| confirmação do serviço `110117` | `evConfirmaServMDFe`, `descEvento` = `Confirmacao Servico Transporte` | `evConfirmaServMDFe_v3.00.xsd` (MOC 6.6) |
+| alteração do pagamento `110118` | `evAlteracaoPagtoServMDFe`, `descEvento` = `Alteracao Pagamento Servico MDFe` | `evAlteracaoPagtoServMDFe_v3.00.xsd` (MOC 6.7) |
 | serviço, método e wrapper | `MDFeRecepcaoEvento`, `mdfeRecepcaoEvento`, `mdfeDadosMsg` | MOC MDF-e 3.00b, itens 4.2 e 5 |
 | formação do `Id` | `ID` + tipo + chave + sequência em 2 (até 99) ou 3 dígitos | MOC MDF-e 3.00b, item 5.1.1 (GP04) |
 
@@ -35,6 +39,7 @@ from lxml import etree
 
 from app.core import servicos_soap
 from app.core.schemas import raiz_schemas
+from app.mdfe import rodoviario
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
 
 NS_MDFE = "http://www.portalfiscal.inf.br/mdfe"
@@ -46,6 +51,9 @@ TIPO_CANCELAMENTO = "110111"
 TIPO_ENCERRAMENTO = "110112"
 TIPO_INCLUSAO_CONDUTOR = "110114"
 TIPO_INCLUSAO_DFE = "110115"
+TIPO_PAGAMENTO_OPERACAO = "110116"
+TIPO_CONFIRMACAO_SERVICO = "110117"
+TIPO_ALTERACAO_PAGAMENTO = "110118"
 
 DESC_CANCELAMENTO = "Cancelamento"
 DESC_ENCERRAMENTO = "Encerramento"
@@ -53,6 +61,9 @@ DESC_INCLUSAO_CONDUTOR = "Inclusao Condutor"
 #: O XSD aceita `Inclusão DF-e` e `Inclusao DF-e`; a forma sem acento não depende de como o assinador
 #: serializa caracteres fora do ASCII.
 DESC_INCLUSAO_DFE = "Inclusao DF-e"
+DESC_PAGAMENTO_OPERACAO = "Pagamento Operacao MDF-e"
+DESC_CONFIRMACAO_SERVICO = "Confirmacao Servico Transporte"
+DESC_ALTERACAO_PAGAMENTO = "Alteracao Pagamento Servico MDFe"
 
 #: Schema da parte específica, por tipo de evento (MOC, regra J06: tpEvento + versaoEvento escolhem o schema).
 SCHEMA_DO_TIPO = {
@@ -60,6 +71,9 @@ SCHEMA_DO_TIPO = {
     TIPO_ENCERRAMENTO: "evEncMDFe_v3.00.xsd",
     TIPO_INCLUSAO_CONDUTOR: "evIncCondutorMDFe_v3.00.xsd",
     TIPO_INCLUSAO_DFE: "evInclusaoDFeMDFe_v3.00.xsd",
+    TIPO_PAGAMENTO_OPERACAO: "evPagtoOperMDFe_v3.00.xsd",
+    TIPO_CONFIRMACAO_SERVICO: "evConfirmaServMDFe_v3.00.xsd",
+    TIPO_ALTERACAO_PAGAMENTO: "evAlteracaoPagtoServMDFe_v3.00.xsd",
 }
 SCHEMA_EVENTO = "eventoMDFe_v3.00.xsd"
 
@@ -68,6 +82,9 @@ JUSTIFICATIVA_MAX = 255
 NOME_MIN = 2
 NOME_MAX = 60
 SEQUENCIA_MAX = 999
+#: `nSeqEvento` permitido por tipo quando o MOC limita abaixo de 999: pagamento da operação (=1, §6.5.1 K01) e
+#: confirmação do serviço (1 a 99, §6.6.1 K01) e alteração do pagamento (1 a 99, §6.7.1 K01), rejeição 636.
+SEQUENCIA_MAX_DO_TIPO = {"110116": 1, "110117": 99, "110118": 99}
 
 #: Padrões copiados de `tiposGeralMDFe_v3.00.xsd` (TChMDFe/TChNFe, TCnpj, TCpf, TProt, TCodMunIBGE).
 PADRAO_CHAVE = r"[0-9]{6}[A-Z0-9]{12}[0-9]{26}"
@@ -123,9 +140,34 @@ class InclusaoDFe:
     documentos: tuple[DocumentoIncluido, ...]
 
 
-Pedido = Cancelamento | Encerramento | InclusaoCondutor | InclusaoDFe
+@dataclass(frozen=True, slots=True)
+class PagamentoOperacao:
+    """Pedido de pagamento da operação de transporte (`evPagtoOperMDFe`, 110116): o `infPag` informado tarde."""
+
+    quantidade_viagens: int
+    numero_viagem: int
+    pagamentos: tuple[rodoviario.Pagamento, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AlteracaoPagamento:
+    """Pedido de alteração do pagamento do serviço (`evAlteracaoPagtoServMDFe`, 110118): um `infPag` (MOC 1-1)."""
+
+    pagamento: rodoviario.Pagamento
+
+
+Pedido = (
+    Cancelamento
+    | Encerramento
+    | InclusaoCondutor
+    | InclusaoDFe
+    | PagamentoOperacao
+    | AlteracaoPagamento
+)
 
 TIPO_DO_PEDIDO: dict[type, str] = {
+    AlteracaoPagamento: TIPO_ALTERACAO_PAGAMENTO,
+    PagamentoOperacao: TIPO_PAGAMENTO_OPERACAO,
     Cancelamento: TIPO_CANCELAMENTO,
     Encerramento: TIPO_ENCERRAMENTO,
     InclusaoCondutor: TIPO_INCLUSAO_CONDUTOR,
@@ -206,9 +248,12 @@ def _cabecalho_evento(
     _exigir(PADRAO_CNPJ, cnpj, "CNPJ do autor")
     if ambiente not in ("1", "2"):
         raise ErroEventoMDFe(f"ambiente precisa ser '1' ou '2': {ambiente!r}")
-    if not 1 <= n_seq <= SEQUENCIA_MAX:
-        # `nSeqEvento` é `[0-9]{1,3}` no schema.
-        raise ErroEventoMDFe(f"sequência do evento vai de 1 a {SEQUENCIA_MAX}: {n_seq}")
+    maximo = SEQUENCIA_MAX_DO_TIPO.get(tipo, SEQUENCIA_MAX)
+    if not 1 <= n_seq <= maximo:
+        # `nSeqEvento` é `[0-9]{1,3}` no schema; alguns tipos têm limite menor (rejeição 636).
+        raise ErroEventoMDFe(
+            f"rejeição 636: sequência do evento {tipo} vai de 1 a {maximo}: {n_seq}"
+        )
 
     raiz = etree.Element(f"{{{NS_MDFE}}}eventoMDFe", nsmap={None: NS_MDFE}, versao=VERSAO)
     inf = etree.SubElement(raiz, f"{{{NS_MDFE}}}infEvento")
@@ -386,6 +431,104 @@ def montar_inclusao_dfe(
     return _serializar(raiz)
 
 
+def montar_pagamento_operacao(
+    *,
+    chave: str,
+    cnpj: str,
+    protocolo: str,
+    quantidade_viagens: int,
+    numero_viagem: int,
+    pagamentos: tuple[rodoviario.Pagamento, ...],
+    n_seq: int = 1,
+    ambiente: str,
+    dh_evento: str | None = None,
+) -> bytes:
+    """Monta o `eventoMDFe` de pagamento da operação (110116), ainda **sem** assinatura."""
+    numero = _protocolo(protocolo)
+    for rotulo, valor in (("qtdViagens", quantidade_viagens), ("nroViagem", numero_viagem)):
+        if not 1 <= valor <= 99999:
+            raise ErroEventoMDFe(f"{rotulo} vai de 1 a 99999 (5 dígitos no XSD): {valor}")
+    if not pagamentos:
+        raise ErroEventoMDFe("pagamento da operação exige ao menos um infPag")
+    if any(pagamento.alto_desempenho for pagamento in pagamentos):
+        raise ErroEventoMDFe(
+            "indAltoDesemp não existe no leiaute do evento de pagamento da operação"
+        )
+    raiz, det = _cabecalho_evento(
+        chave=chave,
+        tipo=TIPO_PAGAMENTO_OPERACAO,
+        cnpj=cnpj,
+        n_seq=n_seq,
+        ambiente=ambiente,
+        dh_evento=dh_evento,
+    )
+    dados = etree.SubElement(det, f"{{{NS_MDFE}}}evPagtoOperMDFe")
+    etree.SubElement(dados, f"{{{NS_MDFE}}}descEvento").text = DESC_PAGAMENTO_OPERACAO
+    etree.SubElement(dados, f"{{{NS_MDFE}}}nProt").text = numero
+    viagens = etree.SubElement(dados, f"{{{NS_MDFE}}}infViagens")
+    etree.SubElement(viagens, f"{{{NS_MDFE}}}qtdViagens").text = f"{quantidade_viagens:05d}"
+    etree.SubElement(viagens, f"{{{NS_MDFE}}}nroViagem").text = f"{numero_viagem:05d}"
+    for pagamento in pagamentos:
+        rodoviario.xml_pagamento(dados, pagamento)
+    return _serializar(raiz)
+
+
+def montar_alteracao_pagamento(
+    *,
+    chave: str,
+    cnpj: str,
+    protocolo: str,
+    pagamento: rodoviario.Pagamento,
+    n_seq: int = 1,
+    ambiente: str,
+    dh_evento: str | None = None,
+) -> bytes:
+    """Monta o `eventoMDFe` de alteração do pagamento (110118), ainda **sem** assinatura."""
+    numero = _protocolo(protocolo)
+    if pagamento.alto_desempenho:
+        raise ErroEventoMDFe(
+            "indAltoDesemp não existe no leiaute do evento de alteração do pagamento"
+        )
+    raiz, det = _cabecalho_evento(
+        chave=chave,
+        tipo=TIPO_ALTERACAO_PAGAMENTO,
+        cnpj=cnpj,
+        n_seq=n_seq,
+        ambiente=ambiente,
+        dh_evento=dh_evento,
+    )
+    dados = etree.SubElement(det, f"{{{NS_MDFE}}}evAlteracaoPagtoServMDFe")
+    etree.SubElement(dados, f"{{{NS_MDFE}}}descEvento").text = DESC_ALTERACAO_PAGAMENTO
+    etree.SubElement(dados, f"{{{NS_MDFE}}}nProt").text = numero
+    rodoviario.xml_pagamento(dados, pagamento)
+    return _serializar(raiz)
+
+
+def montar_confirmacao_servico(
+    *,
+    chave: str,
+    cnpj: str,
+    protocolo: str,
+    n_seq: int = 1,
+    ambiente: str,
+    dh_evento: str | None = None,
+) -> bytes:
+    """Monta o `eventoMDFe` de confirmação do serviço (110117), ainda **sem** assinatura."""
+    numero = _protocolo(protocolo)
+    raiz, det = _cabecalho_evento(
+        chave=chave,
+        tipo=TIPO_CONFIRMACAO_SERVICO,
+        cnpj=cnpj,
+        n_seq=n_seq,
+        ambiente=ambiente,
+        dh_evento=dh_evento,
+    )
+    dados = etree.SubElement(det, f"{{{NS_MDFE}}}evConfirmaServMDFe")
+    etree.SubElement(dados, f"{{{NS_MDFE}}}descEvento").text = DESC_CONFIRMACAO_SERVICO
+    etree.SubElement(dados, f"{{{NS_MDFE}}}nProt").text = numero
+    return _serializar(raiz)
+
+
 def _de_cancelamento(pedido: Cancelamento, comum: dict[str, Any], protocolo: str) -> bytes:
     return montar_cancelamento(protocolo=protocolo, justificativa=pedido.justificativa, **comum)
 
@@ -411,7 +554,23 @@ def _de_dfe(pedido: InclusaoDFe, comum: dict[str, Any], protocolo: str) -> bytes
     )
 
 
+def _de_pagamento(pedido: PagamentoOperacao, comum: dict[str, Any], protocolo: str) -> bytes:
+    return montar_pagamento_operacao(
+        protocolo=protocolo,
+        quantidade_viagens=pedido.quantidade_viagens,
+        numero_viagem=pedido.numero_viagem,
+        pagamentos=pedido.pagamentos,
+        **comum,
+    )
+
+
+def _de_alteracao(pedido: AlteracaoPagamento, comum: dict[str, Any], protocolo: str) -> bytes:
+    return montar_alteracao_pagamento(protocolo=protocolo, pagamento=pedido.pagamento, **comum)
+
+
 _MONTADORES: dict[type, Any] = {
+    AlteracaoPagamento: _de_alteracao,
+    PagamentoOperacao: _de_pagamento,
     Cancelamento: _de_cancelamento,
     Encerramento: _de_encerramento,
     InclusaoCondutor: _de_condutor,
@@ -472,10 +631,13 @@ async def enviar_evento(sefaz: ClienteSefaz, *, url: str, evento_assinado: bytes
 
 
 __all__ = [
+    "DESC_ALTERACAO_PAGAMENTO",
     "DESC_CANCELAMENTO",
+    "DESC_CONFIRMACAO_SERVICO",
     "DESC_ENCERRAMENTO",
     "DESC_INCLUSAO_CONDUTOR",
     "DESC_INCLUSAO_DFE",
+    "DESC_PAGAMENTO_OPERACAO",
     "JUSTIFICATIVA_MAX",
     "JUSTIFICATIVA_MIN",
     "NOME_MAX",
@@ -486,26 +648,35 @@ __all__ = [
     "PADRAO_MUNICIPIO",
     "SCHEMA_DO_TIPO",
     "SEQUENCIA_MAX",
+    "SEQUENCIA_MAX_DO_TIPO",
     "SERVICO",
+    "TIPO_ALTERACAO_PAGAMENTO",
     "TIPO_CANCELAMENTO",
+    "TIPO_CONFIRMACAO_SERVICO",
     "TIPO_DO_PEDIDO",
     "TIPO_ENCERRAMENTO",
     "TIPO_INCLUSAO_CONDUTOR",
     "TIPO_INCLUSAO_DFE",
+    "TIPO_PAGAMENTO_OPERACAO",
+    "AlteracaoPagamento",
     "Cancelamento",
     "DocumentoIncluido",
     "Encerramento",
     "ErroEventoMDFe",
     "InclusaoCondutor",
     "InclusaoDFe",
+    "PagamentoOperacao",
     "Pedido",
     "assinar",
     "detalhe_canonico",
     "enviar_evento",
     "identificador",
     "montar",
+    "montar_alteracao_pagamento",
     "montar_cancelamento",
+    "montar_confirmacao_servico",
     "montar_encerramento",
     "montar_inclusao_condutor",
     "montar_inclusao_dfe",
+    "montar_pagamento_operacao",
 ]

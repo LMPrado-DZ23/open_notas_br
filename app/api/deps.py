@@ -15,7 +15,6 @@ from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
-from app.api.admin_auth import exigir_admin_bootstrap
 from app.consumidores import contexto as contexto_consumidor
 from app.consumidores import cota as cota_consumidor
 from app.consumidores import service as consumidor_service
@@ -251,17 +250,3 @@ async def tenant_atual(
             detail="credencial expirada; rotacione para obter outra",
             headers={"WWW-Authenticate": "ApiKey"},
         ) from exc
-
-
-async def exigir_admin(
-    x_admin_token: str | None = Header(
-        default=None, alias="X-Admin-Token", description="Token administrativo"
-    ),
-    settings: Settings = Depends(get_settings),
-) -> None:
-    """Compatibilidade: as rotas de bootstrap continuam usando este nome.
-
-    A regra vive em `app/api/admin_auth.py` (ADR-013): token configurado manda; sem token, só passa com
-    `ADMIN_BOOTSTRAP_ABERTO=true`; sem nenhum dos dois, **404 em qualquer ambiente**.
-    """
-    exigir_admin_bootstrap(x_admin_token=x_admin_token, settings=settings)

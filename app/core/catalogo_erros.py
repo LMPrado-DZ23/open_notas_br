@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from app.core.errors import BASE_URI, OrigemErro, Problema
+from app.core.modelos_producao import MODELOS_HABILITAVEIS
 
 
 class CodigoErro(StrEnum):
@@ -118,6 +119,9 @@ class CodigoErro(StrEnum):
     #: Documento recebido só como resumo (`resNFe`): XML completo e PDF só depois da manifestação e da
     #: distribuição seguinte (NT 2014.002 §2).
     RECEBIDO_SEM_XML_COMPLETO = "RECEBIDO_SEM_XML_COMPLETO"
+    #: O tenant não tem o documento na distribuição DF-e: evento de quem recebeu (tomador, destinatário) não
+    #: nasce de documento que o tenant nunca recebeu.
+    DOCUMENTO_RECEBIDO_NAO_ENCONTRADO = "DOCUMENTO_RECEBIDO_NAO_ENCONTRADO"
     #: O Ambiente Nacional recusou a manifestação do destinatário; `cstat` e `motivo` dele vão no corpo.
     MANIFESTACAO_RECUSADA = "MANIFESTACAO_RECUSADA"
     #: O autorizador respondeu e recusou o pedido no envelope (SOAP Fault, `ErroSefazDefinitivo`): não é queda de
@@ -532,7 +536,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="o tenant não tem produção habilitada para este modelo",
         proxima_acao=(
             "use `homologacao` (ou `simulacao` no /v2); produção depende de habilitação do dono por modelo "
-            "(nfe, nfce, nfse-nacional, nfse-municipal) e do escopo `producao` na chave"
+            f"({', '.join(MODELOS_HABILITAVEIS)}) e do escopo `producao` na chave"
         ),
     ),
     CodigoErro.AUTORIZADOR_TIMEOUT: Definicao(
@@ -607,6 +611,16 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "consNSU"
         ),
         retryable=False,
+    ),
+    CodigoErro.DOCUMENTO_RECEBIDO_NAO_ENCONTRADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=404,
+        titulo="Documento recebido não encontrado",
+        mensagem="a chave não consta entre os documentos recebidos (distribuição DF-e) deste tenant",
+        proxima_acao=(
+            "sincronize a distribuição DF-e do CT-e (POST /v2/recebidos/sincronizar) e confira a chave; "
+            "o evento do tomador só existe sobre documento que este tenant recebeu"
+        ),
     ),
     CodigoErro.RECEBIDO_SEM_XML_COMPLETO: Definicao(
         origem=OrigemErro.VALIDACAO,

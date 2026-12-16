@@ -448,8 +448,9 @@ class Cliente:
     def cancelar_nfe(self, chave: str, justificativa: str) -> dict[str, Any]:
         """`POST /v1/nfe/{chave}/cancelar` — evento 110111 (MOC §4.9.1).
 
-        `cStat 573` volta com `ja_estava_registrado: true`: a nota já estava cancelada. Isso é **sucesso**,
-        não erro — repetir o cancelamento não cria evento novo.
+        `cStat 573` volta com `ja_estava_registrado: true`: o autorizador diz que o cancelamento já consta. A nota
+        só está cancelada com `cancelamento_a_confirmar: false` (a consulta de situação trouxe a prova do evento);
+        com `true`, repita o pedido para consultar de novo.
         """
         return self._json(
             self._pedir(
@@ -709,6 +710,116 @@ class Cliente:
                 f"/v1/transportes/cte/{chave}/carta-correcao",
                 corpo={"correcoes": correcoes, "ambiente": ambiente},
             )
+        )
+
+    def registro_multimodal_cte(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/registro-multimodal` — evento 110160 (`RegistroMultimodalIn`).
+
+        `corpo`: `{"registro", "documento"?, "ambiente"?}`. Só CT-e multimodal autorizado (rejeição 679).
+        """
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte/{chave}/registro-multimodal", corpo=corpo)
+        )
+
+    def comprovante_entrega_cte(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/comprovante-entrega` — evento 110180 (`ComprovanteEntregaIn`).
+
+        `corpo`: data_hora, documento_recebedor, nome_recebedor, imagem_base64 (só serve ao hash, não é
+        guardada), data_hora_hash, chaves_nfe?, posicao?, ambiente?.
+        """
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte/{chave}/comprovante-entrega", corpo=corpo)
+        )
+
+    def cancelar_comprovante_entrega_cte(
+        self, chave: str, protocolo_comprovante: str, ambiente: str | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar` — evento 110181."""
+        corpo: dict[str, Any] = {"protocolo_comprovante": protocolo_comprovante}
+        if ambiente is not None:
+            corpo["ambiente"] = ambiente
+        return self._json(
+            self._pedir(
+                "POST", f"/v1/transportes/cte/{chave}/comprovante-entrega/cancelar", corpo=corpo
+            )
+        )
+
+    def insucesso_entrega_cte(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/insucesso-entrega` — evento 110190 (`InsucessoEntregaIn`).
+
+        `corpo`: data_hora_tentativa, motivo (1 a 4; o 4 exige justificativa), justificativa?, tentativa?,
+        imagem_base64? com data_hora_hash?, chaves_nfe?, posicao?, ambiente?.
+        """
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte/{chave}/insucesso-entrega", corpo=corpo)
+        )
+
+    def cancelar_insucesso_entrega_cte(
+        self, chave: str, protocolo_insucesso: str, ambiente: str | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar` — evento 110191."""
+        corpo: dict[str, Any] = {"protocolo_insucesso": protocolo_insucesso}
+        if ambiente is not None:
+            corpo["ambiente"] = ambiente
+        return self._json(
+            self._pedir(
+                "POST", f"/v1/transportes/cte/{chave}/insucesso-entrega/cancelar", corpo=corpo
+            )
+        )
+
+    def gtv_cteos(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte-os/{chave}/gtv` — evento 110170 (`GTVIn`: `{"guias": [...], "ambiente"?}`)."""
+        return self._json(self._pedir("POST", f"/v1/transportes/cte-os/{chave}/gtv", corpo=corpo))
+
+    def desacordo_cte(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/desacordo` — evento 610110 do tomador sobre CT-e **recebido**.
+
+        `corpo`: `{"observacao" (15 a 255 caracteres), "ambiente"?}`. O CT-e vem da distribuição DF-e do tenant;
+        sem ele, `DOCUMENTO_RECEBIDO_NAO_ENCONTRADO`. O certificado é o do CNPJ base do tomador."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte/{chave}/desacordo", corpo=corpo)
+        )
+
+    def cancelar_desacordo_cte(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/desacordo/cancelar` — evento 610111 (`{"protocolo_desacordo", "ambiente"?}`)."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte/{chave}/desacordo/cancelar", corpo=corpo)
+        )
+
+    def desacordo_cteos(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte-os/{chave}/desacordo` — evento 610110 do tomador sobre CT-e OS recebido."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte-os/{chave}/desacordo", corpo=corpo)
+        )
+
+    def cancelar_desacordo_cteos(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte-os/{chave}/desacordo/cancelar` — evento 610111 sobre CT-e OS recebido."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte-os/{chave}/desacordo/cancelar", corpo=corpo)
+        )
+
+    def pagamento_operacao_mdfe(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/mdfe/{chave}/pagamento-operacao` — evento 110116 (`PagamentoOperacaoMDFeIn`).
+
+        `corpo`: `{"quantidade_viagens", "numero_viagem", "pagamentos": [...]}`; só MDF-e rodoviário de TAC agregado."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/mdfe/{chave}/pagamento-operacao", corpo=corpo)
+        )
+
+    def alteracao_pagamento_mdfe(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/mdfe/{chave}/alteracao-pagamento` — evento 110118 (`AlteracaoPagamentoMDFeIn`).
+
+        `corpo`: `{"pagamento": {...}}` (um só `infPag` por evento); só MDF-e rodoviário, autor é o emitente."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/mdfe/{chave}/alteracao-pagamento", corpo=corpo)
+        )
+
+    def confirmacao_servico_mdfe(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/mdfe/{chave}/confirmacao-servico` — evento 110117 do contratante sobre MDF-e **recebido**
+
+        (`corpo`: `{"ambiente"?}`)."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/mdfe/{chave}/confirmacao-servico", corpo=corpo)
         )
 
     def cancelar_mdfe(self, chave: str, justificativa: str) -> dict[str, Any]:

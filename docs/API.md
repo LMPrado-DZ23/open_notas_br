@@ -15,6 +15,7 @@ Reprocessar Dlq
 | `item_id` | path | sim | string |  |
 | `tenant_id` | query | sim | string |  |
 | `consumidor_id` | query | não | string | Consumidor em nome de quem o replay é feito (ADR 0015). Informado, o item precisa ser dele: num tenant com vínculo, o item de um consumidor não é reprocessado em nome de outro |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 - `200`: Successful Response
@@ -27,6 +28,7 @@ Revoga a API key de um tenant (operação de plataforma)
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `tenant_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 - `204`: Successful Response
@@ -39,6 +41,7 @@ Habilita (ou desliga) a produção por modelo para um tenant (operador): contrat
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `tenant_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 Corpo: `application/json`: ProducaoIn
@@ -177,7 +180,7 @@ Operações que o motor oferece por documento, UF e ambiente, com o estado de ca
 |---|---|---|---|---|
 | `modelo` | query | não | string | 55, 65, 57, 67, 58, 62, 75, 76, nfse-nacional, nfse-municipal |
 | `uf` | query | não | string | sigla da UF |
-| `ambiente` | query | não | producao\|homologacao |  |
+| `ambiente` | query | não | homologacao\|producao |  |
 
 - `200`: Successful Response
 - `422`: PEDIDO_INVALIDO: modelo, UF ou ambiente fora do catálogo
@@ -491,6 +494,7 @@ Cria um consumidor e a primeira credencial (operação de plataforma)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 Corpo: `application/json`: ConsumidorCreate
@@ -505,6 +509,7 @@ Emite credencial para um consumidor existente, inclusive o padrão (operação d
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `consumidor_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 Corpo: `application/json`: CredencialConsumidorIn
@@ -519,6 +524,7 @@ Suspende/reativa o consumidor e define a cota dele (operação de plataforma)
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `consumidor_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 Corpo: `application/json`: ConsumidorAjusteIn
@@ -1232,7 +1238,7 @@ Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacun
 | `modelo` | query | não | ModeloV2 |  |
 | `cursor` | query | não | string |  |
 | `limite` | query | não | integer |  |
-| `ambiente` | query | não | producao\|homologacao |  |
+| `ambiente` | query | não | homologacao\|producao |  |
 | `interessado` | query | não | string |  |
 | `emitente` | query | não | string | CNPJ ou CPF |
 | `situacao` | query | não | autorizada\|denegada\|cancelada |  |
@@ -1251,7 +1257,7 @@ Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacun
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `modelo` | query | não | ModeloV2 |  |
-| `ambiente` | query | não | producao\|homologacao |  |
+| `ambiente` | query | não | homologacao\|producao |  |
 | `interessado` | query | não | string |  |
 
 - `200`: Successful Response
@@ -1264,7 +1270,7 @@ Detalhe estruturado do documento recebido, com os eventos distribuídos para a c
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 dígitos) |
-| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
 | `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
 
 - `200`: Successful Response
@@ -1277,7 +1283,7 @@ XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha2
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 dígitos) |
-| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
 | `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
 | `If-None-Match` | header | não | string |  |
 
@@ -1293,7 +1299,7 @@ DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 dígitos) |
-| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
 | `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
 | `formato` | query | não | a4\|simplificado | simplificado = DANFE simplificado, só NF-e |
 | `If-None-Match` | header | não | string |  |
@@ -1310,7 +1316,7 @@ Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 dígitos) |
-| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
 | `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
 
 Corpo: `application/json`: ManifestacaoRecebidoIn
@@ -2759,6 +2765,7 @@ Cria um tenant e devolve a API key (uma única vez)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
+| `Authorization` | header | não | string |  |
 | `X-Admin-Token` | header | não | string | Token administrativo |
 
 Corpo: `application/json`: TenantCreate
@@ -2774,6 +2781,7 @@ Lista tenants (administrativo)
 |---|---|---|---|---|
 | `limite` | query | não | integer |  |
 | `deslocamento` | query | não | integer |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Token` | header | não | string | Token administrativo |
 
 - `200`: Successful Response
@@ -2869,6 +2877,71 @@ Corpo: `application/json`: app__api__v1__transportes_eventos__CartaCorrecaoIn
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `POST /v1/transportes/cte/{chave}/registro-multimodal`
+
+Registra informações do multimodal num CT-e multimodal autorizado (evento 110160)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+
+Corpo: `application/json`: RegistroMultimodalIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/{chave}/comprovante-entrega`
+
+Registra o comprovante de entrega de um CT-e autorizado (evento 110180)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+
+Corpo: `application/json`: ComprovanteEntregaIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar`
+
+Cancela o comprovante de entrega de um CT-e (evento 110181)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+
+Corpo: `application/json`: CancelamentoComprovanteIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/{chave}/insucesso-entrega`
+
+Registra o insucesso na entrega de um CT-e autorizado (evento 110190)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+
+Corpo: `application/json`: InsucessoEntregaIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar`
+
+Cancela o insucesso na entrega de um CT-e (evento 110191)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+
+Corpo: `application/json`: CancelamentoInsucessoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `POST /v1/transportes/mdfe/{chave}/cancelar`
 
 Cancela um MDF-e autorizado (evento 110111)
@@ -2917,6 +2990,45 @@ Inclui DF-e em um MDF-e com carregamento posterior (evento 110115)
 | `chave` | path | sim | string | chave de acesso do MDF-e (44 posições) |
 
 Corpo: `application/json`: InclusaoDFeMDFeIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/mdfe/{chave}/pagamento-operacao`
+
+Informa o pagamento da operação de um MDF-e autorizado (evento 110116)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do MDF-e (44 posições) |
+
+Corpo: `application/json`: PagamentoOperacaoMDFeIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/mdfe/{chave}/alteracao-pagamento`
+
+Altera o pagamento do serviço de um MDF-e autorizado (evento 110118)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do MDF-e (44 posições) |
+
+Corpo: `application/json`: AlteracaoPagamentoMDFeIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/mdfe/{chave}/confirmacao-servico`
+
+Contratante confirma o serviço de um MDF-e recebido (evento 110117)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do MDF-e (44 posições) |
+
+Corpo: `application/json`: ConfirmacaoServicoMDFeIn
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -2983,6 +3095,19 @@ Corpo: `application/json`: app__api__v1__transportes_eventos__CartaCorrecaoIn
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `POST /v1/transportes/cte-os/{chave}/gtv`
+
+Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e OS (44 dígitos) |
+
+Corpo: `application/json`: GTVIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `GET /v1/transportes/cte-os/{chave}`
 
 Situação do CT-e OS gravado neste tenant, com os eventos
@@ -3005,6 +3130,58 @@ XML do CT-e OS gravado neste tenant (cteOSProc quando autorizado)
 - `200`: cteOSProc (CT-e OS assinado + protCTe) quando autorizado; senão, o CT-e OS assinado
 - `404`: chave sem CT-e OS neste tenant (`DOCUMENTO_NAO_ENCONTRADO`)
 - `409`: CT-e OS gravado sem XML nenhum (`DOCUMENTO_SEM_XML_AUTORIZADO`)
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/{chave}/desacordo`
+
+Tomador declara a prestação do CT-e recebido em desacordo (evento 610110)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+
+Corpo: `application/json`: DesacordoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/{chave}/desacordo/cancelar`
+
+Tomador cancela o desacordo do CT-e recebido (evento 610111)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+
+Corpo: `application/json`: CancelamentoDesacordoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte-os/{chave}/desacordo`
+
+Tomador declara a prestação do CT-e OS recebido em desacordo (evento 610110)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+
+Corpo: `application/json`: DesacordoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte-os/{chave}/desacordo/cancelar`
+
+Tomador cancela o desacordo do CT-e OS recebido (evento 610111)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+
+Corpo: `application/json`: CancelamentoDesacordoIn
+
+- `200`: Successful Response
 - `422`: Validation Error
 
 ### `GET /v1/transportes/status`

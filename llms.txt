@@ -353,18 +353,31 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v1/transportes/mdfe`: Gera e assina um MDF-e (não transmite)
 - `POST /v1/transportes/cte/{chave}/cancelar`: Cancela um CT-e autorizado (evento 110111)
 - `POST /v1/transportes/cte/{chave}/carta-correcao`: Registra carta de correção de um CT-e autorizado (evento 110110)
+- `POST /v1/transportes/cte/{chave}/registro-multimodal`: Registra informações do multimodal num CT-e multimodal autorizado (evento 110160)
+- `POST /v1/transportes/cte/{chave}/comprovante-entrega`: Registra o comprovante de entrega de um CT-e autorizado (evento 110180)
+- `POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar`: Cancela o comprovante de entrega de um CT-e (evento 110181)
+- `POST /v1/transportes/cte/{chave}/insucesso-entrega`: Registra o insucesso na entrega de um CT-e autorizado (evento 110190)
+- `POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar`: Cancela o insucesso na entrega de um CT-e (evento 110191)
 - `POST /v1/transportes/mdfe/{chave}/cancelar`: Cancela um MDF-e autorizado (evento 110111)
 - `POST /v1/transportes/mdfe/{chave}/encerrar`: Encerra um MDF-e autorizado (evento 110112)
 - `POST /v1/transportes/mdfe/{chave}/condutores`: Inclui condutor em um MDF-e autorizado (evento 110114)
 - `POST /v1/transportes/mdfe/{chave}/dfe`: Inclui DF-e em um MDF-e com carregamento posterior (evento 110115)
+- `POST /v1/transportes/mdfe/{chave}/pagamento-operacao`: Informa o pagamento da operação de um MDF-e autorizado (evento 110116)
+- `POST /v1/transportes/mdfe/{chave}/alteracao-pagamento`: Altera o pagamento do serviço de um MDF-e autorizado (evento 110118)
+- `POST /v1/transportes/mdfe/{chave}/confirmacao-servico`: Contratante confirma o serviço de um MDF-e recebido (evento 110117)
 - `POST /v1/transportes/cte/emitir`: Emite CT-e: gera, assina, valida, transmite e persiste o protocolo
 - `POST /v1/transportes/mdfe/emitir`: Emite MDF-e: gera, assina, valida, transmite e persiste o protocolo
 - `POST /v1/transportes/cte-os`: Gera e assina um CT-e OS (modelo 67; não transmite)
 - `POST /v1/transportes/cte-os/emitir`: Emite CT-e OS: gera, assina, valida, transmite (CTeRecepcaoOSV4) e persiste o protocolo
 - `POST /v1/transportes/cte-os/{chave}/cancelar`: Cancela um CT-e OS autorizado (evento 110111)
 - `POST /v1/transportes/cte-os/{chave}/carta-correcao`: Registra carta de correção de um CT-e OS autorizado (evento 110110)
+- `POST /v1/transportes/cte-os/{chave}/gtv`: Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)
 - `GET /v1/transportes/cte-os/{chave}`: Situação do CT-e OS gravado neste tenant, com os eventos
 - `GET /v1/transportes/cte-os/{chave}/xml`: XML do CT-e OS gravado neste tenant (cteOSProc quando autorizado)
+- `POST /v1/transportes/cte/{chave}/desacordo`: Tomador declara a prestação do CT-e recebido em desacordo (evento 610110)
+- `POST /v1/transportes/cte/{chave}/desacordo/cancelar`: Tomador cancela o desacordo do CT-e recebido (evento 610111)
+- `POST /v1/transportes/cte-os/{chave}/desacordo`: Tomador declara a prestação do CT-e OS recebido em desacordo (evento 610110)
+- `POST /v1/transportes/cte-os/{chave}/desacordo/cancelar`: Tomador cancela o desacordo do CT-e OS recebido (evento 610111)
 - `GET /v1/transportes/status`: Consulta o status do serviço de CT-e ou MDF-e (não emite)
 - `GET /v1/transportes/consulta`: Consulta por chave de CT-e, CT-e OS ou MDF-e e reconcilia o documento
 - `GET /v1/transportes/mdfe/nao-encerrados`: Consulta os MDF-e não encerrados do emitente no autorizador (MDFeConsNaoEnc)

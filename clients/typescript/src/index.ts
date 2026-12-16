@@ -285,6 +285,11 @@ export interface NfeEvento {
   /** `true` quando o evento está registrado — inclusive no caso de duplicidade (cStat 573). */
   registrado: boolean;
   ja_estava_registrado: boolean;
+  /**
+   * `true` quando o cancelamento voltou 573 e a consulta de situação não trouxe a prova do evento: a nota ainda
+   * não está marcada como cancelada. Repita o pedido para consultar de novo.
+   */
+  cancelamento_a_confirmar?: boolean;
 }
 
 /** Página da lista de notas emitidas. `proxima_pagina` é cursor opaco. */
@@ -326,6 +331,7 @@ export type CodigoErro =
   | "LOTE_DFE_INCONSISTENTE"
   | "MANIFESTACAO_RECUSADA"
   | "RECEBIDO_SEM_XML_COMPLETO"
+  | "DOCUMENTO_RECEBIDO_NAO_ENCONTRADO"
   | "NFSE_ROTA_INDEFINIDA"
   | "NFSE_MUNICIPIO_SEM_REGISTRO"
   | "NFSE_PROVEDOR_MUNICIPAL_SEM_DRIVER"
@@ -1166,7 +1172,10 @@ export class ClienteNotas {
     );
   }
 
-  /** `POST /v1/nfe/{chave}/cancelar` — evento 110111. `cStat 573` volta como `ja_estava_registrado`. */
+  /**
+   * `POST /v1/nfe/{chave}/cancelar` — evento 110111. `cStat 573` volta como `ja_estava_registrado`; a nota só está
+   * cancelada com `cancelamento_a_confirmar` falso (a consulta trouxe a prova do evento).
+   */
   cancelarNfe(chave: string, justificativa: string): Promise<NfeEvento> {
     return this.pedir<NfeEvento>(`/v1/nfe/${encodeURIComponent(chave)}/cancelar`, {
       method: "POST",
@@ -1498,6 +1507,170 @@ export class ClienteNotas {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ correcoes, ambiente }),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/registro-multimodal` — evento 110160 (`RegistroMultimodalIn`: `registro`, `documento?`, `ambiente?`). */
+  registroMultimodalCte(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/registro-multimodal`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/comprovante-entrega` — evento 110180 (`ComprovanteEntregaIn`; a imagem vai em Base64 e só serve ao hash). */
+  comprovanteEntregaCte(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/comprovante-entrega`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar` — evento 110181. */
+  cancelarComprovanteEntregaCte(
+    chave: string,
+    protocoloComprovante: string,
+    ambiente?: "homologacao" | "producao",
+  ): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/comprovante-entrega/cancelar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ protocolo_comprovante: protocoloComprovante, ambiente }),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/insucesso-entrega` — evento 110190 (`InsucessoEntregaIn`). */
+  insucessoEntregaCte(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/insucesso-entrega`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar` — evento 110191. */
+  cancelarInsucessoEntregaCte(
+    chave: string,
+    protocoloInsucesso: string,
+    ambiente?: "homologacao" | "producao",
+  ): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/insucesso-entrega/cancelar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ protocolo_insucesso: protocoloInsucesso, ambiente }),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte-os/{chave}/gtv` — evento 110170 (`GTVIn`: `guias`, `ambiente?`). */
+  gtvCteOs(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte-os/${encodeURIComponent(chave)}/gtv`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/desacordo` — evento 610110 do tomador sobre CT-e recebido (`DesacordoIn`: `observacao`, `ambiente?`). */
+  desacordoCte(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/desacordo`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/desacordo/cancelar` — evento 610111 (`protocolo_desacordo`). */
+  cancelarDesacordoCte(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/desacordo/cancelar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte-os/{chave}/desacordo` — evento 610110 sobre CT-e OS recebido. */
+  desacordoCteOs(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte-os/${encodeURIComponent(chave)}/desacordo`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte-os/{chave}/desacordo/cancelar` — evento 610111 sobre CT-e OS recebido. */
+  cancelarDesacordoCteOs(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte-os/${encodeURIComponent(chave)}/desacordo/cancelar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/mdfe/{chave}/pagamento-operacao` — evento 110116 (`PagamentoOperacaoMDFeIn`). */
+  pagamentoOperacaoMdfe(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/mdfe/${encodeURIComponent(chave)}/pagamento-operacao`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/mdfe/{chave}/alteracao-pagamento` — evento 110118 (`AlteracaoPagamentoMDFeIn`). */
+  alteracaoPagamentoMdfe(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/mdfe/${encodeURIComponent(chave)}/alteracao-pagamento`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/mdfe/{chave}/confirmacao-servico` — evento 110117 do contratante sobre MDF-e recebido. */
+  confirmacaoServicoMdfe(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/mdfe/${encodeURIComponent(chave)}/confirmacao-servico`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
       },
     );
   }

@@ -554,9 +554,9 @@ class TestValidacao:
     def test_tipo_sem_schema_e_recusado(self, certificado) -> None:
         """Evento que este motor não modela não passa por não ter com o que validar o detalhe."""
         raiz, det = construtor._cabecalho_evento(
-            chave=CHAVE, tipo="110116", cnpj=CNPJ, n_seq=1, ambiente="2", dh_evento=None
+            chave=CHAVE, tipo="110199", cnpj=CNPJ, n_seq=1, ambiente="2", dh_evento=None
         )
-        etree.SubElement(det, f"{{{NS}}}evPagtoOperMDFe")
+        etree.SubElement(det, f"{{{NS}}}evSemModelo")
         assinado = construtor._assinar(construtor._serializar(raiz), certificado)
         with pytest.raises(ErroEventoMDFe, match="sem schema"):
             construtor._validar(assinado)
@@ -771,3 +771,25 @@ class TestProcEvento:
         envelope = etree.fromstring(b"<Body>" + ret_evento() + b"</Body>")
         raiz = etree.fromstring(montar_proc(assinado, envelope))
         assert schema("procEventoMDFe_v3.00.xsd").validate(raiz)
+
+
+def test_proc_fora_do_xsd_nao_e_prova() -> None:
+    from app.mdfe.evento_retorno import ErroRetornoEventoMDFe, validar_proc
+
+    with pytest.raises(ErroRetornoEventoMDFe, match="fora do leiaute"):
+        validar_proc(b'<procEventoMDFe xmlns="http://www.portalfiscal.inf.br/mdfe" versao="3.00"/>')
+
+
+def test_detalhe_da_confirmacao_nao_depende_do_cnpj() -> None:
+    """`evConfirmaServMDFe_v3.00.xsd`: o `detEvento` é `descEvento` + `nProt`; o CNPJ do autor fica fora dele."""
+    from app.mdfe.evento_contratante import CNPJ_PROVISORIO
+
+    def detalhe(cnpj: str) -> bytes:
+        return construtor.detalhe_canonico(
+            construtor.montar_confirmacao_servico(
+                chave=CHAVE, cnpj=cnpj, protocolo="935260000000123", n_seq=1, ambiente="2"
+            )
+        )
+
+    assert detalhe(CNPJ_PROVISORIO) == detalhe("11222333000181") == detalhe("99888777000166")
+    assert b"CNPJ" not in detalhe("11222333000181")

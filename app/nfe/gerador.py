@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -14,12 +15,13 @@ from app.nfe.base import (
     VERSAO,
     ConteudoPronto,
     Destinatario,
+    ErroDeNFe,
     NotaFiscal,
     _chave_de_acesso,
     _t,
     digito_verificador,
 )
-from app.nfe.qrcode import montar_offline_v3, montar_online_v3
+from app.nfe.qrcode import montar_offline_v3, montar_online_v3, montar_payload_offline_v3
 from app.nfe.validacao import ErroValidacaoNFe
 
 NS = f"{{{NS_NFE}}}"
@@ -43,8 +45,13 @@ def _endereco(pai: etree._Element, tag: str, dados) -> None:
     _sub(ender, "CEP", dados.cep)
 
 
-def gerar_nfe(nota: NotaFiscal) -> bytes:
-    """Devolve a NF-e **sem assinatura**, pronta para assinar."""
+def gerar_nfe(nota: NotaFiscal, *, assinar_qrcode: Callable[[str], str] | None = None) -> bytes:
+    """Devolve a NF-e **sem assinatura**, pronta para assinar.
+
+    `assinar_qrcode` assina o conteúdo do QR Code da NFC-e off-line (parâmetros 1 a 7) com o certificado do
+    emitente; quem tem o certificado o passa (`app.nfe.assinatura.gerar_e_assinar_nfe`). NFC-e off-line sem ele é
+    recusada: a assinatura nunca vem de fora.
+    """
     nota.validar()
 
     emissao = nota.dh_emissao or datetime.now(UTC)
@@ -56,7 +63,14 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
     raiz = etree.Element(f"{NS}NFe", nsmap={None: NS_NFE})
     if nota.conteudo is not None:
         total_nf = _infnfe_pronto(raiz, nota, nota.conteudo, chave=chave, cnf=cnf, emissao=emissao)
-        _suplemento(raiz, nota, chave=chave, total_nf=total_nf, dia=emissao_fiscal.day)
+        _suplemento(
+            raiz,
+            nota,
+            chave=chave,
+            total_nf=total_nf,
+            dia=emissao_fiscal.day,
+            assinar_qrcode=assinar_qrcode,
+        )
         return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
     destinatario = nota.destinatario
     inf = _sub(raiz, "infNFe", None)
@@ -211,7 +225,14 @@ def gerar_nfe(nota: NotaFiscal) -> bytes:
             inf, leiaute.elemento("infRespTec"), nota.responsavel_tecnico.grupo(chave), ns=NS
         )
 
-    _suplemento(raiz, nota, chave=chave, total_nf=total_nf, dia=emissao_fiscal.day)
+    _suplemento(
+        raiz,
+        nota,
+        chave=chave,
+        total_nf=total_nf,
+        dia=emissao_fiscal.day,
+        assinar_qrcode=assinar_qrcode,
+    )
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
 
 
@@ -262,20 +283,40 @@ def dados_destinatario(destinatario: Destinatario) -> dict[str, object]:
 
 
 def _suplemento(
-    raiz: etree._Element, nota: NotaFiscal, *, chave: str, total_nf: Decimal, dia: int
+    raiz: etree._Element,
+    nota: NotaFiscal,
+    *,
+    chave: str,
+    total_nf: Decimal,
+    dia: int,
+    assinar_qrcode: Callable[[str], str] | None,
 ) -> None:
     """`infNFeSupl` da NFC-e (QR Code v3 e URL de consulta); a NF-e não tem o grupo."""
     if nota.modelo == "65":
         supl = _sub(raiz, "infNFeSupl", None)
         if nota.tipo_emissao == "9":
+            if assinar_qrcode is None:
+                raise ErroDeNFe(
+                    "NFC-e off-line exige o certificado do emitente para assinar o QR Code"
+                )
+            tipo = _tipo_documento(nota.destinatario)
+            documento = nota.destinatario.documento if nota.destinatario else ""
+            conteudo = montar_payload_offline_v3(
+                chave=chave,
+                ambiente=nota.ambiente,
+                dia_emissao=dia,
+                valor_total=total_nf,
+                tipo_destinatario=tipo,
+                destinatario=documento,
+            )
             qr_code = montar_offline_v3(
                 chave=chave,
                 ambiente=nota.ambiente,
                 dia_emissao=dia,
                 valor_total=total_nf,
-                tipo_destinatario=_tipo_documento(nota.destinatario),
-                destinatario=nota.destinatario.documento if nota.destinatario else "",
-                assinatura=nota.assinatura_qrcode or "",
+                tipo_destinatario=tipo,
+                destinatario=documento,
+                assinatura=assinar_qrcode(conteudo),
                 url_base=nota.url_qrcode or "",
             )
         else:
@@ -289,10 +330,10 @@ def _suplemento(
 
 
 def _tipo_documento(destinatario: Destinatario | None) -> str:
-    """`tpDest` do QR Code offline v3: 1=CPF, 2=CNPJ, vazio sem destinatário."""
+    """6º parâmetro do QR Code off-line v3: 1=CNPJ, 2=CPF, vazio sem destinatário (DANFE NFC-e v6.0 §4.4.2, Tabela 7)."""
     if destinatario is None:
         return ""
-    return "1" if len(destinatario.documento) == 11 else "2"
+    return "2" if len(destinatario.documento) == 11 else "1"
 
 
 def _infnfe_pronto(

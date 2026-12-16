@@ -50,7 +50,12 @@ from app.api.v1.transportes import (
     exigir_certificado_do_emitente,
     recusa_de_leiaute,
 )
-from app.api.v1.transportes_eventos import CancelamentoIn, CartaCorrecaoIn
+from app.api.v1.transportes_eventos import (
+    CancelamentoIn,
+    CartaCorrecaoIn,
+    GTVIn,
+    registrar_prestacao,
+)
 from app.api.v1.transportes_transmissao import (
     DocumentoEmitidoOut,
     _ambiente,
@@ -64,6 +69,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as evento_cte
+from app.cte import evento_prestacao
 from app.cteos import MODELO, REGRA_XSD, ErroCTeOS, evento_servico
 from app.cteos import autorizacao as cteos_autorizacao
 from app.cteos.gerador import gerar_assinado
@@ -74,6 +80,7 @@ from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nfe.pedido import ContingenciaIn
+from app.nfe.reconciliacao import autorizacao_vigente, cstat_gravado, tem_autorizacao
 from app.nfe.transporte import ErroSefazDefinitivo, TransporteSOAP
 
 logger = logging.getLogger(__name__)
@@ -312,6 +319,30 @@ async def carta_correcao_cteos(
     )
 
 
+@router.post(
+    "/cte-os/{chave}/gtv",
+    response_model=EventoCTeOSOut,
+    summary="Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)",
+)
+async def gtv_cteos(
+    chave: ChaveCTeOS,
+    pedido: GTVIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> EventoCTeOSOut:
+    resultado = await registrar_prestacao(
+        perfil=evento_servico.PERFIL,
+        db=db,
+        tenant=tenant,
+        transporte=transporte,
+        chave=chave,
+        pedido=evento_prestacao.gtv(tuple(item.dominio() for item in pedido.guias)),
+        ambiente=pedido.ambiente,
+    )
+    return EventoCTeOSOut(**asdict(resultado))
+
+
 SituacaoCTeOS = Literal["gerado", "sem_confirmacao", "autorizado", "nao_autorizado", "cancelado"]
 SituacaoEvento = Literal["registrado", "duplicado", "recusado", "pendente"]
 
@@ -369,7 +400,7 @@ async def _gravado(db: AsyncSession, *, tenant: Tenant, chave: str) -> FiscalDoc
 def _situacao(documento: FiscalDocument) -> SituacaoCTeOS:
     if documento.cancelado_em is not None:
         return "cancelado"
-    if documento.protocolo and documento.xml_autorizado:
+    if tem_autorizacao(documento):
         return "autorizado"
     if documento.codigo_status is None:
         return "gerado"
@@ -416,10 +447,10 @@ async def obter_cteos(
         serie=documento.serie,
         ambiente=AmbienteFiscal(documento.ambiente).value,
         situacao=_situacao(documento),
-        cstat=documento.codigo_status,
+        cstat=cstat_gravado(documento) or None,
         motivo=documento.mensagem_status,
-        protocolo=documento.protocolo,
-        autorizado=bool(documento.protocolo and documento.xml_autorizado),
+        protocolo=documento.protocolo if tem_autorizacao(documento) else None,
+        autorizado=autorizacao_vigente(documento),
         cancelado_em=documento.cancelado_em,
         eventos=[
             EventoGravadoOut(
