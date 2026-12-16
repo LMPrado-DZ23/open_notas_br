@@ -231,7 +231,7 @@ async def test_emissao_grava_em_voo_antes_da_rede_e_a_queda_deixa_sem_conf(
             "emitente": c.emitente(),
             "documento": c.documento(),
         },
-        headers=tenant["cabecalho"],
+        headers={**tenant["cabecalho"], **c.idem()},
     )
     assert resposta.status_code == 504
     assert visto["status"][0] == "SEM_CONF" and "andamento" in visto["status"][1]

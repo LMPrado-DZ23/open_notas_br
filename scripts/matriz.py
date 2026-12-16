@@ -2331,7 +2331,7 @@ _CELULAS_BPE = (
         nota=(
             "POST /v1/bpe/emitir e /v2/bpe/documentos: SOAP 1.2 com bpeDadosMsg em GZip + Base64 (MOC §3.4) para a "
             "URL do catálogo; documento gravado e commitado antes da rede, já em voo (SEM_CONF: nada fica travado "
-            "durante a rede) e relido com trava depois da resposta; timeout é SEM_CONF (504), SOAP Fault 502, "
+            "durante a rede) e relido com trava depois da resposta; `Idempotency-Key` obrigatória no /v1 (422 sem ela, mesma chave e mesmo corpo devolve o mesmo bilhete sem reenviar, outro corpo é IDEMPOTENCIA_CONFLITO, envio em voo é IDEMPOTENCIA_EM_ANDAMENTO e a repetição depois de queda manda consultar); timeout é SEM_CONF (504), SOAP Fault 502, "
             "circuito aberto não envia e desfaz o em voo; produção desligada por padrão, por variante (bpe, bpe-tm, "
             "bpe-ta), conferida antes do certificado, do número, da linha e da rede, e a consulta em produção "
             "exige o escopo de emissão; cancelado e substituído não devolvem o 100 do protocolo; XML do "
@@ -2579,7 +2579,7 @@ _CELULAS_BPE_TM = _variante_bpe(
         "xsd": "XML da rota validado no bpeTM_v1.00.xsd e o processado no procBPeTM_v1.00.xsd (pacote oficial)",
         "transmissão": (
             "POST /v1/bpe-tm/emitir e /v2/bpe-tm/documentos: SOAP 1.2 com bpeDadosMsg em GZip + Base64 para o "
-            "BPeRecepcaoTM do catálogo; gravado antes do envio e relido com trava; produção desligada por padrão "
+            "BPeRecepcaoTM do catálogo; gravado antes do envio e relido com trava; Idempotency-Key obrigatória no /v1 (as regras do BP-e normal); produção desligada por padrão "
             "(modelo bpe-tm no tenant e escopo producao); transporte falso, sem autorizador real"
         ),
         "autorização": (
@@ -2655,7 +2655,7 @@ _CELULAS_BPE_TA = _variante_bpe(
         "xsd": "XML da rota validado no bpeTA_v1.00.xsd (pacote oficial); o processado não tem XSD publicado",
         "transmissão": (
             "POST /v1/bpe-ta/emitir e /v2/bpe-ta/documentos: SOAP 1.2 com bpeDadosMsg em GZip + Base64 para o "
-            "BPeRecepcaoTA do catálogo; gravado antes do envio e relido com trava; produção desligada por padrão "
+            "BPeRecepcaoTA do catálogo; gravado antes do envio e relido com trava; Idempotency-Key obrigatória no /v1 (as regras do BP-e normal); produção desligada por padrão "
             "(modelo bpe-ta no tenant e escopo producao); transporte falso, sem autorizador real"
         ),
         "autorização": (

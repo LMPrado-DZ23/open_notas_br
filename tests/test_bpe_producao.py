@@ -116,7 +116,7 @@ async def test_emissao_em_producao_recusa_antes_de_certificado_numero_linha_e_re
             var, ambiente="producao", **({"contingencia": contingencia} if contingencia else {})
         )
         resposta = await cliente.post(
-            f"{ROTA[var]}/emitir", json=corpo, headers=tenant["cabecalho"]
+            f"{ROTA[var]}/emitir", json=corpo, headers={**tenant["cabecalho"], **c.idem()}
         )
         assert resposta.status_code == 403, resposta.text
         assert resposta.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO"
@@ -134,7 +134,9 @@ async def test_o_modelo_de_uma_variante_nao_habilita_as_outras(
     outros = [SLUG[o] for o in SLUG if o != var]
     await _habilitar(sessao_db, tenant, *outros)
     resposta = await cliente.post(
-        f"{ROTA[var]}/emitir", json=_pedido(var, ambiente="producao"), headers=tenant["cabecalho"]
+        f"{ROTA[var]}/emitir",
+        json=_pedido(var, ambiente="producao"),
+        headers={**tenant["cabecalho"], **c.idem()},
     )
     assert resposta.status_code == 403
     assert resposta.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO"
@@ -153,7 +155,9 @@ async def test_producao_exige_o_escopo_de_producao_na_chave(
     espiao = _Espiao()
     transporte_falso["impl"] = espiao.enviar
     resposta = await cliente.post(
-        f"{ROTA[var]}/emitir", json=_pedido(var, ambiente="producao"), headers=tenant["cabecalho"]
+        f"{ROTA[var]}/emitir",
+        json=_pedido(var, ambiente="producao"),
+        headers={**tenant["cabecalho"], **c.idem()},
     )
     assert resposta.json()["codigo"] == "ESCOPO_INSUFICIENTE" and espiao.chamadas == []
 
@@ -171,7 +175,9 @@ async def test_com_modelo_e_escopo_a_emissao_de_producao_transmite(
         transporte_falso, recepcao=lambda corpo: _ret(corpo, tp_amb="1"), enviados=enviados
     )
     resposta = await cliente.post(
-        f"{ROTA[var]}/emitir", json=_pedido(var, ambiente="producao"), headers=tenant["cabecalho"]
+        f"{ROTA[var]}/emitir",
+        json=_pedido(var, ambiente="producao"),
+        headers={**tenant["cabecalho"], **c.idem()},
     )
     assert resposta.status_code == 200 and resposta.json()["autorizado"] is True, resposta.text
     assert len(enviados) == 1

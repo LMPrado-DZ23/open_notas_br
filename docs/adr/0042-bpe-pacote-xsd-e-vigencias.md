@@ -103,6 +103,13 @@ a mais em `bpeTiposBasico_v1.00.xsd` e os eventos do fisco `evTributacaoSN`/`evC
 7. **Contingência pelo `/v2`**: o contrato v2 não emite em contingência nenhum documento (CT-e, CT-e OS, NF-e e
    NFC-e só têm o `GET /v2/{modelo}/contingencia`, informativo, e a emissão é pela `/v1`); o BP-e fica como está,
    com a contingência off-line pela `/v1/bpe/emitir` e a transmissão posterior pela `/v1/contingencia`.
+8. **Idempotência da emissão `/v1`**: `POST /v1/bpe/emitir`, `/v1/bpe-tm/emitir` e `/v1/bpe-ta/emitir` exigem
+   `Idempotency-Key` (8 a 120 caracteres), com a mecânica da NF-e: a fatura da chave (`invoices`, por tenant) guarda o hash
+   do corpo e do slug da variante em `payload`, e a trava da chave vale até o commit que grava o bilhete "em voo". Mesma
+   chave e mesmo corpo devolve o bilhete gravado (`ja_existia`) sem numerar, assinar nem enviar; outro corpo é
+   `IDEMPOTENCIA_CONFLITO`; envio em voo vigente é `IDEMPOTENCIA_EM_ANDAMENTO`; `SEM_CONF`, SOAP Fault e duplicidade
+   (204/539) mandam consultar a chave; só o bilhete que nunca saiu (circuito aberto) é reenviado, com o mesmo número.
+   Falha antes do commit (leiaute, certificado) não grava a fatura, e a chave segue livre.
 
    **Impedimentos entre eventos** (conferidos antes de enviar, com a regra da fonte): cancelamento com não embarque
    registrado (MOC §7.1, J09, rejeição 504) ou com fornecimento não realizado (NT 2026.004 §6, rejeição 1086); 112140 com

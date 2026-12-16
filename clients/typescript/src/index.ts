@@ -550,7 +550,6 @@ export interface Problema {
   [extra: string]: unknown;
 }
 
-/** Erro de cliente com status e código preservados. `retryable=false` significa: não insista. */
 /** `BPeOut` — BP-e gravado (`/v1/bpe`): `autorizado` só com protocolo de 15 dígitos e `bpeProc`, e sem
  * cancelamento nem substituição; `cstat` é sempre o do autorizador (vazio sem resposta). */
 export interface BPeOut {
@@ -568,6 +567,8 @@ export interface BPeOut {
   /** A consulta deu a situação 102 (substituição homologada, MOC BP-e §4.2): o bilhete não vale mais. */
   substituido: boolean;
   proxima_acao?: string | null;
+  /** Repetição da mesma `Idempotency-Key` com o mesmo corpo: é o bilhete já gravado, nada foi reenviado. */
+  ja_existia?: boolean;
 }
 
 /** `EventoBPeOut` — evento do BP-e; `comprovado` só com `procEventoBPe` gravado (o aceite por 631 não tem). */
@@ -631,7 +632,7 @@ export interface Exportacao {
   expira_em?: string | null;
 }
 
-
+/** Erro de cliente com status e código preservados. `retryable=false` significa: não insista. */
 export class ErroApi extends Error {
   readonly status: number;
   readonly codigo: CodigoErro | undefined;
@@ -2674,17 +2675,25 @@ export class ClienteNotas {
    * `POST /v1/bpe/emitir` — BP-e (modelo 63): confere, numera, gera, assina e transmite; com `contingencia`
    * (dhCont e xJust), gera off-line e não transmite.
    *
-   * O corpo é o `BPeEmitirIn` do OpenAPI (tags do leiaute com sufixo `_cents`/`_ppm`). Idempotência por referência
-   * e estado com prova ficam em `POST /v2/bpe/documentos`.
+   * O corpo é o `BPeEmitirIn` do OpenAPI (tags do leiaute com sufixo `_cents`/`_ppm`). A `Idempotency-Key` (8 a 120
+   * caracteres) é obrigatória: repetir a **mesma** chave com o mesmo corpo devolve o mesmo bilhete (`ja_existia:
+   * true`) sem reenviar, e a mesma chave com outro corpo é `IDEMPOTENCIA_CONFLITO`. Depois de uma queda
+   * (`AUTORIZADOR_INACESSIVEL`), consulte o bilhete antes de repetir. Estado com prova: `POST /v2/bpe/documentos`.
    */
-  emitirBpe(pedido: Record<string, unknown>): Promise<BPeOut> {
+  emitirBpe(pedido: Record<string, unknown>, idempotencyKey: string): Promise<BPeOut> {
     return this.pedir<BPeOut>("/v1/bpe/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
    * `POST /v1/exportacoes` — pede o ZIP de XML do período (processado pelo worker). Pedido igual já vigente devolve o
    * mesmo pedido. Com a credencial do acesso delegado (contador), só o que a delegação cobre.
    */
   solicitarExportacao(pedido: PedidoExportacao): Promise<Exportacao> {
     return this.pedir<Exportacao>("/v1/exportacoes", {
-
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pedido),
@@ -2703,32 +2712,22 @@ export class ClienteNotas {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ tipo, dados }),
-  /** `GET /v1/exportacoes` — pedidos que esta credencial alcança. */
-  exportacoes(limite = 50): Promise<Exportacao[]> {
-    return this.pedir<Exportacao[]>(`/v1/exportacoes?limite=${limite}`);
-  }
-
-  /** `GET /v1/exportacoes/{id}` — estado, progresso, contagem e arquivo. */
-  exportacao(exportacaoId: string): Promise<Exportacao> {
-    return this.pedir<Exportacao>(`/v1/exportacoes/${encodeURIComponent(exportacaoId)}`);
-  }
-
-  /** `DELETE /v1/exportacoes/{id}` — cancela e apaga a cópia gerada; o XML fiscal não é tocado. */
-  cancelarExportacao(exportacaoId: string): Promise<Exportacao> {
-    return this.pedir<Exportacao>(`/v1/exportacoes/${encodeURIComponent(exportacaoId)}`, {
-      method: "DELETE",
-
     });
   }
 
   /**
    * `POST /v1/bpe-tm/emitir` e `POST /v1/bpe-ta/emitir` — BP-e TM ou TA: confere, numera (a numeração é a do BP-e
-   * normal), gera, assina e transmite ao serviço da variante. O corpo é o `PedidoIn` da variante no OpenAPI.
+   * normal), gera, assina e transmite ao serviço da variante. O corpo é o `PedidoIn` da variante no OpenAPI; a
+   * `Idempotency-Key` é obrigatória e se comporta como em `emitirBpe`.
    */
-  emitirBpeVariante(variante: VarianteBPe, pedido: Record<string, unknown>): Promise<BPeOut> {
+  emitirBpeVariante(
+    variante: VarianteBPe,
+    pedido: Record<string, unknown>,
+    idempotencyKey: string,
+  ): Promise<BPeOut> {
     return this.pedir<BPeOut>(`/v1/${variante}/emitir`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
       body: JSON.stringify(pedido),
     });
   }
@@ -2757,6 +2756,26 @@ export class ClienteNotas {
   statusBpe(uf: string, ambiente: "homologacao" | "producao" = "homologacao"): Promise<Record<string, unknown>> {
     const parametros = new URLSearchParams({ uf, ambiente });
     return this.pedir(`/v1/bpe/status?${parametros.toString()}`);
+  }
+
+  /** `GET /v1/exportacoes` — pedidos que esta credencial alcança. */
+  exportacoes(limite = 50): Promise<Exportacao[]> {
+    return this.pedir<Exportacao[]>(`/v1/exportacoes?limite=${limite}`);
+  }
+
+  /** `GET /v1/exportacoes/{id}` — estado, progresso, contagem e arquivo. */
+  exportacao(exportacaoId: string): Promise<Exportacao> {
+    return this.pedir<Exportacao>(`/v1/exportacoes/${encodeURIComponent(exportacaoId)}`);
+  }
+
+  /** `DELETE /v1/exportacoes/{id}` — cancela e apaga a cópia gerada; o XML fiscal não é tocado. */
+  cancelarExportacao(exportacaoId: string): Promise<Exportacao> {
+    return this.pedir<Exportacao>(`/v1/exportacoes/${encodeURIComponent(exportacaoId)}`, {
+      method: "DELETE",
+    });
+  }
+
+  /**
    * `GET /v1/exportacoes/{id}/arquivo` — o ZIP (XML byte a byte e `manifesto.json` com SHA-256 de cada um). Confira
    * o cabeçalho `X-Arquivo-SHA256`; vencido é 410 `EXPORTACAO_EXPIRADA`.
    */
@@ -2765,7 +2784,6 @@ export class ClienteNotas {
       `/v1/exportacoes/${encodeURIComponent(exportacaoId)}/arquivo`,
     );
     return resposta.arrayBuffer();
-
   }
 
   private escopoRecebido(escopo: EscopoRecebido & { formato?: string }): string {

@@ -18,7 +18,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Header, Response
 from pydantic import AwareDatetime, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,21 +30,18 @@ from app.api.v1.bpe import (
     EventoBPeOut,
     buscar_documento,
     consultar_documento,
+    emitir_com_chave,
     evento_saida,
     registrar_evento_documento,
     saida,
-    transmitir_gravado,
 )
 from app.api.v1.nfe_emissao import obter_transporte
 from app.bpe import evento, gerador_ta, gerador_tm, pedido_ta, pedido_tm, servico
 from app.bpe.pedido import ContingenciaBPeIn, EmitenteBPeIn
 from app.bpe.variante import TA, TM, Variante
 from app.contrato_v2.grupos import Estrito
-from app.core import auditoria
-from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import FUSO_BRASILIA
-from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.danfe import gerar as gerar_representacao
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -165,45 +162,34 @@ def montar_router(
         response_model=BPeOut,
         summary=f"Emite {nome}: confere, numera, gera, assina, valida, transmite e grava o protocolo",
         responses={
-            409: {"description": "Produção não habilitada, capacidade fora desta entrega"},
+            200: {
+                "description": "Repetição da mesma Idempotency-Key e do mesmo corpo: o bilhete já gravado"
+            },
+            409: {
+                "description": (
+                    "Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo "
+                    "(IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)"
+                )
+            },
             502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
             504: {"description": "Autorizador sem resposta: consulte a chave antes de reenviar"},
         },
     )
     async def emitir(
         pedido: EmitirIn,
+        idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=120),
         tenant: Tenant = Depends(tenant_atual),
         db: AsyncSession = Depends(get_session),
         transporte: TransporteSOAP = Depends(obter_transporte),
     ) -> BPeOut:
-        exigir_escopo_de_transmissao(tenant)
-        ambiente = AmbienteFiscal(pedido.ambiente)
-        if ambiente is AmbienteFiscal.PRODUCAO:
-            exigir_producao_habilitada(tenant, modelo=variante.slug, ambiente=ambiente)
-        uf = pedido.emitente.enderEmit.UF
-        if pedido.contingencia is not None:
-            documento = await gerar_documento(db, tenant, pedido, ambiente, pedido.contingencia)
-            await auditoria.registrar(
-                db,
-                acao=f"{variante.slug}.emissao_contingencia",
-                recurso_tipo=variante.slug,
-                recurso_id=documento.chave,
-                ator=tenant.api_key_prefix,
-                tenant_id=tenant.id,
-                resultado="pendente",
-                detalhe={"chave": documento.chave, "uf": uf, "tp_emis": "2"},
-            )
-            await db.commit()
-            return saida(
-                documento, proxima_acao=f"POST /v1/contingencia/{documento.chave}/transmitir"
-            )
-        url = await servico.url_servico(
-            db, uf=uf, ambiente=tp_amb(ambiente), servico=variante.servico_sefaz
-        )
-        documento = await gerar_documento(db, tenant, pedido, ambiente, em_voo=True)
-        await db.commit()
-        return await transmitir_gravado(
-            db, tenant, documento, transporte=transporte, url=url, uf=uf, variante=variante
+        return await emitir_com_chave(
+            db,
+            tenant,
+            transporte,
+            idempotency_key=idempotency_key,
+            pedido=pedido,
+            variante=variante,
+            gerar=gerar_documento,
         )
 
     @router.get("/{chave}", response_model=BPeOut, summary=f"Situação gravada do {nome}")

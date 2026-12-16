@@ -137,6 +137,17 @@
         "operationId": "emitir_bpe_v1_bpe_emitir_post",
         "parameters": [
           {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -167,7 +178,7 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Repetição da mesma Idempotency-Key e do mesmo corpo: o bilhete já gravado",
             "content": {
               "application/json": {
                 "schema": {
@@ -177,7 +188,7 @@
             }
           },
           "409": {
-            "description": "Produção não habilitada, capacidade fora desta entrega"
+            "description": "Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)"
           },
           "502": {
             "description": "O autorizador recusou o envelope (SOAP Fault)"
@@ -714,6 +725,17 @@
         "operationId": "emitir_v1_bpe_tm_emitir_post",
         "parameters": [
           {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -744,7 +766,7 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Repetição da mesma Idempotency-Key e do mesmo corpo: o bilhete já gravado",
             "content": {
               "application/json": {
                 "schema": {
@@ -754,7 +776,7 @@
             }
           },
           "409": {
-            "description": "Produção não habilitada, capacidade fora desta entrega"
+            "description": "Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)"
           },
           "502": {
             "description": "O autorizador recusou o envelope (SOAP Fault)"
@@ -1150,6 +1172,17 @@
         "operationId": "emitir_v1_bpe_ta_emitir_post",
         "parameters": [
           {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -1180,7 +1213,7 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "Repetição da mesma Idempotency-Key e do mesmo corpo: o bilhete já gravado",
             "content": {
               "application/json": {
                 "schema": {
@@ -1190,7 +1223,7 @@
             }
           },
           "409": {
-            "description": "Produção não habilitada, capacidade fora desta entrega"
+            "description": "Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)"
           },
           "502": {
             "description": "O autorizador recusou o envelope (SOAP Fault)"
@@ -22095,6 +22128,12 @@
               }
             ],
             "title": "Proxima Acao"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "description": "repetição da mesma `Idempotency-Key` com o mesmo corpo: é o bilhete já gravado, nada foi reenviado",
+            "default": false
           }
         },
         "type": "object",

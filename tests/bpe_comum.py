@@ -268,6 +268,13 @@ async def cadastrar_endpoints(sessao_db, *, ambiente: str = "2", uf: str = "RS")
     await sessao_db.commit()
 
 
+def idem(chave: str | None = None) -> dict[str, str]:
+    """`Idempotency-Key` das rotas de emissão do `/v1`: uma nova por chamada, a menos que o teste a fixe."""
+    import uuid
+
+    return {"Idempotency-Key": chave or uuid.uuid4().hex}
+
+
 async def tenant_bpe(
     cliente, sessao_db, *, escopos: tuple[str, ...] = ("leitura", "emissao")
 ) -> dict:

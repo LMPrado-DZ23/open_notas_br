@@ -59,7 +59,7 @@ async def _emitir(cliente, tenant, var: str, **extra):
     return await cliente.post(
         f"{v.VARIANTES[var]['rota']}/emitir",
         json=v.pedido(var, **extra),
-        headers=tenant["cabecalho"],
+        headers={**tenant["cabecalho"], **c.idem()},
     )
 
 
@@ -130,7 +130,7 @@ async def test_chave_e_numeracao_sao_as_do_bpe_normal(
             "emitente": c.emitente(),
             "documento": c.documento(),
         },
-        headers=tenant["cabecalho"],
+        headers={**tenant["cabecalho"], **c.idem()},
     )
     segunda = await _emitir(cliente, tenant, var)
 
@@ -458,7 +458,9 @@ async def test_regra_do_leiaute_recusa_sem_gravar_e_sem_consumir_numero(
     info = v.VARIANTES[var]
     corpo = v.pedido(var)
     corpo["emitente"]["CNPJ"] = "11111111111111"
-    resposta = await cliente.post(f"{info['rota']}/emitir", json=corpo, headers=tenant["cabecalho"])
+    resposta = await cliente.post(
+        f"{info['rota']}/emitir", json=corpo, headers={**tenant["cabecalho"], **c.idem()}
+    )
     assert resposta.status_code == 422 and resposta.json()["codigo"] == "REGRA_LEIAUTE"
     sessao_db.expire_all()
     assert (await sessao_db.scalars(select(FiscalDocument))).all() == []

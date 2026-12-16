@@ -159,10 +159,14 @@ Corpo: `application/json`: BPeIn
 
 Emite BP-e: confere, numera, gera, assina, valida, transmite e grava o protocolo
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
 Corpo: `application/json`: BPeEmitirIn
 
-- `200`: Successful Response
-- `409`: Produção não habilitada, capacidade fora desta entrega
+- `200`: Repetição da mesma Idempotency-Key e do mesmo corpo: o bilhete já gravado
+- `409`: Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)
 - `502`: O autorizador recusou o envelope (SOAP Fault)
 - `504`: Autorizador sem resposta: consulte a chave antes de reenviar
 - `422`: Validation Error
@@ -267,10 +271,14 @@ Corpo: `application/json`: app__api__v1__bpe_variantes__montar_router___locals__
 
 Emite BP-e TA: confere, numera, gera, assina, valida, transmite e grava o protocolo
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
 Corpo: `application/json`: app__api__v1__bpe_variantes__montar_router___locals___EmitirIn__2
 
-- `200`: Successful Response
-- `409`: Produção não habilitada, capacidade fora desta entrega
+- `200`: Repetição da mesma Idempotency-Key e do mesmo corpo: o bilhete já gravado
+- `409`: Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)
 - `502`: O autorizador recusou o envelope (SOAP Fault)
 - `504`: Autorizador sem resposta: consulte a chave antes de reenviar
 - `422`: Validation Error
@@ -374,10 +382,14 @@ Corpo: `application/json`: app__api__v1__bpe_variantes__montar_router___locals__
 
 Emite BP-e TM: confere, numera, gera, assina, valida, transmite e grava o protocolo
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
 Corpo: `application/json`: app__api__v1__bpe_variantes__montar_router___locals___EmitirIn__1
 
-- `200`: Successful Response
-- `409`: Produção não habilitada, capacidade fora desta entrega
+- `200`: Repetição da mesma Idempotency-Key e do mesmo corpo: o bilhete já gravado
+- `409`: Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)
 - `502`: O autorizador recusou o envelope (SOAP Fault)
 - `504`: Autorizador sem resposta: consulte a chave antes de reenviar
 - `422`: Validation Error

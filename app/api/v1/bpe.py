@@ -16,22 +16,26 @@ import hashlib
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Header, Query, Response
 from pydantic import AwareDatetime, BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
 from app.bpe import evento, servico
+from app.bpe.autorizacao import CSTAT_INCERTA
 from app.bpe.pedido import ContingenciaBPeIn, DocumentoBPeIn, EmitenteBPeIn, conferir
 from app.bpe.variante import COMUM, Variante, da_raiz
 from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.pedido import hash_canonico
 from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.fiscal import FUSO_BRASILIA
+from app.core.idempotencia import travar
+from app.core.retorno_de_evento import RESERVA_DO_EVENTO as RESERVA_DA_EMISSAO
 from app.core.transmissao import (
     exigir_escopo_de_consulta,
     exigir_escopo_de_transmissao,
@@ -39,8 +43,8 @@ from app.core.transmissao import (
 )
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.danfe import gerar as gerar_representacao
-from app.db.models.enums import AmbienteFiscal, TipoDocumento
-from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
+from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
@@ -96,6 +100,10 @@ class BPeOut(BaseModel):
         description="a consulta deu a situação 102 (substituição homologada, MOC §4.2): o bilhete não vale mais",
     )
     proxima_acao: str | None = None
+    ja_existia: bool = Field(
+        default=False,
+        description="repetição da mesma `Idempotency-Key` com o mesmo corpo: é o bilhete já gravado, nada foi reenviado",
+    )
 
 
 class EventoBPeIn(Estrito):
@@ -145,7 +153,9 @@ def _tp_emis(documento: FiscalDocument) -> str:
     return (documento.chave or "")[34:35]
 
 
-def saida(documento: FiscalDocument, *, proxima_acao: str | None = None) -> BPeOut:
+def saida(
+    documento: FiscalDocument, *, proxima_acao: str | None = None, ja_existia: bool = False
+) -> BPeOut:
     cancelado = documento.cancelado_em is not None
     substituido = servico.foi_substituido(documento)
     return BPeOut(
@@ -163,6 +173,7 @@ def saida(documento: FiscalDocument, *, proxima_acao: str | None = None) -> BPeO
         cancelado=cancelado,
         substituido=substituido,
         proxima_acao=proxima_acao,
+        ja_existia=ja_existia,
     )
 
 
@@ -286,49 +297,201 @@ async def transmitir_gravado(
     return saida(documento)
 
 
-@router.post(
-    "/emitir",
-    response_model=BPeOut,
-    summary="Emite BP-e: confere, numera, gera, assina, valida, transmite e grava o protocolo",
-    responses={
-        409: {"description": "Produção não habilitada, capacidade fora desta entrega"},
-        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
-        504: {"description": "Autorizador sem resposta: consulte a chave antes de reenviar"},
-    },
-)
-async def emitir_bpe(
-    pedido: BPeEmitirIn,
-    tenant: Tenant = Depends(tenant_atual),
-    db: AsyncSession = Depends(get_session),
-    transporte: TransporteSOAP = Depends(obter_transporte),
+def _veredito(documento: FiscalDocument) -> bool:
+    """O autorizador respondeu e recusou o bilhete: `cStat` numérico que não é de autorização nem de "sem
+    desfecho". SOAP Fault, `SEM_CONF` e o gravado sem envio não são veredito."""
+    return (
+        not tem_autorizacao(documento)
+        and (documento.codigo_status or "").isdigit()
+        and documento.codigo_status not in CSTAT_INCERTA
+    )
+
+
+async def _repeticao(
+    db: AsyncSession,
+    tenant: Tenant,
+    transporte: TransporteSOAP,
+    existente: FiscalDocument,
+    *,
+    em_voo_vigente: bool,
+    variante: Variante,
 ) -> BPeOut:
+    """Mesma `Idempotency-Key` e mesmo corpo: responde com o que está gravado, sem numerar nem assinar de novo.
+
+    Só reenvia o que **nunca saiu** (gravado sem `codigo_status`: o circuito abriu antes da rede); o resto não se
+    reenvia às cegas, porque o autorizador pode ter recebido: autorizado ou recusado devolve o gravado, envio em
+    voo vigente responde `IDEMPOTENCIA_EM_ANDAMENTO`, e `SEM_CONF`/`FAULT` mandam consultar a chave.
+    """
+    chave = existente.chave or ""
+    if tem_autorizacao(existente) or _veredito(existente):
+        return saida(existente, ja_existia=True)
+    if _tp_emis(existente) == "2":
+        return saida(
+            existente,
+            ja_existia=True,
+            proxima_acao=f"POST /v1/contingencia/{chave}/transmitir",
+        )
+    if (
+        existente.codigo_status == servico.SEM_CONFIRMACAO
+        and existente.mensagem_status == servico.EM_VOO
+        and em_voo_vigente
+    ):
+        raise ErroDeCliente(
+            CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
+            detalhe=(
+                f"este {variante.nome} já está sendo transmitido por outra requisição; nada foi reenviado. "
+                "Repita o mesmo pedido em instantes para ver o desfecho"
+            ),
+        )
+    if existente.codigo_status is not None:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                "tentativa anterior desta chave terminou sem confirmação "
+                f"(status {existente.codigo_status}); reemitir pode duplicar"
+            ),
+            proxima_acao=f"POST /v1/{variante.slug}/{chave}/consultar antes de repetir",
+            chave=chave,
+        )
+    # Nunca saiu: volta a ser "em voo" e segue o caminho da emissão, com o mesmo número e o mesmo XML assinado.
+    uf = servico.uf_do_documento(existente)
+    url = await servico.url_servico(
+        db,
+        uf=uf,
+        ambiente=tp_amb(AmbienteFiscal(existente.ambiente)),
+        servico=variante.servico_sefaz,
+    )
+    existente.codigo_status = servico.SEM_CONFIRMACAO
+    existente.mensagem_status = servico.EM_VOO
+    await db.commit()
+    return await transmitir_gravado(
+        db, tenant, existente, transporte=transporte, url=url, uf=uf, variante=variante
+    )
+
+
+async def emitir_com_chave(
+    db: AsyncSession,
+    tenant: Tenant,
+    transporte: TransporteSOAP,
+    *,
+    idempotency_key: str,
+    pedido: Any,
+    variante: Variante,
+    gerar: Any,
+) -> BPeOut:
+    """Emissão do BP-e, TM ou TA com `Idempotency-Key` (a mesma mecânica da NF-e: a fatura da chave, por tenant).
+
+    A trava serializa as requisições da mesma chave até o commit que grava o bilhete "em voo", antes da rede; a
+    segunda acha a fatura e o bilhete e responde sem numerar, assinar nem enviar. Corpo diferente com a mesma chave
+    é `IDEMPOTENCIA_CONFLITO`. O que falha antes do commit (leiaute, certificado) não grava a fatura: a chave segue
+    livre para a correção.
+    """
     exigir_escopo_de_transmissao(tenant)
+    tenant_id = tenant.id
+    hash_pedido = hash_canonico(
+        {"modelo": variante.slug, "pedido": pedido.model_dump(mode="json", exclude_none=True)}
+    )
+    await travar(db, tenant_id, idempotency_key)
+    achado = (
+        await db.execute(
+            select(
+                Invoice, FiscalDocument, FiscalDocument.updated_at > func.now() - RESERVA_DA_EMISSAO
+            )
+            .outerjoin(FiscalDocument, FiscalDocument.invoice_id == Invoice.id)
+            .where(Invoice.tenant_id == tenant_id, Invoice.idempotency_key == idempotency_key)
+        )
+    ).first()
+    if achado is not None:
+        fatura, existente, vigente = achado
+        guardado = (fatura.payload or {}).get("hash_pedido")
+        if guardado != hash_pedido or existente is None:
+            raise ErroDeCliente(
+                CodigoErro.IDEMPOTENCIA_CONFLITO,
+                hash_guardado=guardado,
+                hash_recebido=hash_pedido,
+            )
+        return await _repeticao(
+            db, tenant, transporte, existente, em_voo_vigente=bool(vigente), variante=variante
+        )
+
     ambiente = AmbienteFiscal(pedido.ambiente)
-    if ambiente is AmbienteFiscal.PRODUCAO:
-        exigir_producao_habilitada(tenant, modelo=COMUM.slug, ambiente=ambiente)
+    # Produção depois da repetição (que só devolve o gravado) e antes do número, do certificado e da rede.
+    exigir_producao_habilitada(tenant, modelo=variante.slug, ambiente=ambiente)
+    ator = tenant.api_key_prefix
     uf = pedido.emitente.enderEmit.UF
+    fatura = Invoice(
+        tenant_id=tenant_id,
+        idempotency_key=idempotency_key,
+        status=StatusFatura.PROCESSANDO,
+        tipo_documento=TipoDocumento.BPE,
+        valor_servico="0",
+        descricao_servico=f"{variante.nome} emitido por /v1/{variante.slug}/emitir",
+        payload={"hash_pedido": hash_pedido},
+    )
+    db.add(fatura)
+    await db.flush()
     if pedido.contingencia is not None:
         # Off-line: nada vai ao autorizador agora (MOC §12); o bilhete nasce com o prazo da regularização.
-        documento = await _gerar(db, tenant, pedido, ambiente, pedido.contingencia)
+        documento = await gerar(db, tenant, pedido, ambiente, pedido.contingencia)
+        documento.invoice_id = fatura.id
         await auditoria.registrar(
             db,
-            acao="bpe.emissao_contingencia",
-            recurso_tipo=servico.SLUG,
+            acao=f"{variante.slug}.emissao_contingencia",
+            recurso_tipo=variante.slug,
             recurso_id=documento.chave,
-            ator=tenant.api_key_prefix,
-            tenant_id=tenant.id,
+            ator=ator,
+            tenant_id=tenant_id,
             resultado="pendente",
             detalhe={"chave": documento.chave, "uf": uf, "tp_emis": "2"},
         )
         await db.commit()
         return saida(documento, proxima_acao=f"POST /v1/contingencia/{documento.chave}/transmitir")
     url = await servico.url_servico(
-        db, uf=uf, ambiente=tp_amb(ambiente), servico=ServicoSefaz.BPE_RECEPCAO
+        db, uf=uf, ambiente=tp_amb(ambiente), servico=variante.servico_sefaz
     )
-    documento = await _gerar(db, tenant, pedido, ambiente, em_voo=True)
-    # Gravado antes do envio: uma queda depois de transmitir deixa o BP-e aqui, para a consulta resolver.
+    documento = await gerar(db, tenant, pedido, ambiente, em_voo=True)
+    documento.invoice_id = fatura.id
+    # Gravado antes do envio: uma queda depois de transmitir deixa o bilhete aqui, para a consulta resolver.
     await db.commit()
-    return await transmitir_gravado(db, tenant, documento, transporte=transporte, url=url, uf=uf)
+    return await transmitir_gravado(
+        db, tenant, documento, transporte=transporte, url=url, uf=uf, variante=variante
+    )
+
+
+@router.post(
+    "/emitir",
+    response_model=BPeOut,
+    summary="Emite BP-e: confere, numera, gera, assina, valida, transmite e grava o protocolo",
+    responses={
+        200: {
+            "description": "Repetição da mesma Idempotency-Key e do mesmo corpo: o bilhete já gravado"
+        },
+        409: {
+            "description": (
+                "Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo "
+                "(IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)"
+            )
+        },
+        502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
+        504: {"description": "Autorizador sem resposta: consulte a chave antes de reenviar"},
+    },
+)
+async def emitir_bpe(
+    pedido: BPeEmitirIn,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=120),
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> BPeOut:
+    return await emitir_com_chave(
+        db,
+        tenant,
+        transporte,
+        idempotency_key=idempotency_key,
+        pedido=pedido,
+        variante=COMUM,
+        gerar=_gerar,
+    )
 
 
 @router.get(

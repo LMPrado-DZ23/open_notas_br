@@ -384,6 +384,42 @@ class TestEventos:
             f"/v2/bpe/documentos/{referencia}/eventos", json=corpo, headers=tenant["cabecalho"]
         )
 
+    async def test_fault_depois_de_perder_a_reserva_nao_le_objeto_expirado(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        """A tentativa perdeu a reserva (outra a retomou): o envio termina em `rollback()`, que expira `tenant`,
+        `registro` e `item` mesmo com `expire_on_commit=False`. O SOAP Fault da primeira tentativa segue para a
+        resposta `AUTORIZADOR_RECUSOU` e o pedido de evento fica rejeitado, em vez de `MissingGreenlet`."""
+        from datetime import UTC, datetime, timedelta
+
+        from app.db.models.invoice import NfeEvento
+        from sqlalchemy import update
+
+        _autorizador(transporte_falso, lambda corpo: c.ret_bpe(c.chave_do_envio(corpo)))
+        corpo = pedido(ambiente="homologacao")
+        assert (await _emitir(cliente, tenant, corpo)).json()["estado"] == "autorizado"
+
+        async def fault_com_reserva_roubada(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            await sessao_db.execute(
+                update(NfeEvento).values(reservado_ate=datetime.now(UTC) + timedelta(hours=1))
+            )
+            await sessao_db.commit()
+            return (
+                b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><soap:Fault>'
+                b"<soap:Reason><soap:Text>recusado</soap:Text></soap:Reason></soap:Fault></soap:Body>"
+                b"</soap:Envelope>"
+            )
+
+        transporte_falso["impl"] = fault_com_reserva_roubada
+        resposta = await self._evento(cliente, tenant, corpo["referencia"])
+
+        assert resposta.status_code == 502, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        linha = await cliente.get(
+            f"/v2/bpe/documentos/{corpo['referencia']}/eventos", headers=tenant["cabecalho"]
+        )
+        assert [item["estado"] for item in linha.json()] == ["rejeitado"]
+
     async def test_onb_040_041_052_cancelamento_com_prova_e_xml_do_evento(
         self, cliente, tenant
     ) -> None:

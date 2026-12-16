@@ -105,7 +105,12 @@ def _autoriza(estado, **extra) -> None:
 
 
 async def _emitir(cliente, tenant, **extra):
-    return await cliente.post("/v1/bpe/emitir", json=_pedido(**extra), headers=tenant["cabecalho"])
+    chave_idem = extra.pop("chave_idem", None)
+    return await cliente.post(
+        "/v1/bpe/emitir",
+        json=_pedido(**extra),
+        headers={**tenant["cabecalho"], **c.idem(chave_idem)},
+    )
 
 
 async def _autorizado(cliente, tenant, transporte_falso) -> str:
