@@ -404,6 +404,11 @@ export type CodigoErro =
   | "TRIBUTO_NAO_SUPORTADO"
   | "VENDA_NAO_ENCONTRADA"
   | "CSRT_LIMITE_DA_UF"
+  | "EXPORTACAO_NAO_ENCONTRADA"
+  | "EXPORTACAO_LIMITE"
+  | "EXPORTACAO_NAO_CONCLUIDA"
+  | "EXPORTACAO_EXPIRADA"
+  | "EXPORTACAO_FORA_DA_DELEGACAO"
   | "INTEGRA_CONTADOR_CREDENCIAL_AUSENTE"
   | "INTEGRA_CONTADOR_CREDENCIAL_INVALIDA"
   | "INTEGRA_CONTADOR_CREDENCIAL_ILEGIVEL"
@@ -533,11 +538,6 @@ export interface ConsultaServicoIntegra {
 export interface TransmissaoIntegra extends ConsultaServicoIntegra {
   confirmacao?: { contribuinte: string; referencia: string };
 }
-  | "EXPORTACAO_NAO_ENCONTRADA"
-  | "EXPORTACAO_LIMITE"
-  | "EXPORTACAO_NAO_CONCLUIDA"
-  | "EXPORTACAO_EXPIRADA"
-  | "EXPORTACAO_FORA_DA_DELEGACAO";
 
 /** `VendaOut` — a venda, a regra que decidiu e o documento pedido (`/v2/vendas`). */
 export interface Venda {

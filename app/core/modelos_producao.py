@@ -22,8 +22,8 @@ MODELO_NFSE_NACIONAL = "nfse-nacional"
 MODELO_NFSE_MUNICIPAL = "nfse-municipal"
 MODELO_INTEGRA_CONTADOR = "integra-contador"
 
-#: Todos os slugs habilitáveis, na ordem em que aparecem no contrato.
-MODELOS_HABILITAVEIS: tuple[str, ...] = (
+#: Documentos fiscais habilitáveis, na ordem em que aparecem no contrato (todos são modelos do `/v2`).
+MODELOS_DOCUMENTO: tuple[str, ...] = (
     MODELO_NFE,
     MODELO_NFCE,
     MODELO_CTE,
@@ -31,8 +31,10 @@ MODELOS_HABILITAVEIS: tuple[str, ...] = (
     MODELO_MDFE,
     MODELO_NFSE_NACIONAL,
     MODELO_NFSE_MUNICIPAL,
-    MODELO_INTEGRA_CONTADOR,
 )
+
+#: Todos os slugs habilitáveis: os documentos e o Integra Contador (que não é documento: habilita as chamadas ao Serpro).
+MODELOS_HABILITAVEIS: tuple[str, ...] = (*MODELOS_DOCUMENTO, MODELO_INTEGRA_CONTADOR)
 
 if TYPE_CHECKING:
     ModeloHabilitavel = str
@@ -41,6 +43,7 @@ else:
     ModeloHabilitavel = Literal[MODELOS_HABILITAVEIS]
 
 __all__ = [
+    "MODELOS_DOCUMENTO",
     "MODELOS_HABILITAVEIS",
     "MODELO_CTE",
     "MODELO_CTEOS",

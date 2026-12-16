@@ -35,6 +35,7 @@ from typing import Any
 import pytest
 from app.api.v1 import admin, emissoes
 from app.core.catalogo_erros import CodigoErro
+from app.core.modelos_producao import MODELOS_DOCUMENTO
 from app.core.transmissao import MODELOS_HABILITAVEIS, modelo_do_codigo
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.documento_recebido import DocumentoRecebido, EventoRecebido
@@ -347,7 +348,9 @@ def test_v2_so_aceita_producao_com_trava_nos_eventos() -> None:
 def test_slugs_sao_os_do_modelo_v2_e_os_do_admin() -> None:
     from app.contrato_v2.modelos import ModeloV2
 
-    assert set(MODELOS_HABILITAVEIS) <= {str(modelo) for modelo in ModeloV2}
+    # O Integra Contador não é documento do /v2: habilita as chamadas ao Serpro (ADR 0042).
+    assert set(MODELOS_HABILITAVEIS) - set(MODELOS_DOCUMENTO) == {"integra-contador"}
+    assert set(MODELOS_DOCUMENTO) <= {str(modelo) for modelo in ModeloV2}
     campo = admin.ProducaoIn.model_fields["modelos"]
     (literal,) = typing.get_args(campo.annotation)
     assert typing.get_args(literal) == MODELOS_HABILITAVEIS
