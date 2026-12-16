@@ -2,8 +2,8 @@
 
 Apuração é consolidação do que foi autorizado; guia é o documento de pagamento.
 Separar as duas é deliberado: consolidar pode ser refeito a qualquer momento
-(idempotente por tenant+competência+provedor), enquanto gerar guia produz um
-número que o contribuinte vai pagar.
+(idempotente por tenant+competência+provedor). A guia de hoje é simulada, e a
+rota dela é recusada em produção.
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ from app.assessment.service import (
     ErroDeApuracao,
 )
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.simulacao import exigir_simulacao_fiscal_habilitada
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 
@@ -143,8 +144,13 @@ async def detalhar(
 @router.post(
     "/apuracoes/{apuracao_id}/guia",
     response_model=GuiaOut,
-    summary="Gera a guia da apuração com o provedor configurado",
+    summary="Gera a guia **simulada** da apuração (recusada em produção)",
+    # Número e linha digitável são sintéticos: ninguém pode recebê-los como guia de pagamento.
+    dependencies=[Depends(exigir_simulacao_fiscal_habilitada)],
     responses={
+        403: {
+            "description": "SIMULACAO_FISCAL_DESABILITADA: em produção, ou sem a simulação fiscal habilitada"
+        },
         409: {
             "description": "APURACAO_PENDENTE: apuração pendente não gera guia (`pendencias` no corpo)"
         },
