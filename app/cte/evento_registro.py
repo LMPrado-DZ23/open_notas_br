@@ -677,7 +677,7 @@ async def registrar(
         registro.protocolo_evento = None
         registro.proc_evento = None
         registro.xml_evento = assinado.decode("utf-8")
-    reservar(registro)
+    dono = reservar(registro)
     await db.commit()
 
     # O commit soltou a trava e ela NÃO é retomada antes do envio: nada fica travado durante a rede. A tentativa
@@ -701,9 +701,9 @@ async def registrar(
         )
 
     resultado, proc = await transmitir(
-        db, registro, retomar_trava=lambda: travar(db, tenant_id, trava), enviar=enviar
+        db, registro, retomar_trava=lambda: travar(db, tenant_id, trava), enviar=enviar, dono=dono
     )
-    async with concluindo(db, registro, lambda: travar(db, tenant_id, trava)):
+    async with concluindo(db, registro, lambda: travar(db, tenant_id, trava), dono):
         registrado = resultado.registrado
         duplicado = resultado.duplicado
 

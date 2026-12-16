@@ -32,12 +32,19 @@ async def _tabela_existe() -> bool:
         await conexao.close()
 
 
+TABELAS_DA_RESERVA = ("nfe_eventos", "eventos_recebido")
+
+
 async def _colunas_de_reserva() -> set[str]:
-    """Tabelas que têm `reservado_ate` (a reserva da tentativa em voo, `app.core.retorno_de_evento`)."""
+    """Das duas tabelas que a 0070 toca, no schema atual, quais têm `reservado_ate` (a reserva da tentativa em voo,
+    `app.core.retorno_de_evento`). Outra tabela que um dia use a coluna não interessa a este teste."""
     conexao = await _conexao()
     try:
         linhas = await conexao.fetch(
-            "select table_name from information_schema.columns where column_name = 'reservado_ate'"
+            "select table_name from information_schema.columns "
+            "where column_name = 'reservado_ate' and table_schema = current_schema() "
+            "and table_name = any($1::text[])",
+            list(TABELAS_DA_RESERVA),
         )
     finally:
         await conexao.close()
@@ -98,7 +105,7 @@ def test_migration_0070_sobe_confere_e_recusa_descer_com_dado() -> None:
     assert preparar.returncode == 0, preparar.stderr
     assert _alembic("upgrade", "head").returncode == 0
     assert _rodar(_tabela_existe())
-    assert _rodar(_colunas_de_reserva()) == {"nfe_eventos", "eventos_recebido"}
+    assert _rodar(_colunas_de_reserva()) == set(TABELAS_DA_RESERVA)
     conferencia = _alembic("check")
     assert conferencia.returncode == 0, conferencia.stdout + conferencia.stderr
 

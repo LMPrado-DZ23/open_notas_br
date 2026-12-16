@@ -576,7 +576,7 @@ async def registrar(
         registro.protocolo_evento = None
         registro.proc_evento = None
         registro.xml_evento = assinado.decode("utf-8")
-    reservar(registro)
+    dono = reservar(registro)
     await db.commit()
 
     # Sem trava durante a rede: a tentativa fica reservada e a trava volta depois, com a linha relida.
@@ -593,9 +593,9 @@ async def registrar(
         )
 
     resultado, proc = await transmitir(
-        db, registro, retomar_trava=lambda: travar(db, tenant_id, trava), enviar=enviar
+        db, registro, retomar_trava=lambda: travar(db, tenant_id, trava), enviar=enviar, dono=dono
     )
-    async with concluindo(db, registro, lambda: travar(db, tenant_id, trava)):
+    async with concluindo(db, registro, lambda: travar(db, tenant_id, trava), dono):
         aceito = resultado.registrado or (resultado.duplicado and (unico or repete_pendente))
         registro.cstat = resultado.cstat
         registro.motivo = resultado.motivo

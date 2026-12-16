@@ -84,18 +84,32 @@ def exigir_sem_reserva_vigente(linha: _Linha | None) -> None:
         )
 
 
-def reservar(linha: _Linha) -> None:
-    """Reserva a tentativa; o commit que se segue a grava e solta a trava."""
-    linha.reservado_ate = agora() + RESERVA_DO_EVENTO
+def reservar(linha: _Linha) -> datetime:
+    """Reserva a tentativa; o commit que se segue a grava e solta a trava.
+
+    Devolve o instante gravado: ele é a identidade do dono. Só quem reservou (o valor relido sob a trava ainda é
+    este) solta a reserva ou escreve na linha pendente; se a reserva já é de outra tentativa, a antiga não a toca.
+    """
+    dono = agora() + RESERVA_DO_EVENTO
+    linha.reservado_ate = dono
+    return dono
+
+
+def _e_dono(linha: _Linha, dono: datetime) -> bool:
+    return linha.cstat is None and linha.reservado_ate == dono
 
 
 async def _soltar(
-    db: AsyncSession, linha: _Linha, retomar_trava: Callable[[], Awaitable[None]]
+    db: AsyncSession,
+    linha: _Linha,
+    retomar_trava: Callable[[], Awaitable[None]],
+    dono: datetime,
 ) -> None:
-    """Fim de uma tentativa que não resolveu a linha: solta a reserva, sob a trava e com a linha relida."""
+    """Fim de uma tentativa que não resolveu a linha: solta a reserva SE ainda for dela, sob a trava e com a linha
+    relida. Reserva de outra tentativa (ou linha já resolvida) não é tocada."""
     await retomar_trava()
     await db.refresh(linha)
-    if linha.cstat is None:
+    if _e_dono(linha, dono):
         linha.reservado_ate = None
         await db.commit()
     else:
@@ -108,21 +122,23 @@ async def guardar(
     erro: RetornoSemProva,
     *,
     retomar_trava: Callable[[], Awaitable[None]],
+    dono: datetime,
 ) -> None:
-    """Grava o retorno bruto na linha pendente, com a trava retomada e a linha relida.
-
-    Se outra requisição já resolveu a linha, o resultado dela vale: nada é gravado por cima e a resposta é
-    `IDEMPOTENCIA_EM_ANDAMENTO`.
+    """Grava o retorno bruto na linha pendente, com a trava retomada e a linha relida, SE a reserva ainda é desta
+    tentativa. Se é de outra, nada é gravado e esta responde o erro dela. Se outra requisição já resolveu a linha,
+    o resultado dela vale e a resposta é `IDEMPOTENCIA_EM_ANDAMENTO`.
     """
     await retomar_trava()
     await db.refresh(linha)
-    if linha.cstat is None:
+    if _e_dono(linha, dono):
         linha.motivo = MARCA + erro.bruto
         linha.reservado_ate = None
         await db.commit()
         return
+    resolvida = linha.cstat is not None  # antes do rollback: depois dele o atributo expira
     await db.rollback()
-    raise _concluida_por_outra()
+    if resolvida:
+        raise _concluida_por_outra()
 
 
 async def retomar_e_reler(
@@ -131,14 +147,19 @@ async def retomar_e_reler(
     retomar_trava: Callable[[], Awaitable[None]],
     *,
     prova: bool = False,
+    duplicados: frozenset[str] = CSTAT_DUPLICADO,
 ) -> None:
     """Depois da rede: retoma a trava e relê a linha. Se outra requisição já a resolveu, o desfecho dela vale e esta
-    responde que o evento já foi concluído. Exceção: a prova (`prova`) substitui um 631 sem prova."""
+    responde que o evento já foi concluído. Exceção: a prova (`prova`) substitui um duplicado sem prova.
+
+    Resposta com desfecho vale mesmo com a reserva vencida (a linha ainda pendente): a de quem estiver em voo
+    depois dela encontra a linha resolvida e não a sobrescreve.
+    """
     await retomar_trava()
     await db.refresh(linha)
     if linha.cstat is None:
         return
-    if prova and linha.cstat in CSTAT_DUPLICADO and linha.proc_evento is None:
+    if prova and linha.cstat in duplicados and linha.proc_evento is None:
         return
     await db.rollback()
     raise _concluida_por_outra()
@@ -150,18 +171,24 @@ async def transmitir[R: _Resultado](
     *,
     retomar_trava: Callable[[], Awaitable[None]],
     enviar: Callable[[], Awaitable[tuple[R, bytes | None]]],
+    dono: datetime,
+    duplicados: frozenset[str] = CSTAT_DUPLICADO,
 ) -> tuple[R, bytes | None]:
     """Envia e lê o desfecho SEM trava; a trava volta depois, com a linha relida e a reserva solta."""
     try:
         resultado, proc = await enviar()
     except RetornoSemProva as sem_prova:
-        await guardar(db, linha, sem_prova, retomar_trava=retomar_trava)
+        await guardar(db, linha, sem_prova, retomar_trava=retomar_trava, dono=dono)
         raise
     except Exception:
-        await _soltar(db, linha, retomar_trava)
+        await _soltar(db, linha, retomar_trava, dono)
         raise
     await retomar_e_reler(
-        db, linha, retomar_trava, prova=bool(resultado.registrado and proc is not None)
+        db,
+        linha,
+        retomar_trava,
+        prova=bool(resultado.registrado and proc is not None),
+        duplicados=duplicados,
     )
     linha.reservado_ate = None
     return resultado, proc
@@ -169,13 +196,30 @@ async def transmitir[R: _Resultado](
 
 @asynccontextmanager
 async def concluindo(
-    db: AsyncSession, linha: _Linha, retomar_trava: Callable[[], Awaitable[None]]
+    db: AsyncSession,
+    linha: _Linha,
+    retomar_trava: Callable[[], Awaitable[None]],
+    dono: datetime,
 ) -> AsyncIterator[None]:
     """Envolve a gravação do desfecho (campos, auditoria, commit): se ela falhar, nada do desfecho fica gravado e a
-    reserva é solta, em vez de segurar a repetição pelo prazo inteiro."""
+    reserva é solta (se ainda for desta tentativa), em vez de segurar a repetição pelo prazo inteiro."""
     try:
         yield
     except Exception:
         await db.rollback()
-        await _soltar(db, linha, retomar_trava)
+        await _soltar(db, linha, retomar_trava, dono)
         raise
+
+
+__all__ = [
+    "CSTAT_DUPLICADO",
+    "RESERVA_DO_EVENTO",
+    "RetornoSemProva",
+    "agora",
+    "concluindo",
+    "exigir_sem_reserva_vigente",
+    "guardar",
+    "reservar",
+    "retomar_e_reler",
+    "transmitir",
+]

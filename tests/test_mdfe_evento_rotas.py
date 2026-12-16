@@ -1694,7 +1694,7 @@ class TestReservaDaTentativa:
     """Sem trava durante a rede, a reserva (`reservado_ate`) impede dois envios do mesmo evento em voo."""
 
     @staticmethod
-    def _transporte_em_etapas(transporte_falso, respostas: list[bytes]):
+    def _transporte_em_etapas(transporte_falso, respostas: list):
         """Cada chamada de rede avisa que está em voo e só devolve quando o teste a libera."""
         entradas = [asyncio.Event() for _ in respostas]
         liberacoes = [asyncio.Event() for _ in respostas]
@@ -1705,6 +1705,8 @@ class TestReservaDaTentativa:
             chamadas.append(n)
             entradas[n].set()
             await liberacoes[n].wait()
+            if isinstance(respostas[n], BaseException):
+                raise respostas[n]
             return respostas[n]
 
         transporte_falso["impl"] = impl
@@ -1840,6 +1842,128 @@ class TestReservaDaTentativa:
         [linha] = await _eventos(sessao_db)
         assert (linha.cstat, linha.protocolo_evento) == ("135", protocolo)
         assert linha.proc_evento
+
+    async def _a_vence_b_reserva_c_tenta(
+        self, cliente, tenant_pronto, transporte_falso, sessao_db, monkeypatch, *, resposta_de_a
+    ):
+        """A passa do prazo em voo; B reserva a mesma linha e transmite; A termina mal; C tenta entrar."""
+        from app.core import retorno_de_evento
+
+        entradas, liberacoes, chamadas = self._transporte_em_etapas(
+            transporte_falso, [resposta_de_a, resposta()]
+        )
+        a = asyncio.create_task(self._cancelar(cliente, tenant_pronto))
+        await entradas[0].wait()
+        real = retorno_de_evento.agora
+        monkeypatch.setattr(
+            retorno_de_evento,
+            "agora",
+            lambda: real() + retorno_de_evento.RESERVA_DO_EVENTO + timedelta(seconds=1),
+        )
+        b = asyncio.create_task(self._cancelar(cliente, tenant_pronto))
+        await entradas[1].wait()
+        [linha] = await _eventos(sessao_db)
+        reserva_de_b = linha.reservado_ate
+
+        liberacoes[0].set()  # A termina (mal) depois de B já estar em voo
+        return a, b, liberacoes, chamadas, reserva_de_b
+
+    async def _c_nao_entra_e_b_conclui(
+        self, cliente, tenant_pronto, sessao_db, b, liberacoes, chamadas, reserva_de_b
+    ) -> None:
+        [linha] = await _eventos(sessao_db)
+        assert linha.cstat is None and linha.motivo is None
+        assert linha.reservado_ate == reserva_de_b  # a reserva de B segue intacta
+
+        c = await self._cancelar(cliente, tenant_pronto)
+        assert c.status_code == 409 and c.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        assert chamadas == [0, 1]  # nada saiu para a rede por causa de C
+
+        liberacoes[1].set()
+        concluida = await b
+        assert (concluida.status_code, concluida.json()["cstat"]) == (200, "135")
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.reservado_ate) == ("135", None)
+
+    async def test_falha_de_rede_tardia_de_a_nao_solta_a_reserva_de_b(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        a, b, lib, chamadas, reserva_de_b = await self._a_vence_b_reserva_c_tenta(
+            cliente, tenant_pronto, transporte_falso, sessao_db, monkeypatch, resposta_de_a=_queda()
+        )
+        assert (await a).status_code == 504
+        await self._c_nao_entra_e_b_conclui(
+            cliente, tenant_pronto, sessao_db, b, lib, chamadas, reserva_de_b
+        )
+
+    async def test_retorno_sem_prova_tardio_de_a_nao_escreve_na_linha_de_b(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        a, b, lib, chamadas, reserva_de_b = await self._a_vence_b_reserva_c_tenta(
+            cliente,
+            tenant_pronto,
+            transporte_falso,
+            sessao_db,
+            monkeypatch,
+            resposta_de_a=_ret("110111", motivo="x" * 300),
+        )
+        tardia = await a
+        assert tardia.status_code == 504, tardia.text  # responde o erro dela
+        await self._c_nao_entra_e_b_conclui(
+            cliente, tenant_pronto, sessao_db, b, lib, chamadas, reserva_de_b
+        )
+
+    async def test_falha_ao_gravar_o_desfecho_de_a_nao_solta_a_reserva_de_b(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        from app.mdfe import evento_servico
+
+        original = evento_servico.auditoria.registrar
+        chamou = {"n": 0}
+
+        async def quebra_so_a_primeira(*args, **kwargs):
+            chamou["n"] += 1
+            if chamou["n"] == 1:
+                raise RuntimeError("auditoria fora do ar")
+            return await original(*args, **kwargs)
+
+        monkeypatch.setattr(evento_servico.auditoria, "registrar", quebra_so_a_primeira)
+        a, b, lib, chamadas, reserva_de_b = await self._a_vence_b_reserva_c_tenta(
+            cliente,
+            tenant_pronto,
+            transporte_falso,
+            sessao_db,
+            monkeypatch,
+            resposta_de_a=resposta(),
+        )
+        with pytest.raises(RuntimeError, match="auditoria fora do ar"):
+            await a
+        await self._c_nao_entra_e_b_conclui(
+            cliente, tenant_pronto, sessao_db, b, lib, chamadas, reserva_de_b
+        )
+
+    async def test_prova_de_a_depois_de_vencida_vale_e_b_nao_a_sobrescreve(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        a, b, lib, chamadas, _reserva = await self._a_vence_b_reserva_c_tenta(
+            cliente,
+            tenant_pronto,
+            transporte_falso,
+            sessao_db,
+            monkeypatch,
+            resposta_de_a=resposta(),
+        )
+        assert (await a).status_code == 200  # a prova de A vale mesmo com a reserva vencida
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.reservado_ate) == ("135", None)
+        protocolo = linha.protocolo_evento
+
+        lib[1].set()  # B, ainda em voo, acha a linha resolvida
+        tardia = await b
+        assert tardia.status_code == 409 and tardia.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.protocolo_evento) == ("135", protocolo)
+        assert chamadas == [0, 1]
 
     async def test_falha_da_rede_com_a_linha_ja_resolvida_por_outra_nao_a_mexe(
         self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
