@@ -38,7 +38,7 @@ from app.contingencia.assinatura import assinar_chave
 from app.contrato_v2.pedido import _Coletor, arredonda_par
 from app.core.catalogo_erros import CodigoErro
 from app.nf3e import MODELO, NS, VERSAO, ErroNF3e, validar
-from app.nf3e.pedido import IcmsIn, ItemIn, NF3eIn
+from app.nf3e.pedido import IcmsNF3eIn, ItemNF3eIn, NF3eIn
 from app.nfe.assinatura import assinar_nfe
 from app.versao import APP_VERSION
 from notasbr.chave import codigo_uf
@@ -161,7 +161,7 @@ def _conta(
         )
 
 
-def _conferir_item(n: int, item: ItemIn, erros: _Coletor) -> None:
+def _conferir_item(n: int, item: ItemNF3eIn, erros: _Coletor) -> None:
     if item.cClass.startswith("5"):
         erros.add(
             CodigoErro.CAPACIDADE_INDISPONIVEL,
@@ -361,7 +361,7 @@ def _endereco(pai: etree._Element, tag: str, dados: Any) -> None:
     )
 
 
-def _icms(imposto: etree._Element, icms: IcmsIn) -> None:
+def _icms(imposto: etree._Element, icms: IcmsNF3eIn) -> None:
     grupo = {"00": "ICMS00", "40": "ICMS40", "41": "ICMS40", "90": "ICMS90"}[icms.CST]
     g = _el(imposto, grupo)
     _el(g, "CST", icms.CST)
@@ -378,7 +378,7 @@ def _icms(imposto: etree._Element, icms: IcmsIn) -> None:
         _campos(g, ("pFCP", _pct(icms.pFCP_ppm, "pFCP")), ("vFCP", _cents(icms.vFCP_cents)))
 
 
-def _imposto(det_item: etree._Element, item: ItemIn) -> None:
+def _imposto(det_item: etree._Element, item: ItemNF3eIn) -> None:
     imposto = _el(det_item, "imposto")
     _icms(imposto, item.ICMS)
     if item.PIS:
@@ -441,7 +441,7 @@ def _imposto(det_item: etree._Element, item: ItemIn) -> None:
             )
 
 
-def _soma(itens: list[ItemIn], valor: Any) -> int:
+def _soma(itens: list[ItemNF3eIn], valor: Any) -> int:
     return sum(valor(item) or 0 for item in itens)
 
 

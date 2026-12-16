@@ -21,7 +21,7 @@ from app.nf3e.autorizacao import (
     prova_completa,
 )
 from app.nf3e.gerador import Identidade, chave_de, dv_chave, gerar_assinado, montar
-from app.nf3e.pedido import FaturaIn, NF3eIn
+from app.nf3e.pedido import FaturaNF3eIn, NF3eIn
 from lxml import etree
 from pydantic import ValidationError
 
@@ -327,7 +327,7 @@ class TestPedido:
     def test_fatura_com_forma_de_pagamento_ambigua(self, forma) -> None:
         base = {k: v for k, v in pedido()["gFat"].items() if k != "codDebAuto"}
         with pytest.raises(ValidationError, match="codDebAuto"):
-            FaturaIn.model_validate({**base, **forma})
+            FaturaNF3eIn.model_validate({**base, **forma})
 
     def test_historico_exige_treze_meses(self) -> None:
         dados = pedido()
