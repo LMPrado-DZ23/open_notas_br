@@ -990,6 +990,8 @@ export interface NFComOut {
   /** Envio sem desfecho comprovado (sem resposta, ou autorização sem protocolo válido): `cstat` vem nulo. */
   sem_confirmacao?: boolean;
   /** Emitida off-line (`tipo_emissao` 2, MOC NFCom §11): prazo e situação da transmissão posterior. */
+  /** Com `sem_confirmacao` (sem resposta ou duplicidade, 204 e 539): a rota que consulta a chave e decide. */
+  proxima_acao?: string | null;
   contingencia?: Contingencia | null;
   /** `true` na repetição da mesma `Idempotency-Key`: o documento que ela já tinha criado. */
   ja_existia?: boolean;
