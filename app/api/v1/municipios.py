@@ -14,10 +14,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.consumidores.cota import recusar_se_ip_esgotado
 from app.db.models.municipio import MunicipioNFSe, ProvedorNFSe
 from app.db.session import get_session
 
-router = APIRouter(prefix="/municipios", tags=["municipios"])
+#: Rota pública que faz trabalho (provedor externo ou banco): chave falsa no cabeçalho não pode furar a cota do IP.
+router = APIRouter(
+    prefix="/municipios",
+    tags=["municipios"],
+    dependencies=[Depends(recusar_se_ip_esgotado)],
+)
 
 
 def _serializar(municipio: MunicipioNFSe) -> dict:
