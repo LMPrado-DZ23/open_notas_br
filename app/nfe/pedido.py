@@ -344,6 +344,7 @@ def gerar_nfce_assinado(
     *,
     numero: int = 1,
     serie: int | None = None,
+    responsavel_tecnico: ResponsavelTecnico | None = None,
 ) -> tuple[str, str]:
     """Monta, assina e valida no XSD uma NFC-e para devolução local, sem rede."""
     nota = montar_nota(
@@ -352,6 +353,7 @@ def gerar_nfce_assinado(
         serie=pedido.serie if serie is None else serie,
         permitir_nfce=True,
     )
+    nota.responsavel_tecnico = responsavel_tecnico
     assinado = _assinar_no_leiaute(nota, certificado)
     chave = _extrair_chave(assinado)
     return chave, assinado.decode("utf-8")

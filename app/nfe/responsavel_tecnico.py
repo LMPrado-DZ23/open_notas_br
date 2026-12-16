@@ -5,6 +5,11 @@ Fonte: `sources/oficiais/insumos-2026-12-03/nfe/notas-tecnicas/NT-2018.005-v.1.5
 chave de acesso, em base64 (28 caracteres); o exemplo do §2.4 da NT é o teste deste módulo.
 
 O CSRT só existe aqui em memória, fora do `repr`: o XML leva o hash, nunca o código.
+
+CT-e 4.00, CT-e OS e MDF-e 3.00 têm o mesmo grupo (`TRespTec`), mas o XSD deles diz do `hashCSRT` "(Implementação
+em futura NT)" (`src/notasbr/schemas/cte-4.00/cteTiposBasico_v4.00.xsd` e
+`src/notasbr/schemas/mdfe-3.00/mdfeTiposBasico_v3.00.xsd`, anotação do elemento): sem fonte do cálculo nesses
+documentos, eles levam só `campos_sem_csrt()`.
 """
 
 from __future__ import annotations
@@ -34,14 +39,13 @@ class ResponsavelTecnico:
     id_csrt: str | None = None
     csrt: str | None = field(default=None, repr=False)
 
+    def campos_sem_csrt(self) -> dict[str, str]:
+        """CNPJ, contato, e-mail e telefone, na ordem do XSD: o grupo dos documentos sem cálculo de `hashCSRT`."""
+        return {"CNPJ": self.cnpj, "xContato": self.contato, "email": self.email, "fone": self.fone}
+
     def grupo(self, chave: str) -> dict[str, object]:
-        """Árvore do `infRespTec` para a chave dada (o hash depende dela)."""
-        dados: dict[str, object] = {
-            "CNPJ": self.cnpj,
-            "xContato": self.contato,
-            "email": self.email,
-            "fone": self.fone,
-        }
+        """Árvore do `infRespTec` da NF-e/NFC-e para a chave dada (o hash depende dela)."""
+        dados: dict[str, object] = dict(self.campos_sem_csrt())
         if self.id_csrt is not None and self.csrt is not None:
             dados["idCSRT"] = self.id_csrt
             dados["hashCSRT"] = hash_csrt(self.csrt, chave)

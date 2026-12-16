@@ -47,6 +47,7 @@ from app.api.v1.transportes import (
     MEDIA_XML,
     _certificado_do_tenant,
     _identidade_documento,
+    com_responsavel_tecnico,
     exigir_certificado_do_emitente,
     recusa_de_leiaute,
 )
@@ -149,7 +150,10 @@ async def gerar_cteos_assinado(
     # Geração local, sem transmissão: o documento sai e fica em homologação (`tpAmb=2`).
     ambiente = AmbienteFiscal.HOMOLOGACAO
     try:
-        xml = gerar_assinado(payload.para_dominio(ambiente=tp_amb(ambiente)), certificado)
+        dados = await com_responsavel_tecnico(
+            payload.para_dominio(ambiente=tp_amb(ambiente)), sessao=sessao, tenant=tenant
+        )
+        xml = gerar_assinado(dados, certificado)
     except ErroCTeOS as exc:
         # XSD do documento ou do modal recusou: `REGRA_LEIAUTE`, e o número reservado volta com o rollback.
         raise recusa_de_leiaute(exc, regra=REGRA_XSD) from exc

@@ -2498,26 +2498,33 @@ def _celulas_universais() -> tuple[Celula, ...]:
         ),
         CAPACIDADES_UNIVERSAIS[32]: (
             Implementacao.IMPLEMENTED,
-            Validacao.TESTED_LOCAL,
+            Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
             "tests/test_detectar_nt.py",
-            "scripts/detectar_nt.py lê a página salva do portal (SVRS CT-e, em sources/oficiais), separa as NTs "
-            "cujo identificador nenhuma fonte do manifesto cita para o mesmo documento e registra em "
-            "docs/BACKLOG-NT.yaml o arquivo publicado, a página e o SHA-256 dela, ABERTO e regra_ativada "
-            "falso; nunca altera manifesto, data/ nem app/ (teste de impressão digital da árvore). Limites: só "
-            "há página salva do CT-e (o parser vale para os grupos do portal SVRS); NT conhecida em versão "
-            "nova não é apontada; sem agendamento nem rede, a execução é por comando",
+            'scripts/detectar_nt.py lê as páginas "Documentos" salvas do portal SVRS dos dez documentos (NF-e, '
+            "NFC-e, CT-e, MDF-e, BP-e, NF3e, NFCom, NFAg, NFGás e DC-e, registradas no manifesto com SHA-256) e "
+            "separa NT, Informe Técnico e pacote de schemas que o manifesto não tem: identificador nunca citado "
+            "(NOVA) ou versão maior que a conhecida para o mesmo documento e categoria (VERSAO_NOVA, com as "
+            "versões do repositório). Registra em docs/BACKLOG-NT.yaml arquivo, versão, página, URL e SHA-256 "
+            "dela, ABERTO e regra_ativada falso; nunca altera manifesto, data/ nem app/ (impressão digital da "
+            "árvore). Fluxo inteiro sobre as dez páginas reais: idempotente, página malformada recusada com "
+            "saída 1 sem apagar o resto, backlog versionado em dia. Limites: manuais, tabelas e apresentações "
+            "em PDF ficam de fora; sem agendamento nem rede, a execução é por comando sobre página baixada",
         ),
         CAPACIDADES_UNIVERSAIS[34]: (
-            Implementacao.IN_PROGRESS,
+            Implementacao.IMPLEMENTED,
             Validacao.TESTED_INTEGRATION,
             Dependencia.CSRT,
             "tests/test_responsavel_tecnico.py",
-            "infRespTec (PUT /v1/me/responsavel-tecnico, só o dono) em toda NF-e/NFC-e emitida (v1 e v2) e no "
-            "/v1/nfe/gerar; CSRT por UF no cofre (AES-256-GCM, AAD tenant+UF+idCSRT), até 5 por UF também sob "
-            "concorrência, nunca devolvido nem logado; hashCSRT = base64(SHA-1(CSRT+chave)) conferido no exemplo "
-            "do §2.4 da NT 2018.005 v1.52. Falta: NFC-e do /v1/nfce/gerar (offline), CT-e, CT-e OS e MDF-e. "
-            "Dados reais do dono: D23 (contato), D24 (CSRT do PR), D25/D26 (SC/PA)",
+            "infRespTec (PUT /v1/me/responsavel-tecnico, só o dono) em todo documento do tenant que configurou: "
+            "NF-e/NFC-e (v1, v2, /v1/nfe/gerar, /v1/nfce/gerar e contingência off-line e EPEC), CT-e, CT-e OS e "
+            "MDF-e (geração, transmissão, SVC e off-line), validado no XSD com e sem o grupo. CSRT por UF no cofre "
+            "(AES-256-GCM, AAD tenant+UF+idCSRT), até 5 por UF também sob concorrência, nunca devolvido nem "
+            "logado; hashCSRT = base64(SHA-1(CSRT+chave)) na NF-e/NFC-e, conferido no exemplo do §2.4 da NT "
+            "2018.005 v1.52. CT-e e MDF-e levam só CNPJ, contato, e-mail e telefone e não abrem o cofre: o XSD "
+            'deles diz do hashCSRT "(Implementação em futura NT)" (tests/test_responsavel_tecnico_transportes.py '
+            "trava o trecho). Contrato v2 de CT-e e MDF-e sem motor (501). Dados reais do dono: D23 (contato), D24 "
+            "(CSRT do PR), D25/D26 (SC/PA)",
         ),
     }
     celulas.extend(
