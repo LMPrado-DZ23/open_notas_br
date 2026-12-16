@@ -32,6 +32,7 @@ from app.danfe.comum import (
     data_hora_completa,
     desenhar_avisos,
     em_contingencia_offline,
+    epec_registrado,
     protocolo_com_data,
     qr_para_imagem,
 )
@@ -65,6 +66,10 @@ class DadosCupom:
     data_autorizacao: str = ""
     ambiente: str = ""
     tipo_emissao: str = ""
+    #: `dhCont` e `xJust`: o DANFE do EPEC imprime o motivo e a hora da entrada em contingência (NT 2014.003
+    #: §03.1a D); no off-line eles não são impressos (MOC 7.0 Anexo IV §3).
+    contingencia_inicio: str = ""
+    contingencia_motivo: str = ""
     emitente_nome: str = ""
     emitente_documento: str = ""
     emitente_endereco: str = ""
@@ -232,6 +237,8 @@ def extrair_cupom(xml: bytes | str) -> DadosCupom:
         data_autorizacao=data_hora_completa(_procurar(raiz, "protNFe/infProt/dhRecbto")),
         ambiente=_procurar(raiz, "NFe/infNFe/ide/tpAmb"),
         tipo_emissao=_procurar(raiz, "NFe/infNFe/ide/tpEmis"),
+        contingencia_inicio=data_hora_completa(_procurar(raiz, "NFe/infNFe/ide/dhCont")),
+        contingencia_motivo=_procurar(raiz, "NFe/infNFe/ide/xJust"),
         emitente_nome=_procurar(raiz, "NFe/infNFe/emit/xNome"),
         emitente_documento=_documento(
             _procurar(raiz, "NFe/infNFe/emit/CNPJ") or _procurar(raiz, "NFe/infNFe/emit/CPF")
@@ -426,6 +433,12 @@ def _desenhar_cupom(pdf: canvas.Canvas, dados: DadosCupom, altura: float) -> flo
     if contingencia:
         # Em contingência a mensagem se repete abaixo da identificação e o protocolo some.
         avisar(avisos[-2:])
+    if epec_registrado("nfce", dados.tipo_emissao, dados.protocolo):
+        # NT 2014.003 §03.1a D: protocolo do EPEC, motivo e hora da entrada em contingência.
+        epec = contingencia_atual()
+        linha(f"Protocolo do EPEC: {epec.epec_protocolo} {epec.epec_data}")
+        linha(f"Entrada em contingência: {dados.contingencia_inicio or '—'}")
+        linha(f"Motivo: {dados.contingencia_motivo or '—'}")
     if dados.protocolo:
         linha(
             "Protocolo de autorização: "

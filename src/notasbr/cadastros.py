@@ -45,7 +45,9 @@ MENSAGEM_CNPJ_INVALIDO = (
 )
 
 _NAO_ALNUM = re.compile(r"[^0-9A-Za-z]")
-_SO_DIGITOS = re.compile(r"\D")
+#: Só os dígitos ASCII: o `\d` do `re` casa qualquer dígito Unicode (U+FF13, U+0663), e `int()` lê todos eles, então
+#: uma chave ou um CPF com dígitos de largura cheia passava como válido e chegava ao XML e ao banco assim.
+_SO_DIGITOS = re.compile(r"[^0-9]")
 _CNPJ_VALIDO = re.compile(PADRAO_CNPJ)
 _CNPJ_NUMERICO = re.compile(PADRAO_CNPJ_NUMERICO)
 _CNPJ_OU_CPF = re.compile(PADRAO_CNPJ_OU_CPF)

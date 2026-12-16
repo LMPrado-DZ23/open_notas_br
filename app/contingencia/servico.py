@@ -281,11 +281,31 @@ def anotar_epec(
     linha.status = STATUS_PENDENTE
 
 
+def anotar_epec_a_confirmar(
+    linha: DocumentoContingencia, *, cstat: str | None, motivo: str | None, falta: str
+) -> None:
+    """Retorno de sucesso ou duplicidade que não identifica este EPEC: nada é afirmado, a consulta decide.
+
+    A linha fica pendente, sem protocolo novo (o que já estava gravado fica) e sem virar recusa.
+    """
+    anotar_epec(
+        linha,
+        aceito=True,
+        cstat=cstat,
+        motivo=(
+            f"retorno {cstat or ''} sem identificar este EPEC ({falta}); a confirmar pela consulta da situação "
+            f"({motivo or 'sem motivo'})"
+        ),
+        protocolo=None,
+    )
+
+
 __all__ = [
     "ContingenciaOut",
     "anotar_autorizada_por_consulta",
     "anotar_duplicidade",
     "anotar_epec",
+    "anotar_epec_a_confirmar",
     "anotar_sem_confirmacao",
     "anotar_tentativa",
     "epec_registro",

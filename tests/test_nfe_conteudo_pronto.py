@@ -130,8 +130,8 @@ def test_nfce_sem_destinatario_online_e_offline():
     conteudo = _conteudo(destinatario=None)
     comum = {
         "modelo": "65",
-        "url_qrcode": "https://nfce.example.invalid/qrcode",
-        "url_consulta": "https://nfce.example.invalid/consulta",
+        "url_qrcode": "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+        "url_consulta": "www.sefaz.go.gov.br/nfce/consulta",
     }
     raiz = etree.fromstring(gerar_nfe(_nota(conteudo, **comum)))
     assert raiz.find(f".//{NS}dest") is None
@@ -142,11 +142,11 @@ def test_nfce_sem_destinatario_online_e_offline():
             None,
             destinatario=None,
             tipo_emissao="9",
-            assinatura_qrcode="QUJD",
             dh_contingencia=datetime(2026, 1, 2, 8, 0, tzinfo=UTC),
             justificativa_contingencia="SEFAZ sem resposta no PDV",
             **comum,
-        )
+        ),
+        assinar_qrcode=lambda _conteudo: "QUJD",
     )
     qr = etree.fromstring(offline).findtext(f"{NS}infNFeSupl/{NS}qrCode") or ""
     assert qr.endswith("|10.00|||QUJD")  # tpDest e destinatário vazios no QR Code offline v3

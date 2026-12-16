@@ -57,6 +57,12 @@ PEDIDO_COM_EMAIL = {
 # dígitos e carrega o CNPJ do emitente por desenho; ela não é o dado que a varredura procura).
 _CPF = re.compile(r"(?<![\d.\-/])(?:\d{3}\.\d{3}\.\d{3}-\d{2}|\d{11})(?![\d.\-/])")
 _CNPJ = re.compile(r"(?<![\d.\-/])(?:\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}|\d{14})(?![\d.\-/])")
+#: Identificador aleatório que o próprio log escreve (uuid4, trace e span em hex): por sorteio, traz 11 algarismos
+#: seguidos com dígito verificador de CPF. Só sai da varredura o campo do log com o formato exato.
+_ID_DO_LOG = re.compile(
+    r'"(?:request_id|trace_id|span_id|tenant_id|consumidor_id)": '
+    r'"(?:[0-9a-f]{16}|[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})"'
+)
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _CHAVE_API = re.compile(r"\bnbc?_[A-Za-z0-9_-]{20,}")
 _PEM = re.compile(r"-----BEGIN [A-Z ]*(?:PRIVATE KEY|CERTIFICATE|PKCS12)-----")
@@ -70,9 +76,10 @@ def achados_de_pii(texto: str, literais: Mapping[str, str] | None = None) -> lis
     conhecidos do teste (senha do certificado, chave-mestra, o `.pfx` em base64 ou hex).
     """
     achados: list[str] = []
-    if any(cpf_valido(m.group()) for m in _CPF.finditer(texto)):
+    sem_ids = _ID_DO_LOG.sub("", texto)
+    if any(cpf_valido(m.group()) for m in _CPF.finditer(sem_ids)):
         achados.append("cpf")
-    if any(cnpj_valido(m.group()) for m in _CNPJ.finditer(texto)):
+    if any(cnpj_valido(m.group()) for m in _CNPJ.finditer(sem_ids)):
         achados.append("cnpj")
     if _EMAIL.search(texto):
         achados.append("email")

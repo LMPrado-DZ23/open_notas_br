@@ -35,6 +35,11 @@ from app.core.ambiente import tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.identificadores import Cnpj
+from app.core.transmissao import (
+    MODELO_NFSE_MUNICIPAL,
+    MODELO_NFSE_NACIONAL,
+    exigir_producao_habilitada,
+)
 from app.core.ufs import siglas
 from app.danfse import localidades
 from app.db.models.consumidor import Empresa, Estabelecimento
@@ -48,7 +53,7 @@ from app.db.session import get_session
 from app.nfe import numeracao
 from app.nfse import emissao_municipal
 from app.nfse.abrasf204.roteamento import ErroRotaMunicipal, conferir_mecanismo_de_credencial
-from app.nfse.roteamento import decidir_rota
+from app.nfse.roteamento import DecisaoRota, decidir_rota
 from notasbr.cadastros import cnpj_valido, mesma_raiz, raiz_cnpj
 
 router = APIRouter(tags=["preflight"])
@@ -107,22 +112,50 @@ def _invalido(detalhe: str) -> ErroDeCliente:
 # ------------------------------------------------------------------------------------------- itens
 
 
-def _ambiente(modelo: str, ambiente: str, tenant: Tenant, settings: Settings) -> ItemOut:
+def _rota_da_nfse(config: TenantFiscalConfig) -> DecisaoRota:
+    """A decisão que a emissão toma, com a configuração fiscal do município."""
+    return decidir_rota(
+        aderente_emissor_nacional=config.aderente_emissor_nacional,
+        aderente_confirmado=config.aderente_confirmado_em is not None,
+        simples_nacional=config.simples_nacional,
+        optante_mei=config.optante_mei,
+        competencia=competencia_de(),
+        ambiente=config.ambiente.value,
+    )
+
+
+def _producao_da_nfse(tenant: Tenant, config: TenantFiscalConfig | None) -> ItemOut:
+    """A mesma trava da emissão (`exigir_producao_habilitada`), no modelo da rota que ela usaria."""
+    if config is None:
+        return _item(
+            "ambiente",
+            "falta",
+            "sem a configuração fiscal do município em produção não há rota para conferir: "
+            "PUT /v1/me/config-fiscal",
+        )
+    municipal = _rota_da_nfse(config).rota == "municipal"
+    modelo = MODELO_NFSE_MUNICIPAL if municipal else MODELO_NFSE_NACIONAL
+    try:
+        exigir_producao_habilitada(tenant, modelo=modelo, ambiente=config.ambiente)
+    except ErroDeCliente as exc:
+        return _item("ambiente", "falta", str(exc), dependencia="AUTORIZACAO_DO_DONO")
+    return _item("ambiente", "ok", f"producao disponível para {modelo} neste tenant")
+
+
+def _ambiente(
+    modelo: str,
+    ambiente: str,
+    tenant: Tenant,
+    settings: Settings,
+    config: TenantFiscalConfig | None = None,
+) -> ItemOut:
     if modelo == "nfse":
         if ambiente == "simulacao":
             return _item(
                 "ambiente", "falta", "simulação é do contrato v2 (NF-e e NFC-e), não da NFS-e"
             )
         if ambiente == "producao":
-            # Não existe habilitação de produção da NFS-e por tenant (a do v2 é só NF-e/NFC-e): sem ela, o
-            # motor não apresenta a produção como pronta (ADR 0016).
-            return _item(
-                "ambiente",
-                "falta",
-                "produção da NFS-e não tem habilitação por tenant neste motor e nunca foi exercitada: exige "
-                "AUT-x vigente do dono (V7 §14)",
-                dependencia="AUTORIZACAO_DO_DONO",
-            )
+            return _producao_da_nfse(tenant, config)
         return _item("ambiente", "ok", "homologação (Produção Restrita do Emissor Nacional)")
     try:
         documentos._exigir_ambiente(ambiente, settings, tenant, ModeloV2(modelo))
@@ -217,9 +250,14 @@ def _adesao_municipal(municipio: str) -> ItemOut:
     )
 
 
-async def _csc(db: AsyncSession, tenant: Tenant, modelo: str, uf: str, ambiente: str) -> ItemOut:
+async def _csc(
+    db: AsyncSession, tenant: Tenant, modelo: str, uf: str, ambiente: str, versao_qrcode: str
+) -> ItemOut:
     if modelo != "nfce":
         return _item("csc", "nao_se_aplica", "CSC é só da NFC-e")
+    if versao_qrcode != "2":
+        # O QR Code v3 não usa CSC (NT 2025.001 §02.1; Manual DANFE NFC-e v6.0 §4.4, Observação 1).
+        return _item("csc", "nao_se_aplica", "o QR Code v3 não usa CSC; só o v2 o exige")
     if ambiente == "simulacao":
         return _item("csc", "nao_se_aplica", "a SEFAZ simulada não confere o CSC")
     existe = await db.scalar(
@@ -302,14 +340,7 @@ async def _cadastro_municipal(
             "falta",
             f"sem configuração fiscal do município {municipio} neste ambiente: PUT /v1/me/config-fiscal",
         )
-    decisao = decidir_rota(
-        aderente_emissor_nacional=config.aderente_emissor_nacional,
-        aderente_confirmado=config.aderente_confirmado_em is not None,
-        simples_nacional=config.simples_nacional,
-        optante_mei=config.optante_mei,
-        competencia=competencia_de(),
-        ambiente=config.ambiente.value,
-    )
+    decisao = _rota_da_nfse(config)
     if decisao.rota == "municipal":
         registro = await db.get(MunicipioNFSe, municipio)
         if registro is None or not registro.homologado:
@@ -436,6 +467,10 @@ async def preflight(
         le=999,
         description="série da NF-e/NFC-e; na NFS-e a série é a da configuração fiscal do município",
     ),
+    versao_qrcode: Literal["2", "3"] = Query(
+        default="3",
+        description="versão do QR Code da NFC-e que será emitida: o CSC só é conferido no v2",
+    ),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
@@ -458,7 +493,7 @@ async def preflight(
         if ambiente != "simulacao":
             config = await _config_fiscal(db, tenant, ambiente, municipio)
         itens = [
-            _ambiente(modelo, ambiente, tenant, settings),
+            _ambiente(modelo, ambiente, tenant, settings, config),
             await _certificado(db, tenant, cnpj),
             _adesao_municipal(municipio),
             await _cadastro_municipal(db, tenant, config, municipio),
@@ -472,7 +507,7 @@ async def preflight(
             _ambiente(modelo, ambiente, tenant, settings),
             await _certificado(db, tenant, cnpj),
             _credenciamento_uf(modelo, sigla),
-            await _csc(db, tenant, modelo, sigla, ambiente),
+            await _csc(db, tenant, modelo, sigla, ambiente, versao_qrcode),
             await _responsavel_tecnico(db, tenant, modelo, sigla),
             await _serie(db, tenant, modelo, serie, config),
         ]

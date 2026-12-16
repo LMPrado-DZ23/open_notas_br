@@ -312,8 +312,18 @@ class TotalV2In(Estrito):
 class NfceV2In(Estrito):
     """Dados próprios da NFC-e: URLs públicas da UF para o QR Code v3 e a consulta pela chave."""
 
-    url_qrcode: str = Field(min_length=1, max_length=1000)
-    url_consulta: str = Field(min_length=21, max_length=85)
+    url_qrcode: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=1000,
+        description="omitida, o motor usa a da fonte oficial vigente da UF (app/nfe/qrcode_uf.py)",
+    )
+    url_consulta: str | None = Field(
+        default=None,
+        min_length=21,
+        max_length=85,
+        description="urlChave; omitida, sai a da fonte oficial, como a página mostra",
+    )
 
 
 class PedidoV2In(Estrito):
@@ -902,8 +912,11 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
     if not totais.vnf_conferivel:
         # W16-10, exceção 2: importação não é conferida pela fórmula; vale o vNF informado.
         icms_tot["vNF"] = informado["vNF"]
-    v_nf = icms_tot["vNF"]
-    assert isinstance(v_nf, Decimal)
+    total_a_pagar = icms_tot["vNF"]
+    if "vNFTot" in totais.grupo:
+        # Pela fórmula, não pelo `vItem` informado: se ele divergir, o erro é o da VB01-10, e não mais um no pagamento.
+        total_a_pagar = sum((valor_item(d) for d in det if "vItem" in d), Decimal(0))
+    assert isinstance(total_a_pagar, Decimal)
     calculado = {k: v for k, v in totais.grupo.items() if k != "ICMSTot"}
     _conferir_totais({**calculado, **icms_tot}, informado, erros)
     for n, item_det in enumerate(det, start=1):
@@ -923,7 +936,7 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
             transp=transp,
             pag=pag,
             inf_intermed=intermed is not None,
-            v_nf=v_nf,
+            total_a_pagar=total_a_pagar,
         ),
         erros.add,
     )

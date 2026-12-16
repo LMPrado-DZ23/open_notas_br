@@ -376,6 +376,7 @@ async def test_recibo_sem_lote_gravado_so_consulta_homologacao(
 async def test_evento_de_cte_sem_ambiente_no_corpo_vai_ao_ambiente_do_documento(
     ambiente, cliente, sessao_db, tenant_pronto, transporte_falso
 ) -> None:
+    from tests.nfe_comum import habilitar_producao
     from tests.test_cte_evento_rotas import CHAVE, JUSTIFICATIVA, _emitir_cte, ret_evento
 
     await _endpoints(sessao_db, ServicoSefaz.CTE_RECEPCAO_SINC, modelo="57")
@@ -385,6 +386,7 @@ async def test_evento_de_cte_sem_ambiente_no_corpo_vai_ao_ambiente_do_documento(
     documento = await sessao_db.scalar(select(FiscalDocument).where(FiscalDocument.chave == CHAVE))
     documento.ambiente = ambiente
     await sessao_db.commit()
+    await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "cte")
 
     # O retorno do autorizador ecoa o `tpAmb` do evento; o serviço confere os dois.
     enviados = _gravador(transporte_falso, ret_evento(tp_amb=tp_amb(ambiente)))

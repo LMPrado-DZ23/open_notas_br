@@ -23,6 +23,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # pragma: no cover - só tipagem
+    from app.nfe.csc import CscAberto
     from app.nfe.reforma import TributoReforma
     from app.nfe.responsavel_tecnico import ResponsavelTecnico
 
@@ -156,14 +157,16 @@ class NotaFiscal:
     url_qrcode: str | None = None
     #: URL pública distinta para consulta da NFC-e pela chave de acesso.
     url_consulta: str | None = None
+    #: Versão do QR Code da NFC-e (`app.nfe.qrcode_uf`): "3" sem CSC; "2" só on-line, com o CSC do cofre.
+    versao_qrcode: str = "3"
+    #: CSC aberto do cofre (`app.nfe.csc`), só para o QR Code v2. Fora do `repr`: nunca aparece em log ou erro.
+    csc: CscAberto | None = field(default=None, repr=False)
     #: `tpEmis`: 1=normal; NF-e 4=EPEC, 6=SVC-AN, 7=SVC-RS; NFC-e 9=off-line. Faz parte da chave de acesso.
     tipo_emissao: str = "1"
     #: `dhCont` e `xJust` (B28/B29): obrigatórios fora da emissão normal (MOC 7.0 Anexo III §2.1.3.5 e §2.1.4;
     #: Anexo IV §3: "Nos casos de contingências 4 e 9 o contribuinte deverá preencher, obrigatoriamente").
     dh_contingencia: datetime | None = None
     justificativa_contingencia: str | None = None
-    #: Assinatura já produzida pela camada de cofre para o QR Code offline. Nunca é chave privada.
-    assinatura_qrcode: str | None = None
     #: Presencial=1, internet=2, teleatendimento=3, outros=9.
     modalidade_frete: str = "9"
     cnpj_transportadora: str | None = None
@@ -197,12 +200,13 @@ class NotaFiscal:
             raise ErroDeNFe("NFC-e exige URL pública para o QR Code")
         if self.modelo == "65" and not self.url_consulta:
             raise ErroDeNFe("NFC-e exige URL pública de consulta pela chave")
-        if self.modelo == "65" and self.tipo_emissao not in {"1", "9"}:
-            raise ErroDeNFe("NFC-e aceita tpEmis 1 (normal) ou 9 (contingência offline)")
-        if self.modelo == "65" and self.tipo_emissao == "9" and not self.assinatura_qrcode:
-            raise ErroDeNFe("NFC-e offline exige assinatura do QR Code")
-        if self.modelo == "65" and self.tipo_emissao != "9" and self.assinatura_qrcode:
-            raise ErroDeNFe("assinatura do QR Code só pode ser informada em NFC-e offline")
+        if self.modelo == "65" and self.tipo_emissao not in {"1", "4", "9"}:
+            raise ErroDeNFe(
+                "NFC-e aceita tpEmis 1 (normal), 9 (contingência offline) ou, só em SP, 4 (EPEC)"
+            )
+        if self.modelo == "65" and self.tipo_emissao == "4" and self.emitente.uf.upper() != "SP":
+            # MOC 7.0 Anexo I, B22-60 (714): EPEC da NFC-e "a critério da UF"; só SP o mantém (NT 2016.002 v1.61).
+            raise ErroDeNFe("EPEC da NFC-e (tpEmis 4) só existe em SP")
         if self.modelo == "55" and self.tipo_emissao not in TPEMIS_NFE:
             # Anexo IV §2: a off-line (9) é só da NFC-e; FS/FS-DA (2/5) não são emitidas por este motor.
             raise ErroDeNFe("NF-e aceita tpEmis 1 (normal), 4 (EPEC), 6 (SVC-AN) ou 7 (SVC-RS)")

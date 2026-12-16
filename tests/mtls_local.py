@@ -17,7 +17,7 @@ import ipaddress
 import re
 import ssl
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -108,6 +108,21 @@ class AcDeTeste:
             .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
             .add_extension(x509.SubjectAlternativeName(san), critical=False)
             .add_extension(x509.ExtendedKeyUsage([uso]), critical=False)
+            # Perfil de e-CNPJ (ADR 0040): sem o uso da chave declarado, o cofre recusa o A1.
+            .add_extension(
+                x509.KeyUsage(
+                    digital_signature=True,
+                    content_commitment=False,
+                    key_encipherment=True,
+                    data_encipherment=False,
+                    key_agreement=False,
+                    key_cert_sign=False,
+                    crl_sign=False,
+                    encipher_only=False,
+                    decipher_only=False,
+                ),
+                critical=True,
+            )
             .add_extension(
                 x509.SubjectKeyIdentifier.from_public_key(chave.public_key()), critical=False
             )
@@ -263,3 +278,23 @@ def confiar_na_ac(monkeypatch, ac: AcDeTeste) -> None:
         return original(contexto) + 1
 
     monkeypatch.setattr(cofre, "_carregar_raizes_do_sistema", _raizes)
+
+    confiar_no_cofre(monkeypatch, ac)
+
+
+def confiar_no_cofre(monkeypatch, ac: AcDeTeste) -> None:
+    """O cofre confere a cadeia do A1 (ADR 0040): a AC de teste entra como raiz sintética, como a do `conftest`."""
+    from app.certificates import icp_brasil
+    from app.core.config import Settings
+
+    repositorio_original = icp_brasil.repositorio
+
+    def _repositorio(conf: Settings) -> icp_brasil.RepositorioDeConfianca:
+        base = repositorio_original(conf)
+        return replace(
+            base,
+            raizes=(*base.raizes, ac.certificado),
+            raizes_sinteticas=(*base.raizes_sinteticas, ac.certificado),
+        )
+
+    monkeypatch.setattr(icp_brasil, "repositorio", _repositorio)

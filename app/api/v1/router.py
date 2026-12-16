@@ -17,7 +17,9 @@ from app.api.v1 import (
     contingencia,
     credenciais,
     emissoes,
+    emissoes_substituicao,
     erros,
+    exportacoes,
     fretes,
     health,
     identidade,
@@ -25,6 +27,8 @@ from app.api.v1 import (
     lotes,
     municipios,
     nfce,
+    nfce_epec,
+    nfce_substituicao,
     nfe,
     nfe_consulta,
     nfe_danfe,
@@ -36,6 +40,8 @@ from app.api.v1 import (
     nfe_inutilizacao,
     nfe_manifestacao,
     nfe_recibo,
+    nfse_lotes_rps,
+    nfse_municipal,
     observabilidade,
     regras_documento,
     representacoes,
@@ -51,6 +57,7 @@ from app.api.v1 import (
     transportes_mdfe_dfe,
     transportes_mdfe_nao_encerrados,
     transportes_status,
+    transportes_tomador,
     transportes_transmissao,
     tributario,
     vinculos,
@@ -70,8 +77,12 @@ router.include_router(tenants.router)
 router.include_router(consumidores.router)
 router.include_router(consumidores.router_admin)
 router.include_router(vinculos.router)
+router.include_router(exportacoes.router)
 router.include_router(certificados.router)
 router.include_router(emissoes.router)
+router.include_router(emissoes_substituicao.router)
+router.include_router(nfse_lotes_rps.router)
+router.include_router(nfse_municipal.router)
 router.include_router(cnpj.router)
 router.include_router(tax.router)
 router.include_router(aliquotas_ibscbs.router)
@@ -79,7 +90,9 @@ router.include_router(responsavel_tecnico.router)
 router.include_router(regras_documento.router)
 router.include_router(tabelas.router)
 router.include_router(nfe.router)
+router.include_router(nfce_epec.router)
 router.include_router(nfce.router)
+router.include_router(nfce_substituicao.router)
 router.include_router(contingencia.router)
 router.include_router(nfe_consulta.router)
 router.include_router(nfe_danfe.router)
@@ -105,6 +118,7 @@ router.include_router(transportes_eventos.router)
 router.include_router(transportes_eventos_mdfe.router)
 router.include_router(transportes_transmissao.router)
 router.include_router(transportes_cteos.router)
+router.include_router(transportes_tomador.router)
 router.include_router(transportes_status.router)
 router.include_router(transportes_consulta.router)
 router.include_router(transportes_mdfe_nao_encerrados.router)

@@ -427,7 +427,7 @@ class DiIn(Estrito):
     vAFRMM_cents: Centavos | None = None
     tpIntermedio: str = Field(pattern=r"^\d$")
     CNPJ: Cnpj | None = None
-    CPF: str | None = Field(default=None, pattern=r"^\d{11}$")
+    CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     UFTerceiro: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
     cExportador: Codigo
     adi: list[AdiIn] = Field(min_length=1, max_length=999)
@@ -449,7 +449,7 @@ class RefNfpIn(Estrito):
     cUF: str = Field(pattern=r"^\d{2}$")
     AAMM: str = Field(pattern=r"^\d{4}$")
     CNPJ: Cnpj | None = None
-    CPF: str | None = Field(default=None, pattern=r"^\d{11}$")
+    CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     IE: str = Field(min_length=1, max_length=14)
     mod: str = Field(pattern=r"^\d{2}$")
     serie: str = Field(pattern=r"^\d{1,3}$")
@@ -475,7 +475,7 @@ class NfRefIn(Estrito):
 
 class TransportaIn(Estrito):
     CNPJ: Cnpj | None = None
-    CPF: str | None = Field(default=None, pattern=r"^\d{11}$")
+    CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     xNome: Codigo | None = None
     IE: str | None = Field(default=None, max_length=14)
     xEnder: Codigo | None = None

@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import ssl
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
@@ -36,9 +37,10 @@ from app.certificates.cofre import (
 from app.core import servicos_soap
 from app.core.crypto import Cofre, aad_do_tenant
 from app.cte import ErroCTe, PapelTomador, validar_ou_levantar
+from app.cte.comum import endereco_xml
 from app.cte.consulta import consultar_status as consultar_status_cte
 from app.cte.consulta_situacao import consultar_situacao
-from app.cte.gerador import Parte, _endereco, gerar, gerar_assinado
+from app.cte.gerador import gerar, gerar_assinado
 from app.danfse.model import DanfseData, TributacaoIssqn
 from app.danfse.parser import extrair_chave, parse_danfse
 from app.danfse.render import _formatar_chave, _linhas, gerar_danfse
@@ -83,6 +85,8 @@ from tests.test_mdfe_gerador import dados as dados_mdfe
 from tests.test_nfe_gerador import destinatario, emitente, nota
 
 CNPJ = "11222333000181"
+#: CNPJ válido de terceiro (nem remetente nem destinatário do caso de `tests.cte_comum`): tomador `toma4`.
+CNPJ_TOMADOR = "33444555000181"
 NS_NFE = "http://www.portalfiscal.inf.br/nfe"
 NS_CTE = "http://www.portalfiscal.inf.br/cte"
 NS_MDFE = "http://www.portalfiscal.inf.br/mdfe"
@@ -441,37 +445,36 @@ class TestValidadorDoCTe:
 
 class TestGeradorDoCTe:
     def test_destinatario_pessoa_fisica_usa_cpf(self) -> None:
-        dest = Parte(nome="PESSOA FISICA", cpf="11144477735")
+        dest = replace(dados_cte().destinatario, cnpj=None, cpf="11144477735")
         raiz = gerar(dados_cte(destinatario=dest))
 
         assert raiz.find(".//{*}dest/{*}CPF").text == "11144477735"
         assert raiz.find(".//{*}dest/{*}CNPJ") is None
 
     def test_parte_sem_cnpj_nem_cpf_recusa(self) -> None:
-        with pytest.raises(ValueError, match="sem CNPJ nem CPF"):
-            gerar(dados_cte(destinatario=Parte(nome="SEM DOCUMENTO")))
+        dest = replace(dados_cte().destinatario, cnpj=None)
+        with pytest.raises(ValueError, match="exatamente um documento"):
+            gerar(dados_cte(destinatario=dest))
 
     def test_ie_do_tomador_sai_no_toma4(self) -> None:
-        dest = Parte(nome="TOMADOR", cnpj=CNPJ, ie="123456789")
-        raiz = gerar(dados_cte(papel_tomador=PapelTomador.OUTROS, destinatario=dest))
+        tomador = replace(dados_cte().destinatario, cnpj=CNPJ_TOMADOR, nome="TOMADOR")
+        raiz = gerar(dados_cte(papel_tomador=PapelTomador.OUTROS, tomador=tomador))
         toma4 = raiz.find(".//{*}ide/{*}toma4")
 
         assert toma4 is not None
-        assert toma4.find("{*}IE").text == "123456789"
+        assert toma4.find("{*}IE").text == tomador.ie
 
     def test_endereco_com_cep_emite_o_campo(self) -> None:
-        # Só alcançável por chamada direta: `gerar()` sempre usa `com_cep=False`.
         raiz = etree.Element("raiz")
-        _endereco(raiz, Parte(nome="X"), "enderEmit", com_cep=True)
+        endereco_xml(raiz, "enderEmit", replace(dados_cte().emitente.endereco, cep="74000000"))
 
-        # `_endereco` monta tags sem namespace (`etree.SubElement(pai, tag)`).
-        assert raiz.find("enderEmit/CEP").text == "74000000"
+        assert raiz.find("{*}enderEmit/{*}CEP").text == "74000000"
 
     def test_endereco_sem_cep_omite_o_campo(self) -> None:
         raiz = etree.Element("raiz")
-        _endereco(raiz, Parte(nome="X"), "enderEmit", com_cep=False)
+        endereco_xml(raiz, "enderEmit", replace(dados_cte().emitente.endereco, cep=None))
 
-        assert raiz.find("enderEmit/CEP") is None
+        assert raiz.find("{*}enderEmit/{*}CEP") is None
 
 
 class _TransporteFalso:

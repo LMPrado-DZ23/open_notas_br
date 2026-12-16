@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from app.cadastro import credenciamento, municipios
@@ -28,7 +29,7 @@ from sqlalchemy import select, update
 
 from tests.apoio_abrasf204 import URL_FICTICIA
 from tests.consumidor_comum import CORPO_NFSE, preparar_emissao_nfse
-from tests.nfe_comum import tenant_com_escopo
+from tests.nfe_comum import habilitar_producao, tenant_com_escopo
 
 CNPJ = "11222333000181"
 PENDENTES = ("RJ", "SE", "RR", "AL", "AP", "PA", "PB")
@@ -138,9 +139,22 @@ class TestUf:
         item = _itens(saida)["credenciamento"]
         assert item["situacao"] == "falta" and "D25" in item["detalhe"]
 
+    async def test_csc_nao_se_aplica_ao_qrcode_v3(self, cliente, tenant_pronto) -> None:
+        """O v3 (padrão) não usa CSC: sem CSC gravado, o item não falta e a NFC-e está pronta."""
+        cab = tenant_pronto["cabecalho"]
+        saida = await _preflight(cliente, cab, modelo="nfce", ambiente="homologacao", uf="GO")
+        assert _situacao(saida, "csc") == "nao_se_aplica"
+        assert "v3" in _itens(saida)["csc"]["detalhe"]
+        explicito = await _preflight(
+            cliente, cab, modelo="nfce", ambiente="homologacao", uf="GO", versao_qrcode="3"
+        )
+        assert _situacao(explicito, "csc") == "nao_se_aplica"
+
     async def test_csc_da_nfce_falta_ate_ser_gravado(self, cliente, tenant_pronto) -> None:
         cab = tenant_pronto["cabecalho"]
-        antes = await _preflight(cliente, cab, modelo="nfce", ambiente="homologacao", uf="GO")
+        antes = await _preflight(
+            cliente, cab, modelo="nfce", ambiente="homologacao", uf="GO", versao_qrcode="2"
+        )
         assert (
             _itens(antes)["csc"]["situacao"] == "falta"
             and _itens(antes)["csc"]["dependencia"] == "CSC"
@@ -149,9 +163,13 @@ class TestUf:
         assert (
             await cliente.put("/v2/nfce/credenciais/csc", json=CSC, headers=cab)
         ).status_code == 200
-        depois = await _preflight(cliente, cab, modelo="nfce", ambiente="homologacao", uf="GO")
+        depois = await _preflight(
+            cliente, cab, modelo="nfce", ambiente="homologacao", uf="GO", versao_qrcode="2"
+        )
         assert _situacao(depois, "csc") == "ok" and depois["pronto"] is True
-        simulado = await _preflight(cliente, cab, modelo="nfce", ambiente="simulacao", uf="GO")
+        simulado = await _preflight(
+            cliente, cab, modelo="nfce", ambiente="simulacao", uf="GO", versao_qrcode="2"
+        )
         assert _situacao(simulado, "csc") == "nao_se_aplica"
 
     async def test_pr_exige_o_grupo_e_o_csrt_na_nfe(self, cliente, tenant_pronto) -> None:
@@ -447,6 +465,47 @@ class TestMunicipio:
         await sessao_db.execute(update(MunicipioNFSe).values(exige_credencial_municipal=False))
         await sessao_db.commit()
         assert (await cadastro())["situacao"] == "ok"
+
+    @pytest.mark.parametrize("municipal", [False, True])
+    async def test_producao_da_nfse_segue_a_trava_da_emissao(
+        self, cliente, sessao_db, municipal: bool
+    ) -> None:
+        """Dizia "não tem habilitação por tenant" até para quem a tinha, no modelo da rota que a emissão usa."""
+        dados = await tenant_com_escopo(cliente)
+        cab = dados["cabecalho"]
+        await _empresa(sessao_db, dados["tenant"]["id"])
+
+        async def ambiente() -> dict[str, Any]:
+            corpo = await _preflight(
+                cliente, cab, modelo="nfse", ambiente="producao", municipio=GOIANIA
+            )
+            return _itens(corpo)["ambiente"]
+
+        sem_config = await ambiente()
+        assert sem_config["situacao"] == "falta" and "config-fiscal" in sem_config["detalhe"]
+
+        await cliente.put(
+            "/v1/me/config-fiscal",
+            json={"municipio_ibge": GOIANIA, "ambiente": "producao", "simples_nacional": False},
+            headers=cab,
+        )
+        await sessao_db.execute(
+            update(TenantFiscalConfig)
+            .where(TenantFiscalConfig.tenant_id == uuid.UUID(dados["tenant"]["id"]))
+            .values(
+                aderente_emissor_nacional=not municipal, aderente_confirmado_em=datetime.now(UTC)
+            )
+        )
+        await sessao_db.commit()
+        slugs = ["nfse-nacional", "nfse-municipal"]
+        certo, outro = reversed(slugs) if municipal else slugs
+        await habilitar_producao(sessao_db, dados["tenant"]["id"], outro)
+        recusa = await ambiente()
+        assert recusa["situacao"] == "falta" and certo in recusa["detalhe"]
+        assert recusa["dependencia"] == "AUTORIZACAO_DO_DONO"
+
+        await habilitar_producao(sessao_db, dados["tenant"]["id"], certo)
+        assert (await ambiente())["situacao"] == "ok"
 
     async def test_producao_sem_parametro_confirmado_e_simulacao_da_nfse(
         self, cliente, sessao_db

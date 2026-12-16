@@ -203,18 +203,18 @@ class TestVariantes:
                 url_qrcode="https://nfce.exemplo.gov.br/nfce/qrcode",
                 url_consulta="https://nfce.exemplo.gov.br/nfce/consulta",
                 tipo_emissao="9",
-                assinatura_qrcode="assinatura-sintetica",
                 dh_contingencia=datetime(2026, 12, 4, 21, 0, tzinfo=UTC),
                 justificativa_contingencia="SEFAZ sem resposta no PDV",
                 dh_emissao=datetime(2026, 12, 5, 1, 0, tzinfo=UTC),
-            )
+            ),
+            assinar_qrcode=lambda _conteudo: "assinatura-sintetica",
         )
         raiz = etree.fromstring(xml)
         dh_emissao = raiz.findtext(".//{*}dhEmi")
         qr_code = raiz.findtext(".//{*}qrCode")
         assert dh_emissao is not None and dh_emissao.startswith("2026-12-04")
         assert (
-            qr_code is not None and "|3|2|04|100.00|1|11144477735|assinatura-sintetica" in qr_code
+            qr_code is not None and "|3|2|04|100.00|2|11144477735|assinatura-sintetica" in qr_code
         )
 
     def test_cst_00_emite_grupo_de_base(self, schema: etree.XMLSchema, certificado) -> None:

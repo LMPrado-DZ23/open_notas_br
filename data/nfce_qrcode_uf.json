@@ -1,0 +1,1024 @@
+{
+  "fontes": {
+    "qrcode": {
+      "url": "https://nfce.encat.org/desenvolvedor/qrcode/",
+      "arquivo": "sources/oficiais/nfce-qrcode-uf-2026-12-15/qrcode-por-uf.html",
+      "sha256": "807bf7c5c7b638850503d4206bbdaa4ecd4b116a2b753b1a69962c2a3882a84a",
+      "data_acesso": "2026-12-15"
+    },
+    "consulta": {
+      "url": "https://nfce.encat.org/consulte-sua-nota-qr-code-versao-2-0/",
+      "arquivo": "sources/oficiais/nfce-qrcode-uf-2026-12-15/consulta-por-chave-por-uf.html",
+      "sha256": "9e2b3bd19348266cf213196e998df157d078345a858de9fdaeb6b365ec15f11e",
+      "data_acesso": "2026-12-15"
+    }
+  },
+  "ufs": {
+    "AC": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www.sefaznet.ac.gov.br/nfce/qrcode",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://www.sefaznet.ac.gov.br/nfce/qrcode?"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www.hml.sefaznet.ac.gov.br/nfce/qrcode",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://www.hml.sefaznet.ac.gov.br/nfce/qrcode?"
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.sefaznet.ac.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "www.sefaznet.ac.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "AL": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://nfce.sefaz.al.gov.br/QRCode/consultarNFCe.jsp",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://nfce.sefaz.al.gov.br/QRCode/consultarNFCe.jsp"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://nfce.sefaz.al.gov.br/QRCode/consultarNFCe.jsp",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://nfce.sefaz.al.gov.br/QRCode/consultarNFCe.jsp"
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.sefaz.al.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "www.sefaz.al.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "AM": {
+      "qrcode": {
+        "1": {
+          "utilizavel": false,
+          "motivo": "endereço sem esquema (http:// ou https://), com parâmetro de exemplo, truncado: não é corrigido por palpite",
+          "texto": "sistemas.sefaz.am.gov.br/nfceweb/consultarNFCe.jsp?chNFe=1315…."
+        },
+        "2": {
+          "utilizavel": false,
+          "motivo": "endereço sem esquema (http:// ou https://), com parâmetro de exemplo, truncado: não é corrigido por palpite",
+          "texto": "homnfce.sefaz.am.gov.br/nfceweb/consultarNFCe.jsp?chNFe=1315…."
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.sefaz.am.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "www.sefaz.am.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "AP": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "https://www.sefaz.ap.gov.br/nfce/nfcep.php",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "https://www.sefaz.ap.gov.br/nfce/nfcep.php"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "https://www.sefaz.ap.gov.br/nfcehml/nfce.php",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "https://www.sefaz.ap.gov.br/nfcehml/nfce.php"
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.sefaz.ap.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "www.sefaz.ap.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "BA": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://nfe.sefaz.ba.gov.br/servicos/nfce/qrcode.aspx",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://nfe.sefaz.ba.gov.br/servicos/nfce/qrcode.aspx"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://hnfe.sefaz.ba.gov.br/servicos/nfce/qrcode.aspx",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://hnfe.sefaz.ba.gov.br/servicos/nfce/qrcode.aspx"
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.sefaz.ba.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "http://hinternet.sefaz.ba.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "CE": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://nfce.sefaz.ce.gov.br/pages/ShowNFCe.html",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://nfce.sefaz.ce.gov.br/pages/ShowNFCe.html?"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://nfceh.sefaz.ce.gov.br/pages/ShowNFCe.html",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://nfceh.sefaz.ce.gov.br/pages/ShowNFCe.html?"
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.sefaz.ce.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "www.sefaz.ce.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "DF": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www.fazenda.df.gov.br/nfce/qrcode",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://www.fazenda.df.gov.br/nfce/qrcode?"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www.fazenda.df.gov.br/nfce/qrcode",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://www.fazenda.df.gov.br/nfce/qrcode?"
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.fazenda.df.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "www.fazenda.df.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "ES": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://app.sefaz.es.gov.br/ConsultaNFCe/",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://app.sefaz.es.gov.br/ConsultaNFCe/"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://homologacao.sefaz.es.gov.br/ConsultaNFCe/",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://homologacao.sefaz.es.gov.br/ConsultaNFCe/"
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.sefaz.es.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "www.sefaz.es.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "GO": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://nfe.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+              "desde": null,
+              "ate": "2025-08-30"
+            },
+            {
+              "url": "https://nfeweb.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+              "desde": "2025-06-16",
+              "ate": null
+            }
+          ],
+          "texto": "http://nfe.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe até 30/08/2025 – https://nfeweb.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe a partir de 16/06/2025"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://homolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+              "desde": null,
+              "ate": "2025-06-30"
+            },
+            {
+              "url": "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+              "desde": "2025-06-16",
+              "ate": null
+            }
+          ],
+          "texto": "http://homolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe até 30/06/2025 – https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe a partir de 16/06/2025"
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.sefaz.go.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "www.sefaz.go.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "MA": {
+      "qrcode": {
+        "1": {
+          "utilizavel": false,
+          "motivo": "endereço sem esquema (http:// ou https://): não é corrigido por palpite",
+          "texto": "nfce.sefaz.ma.gov.br/portal/consultarNFCe.jsp"
+        },
+        "2": {
+          "utilizavel": false,
+          "motivo": "endereço sem esquema (http:// ou https://), com espaço dentro do endereço: não é corrigido por palpite",
+          "texto": "homolog acao.sefaz.ma.gov.br/portal/consultarNFCe.jsp"
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.sefaz.ma.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "www.sefaz.ma.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "MG": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "https://nfce.fazenda.mg.gov.br/portalnfce/sistema/qrcode.xhtml",
+              "desde": null,
+              "ate": "2022-03-20"
+            },
+            {
+              "url": "https://portalsped.fazenda.mg.gov.br/portalnfce/sistema/qrcode.xhtml",
+              "desde": "2022-03-21",
+              "ate": null
+            }
+          ],
+          "texto": "https://nfce.fazenda.mg.gov.br/portalnfce/sistema/qrcode.xhtml até 20/03/2022 e a partir de 21/03/2022 https://portalsped.fazenda.mg.gov.br/portalnfce/sistema/qrcode.xhtml"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "https://nfce.fazenda.mg.gov.br/portalnfce/sistema/qrcode.xhtml",
+              "desde": null,
+              "ate": "2022-03-20"
+            },
+            {
+              "url": "https://portalsped.fazenda.mg.gov.br/portalnfce/sistema/qrcode.xhtml",
+              "desde": "2022-03-21",
+              "ate": null
+            }
+          ],
+          "texto": "https://nfce.fazenda.mg.gov.br/portalnfce/sistema/qrcode.xhtml até 20/03/2022 e a partir de 21/03/2022 https://portalsped.fazenda.mg.gov.br/portalnfce/sistema/qrcode.xhtml"
+        }
+      },
+      "consulta": {
+        "1": [
+          "http://nfce.fazenda.mg.gov.br/portalnfce"
+        ],
+        "2": [
+          "http://hnfce.fazenda.mg.gov.br/portalnfce/"
+        ]
+      }
+    },
+    "MS": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www.dfe.ms.gov.br/nfce/qrcode",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://www.dfe.ms.gov.br/nfce/qrcode?"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www.dfe.ms.gov.br/nfce/qrcode",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://www.dfe.ms.gov.br/nfce/qrcode?"
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.dfe.ms.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "www.dfe.ms.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "MT": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www.sefaz.mt.gov.br/nfce/consultanfce",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://www.sefaz.mt.gov.br/nfce/consultanfce"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://homologacao.sefaz.mt.gov.br/nfce/consultanfce",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://homologacao.sefaz.mt.gov.br/nfce/consultanfce"
+        }
+      },
+      "consulta": {
+        "1": [
+          "http://www.sefaz.mt.gov.br/nfce/consultanfce"
+        ],
+        "2": [
+          "http://homologacao.sefaz.mt.gov.br/nfce/consultanfce"
+        ]
+      }
+    },
+    "PA": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "https://appnfc.sefa.pa.gov.br/portal/view/consultas/nfce/nfceForm.seam",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "https://appnfc.sefa.pa.gov.br/portal/view/consultas/nfce/nfceForm.seam"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "https://appnfc.sefa.pa.gov.br/portal-homologacao/view/consultas/nfce/nfceForm.seam",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "https://appnfc.sefa.pa.gov.br/portal-homologacao/view/consultas/nfce/nfceForm.seam"
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.sefa.pa.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "www.sefa.pa.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "PB": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www.sefaz.pb.gov.br/nfce",
+              "desde": null,
+              "ate": null
+            },
+            {
+              "url": "http://www.receita.pb.gov.br/nfce",
+              "desde": null,
+              "ate": "2024-04-01"
+            }
+          ],
+          "texto": "http://www.sefaz.pb.gov.br/nfce ou http://www.receita.pb.gov.br/nfce (esta última até 01/04/2024)"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www.sefaz.pb.gov.br/nfcehom",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://www.sefaz.pb.gov.br/nfcehom (alterado em 01/06/2020)",
+          "notas": [
+            "(alterado em 01/06/2020)"
+          ]
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.sefaz.pb.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "www.sefaz.pb.gov.br/nfcehom"
+        ]
+      }
+    },
+    "PE": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://nfce.sefaz.pe.gov.br/nfce/consulta",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://nfce.sefaz.pe.gov.br/nfce/consulta"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://nfcehomolog.sefaz.pe.gov.br/nfce/consulta",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://nfcehomolog.sefaz.pe.gov.br/nfce/consulta"
+        }
+      },
+      "consulta": {
+        "1": [
+          "nfce.sefaz.pe.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "nfce.sefaz.pe.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "PI": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www.sefaz.pi.gov.br/nfce/qrcode",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://www.sefaz.pi.gov.br/nfce/qrcode"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www.sefaz.pi.gov.br/nfce/qrcode",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://www.sefaz.pi.gov.br/nfce/qrcode"
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.sefaz.pi.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "www.sefaz.pi.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "PR": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www.fazenda.pr.gov.br/nfce/qrcode",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "URL QRCODE NFCe 4.00 – http://www.fazenda.pr.gov.br/nfce/qrcode?"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www.fazenda.pr.gov.br/nfce/qrcode",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "URL QRCODE NFCe 4.00 – http://www.fazenda.pr.gov.br/nfce/qrcode?"
+        }
+      },
+      "consulta": {
+        "1": [
+          "http://www.fazenda.pr.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "http://www.fazenda.pr.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "RJ": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www4.fazenda.rj.gov.br/consultaNFCe/QRCode",
+              "desde": null,
+              "ate": "2024-09-02"
+            },
+            {
+              "url": "https://consultadfe.fazenda.rj.gov.br/consultaNFCe/QRCode",
+              "desde": "2023-12-19",
+              "ate": null
+            }
+          ],
+          "texto": "http://www4.fazenda.rj.gov.br/consultaNFCe/QRCode? até 02/09/2024 e a partir de 19/12/2023 – https://consultadfe.fazenda.rj.gov.br/consultaNFCe/QRCode"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www4.fazenda.rj.gov.br/consultaNFCe/QRCode",
+              "desde": null,
+              "ate": "2024-09-02"
+            },
+            {
+              "url": "https://consultadfe.fazenda.rj.gov.br/consultaNFCe/QRCode",
+              "desde": "2023-12-19",
+              "ate": null
+            }
+          ],
+          "texto": "http://www4.fazenda.rj.gov.br/consultaNFCe/QRCode? até 02/09/2024 e a partir de 19/12/2023 – https://consultadfe.fazenda.rj.gov.br/consultaNFCe/QRCode"
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.fazenda.rj.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "www.fazenda.rj.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "RN": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://nfce.set.rn.gov.br/consultarNFCe.aspx",
+              "desde": null,
+              "ate": "2026-09-30"
+            },
+            {
+              "url": "https://nfce.sefaz.rn.gov.br/consultarNFCe.aspx",
+              "desde": "2026-05-25",
+              "ate": null
+            }
+          ],
+          "texto": "http://nfce.set.rn.gov.br/consultarNFCe.aspx até 30/09/2026 e a partir de 25/05/2026 – https://nfce.sefaz.rn.gov.br/consultarNFCe.aspx"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://hom.nfce.set.rn.gov.br/consultarNFCe.aspx",
+              "desde": null,
+              "ate": "2026-09-30"
+            },
+            {
+              "url": "https://hom.nfce.sefaz.rn.gov.br/consultarNFCe.aspx",
+              "desde": "2026-05-25",
+              "ate": null
+            }
+          ],
+          "texto": "http://hom.nfce.set.rn.gov.br/consultarNFCe.aspx até 30/09/2026 e a partir de 25/05/2026 – https://hom.nfce.sefaz.rn.gov.br/consultarNFCe.aspx"
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.set.rn.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "www.set.rn.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "RO": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www.nfce.sefin.ro.gov.br/consultanfce/consulta.jsp",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://www.nfce.sefin.ro.gov.br/consultanfce/consulta.jsp"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www.nfce.sefin.ro.gov.br/consultanfce/consulta.jsp",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://www.nfce.sefin.ro.gov.br/consultanfce/consulta.jsp"
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.sefin.ro.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "www.sefin.ro.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "RR": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "https://www.sefaz.rr.gov.br/nfce/servlet/qrcode",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "https://www.sefaz.rr.gov.br/nfce/servlet/qrcode"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://200.174.88.103:8080/nfce/servlet/qrcode",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://200.174.88.103:8080/nfce/servlet/qrcode"
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.sefaz.rr.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "www.sefaz.rr.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "RS": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "https://www.sefaz.rs.gov.br/NFCE/NFCE-COM.aspx",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "https://www.sefaz.rs.gov.br/NFCE/NFCE-COM.aspx"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "https://www.sefaz.rs.gov.br/NFCE/NFCE-COM.aspx",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "https://www.sefaz.rs.gov.br/NFCE/NFCE-COM.aspx"
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.sefaz.rs.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "www.sefaz.rs.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "SC": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "https://sat.sef.sc.gov.br/nfce/consulta",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "https://sat.sef.sc.gov.br/nfce/consulta?"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "https://hom.sat.sef.sc.gov.br/nfce/consulta",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "https://hom.sat.sef.sc.gov.br/nfce/consulta?"
+        }
+      },
+      "consulta": {
+        "1": [
+          "https://sat.sef.sc.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "https://hom.sat.sef.sc.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "SE": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www.nfce.se.gov.br/nfce/qrcode",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "URL QRCODE NFCe 4.00 – http://www.nfce.se.gov.br/nfce/qrcode?"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www.hom.nfe.se.gov.br/nfce/qrcode",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "URL QRCODE NFCe 4.00 – http://www.hom.nfe.se.gov.br/nfce/qrcode?"
+        }
+      },
+      "consulta": {
+        "1": [
+          "http://www.nfce.se.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "http://www.hom.nfe.se.gov.br/nfce/consulta"
+        ]
+      }
+    },
+    "SP": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica/Paginas/ConsultaQRCode.aspx",
+              "desde": null,
+              "ate": null
+            },
+            {
+              "url": "https://www.nfce.fazenda.sp.gov.br/qrcode",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica/Paginas/ConsultaQRCode.aspx https://www.nfce.fazenda.sp.gov.br/qrcode"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "https://www.homologacao.nfce.fazenda.sp.gov.br/NFCeConsultaPublica/Paginas/ConsultaQRCode.aspx",
+              "desde": null,
+              "ate": null
+            },
+            {
+              "url": "https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "https://www.homologacao.nfce.fazenda.sp.gov.br/NFCeConsultaPublica/Paginas/ConsultaQRCode.aspxhttps://www.homologacao.nfce.fazenda.sp.gov.br/qrcode"
+        }
+      },
+      "consulta": {
+        "1": [
+          "https://www.nfce.fazenda.sp.gov.br/consulta"
+        ],
+        "2": [
+          "https://www.homologacao.nfce.fazenda.sp.gov.br/consulta"
+        ]
+      }
+    },
+    "TO": {
+      "qrcode": {
+        "1": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://www.sefaz.to.gov.br/nfce/qrcode",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://www.sefaz.to.gov.br/nfce/qrcode"
+        },
+        "2": {
+          "utilizavel": true,
+          "urls": [
+            {
+              "url": "http://homologacao.sefaz.to.gov.br/nfce/qrcode",
+              "desde": null,
+              "ate": null
+            }
+          ],
+          "texto": "http://homologacao.sefaz.to.gov.br/nfce/qrcode"
+        }
+      },
+      "consulta": {
+        "1": [
+          "www.sefaz.to.gov.br/nfce/consulta"
+        ],
+        "2": [
+          "http://homologacao.sefaz.to.gov.br/nfce/consulta.jsf"
+        ]
+      }
+    }
+  },
+  "nao_utilizaveis": [
+    "AM/1: endereço sem esquema (http:// ou https://), com parâmetro de exemplo, truncado: não é corrigido por palpite",
+    "AM/2: endereço sem esquema (http:// ou https://), com parâmetro de exemplo, truncado: não é corrigido por palpite",
+    "MA/1: endereço sem esquema (http:// ou https://): não é corrigido por palpite",
+    "MA/2: endereço sem esquema (http:// ou https://), com espaço dentro do endereço: não é corrigido por palpite"
+  ],
+  "conferencia_sp": {
+    "1": {
+      "qrcode_concorda": true,
+      "consulta_concorda": false,
+      "consulta_portal_nacional": [
+        "https://www.nfce.fazenda.sp.gov.br/consulta"
+      ],
+      "consulta_sefaz_sp": [
+        "https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica"
+      ]
+    },
+    "2": {
+      "qrcode_concorda": true,
+      "consulta_concorda": true,
+      "consulta_portal_nacional": [
+        "https://www.homologacao.nfce.fazenda.sp.gov.br/consulta"
+      ],
+      "consulta_sefaz_sp": [
+        "https://www.homologacao.nfce.fazenda.sp.gov.br/NFCeConsultaPublica",
+        "https://www.homologacao.nfce.fazenda.sp.gov.br/consulta"
+      ]
+    }
+  },
+  "anomalias": [
+    "AC/1: '?' final removido de http://www.sefaznet.ac.gov.br/nfce/qrcode",
+    "CE/1: '?' final removido de http://nfce.sefaz.ce.gov.br/pages/ShowNFCe.html",
+    "DF/1: '?' final removido de http://www.fazenda.df.gov.br/nfce/qrcode",
+    "MS/1: '?' final removido de http://www.dfe.ms.gov.br/nfce/qrcode",
+    "PR/1: rótulo 'URL QRCODE NFCe 4.00 –' removido",
+    "PR/1: '?' final removido de http://www.fazenda.pr.gov.br/nfce/qrcode",
+    "RJ/1: '?' final removido de http://www4.fazenda.rj.gov.br/consultaNFCe/QRCode",
+    "SC/1: '?' final removido de https://sat.sef.sc.gov.br/nfce/consulta",
+    "SE/1: rótulo 'URL QRCODE NFCe 4.00 –' removido",
+    "SE/1: '?' final removido de http://www.nfce.se.gov.br/nfce/qrcode",
+    "AC/2: '?' final removido de http://www.hml.sefaznet.ac.gov.br/nfce/qrcode",
+    "CE/2: '?' final removido de http://nfceh.sefaz.ce.gov.br/pages/ShowNFCe.html",
+    "DF/2: '?' final removido de http://www.fazenda.df.gov.br/nfce/qrcode",
+    "MS/2: '?' final removido de http://www.dfe.ms.gov.br/nfce/qrcode",
+    "PR/2: rótulo 'URL QRCODE NFCe 4.00 –' removido",
+    "PR/2: '?' final removido de http://www.fazenda.pr.gov.br/nfce/qrcode",
+    "RJ/2: '?' final removido de http://www4.fazenda.rj.gov.br/consultaNFCe/QRCode",
+    "RR/2: endereço por IP, como publicado: http://200.174.88.103:8080/nfce/servlet/qrcode",
+    "SC/2: '?' final removido de https://hom.sat.sef.sc.gov.br/nfce/consulta",
+    "SE/2: rótulo 'URL QRCODE NFCe 4.00 –' removido",
+    "SE/2: '?' final removido de http://www.hom.nfe.se.gov.br/nfce/qrcode",
+    "UF escrita 'Piaui' na página: lida como PI",
+    "consulta de Mato Grosso: célula vazia a mais ignorada"
+  ]
+}

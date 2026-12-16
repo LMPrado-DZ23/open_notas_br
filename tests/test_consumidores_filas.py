@@ -209,12 +209,12 @@ class TestDLQ:
     def test_so_rota_de_plataforma_chama_a_dlq(self) -> None:
         """Sem filtro de consumidor (`QUALQUER_CONSUMIDOR`) só a administração da plataforma: nenhuma rota alcançável
         por chave de tenant, credencial de vínculo ou de consumidor usa o serviço da DLQ. Mutação que derruba: rota
-        nova de tenant/consumidor que importe `app.worker.dlq` sem a dependência da chave de admin."""
+        nova de tenant/consumidor que importe `app.worker.dlq` sem a dependência do operador da plataforma."""
         import importlib
         import pkgutil
 
         import app.api
-        from app.api.admin_auth import exigir_chave_admin
+        from app.api.admin_operador import exigir_operador_da_plataforma
         from fastapi import APIRouter
         from fastapi.routing import APIRoute
 
@@ -232,7 +232,7 @@ class TestDLQ:
         )
         for rota in rotas_da_dlq:
             dependencias = {dep.call for dep in rota.dependant.dependencies}
-            assert exigir_chave_admin in dependencias, rota.path
+            assert exigir_operador_da_plataforma in dependencias, rota.path
             assert rota.path.startswith("/admin/"), rota.path
 
     async def test_rota_de_replay_da_plataforma_isola_tenant_e_consumidor(

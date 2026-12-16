@@ -32,10 +32,27 @@ SCHEMA_MODAL_RODOVIARIO = DIR_SCHEMAS / "cteModalRodoviario_v4.00.xsd"
 NS = "http://www.portalfiscal.inf.br/cte"
 #: `infModal/@versaoModal` aceito.
 VERSAO_MODAL = "4.00"
-#: Único modal gerado pelo motor (`app.cte.gerador`): rodoviário.
 TAG_MODAL_RODOVIARIO = f"{{{NS}}}rodo"
+#: XSD de cada modal, pelo nome do grupo dentro de `infModal` (rodoviário, aéreo, aquaviário, ferroviário,
+#: dutoviário e multimodal): o `xs:any` do documento não os valida.
+SCHEMAS_MODAIS = {
+    "rodo": SCHEMA_MODAL_RODOVIARIO,
+    "aereo": DIR_SCHEMAS / "cteModalAereo_v4.00.xsd",
+    "aquav": DIR_SCHEMAS / "cteModalAquaviario_v4.00.xsd",
+    "ferrov": DIR_SCHEMAS / "cteModalFerroviario_v4.00.xsd",
+    "duto": DIR_SCHEMAS / "cteModalDutoviario_v4.00.xsd",
+    "multimodal": DIR_SCHEMAS / "cteMultiModal_v4.00.xsd",
+}
+_ROTULO_DO_MODAL = {
+    "rodo": "rodoviário",
+    "aereo": "aéreo",
+    "aquav": "aquaviário",
+    "ferrov": "ferroviário",
+    "duto": "dutoviário",
+    "multimodal": "multimodal",
+}
 #: `detalhes[].regra` da recusa de leiaute (`REGRA_LEIAUTE`) nas rotas.
-REGRA_XSD = "XSD oficial do CT-e 4.00 (cte_v4.00.xsd e cteModalRodoviario_v4.00.xsd)"
+REGRA_XSD = "XSD oficial do CT-e 4.00 (cte_v4.00.xsd e o XSD do modal: cteModalRodoviario, Aereo, Aquaviario, Ferroviario, Dutoviario ou cteMultiModal)"
 
 
 class PapelTomador(enum.StrEnum):
@@ -146,11 +163,15 @@ def validar(xml: bytes) -> None:
             # Rejeição 579 do MOC: versão do modal não suportada.
             raise ErroCTe(f"versão do modal não suportada: {inf_modal.get('versaoModal')!r}")
         modal = inf_modal[0]
-        if modal.tag != TAG_MODAL_RODOVIARIO:
-            raise ErroCTe(f"modal não suportado no CT-e: {etree.QName(modal).localname}")
-        # O XSD do modal declara `rodo` como elemento raiz: é assim que ele é validado.
+        nome = etree.QName(modal).localname
+        schema_do_modal = SCHEMAS_MODAIS.get(nome)
+        if schema_do_modal is None or etree.QName(modal).namespace != NS:
+            raise ErroCTe(f"modal não suportado no CT-e: {nome}")
+        # O XSD do modal declara o grupo como elemento raiz: é assim que ele é validado.
         isolado = etree.fromstring(etree.tostring(modal))
-        _conferir(isolado, _validador(SCHEMA_MODAL_RODOVIARIO), rotulo="modal rodoviário do CT-e")
+        _conferir(
+            isolado, _validador(schema_do_modal), rotulo=f"modal {_ROTULO_DO_MODAL[nome]} do CT-e"
+        )
 
 
 def validar_ou_levantar(xml: bytes, *, resumo: str = "CT-e") -> bytes:

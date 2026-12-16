@@ -3,7 +3,9 @@
 Por que é uma rota e não parte da emissão: manifestação é sobre nota **de terceiro**, recebida por DF-e. Ela não
 exige que exista `fiscal_document` nosso — e é exatamente por isso que tem tabela própria.
 
-A URL vem da tabela `webservices_sefaz` (`NFeRecepcaoEvento`), a mesma linha que o cancelamento usa. **Sem linha
+A URL vem da tabela `webservices_sefaz` (`NFeRecepcaoEvento`) e é a do **Ambiente Nacional** (`uf = 'AN'`): o evento
+de manifestação leva `cOrgao` 90, que é o AN, e não a UF da chave (o cancelamento, esse sim, vai à UF do emitente). A
+página oficial "Relação de Serviços Web" lista o `RecepcaoEvento` 4.00 na seção Ambiente Nacional. **Sem linha
 na tabela, a rota recusa** com `TRANSMISSAO_NAO_DISPONIVEL`: melhor dizer que não há endpoint cadastrado do que
 inventar host.
 """
@@ -20,9 +22,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
+from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.identificadores import chave_da_rota
-from app.core.ufs import sigla_de
+from app.core.transmissao import MODELO_NFE as SLUG_NFE
+from app.core.transmissao import exigir_producao_habilitada
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
@@ -40,6 +44,8 @@ from app.rbac.permissoes import Permissao
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
 MODELO_NFE = "55"
+#: `cOrgao` 90 da manifestação: o endpoint é o da linha `AN` (ver docstring do módulo).
+UF_AMBIENTE_NACIONAL = "AN"
 TipoManifestacao = Literal["210200", "210210", "210220", "210240"]
 
 
@@ -140,6 +146,7 @@ async def manifestar_chave(
 ) -> ManifestacaoOut:
     chave = _chave_valida(chave)
     tenant = _tenant_do_sujeito(sujeito)
+    exigir_producao_habilitada(tenant, modelo=SLUG_NFE, ambiente=ambiente_fiscal(pedido.ambiente))
 
     registro_certificado = await certificados.ativo(db, tenant.id)
     if registro_certificado is None:
@@ -155,7 +162,7 @@ async def manifestar_chave(
             detalhe="certificado sem CNPJ no titular: não há destinatário para manifestar",
         )
 
-    url = await _url_evento(db, uf=sigla_de(chave[:2]), ambiente=pedido.ambiente)
+    url = await _url_evento(db, uf=UF_AMBIENTE_NACIONAL, ambiente=pedido.ambiente)
 
     try:
         resultado = await manifestar(

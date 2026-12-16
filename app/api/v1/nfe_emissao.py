@@ -15,6 +15,7 @@ Diferente de `/v1/nfe/gerar`, esta rota **transmite**. Por isso ela é mais exig
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -29,6 +30,7 @@ from app.contingencia import nfe as contingencia_nfe
 from app.contingencia import regras
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
+from app.contingencia.svc import url_na_svc
 from app.core import auditoria, servicos_soap
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -43,8 +45,12 @@ from app.core.idempotencia import travar
 from app.core.identificadores import cnpj_do_leiaute_numerico
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.transmissao import exigir_escopo_de_transmissao
-from app.db.models.contingencia import STATUS_REJEITADA, DocumentoContingencia
+from app.core.transmissao import MODELO_NFE as SLUG_NFE
+from app.core.transmissao import (
+    exigir_escopo_de_transmissao,
+    exigir_producao_habilitada,
+)
+from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
@@ -53,6 +59,14 @@ from app.db.session import get_session
 from app.nfe import epec
 from app.nfe import servico as emissao
 from app.nfe.pedido import PedidoNfeIn, erro_de_leiaute
+from app.nfe.reconciliacao import (
+    autorizacao_vigente,
+    cstat_da_prova,
+    cstat_gravado,
+    motivo_gravado,
+    tem_autorizacao,
+    veredito_gravado,
+)
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
@@ -218,15 +232,17 @@ async def emitir_nfe(
     if existente is not None:
         linha = await contingencia.obter(db, tenant_id=tenant.id, chave=existente.chave or "")
         saida = contingencia.para_saida(linha) if linha is not None else None
-        if existente.protocolo:
+        if tem_autorizacao(existente):
+            vigente = autorizacao_vigente(existente)
             return NfeEmitidaOut(
                 chave=existente.chave or "",
                 numero=int(existente.numero or 0),
                 serie=int(existente.serie or 1),
-                cstat=existente.codigo_status or "",
-                autorizada=True,
+                cstat=cstat_gravado(existente),
+                autorizada=vigente,
                 protocolo=existente.protocolo,
-                xml_autorizado=existente.xml_autorizado,
+                motivo=None if vigente else motivo_gravado(existente),
+                xml_autorizado=existente.xml_autorizado if vigente else None,
                 ja_existia=True,
                 contingencia=saida,
             )
@@ -253,15 +269,19 @@ async def emitir_nfe(
                     else f"transmita em POST /v1/contingencia/{linha.chave}/transmitir"
                 ),
             )
-        if linha is not None and linha.status == STATUS_REJEITADA:
-            # SVC que respondeu e recusou: o desfecho é conhecido e está gravado; não é "sem confirmação".
+        cstat = (
+            cstat_da_prova(existente) or (linha.ultimo_cstat if linha is not None else None) or ""
+        )
+        if veredito_gravado(existente, cstat):
+            # O autorizador (o normal ou a SVC) recusou: o desfecho é conhecido e está gravado; não é "sem
+            # confirmação", e mandar consultar seria à toa.
             return NfeEmitidaOut(
                 chave=existente.chave or "",
                 numero=int(existente.numero or 0),
                 serie=int(existente.serie or 1),
-                cstat=existente.codigo_status or linha.ultimo_cstat or "",
+                cstat=cstat,
                 autorizada=False,
-                motivo=existente.mensagem_status or linha.ultimo_motivo,
+                motivo=existente.mensagem_status or (linha.ultimo_motivo if linha else None),
                 ja_existia=True,
                 contingencia=saida,
             )
@@ -277,6 +297,10 @@ async def emitir_nfe(
             proxima_acao=f"consulte /v1/nfe/{existente.chave}/situacao antes de repetir",
         )
 
+    # Produção é flag por tenant e modelo (E9). Depois da repetição (devolver o gravado não transmite nada) e
+    # antes do número, do certificado e da rede.
+    ambiente = _ambiente_do_pedido(pedido.ambiente)
+    exigir_producao_habilitada(tenant, modelo=SLUG_NFE, ambiente=ambiente)
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
         raise ErroDeCliente(
@@ -284,12 +308,14 @@ async def emitir_nfe(
             detalhe="nenhum certificado A1 ativo: a NF-e precisa ser assinada pelo emitente",
         )
 
-    ambiente = _ambiente_do_pedido(pedido.ambiente)
     url = (
         await _url_do_autorizador(db, uf=pedido.emitente.uf, ambiente=ambiente)
         if pedido.tipo_emissao == TPEMIS_NORMAL
         else ""
     )
+    # SVC: os endereços (e o `tpEmis` da SVC da UF no ambiente) saem da tabela antes de abrir o certificado, gastar
+    # número ou chamar a rede; linha ausente, de outra SVC ou sem `autorizador` é 501/422 aqui.
+    enderecos_svc = await _enderecos_da_svc(db, pedido=pedido, ambiente=ambiente)
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
 
     # Assinar com certificado de outro CNPJ produz XML que a SEFAZ recusa (e, em produção, queima
@@ -329,9 +355,10 @@ async def emitir_nfe(
             ambiente=ambiente,
             fatura=fatura,
         )
-    if pedido.tipo_emissao != TPEMIS_NORMAL:
+    if enderecos_svc is not None:
         return await _emitir_na_svc(
             db,
+            enderecos=enderecos_svc,
             tenant=tenant,
             pedido=pedido,
             certificado=certificado,
@@ -476,14 +503,13 @@ async def _emitir_com_epec(
     # Leiaute do EPEC ainda numérico: CNPJ alfanumérico é recusado antes de gastar número.
     for documento in (pedido.emitente.cnpj, pedido.destinatario.documento):
         cnpj_do_leiaute_numerico(documento, leiaute=epec.LEIAUTE)
-    # Sem endpoint do AN não há EPEC: recusa antes de gastar número.
-    await contingencia.url_do_servico(
+    # Sem serviço para o EPEC (o do AN na NF-e, o da SEFAZ-SP na NFC-e) não há EPEC: recusa antes de gastar número.
+    await contingencia_nfe.exigir_epec_disponivel(
         db,
-        uf="AN",
-        modelo=MODELO_NFE,
+        modelo=pedido.modelo,
         ambiente=tp_amb(ambiente),
-        servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
-        rotulo="registro de eventos do Ambiente Nacional",
+        tenant_id=tenant.id,
+        cnpj=pedido.emitente.cnpj,
     )
     try:
         emitido = await contingencia_nfe.emitir_sem_autorizacao(
@@ -522,21 +548,53 @@ async def _emitir_com_epec(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class _EnderecosSvc:
+    svc: str
+    url_autorizacao: str
+    url_status: str
+
+
+async def _enderecos_da_svc(
+    db: AsyncSession, *, pedido: PedidoNfeIn, ambiente: AmbienteFiscal
+) -> _EnderecosSvc | None:
+    """SVC e endereços de autorização e status para `tpEmis` 6/7; `None` nos outros modos (normal e EPEC)."""
+    if pedido.tipo_emissao in (TPEMIS_NORMAL, TPEMIS_EPEC):
+        return None
+    uf = pedido.emitente.uf.upper()
+    tp = tp_amb(ambiente)
+    try:
+        svc = regras.conferir_svc(MODELO_NFE, uf, pedido.tipo_emissao, tp)
+    except regras.ContingenciaInvalida as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    return _EnderecosSvc(
+        svc=svc,
+        url_autorizacao=await url_na_svc(
+            db,
+            svc=svc,
+            uf=uf,
+            ambiente=tp,
+            servico=ServicoSefaz.NFE_AUTORIZACAO_SVC,
+            rotulo=f"autorização na {svc}",
+        ),
+        url_status=await url_na_svc(
+            db,
+            svc=svc,
+            uf=uf,
+            ambiente=tp,
+            servico=ServicoSefaz.NFE_STATUS_SVC,
+            rotulo=f"status da {svc}",
+        ),
+    )
+
+
 async def _exigir_svc_em_operacao(
-    db: AsyncSession, transporte: TransporteSOAP, *, uf: str, ambiente: AmbienteFiscal, svc: str
+    transporte: TransporteSOAP, *, url: str, uf: str, ambiente: AmbienteFiscal, svc: str
 ) -> None:
     """Consulta o status da SVC e só segue com `107` (MOC 7.0 Anexo III §2.1.3.4 g: "somente poderá utilizar os
     serviços de recepção e autorização de NF-e da SVC quando obtiver o Status 107")."""
     from app.nfe.lote import montar_consStatServ
 
-    url = await contingencia.url_do_servico(
-        db,
-        uf=uf,
-        modelo=MODELO_NFE,
-        ambiente=tp_amb(ambiente),
-        servico=ServicoSefaz.NFE_STATUS_SVC,
-        rotulo=f"status da {svc}",
-    )
     consulta = montar_consStatServ(uf=uf, ambiente=tp_amb(ambiente))
     try:
         resposta = await executar(
@@ -578,6 +636,7 @@ async def _exigir_svc_em_operacao(
 async def _emitir_na_svc(
     db: AsyncSession,
     *,
+    enderecos: _EnderecosSvc,
     tenant: Tenant,
     pedido: PedidoNfeIn,
     certificado: object,
@@ -594,19 +653,10 @@ async def _emitir_na_svc(
     (§2.1.3.5, nota). Não há transmissão posterior (§2.3.1).
     """
     uf = pedido.emitente.uf.upper()
-    try:
-        svc = regras.conferir_svc(MODELO_NFE, uf, pedido.tipo_emissao)
-    except regras.ContingenciaInvalida as exc:
-        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    url = await contingencia.url_do_servico(
-        db,
-        uf=uf,
-        modelo=MODELO_NFE,
-        ambiente=tp_amb(ambiente),
-        servico=ServicoSefaz.NFE_AUTORIZACAO_SVC,
-        rotulo=f"autorização na {svc}",
+    svc, url = enderecos.svc, enderecos.url_autorizacao
+    await _exigir_svc_em_operacao(
+        transporte, url=enderecos.url_status, uf=uf, ambiente=ambiente, svc=svc
     )
-    await _exigir_svc_em_operacao(db, transporte, uf=uf, ambiente=ambiente, svc=svc)
     contingencia_pedido = pedido.contingencia
     # Inalcançável: `PedidoNfeIn._contingencia_coerente` recusa tpEmis diferente de 1 sem `contingencia` (422).
     assert contingencia_pedido is not None

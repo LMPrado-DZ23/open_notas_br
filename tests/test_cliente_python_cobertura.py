@@ -49,6 +49,11 @@ ROTAS_COM_METODO = {
         "enfileirar_cancelamento_nfce",
         "/v1/nfce/{chave}/cancelamento",
     ),
+    "/v1/nfce/epec/servicos": ("servicos_epec_nfce", "/v1/nfce/epec/servicos"),
+    "/v1/nfce/{chave}/cancelamento-substituicao": (
+        "cancelar_nfce_por_substituicao",
+        "/v1/nfce/{chave}/cancelamento-substituicao",
+    ),
     "/v1/nfce/{chave}/cancelamento/preparar": (
         "preparar_cancelamento_nfce",
         "/v1/nfce/{chave}/cancelamento/preparar",
@@ -100,6 +105,58 @@ ROTAS_COM_METODO = {
     "/v1/transportes/cte/{chave}/carta-correcao": (
         "carta_correcao_cte",
         "/v1/transportes/cte/{chave}/carta-correcao",
+    ),
+    "/v1/transportes/cte/{chave}/registro-multimodal": (
+        "registro_multimodal_cte",
+        "/v1/transportes/cte/{chave}/registro-multimodal",
+    ),
+    "/v1/transportes/cte/{chave}/comprovante-entrega": (
+        "comprovante_entrega_cte",
+        "/v1/transportes/cte/{chave}/comprovante-entrega",
+    ),
+    "/v1/transportes/cte/{chave}/comprovante-entrega/cancelar": (
+        "cancelar_comprovante_entrega_cte",
+        "/v1/transportes/cte/{chave}/comprovante-entrega/cancelar",
+    ),
+    "/v1/transportes/cte/{chave}/insucesso-entrega": (
+        "insucesso_entrega_cte",
+        "/v1/transportes/cte/{chave}/insucesso-entrega",
+    ),
+    "/v1/transportes/cte/{chave}/insucesso-entrega/cancelar": (
+        "cancelar_insucesso_entrega_cte",
+        "/v1/transportes/cte/{chave}/insucesso-entrega/cancelar",
+    ),
+    "/v1/transportes/cte-os/{chave}/gtv": (
+        "gtv_cteos",
+        "/v1/transportes/cte-os/{chave}/gtv",
+    ),
+    "/v1/transportes/cte/{chave}/desacordo": (
+        "desacordo_cte",
+        "/v1/transportes/cte/{chave}/desacordo",
+    ),
+    "/v1/transportes/cte/{chave}/desacordo/cancelar": (
+        "cancelar_desacordo_cte",
+        "/v1/transportes/cte/{chave}/desacordo/cancelar",
+    ),
+    "/v1/transportes/cte-os/{chave}/desacordo": (
+        "desacordo_cteos",
+        "/v1/transportes/cte-os/{chave}/desacordo",
+    ),
+    "/v1/transportes/cte-os/{chave}/desacordo/cancelar": (
+        "cancelar_desacordo_cteos",
+        "/v1/transportes/cte-os/{chave}/desacordo/cancelar",
+    ),
+    "/v1/transportes/mdfe/{chave}/pagamento-operacao": (
+        "pagamento_operacao_mdfe",
+        "/v1/transportes/mdfe/{chave}/pagamento-operacao",
+    ),
+    "/v1/transportes/mdfe/{chave}/alteracao-pagamento": (
+        "alteracao_pagamento_mdfe",
+        "/v1/transportes/mdfe/{chave}/alteracao-pagamento",
+    ),
+    "/v1/transportes/mdfe/{chave}/confirmacao-servico": (
+        "confirmacao_servico_mdfe",
+        "/v1/transportes/mdfe/{chave}/confirmacao-servico",
     ),
     "/v1/transportes/mdfe/{chave}/cancelar": (
         "cancelar_mdfe",

@@ -5,7 +5,7 @@
 | Elemento | Onde veio |
 |---|---|
 | endpoint de produção `www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/...asmx`, serviço 1.00 | **página oficial** do portal NF-e (sha256 registrado em `sources/`) |
-| endpoint de homologação `hom.nfe.fazenda.gov.br/...` | informado pelo dono; **não** consta na página do portal |
+| endpoint de homologação `hom1.nfe.fazenda.gov.br/...` | **página oficial** do portal NF-e de homologação (`sources/oficiais/webservices-nfe-2026-12-15`); o `hom.nfe...` informado antes pelo dono não consta nela |
 | namespace, operação, `nfeDadosMsg`, SOAP 1.2, wrapper `nfeDistDFeInteresse` | **duas implementações independentes** (NFePHP e Zeus DFe.NET) que concordam entre si |
 | `distDFeInt`, `docZip`, `cStat` | **XSD oficial** do leiaute 1.01 (já no repositório) |
 

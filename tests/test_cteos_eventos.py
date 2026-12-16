@@ -23,6 +23,8 @@ As respostas sintéticas são validadas no `retEventoCTe_v4.00.xsd` antes do uso
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from app.core.resiliencia import registro_padrao
 from app.cte.evento import SCHEMA_DO_DETALHE, SCHEMA_EVENTO, X_COND_USO
@@ -155,6 +157,81 @@ async def corrigir(cliente, cabecalho, *correcoes: dict, **extra):
 )
 def test_respostas_seguem_o_xsd(resposta: bytes) -> None:
     assert schema(SCHEMAS / "retEventoCTe_v4.00.xsd").validate(etree.fromstring(resposta))
+
+
+def sem_campo(corpo: bytes, campo: str) -> bytes:
+    """Tira um campo do `infEvento` do retorno, como o XSD permite (e o `tpAmb`, que a leitura tolera)."""
+    return re.sub(rf"<{campo}>[^<]*</{campo}>".encode(), b"", corpo)
+
+
+class TestProvaDoRetorno:
+    """Ambiente, chave, tipo e sequência têm de vir e bater para o aceite valer; senão fica pendente."""
+
+    @pytest.mark.parametrize("campo", ["tpAmb", "chCTe", "tpEvento", "nSeqEvento"])
+    async def test_aceite_sem_um_dos_quatro_campos_fica_pendente(
+        self, cliente, emitido, capturar, sessao_db, campo
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = sem_campo(ret_evento(), campo)
+
+        resposta = await cancelar(cliente, emitido)
+
+        assert resposta.status_code == 504, resposta.text
+        assert (await _documento(sessao_db)).cancelado_em is None
+        [pendente] = await _eventos(sessao_db)
+        assert (pendente.cstat, pendente.protocolo_evento, pendente.proc_evento) == (
+            None,
+            None,
+            None,
+        )
+        estado["resposta"] = ret_evento()
+        assert (await cancelar(cliente, emitido)).status_code == 200
+
+    @pytest.mark.parametrize(
+        "troca",
+        [{"tp_amb": "1"}, {"tipo": "110110"}, {"sequencia": 2}, {"chave": "9" * 44}],
+        ids=["ambiente", "tipo", "sequencia", "chave"],
+    )
+    async def test_aceite_com_campo_trocado_fica_pendente(
+        self, cliente, emitido, capturar, sessao_db, troca
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = ret_evento(**troca)
+
+        resposta = await cancelar(cliente, emitido)
+
+        assert resposta.status_code == 504, resposta.text
+        assert (await _documento(sessao_db)).cancelado_em is None
+
+    @pytest.mark.parametrize("campo", ["tpAmb", "chCTe", "tpEvento", "nSeqEvento"])
+    async def test_631_sem_um_dos_quatro_campos_nao_e_aceite(
+        self, cliente, emitido, capturar, sessao_db, campo
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = sem_campo(ret_evento("631", protocolo=None), campo)
+
+        resposta = await cancelar(cliente, emitido)
+
+        assert resposta.status_code == 504, resposta.text
+        assert (await _documento(sessao_db)).cancelado_em is None
+
+    async def test_631_com_campo_trocado_nao_e_aceite(self, cliente, emitido, capturar) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = ret_evento("631", protocolo=None, sequencia=2)
+
+        assert (await cancelar(cliente, emitido)).status_code == 504
+
+    async def test_rejeicao_sem_os_campos_continua_rejeicao(
+        self, cliente, emitido, capturar, sessao_db
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = ret_evento("574", protocolo=None, com_vinculo=False)
+
+        resposta = await cancelar(cliente, emitido)
+
+        assert resposta.status_code == 200, resposta.text
+        assert resposta.json()["aceito"] is False
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, "574")]
 
 
 class TestCancelamento:
@@ -516,10 +593,10 @@ class TestRecusasDoPedido:
         assert enviados == []
         assert await _eventos(sessao_db) == []
 
-    async def test_outra_requisicao_que_conclui_o_evento_antes_do_envio_e_409(
+    async def test_outra_requisicao_que_conclui_o_evento_durante_a_rede_e_409_sem_sobrescrever(
         self, cliente, emitido, capturar, sessao_db, monkeypatch
     ) -> None:
-        """Entre o commit da intenção e a retomada da trava, outra requisição resolveu a mesma linha."""
+        """A trava só volta depois da rede, com a linha relida: outra requisição resolveu a mesma linha e vale."""
         from app.cteos import evento_servico
         from app.db.session import obter_sessionmaker
         from sqlalchemy import update
@@ -532,7 +609,9 @@ class TestRecusasDoPedido:
             chamadas["n"] += 1
             if chamadas["n"] == 2:
                 async with obter_sessionmaker()() as outra:
-                    await outra.execute(update(NfeEvento).values(cstat="135"))
+                    await outra.execute(
+                        update(NfeEvento).values(cstat="135", proc_evento="<procEventoCTe/>")
+                    )
                     await outra.commit()
             await original(sessao, tenant_id, chave)
 
@@ -542,7 +621,25 @@ class TestRecusasDoPedido:
 
         assert resposta.status_code == 409, resposta.text
         assert resposta.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
-        assert enviados == []
+        assert len(enviados) == 1
+        sessao_db.expire_all()
+        [linha] = (await sessao_db.execute(select(NfeEvento))).scalars().all()
+        assert (linha.cstat, linha.protocolo_evento) == ("135", None)
+
+    async def test_retorno_sem_prova_e_504_do_catalogo_e_fica_guardado(
+        self, cliente, emitido, capturar, sessao_db
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = ret_evento(motivo="x" * 300)
+
+        resposta = await cancelar(cliente, emitido)
+
+        assert resposta.status_code == 504, resposta.text
+        assert "não respondeu" not in resposta.json()["detail"]
+        sessao_db.expire_all()
+        [linha] = (await sessao_db.execute(select(NfeEvento))).scalars().all()
+        assert linha.cstat is None and linha.reservado_ate is None
+        assert "x" * 300 in (linha.motivo or "")
 
     async def test_justificativa_curta_e_422(self, cliente, emitido, capturar) -> None:
         resposta = await cliente.post(
