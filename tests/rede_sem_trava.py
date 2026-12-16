@@ -64,6 +64,13 @@ SELECT a.pid,
 """
 
 
+def _tarefa_atual() -> asyncio.Task[Any] | None:
+    try:
+        return asyncio.current_task()
+    except RuntimeError:  # fora de um loop (engine síncrono em script)
+        return None
+
+
 class ConexoesDaTarefa:
     """Quais conexões do pool cada tarefa do `asyncio` tem em mãos neste instante."""
 
@@ -74,7 +81,7 @@ class ConexoesDaTarefa:
         self._dona: dict[int, int] = {}  # id do registro -> tarefa
 
     def ao_pegar(self, dbapi_connection: Any, registro: Any, _proxy: Any) -> None:
-        tarefa = asyncio.current_task()
+        tarefa = _tarefa_atual()
         pid = getattr(
             getattr(dbapi_connection, "_connection", None), "get_server_pid", lambda: None
         )()
@@ -89,7 +96,7 @@ class ConexoesDaTarefa:
             self._por_tarefa.get(tarefa, {}).pop(id(registro), None)
 
     def pids_da_tarefa_atual(self) -> list[int]:
-        tarefa = asyncio.current_task()
+        tarefa = _tarefa_atual()
         return [] if tarefa is None else sorted(set(self._por_tarefa.get(id(tarefa), {}).values()))
 
 
