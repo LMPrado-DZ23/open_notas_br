@@ -20,7 +20,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v1/apuracoes`: Consolida a competência (só documentos autorizados)
 - `GET /v1/apuracoes`: Lista as apurações do tenant
 - `GET /v1/apuracoes/{apuracao_id}`: Detalhe da apuração, com avisos e alíquota usada
-- `POST /v1/apuracoes/{apuracao_id}/guia`: Gera a guia da apuração com o provedor configurado
+- `POST /v1/apuracoes/{apuracao_id}/guia`: Gera a guia **simulada** da apuração (recusada em produção)
 
 ## auditoria
 
