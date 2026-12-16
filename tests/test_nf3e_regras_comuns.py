@@ -764,3 +764,41 @@ def test_so_as_rotas_travadas_transmitem_nf3e() -> None:
 
     assert regularizacao_nfce.MODELO == "65"
     assert "exigir_producao_habilitada(" in fontes["app/contingencia/regularizacao_nfce.py"]
+
+
+@pytest.mark.parametrize("marca", ["101", "102", "CANCELADA"])
+async def test_numero_de_nota_que_existiu_no_autorizador_nao_e_reaproveitado(
+    cliente, tenant_pronto, autorizador, marca
+) -> None:
+    """101 (cancelada) e 102 (substituída) sem `nf3eProc` deixam o registro v2 `rejeitado`, que é substituível: a
+    guarda do número é que impede uma segunda NF3e com ele."""
+    cstat = marca if marca.isdigit() else "228"
+    autorizador.respostas["recepcao"] = lambda c: ret_nf3e(c, cstat, com_protocolo=False)
+    anterior = v2._corpo()
+    assert (await v2._emitir(cliente, tenant_pronto, anterior)).json()["estado"] == "rejeitado"
+    if marca == "CANCELADA":
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(update(FiscalDocument).values(codigo_status=marca))
+            await sessao.commit()
+    autorizador.respostas["recepcao"] = lambda c: ret_nf3e(c)
+    nova = await v2._emitir(
+        cliente, tenant_pronto, v2._corpo(substitui_referencia=anterior["referencia"])
+    )
+    assert nova.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL", nova.text
+    assert autorizador.servicos() == ["recepcao"] and len(await _documentos()) == 1
+
+
+async def test_sem_xml_guardado_o_xml_e_o_pdf_dao_o_mesmo_erro(
+    cliente, emissor, autorizador
+) -> None:
+    """A coluna aceita nulo: o vazio é erro do catálogo, nunca 200 sem corpo."""
+    chave = await _autorizada(cliente, emissor)
+    async with obter_sessionmaker()() as sessao:
+        await sessao.execute(update(FiscalDocument).values(xml_assinado=None, xml_autorizado=None))
+        await sessao.commit()
+    xml, pdf = [
+        await cliente.get(f"/v1/nf3e/{chave}/{rota}", headers=emissor["cabecalho"])
+        for rota in ("xml", "pdf")
+    ]
+    assert xml.json()["codigo"] == pdf.json()["codigo"] == "REPRESENTACAO_BLOQUEADA"
+    assert xml.status_code == pdf.status_code >= 400

@@ -385,7 +385,12 @@ async def xml_nf3e(
     db: AsyncSession = Depends(get_session),
 ) -> Response:
     documento = await servico.documento_da_chave(db, tenant_id=tenant.id, chave=chave)
-    corpo = (documento.xml_autorizado or documento.xml_assinado or "").encode("utf-8")
+    xml = documento.xml_autorizado or documento.xml_assinado
+    if not xml:
+        raise ErroDeCliente(
+            CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe="não há XML guardado desta NF3e"
+        )
+    corpo = xml.encode("utf-8")
     resumo = hashlib.sha256(corpo).hexdigest()
     return Response(content=corpo, media_type=MEDIA_XML, headers={"X-Sha256": resumo})
 
