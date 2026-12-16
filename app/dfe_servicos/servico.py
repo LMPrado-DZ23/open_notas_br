@@ -873,7 +873,9 @@ async def cancelar(
     resultado, proc = enviado
     duplicado = resultado.cstat == evento.CSTAT_DUPLICADO
     cancelou = resultado.cstat == evento.CSTAT_VINCULADO
-    async with concluindo(db, registro, retomada(perfil, db, tenant, documento, trava), dono):
+    async with concluindo(
+        db, registro, retomada(perfil, db, tenant, documento, trava, registro), dono
+    ):
         registro.cstat = resultado.cstat
         registro.motivo = resultado.motivo
         registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
@@ -903,13 +905,31 @@ async def cancelar(
 
 
 def retomada(
-    perfil: Perfil, db: AsyncSession, tenant: Tenant, documento: FiscalDocument, trava: str
+    perfil: Perfil,
+    db: AsyncSession,
+    tenant: Tenant,
+    documento: FiscalDocument,
+    trava: str,
+    registro: NfeEvento,
 ) -> Callable[[], Awaitable[None]]:
-    """Depois da rede: a trava do evento e o documento relido com trava (evento, depois documento)."""
+    """Depois da rede: a trava do evento, o documento e a linha do evento relidos com trava (evento, documento,
+    linha). A linha com `FOR UPDATE`: a gravação de outra transação ainda aberta (a consulta gravando a prova) é
+    esperada e lida, e não sobrescrita.
+
+    As identidades são lidas agora: o `rollback` de `app.core.retorno_de_evento` (linha concluída por outra
+    requisição) expira os objetos da sessão, e a retomada não pode depender de atributo expirado.
+    """
+    tenant_id, documento_id, chave = tenant.id, documento.id, documento.chave
 
     async def retomar() -> None:
-        await travar(db, tenant.id, trava)
-        await reler(perfil, db, documento)
+        await travar(db, tenant_id, trava)
+        atual = await reler_com_trava(db, tenant_id, FiscalDocument.id == documento_id)
+        if atual is None:
+            raise ErroDeCliente(
+                CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+                detalhe=f"a {perfil.rotulo} {chave} não existe mais",
+            )
+        await db.refresh(registro, with_for_update=True)
 
     return retomar
 
@@ -936,7 +956,7 @@ async def enviar_evento(
     assinado = (registro.xml_evento or "").encode("utf-8")
     chave = documento.chave or ""
     ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
-    retomar = retomada(perfil, db, tenant, documento, trava)
+    retomar = retomada(perfil, db, tenant, documento, trava, registro)
 
     async def enviar() -> tuple[evento.ResultadoEvento, bytes | None]:
         async def chamada():
@@ -973,6 +993,8 @@ async def enviar_evento(
         # Outra requisição concluiu a linha durante a rede: só a prova dela encerra este pedido como aceito.
         await retomar()
         await db.refresh(registro)
+        if tenant in db:
+            await db.refresh(tenant)
         if registro.proc_evento is None:
             raise
         await db.commit()

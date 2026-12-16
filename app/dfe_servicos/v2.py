@@ -463,10 +463,11 @@ async def reconsultar(
     # `servico.consultar` já releu o documento com trava; agora o registro.
     fechado = await fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
-    if documento.xml_autorizado:
-        # O estado sai do documento relido com trava (`servico.consultar`), o que inclui o que a v1 ou outra
-        # requisição gravou enquanto esta esperava a rede. `cancelado_em` nunca volta a nulo, então o recálculo não
-        # tira um `cancelado`: a consulta pode ter trazido o cancelamento com prova, ou o 101 sem ela.
+    if documento.xml_autorizado and (not fechado or registro.estado == "autorizado"):
+        # O estado sai do documento relido com trava (`servico.consultar`), o que inclui o que a v1 gravou
+        # enquanto esta esperava a rede. Estado `cancelado` gravado por outra requisição no registro, relido com
+        # trava, não é trocado; o `autorizado` é recalculado (a consulta pode ter trazido o cancelamento com
+        # prova, ou o 101 sem ela).
         registro.estado = estado(perfil, documento, registro)
         registro.rejeicao = None
     elif not fechado and situacao.cstat == CSTAT_NAO_CONSTA and not emissao_ativa:

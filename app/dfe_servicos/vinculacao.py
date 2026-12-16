@@ -197,7 +197,7 @@ async def _transmitir(
     if enviado is None:
         return Registro(registro, aceito=True, duplicado=True)
     resultado, proc = enviado
-    retomar = servico.retomada(perfil, db, tenant, documento, trava)
+    retomar = servico.retomada(perfil, db, tenant, documento, trava, registro)
     async with concluindo(db, registro, retomar, dono):
         registro.cstat = resultado.cstat
         registro.motivo = resultado.motivo
