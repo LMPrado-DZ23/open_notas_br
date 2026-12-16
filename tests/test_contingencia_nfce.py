@@ -32,6 +32,7 @@ from sqlalchemy import select
 from tests.contrato_v2_comum import situacao
 from tests.golden_pdf import colapsar, texto_normalizado
 from tests.nfe_comum import NS, autorizar_enviado, retorno_nfe
+from tests.test_nfce_inutilizacao_integracao import ret_inut
 from tests.test_nfe_emissao_servico import PEDIDO
 
 CONTINGENCIA = {
@@ -232,16 +233,12 @@ async def test_indisponivel_contingencia_retorno_e_regularizacao_sem_duplicar_ne
     assert consulta.status_code == 200 and consulta.json()["autorizada"] is False
 
     async def inutiliza(*, url, corpo, timeout_s):
-        return (
-            b'<?xml version="1.0" encoding="utf-8"?>'
-            b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
-            + (
-                f'<retInutNFe xmlns="{NS}" versao="4.00"><infInut><tpAmb>2</tpAmb>'
-                "<verAplic>SVRS</verAplic><cStat>102</cStat><xMotivo>Inutilizacao homologada</xMotivo>"
-                "<cUF>52</cUF><dhRecbto>2026-12-10T10:00:00-03:00</dhRecbto>"
-                "<nProt>152260000000123</nProt></infInut></retInutNFe>"
-            ).encode()
-            + b"</soap:Body></soap:Envelope>"
+        return ret_inut(
+            modelo="65",
+            inicial="1",
+            final="1",
+            ano=pendente.chave[2:4],
+            cnpj=pendente.chave[6:20],
         )
 
     transporte_falso["impl"] = inutiliza
