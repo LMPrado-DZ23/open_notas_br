@@ -2330,9 +2330,13 @@ _CELULAS_BPE = (
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
             "POST /v1/bpe/emitir e /v2/bpe/documentos: SOAP 1.2 com bpeDadosMsg em GZip + Base64 (MOC §3.4) para a "
-            "URL do catálogo; documento gravado antes do envio e relido com trava depois da resposta; timeout é "
-            "SEM_CONF (504), SOAP Fault 502, circuito aberto não envia; produção desligada por padrão; transporte "
-            "falso, sem autorizador real" + _NOTA_UFS_BPE
+            "URL do catálogo; documento gravado e commitado antes da rede, já em voo (SEM_CONF: nada fica travado "
+            "durante a rede) e relido com trava depois da resposta; timeout é SEM_CONF (504), SOAP Fault 502, "
+            "circuito aberto não envia e desfaz o em voo; produção desligada por padrão, por variante (bpe, bpe-tm, "
+            "bpe-ta), conferida antes do certificado, do número, da linha e da rede, e a consulta em produção "
+            "exige o escopo de emissão; cancelado e substituído não devolvem o 100 do protocolo; XML do "
+            "autorizador pelo parser endurecido (ADR 0013); transporte falso, sem autorizador real"
+            + _NOTA_UFS_BPE
         ),
     ),
     _bpe(
@@ -2376,9 +2380,13 @@ _CELULAS_BPE = (
             "110117 excesso de bagagem até 99 e recusado com não embarque (NT 2020.001 v1.01, J02 e J07; sem o grupo "
             "IBSCBS), 110300/110301 vinculação do pagamento e o cancelamento dela até 999 com a vigência do "
             "cronograma (NT 2026.001 v1.01) e 112140 (NT 2026.004 v1.02 §6) no XSD de cada tipo e no eventoBPe; "
-            "135 grava procEventoBPe, 134/136 registram sem cancelar, 631 aceite sem prova, rejeição, retorno de "
-            "outro evento não é gravado; uma trava por bilhete, estado relido depois dela, evento único compara o "
-            "pedido e a tentativa pendente é reenviada com os mesmos bytes; /v2 ONB-040/041/052"
+            "135 grava procEventoBPe (só com prova válida no XSD, da mesma chave, tipo, sequência e ambiente) e "
+            "só ela cancela; 134/136 registram sem cancelar, 631 sem prova NÃO é aceite (504, a tentativa fica "
+            "pendente com o retorno bruto, a consulta fecha), rejeição grava; tentativa reservada sob a trava e a "
+            "trava solta antes da rede (reservado_ate: duas iguais enviam uma, a reserva vencida reenvia os mesmos "
+            "bytes, a resposta tardia não sobrescreve o desfecho); produção por variante (bpe, bpe-tm, bpe-ta) "
+            "conferida antes do certificado e da rede; estado relido depois da trava, evento único compara o "
+            "pedido; /v2 ONB-040/041/052"
         ),
     ),
     _bpe(
@@ -2580,7 +2588,8 @@ _CELULAS_BPE_TM = _variante_bpe(
         ),
         "eventos": (
             "110111 (prazo de 168 h, J07a, é do autorizador), 110300 e 110301; o não embarque, o excesso de "
-            "bagagem (I20a, 703) e o 112140 (1083) são recusados antes da rede (422) e o 110116 fica pendente"
+            "bagagem (I20a, 703) e o 112140 (1083) são recusados antes da rede (422) e o 110116 fica pendente."
+            " Mesmas regras do BP-e normal: reserva da tentativa sem travar a rede, prova válida ou nada (631 sem prova não é aceite), produção por variante antes da rede."
         ),
         "contingência": (
             "off-line (tpEmis 2, regras H05 a H08): dhCont e xJust no ide, sem QR Code nem sign (o TM não tem "
@@ -2657,7 +2666,8 @@ _CELULAS_BPE_TA = _variante_bpe(
         "eventos": (
             "110111, 110115, 112140, 110300 e 110301 (NT TA §2.6 e §6, NT 2026.004 §6, NT 2026.001): cancelamento "
             "recusado com não embarque (504) ou fornecimento não realizado (1086) e 112140 com não embarque "
-            "(1084), antes da rede; 110116 e 110117 não constam da relação do TA (422)"
+            "(1084), antes da rede; 110116 e 110117 não constam da relação do TA (422)."
+            " Mesmas regras do BP-e normal: reserva da tentativa sem travar a rede, prova válida ou nada (631 sem prova não é aceite), produção por variante antes da rede."
         ),
         "contingência": (
             "off-line (tpEmis 2, regras F05 a F08): dhCont e xJust no ide, sign RSA-SHA1 no QR Code, linha de "
