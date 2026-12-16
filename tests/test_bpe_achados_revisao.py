@@ -157,3 +157,32 @@ async def test_motivo_da_consulta_cabe_na_coluna(
     gravado = (await sessao_db.scalars(select(FiscalDocument))).one()
     assert gravado.xml_autorizado is not None
     assert gravado.mensagem_status == "M" * 500
+
+
+@VARIANTES
+@pytest.mark.parametrize("cstat", ["218", "224", "101", "102"])
+async def test_numero_que_o_autorizador_guardou_nao_volta_na_tentativa_nova(
+    cliente, tenant, transporte_falso, var, cstat
+) -> None:
+    """218 (já cancelado) e 224 (já substituído) na base da SEFAZ, e as situações 101 e 102: o número fica com o
+    autorizador. A tentativa nova recebe outro, e a emissão seguinte também não o repete. Controle: a rejeição comum
+    (999) segue devolvendo o número (`test_onb_021_onb_022_...`)."""
+    from tests.test_bpe_rotas_v1 import _autorizador
+    from tests.test_bpe_variantes_rotas_v1 import _ret
+
+    _autorizador(
+        transporte_falso, recepcao=lambda corpo: _ret(corpo, cstat=cstat, com_protocolo=False)
+    )
+    primeira = _v2(var, FILIAL_A, ambiente="homologacao")
+    rejeitada = (await _emitir_v2(cliente, tenant, var, primeira)).json()
+    assert rejeitada["estado"] == "rejeitado" and rejeitada["numero"] == 1, rejeitada
+
+    _autorizador(transporte_falso, recepcao=lambda corpo: _ret(corpo))
+    nova = _v2(var, FILIAL_A, ambiente="homologacao", substitui_referencia=primeira["referencia"])
+    autorizada = (await _emitir_v2(cliente, tenant, var, nova)).json()
+    seguinte = (
+        await _emitir_v2(cliente, tenant, var, _v2(var, FILIAL_A, ambiente="homologacao"))
+    ).json()
+
+    assert autorizada["estado"] == "autorizado" and autorizada["numero"] == 2
+    assert seguinte["numero"] == 3

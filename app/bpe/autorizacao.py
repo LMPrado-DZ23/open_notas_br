@@ -19,6 +19,9 @@ CSTAT_AUTORIZADA = frozenset({"100", "150"})
 #: Duplicidade (§5.3, "Validações de Banco de Dados", rejeições 539 e 204): o BP-e pode existir no autorizador —
 #: nem rejeição nem autorização.
 CSTAT_INCERTA = frozenset({"204", "539"})
+#: Rejeições 218 ("BP-e já está cancelado na base de dados da SEFAZ") e 224 ("já está substituído"), e as situações 101
+#: (cancelado) e 102 (substituído): o autorizador guarda o número, e a tentativa nova não o reaproveita.
+NUMERO_GUARDADO_NO_AUTORIZADOR = frozenset({"218", "224", "101", "102"})
 PROTOCOLO = re.compile(r"[0-9]{15}")
 _NS = {"n": NS}
 
@@ -90,6 +93,7 @@ def montar_proc(
 __all__ = [
     "CSTAT_AUTORIZADA",
     "CSTAT_INCERTA",
+    "NUMERO_GUARDADO_NO_AUTORIZADOR",
     "ResultadoBPe",
     "interpretar_retorno",
     "montar_proc",

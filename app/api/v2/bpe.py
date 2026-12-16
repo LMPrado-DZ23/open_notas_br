@@ -59,7 +59,7 @@ from app.api.v2.documentos import (
     verificar_cota,
 )
 from app.bpe import ErroBPe, gerador, gerador_ta, gerador_tm, pedido_ta, pedido_tm, servico
-from app.bpe.autorizacao import CSTAT_AUTORIZADA, CSTAT_INCERTA
+from app.bpe.autorizacao import CSTAT_AUTORIZADA, CSTAT_INCERTA, NUMERO_GUARDADO_NO_AUTORIZADOR
 from app.bpe.consulta import CSTAT_NAO_CONSTA
 from app.bpe.pedido import DocumentoBPeIn, EmitenteBPeIn, conferir
 from app.bpe.simulador import URL_SIMULADOR, SefazSimuladaBPe
@@ -293,6 +293,9 @@ def montar_router(
             documento is None
             or ja_reaproveitado is not None
             or documento.protocolo
+            # O autorizador guardou este número: o bilhete já está cancelado (218) ou substituído (224) na base, ou
+            # a resposta foi a situação 101/102. Não volta: a tentativa nova recebe número novo.
+            or documento.codigo_status in NUMERO_GUARDADO_NO_AUTORIZADOR
             or documento.serie != str(pedido.serie)
             or anterior.ambiente != pedido.ambiente
             # A numeração é por CNPJ do emitente (filial): o número rejeitado de uma não sai na sequência de outra.
