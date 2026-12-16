@@ -20173,9 +20173,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 44,
-                "minLength": 44,
-                "pattern": "^[0-9]{44}$"
+                "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+                "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
               },
               {
                 "type": "null"
@@ -20657,8 +20656,9 @@
           },
           "chave": {
             "type": "string",
-            "pattern": "^[0-9]{44}$",
-            "title": "Chave"
+            "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+            "title": "Chave",
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
           },
           "tipo_cte": {
             "type": "string",
@@ -26382,7 +26382,7 @@
         "properties": {
           "chave": {
             "type": "string",
-            "pattern": "^[0-9]{44}$",
+            "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
             "title": "Chave",
             "description": "chCTe do CT-e anterior (modelo 57)"
           },
@@ -26398,7 +26398,8 @@
           "nfes_parciais": {
             "items": {
               "type": "string",
-              "pattern": "^[0-9]{44}$"
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
             },
             "type": "array",
             "title": "Nfes Parciais",
