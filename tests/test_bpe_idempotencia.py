@@ -17,7 +17,7 @@ from app.db.models.bpe import NumeracaoBPe
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from tests import bpe_comum as c
 from tests import bpe_variantes as v
@@ -347,6 +347,37 @@ async def test_circuito_aberto_nao_gasta_a_chave_e_a_repeticao_envia_o_mesmo_bil
     assert repetida.status_code == 200 and repetida.json()["autorizado"] is True, repetida.text
     assert repetida.json()["chave"] == chave_do_bilhete and repetida.json()["numero"] == int(numero)
     assert len(enviados) == 1 and (await _contagens(sessao_db))[:3] == (1, 1, 1)
+
+
+@VARIANTES
+async def test_reenvio_do_que_nunca_saiu_confere_a_producao_de_novo(
+    cliente, tenant, transporte_falso, sessao_db, monkeypatch, var
+) -> None:
+    """A habilitação foi retirada entre a primeira tentativa (circuito aberto) e a repetição: nada sai."""
+    from app.bpe import servico
+    from app.core.circuit import CircuitoAberto
+
+    enviados: list[dict] = []
+    _autoriza(transporte_falso, enviados)
+    chave = _chave()
+    executar = servico.executar
+
+    async def aberto(*args, **kwargs):
+        raise CircuitoAberto(30)
+
+    monkeypatch.setattr(servico, "executar", aberto)
+    assert (await _emitir(cliente, tenant, var, chave)).status_code == 504
+    await sessao_db.execute(update(FiscalDocument).values(ambiente="producao"))
+    await sessao_db.commit()
+    monkeypatch.setattr(servico, "executar", executar)
+
+    repetida = await _emitir(cliente, tenant, var, chave)
+
+    assert repetida.status_code == 403, repetida.text
+    assert repetida.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO"
+    assert enviados == []
+    sessao_db.expire_all()
+    assert (await sessao_db.scalars(select(FiscalDocument))).one().codigo_status is None
 
 
 @VARIANTES

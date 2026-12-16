@@ -353,6 +353,8 @@ async def _repeticao(
             proxima_acao=f"POST /v1/{variante.slug}/{chave}/consultar antes de repetir",
             chave=chave,
         )
+    # A habilitação pode ter sido retirada depois da primeira tentativa: este é o único caminho da repetição que envia.
+    exigir_producao_habilitada(tenant, modelo=variante.slug, ambiente=existente.ambiente)
     # Nunca saiu: volta a ser "em voo" e segue o caminho da emissão, com o mesmo número e o mesmo XML assinado.
     uf = servico.uf_do_documento(existente)
     url = await servico.url_servico(
