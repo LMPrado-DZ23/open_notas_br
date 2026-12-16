@@ -7,6 +7,10 @@
 do tenant, com o CNPJ do seu certificado ativo. O pedido não aceita CNPJ de outro contribuinte para o
 `Prestador`/`Consulente`: perguntar pelas notas de terceiros seria usar o certificado de um tenant para ler os
 dados de outro. Os demais filtros (tomador, intermediário, prestador na consulta de tomadas) só restringem.
+
+**Produção**: consultar abre o A1 contra o webservice de produção do município, então exige o escopo de
+emissão mesmo sendo `GET` (`exigir_escopo_de_consulta`, a régua da consulta da NF-e), antes do certificado e da
+rede. Não passa pela habilitação do modelo: consultar não emite, não cancela nem consome número.
 """
 
 from __future__ import annotations
@@ -15,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
 from app.core.config import Settings
+from app.core.transmissao import exigir_escopo_de_consulta
 from app.core.vault import obter_cofre
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
@@ -45,6 +50,7 @@ async def preparar(
     transporte: TransporteSoapAbrasf,
 ) -> tuple[DriverAbrasf204, IdentificacaoPessoa]:
     """O driver do município da configuração fiscal e o prestador (o próprio tenant) que consulta."""
+    exigir_escopo_de_consulta(tenant, ambiente=ambiente)
     config = await _config_do_tenant(sessao, tenant.id, ambiente, municipio_ibge)
     emissor = await emissor_do_registro(
         sessao,

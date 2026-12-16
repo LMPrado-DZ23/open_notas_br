@@ -758,6 +758,10 @@ class TestCrash:
         )
 
 
+#: Teto para a outra consulta chegar à rede; estoura se uma delas não chegar (regressão), não por lentidão comum.
+PRAZO_DA_BARREIRA_S = 60
+
+
 class TestEscopoDoLote:
     async def test_o_lote_so_junta_faturas_que_ele_mesmo_cria_do_prestador_da_configuracao(
         self, cliente, sessao_db, prestador, transporte
@@ -786,9 +790,21 @@ class TestEscopoDoLote:
     async def test_consultas_simultaneas_do_mesmo_lote_gravam_as_notas_uma_so_vez(
         self, cliente, sessao_db, prestador, transporte
     ) -> None:
+        """As duas consultas se encontram na rede por uma barreira, não por um `sleep`: numa máquina carregada a
+        segunda podia chegar depois de a primeira gravar e nem perguntar ao município."""
         lote_id = (await enviar_lote(cliente, prestador, "lote-conc-aaaa")).json()["id"]
         transporte.respostas["ConsultarLoteRps"] = [lote_processado(1, 2)]
-        transporte.pausa_s = 0.4
+        ambas_na_rede = asyncio.Barrier(2)
+        original = transporte.enviar
+
+        async def enviar(**kwargs):
+            if kwargs["acao_soap"].rsplit("/", 1)[1] == "ConsultarLoteRps":
+                # Prazo só para falhar em vez de travar a suíte se uma delas não chegar à rede.
+                async with asyncio.timeout(PRAZO_DA_BARREIRA_S):
+                    await ambas_na_rede.wait()
+            return await original(**kwargs)
+
+        transporte.enviar = enviar
 
         primeira, segunda = await asyncio.gather(
             cliente.post(f"{ROTA}/{lote_id}/consultar", headers=cabecalho(prestador)),

@@ -111,7 +111,7 @@ transporte ou retorno fora do leiaute é 502, nunca lista vazia.
 
 **Nota já cancelada.** `CompNfse` com `NfseCancelamento` (achado na consulta por RPS, no lote ou na reconciliação) não é autorização: o documento é gravado com `cancelado_em`, a fatura fica `cancelled` com o evento `cancelada_no_municipio` e não há webhook de autorização.
 
-**Produção.** O lote e a substituição passam pela mesma trava da emissão unitária: em `producao`, o modelo `nfse-municipal` precisa estar em `tenant.producao_modelos` e a chave precisa do escopo `producao` (403 `AMBIENTE_PRODUCAO_NAO_HABILITADO` ou `ESCOPO_INSUFICIENTE`, antes do certificado e do número). As consultas de leitura não passam por ela.
+**Produção.** O lote e a substituição passam pela mesma trava da emissão unitária: em `producao`, o modelo `nfse-municipal` precisa estar em `tenant.producao_modelos` e a chave precisa do escopo `producao` (403 `AMBIENTE_PRODUCAO_NAO_HABILITADO` ou `ESCOPO_INSUFICIENTE`, antes do certificado e do número). As consultas de leitura não passam pela habilitação do modelo (consultar não emite, não cancela nem numera), mas, como a consulta da NF-e, a consulta de `producao` usa o A1 contra o município e exige chave com escopo declarado e `emissao` (403 `ESCOPO_INSUFICIENTE` antes do certificado), mesmo nos `GET /v1/nfse/municipal/...`.
 
 Exceção inesperada do transporte (não só `ErroTransporteAbrasf`) na recepção, na consulta por RPS ou na consulta do lote é desfecho ambíguo: o lote fica `ambiguo` e gravado, e a mesma chave nunca reenvia. Na recusa, o item sem mensagem própria leva as dos outros RPS, com o RPS de origem.
 
