@@ -2287,7 +2287,7 @@
           }
         },
         {
-          "name": "Pede um evento (cancelamento, carta de correção) com prova",
+          "name": "Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova",
           "request": {
             "method": "POST",
             "header": [
@@ -4269,13 +4269,43 @@
             "description": "Emite NFC-e com contrato próprio, sem permitir que NF-e 55 atravesse o caminho.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"sincrono\": true,\n  \"assinatura_qrcode\": \"\"\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"sincrono\": true,\n  \"versao_qrcode\": \"3\",\n  \"assinatura_qrcode\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             }
+          }
+        },
+        {
+          "name": "Serviços do EPEC da NFC-e (SEFAZ-SP): endereço da fonte e pendências (não consulta a SEFAZ)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfce/epec/servicos",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfce",
+                "epec",
+                "servicos"
+              ]
+            },
+            "description": ""
           }
         },
         {
@@ -4307,7 +4337,7 @@
             "description": "Devolve o XML NFC-e assinado; não há chamada a autorizador.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"sincrono\": true,\n  \"assinatura_qrcode\": \"\"\n}",
+              "raw": "{\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"natureza_operacao\": \"VENDA DE MERCADORIA\",\n  \"modelo\": \"65\",\n  \"ambiente\": \"2\",\n  \"serie\": 1,\n  \"modalidade_frete\": \"9\",\n  \"informacoes_adicionais\": \"\",\n  \"frete\": \"0\",\n  \"seguro\": \"0\",\n  \"outras_despesas\": \"0\",\n  \"incluir_ibscbs\": false,\n  \"validar_ncm\": false,\n  \"tipo_emissao\": \"1\",\n  \"contingencia\": {},\n  \"url_qrcode\": \"\",\n  \"url_consulta\": \"\",\n  \"sincrono\": true,\n  \"versao_qrcode\": \"3\",\n  \"assinatura_qrcode\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4317,7 +4347,7 @@
           }
         },
         {
-          "name": "Enfileira intenção local de cancelamento NFC-e, sem transmissão",
+          "name": "Cancela a NFC-e (evento 110111) — transmite ao autorizador, com a prova gravada",
           "request": {
             "method": "POST",
             "header": [
@@ -4343,7 +4373,7 @@
                 "cancelamento"
               ]
             },
-            "description": "Registra a intenção sobre uma NFC-e já autorizada, sem abrir transporte.",
+            "description": "Mesmo serviço do `/v1/nfe/{chave}/cancelar` e do `/v2` (`app.nfe.evento_servico.registrar`).\n\nAté 15/12/2026 esta rota só gravava a intenção local, sem transmitir. Agora ela grava a intenção (quem pediu,\ncom que justificativa) e transmite o 110111 com o endereço de evento do modelo 65 da UF do emitente:\n\n- 135: `registrado` e `autorizada` true, `cstat` e `protocolo` do evento, a nota fica cancelada e o webhook\n  `nfce.cancelada` sai;\n- 573: a consulta de situação busca a prova; sem ela, `cancelamento_a_confirmar` e a nota não muda;\n- rejeição: 422 com o `cStat` literal; queda: 504, e repetir o mesmo pedido é seguro;\n- repetição depois do cancelamento: o evento gravado volta (`ja_estava_registrado`), nada é enviado;\n- NFC-e cancelada por substituição (110112): 409, nada é enviado.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"justificativa\": \"\"\n}",
@@ -4356,7 +4386,7 @@
           }
         },
         {
-          "name": "Consulta a intenção local de cancelamento NFC-e",
+          "name": "Cancelamento da NFC-e: o pedido e a situação real do evento 110111 (prova gravada)",
           "request": {
             "method": "GET",
             "header": [
@@ -4382,7 +4412,46 @@
                 "cancelamento"
               ]
             },
-            "description": ""
+            "description": "Os mesmos campos do `POST`, pela situação gravada: `registrado` e `autorizada` só com o 110111 registrado com\nprova; `cancelamento_a_confirmar` quando o último retorno foi 573 e a prova ainda não veio."
+          }
+        },
+        {
+          "name": "Cancela a NFC-e por substituição (evento 110112, NT 2018.004) — transmite ao autorizador",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/nfce/{chave}/cancelamento-substituicao",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "nfce",
+                "{chave}",
+                "cancelamento-substituicao"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"justificativa\": \"\",\n  \"chave_substituta\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           }
         },
         {
@@ -4596,7 +4665,7 @@
           }
         },
         {
-          "name": "Enfileira NFC-e offline para regularização local, sem transmissão",
+          "name": "Regulariza agora a NFC-e off-line, pelo mesmo caminho do worker (transmite com a mesma chave)",
           "request": {
             "method": "POST",
             "header": [
@@ -4622,11 +4691,11 @@
                 "regularizacao"
               ]
             },
-            "description": "Registra a intenção de regularização, sem abrir transporte ou certificado."
+            "description": "Uma operação só com o worker (`app.contingencia.regularizacao_nfce.regularizar_agora`).\n\nAté 15/12/2026 esta rota gravava uma intenção local, sem transmitir, ao lado do worker. Agora ela dá o passo do\nworker para esta chave: reserva por prazo (item com outro worker ou na espera não sai de novo), consulta antes de\nreenviar o que ficou sem desfecho, trava de produção e escopo. A resposta mantém o contrato: `status` `pending`,\n`processing` (enviada sem desfecho), `rejected` ou `authorized`; `autorizada` e `protocolo` só com a prova gravada."
           }
         },
         {
-          "name": "Consulta o estado local da regularização NFC-e",
+          "name": "Estado da regularização da NFC-e off-line (a linha que o worker e a rota de transmissão atualizam)",
           "request": {
             "method": "GET",
             "header": [

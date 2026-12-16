@@ -21,7 +21,12 @@ from app.nfe.base import (
     _t,
     digito_verificador,
 )
-from app.nfe.qrcode import montar_offline_v3, montar_online_v3, montar_payload_offline_v3
+from app.nfe.qrcode import (
+    montar_offline_v3,
+    montar_online_v2,
+    montar_online_v3,
+    montar_payload_offline_v3,
+)
 from app.nfe.validacao import ErroValidacaoNFe
 
 NS = f"{{{NS_NFE}}}"
@@ -291,10 +296,21 @@ def _suplemento(
     dia: int,
     assinar_qrcode: Callable[[str], str] | None,
 ) -> None:
-    """`infNFeSupl` da NFC-e (QR Code v3 e URL de consulta); a NF-e não tem o grupo."""
+    """`infNFeSupl` da NFC-e (QR Code v3 ou v2 e URL de consulta); a NF-e não tem o grupo."""
     if nota.modelo == "65":
         supl = _sub(raiz, "infNFeSupl", None)
-        if nota.tipo_emissao == "9":
+        if nota.versao_qrcode == "2":
+            # QR Code v2: só na emissão normal, com o CSC aberto do cofre (`app.nfe.qrcode_uf`, `app.nfe.csc`).
+            if nota.csc is None or nota.tipo_emissao != "1":
+                raise ErroDeNFe("QR Code v2 só na NFC-e de emissão normal e com o CSC do cofre")
+            qr_code = montar_online_v2(
+                chave=chave,
+                ambiente=nota.ambiente,
+                id_csc=nota.csc.id_token,
+                csc=nota.csc.valor,
+                url_base=nota.url_qrcode or "",
+            )
+        elif nota.tipo_emissao == "9":
             if assinar_qrcode is None:
                 raise ErroDeNFe(
                     "NFC-e off-line exige o certificado do emitente para assinar o QR Code"

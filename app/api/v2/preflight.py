@@ -249,9 +249,14 @@ def _adesao_municipal(municipio: str) -> ItemOut:
     )
 
 
-async def _csc(db: AsyncSession, tenant: Tenant, modelo: str, uf: str, ambiente: str) -> ItemOut:
+async def _csc(
+    db: AsyncSession, tenant: Tenant, modelo: str, uf: str, ambiente: str, versao_qrcode: str
+) -> ItemOut:
     if modelo != "nfce":
         return _item("csc", "nao_se_aplica", "CSC é só da NFC-e")
+    if versao_qrcode != "2":
+        # O QR Code v3 não usa CSC (NT 2025.001 §02.1; Manual DANFE NFC-e v6.0 §4.4, Observação 1).
+        return _item("csc", "nao_se_aplica", "o QR Code v3 não usa CSC; só o v2 o exige")
     if ambiente == "simulacao":
         return _item("csc", "nao_se_aplica", "a SEFAZ simulada não confere o CSC")
     existe = await db.scalar(
@@ -454,6 +459,10 @@ async def preflight(
         le=999,
         description="série da NF-e/NFC-e; na NFS-e a série é a da configuração fiscal do município",
     ),
+    versao_qrcode: Literal["2", "3"] = Query(
+        default="3",
+        description="versão do QR Code da NFC-e que será emitida: o CSC só é conferido no v2",
+    ),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
@@ -490,7 +499,7 @@ async def preflight(
             _ambiente(modelo, ambiente, tenant, settings),
             await _certificado(db, tenant, cnpj),
             _credenciamento_uf(modelo, sigla),
-            await _csc(db, tenant, modelo, sigla, ambiente),
+            await _csc(db, tenant, modelo, sigla, ambiente, versao_qrcode),
             await _responsavel_tecnico(db, tenant, modelo, sigla),
             await _serie(db, tenant, modelo, serie, config),
         ]

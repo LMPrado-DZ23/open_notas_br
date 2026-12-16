@@ -124,6 +124,11 @@ ROTAS_COM_METODO = {
         "enfileirarCancelamentoNfce",
         "/v1/nfce/${encodeURIComponent(chave)}/cancelamento",
     ),
+    "/v1/nfce/epec/servicos": ("servicosEpecNfce", "/v1/nfce/epec/servicos"),
+    "/v1/nfce/{chave}/cancelamento-substituicao": (
+        "cancelarNfcePorSubstituicao",
+        "/v1/nfce/${encodeURIComponent(chave)}/cancelamento-substituicao",
+    ),
     "/v1/nfce/{chave}/cancelamento/preparar": (
         "prepararCancelamentoNfce",
         "/v1/nfce/${encodeURIComponent(chave)}/cancelamento/preparar",

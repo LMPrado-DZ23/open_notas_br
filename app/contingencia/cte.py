@@ -27,6 +27,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contingencia.svc import svc_da_chave
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
@@ -39,12 +40,6 @@ from notasbr.chave import codigo_uf
 AUTORIZADOR_DA_SVC = {"SVC-RS": "SVRS", "SVC-SP": "SVSP"}
 #: Consulta Status na SVC: "Serviço SVC em operação" (MOC CT-e 4.00 §4.6.5, regra M04).
 CSTAT_SVC_EM_OPERACAO = "113"
-_SVC_DO_TPEMIS = {"7": "SVC-RS", "8": "SVC-SP"}
-
-
-def svc_da_chave(chave: str) -> str | None:
-    """SVC que autorizou o CT-e ou CT-e OS, pelo modelo e pelo `tpEmis` da chave; `None` no autorizador normal."""
-    return _SVC_DO_TPEMIS.get(chave[34]) if chave[20:22] in {"57", "67"} else None
 
 
 async def url_da_svc(

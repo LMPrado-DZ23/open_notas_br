@@ -1,4 +1,8 @@
-"""Contrato local de cancelamento NFC-e, sem transporte ou prova fiscal."""
+"""Intenção local de cancelamento NFC-e (preparar e simular, sem transporte nem prova fiscal).
+
+Desde 15/12/2026 o `POST /v1/nfce/{chave}/cancelamento` transmite o 110111 (`tests/test_nfce_cancelamento_v1.py`);
+aqui a intenção é criada pelo serviço, como a rota faz antes de transmitir.
+"""
 
 from __future__ import annotations
 
@@ -13,7 +17,6 @@ from app.core.catalogo_erros import ErroDeCliente
 from app.db.models.enums import StatusCancelamentoNfce, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.nfce_cancelamento import NfceCancelamento
-from app.db.models.tenant import Tenant
 from app.nfe import cancelamento_nfce_offline
 from app.nfe.assinatura import ErroAssinatura
 from app.nfe.base import digito_verificador
@@ -68,6 +71,17 @@ async def _documento_autorizado(
     return documento
 
 
+async def _intencao(sessao_db, tenant_id, chave: str, justificativa: str = JUSTIFICATIVA):
+    return await cancelamento_nfce_offline.enfileirar(
+        sessao_db,
+        tenant_id=uuid.UUID(str(tenant_id)),
+        chave=chave,
+        justificativa=justificativa,
+        solicitado_por="teste",
+        origem="api_key",
+    )
+
+
 async def _preparar_com_certificado(cliente, tenant_pronto, monkeypatch, certificado, chave):
     async def certificado_ativo(db, tenant_id):
         assert tenant_id == uuid.UUID(tenant_pronto["tenant"]["id"])
@@ -89,30 +103,15 @@ async def test_enfileira_cancelamento_nfce_idempotente(cliente, tenant_pronto, s
     chave = CHAVE_NFCE
     await _documento_autorizado(sessao_db, tenant_pronto["tenant"]["id"], chave=chave)
 
-    primeira = await cliente.post(
-        f"/v1/nfce/{chave}/cancelamento",
-        json={"justificativa": JUSTIFICATIVA},
-        headers=tenant_pronto["cabecalho"],
-    )
-    segunda = await cliente.post(
-        f"/v1/nfce/{chave}/cancelamento",
-        json={"justificativa": f"  {JUSTIFICATIVA}  "},
-        headers=tenant_pronto["cabecalho"],
+    primeira = await _intencao(sessao_db, tenant_pronto["tenant"]["id"], chave)
+    segunda = await _intencao(
+        sessao_db, tenant_pronto["tenant"]["id"], chave, f"  {JUSTIFICATIVA}  "
     )
 
-    assert primeira.status_code == 200, primeira.text
-    assert segunda.status_code == 200, segunda.text
-    assert primeira.json()["status"] == StatusCancelamentoNfce.PENDENTE.value
-    assert primeira.json()["justificativa"] == JUSTIFICATIVA
-    tenant_atual = await sessao_db.get(Tenant, uuid.UUID(tenant_pronto["tenant"]["id"]))
-    assert tenant_atual is not None
-    assert primeira.json()["solicitado_por"] == tenant_atual.api_key_prefix
-    assert primeira.json()["origem"] == "api_key"
-    assert primeira.json()["autorizada"] is False
-    assert primeira.json()["protocolo"] is None
-    assert segunda.json()["chave"] == chave
-    assert segunda.json()["solicitado_por"] == tenant_atual.api_key_prefix
-    assert segunda.json()["origem"] == "api_key"
+    assert primeira.id == segunda.id
+    assert primeira.status is StatusCancelamentoNfce.PENDENTE
+    assert primeira.justificativa == JUSTIFICATIVA
+    assert (primeira.solicitado_por, primeira.origem) == ("teste", "api_key")
     assert (
         await sessao_db.scalar(
             select(func.count())
@@ -127,6 +126,7 @@ async def test_enfileira_cancelamento_nfce_idempotente(cliente, tenant_pronto, s
     )
     assert consulta.status_code == 200, consulta.text
     assert consulta.json()["status"] == StatusCancelamentoNfce.PENDENTE.value
+    assert consulta.json()["autorizada"] is False and consulta.json()["protocolo"] is None
 
 
 async def test_prepara_evento_assinado_localmente_sem_alterar_documento(
@@ -138,12 +138,7 @@ async def test_prepara_evento_assinado_localmente_sem_alterar_documento(
         chave=CHAVE_NFCE_PREPARO,
         cnpj_emitente=CNPJ_EMITENTE,
     )
-    intencao = await cliente.post(
-        f"/v1/nfce/{CHAVE_NFCE_PREPARO}/cancelamento",
-        json={"justificativa": JUSTIFICATIVA},
-        headers=tenant_pronto["cabecalho"],
-    )
-    assert intencao.status_code == 200, intencao.text
+    await _intencao(sessao_db, tenant_pronto["tenant"]["id"], CHAVE_NFCE_PREPARO)
 
     certificado = CertificadoA1.de_pfx(gerar_pfx(cnpj=CNPJ_EMITENTE), SENHA)
     preparada = await _preparar_com_certificado(
@@ -201,12 +196,7 @@ async def test_preparacao_rejeita_certificado_de_outro_emitente(
         chave=CHAVE_NFCE_PREPARO,
         cnpj_emitente=CNPJ_EMITENTE,
     )
-    intencao = await cliente.post(
-        f"/v1/nfce/{CHAVE_NFCE_PREPARO}/cancelamento",
-        json={"justificativa": JUSTIFICATIVA},
-        headers=tenant_pronto["cabecalho"],
-    )
-    assert intencao.status_code == 200, intencao.text
+    await _intencao(sessao_db, tenant_pronto["tenant"]["id"], CHAVE_NFCE_PREPARO)
     certificado = CertificadoA1.de_pfx(gerar_pfx(cnpj=cnpj_certificado), SENHA)
 
     resposta = await _preparar_com_certificado(
@@ -291,12 +281,7 @@ async def test_preparacao_exige_prova_fiscal_e_xml(
         chave=CHAVE_NFCE_PREPARO,
         cnpj_emitente=CNPJ_EMITENTE,
     )
-    criada = await cliente.post(
-        f"/v1/nfce/{CHAVE_NFCE_PREPARO}/cancelamento",
-        json={"justificativa": JUSTIFICATIVA},
-        headers=tenant_pronto["cabecalho"],
-    )
-    assert criada.status_code == 200, criada.text
+    await _intencao(sessao_db, tenant_pronto["tenant"]["id"], CHAVE_NFCE_PREPARO)
     setattr(documento, campo, valor)
     await sessao_db.commit()
     certificado = CertificadoA1.de_pfx(gerar_pfx(cnpj=CNPJ_EMITENTE), SENHA)
@@ -408,12 +393,7 @@ async def test_cancelamento_simulado_nao_marca_documento_como_cancelado(
 ) -> None:
     documento = await _documento_autorizado(sessao_db, tenant_pronto["tenant"]["id"])
     cabecalho = tenant_pronto["cabecalho"]
-    criado = await cliente.post(
-        f"/v1/nfce/{CHAVE_NFCE}/cancelamento",
-        json={"justificativa": JUSTIFICATIVA},
-        headers=cabecalho,
-    )
-    assert criado.status_code == 200, criado.text
+    await _intencao(sessao_db, tenant_pronto["tenant"]["id"], CHAVE_NFCE)
 
     aceito = await cliente.post(
         f"/v1/nfce/{CHAVE_NFCE}/cancelamento/simular",
@@ -431,6 +411,11 @@ async def test_cancelamento_simulado_nao_marca_documento_como_cancelado(
     assert documento_atual.codigo_status == "100"
     assert documento_atual.cancelado_em is None
     assert documento_atual.protocolo == PROTOCOLO
+
+    # O GET de um retorno sintético nunca afirma registro, mesmo com cStat 135.
+    consulta = await cliente.get(f"/v1/nfce/{CHAVE_NFCE}/cancelamento", headers=cabecalho)
+    assert consulta.json()["simulada"] is True
+    assert (consulta.json()["registrado"], consulta.json()["autorizada"]) == (False, False)
 
     duplicado = await cliente.post(
         f"/v1/nfce/{CHAVE_NFCE}/cancelamento/simular",
@@ -541,12 +526,7 @@ async def test_cancelamento_rejeita_justificativa_diferente_e_fk_cruzada(
 ) -> None:
     documento = await _documento_autorizado(sessao_db, tenant_pronto["tenant"]["id"])
     cabecalho = tenant_pronto["cabecalho"]
-    criado = await cliente.post(
-        f"/v1/nfce/{CHAVE_NFCE}/cancelamento",
-        json={"justificativa": JUSTIFICATIVA},
-        headers=cabecalho,
-    )
-    assert criado.status_code == 200, criado.text
+    await _intencao(sessao_db, tenant_pronto["tenant"]["id"], CHAVE_NFCE)
     conflito = await cliente.post(
         f"/v1/nfce/{CHAVE_NFCE}/cancelamento",
         json={"justificativa": "Outra justificativa válida"},
@@ -575,41 +555,20 @@ async def test_cancelamento_rejeita_justificativa_diferente_e_fk_cruzada(
     await sessao_db.rollback()
 
 
-async def test_rota_mapeia_conflito_para_codigo_409(monkeypatch) -> None:
-    async def conflito(*args, **kwargs):
-        raise cancelamento_nfce_offline.ConflitoCancelamento("não expor no HTTP")
+async def test_rota_mapeia_justificativa_so_de_espacos_para_pedido_invalido(
+    cliente, tenant_pronto, sessao_db
+) -> None:
+    """15 espaços passam no tamanho do corpo e são recusados pelo serviço antes de qualquer envio."""
+    await _documento_autorizado(sessao_db, tenant_pronto["tenant"]["id"])
+    resposta = await cliente.post(
+        f"/v1/nfce/{CHAVE_NFCE}/cancelamento",
+        json={"justificativa": " " * 15},
+        headers=tenant_pronto["cabecalho"],
+    )
 
-    monkeypatch.setattr(nfce, "exigir_escopo_de_transmissao", lambda tenant: None)
-    monkeypatch.setattr(nfce.cancelamento_nfce_offline, "enfileirar", conflito)
-
-    with pytest.raises(ErroDeCliente) as erro:
-        await nfce.enfileirar_cancelamento_nfce(
-            CHAVE_NFCE,
-            nfce.CancelamentoNfceIn(justificativa=JUSTIFICATIVA),
-            tenant=SimpleNamespace(id=uuid.uuid4(), api_key_prefix="teste"),
-            db=SimpleNamespace(),
-        )
-
-    assert erro.value.codigo.value == "CANCELAMENTO_NFCE_CONFLITO"
-
-
-async def test_rota_mapeia_cancelamento_invalido_para_pedido_invalido(monkeypatch) -> None:
-    async def invalido(*args, **kwargs):
-        raise cancelamento_nfce_offline.CancelamentoNfceInvalido("entrada inválida")
-
-    monkeypatch.setattr(nfce, "exigir_escopo_de_transmissao", lambda tenant: None)
-    monkeypatch.setattr(nfce.cancelamento_nfce_offline, "enfileirar", invalido)
-
-    with pytest.raises(ErroDeCliente) as erro:
-        await nfce.enfileirar_cancelamento_nfce(
-            CHAVE_NFCE,
-            nfce.CancelamentoNfceIn(justificativa=JUSTIFICATIVA),
-            tenant=SimpleNamespace(id=uuid.uuid4(), api_key_prefix="teste"),
-            db=SimpleNamespace(),
-        )
-
-    assert erro.value.codigo.value == "PEDIDO_INVALIDO"
-    assert erro.value.detalhe == "entrada inválida"
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+    assert "justificativa" in resposta.json()["detail"]
 
 
 async def test_servico_cancelamento_rejeita_entradas_invalidas(sessao_db, tenant_id) -> None:

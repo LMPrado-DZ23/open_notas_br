@@ -139,6 +139,8 @@ async def test_emissao_monta_a_nota_no_ambiente_pedido(
 
     transporte_falso["impl"] = gravar_e_autorizar
     pedido = {**(PEDIDO if modelo == "55" else _pedido_nfce()), "ambiente": codigo}
+    # O endereço do QR Code muda com o ambiente: omitido, o motor usa o oficial da UF.
+    pedido.pop("url_qrcode", None)
 
     resposta = await cliente.post(
         rota,

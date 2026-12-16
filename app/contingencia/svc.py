@@ -21,8 +21,13 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 
 MODELO_NFE = "55"
-#: `tpEmis` da chave (posição 35) -> SVC que autorizou. Só o modelo 55 tem SVC.
-SVC_POR_TP_EMIS = {"6": "SVC-AN", "7": "SVC-RS"}
+#: `tpEmis` da chave (posição 35) -> SVC que autorizou, por modelo. Regra única para todo documento com SVC:
+#: NF-e 6/7 (MOC 7.0 Anexo III §2.1.3) e CT-e/CT-e OS 7/8 (MOC CT-e 4.00 §11.3.3). NFC-e e MDF-e não têm SVC.
+SVC_POR_MODELO = {
+    MODELO_NFE: {"6": "SVC-AN", "7": "SVC-RS"},
+    "57": {"7": "SVC-RS", "8": "SVC-SP"},
+    "67": {"7": "SVC-RS", "8": "SVC-SP"},
+}
 #: Serviço do ambiente normal -> o mesmo serviço na SVC. O que não está aqui a SVC não atende (Anexo III §2.1.3.4).
 NA_SVC = {
     ServicoSefaz.NFE_CONSULTA_PROTOCOLO: ServicoSefaz.NFE_CONSULTA_PROTOCOLO_SVC,
@@ -39,10 +44,11 @@ class DestinoSvc:
 
 
 def svc_da_chave(chave: str) -> str | None:
-    """`SVC-AN` ou `SVC-RS` se a chave é de NF-e (55) autorizada na SVC; `None` em qualquer outro caso."""
-    if len(chave) != 44 or not chave.isdigit() or chave[20:22] != MODELO_NFE:
+    """SVC que autorizou o documento, pelo modelo e pelo `tpEmis` da chave; `None` no autorizador normal, em modelo
+    sem SVC ou em chave fora do formato."""
+    if len(chave) != 44 or not chave.isdigit():
         return None
-    return SVC_POR_TP_EMIS.get(chave[34])
+    return SVC_POR_MODELO.get(chave[20:22], {}).get(chave[34])
 
 
 async def url_na_svc(
@@ -98,7 +104,8 @@ async def destino_da_chave(
 
     `servico` é o serviço do ambiente normal (`NFE_CONSULTA_PROTOCOLO` ou `NFE_RECEPCAO_EVENTO`).
     """
-    svc = svc_da_chave(chave)
+    # Os serviços daqui são da NF-e: CT-e e CT-e OS da SVC vão por `app.contingencia.cte`.
+    svc = svc_da_chave(chave) if chave[20:22] == MODELO_NFE else None
     if svc is None:
         return None
     url = await url_na_svc(

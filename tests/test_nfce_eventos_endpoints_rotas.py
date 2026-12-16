@@ -8,8 +8,9 @@ A emissão em produção pelo v2 é bloqueada de propósito (`CAPACIDADE_INDISPO
 produção, o documento é emitido em homologação e **marcado como de produção no banco** antes do pedido do evento. O
 que se prova é a escolha da URL do evento pelo ambiente do documento, não a emissão em produção.
 
-Cancelamento **por substituição** da NFC-e não existe no projeto (o modelo 65 só tem o evento `cancelamento`, 110111):
-o teste final trava isso, para a matriz não prometer o que não há.
+Cancelamento **por substituição** da NFC-e (110112, NT 2018.004) existe no 65 e pede a chave da substituta: o teste
+final trava que o pedido sem ela é recusado antes de qualquer envio. O fluxo completo está em
+`tests/test_contrato_v2_cancelamento_substituicao.py`.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from sqlalchemy import update
 from tests.contrato_v2_comum import DESTINATARIO, EMITENTE, cabecalho, pedido_nfce, referencia
 from tests.nfe_comum import retorno_evento
 from tests.test_contrato_v2 import _resposta_homologacao
+from tests.test_nfce_epec_sp import URLS_SP
 from tests.test_nfe_eventos_endpoints_rotas import catalogo
 
 __all__ = ["catalogo"]
@@ -87,7 +89,20 @@ def _pedido(uf: str, ambiente: str) -> dict:
     emitente.update({"uf": uf, "codigo_municipio": MUNICIPIOS[uf]})
     destinatario = copy.deepcopy(DESTINATARIO)  # operação interna: mesma UF do emitente (idDest 1)
     destinatario.update({"uf": uf, "codigo_municipio": MUNICIPIOS[uf]})
-    return pedido_nfce(ambiente=ambiente, emitente=emitente, destinatario=destinatario)
+    corpo = pedido_nfce(ambiente=ambiente, emitente=emitente, destinatario=destinatario)
+    if uf == "SP":
+        # Em SP o registry do QR Code só aceita as URLs da página oficial da SEFAZ-SP.
+        corpo["nfce"] = dict(URLS_SP)
+    elif uf == "AM":
+        # A linha do AM no Portal Nacional não é utilizável (endereço sem esquema): vale a URL do pedido.
+        corpo["nfce"] = {
+            "url_qrcode": "https://nfce.example.invalid/qrcode",
+            "url_consulta": "www.sefaz.am.gov.br/nfce/consulta",
+        }
+    else:
+        # As demais UFs: o motor preenche as URLs pela fonte oficial vigente.
+        corpo["nfce"] = {}
+    return corpo
 
 
 @pytest.mark.parametrize("ambiente", AMBIENTES)
@@ -138,10 +153,10 @@ async def test_cancelamento_da_nfce_vai_ao_evento_do_modelo_65_e_nunca_ao_do_55(
     assert evento_55 not in [url for _, url in envios]
 
 
-async def test_nfce_nao_tem_cancelamento_por_substituicao(
+async def test_cancelamento_por_substituicao_sem_chave_substituta_e_recusado_sem_envio(
     cliente, tenant_pronto, catalogo, envios
 ) -> None:
-    """Só o evento `cancelamento` (110111) existe para o 65: não há rota nem tipo de cancelamento por substituição."""
+    """O 65 tem o 110112 (NT 2018.004), mas sem `dados.chave_substituta` nada é gravado nem enviado."""
     corpo = _pedido("SP", "homologacao")
     await cliente.post(
         "/v2/nfce/documentos", json=corpo, headers=cabecalho(tenant_pronto["cabecalho"], corpo)
@@ -156,5 +171,6 @@ async def test_nfce_nao_tem_cancelamento_por_substituicao(
         headers=tenant_pronto["cabecalho"],
     )
     assert resposta.status_code == 422
-    assert resposta.json()["codigo"] in {"EVENTO_INEXISTENTE_NO_MODELO", "PEDIDO_INVALIDO"}
+    assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+    assert "chave_substituta" in resposta.json()["detail"]
     assert [tipo for tipo, _ in envios] == ["autorizacao"]

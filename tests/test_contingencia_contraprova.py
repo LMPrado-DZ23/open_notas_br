@@ -370,9 +370,9 @@ def test_autorizada_nao_regride() -> None:
 
 
 @pytest.mark.parametrize(
-    ("chave_no_retorno", "status"), [(None, "pendente"), ("outra", "epec_recusado")]
+    ("chave_no_retorno", "status"), [(None, "pendente"), ("outra", "pendente")]
 )
-async def test_epec_573_sem_chave_e_aceito_e_com_outra_chave_e_recusado(
+async def test_epec_573_sem_chave_ou_com_outra_chave_fica_a_confirmar(
     cliente, tenant_pronto, endpoints, roteador: Roteador, chave_no_retorno, status
 ) -> None:
     async def responde(*, url, corpo, timeout_s):
@@ -388,7 +388,10 @@ async def test_epec_573_sem_chave_e_aceito_e_com_outra_chave_e_recusado(
     resposta = await cliente.post(
         "/v1/nfe/emitir", json=_pedido("4"), headers=_cab(tenant_pronto, f"cp-573-{status}")
     )
+    # 573 só conta como duplicidade deste EPEC com a chave presente e igual (29f3ba8,
+    # tests/test_epec_identificacao_retorno.py): sem ela, ou com outra, a linha fica pendente sem protocolo.
     assert resposta.json()["contingencia"]["status"] == status
+    assert resposta.json()["contingencia"]["epec_protocolo"] is None
 
 
 # ---------------------------------------------------------------- item 9

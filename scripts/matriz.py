@@ -1032,7 +1032,16 @@ _CELULAS_NFCE = (
         evidencia=_EVIDENCIA_INTEGRACAO_NFE,
         nota=(
             "POST /v1/nfce/gerar: mod=65 conferido campo a campo contra o pedido, número reservado na chave, "
-            "QR Code v3 (?p=chave|3|tpAmb) e urlChave; sem transmissão"
+            "QR Code v3 (?p=chave|3|tpAmb) e urlChave; sem transmissão. QR Code por registry UF -> versão e URL "
+            "(app/nfe/qrcode_uf.py: v3 em todas as UF pela NT 2025.001 v1.03, v2 sem data de fim e recusado para "
+            "pessoa física; URL oficial só de SP), v2 com o CSC lido do cofre e CSC_AUSENTE antes de numerar, "
+            "hash e modelos conferidos contra os exemplos do Manual DANFE NFC-e v6.0 §4.3.6.1, §4.4.1 e §4.4.2 "
+            "(tests/test_nfce_qrcode_registry.py, tests/test_nfce_qrcode_csc_rota.py); infRespTec também na "
+            "off-line. URL do QR Code e urlChave das 27 UF pelo Portal Nacional da NFC-e "
+            "(data/nfce_qrcode_uf.json, scripts.extrair_qrcode_nfce --check), com a vigência da página (GO, MG, PB, "
+            "RJ, RN) e SP pela página da SEFAZ-SP (QR concorda; urlChave de produção diverge e vale a da SEFAZ-SP); "
+            "preenchidas pelo motor quando o pedido não as traz e conferidas antes de numerar. AM e MA: linha da "
+            "página não utilizável (sem esquema, espaço, parâmetro de exemplo), vale a URL do pedido"
         ),
     ),
     _c(
@@ -1132,9 +1141,32 @@ _CELULAS_NFCE = (
             "Endereço do evento do modelo 65 pela página oficial da NFC-e (SVRS) em AM, GO, MS, MT, PR, RS e SP, "
             "produção e homologação, e nunca o do 55 (tests/test_nfce_eventos_endpoints_rotas.py); as outras 20 UF "
             "seguem com a linha de terceiro (ACBr) até a relação UF -> autorizador da NFC-e entrar como fonte oficial. "
-            "Cancelamento por substituição da NFC-e não existe no projeto. "
-            "A rota v1 de intenção local continua em tests/test_nfce_cancelamento.py"
+            "O cancelamento por substituição (110112) tem linha própria. "
+            "POST /v1/nfce/{chave}/cancelamento transmite pelo mesmo registro de evento (prova, 573 com consulta, "
+            "repetição sem rede, 409 se cancelada por 110112, trava de produção, outro tenant 404; "
+            "tests/test_nfce_cancelamento_v1.py); 110111 e 110112 dividem a trava evento:{chave}:cancelamento "
+            "(tests/test_evento_sequencia_corrida.py)"
         ),
+    ),
+    _c(
+        "NFC-e (65)",
+        "cancelamento",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CERTIFICADO_A1,
+        evidencia="tests/test_nfce_cancelamento_substituicao.py",
+        nota=(
+            "evento 110112 da NT 2018.004 por POST /v1/nfce/{chave}/cancelamento-substituicao e por "
+            "POST /v2/nfce/documentos/{referencia}/eventos (tipo=cancelamento_substituicao, "
+            "tests/test_contrato_v2_cancelamento_substituicao.py): regras da NT §2.7 conferidas antes de assinar "
+            "(tpEmis 1 e 9, 168 h da autorização, emissão até 2 h, vNF, vICMS, destinatário e itens, substituta "
+            "autorizada do mesmo tenant e emitente; tests/test_nfce_substituicao_regras.py), envelope no XSD "
+            "genérico e no envEventoCancSubst_v1.00 do pacote oficial, endereço de evento do modelo 65, nota "
+            "relida com trava depois da rede; sucesso, rejeição, queda, resposta atrasada (reconsulta), repetição "
+            "e dois pedidos simultâneos; a nota vira cancelada, a substituta não muda, a fatura dela fecha e sai "
+            "o webhook. Transporte falso; sem homologação"
+        ),
+        escopo=Escopo(operacao="cancelamento por substituição (110112)"),
     ),
     _c(
         "NFC-e (65)",
@@ -1191,9 +1223,40 @@ _CELULAS_NFCE = (
             "obrigatórios, prazo até o fim do 1º dia útil seguinte (MOC 7.0 Anexo IV §2-§4); DANFE NFC-e com "
             "'EMITIDA EM CONTINGÊNCIA' e 2ª via 'Via do Estabelecimento'; POST /v1/contingencia/{chave}/transmitir "
             "com o mesmo XML e a mesma chave (rejeição, queda e SOAP Fault cobertos); a nº pendente de retorno é "
-            "consultada e inutilizada (§5). Dia útil sem feriados (sem tabela oficial: antecipa o prazo). Fora: "
-            "EPEC da NFC-e (tpEmis 4)"
+            "consultada e inutilizada (§5). Dia útil sem feriados (sem tabela oficial: antecipa o prazo). O EPEC da "
+            "NFC-e (tpEmis 4) tem linha própria. Regularização pelo worker (app/contingencia/regularizacao_nfce.py): "
+            "fila com reserva por prazo e SKIP LOCKED, nada travado durante a rede, espera crescente, consulta da "
+            "chave antes de reenviar o que ficou sem desfecho, aviso contingencia.prazo_vencido, trava de produção "
+            "e escopo; dois workers com banco real sem dupla transmissão e worker que cai devolve o item "
+            "(tests/test_nfce_regularizacao_worker.py); POST /v1/nfce/{chave}/regularizacao dá o mesmo passo do "
+            "worker para a chave. Contrato do PDV em docs/integrations/pdv-nfce.md"
         ),
+    ),
+    _c(
+        "NFC-e (65)",
+        "contingência",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        evidencia="tests/test_nfce_epec_sp.py",
+        nota=(
+            "só SP (NT 2016.002 v1.61; demais UFs recusadas com a regra B22-60, tests/test_nfce_epec_fora.py), pela "
+            "NT 2014.003 v1.01 da SEFAZ-SP: POST /v1/nfce/emitir com tipo_emissao 4 gera a NFC-e (número novo, "
+            "dhCont/xJust), monta o evento 110140 no eventoEPEC_v0.01.xsd oficial (assinado), registra no "
+            "RecepcaoEPEC (sucesso só 136; 485 sem inventar protocolo; 142 com chNFePend), prazo de 24 h (MOC 7.0 "
+            "Anexo I B09-50), bloqueio local de novo EPEC com EPEC vencido (§04.2), DANFE NFC-e com a frase da NT "
+            "e o protocolo/motivo/hora (§03.1a D), regularização com a mesma chave por POST "
+            "/v1/contingencia/{chave}/transmitir, dois pedidos sem reenvio; GET /v1/nfce/epec/servicos mostra os "
+            "endereços e pendências. A transmissão real é recusada (501) até a fonte dar o que falta; os testes "
+            "usam dublê da definição SOAP e transporte simulado"
+        ),
+        fonte=(
+            "pendente: endereços do RecepcaoEPEC (homologação e produção) e do EPECStatusServico de produção "
+            "terminam em '.asm' na página da SEFAZ-SP; namespace e action do Web Service (sem WSDL); se o "
+            "nfeCabecMsg da NT 2014.003 §03.7 ainda é exigido; leiaute da consulta de status (NfeStatusServico2); "
+            "prazo legal da SEFAZ-SP para o bloqueio (NT §04)"
+        ),
+        escopo=Escopo(operacao="EPEC (tpEmis 4)"),
     ),
     _c(
         "NFC-e (65)",

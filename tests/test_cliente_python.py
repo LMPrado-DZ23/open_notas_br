@@ -133,6 +133,22 @@ class TestRotas:
         assert transporte.ultima["url"].endswith(f"/v1/nfe/{'5' * 44}/carta-correcao")
         assert b"correcao" in transporte.ultima["corpo"]
 
+    def test_cancelamento_por_substituicao_da_nfce(self) -> None:
+        transporte = TransporteFalso(corpo={"cstat": "135", "registrado": True})
+        _cliente(transporte).cancelar_nfce_por_substituicao(
+            "5" * 44, "NFC-e emitida em duplicidade", "6" * 44
+        )
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith(f"/v1/nfce/{'5' * 44}/cancelamento-substituicao")
+        assert b'"chave_substituta": "' + b"6" * 44 in transporte.ultima["corpo"]
+
+    def test_servicos_epec_nfce_lista_e_recusa_o_que_nao_e_lista(self) -> None:
+        transporte = TransporteFalso(corpo=[{"servico": "RecepcaoEPEC", "utilizavel": False}])
+        assert _cliente(transporte).servicos_epec_nfce()[0]["servico"] == "RecepcaoEPEC"
+        assert transporte.ultima["url"].endswith("/v1/nfce/epec/servicos")
+        with pytest.raises(ErroDeRede):
+            _cliente(TransporteFalso(corpo={"x": 1})).servicos_epec_nfce()
+
     def test_inutilizar_numeracao(self) -> None:
         transporte = TransporteFalso(corpo={"cstat": "102", "homologada": True})
         pedido = {

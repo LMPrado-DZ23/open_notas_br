@@ -498,14 +498,13 @@ async def _emitir_com_epec(
     assinar e enviar ao AN; o DANFE sai em papel comum com o protocolo do EPEC; depois a NF-e vai à SEFAZ de origem
     com a **mesma chave** (`POST /v1/contingencia/{chave}/transmitir`), em até 168 h (§3.3.8).
     """
-    # Sem endpoint do AN não há EPEC: recusa antes de gastar número.
-    await contingencia.url_do_servico(
+    # Sem serviço para o EPEC (o do AN na NF-e, o da SEFAZ-SP na NFC-e) não há EPEC: recusa antes de gastar número.
+    await contingencia_nfe.exigir_epec_disponivel(
         db,
-        uf="AN",
-        modelo=MODELO_NFE,
+        modelo=pedido.modelo,
         ambiente=tp_amb(ambiente),
-        servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
-        rotulo="registro de eventos do Ambiente Nacional",
+        tenant_id=tenant.id,
+        cnpj=pedido.emitente.cnpj,
     )
     try:
         emitido = await contingencia_nfe.emitir_sem_autorizacao(
