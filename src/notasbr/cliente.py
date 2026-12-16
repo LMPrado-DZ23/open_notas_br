@@ -584,11 +584,15 @@ class Cliente:
         )
 
     def regularizar_nfce(self, chave: str, uf: str) -> dict[str, Any]:
-        """`POST /v1/nfce/{chave}/regularizacao` — enfileira a regularização de NFC-e offline."""
+        """`POST /v1/nfce/{chave}/regularizacao` — regulariza agora a NFC-e off-line, pelo caminho do worker.
+
+        Transmite com a mesma chave (respeita a reserva e a espera; consulta antes de reenviar o que ficou sem
+        desfecho). `status`: `pending`, `processing`, `rejected` ou `authorized`.
+        """
         return self._json(self._pedir("POST", f"/v1/nfce/{chave}/regularizacao?uf={uf}"))
 
     def consultar_regularizacao_nfce(self, chave: str) -> dict[str, Any]:
-        """`GET /v1/nfce/{chave}/regularizacao` — estado da fila local."""
+        """`GET /v1/nfce/{chave}/regularizacao` — estado da regularização (a linha que o worker atualiza)."""
         return self._json(self._pedir("GET", f"/v1/nfce/{chave}/regularizacao"))
 
     def enfileirar_recibo_nfce(self, chave: str, recibo: str) -> dict[str, Any]:

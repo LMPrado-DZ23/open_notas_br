@@ -354,8 +354,8 @@ class TestRotaNfce:
             "/v1/nfce/gerar",
             json={
                 **PEDIDO,
-                "url_qrcode": "https://nfce.exemplo.gov.br/nfce/qrcode",
-                "url_consulta": "https://nfce.exemplo.gov.br/nfce/consulta",
+                "url_qrcode": "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+                "url_consulta": "www.sefaz.go.gov.br/nfce/consulta",
             },
             headers=pronto,
         )
@@ -388,8 +388,8 @@ class TestRotaNfce:
             "/v1/nfce/gerar",
             json={
                 **PEDIDO,
-                "url_qrcode": "https://nfce.exemplo.gov.br/nfce/qrcode",
-                "url_consulta": "https://nfce.exemplo.gov.br/nfce/consulta",
+                "url_qrcode": "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+                "url_consulta": "www.sefaz.go.gov.br/nfce/consulta",
                 "tipo_emissao": "9",
                 "assinatura_qrcode": "YXNzaW5hdHVyYQ==",
                 "contingencia": {
@@ -413,8 +413,8 @@ class TestRotaNfce:
     async def test_nfce_reserva_numero_por_serie_e_modelo(self, cliente, pronto) -> None:
         pedido = {
             **PEDIDO,
-            "url_qrcode": "https://nfce.exemplo.gov.br/nfce/qrcode",
-            "url_consulta": "https://nfce.exemplo.gov.br/nfce/consulta",
+            "url_qrcode": "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+            "url_consulta": "www.sefaz.go.gov.br/nfce/consulta",
         }
         primeira = await cliente.post("/v1/nfce/gerar", json=pedido, headers=pronto)
         segunda = await cliente.post("/v1/nfce/gerar", json=pedido, headers=pronto)
@@ -432,8 +432,8 @@ class TestRotaNfce:
             "/v1/nfce/gerar",
             json={
                 **PEDIDO,
-                "url_qrcode": "https://nfce.exemplo.gov.br/nfce/qrcode",
-                "url_consulta": "https://nfce.exemplo.gov.br/nfce/consulta",
+                "url_qrcode": "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+                "url_consulta": "www.sefaz.go.gov.br/nfce/consulta",
             },
             headers={"X-API-Key": criado.json()["api_key"]},
         )

@@ -4189,7 +4189,7 @@
           }
         },
         {
-          "name": "Consulta a intenção local de cancelamento NFC-e",
+          "name": "Cancelamento da NFC-e: o pedido e a situação real do evento 110111 (prova gravada)",
           "request": {
             "method": "GET",
             "header": [
@@ -4215,7 +4215,7 @@
                 "cancelamento"
               ]
             },
-            "description": ""
+            "description": "Os mesmos campos do `POST`, pela situação gravada: `registrado` e `autorizada` só com o 110111 registrado com\nprova; `cancelamento_a_confirmar` quando o último retorno foi 573 e a prova ainda não veio."
           }
         },
         {
@@ -4468,7 +4468,7 @@
           }
         },
         {
-          "name": "Enfileira NFC-e offline para regularização local, sem transmissão",
+          "name": "Regulariza agora a NFC-e off-line, pelo mesmo caminho do worker (transmite com a mesma chave)",
           "request": {
             "method": "POST",
             "header": [
@@ -4494,11 +4494,11 @@
                 "regularizacao"
               ]
             },
-            "description": "Registra a intenção de regularização, sem abrir transporte ou certificado."
+            "description": "Uma operação só com o worker (`app.contingencia.regularizacao_nfce.regularizar_agora`).\n\nAté 15/12/2026 esta rota gravava uma intenção local, sem transmitir, ao lado do worker. Agora ela dá o passo do\nworker para esta chave: reserva por prazo (item com outro worker ou na espera não sai de novo), consulta antes de\nreenviar o que ficou sem desfecho, trava de produção e escopo. A resposta mantém o contrato: `status` `pending`,\n`processing` (enviada sem desfecho), `rejected` ou `authorized`; `autorizada` e `protocolo` só com a prova gravada."
           }
         },
         {
-          "name": "Consulta o estado local da regularização NFC-e",
+          "name": "Estado da regularização da NFC-e off-line (a linha que o worker e a rota de transmissão atualizam)",
           "request": {
             "method": "GET",
             "header": [

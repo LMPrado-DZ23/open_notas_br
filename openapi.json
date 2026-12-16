@@ -6456,9 +6456,9 @@
         "tags": [
           "nfce"
         ],
-        "summary": "Enfileira NFC-e offline para regularização local, sem transmissão",
-        "description": "Registra a intenção de regularização, sem abrir transporte ou certificado.",
-        "operationId": "enfileirar_regularizacao_nfce_v1_nfce__chave__regularizacao_post",
+        "summary": "Regulariza agora a NFC-e off-line, pelo mesmo caminho do worker (transmite com a mesma chave)",
+        "description": "Uma operação só com o worker (`app.contingencia.regularizacao_nfce.regularizar_agora`).\n\nAté 15/12/2026 esta rota gravava uma intenção local, sem transmitir, ao lado do worker. Agora ela dá o passo do\nworker para esta chave: reserva por prazo (item com outro worker ou na espera não sai de novo), consulta antes de\nreenviar o que ficou sem desfecho, trava de produção e escopo. A resposta mantém o contrato: `status` `pending`,\n`processing` (enviada sem desfecho), `rejected` ou `authorized`; `autorizada` e `protocolo` só com a prova gravada.",
+        "operationId": "regularizar_nfce_v1_nfce__chave__regularizacao_post",
         "parameters": [
           {
             "name": "chave",
@@ -6508,6 +6508,12 @@
               }
             }
           },
+          "403": {
+            "description": "Produção não habilitada para o tenant"
+          },
+          "404": {
+            "description": "Não há NFC-e off-line com esta chave para o tenant"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -6524,7 +6530,7 @@
         "tags": [
           "nfce"
         ],
-        "summary": "Consulta o estado local da regularização NFC-e",
+        "summary": "Estado da regularização da NFC-e off-line (a linha que o worker e a rota de transmissão atualizam)",
         "operationId": "consultar_regularizacao_nfce_v1_nfce__chave__regularizacao_get",
         "parameters": [
           {
@@ -6726,7 +6732,8 @@
         "tags": [
           "nfce"
         ],
-        "summary": "Consulta a intenção local de cancelamento NFC-e",
+        "summary": "Cancelamento da NFC-e: o pedido e a situação real do evento 110111 (prova gravada)",
+        "description": "Os mesmos campos do `POST`, pela situação gravada: `registrado` e `autorizada` só com o 110111 registrado com\nprova; `cancelamento_a_confirmar` quando o último retorno foi 573 e a prova ainda não veio.",
         "operationId": "consultar_cancelamento_nfce_v1_nfce__chave__cancelamento_get",
         "parameters": [
           {
@@ -15100,6 +15107,22 @@
               "title": "Serie"
             },
             "description": "série da NF-e/NFC-e; na NFS-e a série é a da configuração fiscal do município"
+          },
+          {
+            "name": "versao_qrcode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "2",
+                "3"
+              ],
+              "type": "string",
+              "description": "versão do QR Code da NFC-e que será emitida: o CSC só é conferido no v2",
+              "default": "3",
+              "title": "Versao Qrcode"
+            },
+            "description": "versão do QR Code da NFC-e que será emitida: o CSC só é conferido no v2"
           },
           {
             "name": "X-API-Key",
@@ -28788,24 +28811,36 @@
       "NfceV2In": {
         "properties": {
           "url_qrcode": {
-            "type": "string",
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Url Qrcode"
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url Qrcode",
+            "description": "omitida, o motor usa a da fonte oficial vigente da UF (app/nfe/qrcode_uf.py)"
           },
           "url_consulta": {
-            "type": "string",
-            "maxLength": 85,
-            "minLength": 21,
-            "title": "Url Consulta"
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 85,
+                "minLength": 21
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url Consulta",
+            "description": "urlChave; omitida, sai a da fonte oficial, como a página mostra"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "required": [
-          "url_qrcode",
-          "url_consulta"
-        ],
         "title": "NfceV2In",
         "description": "Dados próprios da NFC-e: URLs públicas da UF para o QR Code v3 e a consulta pela chave."
       },
@@ -29796,16 +29831,32 @@
             ]
           },
           "url_qrcode": {
-            "type": "string",
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Url Qrcode"
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url Qrcode",
+            "description": "endereço do QR Code da UF; omitido, o motor usa o da fonte oficial vigente (app/nfe/qrcode_uf.py); informado, tem de estar na fonte (recusa antes de numerar), salvo UF sem linha utilizável"
           },
           "url_consulta": {
-            "type": "string",
-            "maxLength": 85,
-            "minLength": 21,
-            "title": "Url Consulta"
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 85,
+                "minLength": 21
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url Consulta",
+            "description": "urlChave da UF; omitida, sai a da fonte oficial, como a página mostra"
           },
           "sincrono": {
             "type": "boolean",
@@ -29841,9 +29892,7 @@
         "required": [
           "emitente",
           "destinatario",
-          "itens",
-          "url_qrcode",
-          "url_consulta"
+          "itens"
         ],
         "title": "PedidoNfceIn",
         "description": "Contrato próprio da NFC-e, incluindo lote assíncrono testável localmente."
@@ -32263,7 +32312,18 @@
             "title": "Chave"
           },
           "status": {
-            "$ref": "#/components/schemas/StatusRegularizacao"
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "simulated",
+              "not_found",
+              "rejected",
+              "error",
+              "authorized"
+            ],
+            "title": "Status",
+            "description": "pending: na fila; processing: enviada sem desfecho (o worker consulta antes de reenviar); rejected; authorized: autorizada com prova; simulated/not_found/error: só no retorno sintético (/simular)"
           },
           "cstat": {
             "type": "string",
@@ -32315,7 +32375,7 @@
           "simulada"
         ],
         "title": "RegularizacaoOut",
-        "description": "Estado operacional; nunca afirma autorização fiscal."
+        "description": "Estado da regularização da NFC-e off-line; `autorizada` só com o protocolo gravado no documento."
       },
       "RegularizacaoSimuladaIn": {
         "properties": {
@@ -33603,19 +33663,6 @@
           "proximo_passo"
         ],
         "title": "StatusOut"
-      },
-      "StatusRegularizacao": {
-        "type": "string",
-        "enum": [
-          "pending",
-          "processing",
-          "simulated",
-          "not_found",
-          "rejected",
-          "error"
-        ],
-        "title": "StatusRegularizacao",
-        "description": "Estado operacional da fila local de NFC-e offline.\n\nEstes valores não são autorização fiscal. A autorização continua sendo\nprovada somente por protocolo no `FiscalDocument`."
       },
       "StatusServicoOut": {
         "properties": {

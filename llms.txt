@@ -205,11 +205,11 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/nfce/epec/servicos`: Serviços do EPEC da NFC-e (SEFAZ-SP): endereço da fonte e pendências (não consulta a SEFAZ)
 - `POST /v1/nfce/emitir`: Emite NFC-e modelo 65 usando transporte injetável
 - `POST /v1/nfce/gerar`: Gera e assina NFC-e (não transmite)
-- `POST /v1/nfce/{chave}/regularizacao`: Enfileira NFC-e offline para regularização local, sem transmissão
-- `GET /v1/nfce/{chave}/regularizacao`: Consulta o estado local da regularização NFC-e
+- `POST /v1/nfce/{chave}/regularizacao`: Regulariza agora a NFC-e off-line, pelo mesmo caminho do worker (transmite com a mesma chave)
+- `GET /v1/nfce/{chave}/regularizacao`: Estado da regularização da NFC-e off-line (a linha que o worker e a rota de transmissão atualizam)
 - `POST /v1/nfce/{chave}/regularizacao/simular`: Registra retorno sintético da regularização, sem autorização fiscal
 - `POST /v1/nfce/{chave}/cancelamento`: Cancela a NFC-e (evento 110111) — transmite ao autorizador, com a prova gravada
-- `GET /v1/nfce/{chave}/cancelamento`: Consulta a intenção local de cancelamento NFC-e
+- `GET /v1/nfce/{chave}/cancelamento`: Cancelamento da NFC-e: o pedido e a situação real do evento 110111 (prova gravada)
 - `POST /v1/nfce/{chave}/cancelamento/preparar`: Prepara e assina localmente o evento de cancelamento NFC-e, sem transmissão
 - `POST /v1/nfce/{chave}/cancelamento/simular`: Registra retorno sintético do cancelamento NFC-e, sem autorização fiscal
 - `POST /v1/nfce/{chave}/recibo`: Enfileira consulta local do recibo NFC-e, sem transmissão

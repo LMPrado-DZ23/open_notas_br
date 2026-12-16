@@ -95,8 +95,8 @@ ITENS = [
     },
 ]
 PEDIDO_NFE = {"emitente": EMITENTE, "destinatario": DESTINATARIO, "itens": ITENS}
-URL_QRCODE = "https://nfce.exemplo.invalid/qrcode"
-URL_CONSULTA = "https://nfce.exemplo.invalid/consulta"
+URL_QRCODE = "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe"
+URL_CONSULTA = "www.sefaz.go.gov.br/nfce/consulta"
 PEDIDO_NFCE = {
     **PEDIDO_NFE,
     "modelo": "65",

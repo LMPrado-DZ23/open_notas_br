@@ -351,6 +351,7 @@ export type CodigoErro =
   | "CANCELAMENTO_NFCE_CONFLITO"
   | "CAPACIDADE_INDISPONIVEL"
   | "CERTIFICADO_AUSENTE"
+  | "CSC_AUSENTE"
   | "CERTIFICADO_CNPJ_BASE_DIVERGENTE"
   | "CERTIFICADO_VENCIDO"
   | "CERTIFICADO_AMBIGUO"
@@ -744,7 +745,7 @@ export interface NfeGerada {
 /** Estados da intenção local de cancelamento de NFC-e. Nenhum equivale a evento aceito pela SEFAZ. */
 export type StatusCancelamentoNfce = "pending" | "simulated_accepted" | "simulated_rejected";
 
-/** `POST|GET /v1/nfce/{chave}/cancelamento` — estado local, não prova fiscal. */
+/** `POST|GET /v1/nfce/{chave}/cancelamento` — evento 110111 transmitido; `registrado`/`autorizada` só com a prova. */
 export interface CancelamentoNfce {
   chave: string;
   justificativa: string;
@@ -757,18 +758,24 @@ export interface CancelamentoNfce {
   protocolo?: string | null;
   evento_preparado?: boolean;
   evento_preparado_em?: string | null;
+  tipo_evento?: string | null;
+  sequencia?: number | null;
+  registrado?: boolean;
+  ja_estava_registrado?: boolean;
+  cancelamento_a_confirmar?: boolean;
 }
 
-/** Estados da fila local de regularização de NFC-e offline. */
+/** Estados da regularização de NFC-e off-line (`authorized` só com a prova gravada; os sintéticos só em /simular). */
 export type StatusRegularizacaoNfce =
   | "pending"
   | "processing"
   | "simulated"
   | "not_found"
   | "rejected"
-  | "error";
+  | "error"
+  | "authorized";
 
-/** `POST|GET /v1/nfce/{chave}/regularizacao` — fila local, não autorização fiscal. */
+/** `POST|GET /v1/nfce/{chave}/regularizacao` — `autorizada` e `protocolo` só com a prova gravada. */
 export interface RegularizacaoNfce {
   chave: string;
   status: StatusRegularizacaoNfce;
@@ -1191,9 +1198,9 @@ export class ClienteNotas {
   }
 
   /**
-   * `POST /v1/nfce/{chave}/cancelamento` — registra a **intenção** local.
+   * `POST /v1/nfce/{chave}/cancelamento` — transmite o evento 110111 (desde 15/12/2026; o nome ficou).
    *
-   * Não é evento autorizado: `aceito_sinteticamente` só existe depois de uma simulação explícita.
+   * `registrado` e `autorizada` só com a prova gravada; 573 sem ela volta com `cancelamento_a_confirmar`.
    */
   enfileirarCancelamentoNfce(chave: string, justificativa: string): Promise<CancelamentoNfce> {
     return this.pedir<CancelamentoNfce>(
@@ -1239,7 +1246,7 @@ export class ClienteNotas {
     );
   }
 
-  /** `GET /v1/nfce/{chave}/cancelamento` — estado da intenção local. */
+  /** `GET /v1/nfce/{chave}/cancelamento` — o pedido e a situação real do evento 110111. */
   consultarCancelamentoNfce(chave: string): Promise<CancelamentoNfce> {
     return this.pedir<CancelamentoNfce>(
       `/v1/nfce/${encodeURIComponent(chave)}/cancelamento`,
@@ -1266,7 +1273,7 @@ export class ClienteNotas {
     );
   }
 
-  /** `POST /v1/nfce/{chave}/regularizacao?uf=` — enfileira a regularização de NFC-e offline. */
+  /** `POST /v1/nfce/{chave}/regularizacao?uf=` — regulariza agora, pelo caminho do worker (transmite). */
   regularizarNfce(chave: string, uf: string): Promise<RegularizacaoNfce> {
     return this.pedir<RegularizacaoNfce>(
       `/v1/nfce/${encodeURIComponent(chave)}/regularizacao?uf=${encodeURIComponent(uf)}`,
@@ -1274,7 +1281,7 @@ export class ClienteNotas {
     );
   }
 
-  /** `GET /v1/nfce/{chave}/regularizacao` — estado da fila local. */
+  /** `GET /v1/nfce/{chave}/regularizacao` — estado da regularização (a linha que o worker atualiza). */
   consultarRegularizacaoNfce(chave: string): Promise<RegularizacaoNfce> {
     return this.pedir<RegularizacaoNfce>(
       `/v1/nfce/${encodeURIComponent(chave)}/regularizacao`,

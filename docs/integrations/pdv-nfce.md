@@ -28,9 +28,13 @@ CSC são do contribuinte (`docs/DEPENDENCIAS-DO-DONO.md`, D2 e D3).
 - `"2"`: só na emissão normal, com o CSC da UF e do ambiente lido do cofre. Sem CSC: `CSC_AUSENTE`, antes de
   reservar número.
 
-`url_qrcode` e `url_consulta` são as URLs públicas da UF. Em SP o motor confere com a página oficial da SEFAZ-SP e
-recusa outra (`PEDIDO_INVALIDO`); nas demais UFs a fonte oficial (Portal Nacional da NFC-e) ainda não está no
-repositório, e a URL do pedido é usada como veio.
+`url_qrcode` e `url_consulta` são opcionais. Omitidas, o motor usa as da fonte oficial vigente na data de emissão:
+o Portal Nacional da NFC-e (27 UFs, com a vigência que a página publica para GO, MG, PB, RJ e RN) e, em SP, a página
+da SEFAZ-SP. Informadas, têm de estar na fonte; divergência é `PEDIDO_INVALIDO` antes de reservar número. A
+`urlChave` sai como a página mostra. Em AM e MA a linha da página não é URL utilizável (sem esquema, com espaço ou
+parâmetro de exemplo): ali vale a URL do pedido, e sem ela o pedido é recusado.
+
+`GET /v2/preflight?modelo=nfce&versao_qrcode=2` confere o CSC; com o v3 (padrão) o item `csc` não se aplica.
 
 ## 1. Emitir (rede no ar)
 
@@ -75,8 +79,6 @@ repositório, e a URL do pedido é usada como veio.
   ],
   "modelo": "65",
   "ambiente": "2",
-  "url_qrcode": "https://nfce.exemplo.invalido/qrcode",
-  "url_consulta": "https://nfce.exemplo.invalido/consulta",
   "versao_qrcode": "3"
 }
 ```
@@ -150,8 +152,6 @@ O mesmo corpo do passo 1, com `tipo_emissao` `"9"` e o grupo `contingencia` (`dh
   ],
   "modelo": "65",
   "ambiente": "2",
-  "url_qrcode": "https://nfce.exemplo.invalido/qrcode",
-  "url_consulta": "https://nfce.exemplo.invalido/consulta",
   "tipo_emissao": "9",
   "contingencia": {
     "dh_cont": "2026-12-15T10:00:00-03:00",
@@ -177,8 +177,10 @@ ficou sem resposta, **consulta a chave**. Vencido o prazo legal, sai uma vez o w
 a transmissão continua (a autorização sai "fora de prazo", 150). O worker respeita a trava de produção e o escopo
 da chave, como as rotas.
 
-O PDV acompanha por `GET /v1/contingencia/{chave}` (ou a lista `GET /v1/contingencia`) e pode antecipar com
-`POST /v1/contingencia/{chave}/transmitir` (mesma chave, mesmo XML):
+O PDV acompanha por `GET /v1/nfce/{chave}/regularizacao` ou `GET /v1/contingencia/{chave}` (e a lista
+`GET /v1/contingencia`). Para antecipar, `POST /v1/nfce/{chave}/regularizacao?uf=GO` dá o passo do worker para esta
+chave (respeita a reserva e a espera, consulta antes de reenviar; `status` `pending`, `processing`, `rejected` ou
+`authorized`). `POST /v1/contingencia/{chave}/transmitir` continua transmitindo na hora (mesma chave, mesmo XML):
 
 <!-- exemplo: TransmissaoContingenciaOut -->
 ```json

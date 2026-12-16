@@ -1031,6 +1031,17 @@
     ],
     "resposta": "object"
   },
+  "GET /v1/nfce/epec/servicos": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
   "GET /v1/nfce/{chave}/cancelamento": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -1568,6 +1579,11 @@
     "corpo_obrigatorio": [],
     "parametros": [
       [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
         "X-Admin-Token",
         "header",
         false
@@ -1788,6 +1804,11 @@
     "corpo_obrigatorio": [],
     "parametros": [
       [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
         "X-Admin-Key",
         "header",
         false
@@ -1807,6 +1828,11 @@
     ],
     "parametros": [
       [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
         "X-Admin-Key",
         "header",
         false
@@ -1820,6 +1846,11 @@
       "nome"
     ],
     "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
       [
         "X-Admin-Key",
         "header",
@@ -1836,6 +1867,11 @@
   "POST /v1/admin/dlq/{item_id}/replay": {
     "corpo_obrigatorio": [],
     "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
       [
         "X-Admin-Key",
         "header",
@@ -1862,6 +1898,11 @@
   "POST /v1/admin/tenants/{tenant_id}/revogar-chave": {
     "corpo_obrigatorio": [],
     "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
       [
         "X-Admin-Key",
         "header",
@@ -2263,9 +2304,7 @@
     "corpo_obrigatorio": [
       "destinatario",
       "emitente",
-      "itens",
-      "url_consulta",
-      "url_qrcode"
+      "itens"
     ],
     "parametros": [
       [
@@ -2285,9 +2324,7 @@
     "corpo_obrigatorio": [
       "destinatario",
       "emitente",
-      "itens",
-      "url_consulta",
-      "url_qrcode"
+      "itens"
     ],
     "parametros": [
       [
@@ -2315,6 +2352,25 @@
       ]
     ],
     "resposta": "#/components/schemas/CancelamentoNfceOut"
+  },
+  "POST /v1/nfce/{chave}/cancelamento-substituicao": {
+    "corpo_obrigatorio": [
+      "chave_substituta",
+      "justificativa"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
   },
   "POST /v1/nfce/{chave}/cancelamento/preparar": {
     "corpo_obrigatorio": [],
@@ -2690,6 +2746,11 @@
     ],
     "parametros": [
       [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
         "X-Admin-Token",
         "header",
         false
@@ -3064,6 +3125,11 @@
       "modelos"
     ],
     "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
       [
         "X-Admin-Key",
         "header",

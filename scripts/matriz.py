@@ -942,7 +942,11 @@ _CELULAS_NFCE = (
             "pessoa física; URL oficial só de SP), v2 com o CSC lido do cofre e CSC_AUSENTE antes de numerar, "
             "hash e modelos conferidos contra os exemplos do Manual DANFE NFC-e v6.0 §4.3.6.1, §4.4.1 e §4.4.2 "
             "(tests/test_nfce_qrcode_registry.py, tests/test_nfce_qrcode_csc_rota.py); infRespTec também na "
-            "off-line. Fonte pendente: URL do QR Code das UF fora SP (Portal Nacional da NFC-e)"
+            "off-line. URL do QR Code e urlChave das 27 UF pelo Portal Nacional da NFC-e "
+            "(data/nfce_qrcode_uf.json, scripts.extrair_qrcode_nfce --check), com a vigência da página (GO, MG, PB, "
+            "RJ, RN) e SP pela página da SEFAZ-SP (QR concorda; urlChave de produção diverge e vale a da SEFAZ-SP); "
+            "preenchidas pelo motor quando o pedido não as traz e conferidas antes de numerar. AM e MA: linha da "
+            "página não utilizável (sem esquema, espaço, parâmetro de exemplo), vale a URL do pedido"
         ),
     ),
     _c(
@@ -1111,7 +1115,8 @@ _CELULAS_NFCE = (
             "fila com reserva por prazo e SKIP LOCKED, nada travado durante a rede, espera crescente, consulta da "
             "chave antes de reenviar o que ficou sem desfecho, aviso contingencia.prazo_vencido, trava de produção "
             "e escopo; dois workers com banco real sem dupla transmissão e worker que cai devolve o item "
-            "(tests/test_nfce_regularizacao_worker.py). Contrato do PDV em docs/integrations/pdv-nfce.md"
+            "(tests/test_nfce_regularizacao_worker.py); POST /v1/nfce/{chave}/regularizacao dá o mesmo passo do "
+            "worker para a chave. Contrato do PDV em docs/integrations/pdv-nfce.md"
         ),
     ),
     _c(

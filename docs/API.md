@@ -1455,7 +1455,7 @@ Corpo: `application/json`: PedidoNfceIn
 
 ### `POST /v1/nfce/{chave}/regularizacao`
 
-Enfileira NFC-e offline para regularização local, sem transmissão
+Regulariza agora a NFC-e off-line, pelo mesmo caminho do worker (transmite com a mesma chave)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -1463,11 +1463,13 @@ Enfileira NFC-e offline para regularização local, sem transmissão
 | `uf` | query | sim | string |  |
 
 - `200`: Successful Response
+- `403`: Produção não habilitada para o tenant
+- `404`: Não há NFC-e off-line com esta chave para o tenant
 - `422`: Validation Error
 
 ### `GET /v1/nfce/{chave}/regularizacao`
 
-Consulta o estado local da regularização NFC-e
+Estado da regularização da NFC-e off-line (a linha que o worker e a rota de transmissão atualizam)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -1507,7 +1509,7 @@ Corpo: `application/json`: CancelamentoNfceIn
 
 ### `GET /v1/nfce/{chave}/cancelamento`
 
-Consulta a intenção local de cancelamento NFC-e
+Cancelamento da NFC-e: o pedido e a situação real do evento 110111 (prova gravada)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -1852,6 +1854,7 @@ O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, s
 | `uf` | query | não | string | UF do emitente: obrigatória na NF-e/NFC-e; na NFS-e, se vier, tem de ser a do município |
 | `municipio` | query | não | string | código IBGE: obrigatório na NFS-e |
 | `serie` | query | não | integer | série da NF-e/NFC-e; na NFS-e a série é a da configuração fiscal do município |
+| `versao_qrcode` | query | não | 2\|3 | versão do QR Code da NFC-e que será emitida: o CSC só é conferido no v2 |
 
 - `200`: Successful Response
 - `422`: CNPJ, UF ou município inválido para o modelo
