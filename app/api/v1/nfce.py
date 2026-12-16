@@ -996,6 +996,7 @@ async def cancelar_nfce(
         )
     # Produção (E9): depois da repetição (que não transmite) e antes de gravar a intenção e de qualquer rede.
     exigir_producao_habilitada(tenant, modelo=SLUG_NFCE, ambiente=documento.ambiente)
+    documento_id = documento.id  # o registro concorrente desfaz a transação e expira `documento`
     try:
         linha = await cancelamento_nfce_offline.enfileirar(
             db,
@@ -1027,7 +1028,7 @@ async def cancelar_nfce(
     linha.simulada = False
     # O aviso segue a nota gravada (relida com trava), não o cStat: cancelada agora, pelo 135 ou pela prova do 573.
     # Repetição concorrente (o outro pedido cancelou e avisou) devolve o 135 gravado com `ja_estava_registrado`.
-    gravada = await reler_com_trava(db, tenant.id, FiscalDocument.id == documento.id)
+    gravada = await reler_com_trava(db, tenant.id, FiscalDocument.id == documento_id)
     assert (
         gravada is not None
     )  # o `NfeEvento` gravado tem chave estrangeira com CASCADE para a nota

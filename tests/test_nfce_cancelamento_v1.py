@@ -292,6 +292,35 @@ async def test_cancelada_por_substituicao_enquanto_esperava_a_trava_e_409(
     assert sefaz.eventos == []
 
 
+async def test_cancelada_pelo_mesmo_pedido_concorrente_devolve_o_registro_gravado(
+    cliente, tenant_pronto, sessao_db, endpoints, sefaz, monkeypatch
+) -> None:
+    """Dois cancelamentos iguais: o segundo espera a trava, acha a nota cancelada e devolve o evento do primeiro."""
+    from app.api.v1 import nfe_eventos
+    from app.nfe import evento_servico
+
+    cab = tenant_pronto["cabecalho"]
+    chave = await _autorizada(cliente, tenant_pronto, sessao_db)
+    registrar = nfe_eventos.registrar
+    primeiro: list[dict] = []
+
+    async def perde_a_trava(*_args, **_kwargs):
+        monkeypatch.setattr(nfe_eventos, "registrar", registrar)
+        resposta = await _cancelar(cliente, cab, chave)
+        assert resposta.status_code == 200, resposta.text
+        primeiro.append(resposta.json())
+        raise evento_servico.DocumentoJaCancelado(chave)
+
+    monkeypatch.setattr(nfe_eventos, "registrar", perde_a_trava)
+    resposta = await _cancelar(cliente, cab, chave)
+
+    assert resposta.status_code == 200, resposta.text
+    corpo = resposta.json()
+    assert (corpo["registrado"], corpo["ja_estava_registrado"]) == (True, True)
+    assert corpo["protocolo"] == primeiro[0]["protocolo"]
+    assert len(sefaz.eventos) == 1
+
+
 async def test_get_traz_a_situacao_real_do_evento(
     cliente, tenant_pronto, sessao_db, endpoints, sefaz
 ) -> None:
