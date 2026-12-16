@@ -10,12 +10,15 @@ import pytest
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings
 from app.db.models.enums import AmbienteFiscal, StatusFatura
+from app.db.models.invoice import FiscalDocument, Invoice
 from app.nfse import servico, substituicao
 from app.nfse.adapter import SefinMockAdapter
 from app.nfse.constants import NS_NFSE, VersaoLeiaute
+from app.nfse.emissao_municipal import ROTA_ABRASF
 from app.nfse.leiaute import versao_do_xml
 from app.nfse.schemas import SubstituicaoIn
 from lxml import etree
+from sqlalchemy import func, select
 
 from tests.test_nfse_leiaute_102 import _erros, _schema
 from tests.test_nfse_leiaute_102_servico import _fatura, producao  # noqa: F401
@@ -111,3 +114,26 @@ async def test_producao_desligada_recusa_antes_de_tudo(sessao_db, producao) -> N
         )
     assert erro.value.codigo is CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO
     assert len(sefin.chamadas) == enviadas
+
+
+async def test_nota_municipal_nunca_vira_dps_nacional(sessao_db, producao) -> None:  # noqa: F811
+    """A rota separa a nota municipal antes; o serviço, chamado direto, também recusa antes da rede."""
+    sefin = SefinMockAdapter(AmbienteFiscal.PRODUCAO)
+    original, chave = await _emitida(sessao_db, producao, sefin, CONF_102)
+    documento = await sessao_db.scalar(select(FiscalDocument).where(FiscalDocument.chave == chave))
+    documento.resposta_bruta = {"rota": ROTA_ABRASF}
+    await sessao_db.commit()
+    enviadas = len(sefin.chamadas)
+
+    with pytest.raises(substituicao.SubstituicaoInvalida, match="municipal"):
+        await substituicao.substituir(
+            sessao_db,
+            producao,
+            original,
+            DADOS,
+            chave="subst-prod-4",
+            settings=CONF_102,
+            adapter=sefin,
+        )
+    assert len(sefin.chamadas) == enviadas
+    assert await sessao_db.scalar(select(func.count()).select_from(Invoice)) == 1
