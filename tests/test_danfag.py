@@ -27,7 +27,7 @@ MOMENTO = datetime.fromisoformat("2026-12-11T10:00:00-03:00")
 def _xml(documento: dict | None = None, *, protocolo: bool = False) -> bytes:
     emitente = EmitenteNFAgIn.model_validate(c.emitente())
     corpo = DocumentoNFAgIn.model_validate(documento or c.documento())
-    totais = conferir(emitente, corpo, dh_emissao=MOMENTO)
+    totais = conferir(emitente, corpo, dh_emissao=MOMENTO, ambiente="homologacao")
     identificacao = Identificacao(
         serie=1, numero=7, cnf="1234567", ambiente="2", dh_emissao=MOMENTO
     )
@@ -78,7 +78,7 @@ def test_deducao_negativa_qualidade_e_banco() -> None:
     deducao = c.item()
     deducao["prod"].update(
         {
-            "cClass": "5100101",
+            "cClass": "5901001",
             "xProd": "DESCONTO",
             "qFaturada_dec": "1",
             "vItem_dec": "10",

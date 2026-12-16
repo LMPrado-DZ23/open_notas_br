@@ -37,7 +37,12 @@ from app.nfgas.pedido import DocumentoNFGasIn, EmitenteNFGasIn, conferir
 from app.nfgas.perfil import PERFIL
 
 router = APIRouter(prefix="/nfgas", tags=["nfgas"])
-MOTOR = v1.Motor(perfil=PERFIL, conferir=conferir, gerar_documento=servico.gerar_documento)
+#: `POST /v1/nfgas` gera em homologação (`v1.gerar_xml`): o ambiente das regras é o dela. A emissão usa `_motor`.
+MOTOR = v1.Motor(
+    perfil=PERFIL,
+    conferir=functools.partial(conferir, ambiente="homologacao"),
+    gerar_documento=servico.gerar_documento,
+)
 
 
 def _motor(ambiente: str) -> v1.Motor:

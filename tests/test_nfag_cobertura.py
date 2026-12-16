@@ -59,7 +59,7 @@ def _municipio_de_outra_uf(documento: dict) -> None:
 def _so_deducao(documento: dict) -> None:
     """Item de dedução sozinho: a soma de `vProd` fica negativa (o total informado não aceita sinal)."""
     prod = documento["det"][0]["prod"]
-    prod.update({"cClass": "5100101", "xProd": "DESCONTO"})
+    prod.update({"cClass": "5901001", "xProd": "DESCONTO"})
     documento["total"].update({"vProd_cents": 0, "vNF_cents": 0})
 
 

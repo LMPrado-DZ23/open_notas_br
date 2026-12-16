@@ -29,7 +29,7 @@ from app.dfe_servicos.ibscbs import Coletor
 from app.dfe_servicos.v1 import PagamentoIn
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from notasbr.cadastros import cnpj_valido
-from notasbr.chave import calcular_dv, chave_valida
+from notasbr.chave import calcular_dv
 
 VERSAO_PROCESSO = "open-notas-br"
 TP_EMIS_NORMAL = "1"
@@ -310,7 +310,9 @@ def conferir_endereco(erros: Coletor, onde: str, endereco: EnderecoIn, regras: s
         )
 
 
-def conferir_compra_gov(erros: Coletor, compra: CompraGovIn, *, cnpj_emit: str, fonte: str) -> None:
+def conferir_compra_gov(
+    erros: Coletor, compra: CompraGovIn, *, cnpj_emit: str, fonte: str, ano_atual: int
+) -> None:
     """Referências da compra governamental pelo tipo da operação e as chaves (Anexo I, rejeições 1004 a 1008 e 1012).
 
     Ficam com o autorizador as que dependem da base dele: DF-e referenciado inexistente, com outra chave, em situação
@@ -318,10 +320,28 @@ def conferir_compra_gov(erros: Coletor, compra: CompraGovIn, *, cnpj_emit: str, 
     """
     refs = compra.refDFeAnt or []
     for operacao, permitido, regra in (
-        ("1", len(refs) == 0, "rejeição 1004: fornecimento com pagamento posterior sem refDFeAnt"),
-        ("2", len(refs) == 1, "rejeição 1005: recebimento do pagamento pede uma refDFeAnt"),
-        ("3", len(refs) >= 1, "rejeição 1006: fornecimento já pago pede refDFeAnt"),
-        ("4", len(refs) == 0, "rejeição 1007: pagamento com fornecimento posterior sem refDFeAnt"),
+        # Anexo I: tpOperGov 1 e 4 "A chave de acesso do DFe anterior (refDFeAnt) NÃO DEVE ser informada"; 2 "Deve
+        # ser informada UMA chave"; 3 "Uma ou mais chaves ... DEVEM ser informadas".
+        (
+            "1",
+            len(refs) == 0,
+            "rejeição 1004: fornecimento com pagamento posterior não pode ter refDFeAnt",
+        ),
+        (
+            "2",
+            len(refs) == 1,
+            "rejeição 1005: recebimento do pagamento com fornecimento já realizado tem de ter uma refDFeAnt",
+        ),
+        (
+            "3",
+            len(refs) >= 1,
+            "rejeição 1006: fornecimento com pagamento já realizado tem de ter refDFeAnt",
+        ),
+        (
+            "4",
+            len(refs) == 0,
+            "rejeição 1007: recebimento do pagamento com fornecimento posterior não pode ter refDFeAnt",
+        ),
     ):
         if compra.tpOperGov == operacao and not permitido:
             erros.add(
@@ -331,18 +351,22 @@ def conferir_compra_gov(erros: Coletor, compra: CompraGovIn, *, cnpj_emit: str, 
                 recebido=len(refs),
             )
     for indice, chave in enumerate(refs):
-        if not chave_valida(chave):
-            erros.add(
-                CodigoErro.REGRA_LEIAUTE,
-                campo=f"ide.gCompraGov.refDFeAnt[{indice}]",
-                regra=f"{fonte}, rejeição 1008: chave com DV inválido",
-                recebido=chave,
-            )
+        # A mesma validação de chave das outras referências (`motivo_da_chave`): o modelo pode ser qualquer DF-e.
+        conferir_chave(
+            erros,
+            campo=f"ide.gCompraGov.refDFeAnt[{indice}]",
+            chave=chave,
+            regra=f"{fonte}, rejeição 1008",
+            modelo=None,
+            ano_minimo=None,
+            ano_atual=ano_atual,
+            tipos_emissao=None,
+        )
         if chave[6:14] != cnpj_emit[:8]:
             erros.add(
                 CodigoErro.REGRA_LEIAUTE,
                 campo=f"ide.gCompraGov.refDFeAnt[{indice}]",
-                regra=f"{fonte}, rejeição 1012: DF-e de outro CNPJ-base",
+                regra=f"{fonte}, rejeição 1012: o DF-e referenciado tem de ser do CNPJ-base do emitente",
                 recebido=chave[6:14],
             )
 
@@ -362,11 +386,17 @@ def escrever_compra_gov(ide: etree._Element, compra: CompraGovIn | None) -> None
 
 
 def motivo_da_chave(
-    chave: str, *, modelo: str | None, ano_minimo: int | None, ano_atual: int
+    chave: str,
+    *,
+    modelo: str | None,
+    ano_minimo: int | None,
+    ano_atual: int,
+    tipos_emissao: tuple[str, ...] | None = (TP_EMIS_NORMAL, TP_EMIS_OFFLINE),
 ) -> str | None:
     """Motivo de uma chave de DF-e inválida, na ordem das regras do Anexo I ("Retornar motivo da rejeição da Chave
     de Acesso: CNPJ zerado ou inválido, Ano < ... ou maior que atual, Mês inválido (0 ou > 12), Modelo diferente de
     ..., Número zerado, Tipo de emissão inválido, UF inválida ou DV inválido"); `None` se nada recusa.
+    `modelo` e `tipos_emissao` `None`: a chave pode ser de qualquer DF-e (referência da compra governamental).
 
     Leiaute da chave: MOC, Visão Geral, §2.1.3. O DV de chave com CNPJ alfanumérico (`TChDFeRTC`) não é calculado aqui
     (`notasbr.chave.calcular_dv` é só numérico): fica com o autorizador.
@@ -382,7 +412,7 @@ def motivo_da_chave(
         return f"modelo diferente de {modelo}"
     if int(chave[25:34]) == 0:
         return "número zerado"
-    if chave[34] not in (TP_EMIS_NORMAL, TP_EMIS_OFFLINE):
+    if tipos_emissao is not None and chave[34] not in tipos_emissao:
         return "tipo de emissão inválido"
     try:
         sigla_de(chave[:2])
@@ -403,9 +433,16 @@ def conferir_chave(
     ano_minimo: int | None,
     ano_atual: int,
     item: int | None = None,
+    tipos_emissao: tuple[str, ...] | None = (TP_EMIS_NORMAL, TP_EMIS_OFFLINE),
 ) -> bool:
     """Recusa a chave inválida com o motivo (`[Motivo: ...]` das regras); devolve se ela é válida."""
-    motivo = motivo_da_chave(chave, modelo=modelo, ano_minimo=ano_minimo, ano_atual=ano_atual)
+    motivo = motivo_da_chave(
+        chave,
+        modelo=modelo,
+        ano_minimo=ano_minimo,
+        ano_atual=ano_atual,
+        tipos_emissao=tipos_emissao,
+    )
     if motivo is not None:
         detalhe: dict[str, object] = {"campo": campo, "regra": f"{regra} [Motivo: {motivo}]"}
         if item is not None:
@@ -533,7 +570,7 @@ def conferir_pagamento_antecipado(
         erros.add(
             CodigoErro.REGRA_LEIAUTE,
             campo="det.prod.gPagAntecipado",
-            regra=f"{fonte}, regra 002 (rejeição 1027): tpPagAnt 3 pede gPagAntecipado em algum item",
+            regra=f"{fonte}, regra 002 (rejeição 1027): tpPagAnt 3 tem de ter gPagAntecipado em algum item",
         )
     vistos: set[tuple[str, str | None]] = set()
     for n, grupo, c_class in com_grupo:
@@ -542,7 +579,7 @@ def conferir_pagamento_antecipado(
                 CodigoErro.REGRA_LEIAUTE,
                 item=n,
                 campo="prod.gPagAntecipado",
-                regra=f"{fonte}, regra 001 (rejeição 1026): gPagAntecipado só com tpPagAnt 3",
+                regra=f"{fonte}, regra 001 (rejeição 1026): gPagAntecipado não pode ser informado sem tpPagAnt 3",
             )
         valida = conferir_chave(
             erros,
@@ -559,14 +596,14 @@ def conferir_pagamento_antecipado(
                 CodigoErro.REGRA_LEIAUTE,
                 item=n,
                 campo="prod.cClass",
-                regra=f"{fonte}, regra 011 (rejeição 1036): item de antecipação não usa cClass de dedução",
+                regra=f"{fonte}, regra 011 (rejeição 1036): item de antecipação não pode ter cClass de dedução",
             )
         if valida and grupo.chDFePagAnt[6:14] != cnpj_emit[:8]:
             erros.add(
                 CodigoErro.REGRA_LEIAUTE,
                 item=n,
                 campo="prod.gPagAntecipado.chDFePagAnt",
-                regra=f"{fonte}, regra 014 (rejeição 1020): a nota de antecipação é do mesmo CNPJ-base",
+                regra=f"{fonte}, regra 014 (rejeição 1020): a nota de antecipação tem de ser do CNPJ-base do emitente",
             )
         par = (grupo.chDFePagAnt, grupo.nItemPagAnt)
         if par in vistos:
@@ -574,7 +611,7 @@ def conferir_pagamento_antecipado(
                 CodigoErro.REGRA_LEIAUTE,
                 item=n,
                 campo="prod.gPagAntecipado",
-                regra=f"{fonte}, regra 015 (rejeição 1046): antecipação repetida",
+                regra=f"{fonte}, regra 015 (rejeição 1046): o par chave e nItemPagAnt não pode se repetir",
             )
         vistos.add(par)
 
@@ -617,7 +654,13 @@ def escrever_resp_tec(inf: etree._Element, responsavel: ResponsavelTecnico | Non
 
 
 def escrever_agregadora(
-    inf: etree._Element, n: int, *, atributo: str, chave: str | None, grupo: AgregadoraIn
+    inf: etree._Element,
+    n: int,
+    *,
+    atributo: str,
+    chave: str | None,
+    item_anterior: str | None,
+    grupo: AgregadoraIn,
 ) -> None:
     """`det` do faturamento agregador: só `gAgregadora`, com a chave da nota agregada no atributo do `det`."""
     from app.dfe_servicos.ibscbs import moeda
@@ -627,6 +670,8 @@ def escrever_agregadora(
     # `conferir` já recusou o item da agregadora sem a chave da agregada (NFGás G49, NFAg regra 01 da NT 2026.004 §8).
     assert chave is not None
     det.set(atributo, chave)
+    if item_anterior is not None:
+        det.set("nItemAnt", item_anterior)
     g = sub(det, "gAgregadora")
     sub(g, "cClass", grupo.cClass)
     sub(g, "vTotDFe", moeda(grupo.vTotDFe_cents))

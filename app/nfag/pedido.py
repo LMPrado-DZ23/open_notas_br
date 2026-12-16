@@ -53,6 +53,7 @@ from app.dfe_servicos.leiaute import (
     conferir_pgto_vinc,
 )
 from app.nfag.perfil import PERFIL
+from app.rtc import tabelas
 from app.rtc.regras import CompraGov, Contexto, Rotulos
 from app.rtc.regras import conferir_documento as conferir_rtc_documento
 
@@ -108,6 +109,28 @@ ROTULOS_IBSCBS = Rotulos(
         "classificacao_cst": f"{ANEXO}, G77 (rejeição 313, p. 12)",
         "classificacao_regular": f"{ANEXO}, G116 (rejeição 332, p. 18)",
         "suframa_municipio": f"{NT_RTC} §3, regra 001 (rejeição 1015, p. 6)",
+        "cst": f"{ANEXO}, G75 (rejeição 311, p. 12)",
+        "cst_regular": f"{ANEXO}, G115 (rejeição 331, p. 18)",
+        "classificacao_modelo": f"{ANEXO}, G78 (rejeição 388, p. 12)",
+        "cst_veda_gibscbs": f"{ANEXO}, G79 (rejeição 314, p. 12)",
+        "reducao_do_cclasstrib.UF": f"{ANEXO}, G83 (rejeição 389, p. 12)",
+        "reducao_do_cclasstrib.Mun": f"{ANEXO}, G93 (rejeição 391, p. 15)",
+        "reducao_do_cclasstrib.CBS": f"{ANEXO}, G105 (rejeição 393, p. 17)",
+        "cst_veda_reducao.UF": f"{ANEXO}, G85 (rejeição 367, p. 13)",
+        "cst_veda_reducao.Mun": f"{ANEXO}, G95 (rejeição 381, p. 15)",
+        "cst_veda_reducao.CBS": f"{ANEXO}, G107 (rejeição 384, p. 18)",
+        "cst_exige_diferimento.UF": f"{ANEXO}, G86 (rejeição 319, p. 13)",
+        "cst_exige_diferimento.Mun": f"{ANEXO}, G96 (rejeição 324, p. 15)",
+        "cst_exige_diferimento.CBS": f"{ANEXO}, G108 (rejeição 328, p. 18)",
+        "cst_veda_diferimento.UF": f"{ANEXO}, G87 (rejeição 368, p. 13)",
+        "cst_veda_diferimento.Mun": f"{ANEXO}, G97 (rejeição 382, p. 15)",
+        "cst_veda_diferimento.CBS": f"{ANEXO}, G109 (rejeição 385, p. 18)",
+        "regular_exigido": f"{ANEXO}, G113 (rejeição 330, p. 18)",
+        "regular_vedado": f"{ANEXO}, G114 (rejeição 322, p. 18)",
+        "estorno_vedado": f"{ANEXO}, G139 (rejeição 303, p. 19)",
+        "estorno_exigido": f"{ANEXO}, G143 (rejeição 304, p. 19)",
+        "doacao_vedada": f"{NT_VL} §3, cClassTrib que não permite doação (rejeição 1056, p. 7)",
+        "doacao_exigida": f"{NT_VL} §3, cClassTrib que exige doação (rejeição 1057, p. 7)",
         "doacao": f"{NT_VL} §3 (rejeição 1055, p. 7)",
     },
     reducao_vedada_sem_aliquota=False,
@@ -591,6 +614,66 @@ def _conferir_faturamento(
             )
 
 
+def _conferir_cclass(erros: Coletor, documento: DocumentoNFAgIn) -> None:
+    """Tabela de cClass da NFAg (Portal SVRS, `app.rtc.tabelas`): G69 (276), G71 e regra 06 da NT 2026.004 §8 (534),
+    G72 (535), G73 (266), regras 07 (1066) e 08 (1067) da NT 2026.004 §8 e regras 003 (1028) e 004 (1029) da
+    antecipação de pagamento (NT 2026.002 §6, p. 12)."""
+    tp_fat, tp_pag_ant = documento.ide.tpFat, documento.ide.tpPagAnt
+    conjuntos = 0
+    for n, item in enumerate(documento.det, start=1):
+        codigo = item.prod.cClass if isinstance(item, DetNFAgIn) else item.gAgregadora.cClass
+        classe = tabelas.cclass("nfag", codigo)
+        if classe is None:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="cClass",
+                regra="G69 (rejeição 276, p. 11): cClass fora da tabela da NFAg",
+                recebido=codigo,
+            )
+            continue
+        conjuntos += classe.fat_conjunto
+        recusas = (
+            (
+                tp_fat in ("1", "2", "4") and classe.fat_conjunto,
+                f"G71 (rejeição 534, p. 11) e {NT_VL_AGREGADO}, regra 06: cClass de faturamento conjunto",
+            ),
+            (
+                tp_fat != "5" and classe.fat_agregado,
+                f"{NT_VL_AGREGADO}, regra 07 (rejeição 1066, p. 10): cClass de faturamento agregado fora da agregadora",
+            ),
+            (
+                tp_fat == "5" and not classe.fat_agregado,
+                f"{NT_VL_AGREGADO}, regra 08 (rejeição 1067, p. 10): a agregadora só tem cClass de faturamento agregado",
+            ),
+            (
+                classe.fat_conjunto
+                and isinstance(item, DetNFAgIn)
+                and item.imposto.IBSCBS.gIBSCBS is not None,
+                "G73 (rejeição 266, p. 12): item de faturamento conjunto não é tributado (sem gIBSCBS)",
+            ),
+            (
+                tp_pag_ant == "1" and classe.tipo_servico not in ("2", "3"),
+                f"{NT_RTC} §6, regra 003 (rejeição 1028, p. 12): cClass de serviço continuado no tpPagAnt 1",
+            ),
+            (
+                tp_pag_ant == "2" and classe.tipo_servico not in ("1", "3"),
+                f"{NT_RTC} §6, regra 004 (rejeição 1029, p. 12): cClass de serviço não continuado no tpPagAnt 2",
+            ),
+        )
+        for recusa, regra in recusas:
+            if recusa:
+                erros.add(
+                    CodigoErro.REGRA_LEIAUTE, item=n, campo="cClass", regra=regra, recebido=codigo
+                )
+    if tp_fat == "3" and conjuntos == 0:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            campo="det.prod.cClass",
+            regra="G72 (rejeição 535, p. 11): o faturamento conjunto tem item de cClass de faturamento conjunto",
+        )
+
+
 def _conferir_cabecalho(
     erros: Coletor, emitente: EmitenteNFAgIn, documento: DocumentoNFAgIn, *, ano_atual: int
 ) -> None:
@@ -723,7 +806,15 @@ def _conferir_item(erros: Coletor, n: int, det: DetNFAgIn, contexto: Contexto) -
     if imposto.TFU is not None:
         u = imposto.TFU
         ibscbs.aritmetica(erros, n, "TFU", u.vBCTFU_cents, u.pTFU_ppm, u.vTFU_cents, regra=regra)
-    ibscbs.conferir_item(erros, n, imposto.IBSCBS, contexto=contexto, rotulos=ROTULOS_IBSCBS)
+    classe = tabelas.cclass("nfag", prod.cClass)
+    ibscbs.conferir_item(
+        erros,
+        n,
+        imposto.IBSCBS,
+        contexto=contexto,
+        rotulos=ROTULOS_IBSCBS,
+        cbs_zero_cclass=classe is not None and classe.cbs_zero,
+    )
 
 
 def _somar(documento: DocumentoNFAgIn, valor: Callable[[DetNFAgIn], int | None]) -> int:
@@ -750,6 +841,9 @@ def calcular_totais(documento: DocumentoNFAgIn, *, ano_emissao: int) -> Totais:
     )
     # G177 (rejeição 460, Anexo I p. 23): vNF = vProd - vRetPIS - vRetCofins - vRetCSLL - vIRRF.
     # NT 2026.004 v1.02 §8, regra 13 (rejeição 460, p. 11): no agregador, vNF = soma de gAgregadora/vTotDFe.
+    # Agregadora (tpFat 5): NT 2026.004 v1.02 da NFAg, Validações dos Totais, regra 13 (rejeição 460, p. 11): "vNF e
+    # vTotDFe devem ser IGUAIS" à soma de gAgregadora/vTotDFe e os demais totais são zero ("não há soma nos itens").
+    # Sem item normal (regra 03, rejeição 1062), vProd e as retenções somam 0.
     agregadas = sum(det.gAgregadora.vTotDFe_cents for _, det in documento.agregadoras())
     v_nf = v_prod - ret_pis - ret_cofins - ret_csll - ret_irrf + agregadas
     # NT 2026.004 v1.02 §4 (rejeição 365): em 2026 vTotDFe = vNF; a partir de 2027 soma IBS e CBS.
@@ -828,7 +922,7 @@ def conferir(
     documento: DocumentoNFAgIn,
     *,
     dh_emissao: datetime,
-    ambiente: str = "homologacao",
+    ambiente: str,
 ) -> Totais:
     """Confere o pedido inteiro e devolve os totais do motor; qualquer divergência recusa (nunca corrige).
 
@@ -837,6 +931,7 @@ def conferir(
     """
     erros = Coletor()
     _conferir_cabecalho(erros, emitente, documento, ano_atual=dh_emissao.year)
+    _conferir_cclass(erros, documento)
     contexto = ibscbs.contexto(
         emissao=dh_emissao.date(),
         ambiente=ambiente,
@@ -845,6 +940,7 @@ def conferir(
         isuf_emit=emitente.ISUFEmit,
         cnpj_emit=emitente.CNPJ,
         cnpj_dest=documento.dest.CNPJ,
+        modelo="nfag",
         compra_gov=(
             CompraGov(tpEnteGov=compra.tpEnteGov, pRedutor_ppm=compra.pRedutor_ppm)
             if (compra := documento.ide.gCompraGov) is not None
@@ -868,7 +964,13 @@ def conferir(
             erros, documento.pgtoVinc, fonte="NT 2026.001 v1.01 da NFAg §2 (pp. 5-6)"
         )
     if compra is not None:
-        conferir_compra_gov(erros, compra, cnpj_emit=emitente.CNPJ, fonte=f"{ANEXO} (pp. 20-21)")
+        conferir_compra_gov(
+            erros,
+            compra,
+            cnpj_emit=emitente.CNPJ,
+            ano_atual=dh_emissao.year,
+            fonte=f"{ANEXO} (pp. 20-21)",
+        )
     for n, det in documento.normais():
         _conferir_item(erros, n, det, contexto)
     totais = calcular_totais(documento, ano_emissao=dh_emissao.year)

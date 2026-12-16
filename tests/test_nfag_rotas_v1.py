@@ -299,7 +299,7 @@ class TestGeracao:
         deducao = c.item()
         deducao["prod"].update(
             {
-                "cClass": "5100101",
+                "cClass": "5901001",
                 "xProd": "DESCONTO TARIFA SOCIAL",
                 "qFaturada_dec": "1",
                 "vItem_dec": "10",

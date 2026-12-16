@@ -311,6 +311,8 @@ async def test_icms_previsto_do_pagamento_antecipado_vai_com_tppagant(cliente, t
     )
     documento["det"][0]["prod"].pop("CFOP", None)
     documento["det"][0]["prod"]["CFOP"] = "5352"
+    # NT 2026.002 §9, regra 003 (1028): no tpPagAnt 1 o cClass é de serviço não continuado (0210103, tipo 2).
+    documento["det"][0]["prod"]["cClass"] = "0210103"
 
     resposta = await cliente.post(
         "/v1/nfgas", json=_pedido(documento=documento), headers=tenant["cabecalho"]
@@ -359,13 +361,15 @@ RECUSAS = [
         id="total-fcp-st",
     ),
     pytest.param(
-        lambda d: _icms(d, {"orig": "0", "gICMSPrevistoPagtoAntecip": {"vICMSPrevisto_cents": 0}}),
+        lambda d: _icms(
+            _em_2027(d), {"orig": "0", "gICMSPrevistoPagtoAntecip": {"vICMSPrevisto_cents": 0}}
+        ),
         "REGRA_LEIAUTE",
         "só com tpPagAnt 1 ou 2",
         id="previsto-sem-tppagant",
     ),
     pytest.param(
-        lambda d: _tpag(d, "2"),
+        lambda d: _tpag(_em_2027(d), "2"),
         "REGRA_LEIAUTE",
         "obrigatório com tpPagAnt 1 ou 2",
         id="tppagant-sem-previsto",
@@ -373,19 +377,63 @@ RECUSAS = [
     pytest.param(lambda d: _tpag(d, "3"), "REGRA_LEIAUTE", "rejeição 1027", id="tppagant-3"),
 ]
 
+#: Primeiro dia das rejeições 1051 a 1053 em homologação (NT 2026.004 v1.02, p. 6); `/v1` gera em homologação.
+HOMOLOGACAO_1053 = "2027-02-01T00:00:00-03:00"
+
+
+def _em_2027(documento: dict) -> dict:
+    """O pedido de teste com as alíquotas de IBS de 2027 (art. 344 da LC 214/25: 0,05 % + 0,05 %); a CBS de 2027
+    depende da referência do Senado e o motor não a confere. Marca a emissão em `HOMOLOGACAO_1053`."""
+    g = documento["det"][0]["imposto"]["IBSCBS"]["gIBSCBS"]
+    g["gIBSUF"].update(pIBSUF_ppm=500, vIBSUF_cents=12)
+    g["gIBSMun"].update(pIBSMun_ppm=500, vIBSMun_cents=12)
+    g["vIBS_cents"] = 24
+    documento["total"]["IBSCBSTot"].update(vIBSUF_cents=12, vIBSMun_cents=12, vIBS_cents=24)
+    documento["_dhEmi"] = HOMOLOGACAO_1053
+    return documento
+
+
+def _pedido_de(documento: dict) -> dict:
+    dh_emi = documento.pop("_dhEmi", c.DH_EMI)
+    return _pedido(documento=documento, dhEmi=dh_emi)
+
 
 @pytest.mark.parametrize(("mudar", "codigo", "trecho"), RECUSAS)
 async def test_pedido_recusado_antes_de_numerar(cliente, tenant, mudar, codigo, trecho) -> None:
     documento = mudar(c.documento())
 
     recusado = await cliente.post(
-        "/v1/nfgas", json=_pedido(documento=documento), headers=tenant["cabecalho"]
+        "/v1/nfgas", json=_pedido_de(documento), headers=tenant["cabecalho"]
     )
 
     assert recusado.status_code in (409, 422), recusado.text
     assert recusado.json()["codigo"] == codigo and trecho in recusado.text
     aceito = await cliente.post("/v1/nfgas", json=_pedido(), headers=tenant["cabecalho"])
     assert etree.fromstring(aceito.content).find(f"{NS}infNFGas/{NS}ide/{NS}nNF").text == "1"
+
+
+@pytest.mark.parametrize(
+    "documento",
+    [
+        pytest.param(
+            lambda: _icms(
+                c.documento(),
+                {"orig": "0", "gICMSPrevistoPagtoAntecip": {"vICMSPrevisto_cents": 0}},
+            ),
+            id="previsto-sem-tppagant",
+        ),
+        pytest.param(lambda: _tpag(c.documento(), "2"), id="tppagant-sem-previsto"),
+    ],
+)
+async def test_icms_previsto_antes_da_implantacao_nao_e_conferido(
+    cliente, tenant, documento
+) -> None:
+    """Antes de 01/02/2027 (homologação) as rejeições 1051 a 1053 não existem: o pedido de 2026 passa."""
+    resposta = await cliente.post(
+        "/v1/nfgas", json=_pedido(documento=documento()), headers=tenant["cabecalho"]
+    )
+
+    assert resposta.status_code == 200, resposta.text
 
 
 async def test_icms51_nao_tem_regra_g_de_calculo_e_a_estrutura_e_conferida(cliente, tenant) -> None:

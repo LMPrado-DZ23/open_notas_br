@@ -1,11 +1,11 @@
-"""NFAg: IBS/CBS completo (gRed, gDif, gDevTrib, gTribSN) pela rota real e no XSD oficial.
+"""NFAg: IBS/CBS com gDevTrib, gTribSN e as vedações da tabela da SVRS pela rota real e no XSD oficial.
 
 Fontes: MOC NFAg 1.00l Anexo I, G76 a G119 (pp. 12-19); NT 2026.002 v1.00 da NFAg §3 a §5 (pp. 6-10); NT 2026.004
 v1.02 §3 (pp. 5-7). `TTribNFAg` tem `gTribSN` (o `TTribNFGas` não): vai ao total `IBSCBSTot/gTribSN` pela soma dos
 itens; o Anexo I não dá conta para a alíquota do Simples, então o valor é o declarado.
 
-Conta à mão (base R$ 50,00): IBS UF 0,10 % com redução de 40 % = 0,06 %, R$ 0,03; CBS 0,90 % = R$ 0,45, diferido 10 %
-= R$ 0,045 (R$ 0,04 pelo par) e devolvido 20 % = R$ 0,09: CBS R$ 0,32.
+Conta à mão (base R$ 50,00): IBS UF 0,10 % = R$ 0,05; CBS 0,90 % = R$ 0,45, devolvido 20 % = R$ 0,09: CBS R$ 0,36.
+O cClassTrib 000001 (CST 000) não permite redução nem diferimento (tabela da SVRS): gRed e gDif são recusados.
 """
 
 from __future__ import annotations
@@ -38,24 +38,18 @@ def _completo() -> dict:
     documento = c.documento()
     ibscbs = documento["det"][0]["imposto"]["IBSCBS"]
     g = ibscbs["gIBSCBS"]
-    g["gIBSUF"].update(gRed={"pRedAliq_ppm": 400000, "pAliqEfet_ppm": 600}, vIBSUF_cents=3)
-    g["vIBS_cents"] = 3
-    g["gCBS"].update(
-        gDif={"pDif_ppm": 100000, "vDif_cents": 4},
-        gDevTrib={"pDevTrib_ppm": 200000, "vDevTrib_cents": 9},
-        vCBS_cents=32,
-    )
+    g["gCBS"].update(gDevTrib={"pDevTrib_ppm": 200000, "vDevTrib_cents": 9}, vCBS_cents=36)
     ibscbs["gTribSN"] = {
         "gIBSSN": {"pIBSSN_ppm": 10000, "vIBSSN_cents": 50},
         "gCBSSN": {"pCBSSN_ppm": 20000, "vCBSSN_cents": 100},
     }
     documento["total"]["IBSCBSTot"] = {
         "vBCIBSCBS_cents": 5000,
-        "vIBSUF_cents": 3,
+        "vIBSUF_cents": 5,
         "vIBSMun_cents": 0,
-        "vIBS_cents": 3,
-        "vCBS_cents": 32,
-        "gCBS": {"vDif_cents": 4, "vDevTrib_cents": 9},
+        "vIBS_cents": 5,
+        "vCBS_cents": 36,
+        "gCBS": {"vDevTrib_cents": 9},
         "gTribSN": {"vIBSSN_cents": 50, "vCBSSN_cents": 100},
     }
     return documento
@@ -78,7 +72,7 @@ async def test_ibscbs_completo_com_simples_sai_no_xsd(cliente, tenant) -> None:
     assert ibscbs.findtext(f"{NS}gTribSN/{NS}gCBSSN/{NS}pCBSSN") == "2.00"
     tot = inf.find(f"{NS}total/{NS}IBSCBSTot")
     assert tot.findtext(f"{NS}gTribSN/{NS}vCBSSN") == "1.00"
-    assert tot.findtext(f"{NS}gCBS/{NS}vDif") == "0.04"
+    assert tot.findtext(f"{NS}gCBS/{NS}vDevTrib") == "0.09"
     assert tot.find(f"{NS}gEstornoCred") is None
 
 
@@ -97,8 +91,11 @@ def _sem_simples_no_total(d: dict) -> None:
     d["total"]["IBSCBSTot"].pop("gTribSN")
 
 
-def _efetiva_errada(d: dict) -> None:
-    d["det"][0]["imposto"]["IBSCBS"]["gIBSCBS"]["gIBSUF"]["gRed"]["pAliqEfet_ppm"] = 650
+def _reducao_no_cst_000(d: dict) -> None:
+    d["det"][0]["imposto"]["IBSCBS"]["gIBSCBS"]["gIBSUF"]["gRed"] = {
+        "pRedAliq_ppm": 0,
+        "pAliqEfet_ppm": 1000,
+    }
 
 
 def _doacao_ao_mesmo_grupo(d: dict) -> None:
@@ -110,10 +107,32 @@ def _doacao_ao_mesmo_grupo(d: dict) -> None:
 
 
 @pytest.mark.parametrize(
+    "destinatario",
+    [
+        pytest.param({"CNPJ": "11444777000161"}, id="pj-de-outro-cnpj-base"),
+        pytest.param({"CPF": "12345678909"}, id="pessoa-fisica"),
+    ],
+)
+async def test_doacao_a_outro_cnpj_base_ou_a_pessoa_fisica_passa(
+    cliente, tenant, destinatario
+) -> None:
+    """NT 2026.004 v1.02 §3 (1055): só a doação a PJ de mesmo CNPJ-base do emitente é recusada."""
+    documento = _completo()
+    documento["det"][0]["imposto"]["IBSCBS"]["indDoacao"] = "1"
+    documento["dest"].pop("CPF")
+    documento["dest"].update(destinatario)
+
+    resposta = await _gerar(cliente, tenant, documento)
+
+    assert resposta.status_code == 200, resposta.text
+    assert erros_xsd(resposta.content, "nfag-1.00/nfag_v1.00.xsd") == []
+
+
+@pytest.mark.parametrize(
     ("mudar", "trecho"),
     [
         pytest.param(_sem_simples_no_total, "IBSCBSTot.gTribSN.vIBSSN_cents", id="total-sn"),
-        pytest.param(_efetiva_errada, "G84 (rejeição 390", id="g84"),
+        pytest.param(_reducao_no_cst_000, "G85 (rejeição 367", id="g85"),
         pytest.param(_doacao_ao_mesmo_grupo, "rejeição 1055", id="doacao"),
     ],
 )

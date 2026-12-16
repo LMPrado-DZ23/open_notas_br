@@ -135,7 +135,7 @@ async def test_item_de_devolucao_subtrai_e_aponta_a_nota_anterior(cliente, tenan
 
 async def test_devolucao_de_item_de_deducao_volta_ao_sinal_de_origem(cliente, tenant) -> None:
     documento = _com_devolucao()
-    documento["det"][1]["prod"]["cClass"] = "5100101"
+    documento["det"][1]["prod"]["cClass"] = "5901001"
     total = documento["total"]
     total.update({"vProd_cents": 6000, "vNF_cents": 6000, "vPIS_cents": 38, "vCOFINS_cents": 180})
     total["IBSCBSTot"].update(

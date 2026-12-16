@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -49,6 +49,7 @@ from app.dfe_servicos.leiaute import (
     conferir_pgto_vinc,
 )
 from app.nfgas.perfil import PERFIL
+from app.rtc import tabelas
 from app.rtc.regras import CompraGov, Contexto, Rotulos
 from app.rtc.regras import conferir_documento as conferir_rtc_documento
 
@@ -110,6 +111,28 @@ ROTULOS_IBSCBS = Rotulos(
         "classificacao_cst": f"{ANEXO}, G70 (rejeição 313, p. 11)",
         "classificacao_regular": f"{ANEXO}, G111 (rejeição 332, p. 18)",
         "suframa_municipio": f"{NT_RTC} §6, regra 001 (rejeição 1015, p. 7)",
+        "cst": f"{ANEXO}, G68 (rejeição 311, p. 11)",
+        "cst_regular": f"{ANEXO}, G110 (rejeição 331, p. 18)",
+        "classificacao_modelo": f"{ANEXO}, G71 (rejeição 388, p. 11)",
+        "cst_veda_gibscbs": f"{ANEXO}, G72 (rejeição 314, p. 11)",
+        "reducao_do_cclasstrib.UF": f"{ANEXO}, G77 (rejeição 389, p. 12)",
+        "reducao_do_cclasstrib.Mun": f"{ANEXO}, G88 (rejeição 391, p. 14)",
+        "reducao_do_cclasstrib.CBS": f"{ANEXO}, G100 (rejeição 393, p. 17)",
+        "cst_veda_reducao.UF": f"{ANEXO}, G79 (rejeição 367, p. 13)",
+        "cst_veda_reducao.Mun": f"{ANEXO}, G90 (rejeição 381, p. 14)",
+        "cst_veda_reducao.CBS": f"{ANEXO}, G102 (rejeição 384, p. 17)",
+        "cst_exige_diferimento.UF": f"{ANEXO}, G80 (rejeição 319, p. 13)",
+        "cst_exige_diferimento.Mun": f"{ANEXO}, G91 (rejeição 324, p. 15)",
+        "cst_exige_diferimento.CBS": f"{ANEXO}, G103 (rejeição 328, p. 17)",
+        "cst_veda_diferimento.UF": f"{ANEXO}, G81 (rejeição 368, p. 13)",
+        "cst_veda_diferimento.Mun": f"{ANEXO}, G92 (rejeição 382, p. 15)",
+        "cst_veda_diferimento.CBS": f"{ANEXO}, G104 (rejeição 385, p. 17)",
+        "regular_exigido": f"{ANEXO}, G108 (rejeição 330, p. 18)",
+        "regular_vedado": f"{ANEXO}, G109 (rejeição 322, p. 18)",
+        "estorno_vedado": f"{ANEXO}, gEstornoCred vedado pelo cClassTrib (rejeição 303, p. 18)",
+        "estorno_exigido": f"{ANEXO}, gEstornoCred exigido pelo cClassTrib (rejeição 304, p. 18)",
+        "doacao_vedada": f"{NT_VL} §3, cClassTrib que não permite doação (rejeição 1056, p. 9)",
+        "doacao_exigida": f"{NT_VL} §3, cClassTrib que exige doação (rejeição 1057, p. 9)",
         "doacao": f"{NT_VL} §3 (rejeição 1055, p. 9)",
     },
     reducao_vedada_sem_aliquota=True,
@@ -811,6 +834,52 @@ def _conferir_faturamento(erros: Coletor, documento: DocumentoNFGasIn) -> None:
             )
 
 
+def _conferir_cclass(erros: Coletor, documento: DocumentoNFGasIn) -> None:
+    """Tabela de cClass da NFGás (Portal SVRS, `app.rtc.tabelas`): G57 (276), G59 (534) e G60 (535) do Anexo I
+    (pp. 10-11) e as regras 003 (1028) e 004 (1029) da antecipação de pagamento (NT 2026.002 §9, p. 13)."""
+    agregador = documento.ide.tpFat == "3"
+    tp_pag_ant = documento.ide.tpPagAnt
+    for n, item in enumerate(documento.det, start=1):
+        codigo = item.prod.cClass if isinstance(item, DetNFGasIn) else item.gAgregadora.cClass
+        classe = tabelas.cclass("nfgas", codigo)
+        if classe is None:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="cClass",
+                regra="G57 (rejeição 276, p. 10): cClass fora da tabela da NFGás",
+                recebido=codigo,
+            )
+            continue
+        if not agregador and classe.fat_agregado:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="cClass",
+                regra="G59 (rejeição 534, p. 10): cClass de faturamento agregado fora da agregadora",
+            )
+        if agregador and not classe.fat_agregado:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="cClass",
+                regra="G60 (rejeição 535, p. 11): a agregadora só tem cClass de faturamento agregado",
+            )
+        for tipo, aceitos, regra in (
+            ("1", ("2", "3"), "regra 003 (rejeição 1028)"),
+            ("2", ("1", "3"), "regra 004 (rejeição 1029)"),
+        ):
+            if tp_pag_ant == tipo and classe.tipo_servico not in aceitos:
+                erros.add(
+                    CodigoErro.REGRA_LEIAUTE,
+                    item=n,
+                    campo="cClass",
+                    regra=f"{NT_RTC} §9, {regra}, p. 13: tipo de prestação do cClass incompatível com o tpPagAnt",
+                    esperado=list(aceitos),
+                    recebido=classe.tipo_servico,
+                )
+
+
 def _conferir_cabecalho(
     erros: Coletor, emitente: EmitenteNFGasIn, documento: DocumentoNFGasIn, *, ano_atual: int
 ) -> None:
@@ -962,15 +1031,17 @@ def _conferir_item(
     if prod.CFOP is not None and prod.CFOP not in CFOP_NFGAS:
         erros.add(CodigoErro.REGRA_LEIAUTE, item=n, campo="prod.CFOP", regra="G66a (rejeição 433)")
     previsto = imposto.gICMSPrevistoPagtoAntecip
-    regra_previsto = "NT 2026.004 v1.02, pp. 5-6 (rejeições 1051 a 1053; produção em 01/03/2027)"
-    if previsto is not None and not antecipado:
+    regra_previsto = "NT 2026.004 v1.02, pp. 5-6 (rejeições 1051 a 1053)"
+    # "Implantação em homologação em 01/02/2027. Implantação em produção em 01/03/2027." (NT 2026.004 v1.02, p. 6)
+    vigente = contexto.emissao >= (date(2027, 2, 1) if contexto.homologacao else date(2027, 3, 1))
+    if previsto is not None and not antecipado and vigente:
         erros.add(
             CodigoErro.REGRA_LEIAUTE,
             item=n,
             campo="imposto.gICMSPrevistoPagtoAntecip",
             regra=f"{regra_previsto}: só com tpPagAnt 1 ou 2 ou tpOperGov 4",
         )
-    if previsto is None and antecipado:
+    if previsto is None and antecipado and vigente:
         erros.add(
             CodigoErro.REGRA_LEIAUTE,
             item=n,
@@ -1017,7 +1088,15 @@ def _conferir_item(
         ibscbs.aritmetica(
             erros, n, "TxReg", t.vBC_cents, t.pTaxa_ppm, t.vTaxa_cents, regra=REGRA_TRIBUTOS
         )
-    ibscbs.conferir_item(erros, n, imposto.IBSCBS, contexto=contexto, rotulos=ROTULOS_IBSCBS)
+    classe = tabelas.cclass("nfgas", prod.cClass)
+    ibscbs.conferir_item(
+        erros,
+        n,
+        imposto.IBSCBS,
+        contexto=contexto,
+        rotulos=ROTULOS_IBSCBS,
+        cbs_zero_cclass=classe is not None and classe.cbs_zero,
+    )
 
 
 def _somar(documento: DocumentoNFGasIn, valor: Callable[[DetNFGasIn], int | None]) -> int:
@@ -1049,6 +1128,9 @@ def calcular_totais(documento: DocumentoNFGasIn, *, ano_emissao: int) -> Totais:
     )
     # G150 (Anexo I p. 22): vNF = vProd - vRetPIS - vRetCofins - vRetCSLL - vIRRF. No agregador (sem itens normais,
     # totais zerados), vNF = vTotDFe = soma de gAgregadora/vTotDFe (G166, p. 22; NT 2026.004 v1.02 §5, p. 9).
+    # Agregadora (tpFat 3): Anexo I, Validações dos Totais e G150 (rejeição 460, pp. 20-21: "vNF e vTotDFe devem ser IGUAIS" à soma de
+    # gAgregadora/vTotDFe) e leiaute #344 ("todos os totalizadores devem ser zero, exceto vNF"); NT 2026.004 v1.02 §5,
+    # regra 01 (365, p. 9). Sem item normal (G47, rejeição 531), vProd e as retenções somam 0.
     agregadas = sum(det.gAgregadora.vTotDFe_cents for _, det in documento.agregadoras())
     v_nf = v_prod - ret_pis - ret_cofins - ret_csll - ret_irrf + agregadas
     # NT 2026.004 v1.02 §4 (rejeição 365): em 2026 vTotDFe = vNF; a partir de 2027 soma IBS e CBS.
@@ -1143,7 +1225,7 @@ def conferir(
     documento: DocumentoNFGasIn,
     *,
     dh_emissao: datetime,
-    ambiente: str = "homologacao",
+    ambiente: str,
 ) -> Totais:
     """Confere o pedido inteiro e devolve os totais do motor; qualquer divergência recusa (nunca corrige).
 
@@ -1152,6 +1234,7 @@ def conferir(
     """
     erros = Coletor()
     _conferir_cabecalho(erros, emitente, documento, ano_atual=dh_emissao.year)
+    _conferir_cclass(erros, documento)
     contexto = ibscbs.contexto(
         emissao=dh_emissao.date(),
         ambiente=ambiente,
@@ -1160,6 +1243,7 @@ def conferir(
         isuf_emit=emitente.ISUFEmit,
         cnpj_emit=emitente.CNPJ,
         cnpj_dest=documento.dest.CNPJ,
+        modelo="nfgas",
         compra_gov=(
             CompraGov(tpEnteGov=compra.tpEnteGov, pRedutor_ppm=compra.pRedutor_ppm)
             if (compra := documento.ide.gCompraGov) is not None
@@ -1183,7 +1267,13 @@ def conferir(
             erros, documento.pgtoVinc, fonte="NT 2026.001 v1.01 da NFGás §2 (pp. 5-6)"
         )
     if compra is not None:
-        conferir_compra_gov(erros, compra, cnpj_emit=emitente.CNPJ, fonte=f"{ANEXO} (pp. 19-20)")
+        conferir_compra_gov(
+            erros,
+            compra,
+            cnpj_emit=emitente.CNPJ,
+            ano_atual=dh_emissao.year,
+            fonte=f"{ANEXO} (pp. 19-20)",
+        )
     # NT 2026.004 v1.02, pp. 5-6: o ICMS previsto vai no pagamento antecipado e no recebimento da compra governamental
     # com fornecimento posterior (tpOperGov 4).
     antecipado = documento.ide.tpPagAnt in ("1", "2") or (

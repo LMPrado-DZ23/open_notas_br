@@ -55,7 +55,7 @@ def item(**extra: Any) -> dict[str, Any]:
             },
             "cProd": "AGUA-RES",
             "xProd": "FORNECIMENTO DE AGUA TRATADA",
-            "cClass": "0100101",
+            "cClass": "0601001",
             "uMed": "1",
             "qFaturada_dec": "10",
             "vItem_dec": "5",

@@ -187,18 +187,29 @@ def _sem_redutor_na_efetiva(d: dict) -> None:
 @pytest.mark.parametrize(
     ("montar", "trecho"),
     [
-        pytest.param(_gas("1", [ANTERIOR]), "rejeição 1004", id="1004"),
+        pytest.param(
+            _gas("1", [ANTERIOR]),
+            "rejeição 1004: fornecimento com pagamento posterior não pode ter refDFeAnt",
+            id="1004",
+        ),
         pytest.param(_gas("2"), "rejeição 1005", id="1005-sem-ref"),
         pytest.param(_gas("2", [ANTERIOR, ANTERIOR]), "rejeição 1005", id="1005-duas"),
         pytest.param(_gas("3"), "rejeição 1006", id="1006"),
-        pytest.param(_gas("4", [ANTERIOR]), "rejeição 1007", id="1007"),
+        pytest.param(
+            _gas("4", [ANTERIOR]),
+            "rejeição 1007: recebimento do pagamento com fornecimento posterior não pode ter refDFeAnt",
+            id="1007",
+        ),
         pytest.param(_gas("2", [ANTERIOR[:43] + "0"]), "rejeição 1008", id="1008-dv"),
-        pytest.param(_gas("2", [DE_OUTRO]), "rejeição 1012", id="1012-cnpj-base"),
+        pytest.param(
+            _gas("2", [DE_OUTRO]),
+            "rejeição 1012: o DF-e referenciado tem de ser do CNPJ-base do emitente",
+            id="1012-cnpj-base",
+        ),
         pytest.param(_gas("1", mudar=_sem_composicao), "rejeição 398", id="398"),
         pytest.param(_gas("1", mudar=_sem_reducao), "G76 (rejeição 366", id="g76"),
         pytest.param(_gas("1", mudar=_composicao_errada), "rejeição 400", id="400"),
         pytest.param(_gas("1", mudar=_sem_redutor_na_efetiva), "G78 (rejeição 390", id="g78"),
-        pytest.param(_gas("4"), "rejeições 1051 a 1053", id="1053-sem-previsto"),
     ],
 )
 async def test_nfgas_recusas(cliente, tenant_gas, montar, trecho) -> None:
@@ -206,6 +217,87 @@ async def test_nfgas_recusas(cliente, tenant_gas, montar, trecho) -> None:
 
     assert recusado.status_code == 422, recusado.text
     assert trecho in recusado.text
+
+
+@pytest.mark.parametrize(
+    ("operacao", "refs"),
+    [
+        pytest.param("1", None, id="1-sem-ref"),
+        pytest.param("2", [ANTERIOR], id="2-uma-ref"),
+        pytest.param(
+            "3", [ANTERIOR, ANTERIOR[:25] + "000000006" + ANTERIOR[34:43]], id="3-duas-refs"
+        ),
+    ],
+)
+async def test_nfgas_refdfeant_como_o_anexo_pede_passa(cliente, tenant_gas, operacao, refs) -> None:
+    """O lado aceito de 1004 a 1006 (o 1007 aceito está no teste de tpOperGov 4 abaixo)."""
+    if refs is not None and len(refs) == 2:
+        from notasbr.chave import calcular_dv
+
+        refs[1] += calcular_dv(refs[1])
+    resposta = await _gerar(cliente, tenant_gas, "nfgas", _gas(operacao, refs)())
+
+    assert resposta.status_code == 200, resposta.text
+
+
+async def test_nfgas_tpopergov_4_antes_da_implantacao_dispensa_o_icms_previsto(
+    cliente, tenant_gas
+) -> None:
+    """Rejeição 1053 só a partir de 01/02/2027 em homologação (NT 2026.004 v1.02, p. 6): em 2026 passa sem o grupo.
+    A recusa em 2027 está em `test_nfgas_pedido.py::test_tpopergov_4_sem_icms_previsto_em_2027`."""
+    resposta = await _gerar(cliente, tenant_gas, "nfgas", _gas("4")())
+
+    assert resposta.status_code == 200, resposta.text
+
+
+@pytest.mark.parametrize(
+    "ref",
+    [
+        pytest.param(
+            montar_chave(
+                c_uf="35",
+                aamm="2611",
+                cnpj=CNPJ,
+                modelo="55",
+                serie=1,
+                numero=7,
+                c_nf="7654321",
+                tp_emis="6",
+            ),
+            id="nfe-em-svc-an",
+        ),
+        pytest.param(ANTERIOR, id="nfgas"),
+    ],
+)
+async def test_nfgas_refdfeant_aceita_chave_de_qualquer_df_e_do_cnpj_base(
+    cliente, tenant_gas, ref
+) -> None:
+    """A referência é "DF-e" (rejeição 1008, p. 20): modelo e tipo de emissão de outro documento não recusam."""
+    resposta = await _gerar(cliente, tenant_gas, "nfgas", _gas("2", [ref])())
+
+    assert resposta.status_code == 200, resposta.text
+
+
+def test_refdfeant_com_cnpj_alfanumerico_usa_a_validacao_de_chave_do_projeto() -> None:
+    """Mesma validação das outras chaves (`motivo_da_chave`): o DV da chave alfanumérica não é calculado aqui (fica
+    com o autorizador até `claude/cnpj-alfanumerico` entrar); CNPJ alfanumérico inválido é recusado."""
+    from app.core.catalogo_erros import CodigoErro
+    from app.dfe_servicos.ibscbs import Coletor
+    from app.dfe_servicos.leiaute import CompraGovIn, conferir_compra_gov
+
+    valido, invalido = "12ABC34501DE35", "12ABC34501DE00"
+    chave = "4326" + "11" + valido + "76" + "001" + "000000005" + "1" + "12345678" + "0"
+    for cnpj, recusas in (
+        (valido, []),
+        (invalido, ["rejeição 1008 [Motivo: CNPJ zerado ou inválido]"]),
+    ):
+        erros = Coletor()
+        compra = CompraGovIn(
+            tpEnteGov="1", pRedutor_ppm=0, tpOperGov="2", refDFeAnt=[chave.replace(valido, cnpj)]
+        )
+        conferir_compra_gov(erros, compra, cnpj_emit=valido, fonte="Anexo I", ano_atual=2026)
+        detalhes = erros.itens.get(CodigoErro.REGRA_LEIAUTE, [])
+        assert [str(d["regra"]).split(", ", 1)[1] for d in detalhes] == recusas
 
 
 def _nfag_mudado(mudar):

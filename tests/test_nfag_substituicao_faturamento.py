@@ -69,6 +69,17 @@ def _conjunto() -> dict:
     documento = c.documento()
     documento["ide"]["tpFat"] = "3"
     documento["gFatConjunto"] = {"chNFAgFat": CONJUNTA}
+    # G72 (535) e G73 (266): o faturamento conjunto tem item de cClass do grupo 092, sem gIBSCBS (tabela da SVRS).
+    item = documento["det"][0]
+    item["prod"]["cClass"] = "0921001"
+    item["imposto"]["IBSCBS"] = {"CST": "410", "cClassTrib": "410999"}
+    documento["total"]["IBSCBSTot"] = {
+        "vBCIBSCBS_cents": 0,
+        "vIBSUF_cents": 0,
+        "vIBSMun_cents": 0,
+        "vIBS_cents": 0,
+        "vCBS_cents": 0,
+    }
     return documento
 
 
@@ -85,7 +96,11 @@ def _agregador() -> dict:
     documento.pop("gAgencia")
     documento.pop("gMed")
     documento["det"] = [
-        {"chNFAgAnt": AGREGADA, "gAgregadora": {"cClass": "0800101", "vTotDFe_cents": 5000}}
+        {
+            "chNFAgAnt": AGREGADA,
+            "nItemAnt": "1",
+            "gAgregadora": {"cClass": "0931001", "vTotDFe_cents": 5000},
+        }
     ]
     documento["total"] = {
         "vProd_cents": 0,
@@ -161,7 +176,8 @@ async def test_agregador_soma_as_agregadas(cliente, tenant) -> None:
     inf = etree.fromstring(resposta.content).find(f"{NS}infNFAg")
     assert inf.findtext(f"{NS}total/{NS}vNF") == "50.00"
     assert inf.findtext(f"{NS}total/{NS}vTotDFe") == "50.00"
-    assert inf.find(f"{NS}det").attrib["chNFAgAnt"] == AGREGADA
+    assert inf.find(f"{NS}det").attrib == {"nItem": "1", "chNFAgAnt": AGREGADA, "nItemAnt": "1"}
+    assert erros_xsd(resposta.content, "nfag-1.00/nfag_v1.00.xsd") == []
     texto = " ".join(
         texto_normalizado(gerar_representacao("nfag", resposta.content, formato="danfag")).split()
     )

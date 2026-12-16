@@ -19,11 +19,12 @@ EMISSAO_2026 = datetime.fromisoformat("2026-12-11T10:00:00-03:00")
 EMISSAO_2027 = datetime.fromisoformat("2027-01-11T10:00:00-03:00")
 
 
-def _conferir(documento: dict, *, emissao: datetime = EMISSAO_2026):
+def _conferir(documento: dict, *, emissao: datetime = EMISSAO_2026, ambiente: str = "homologacao"):
     return conferir(
         EmitenteNFGasIn.model_validate(c.emitente()),
         DocumentoNFGasIn.model_validate(documento),
         dh_emissao=emissao,
+        ambiente=ambiente,
     )
 
 
@@ -48,7 +49,7 @@ def test_vtotdfe_soma_ibs_e_cbs_a_partir_de_2027() -> None:
 def test_sinal_do_item_pela_classe() -> None:
     documento = DocumentoNFGasIn.model_validate(c.documento())
     assert sinal(documento.det[0]) == 1
-    documento.det[0].prod.cClass = "5100101"
+    documento.det[0].prod.cClass = "5001001"
     assert sinal(documento.det[0]) == -1
 
 
@@ -125,3 +126,56 @@ def test_recusas_do_conferir_levam_o_codigo_da_regra() -> None:
     # Regra do leiaute antes de total divergente: o cliente corrige na ordem dos códigos.
     assert recusa.value.codigo == CodigoErro.REGRA_LEIAUTE
     assert "G66a" in str(recusa.value.extras["detalhes"])
+
+
+@pytest.mark.parametrize(
+    ("emissao", "ambiente", "conferida"),
+    [
+        pytest.param(datetime(2027, 1, 31, 23, 59), "homologacao", False, id="homologacao-antes"),
+        pytest.param(datetime(2027, 2, 1), "homologacao", True, id="homologacao-01-02-2027"),
+        pytest.param(datetime(2027, 2, 28, 23, 59), "producao", False, id="producao-antes"),
+        pytest.param(datetime(2027, 3, 1), "producao", True, id="producao-01-03-2027"),
+    ],
+)
+def test_icms_previsto_respeita_a_implantacao_por_ambiente(emissao, ambiente, conferida) -> None:
+    """NT 2026.004 v1.02, p. 6: rejeições 1051 a 1053 em homologação a partir de 01/02/2027 e em produção a partir de
+    01/03/2027. O pedido usa as alíquotas de IBS de 2027 e tpPagAnt 2 sem o grupo (rejeição 1053)."""
+    documento = c.documento()
+    documento["ide"]["tpPagAnt"] = "2"
+    g = documento["det"][0]["imposto"]["IBSCBS"]["gIBSCBS"]
+    g["gIBSUF"].update(pIBSUF_ppm=500, vIBSUF_cents=12)
+    g["gIBSMun"].update(pIBSMun_ppm=500, vIBSMun_cents=12)
+    g["vIBS_cents"] = 24
+    documento["total"]["IBSCBSTot"].update(vIBSUF_cents=12, vIBSMun_cents=12, vIBS_cents=24)
+
+    if not conferida:
+        _conferir(documento, emissao=emissao, ambiente=ambiente)
+        return
+    with pytest.raises(ErroDeCliente) as recusa:
+        _conferir(documento, emissao=emissao, ambiente=ambiente)
+    assert "obrigatório com tpPagAnt 1 ou 2" in str(recusa.value.extras["detalhes"])
+
+
+def test_tpopergov_4_sem_icms_previsto_em_2027() -> None:
+    """Rejeição 1053 com tpOperGov 4 (recebimento com fornecimento posterior) a partir de 01/02/2027 em homologação
+    (NT 2026.004 v1.02, pp. 5-6). Compra da União em 2027 com redutor zero: o IBS todo na UF e pIBSMun zero (§3, p. 7).
+    """
+    documento = c.documento()
+    documento["ide"]["gCompraGov"] = {"tpEnteGov": "1", "pRedutor_ppm": 0, "tpOperGov": "4"}
+    g = documento["det"][0]["imposto"]["IBSCBS"]["gIBSCBS"]
+    g["gIBSUF"]["gRed"] = {"pRedAliq_ppm": 0, "pAliqEfet_ppm": 1000}
+    g["gCBS"]["gRed"] = {"pRedAliq_ppm": 0, "pAliqEfet_ppm": 9000}
+    g["gTribCompraGov"] = {
+        "pAliqIBSUF_ppm": 1000,
+        "vTribIBSUF_cents": 25,
+        "pAliqIBSMun_ppm": 0,
+        "vTribIBSMun_cents": 0,
+        "pAliqCBS_ppm": 9000,
+        "vTribCBS_cents": 225,
+    }
+
+    with pytest.raises(ErroDeCliente) as recusa:
+        _conferir(documento, emissao=datetime(2027, 2, 1), ambiente="homologacao")
+    assert [str(d["regra"]) for d in recusa.value.extras["detalhes"]] == [
+        "NT 2026.004 v1.02, pp. 5-6 (rejeições 1051 a 1053): obrigatório com tpPagAnt 1 ou 2 ou tpOperGov 4"
+    ]

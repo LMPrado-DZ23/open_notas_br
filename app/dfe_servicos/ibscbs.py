@@ -204,8 +204,10 @@ def conferir_item(
     *,
     contexto: regras.Contexto,
     rotulos: regras.Rotulos,
+    cbs_zero_cclass: bool | None = None,
 ) -> None:
-    """Classificação, doação e todas as regras do `gIBSCBS` do item (`app.rtc.regras`)."""
+    """Classificação, indicadores do CST e do cClassTrib, doação e todas as regras do `gIBSCBS` do item
+    (`app.rtc.regras`). `cbs_zero_cclass`: o indicador de CBS zero em ZFM/ALC do cClass do item."""
     g = ibscbs.gIBSCBS
     regras.conferir_classificacao(
         erros.add,
@@ -215,12 +217,16 @@ def conferir_item(
         regular=g.gTribRegular if g is not None else None,
         emissao=contexto.emissao,
         rotulos=rotulos,
+        modelo=contexto.modelo,
     )
+    regras.conferir_indicadores(erros.add, item, ibscbs, contexto, rotulos)
     regras.conferir_doacao(
         erros.add, item, doacao=ibscbs.indDoacao is not None, contexto=contexto, rotulos=rotulos
     )
     if g is not None:
-        regras.conferir_gibscbs(erros.add, item, g, contexto, rotulos)
+        regras.conferir_gibscbs(
+            erros.add, item, g, contexto, rotulos, cst=ibscbs.CST, cbs_zero_cclass=cbs_zero_cclass
+        )
 
 
 def _par(valores: Iterable[tuple[int, int]]) -> tuple[int, int] | None:
@@ -325,6 +331,7 @@ def contexto(
     cnpj_emit: str,
     cnpj_dest: str | None,
     compra_gov: regras.CompraGov | None = None,
+    modelo: str | None = None,
 ) -> regras.Contexto:
     """Contexto das regras; simulação responde como homologação (`app.core.ambiente`)."""
     return regras.Contexto(
@@ -336,6 +343,7 @@ def contexto(
         cnpj_emit=cnpj_emit,
         cnpj_dest=cnpj_dest,
         compra_gov=compra_gov,
+        modelo=modelo,
     )
 
 

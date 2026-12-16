@@ -361,7 +361,12 @@ def gerar(
     for n, det_in in enumerate(documento.det, start=1):
         if isinstance(det_in, DetAgregadoraNFGasIn):
             escrever_agregadora(
-                inf, n, atributo="chNFGasAnt", chave=det_in.chNFGasAnt, grupo=det_in.gAgregadora
+                inf,
+                n,
+                atributo="chNFGasAnt",
+                chave=det_in.chNFGasAnt,
+                item_anterior=det_in.nItemAnt,
+                grupo=det_in.gAgregadora,
             )
         else:
             _det(inf, n, det_in)

@@ -131,7 +131,7 @@ def _chave_de(modelo: str, **extra):
 
 
 def _deducao(d: dict) -> None:
-    d["det"][0]["prod"]["cClass"] = "5100101"
+    d["det"][0]["prod"]["cClass"] = "5001001"
 
 
 def _repetida(d: dict) -> None:
@@ -150,8 +150,16 @@ def _repetida(d: dict) -> None:
         pytest.param(_sem_grupo, "rejeição 1027", id="1027"),
         pytest.param(_chave_de("75"), "rejeição 1030) [Motivo: modelo diferente de 76", id="1030"),
         pytest.param(_deducao, "rejeição 1036", id="1036"),
-        pytest.param(_chave_de("76", cnpj="11444777000161"), "rejeição 1020", id="1020"),
-        pytest.param(_repetida, "rejeição 1046", id="1046"),
+        pytest.param(
+            _chave_de("76", cnpj="11444777000161"),
+            "regra 014 (rejeição 1020): a nota de antecipação tem de ser do CNPJ-base do emitente",
+            id="1020",
+        ),
+        pytest.param(
+            _repetida,
+            "regra 015 (rejeição 1046): o par chave e nItemPagAnt não pode se repetir",
+            id="1046",
+        ),
     ],
 )
 async def test_nfgas_antecipacao_recusada(cliente, tenant_gas, mudar, trecho) -> None:

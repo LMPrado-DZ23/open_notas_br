@@ -37,7 +37,12 @@ from app.nfag.perfil import PERFIL
 from app.nfe.transporte import TransporteSOAP
 
 router = APIRouter(prefix="/nfag", tags=["nfag"])
-MOTOR = v1.Motor(perfil=PERFIL, conferir=conferir, gerar_documento=servico.gerar_documento)
+#: `POST /v1/nfag` gera em homologação (`v1.gerar_xml`): o ambiente das regras é o dela. A emissão usa `_motor`.
+MOTOR = v1.Motor(
+    perfil=PERFIL,
+    conferir=functools.partial(conferir, ambiente="homologacao"),
+    gerar_documento=servico.gerar_documento,
+)
 
 
 def _motor(ambiente: str) -> v1.Motor:

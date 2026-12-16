@@ -69,8 +69,12 @@ def _agregadora() -> dict:
     documento.pop("gAgencia")
     documento.pop("gMed")
     documento["det"] = [
-        {"chNFGasAnt": AGREGADA_1, "gAgregadora": {"cClass": "0800101", "vTotDFe_cents": 25000}},
-        {"chNFGasAnt": AGREGADA_2, "gAgregadora": {"cClass": "0800101", "vTotDFe_cents": 12550}},
+        {
+            "chNFGasAnt": AGREGADA_1,
+            "nItemAnt": "3",
+            "gAgregadora": {"cClass": "0600101", "vTotDFe_cents": 25000},
+        },
+        {"chNFGasAnt": AGREGADA_2, "gAgregadora": {"cClass": "0600101", "vTotDFe_cents": 12550}},
     ]
     documento["total"] = {
         "vProd_cents": 0,
@@ -158,7 +162,8 @@ async def test_agregadora_soma_as_agregadas_no_vnf_e_no_vtotdfe(cliente, tenant)
     assert erros_xsd(resposta.content, "nfgas-1.00/nfgas_v1.00.xsd") == []
     inf = etree.fromstring(resposta.content).find(f"{NS}infNFGas")
     det = inf.findall(f"{NS}det")
-    assert det[0].attrib["chNFGasAnt"] == AGREGADA_1 and _filhos(det[0]) == ["gAgregadora"]
+    assert det[0].attrib == {"nItem": "1", "chNFGasAnt": AGREGADA_1, "nItemAnt": "3"}
+    assert _filhos(det[0]) == ["gAgregadora"] and "nItemAnt" not in det[1].attrib
     assert inf.findtext(f"{NS}total/{NS}vNF") == "375.50"
     assert inf.findtext(f"{NS}total/{NS}vTotDFe") == "375.50"
     assert inf.findtext(f"{NS}total/{NS}vProd") == "0.00"

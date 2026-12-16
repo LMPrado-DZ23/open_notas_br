@@ -450,7 +450,7 @@ class TestGeracao:
         deducao.pop("gTarif")
         deducao["prod"].update(
             {
-                "cClass": "5100101",
+                "cClass": "5001001",
                 "xProd": "DESCONTO TARIFA SOCIAL",
                 "qFaturada_dec": "1",
                 "vItem_dec": "10",

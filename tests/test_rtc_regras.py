@@ -467,6 +467,42 @@ def test_classificacao_da_tributacao_regular_na_tabela() -> None:
     assert "G111 (rejeição 332" in texto and "313" not in texto
 
 
+@pytest.mark.parametrize(
+    ("cst_reg", "classe_reg", "trechos"),
+    [
+        pytest.param("000", "000001", [], id="compativel"),
+        pytest.param("000", "410001", ["G70 (rejeição 313"], id="cstreg-de-outro-cclasstribreg"),
+        pytest.param(
+            "123", "123456", ["G110 (rejeição 331", "G111 (rejeição 332"], id="cstreg-inexistente"
+        ),
+    ],
+)
+def test_cstreg_confere_com_o_cclasstribreg_e_com_a_tabela(cst_reg, classe_reg, trechos) -> None:
+    """O par da tributação regular tem as mesmas regras do par do item: CSTReg na tabela (G110 da NFGás, 331) e igual
+    aos três primeiros dígitos do cClassTribReg (IT 2025.002 v1.71, p. 5)."""
+    regular = GrupoIbsCbsIn.model_validate(
+        {
+            **_base(),
+            "gTribRegular": {
+                "CSTReg": cst_reg,
+                "cClassTribReg": classe_reg,
+                "pAliqEfetRegIBSUF_ppm": 0,
+                "vTribRegIBSUF_cents": 0,
+                "pAliqEfetRegIBSMun_ppm": 0,
+                "vTribRegIBSMun_cents": 0,
+                "pAliqEfetRegCBS_ppm": 0,
+                "vTribRegCBS_cents": 0,
+            },
+        }
+    ).gTribRegular
+
+    texto = _classificacao("000", "000001", regular=regular)
+
+    assert [
+        t for t in ("G70 (rejeição 313", "G110 (rejeição 331", "G111 (rejeição 332") if t in texto
+    ] == trechos
+
+
 def test_suframa_do_emitente_fora_da_area_e_doacao_ao_mesmo_cnpj_base() -> None:
     achados: list[str] = []
 
@@ -491,3 +527,88 @@ def test_areas_incentivadas_da_nt() -> None:
     assert regras.mesma_area_incentivada("1600303", "1600600")
     assert not regras.mesma_area_incentivada("1600303", "1302603")
     assert regras.AREA_INCENTIVADA >= regras.ZFM and len(regras.AREA_INCENTIVADA) == 12
+
+
+def _indicadores(ibscbs: dict[str, Any], **contexto: Any) -> list[str]:
+    from app.dfe_servicos.ibscbs import IbsCbsIn
+
+    achados: list[str] = []
+    regras.conferir_indicadores(
+        lambda codigo, **d: achados.append(str(d["regra"])),
+        1,
+        IbsCbsIn.model_validate(ibscbs),
+        _ctx(**contexto),
+        NFGAS,
+    )
+    return achados
+
+
+def _regular() -> dict[str, Any]:
+    return {
+        "CSTReg": "000",
+        "cClassTribReg": "000001",
+        "pAliqEfetRegIBSUF_ppm": 0,
+        "vTribRegIBSUF_cents": 0,
+        "pAliqEfetRegIBSMun_ppm": 0,
+        "vTribRegIBSMun_cents": 0,
+        "pAliqEfetRegCBS_ppm": 0,
+        "vTribRegCBS_cents": 0,
+    }
+
+
+def test_indicadores_do_cst_e_do_cclasstrib_pela_tabela_da_svrs() -> None:
+    """Os indicadores que nenhum cClassTrib da NFAg e da NFGás aciona hoje, conferidos no módulo comum: diferimento
+    exigido (CST 510), redução fora do percentual do cClassTrib (011001, 60 %) e tributação regular exigida (550020)
+    ou vedada (000001)."""
+    diferido = {"CST": "510", "cClassTrib": "510001", "gIBSCBS": _base()}
+    assert NFGAS.regra["cst_exige_diferimento.CBS"] in _indicadores(diferido)
+
+    reduzido = {"CST": "011", "cClassTrib": "011001", "gIBSCBS": _base()}
+    reduzido["gIBSCBS"]["gCBS"]["gRed"] = {"pRedAliq_ppm": 500000, "pAliqEfet_ppm": 4500}
+    assert _indicadores(reduzido) == [NFGAS.regra["reducao_do_cclasstrib.CBS"]]
+    reduzido["gIBSCBS"]["gCBS"]["gRed"]["pRedAliq_ppm"] = 600000
+    assert _indicadores(reduzido) == []
+
+    regular_exigido = {"CST": "550", "cClassTrib": "550020", "gIBSCBS": _base()}
+    assert _indicadores(regular_exigido) == [NFGAS.regra["regular_exigido"]]
+    regular_exigido["gIBSCBS"]["gTribRegular"] = _regular()
+    assert _indicadores(regular_exigido) == []
+
+    vedado = {
+        "CST": "000",
+        "cClassTrib": "000001",
+        "gIBSCBS": {**_base(), "gTribRegular": _regular()},
+    }
+    assert _indicadores(vedado) == [NFGAS.regra["regular_vedado"]]
+
+
+def test_cstreg_incompativel_aponta_o_par_da_tributacao_regular() -> None:
+    regular = GrupoIbsCbsIn.model_validate(
+        {
+            **_base(),
+            "gTribRegular": {
+                "CSTReg": "410",
+                "cClassTribReg": "000001",
+                "pAliqEfetRegIBSUF_ppm": 0,
+                "vTribRegIBSUF_cents": 0,
+                "pAliqEfetRegIBSMun_ppm": 0,
+                "vTribRegIBSMun_cents": 0,
+                "pAliqEfetRegCBS_ppm": 0,
+                "vTribRegCBS_cents": 0,
+            },
+        }
+    ).gTribRegular
+    achados: list[dict[str, Any]] = []
+    regras.conferir_classificacao(
+        lambda codigo, **d: achados.append(d),
+        1,
+        cst="000",
+        c_class_trib="000001",
+        regular=regular,
+        emissao=date(2026, 12, 14),
+        rotulos=NFGAS,
+    )
+
+    assert [(d["grupo"], d["esperado"], d["recebido"]) for d in achados] == [
+        ("gTribRegular.CSTReg", "000", "410")
+    ]
