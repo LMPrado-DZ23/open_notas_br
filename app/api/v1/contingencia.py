@@ -35,7 +35,7 @@ from app.certificates import service as certificados
 from app.contingencia import desfecho, regras
 from app.contingencia import nfe as contingencia_nfe
 from app.contingencia import servico as contingencia
-from app.contingencia.transmissao import perfil_de
+from app.contingencia.transmissao import perfil_do_documento
 from app.core import auditoria
 from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -49,6 +49,7 @@ from app.core.transmissao import (
     exigir_producao_habilitada,
     modelo_do_codigo,
 )
+from app.cte.autorizacao import TAG_CTE_SIMP
 from app.danfe import gerar as gerar_representacao
 from app.danfe.comum import InfoContingencia, data_hora_completa
 from app.db.documento_travado import reler_com_trava
@@ -229,8 +230,8 @@ async def transmitir(
         tenant, modelo=modelo_do_codigo(linha.modelo), ambiente=ambiente_fiscal(linha.ambiente)
     )
 
-    perfil = perfil_de(linha.modelo)
     assinado = _xml_assinado(documento)
+    perfil = perfil_do_documento(linha.modelo, assinado)
     url = await contingencia.url_do_servico(
         db,
         uf=linha.uf,
@@ -374,10 +375,14 @@ async def enviar_epec(
 def _embrulhar(xml_assinado: bytes, raiz: str, ns: str, versao: str) -> bytes:
     """Põe o documento assinado dentro do `proc` (sem protocolo) para o gerador ler os mesmos caminhos.
 
-    Só para desenhar o impresso: sem `protNFe`/`protMDFe` o resultado não é um `proc` válido e nunca é gravado.
+    Só para desenhar o impresso: sem `protNFe`/`protMDFe` o resultado não é um `proc` válido e nunca é gravado. O
+    CT-e Simplificado (modelo 57, raiz `CTeSimp`) vai no `cteSimpProc` (NT CT-e 2024.002 v1.05 §2.1.4).
     """
+    documento = etree.fromstring(xml_assinado)
+    if documento.tag == TAG_CTE_SIMP:
+        raiz = "cteSimpProc"
     proc = etree.Element(f"{{{ns}}}{raiz}", nsmap={None: ns}, versao=versao)
-    proc.append(etree.fromstring(xml_assinado))
+    proc.append(documento)
     return etree.tostring(proc, xml_declaration=True, encoding="UTF-8")
 
 

@@ -9,6 +9,14 @@ on:
 permissions:
   contents: read
 
+env:
+  # Só os repositórios do Ubuntu: a máquina do GitHub traz também os de terceiros (Microsoft e outros), que o projeto
+  # não usa, e um 403 em qualquer um deles reprova o `apt-get update` inteiro.
+  APT_UBUNTU: >-
+    -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
+    -o Dir::Etc::sourceparts=-
+    -o Acquire::Retries=3
+
 jobs:
   testes:
     name: Testes e lint
@@ -62,16 +70,16 @@ jobs:
       # Instalar os headers resolve o build em vez de mascarar o erro (§79). Só CI: runtime não muda.
       - name: Bibliotecas de sistema para compilar lxml
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxml2-dev libxslt1-dev
+          sudo apt-get $APT_UBUNTU update
+          sudo apt-get $APT_UBUNTU install -y --no-install-recommends libxml2-dev libxslt1-dev
 
       # `tests/test_backup_restore.py` roda `pg_dump`/`pg_restore` de verdade contra o serviço PostgreSQL 16 acima.
       # Cliente na MESMA versão major do servidor: um `pg_dump` mais novo grava comandos que o servidor 16
       # recusa no restore. O runner traz o cliente mais novo no PATH; `OPS_PG_BIN` aponta o da versão certa.
       - name: Cliente PostgreSQL 16 (pg_dump e pg_restore)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends postgresql-client-16
+          sudo apt-get $APT_UBUNTU update
+          sudo apt-get $APT_UBUNTU install -y --no-install-recommends postgresql-client-16
           echo "OPS_PG_BIN=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
 
       - name: Instalar dependências
@@ -186,8 +194,8 @@ jobs:
       # Instalar os headers resolve o build em vez de mascarar o erro (§79). Só CI: runtime não muda.
       - name: Bibliotecas de sistema para compilar lxml
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxml2-dev libxslt1-dev
+          sudo apt-get $APT_UBUNTU update
+          sudo apt-get $APT_UBUNTU install -y --no-install-recommends libxml2-dev libxslt1-dev
 
       - name: Instalar dependências
         run: |

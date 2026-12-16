@@ -100,7 +100,8 @@ MUDANCA_DO_CONTRATO = (
 TIPOS_SIMPLIFICADO = {
     tipo: (
         f"tipo_cte {tipo} é CT-e Simplificado (NT CT-e 2024.002 v1.05): documento próprio "
-        "(cteSimp_v4.00.xsd, entregas em det) que esta rota não gera; célula pendente na matriz"
+        "(cteSimp_v4.00.xsd, entregas em det): use POST /v1/transportes/cte-simplificado (gera) ou "
+        "/v1/transportes/cte-simplificado/emitir (transmite)"
     )
     for tipo in ("5", "6")
 }

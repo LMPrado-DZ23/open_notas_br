@@ -610,6 +610,18 @@ class TestNfceETransportes:
         cliente.emitir_cteos({"chave": self.CHAVE})
         assert transporte.ultima["url"].endswith("/v1/transportes/cte-os/emitir")
 
+    def test_gerar_e_emitir_cte_simplificado(self) -> None:
+        transporte = TransporteFalso(corpo=b'<?xml version="1.0"?><CTeSimp/>')
+        cliente = _cliente(transporte)
+        assert cliente.gerar_cte_simplificado({"tipo_cte": "5"}).startswith(b"<?xml")
+        assert transporte.ultima["url"].endswith("/v1/transportes/cte-simplificado")
+        transporte.corpo = {"chave": self.CHAVE}
+        cliente.emitir_cte_simplificado({"chave": self.CHAVE})
+        assert transporte.ultima["url"].endswith("/v1/transportes/cte-simplificado/emitir")
+        transporte.corpo = b"%PDF-1.4"
+        with pytest.raises(ErroDeRede, match="sem XML"):
+            cliente.gerar_cte_simplificado({"tipo_cte": "5"})
+
     def test_gerar_cteos_sem_xml_e_erro_de_rede(self) -> None:
         transporte = TransporteFalso(corpo=b"%PDF-1.4")
         with pytest.raises(ErroDeRede, match="sem XML"):

@@ -5,7 +5,7 @@
 > ou se um caminho de teste/evidência citado não existir.
 
 **257 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 195/220 células concluídas** (88.64%); 37 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 257/257 células: esse recorte é prova de homologação e não multiplica o denominador.
+**Cobertura funcional V7: 196/220 células concluídas** (89.09%); 37 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 257/257 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -16,21 +16,21 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 4 |
-| implementacao | `IMPLEMENTED` | 199 |
+| implementacao | `IMPLEMENTED` | 200 |
 | implementacao | `IN_PROGRESS` | 5 |
 | implementacao | `NOT_APPLICABLE` | 37 |
-| implementacao | `NOT_STARTED` | 12 |
+| implementacao | `NOT_STARTED` | 11 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 53 |
-| validacao | `TESTED_INTEGRATION` | 193 |
+| validacao | `NONE` | 52 |
+| validacao | `TESTED_INTEGRATION` | 194 |
 | validacao | `TESTED_LOCAL` | 5 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 8 |
 | dependencia | `CERTIFICADO_A1` | 9 |
 | dependencia | `CONTRATO_MUNICIPAL` | 19 |
-| dependencia | `CREDENCIAMENTO` | 43 |
+| dependencia | `CREDENCIAMENTO` | 44 |
 | dependencia | `CSRT` | 1 |
 | dependencia | `FONTE_OFICIAL_INDISPONIVEL` | 15 |
-| dependencia | `NONE` | 162 |
+| dependencia | `NONE` | 161 |
 
 ## 2. Células
 
@@ -164,7 +164,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | geração | operacao=tipo normal (tpCTe 0) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_cte_emissao_integracao.py`](../tests/test_cte_emissao_integracao.py) | tpCTe 0 com infCTeNorm completo do pedido, validado no XSD do documento e do modal; emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede |
 | geração | operacao=tipo complementar (tpCTe 1) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_cte_emissao_integracao.py`](../tests/test_cte_emissao_integracao.py) | tpCTe 1: infCteComp com 1 a 10 chaves, sem infCTeNorm; regras 459, 849, 907, 269 e 517 locais; 800 a 812, 267, 491, 655, 657 e 520 dependem do CT-e complementado no autorizador; emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede |
 | geração | operacao=tipo substituição (tpCTe 3) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_cte_emissao_integracao.py`](../tests/test_cte_emissao_integracao.py) | tpCTe 3: infCteSub (chCte, indAlteraToma) no infCTeNorm; regras 505, 503, 847 e 510 locais; 568 a 571, 659, 739, 511 a 563, 834 e 738 a 742 dependem do CT-e substituído no autorizador; emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede |
-| geração | operacao=CT-e Simplificado (tpCTe 5/6) | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` | [`tests/test_cte_conteudo.py`](../tests/test_cte_conteudo.py) | CT-e Simplificado (tpCTe 5 e 6, NT CT-e 2024.002 v1.05 e NT 2026.004 §8; XSD cteSimp_v4.00.xsd no repositório): documento próprio com entregas em det e IBS/CBS por item; pedido recebe 422 com o motivo; ONB-160 pendente (rota /v2/cte-simplificado) |
+| geração | operacao=CT-e Simplificado (tpCTe 5/6) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `CREDENCIAMENTO` | [`tests/test_ctesimp_rotas.py`](../tests/test_ctesimp_rotas.py) | CT-e Simplificado (tpCTe 5 e 6, documento CTeSimp, NT CT-e 2024.002 v1.05 com NT 2026.004 §2, §6 e §8): POST /v1/transportes/cte-simplificado (gera) e /cte-simplificado/emitir (CTeRecepcaoSimpV4, cteSimpProc no procCTeSimp_v4.00.xsd); entregas em det com NF-e ou CT-e anteriores, IBS/CBS por item e IBSCBSTot pela soma; regras locais do grupo G com o código; SVC só tpCTe 5 (940), off-line, consulta, eventos e DACTE pelas rotas do CT-e; transporte falso. Ficam com o autorizador as regras de base e cadastro (lista em app/ctesimp/gerador.py) |
 | geração | operacao=modal rodoviário (01) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_cte_emissao_integracao.py`](../tests/test_cte_emissao_integracao.py) | rodo com RNTRC validado em cteModalRodoviario_v4.00.xsd; ordens de coleta (occ) não expostas; emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede |
 | geração | operacao=modal aéreo (02) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_cte_emissao_integracao.py`](../tests/test_cte_emissao_integracao.py) | infModal/aereo montado por app/cte/modais.py na ordem do XSD (cteModalAereo_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.2; recusas locais: 581 (vCarga); sem regra de negócio local além do XSD; DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py); emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede |
 | geração | operacao=modal aquaviário (03) | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_cte_emissao_integracao.py`](../tests/test_cte_emissao_integracao.py) | infModal/aquav montado por app/cte/modais.py na ordem do XSD (cteModalAquaviario_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.4; recusas locais: 581, 526 (containers só no redespacho intermediário e no vinculado, e obrigatórios neles); DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py); emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede |

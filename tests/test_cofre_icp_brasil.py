@@ -57,7 +57,8 @@ from tests.test_fase2_certificado import SENHA
 URL_LCR = "http://lcr.ac-sintetica.example/ac.crl"
 URL_LCR_2 = "http://lcr2.ac-sintetica.example/ac.crl"
 URL_LCR_RAIZ = "http://lcr.ac-sintetica.example/raiz.crl"
-AGORA = datetime(2026, 12, 15, 12, tzinfo=UTC)
+#: O instante da rodada: os certificados sintéticos têm a validade contada dele, e uma data fixa vence.
+AGORA = datetime.now(UTC)
 
 
 def _conf(**campos: object) -> Settings:

@@ -33,6 +33,7 @@ para conferir. As regras 1108 e 1109 são da compra governamental, que este moto
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -160,6 +161,101 @@ class IbsCbs:
     @property
     def valor_cbs(self) -> Decimal:
         return self.valores.cbs.valor if self.valores is not None else Decimal(0)
+
+
+@dataclass(frozen=True, slots=True)
+class TotalParcela:
+    """`gIBSUF`, `gIBSMun` ou `gCBS` do `IBSCBSTot`: diferimento, devolução e valor somados dos itens."""
+
+    diferimento: Decimal
+    devolucao: Decimal
+    valor: Decimal
+
+    @classmethod
+    def somar(cls, parcelas: Sequence[Parcela]) -> TotalParcela:
+        return cls(
+            diferimento=sum((p.diferimento.valor for p in parcelas if p.diferimento), Decimal(0)),
+            devolucao=sum((p.devolucao.valor for p in parcelas if p.devolucao), Decimal(0)),
+            valor=sum((p.valor for p in parcelas), Decimal(0)),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class TotaisIbsCbs:
+    """`total/IBSCBSTot` do CT-e Simplificado (`TIBSCBSTot` do `DFeTiposBasicos_v1.00.xsd`).
+
+    É a **soma** do que os itens (`det/IBSCBS`) declaram, como mandam a NT CT-e 2026.004 v1.02 §8 (regras 003 a 014:
+    rejeições 350 a 359, 305 e 306; o 009/356 diz que o `vIBS` é `vIBSUF + vIBSMun`) e a NT CT-e 2026.005 SN v1.01 §7
+    (`gTribSN`, 1110 a 1112). O grupo só existe se algum item tem IBS/CBS (001/002: 348 e 349), e o `gEstornoCred` só
+    se algum item o tem (013/014).
+    """
+
+    base: Decimal
+    ibs_uf: TotalParcela
+    ibs_mun: TotalParcela
+    cbs: TotalParcela
+    #: `gTribSN`: (`vIBSSN`, `vCBSSN`), presente se algum item tem `gTribSN` (NT 2026.005 §7, 1110).
+    simples: tuple[Decimal, Decimal] | None = None
+    estorno: EstornoCredito | None = None
+
+    @property
+    def valor_ibs(self) -> Decimal:
+        return self.ibs_uf.valor + self.ibs_mun.valor
+
+    @classmethod
+    def somar(cls, tributos: Sequence[IbsCbs]) -> TotaisIbsCbs:
+        valores = [t.valores for t in tributos if t.valores is not None]
+        simples = [t.simples for t in tributos if t.simples is not None]
+        estornos = [t.estorno for t in tributos if t.estorno is not None]
+        return cls(
+            base=sum((v.base for v in valores), Decimal(0)),
+            ibs_uf=TotalParcela.somar([v.ibs_uf for v in valores]),
+            ibs_mun=TotalParcela.somar([v.ibs_mun for v in valores]),
+            cbs=TotalParcela.somar([v.cbs for v in valores]),
+            simples=(
+                (
+                    sum((s.valor_ibs or Decimal(0) for s in simples), Decimal(0)),
+                    sum((s.valor_cbs or Decimal(0) for s in simples), Decimal(0)),
+                )
+                if simples
+                else None
+            ),
+            estorno=(
+                EstornoCredito(
+                    valor_ibs=sum((e.valor_ibs for e in estornos), Decimal(0)),
+                    valor_cbs=sum((e.valor_cbs for e in estornos), Decimal(0)),
+                )
+                if estornos
+                else None
+            ),
+        )
+
+    def xml(self, total: etree._Element) -> None:
+        """Cria `IBSCBSTot` em `total`, na ordem do `TIBSCBSTot`."""
+        grupo = sub(total, "IBSCBSTot")
+        sub(grupo, "vBCIBSCBS", valor_rtc(self.base, "IBSCBSTot/vBCIBSCBS"))
+        g_ibs = sub(grupo, "gIBS")
+        for tag, sufixo, parcela in (
+            ("gIBSUF", "IBSUF", self.ibs_uf),
+            ("gIBSMun", "IBSMun", self.ibs_mun),
+        ):
+            el = sub(g_ibs, tag)
+            sub(el, "vDif", valor_rtc(parcela.diferimento, f"IBSCBSTot/{tag}/vDif"))
+            sub(el, "vDevTrib", valor_rtc(parcela.devolucao, f"IBSCBSTot/{tag}/vDevTrib"))
+            sub(el, f"v{sufixo}", valor_rtc(parcela.valor, f"IBSCBSTot/{tag}/v{sufixo}"))
+        sub(g_ibs, "vIBS", valor_rtc(self.valor_ibs, "IBSCBSTot/gIBS/vIBS"))
+        g_cbs = sub(grupo, "gCBS")
+        sub(g_cbs, "vDif", valor_rtc(self.cbs.diferimento, "IBSCBSTot/gCBS/vDif"))
+        sub(g_cbs, "vDevTrib", valor_rtc(self.cbs.devolucao, "IBSCBSTot/gCBS/vDevTrib"))
+        sub(g_cbs, "vCBS", valor_rtc(self.cbs.valor, "IBSCBSTot/gCBS/vCBS"))
+        if self.simples is not None:
+            sn = sub(grupo, "gTribSN")
+            sub(sn, "vIBSSN", valor_rtc(self.simples[0], "IBSCBSTot/gTribSN/vIBSSN"))
+            sub(sn, "vCBSSN", valor_rtc(self.simples[1], "IBSCBSTot/gTribSN/vCBSSN"))
+        if self.estorno is not None:
+            est = sub(grupo, "gEstornoCred")
+            sub(est, "vIBSEstCred", valor_rtc(self.estorno.valor_ibs, "IBSCBSTot/vIBSEstCred"))
+            sub(est, "vCBSEstCred", valor_rtc(self.estorno.valor_cbs, "IBSCBSTot/vCBSEstCred"))
 
 
 # ---------------------------------------------------------------------------
@@ -434,6 +530,8 @@ __all__ = [
     "Parcela",
     "ReducaoAliquota",
     "SimplesNacional",
+    "TotaisIbsCbs",
+    "TotalParcela",
     "TributacaoRegular",
     "ValoresIbsCbs",
     "percentual_rtc",

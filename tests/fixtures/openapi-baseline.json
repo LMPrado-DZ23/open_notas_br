@@ -3256,6 +3256,70 @@
     ],
     "resposta": "#/components/schemas/EventoCTeOSOut"
   },
+  "POST /v1/transportes/cte-simplificado": {
+    "corpo_obrigatorio": [
+      "carga",
+      "cfop",
+      "data_emissao",
+      "emitente",
+      "entregas",
+      "icms",
+      "ind_ie_tomador",
+      "modal",
+      "natureza_operacao",
+      "papel_tomador",
+      "retira",
+      "serie",
+      "tipo_cte",
+      "tipo_servico",
+      "tomador",
+      "uf_fim",
+      "uf_inicio",
+      "valor_receber",
+      "valor_total"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/transportes/cte-simplificado/emitir": {
+    "corpo_obrigatorio": [
+      "carga",
+      "cfop",
+      "chave",
+      "data_emissao",
+      "emitente",
+      "entregas",
+      "icms",
+      "ind_ie_tomador",
+      "modal",
+      "natureza_operacao",
+      "numero",
+      "papel_tomador",
+      "retira",
+      "serie",
+      "tipo_cte",
+      "tipo_servico",
+      "tomador",
+      "uf_fim",
+      "uf_inicio",
+      "valor_receber",
+      "valor_total"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/DocumentoEmitidoOut"
+  },
   "POST /v1/transportes/cte/emitir": {
     "corpo_obrigatorio": [
       "cfop",
