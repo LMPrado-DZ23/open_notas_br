@@ -39,6 +39,7 @@ from app.core.retorno_de_evento import (
     exigir_sem_reserva_vigente,
     reservar,
 )
+from app.core.transmissao import exigir_producao_habilitada
 from app.core.ufs import codigo_de, sigla_de
 from app.core.xml_seguro import parser_endurecido
 from app.db.documento_travado import reler_com_trava
@@ -817,6 +818,11 @@ async def cancelar(
         return Cancelamento(
             registro, aceito=True, duplicado=True, cancelou=documento.cancelado_em is not None
         )
+    # Daqui em diante o pedido transmite: a trava de produção (E9) do modelo, antes do certificado e da rede. A
+    # repetição que só devolve o gravado (acima) não passa por ela.
+    exigir_producao_habilitada(
+        tenant, modelo=perfil.slug, ambiente=AmbienteFiscal(documento.ambiente)
+    )
     if encerrado_sem_prova(documento):
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,

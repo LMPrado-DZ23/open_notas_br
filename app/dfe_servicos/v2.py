@@ -64,7 +64,7 @@ from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.danfe import gerar as gerar_representacao
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -735,6 +735,10 @@ async def pedir_evento(
     codigo = definicao.codigo
     _conferir_dados(codigo, pedido.dados)
     registro = await registro_obrigatorio(db, tenant, modelo, referencia)
+    # Hoje o /v2 não emite em produção (ONB-106); no dia em que emitir, o evento passa pela mesma trava (E9).
+    exigir_producao_habilitada(
+        tenant, modelo=perfil.slug, ambiente=ambiente_do_contrato_v2(registro.ambiente)
+    )
     hash_pedido = hash_canonico(pedido.model_dump(mode="json"))
     await travar(db, tenant.id, f"v2ev:{registro.id}:{pedido.idempotencia}")
     item = await db.scalar(

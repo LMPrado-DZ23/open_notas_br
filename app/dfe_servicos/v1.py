@@ -513,6 +513,10 @@ async def _evento_por_chave(
     perfil = motor.perfil
     exigir_escopo_de_transmissao(tenant)
     gravado = await documento(perfil, db, tenant, chave)
+    # Antes do endereço, do certificado e da rede: a trava de produção (E9) do modelo do documento.
+    exigir_producao_habilitada(
+        tenant, modelo=perfil.slug, ambiente=AmbienteFiscal(gravado.ambiente)
+    )
     uf = servico.uf_do_documento(gravado)
     ambiente = tp_amb(AmbienteFiscal(gravado.ambiente))
     url = await servico.url_servico(perfil, db, uf=uf, ambiente=ambiente, servico=perfil.ws_evento)

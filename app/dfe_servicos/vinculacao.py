@@ -35,6 +35,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.retorno_de_evento import concluindo, exigir_sem_reserva_vigente, reservar
+from app.core.transmissao import exigir_producao_habilitada
 from app.core.xml_seguro import parser_endurecido
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -271,12 +272,19 @@ async def _registrar(
         _exigir_viva(perfil, documento)
         # Tentativa em voo (reserva vigente): esta não envia (`app.core.retorno_de_evento`).
         exigir_sem_reserva_vigente(anterior)
+        exigir_producao_habilitada(
+            tenant, modelo=perfil.slug, ambiente=AmbienteFiscal(documento.ambiente)
+        )
         registro = anterior
         dono = reservar(registro)
         # O reenvio vai à rede sem trava (a do evento e a do pedido do v2 caem no commit) e com a reserva gravada.
         await db.commit()
     else:
         _exigir_viva(perfil, documento)
+        # O pedido novo transmite: a trava de produção (E9) do modelo, antes do certificado e da rede.
+        exigir_producao_habilitada(
+            tenant, modelo=perfil.slug, ambiente=AmbienteFiscal(documento.ambiente)
+        )
         momento = datetime.now(UTC)
         ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
         exigir_vigencia(perfil, ambiente, momento)
