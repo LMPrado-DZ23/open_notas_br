@@ -273,14 +273,20 @@ async def enviar(transporte: TransporteSOAP, *, url: str, evento_assinado: bytes
 
 
 def montar_proc(evento_assinado: bytes, retorno: bytes) -> bytes:
-    """`procEventoNF3e` = evento assinado + `retEventoNF3e` **deste** evento, validado no XSD oficial."""
+    """`procEventoNF3e` = evento assinado + `retEventoNF3e` **deste** evento, validado no XSD oficial.
+
+    Prova exige os quatro campos no retorno, iguais aos enviados: ambiente, chave, tipo e sequência. Retorno que
+    não os traz não diz de que evento fala, e não prova o registro deste.
+    """
     evento = ler_xml(evento_assinado)
     resposta = ler_xml(retorno)
-    for tag in ("chNF3e", "tpEvento", "nSeqEvento"):
+    for tag in ("tpAmb", "chNF3e", "tpEvento", "nSeqEvento"):
         enviado = evento.findtext(f"{{{NS}}}infEvento/{{{NS}}}{tag}")
         recebido = resposta.findtext(f"{{{NS}}}infEvento/{{{NS}}}{tag}")
-        if recebido is not None and recebido != enviado:
-            raise ErroNF3e(f"retorno de outro evento: {tag} {recebido}, enviado {enviado}")
+        if recebido != enviado:
+            raise ErroNF3e(
+                f"retorno de outro evento: {tag} {recebido or 'ausente'}, enviado {enviado}"
+            )
     raiz = etree.Element(f"{{{NS}}}procEventoNF3e", nsmap={None: NS})
     raiz.set("versao", VERSAO)
     raiz.append(evento)

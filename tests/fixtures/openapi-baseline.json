@@ -2656,6 +2656,11 @@
     ],
     "parametros": [
       [
+        "Idempotency-Key",
+        "header",
+        false
+      ],
+      [
         "X-API-Key",
         "header",
         false

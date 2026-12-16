@@ -2,7 +2,7 @@
 
 Daqui saem as constantes que as travas usam (`app.core.transmissao`), o tipo aceito em
 `PUT /v1/admin/tenants/{id}/producao` (enum e tamanho máximo no OpenAPI) e a orientação do
-`AMBIENTE_PRODUCAO_NAO_HABILITADO` no catálogo de erros. Documento novo (NFCom, NF3e, BP-e, NFAg, NFGás, DC-e)
+`AMBIENTE_PRODUCAO_NAO_HABILITADO` no catálogo de erros. Documento novo (NFCom, BP-e, NFAg, NFGás, DC-e)
 entra só aqui, com o slug de `ModeloV2`; `tests/test_producao_trava.py` falha se um modelo com motor em `ModeloV2`
 não puder ser habilitado.
 
@@ -18,6 +18,7 @@ MODELO_NFCE = "nfce"
 MODELO_CTE = "cte"
 MODELO_CTEOS = "cteos"
 MODELO_MDFE = "mdfe"
+MODELO_NF3E = "nf3e"
 MODELO_NFSE_NACIONAL = "nfse-nacional"
 MODELO_NFSE_MUNICIPAL = "nfse-municipal"
 
@@ -30,6 +31,7 @@ MODELOS_HABILITAVEIS: tuple[str, ...] = (
     MODELO_MDFE,
     MODELO_NFSE_NACIONAL,
     MODELO_NFSE_MUNICIPAL,
+    MODELO_NF3E,
 )
 
 if TYPE_CHECKING:
@@ -43,6 +45,7 @@ __all__ = [
     "MODELO_CTE",
     "MODELO_CTEOS",
     "MODELO_MDFE",
+    "MODELO_NF3E",
     "MODELO_NFCE",
     "MODELO_NFE",
     "MODELO_NFSE_MUNICIPAL",

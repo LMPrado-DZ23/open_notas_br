@@ -26,11 +26,16 @@ mesmo commit, e **não transmite**. A transmissão é a de `/v1/contingencia/{ch
 Nunca reenvia. Prova já gravada nunca é trocada.
 
 **Cancelamento (110111)**: intenção gravada antes do envio (`cstat` nulo), uma só sequência (L02), recusa local
-da NF3e de substituição (L08, 505) e da já cancelada (L05, 218) sem chamar o autorizador. Uma trava por
-(tenant, chave) serializa pedidos simultâneos; o commit da intenção a solta e ela é retomada antes do envio, para
-toda a janela da rede. Se nesse intervalo outro pedido gravou a própria intenção (ou concluiu o evento), este
-desiste com 409 `IDEMPOTENCIA_EM_ANDAMENTO` em vez de transmitir de novo. Cancelamento registrado (aqui ou trazido
-pela reconsulta) marca o documento `CANCELADA`, como a NF-e.
+da NF3e de substituição (L08, 505) e da já cancelada (L05, 218) sem chamar o autorizador. Cancelamento registrado
+(aqui ou trazido pela reconsulta) marca o documento `CANCELADA`, como a NF-e.
+
+**Envio único do evento e nada travado durante a rede** (`app.core.retorno_de_evento`, o mesmo do CT-e e do MDF-e):
+sob a trava do evento, a intenção é gravada e **reservada** por 3 minutos; o commit solta a trava antes da rede. Quem
+acha a reserva vigente responde 409 `IDEMPOTENCIA_EM_ANDAMENTO` sem enviar; o processo que cai libera a tentativa
+quando a reserva vence. Depois da rede a trava volta e a linha é relida: o desfecho gravado por outra requisição não
+é sobrescrito, salvo pela prova no lugar de um desfecho sem prova. Registrado (135/134/136) só com o `procEventoNF3e`
+válido no XSD e ambiente, chave, tipo e sequência do retorno iguais aos enviados; sem isso, e no 631 (duplicidade),
+não há aceite: o retorno bruto fica guardado na tentativa e a reconsulta traz a prova.
 
 **Vinculação do pagamento (110300) e o cancelamento dela (110301)** (NT NF3e 2026.001 v1.01 §3 e §4): o mesmo
 caminho do cancelamento (`_transmitir_evento`), com a próxima sequência do tipo (1 a 999, L02/Q02) sob a trava do
@@ -46,7 +51,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from lxml import etree
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
@@ -54,13 +59,22 @@ from app.certificates.cofre import CertificadoA1
 from app.contingencia import servico as contingencia
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.circuit import CircuitoAberto
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.resiliencia import executar, registro_padrao
+from app.core.retorno_de_evento import (
+    EM_VOO,
+    RetornoSemProva,
+    concluindo,
+    exigir_sem_reserva_vigente,
+    reservar,
+    transmitir,
+)
 from app.core.ufs import sigla_de
-from app.db.documento_travado import reler_com_trava
+from app.db.documento_travado import fechar_fatura, reler_com_trava
 from app.db.models.contingencia import DocumentoContingencia
-from app.db.models.enums import TipoDocumento
+from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.nf3e import (
@@ -86,6 +100,7 @@ SEM_CONFIRMACAO = "SEM_CONF"
 RECUSA_ENVELOPE = "FAULT"
 #: Cancelamento registrado com prova: o documento deixa de ser "autorizado vivo" (mesmo marcador da NF-e).
 CANCELADA = "CANCELADA"
+SEM_RESPOSTA = "sem resposta válida do autorizador: consulte a chave antes de reenviar"
 #: A consulta diz que a nota não está mais viva (101 cancelamento, 102 substituição homologados), mas não traz
 #: a prova do evento: a autorização gravada não vale como "autorizada" até a reconsulta trazer o evento.
 CSTAT_ENCERRADA = frozenset({"101", "102"})
@@ -194,6 +209,25 @@ def numero_reaproveitavel(anterior: FiscalDocument, *, pedido: NF3eIn, tp_amb_em
     return int(anterior.numero or "")
 
 
+def _encerrar_reserva(documento: FiscalDocument) -> None:
+    """Fim do envio sem desfecho: o documento deixa de estar em voo e a repetição passa a mostrar a incerteza."""
+    if documento.mensagem_status == EM_VOO:
+        documento.mensagem_status = SEM_RESPOSTA
+
+
+async def _fechar_fatura(db: AsyncSession, documento: FiscalDocument) -> None:
+    """Fatura da `Idempotency-Key` no estado do documento; sem desfecho ela continua pendente."""
+    if documento.cancelado_em is not None:
+        status = StatusFatura.CANCELADA
+    elif tem_autorizacao(documento):
+        status = StatusFatura.AUTORIZADA
+    elif documento.codigo_status == SEM_CONFIRMACAO:
+        return
+    else:
+        status = StatusFatura.REJEITADA
+    await fechar_fatura(db, documento, status)
+
+
 async def emitir(
     db: AsyncSession,
     *,
@@ -206,6 +240,7 @@ async def emitir(
     chave_circuito: str,
     ao_persistir: Callable[[FiscalDocument], None],
     reaproveitar: FiscalDocument | None = None,
+    invoice_id: uuid.UUID | None = None,
 ) -> FiscalDocument:
     """Numera, gera, grava, transmite e interpreta; devolve o documento **como ficou gravado**.
 
@@ -213,7 +248,7 @@ async def emitir(
     commit (o documento fica gravado): `ErroTransporte` (sem resposta, ou `RespostaForaDoLeiaute`) e
     `ErroSefazDefinitivo` (SOAP Fault, documento marcado `FAULT`). `ao_persistir` roda antes do commit, na mesma
     transação do documento. `reaproveitar` (tentativa anterior que não virou nota) dá o número dela, conferido
-    por `numero_reaproveitavel`, em vez de reservar outro.
+    por `numero_reaproveitavel`, em vez de reservar outro. `invoice_id` é a fatura da `Idempotency-Key` do v1.
     """
     if reaproveitar is not None:
         numero = numero_reaproveitavel(reaproveitar, pedido=pedido, tp_amb_emissao=tp_amb_emissao)
@@ -233,6 +268,8 @@ async def emitir(
         numero=str(numero),
         serie=str(pedido.serie),
         codigo_status=SEM_CONFIRMACAO,
+        mensagem_status=EM_VOO,
+        invoice_id=invoice_id,
         xml_assinado=gerada.xml.decode("utf-8"),
         emitido_em=datetime.now(UTC),
     )
@@ -254,12 +291,14 @@ async def emitir(
         if not tem_autorizacao(documento):
             documento.codigo_status = RECUSA_ENVELOPE
             documento.mensagem_status = str(exc)[:500]
+            await _fechar_fatura(db, documento)
             await db.commit()
             raise
         await db.commit()
         return documento
     except ErroTransporte:
         documento = await relido(db, documento)
+        _encerrar_reserva(documento)
         await db.commit()
         if not tem_autorizacao(documento):
             raise
@@ -270,6 +309,7 @@ async def emitir(
         proc = resultado.proc(gerada.xml)
     except ErroNF3e as exc:
         documento = await relido(db, documento)
+        _encerrar_reserva(documento)
         await db.commit()
         if not tem_autorizacao(documento):
             raise RespostaForaDoLeiaute(str(exc)) from exc
@@ -288,6 +328,7 @@ async def emitir(
         # Autorização sem `nProt` não é autorização: fica sem confirmação, para a reconsulta resolver.
         documento.codigo_status = SEM_CONFIRMACAO
         documento.mensagem_status = f"cStat {resultado.cstat} sem protocolo de autorização"
+    await _fechar_fatura(db, documento)
     await db.commit()
     return documento
 
@@ -305,6 +346,7 @@ async def emitir_em_contingencia(
     certificado: CertificadoA1,
     dh_cont: datetime,
     justificativa: str,
+    invoice_id: uuid.UUID | None = None,
 ) -> tuple[FiscalDocument, DocumentoContingencia]:
     """Emite sem autorização prévia e grava documento e prazo juntos; nada vai à rede."""
     numero = await numeracao.reservar(
@@ -326,6 +368,7 @@ async def emitir_em_contingencia(
         chave=gerada.chave,
         numero=str(numero),
         serie=str(pedido.serie),
+        invoice_id=invoice_id,
         xml_assinado=gerada.xml.decode("utf-8"),
         emitido_em=pedido.dhEmi,
         mensagem_status="emitida em contingência off-line (tpEmis 2), sem autorização",
@@ -458,6 +501,7 @@ async def reconsultar(
         if situacao.cstat in CSTAT_ENCERRADA and not foi_cancelada(documento):
             documento.codigo_status = situacao.cstat
             documento.mensagem_status = situacao.motivo
+    await _fechar_fatura(db, documento)
     await db.commit()
     return situacao
 
@@ -501,8 +545,11 @@ async def _transmitir_evento(
     chave_circuito: str,
     ao_registrar_intencao: Callable[[NfeEvento], None] | None,
 ) -> RegistroEvento:
-    """Intenção gravada (commit) antes da rede, trava retomada para a janela do envio, e o retorno gravado sobre o
-    documento e o evento relidos com trava (nessa ordem). Retorno de outro evento é resposta fora do leiaute."""
+    """Intenção gravada e reservada (commit) antes da rede, envio sem trava, e o desfecho gravado sobre o evento e o
+    documento relidos com a trava retomada (`app.core.retorno_de_evento`)."""
+    exigir_sem_reserva_vigente(evento)
+    tenant_id = documento.tenant_id
+    nova = inspect(evento).transient
     evento.cstat = None
     evento.motivo = None
     evento.xml_evento = assinado.decode("utf-8")
@@ -510,43 +557,69 @@ async def _transmitir_evento(
     await db.flush()
     if ao_registrar_intencao is not None:
         ao_registrar_intencao(evento)
+    dono = reservar(evento)
     await db.commit()
 
-    await travar(db, documento.tenant_id, trava)
-    await db.refresh(evento)
-    if evento.cstat is not None or evento.xml_evento != assinado.decode("utf-8"):
-        raise ErroDeCliente(
-            CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
-            detalhe="outro pedido deste evento da NF3e está em curso ou terminou; consulte a situação",
+    async def enviar() -> tuple[evento_nf3e.RetornoEvento, bytes | None]:
+        elemento = await executar(
+            registro_padrao,
+            chave_circuito,
+            lambda: evento_nf3e.enviar(transporte, url=url, evento_assinado=assinado),
+            erros_transitorios=(ErroTransporte,),
         )
+        try:
+            retorno = evento_nf3e.interpretar(elemento)
+            proc = (
+                evento_nf3e.montar_proc(assinado, retorno.retorno_xml)
+                if retorno.registrado
+                else None
+            )
+        except ErroNF3e as exc:
+            raise RetornoSemProva(
+                detalhe=(
+                    f"resposta do autorizador sem prova deste evento ({exc}); o desfecho é desconhecido: "
+                    "reconsulte a NF3e"
+                ),
+                elemento=elemento,
+            ) from exc
+        return retorno, proc
 
-    elemento = await executar(
-        registro_padrao,
-        chave_circuito,
-        lambda: evento_nf3e.enviar(transporte, url=url, evento_assinado=assinado),
-        erros_transitorios=(ErroTransporte,),
-    )
+    async def retomar() -> None:
+        # `tenant_id` lido antes: um rollback do comum expira os objetos da sessão.
+        await travar(db, tenant_id, trava)
+
     try:
-        retorno = evento_nf3e.interpretar(elemento)
-        proc = (
-            evento_nf3e.montar_proc(assinado, retorno.retorno_xml) if retorno.registrado else None
+        retorno, proc = await transmitir(
+            db, evento, retomar_trava=retomar, enviar=enviar, dono=dono
         )
-    except ErroNF3e as exc:
-        raise RespostaForaDoLeiaute(str(exc)) from exc
-    documento = await relido(db, documento)
-    await db.refresh(evento, with_for_update=True)
-    if evento.proc_evento is not None:
-        # A reconsulta trouxe o evento com prova enquanto esta resposta vinha: ela prevalece.
+    except (CircuitoAberto, ErroSefazDefinitivo):
+        # Nada foi recebido pelo autorizador: a intenção criada agora sai, e a sequência dela volta.
+        await retomar()
+        await db.refresh(evento, with_for_update=True)
+        if nova and evento.cstat is None and evento.reservado_ate is None:
+            await db.delete(evento)
         await db.commit()
+        raise
+    except ErroDeCliente as exc:
+        if exc.codigo is not CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:
+            raise
+        # A reconsulta (ou outro envio) concluiu o evento enquanto esta aguardava: com prova, a resposta é a dela.
+        await db.refresh(evento)
+        await db.refresh(documento)
+        if evento.proc_evento is None:
+            raise
         return RegistroEvento(evento=evento, ja_registrado=True)
-    evento.cstat = retorno.cstat
-    evento.motivo = retorno.motivo
-    if proc is not None:
-        evento.protocolo_evento = retorno.protocolo
-        evento.proc_evento = proc.decode("utf-8")
-        if tipo == evento_nf3e.TIPO_CANCELAMENTO:
-            _marcar_cancelada(documento, retorno.motivo)
-    await db.commit()
+    async with concluindo(db, evento, retomar, dono):
+        evento.cstat = retorno.cstat
+        evento.motivo = retorno.motivo
+        if proc is not None:
+            evento.protocolo_evento = retorno.protocolo
+            evento.proc_evento = proc.decode("utf-8")
+            if tipo == evento_nf3e.TIPO_CANCELAMENTO:
+                documento = await relido(db, documento)
+                _marcar_cancelada(documento, retorno.motivo)
+                await _fechar_fatura(db, documento)
+        await db.commit()
     return RegistroEvento(evento=evento, ja_registrado=False)
 
 
@@ -565,8 +638,8 @@ async def cancelar(
     chave_circuito: str,
     ao_registrar_intencao: Callable[[NfeEvento], None] | None = None,
 ) -> Cancelamento:
-    """Registra o 110111. Recusas locais antes de gravar; intenção gravada (commit) antes da rede, com a trava
-    retomada para a janela do envio (ver o topo do módulo)."""
+    """Registra o 110111. Recusas locais antes de gravar; intenção gravada e reservada (commit) antes da rede, que
+    corre sem trava (ver o topo do módulo)."""
     trava = f"evento:nf3e:{documento.chave}:{evento_nf3e.TIPO_CANCELAMENTO}"
     await travar(db, documento.tenant_id, trava)
     existente = await db.scalar(

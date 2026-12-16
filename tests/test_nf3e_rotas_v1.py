@@ -881,7 +881,7 @@ class TestCancelamento:
     async def test_pedidos_simultaneos_transmitem_uma_vez(
         self, cliente, emissor, autorizador
     ) -> None:
-        """A trava segura a janela da rede: enquanto um pedido espera o autorizador, outro não transmite."""
+        """A reserva gravada antes da rede faz o segundo pedido responder 409 em vez de transmitir."""
         chave = await _autorizada(cliente, emissor)
         enviar = autorizador.enviar
 
@@ -902,7 +902,7 @@ class TestCancelamento:
     async def test_trava_ocupada_nao_grava_intencao_nem_transmite(
         self, cliente, emissor, autorizador, monkeypatch
     ) -> None:
-        """Outro pedido de cancelamento da mesma NF3e segura a trava (está na janela da rede): este não grava a
+        """Outro pedido de cancelamento da mesma NF3e segura a trava (grava a intenção dele): este não grava a
         própria intenção nem transmite; responde 409 quando o prazo da trava passa."""
         from app.core import idempotencia
         from app.db.session import obter_sessionmaker
@@ -919,33 +919,39 @@ class TestCancelamento:
         assert resposta.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
         assert await _eventos() == [] and autorizador.servicos().count("evento") == 0
 
-    async def test_intencao_trocada_no_intervalo_desiste_sem_transmitir(
-        self, cliente, emissor, autorizador, monkeypatch
+    async def test_segundo_pedido_durante_a_rede_recebe_409_sem_transmitir(
+        self, cliente, emissor, autorizador
     ) -> None:
-        """Entre o commit da intenção e a retomada da trava, outro pedido gravou a intenção dele: este desiste
-        com 409 em vez de transmitir por cima (a intervenção é injetada na retomada, de forma determinística)."""
-        from app.db.models.invoice import NfeEvento
+        """A intenção fica reservada antes da rede e a trava não atravessa a chamada: o segundo pedido não espera,
+        acha a reserva vigente e responde 409 sem enviar; depois do desfecho, a repetição devolve o cancelamento."""
+        from app.core.idempotencia import identificador
         from app.db.session import obter_sessionmaker
-        from app.nf3e import servico
+        from sqlalchemy import text
 
         chave = await _autorizada(cliente, emissor)
-        travar = servico.travar
-        chamadas: list[str] = []
+        vistos: list[int] = []
 
-        async def com_outro_pedido(db, tenant_id, trava) -> None:
-            chamadas.append(trava)
-            if len(chamadas) == 2:
-                async with obter_sessionmaker()() as sessao:
-                    await sessao.execute(update(NfeEvento).values(xml_evento="<outro-pedido/>"))
-                    await sessao.commit()
-            await travar(db, tenant_id, trava)
+        async def rede_com_outro_pedido(c: str) -> bytes:
+            async with obter_sessionmaker()() as sessao:
+                alvo = identificador(emissor["tenant_id"], f"evento:nf3e:{c}:110111")
+                livre = await sessao.scalar(
+                    text("select pg_try_advisory_xact_lock(:alvo)"), {"alvo": alvo}
+                )
+                assert livre is True, "a trava do evento ficou presa durante a rede"
+                await sessao.rollback()
+            segunda = await self._cancelar(cliente, emissor, c)
+            vistos.append(segunda.status_code)
+            assert segunda.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+            return ret_evento(c)
 
-        monkeypatch.setattr(servico, "travar", com_outro_pedido)
-        resposta = await self._cancelar(cliente, emissor, chave)
-        assert resposta.status_code == 409, resposta.text
-        assert resposta.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
-        assert chamadas == [f"evento:nf3e:{chave}:110111"] * 2
-        assert autorizador.servicos().count("evento") == 0
+        autorizador.respostas["evento"] = rede_com_outro_pedido
+        primeira = await self._cancelar(cliente, emissor, chave)
+        assert primeira.status_code == 200, primeira.text
+        assert vistos == [409]
+        assert autorizador.servicos().count("evento") == 1
+        terceira = await self._cancelar(cliente, emissor, chave)
+        assert terceira.json()["situacao"] == "cancelado"
+        assert autorizador.servicos().count("evento") == 1
 
 
 class TestRespostaAtrasada:

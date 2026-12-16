@@ -56,16 +56,16 @@
 | `dhEmi` | string | sim |
 | `cMunFG` | string | sim |
 | `finNF3e` | `1` \| `2` \| `3` | não |
-| `emit` | app__nf3e__pedido__EmitenteIn | sim |
-| `dest` | app__nf3e__pedido__DestinatarioIn | sim |
-| `acessante` | AcessanteIn | sim |
-| `gSub` | app__nf3e__pedido__SubstituicaoIn ou null | não |
-| `gMed` | lista de MedidorIn | não |
-| `itens` | lista de app__nf3e__pedido__ItemIn | sim |
+| `emit` | EmitenteNF3eIn | sim |
+| `dest` | DestinatarioNF3eIn | sim |
+| `acessante` | AcessanteNF3eIn | sim |
+| `gSub` | SubstituicaoNF3eIn ou null | não |
+| `gMed` | lista de MedidorNF3eIn | não |
+| `itens` | lista de ItemNF3eIn | sim |
 | `vNF_cents` | integer | sim |
-| `gFat` | FaturaIn | sim |
-| `gHistFat` | lista de HistoricoIn | sim |
-| `infAdic` | InfAdicIn ou null | não |
+| `gFat` | FaturaNF3eIn | sim |
+| `gHistFat` | lista de HistoricoNF3eIn | sim |
+| `infAdic` | InfAdicNF3eIn ou null | não |
 | `referencia` | string | sim |
 | `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
 | `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
@@ -187,7 +187,7 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 
 | Código | HTTP | `retryable` | Próxima ação |
 |---|---|---|---|
-| `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | não | use `homologacao` (ou `simulacao` no /v2); produção depende de habilitação do dono por modelo (nfe, nfce, cte, cteos, mdfe, nfse-nacional, nfse-municipal) e do escopo `producao` na chave |
+| `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | não | use `homologacao` (ou `simulacao` no /v2); produção depende de habilitação do dono por modelo (nfe, nfce, cte, cteos, mdfe, nfse-nacional, nfse-municipal, nf3e) e do escopo `producao` na chave |
 | `AUTORIZADOR_INACESSIVEL` | 504 | sim | repita a MESMA requisição com a mesma Idempotency-Key; antes de reenviar, consulte a situação pelo identificador devolvido |
 | `AUTORIZADOR_RECUSOU` | 502 | não | não repita o mesmo pedido: confira `motivo` (o que o autorizador devolveu) e corrija a causa (certificado, CNPJ consultado, ambiente) antes de tentar de novo |
 | `AUTORIZADOR_TIMEOUT` | 504 | sim | não reenvie: chame POST .../reconsultar com a mesma referência e só depois decida |

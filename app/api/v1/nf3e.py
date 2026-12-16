@@ -18,11 +18,13 @@ from __future__ import annotations
 
 import hashlib
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Path, Response
+from fastapi import APIRouter, Depends, Header, Path, Response
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
@@ -32,15 +34,22 @@ from app.api.v1.transportes_transmissao import exigir_contingencia_so_no_offline
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.modelos import ModeloV2
+from app.contrato_v2.pedido import hash_canonico
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz
-from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
+from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
+from app.core.transmissao import (
+    exigir_escopo_de_consulta,
+    exigir_escopo_de_transmissao,
+    exigir_producao_habilitada,
+)
 from app.danfe import ErroRepresentacao
 from app.danfe.nf3e import gerar_danf3e
-from app.db.models.enums import AmbienteFiscal
-from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.db.models.enums import AmbienteFiscal, TipoDocumento
+from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nf3e import ErroNF3e, servico
@@ -172,7 +181,8 @@ async def _saida(db: AsyncSession, documento: FiscalDocument) -> NF3eOut:
                 tipo_evento=evento.tipo_evento,
                 sequencia=evento.sequencia,
                 cstat=evento.cstat,
-                motivo=evento.motivo,
+                # Sem desfecho, `motivo` guarda o retorno bruto que não serviu de prova: não é texto da autoridade.
+                motivo=evento.motivo if evento.cstat else None,
                 protocolo=evento.protocolo_evento,
                 registrado=evento.proc_evento is not None,
             )
@@ -183,12 +193,68 @@ async def _saida(db: AsyncSession, documento: FiscalDocument) -> NF3eOut:
 
 
 def _incerto(exc: Exception, chave: str) -> ErroDeCliente:
+    # Texto de exceção de transporte (endereço, biblioteca) não vai na resposta; o do leiaute é mensagem nossa.
+    motivo = str(exc) if isinstance(exc, servico.RespostaForaDoLeiaute) else "sem resposta"
     return ErroDeCliente(
         CodigoErro.AUTORIZADOR_INACESSIVEL,
-        detalhe=f"sem resposta válida do autorizador ({exc}); consulte a chave antes de qualquer reenvio",
+        detalhe=f"sem resposta válida do autorizador ({motivo}); consulte a chave antes de qualquer reenvio",
         pode_ter_sido_processada=True,
         proxima_acao=f"POST /v1/nf3e/{chave}/consultar",
     )
+
+
+async def _ja_emitida(
+    db: AsyncSession, tenant: Tenant, idempotency_key: str, hash_pedido: str
+) -> FiscalDocument | None:
+    """A NF3e que esta `Idempotency-Key` já emitiu; 409 se o corpo é outro ou se o envio ainda está em voo."""
+    fatura = await db.scalar(
+        select(Invoice).where(
+            Invoice.tenant_id == tenant.id, Invoice.idempotency_key == idempotency_key
+        )
+    )
+    if fatura is None:
+        return None
+    hash_guardado = (fatura.payload or {}).get("hash_pedido")
+    if hash_guardado != hash_pedido:
+        raise ErroDeCliente(
+            CodigoErro.IDEMPOTENCIA_CONFLITO, hash_guardado=hash_guardado, hash_recebido=hash_pedido
+        )
+    # Fatura e documento são gravados no mesmo commit: uma não existe sem o outro.
+    documento, recente = (
+        await db.execute(
+            select(
+                FiscalDocument, FiscalDocument.updated_at > func.now() - RESERVA_DA_EMISSAO
+            ).where(FiscalDocument.tenant_id == tenant.id, FiscalDocument.invoice_id == fatura.id)
+        )
+    ).one()
+    if documento.mensagem_status == EM_VOO and recente:
+        raise ErroDeCliente(
+            CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
+            detalhe="esta NF3e está sendo transmitida por outra requisição; nada foi reenviado",
+        )
+    return documento
+
+
+async def _abrir_fatura(
+    db: AsyncSession,
+    tenant: Tenant,
+    idempotency_key: str,
+    hash_pedido: str,
+    ambiente: AmbienteFiscal,
+) -> UUID:
+    """Registro da `Idempotency-Key`, como o da NF-e; sai no rollback se a emissão é recusada antes do envio."""
+    fatura = Invoice(
+        tenant_id=tenant.id,
+        idempotency_key=idempotency_key,
+        tipo_documento=TipoDocumento.NF3E,
+        ambiente=ambiente,
+        valor_servico=Decimal(0),
+        descricao_servico="NF3e emitida por /v1/nf3e/emitir",
+        payload={"hash_pedido": hash_pedido},
+    )
+    db.add(fatura)
+    await db.flush()
+    return fatura.id
 
 
 @router.post(
@@ -197,6 +263,11 @@ def _incerto(exc: Exception, chave: str) -> ErroDeCliente:
     status_code=201,
     summary="Emite a NF3e: numera, confere, assina, valida no XSD, transmite e grava a prova",
     responses={
+        200: {
+            "model": NF3eOut,
+            "description": "A `Idempotency-Key` já emitiu esta NF3e: a situação gravada, sem reenvio",
+        },
+        409: {"description": "Mesma `Idempotency-Key` em transmissão, ou usada com outro corpo"},
         422: {"description": "Pedido inválido, tributo ou total divergente, fora do leiaute"},
         501: {"description": "Sem endpoint da NF3e para a UF e o ambiente"},
         502: {
@@ -212,11 +283,28 @@ def _incerto(exc: Exception, chave: str) -> ErroDeCliente:
 )
 async def emitir_nf3e(
     pedido: NF3eEmissaoIn,
+    response: Response,
+    idempotency_key: str | None = Header(
+        default=None,
+        alias="Idempotency-Key",
+        min_length=8,
+        max_length=120,
+        description="identifica o pedido: repetido com a mesma chave, devolve a NF3e gravada em vez de emitir "
+        "outra. Sem ela, cada chamada numera e emite uma NF3e nova",
+    ),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> NF3eOut:
     exigir_escopo_de_transmissao(tenant)
+    hash_pedido = hash_canonico(pedido.model_dump(mode="json"))
+    if idempotency_key is not None:
+        # A trava cai no commit que grava o documento, antes da rede: quem repete acha a linha em voo e não envia.
+        await travar(db, tenant.id, idempotency_key)
+        existente = await _ja_emitida(db, tenant, idempotency_key, hash_pedido)
+        if existente is not None:
+            response.status_code = 200
+            return await _saida(db, existente)
     ambiente = AmbienteFiscal(pedido.ambiente)
     exigir_producao_habilitada(tenant, modelo=ModeloV2.NF3E, ambiente=ambiente)
     codigo_amb = tp_amb(ambiente)
@@ -224,6 +312,11 @@ async def emitir_nf3e(
     certificado = await servico.certificado_do_emitente(db, tenant.id, pedido.emit.CNPJ)
     conteudo = NF3eIn.model_validate(
         pedido.model_dump(exclude={"ambiente", "tipo_emissao", "contingencia"})
+    )
+    invoice_id = (
+        await _abrir_fatura(db, tenant, idempotency_key, hash_pedido, ambiente)
+        if idempotency_key is not None
+        else None
     )
     if pedido.contingencia is not None:
         try:
@@ -235,6 +328,7 @@ async def emitir_nf3e(
                 certificado=certificado,
                 dh_cont=pedido.contingencia.dh_cont,
                 justificativa=pedido.contingencia.justificativa.strip(),
+                invoice_id=invoice_id,
             )
         except ErroNF3e as exc:
             raise recusa_de_leiaute(exc, regra=exc.regra) from exc
@@ -255,6 +349,7 @@ async def emitir_nf3e(
             url=url,
             chave_circuito=chave_sefaz(uf, "nf3e-autorizacao"),
             ao_persistir=gravado.append,
+            invoice_id=invoice_id,
         )
     except ErroNF3e as exc:
         raise recusa_de_leiaute(exc, regra=exc.regra) from exc
@@ -267,7 +362,7 @@ async def emitir_nf3e(
     except ErroSefazDefinitivo as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou a NF3e no envelope ({exc}); o documento não foi recebido",
+            detalhe="o autorizador recusou a NF3e no envelope (SOAP Fault); o documento não foi recebido",
             motivo=str(exc),
         ) from exc
     except ErroTransporte as exc:
@@ -340,6 +435,8 @@ async def consultar_nf3e(
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> NF3eOut:
     documento = await servico.documento_da_chave(db, tenant_id=tenant.id, chave=chave)
+    # Consulta em produção exige o escopo de emissão, como nas demais famílias.
+    exigir_escopo_de_consulta(tenant, ambiente=documento.ambiente)
     url = await servico.url_do_servico(
         db,
         uf=servico.uf_da_chave(chave),
@@ -374,6 +471,10 @@ async def cancelar_nf3e(
 ) -> NF3eOut:
     exigir_escopo_de_transmissao(tenant)
     documento = await servico.documento_da_chave(db, tenant_id=tenant.id, chave=chave)
+    if documento.cancelado_em is not None:
+        # Repetição: devolve o cancelamento gravado, sem transmitir e sem a trava de produção.
+        return await _saida(db, documento)
+    exigir_producao_habilitada(tenant, modelo=ModeloV2.NF3E, ambiente=documento.ambiente)
     uf = servico.uf_da_chave(chave)
     url = await servico.url_do_servico(
         db, uf=uf, tp_amb=tp_amb(documento.ambiente), servico=ServicoSefaz.NF3E_RECEPCAO_EVENTO
@@ -396,6 +497,12 @@ async def cancelar_nf3e(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
             pode_ter_sido_processada=False,
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="o autorizador recusou o evento no envelope (SOAP Fault); ele não foi registrado",
+            motivo=str(exc),
         ) from exc
     except ErroTransporte as exc:
         raise _incerto(exc, chave) from exc

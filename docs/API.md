@@ -1627,9 +1627,15 @@ Obter
 
 Emite a NF3e: numera, confere, assina, valida no XSD, transmite e grava a prova
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | identifica o pedido: repetido com a mesma chave, devolve a NF3e gravada em vez de emitir outra. Sem ela, cada chamada numera e emite uma NF3e nova |
+
 Corpo: `application/json`: NF3eEmissaoIn
 
 - `201`: Successful Response
+- `200`: A `Idempotency-Key` já emitiu esta NF3e: a situação gravada, sem reenvio
+- `409`: Mesma `Idempotency-Key` em transmissão, ou usada com outro corpo
 - `422`: Pedido inválido, tributo ou total divergente, fora do leiaute
 - `501`: Sem endpoint da NF3e para a UF e o ambiente
 - `502`: O autorizador recusou o envelope (SOAP Fault): o documento não foi recebido

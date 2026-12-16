@@ -1717,12 +1717,16 @@ export class ClienteNotas {
   /**
    * `POST /v1/nf3e/emitir` — emite a NF3e (modelo 66): numera, confere, assina, valida no XSD e transmite.
    *
-   * O corpo é o `NF3eEmissaoIn` do OpenAPI (tributos prontos em `_cents`/`_ppm`).
+   * O corpo é o `NF3eEmissaoIn` do OpenAPI (tributos prontos em `_cents`/`_ppm`). Com `idempotencyKey`, repetir o
+   * pedido devolve a NF3e já gravada; sem ela, cada chamada numera e emite uma NF3e nova.
    */
-  emitirNf3e(pedido: Record<string, unknown>): Promise<Nf3e> {
+  emitirNf3e(pedido: Record<string, unknown>, idempotencyKey?: string): Promise<Nf3e> {
     return this.pedir<Nf3e>("/v1/nf3e/emitir", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(idempotencyKey === undefined ? {} : { "Idempotency-Key": idempotencyKey }),
+      },
       body: JSON.stringify(pedido),
     });
   }

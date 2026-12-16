@@ -84,6 +84,26 @@
         "operationId": "emitir_nf3e_v1_nf3e_emitir_post",
         "parameters": [
           {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 120
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "identifica o pedido: repetido com a mesma chave, devolve a NF3e gravada em vez de emitir outra. Sem ela, cada chamada numera e emite uma NF3e nova",
+              "title": "Idempotency-Key"
+            },
+            "description": "identifica o pedido: repetido com a mesma chave, devolve a NF3e gravada em vez de emitir outra. Sem ela, cada chamada numera e emite uma NF3e nova"
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -122,6 +142,19 @@
                 }
               }
             }
+          },
+          "200": {
+            "description": "A `Idempotency-Key` já emitiu esta NF3e: a situação gravada, sem reenvio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NF3eOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Mesma `Idempotency-Key` em transmissão, ou usada com outro corpo"
           },
           "422": {
             "description": "Pedido inválido, tributo ou total divergente, fora do leiaute"
@@ -18463,7 +18496,7 @@
   },
   "components": {
     "schemas": {
-      "AcessanteIn": {
+      "AcessanteNF3eIn": {
         "properties": {
           "idAcesso": {
             "type": "string",
@@ -18527,7 +18560,7 @@
           "latGPS",
           "longGPS"
         ],
-        "title": "AcessanteIn"
+        "title": "AcessanteNF3eIn"
       },
       "AdiIn": {
         "properties": {
@@ -24136,7 +24169,7 @@
         ],
         "title": "CodigosOut"
       },
-      "CofinsEfetIn": {
+      "CofinsEfetNF3eIn": {
         "properties": {
           "vBCCOFINSEfet_cents": {
             "type": "integer",
@@ -24164,7 +24197,121 @@
           "pCOFINSEfet_ppm",
           "vCOFINSEfet_cents"
         ],
-        "title": "CofinsEfetIn"
+        "title": "CofinsEfetNF3eIn"
+      },
+      "CofinsIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^\\d{2}$",
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbc Cents"
+          },
+          "pCOFINS_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pcofins Ppm"
+          },
+          "qBCProd_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qbcprod Dec"
+          },
+          "vAliqProd_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valiqprod Dec"
+          },
+          "vCOFINS_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vcofins Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST"
+        ],
+        "title": "CofinsIn"
+      },
+      "CofinsNF3eIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "pCOFINS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pcofins Ppm"
+          },
+          "vCOFINS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcofins Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "vBC_cents",
+          "pCOFINS_ppm",
+          "vCOFINS_cents"
+        ],
+        "title": "CofinsNF3eIn"
       },
       "CofinsStIn": {
         "properties": {
@@ -26398,6 +26545,158 @@
         "title": "DesoneracaoIn",
         "description": "`vICMSDeson` e `cBenef`: o XSD exige os dois juntos."
       },
+      "DestinatarioIn": {
+        "properties": {
+          "logradouro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Logradouro"
+          },
+          "numero": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Numero"
+          },
+          "bairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Bairro"
+          },
+          "municipio": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Municipio"
+          },
+          "codigo_municipio": {
+            "type": "string",
+            "maxLength": 7,
+            "minLength": 7,
+            "title": "Codigo Municipio"
+          },
+          "uf": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Uf"
+          },
+          "cep": {
+            "type": "string",
+            "maxLength": 8,
+            "minLength": 8,
+            "title": "Cep"
+          },
+          "documento": {
+            "type": "string",
+            "maxLength": 14,
+            "minLength": 11,
+            "title": "Documento"
+          },
+          "nome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nome"
+          }
+        },
+        "type": "object",
+        "required": [
+          "logradouro",
+          "numero",
+          "bairro",
+          "municipio",
+          "codigo_municipio",
+          "uf",
+          "cep",
+          "documento",
+          "nome"
+        ],
+        "title": "DestinatarioIn"
+      },
+      "DestinatarioNF3eIn": {
+        "properties": {
+          "xNome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xnome"
+          },
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "idOutros": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idoutros"
+          },
+          "indIEDest": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "9"
+            ],
+            "title": "Indiedest"
+          },
+          "IE": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 14,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ie"
+          },
+          "enderDest": {
+            "$ref": "#/components/schemas/EnderecoNF3eIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xNome",
+          "indIEDest",
+          "enderDest"
+        ],
+        "title": "DestinatarioNF3eIn",
+        "description": "Exatamente um de `CNPJ`, `CPF` e `idOutros` (escolha do `dest` no XSD)."
+      },
       "DestinatarioV2In": {
         "properties": {
           "documento": {
@@ -28499,6 +28798,51 @@
         ],
         "title": "EmissorDocumentoAnteriorIn"
       },
+      "EmitenteNF3eIn": {
+        "properties": {
+          "CNPJ": {
+            "type": "string",
+            "pattern": "^[A-Z0-9]{12}[0-9]{2}$",
+            "title": "Cnpj"
+          },
+          "IE": {
+            "type": "string",
+            "pattern": "^[0-9]{2,14}$",
+            "title": "Ie"
+          },
+          "xNome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xnome"
+          },
+          "xFant": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xfant"
+          },
+          "enderEmit": {
+            "$ref": "#/components/schemas/EnderecoNF3eIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CNPJ",
+          "IE",
+          "xNome",
+          "enderEmit"
+        ],
+        "title": "EmitenteNF3eIn"
+      },
       "EmitenteOSIn": {
         "properties": {
           "cnpj": {
@@ -28541,7 +28885,7 @@
             "title": "Crt"
           },
           "endereco": {
-            "$ref": "#/components/schemas/app__cte__pedido_comum__EnderecoIn"
+            "$ref": "#/components/schemas/EnderecoIn"
           },
           "fone": {
             "anyOf": [
@@ -28919,6 +29263,163 @@
           "numero"
         ],
         "title": "EnderecoImovelIn"
+      },
+      "EnderecoIn": {
+        "properties": {
+          "logradouro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Logradouro"
+          },
+          "numero": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Numero"
+          },
+          "complemento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complemento"
+          },
+          "bairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Bairro"
+          },
+          "municipio_ibge": {
+            "type": "string",
+            "pattern": "^\\d{7}$",
+            "title": "Municipio Ibge"
+          },
+          "municipio": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Municipio"
+          },
+          "uf": {
+            "type": "string",
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO"
+            ],
+            "title": "Uf"
+          },
+          "cep": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{8}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cep"
+          }
+        },
+        "type": "object",
+        "required": [
+          "logradouro",
+          "numero",
+          "bairro",
+          "municipio_ibge",
+          "municipio",
+          "uf"
+        ],
+        "title": "EnderecoIn"
+      },
+      "EnderecoNF3eIn": {
+        "properties": {
+          "xLgr": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xlgr"
+          },
+          "nro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nro"
+          },
+          "xBairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xbairro"
+          },
+          "cMun": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmun"
+          },
+          "xMun": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xmun"
+          },
+          "CEP": {
+            "type": "string",
+            "pattern": "^[0-9]{8}$",
+            "title": "Cep"
+          },
+          "UF": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Uf"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xLgr",
+          "nro",
+          "xBairro",
+          "cMun",
+          "xMun",
+          "CEP",
+          "UF"
+        ],
+        "title": "EnderecoNF3eIn",
+        "description": "`TEndeEmi`: o mesmo tipo para emitente e destinatário."
       },
       "EnderecoOut": {
         "properties": {
@@ -30884,7 +31385,7 @@
         ],
         "title": "FaixaSimplesOut"
       },
-      "FaturaIn": {
+      "FaturaNF3eIn": {
         "properties": {
           "CompetFat": {
             "type": "string",
@@ -30965,7 +31466,7 @@
           "dProxLeitura",
           "codBarras"
         ],
-        "title": "FaturaIn",
+        "title": "FaturaNF3eIn",
         "description": "`gFat`: débito automático (`codDebAuto`) ou banco e agência, nunca os dois."
       },
       "FcpIn": {
@@ -31621,34 +32122,7 @@
         "title": "HipoteseDifal",
         "description": "Venda a não contribuinte de outra UF (EC 87/2015) ou entrada de outra UF no adquirente."
       },
-      "HistoricoIn": {
-        "properties": {
-          "xGrandFat": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 2,
-            "title": "Xgrandfat"
-          },
-          "gGrandFat": {
-            "items": {
-              "$ref": "#/components/schemas/HistoricoMesIn"
-            },
-            "type": "array",
-            "maxItems": 13,
-            "minItems": 13,
-            "title": "Ggrandfat"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "xGrandFat",
-          "gGrandFat"
-        ],
-        "title": "HistoricoIn",
-        "description": "`gHistFat`: o leiaute exige os 13 meses de cada grandeza (`gGrandFat` 13..13)."
-      },
-      "HistoricoMesIn": {
+      "HistoricoMesNF3eIn": {
         "properties": {
           "CompetFat": {
             "type": "string",
@@ -31679,7 +32153,34 @@
           "uMed",
           "qtdDias"
         ],
-        "title": "HistoricoMesIn"
+        "title": "HistoricoMesNF3eIn"
+      },
+      "HistoricoNF3eIn": {
+        "properties": {
+          "xGrandFat": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xgrandfat"
+          },
+          "gGrandFat": {
+            "items": {
+              "$ref": "#/components/schemas/HistoricoMesNF3eIn"
+            },
+            "type": "array",
+            "maxItems": 13,
+            "minItems": 13,
+            "title": "Ggrandfat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xGrandFat",
+          "gGrandFat"
+        ],
+        "title": "HistoricoNF3eIn",
+        "description": "`gHistFat`: o leiaute exige os 13 meses de cada grandeza (`gGrandFat` 13..13)."
       },
       "HistoricoOut": {
         "properties": {
@@ -31723,7 +32224,38 @@
         ],
         "title": "HistoricoRtcOut"
       },
-      "IbsCbsValoresIn": {
+      "IbsCbsNF3eIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^[0-9]{3}$",
+            "title": "Cst"
+          },
+          "cClassTrib": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Cclasstrib"
+          },
+          "gIBSCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IbsCbsValoresNF3eIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "cClassTrib"
+        ],
+        "title": "IbsCbsNF3eIn"
+      },
+      "IbsCbsValoresNF3eIn": {
         "properties": {
           "vBC_cents": {
             "type": "integer",
@@ -31779,7 +32311,7 @@
           "pCBS_ppm",
           "vCBS_cents"
         ],
-        "title": "IbsCbsValoresIn",
+        "title": "IbsCbsValoresNF3eIn",
         "description": "`gIBSCBS` sem diferimento, devolução nem redução: base, alíquotas e valores por esfera."
       },
       "IbsMunIn": {
@@ -32245,6 +32777,940 @@
           "valor"
         ],
         "title": "Icms90In"
+      },
+      "IcmsIn": {
+        "properties": {
+          "orig": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-8]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orig"
+          },
+          "CST": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cst"
+          },
+          "CSOSN": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{3}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Csosn"
+          },
+          "modBC": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modbc"
+          },
+          "vBC_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbc Cents"
+          },
+          "pRedBC_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Predbc Ppm"
+          },
+          "cBenefRBC": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cbenefrbc"
+          },
+          "pICMS_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picms Ppm"
+          },
+          "vICMSOp_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsop Cents"
+          },
+          "pDif_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pdif Ppm"
+          },
+          "vICMSDif_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsdif Cents"
+          },
+          "vICMS_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicms Cents"
+          },
+          "vBCFCP_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbcfcp Cents"
+          },
+          "pFCP_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfcp Ppm"
+          },
+          "vFCP_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfcp Cents"
+          },
+          "pFCPDif_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfcpdif Ppm"
+          },
+          "vFCPDif_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfcpdif Cents"
+          },
+          "vFCPEfet_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfcpefet Cents"
+          },
+          "modBCST": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modbcst"
+          },
+          "pMVAST_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pmvast Ppm"
+          },
+          "pRedBCST_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Predbcst Ppm"
+          },
+          "vBCST_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbcst Cents"
+          },
+          "pICMSST_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picmsst Ppm"
+          },
+          "vICMSST_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsst Cents"
+          },
+          "vBCFCPST_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbcfcpst Cents"
+          },
+          "pFCPST_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfcpst Ppm"
+          },
+          "vFCPST_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfcpst Cents"
+          },
+          "vICMSDeson_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsdeson Cents"
+          },
+          "motDesICMS": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motdesicms"
+          },
+          "indDeduzDeson": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inddeduzdeson"
+          },
+          "vICMSSTDeson_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsstdeson Cents"
+          },
+          "motDesICMSST": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motdesicmsst"
+          },
+          "qBCMono_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qbcmono Dec"
+          },
+          "adRemICMS_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adremicms Dec"
+          },
+          "vICMSMono_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsmono Cents"
+          },
+          "qBCMonoReten_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qbcmonoreten Dec"
+          },
+          "adRemICMSReten_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adremicmsreten Dec"
+          },
+          "vICMSMonoReten_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsmonoreten Cents"
+          },
+          "pRedAdRem_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Predadrem Ppm"
+          },
+          "motRedAdRem": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motredadrem"
+          },
+          "vICMSMonoOp_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsmonoop Cents"
+          },
+          "vICMSMonoDif_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsmonodif Cents"
+          },
+          "qBCMonoDif_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qbcmonodif Dec"
+          },
+          "adRemICMSDif_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adremicmsdif Dec"
+          },
+          "qBCMonoRet_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qbcmonoret Dec"
+          },
+          "adRemICMSRet_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adremicmsret Dec"
+          },
+          "vICMSMonoRet_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsmonoret Cents"
+          },
+          "vBCSTRet_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbcstret Cents"
+          },
+          "pST_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pst Ppm"
+          },
+          "vICMSSubstituto_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmssubstituto Cents"
+          },
+          "vICMSSTRet_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsstret Cents"
+          },
+          "vBCFCPSTRet_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbcfcpstret Cents"
+          },
+          "pFCPSTRet_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfcpstret Ppm"
+          },
+          "vFCPSTRet_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfcpstret Cents"
+          },
+          "pRedBCEfet_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Predbcefet Ppm"
+          },
+          "vBCEfet_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbcefet Cents"
+          },
+          "pICMSEfet_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picmsefet Ppm"
+          },
+          "vICMSEfet_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsefet Cents"
+          },
+          "pBCOp_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pbcop Ppm"
+          },
+          "UFST": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ufst"
+          },
+          "vBCSTDest_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbcstdest Cents"
+          },
+          "vICMSSTDest_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsstdest Cents"
+          },
+          "pCredSN_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pcredsn Ppm"
+          },
+          "vCredICMSSN_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vcredicmssn Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "IcmsIn",
+        "description": "ICMS do item, **plano**: o grupo (`ICMS00` … `ICMSSN900`, `ICMSPart`, `ICMSST`) sai do `CST`/`CSOSN`.\n\nOnde o XSD aceita o mesmo código em dois grupos, as tags informadas decidem: `UFST`/`pBCOp` levam a\n`ICMSPart` (CST 10 ou 90); `vBCSTDest`/`vICMSSTDest` levam a `ICMSST` (CST 41 ou 60)."
+      },
+      "IcmsNF3eIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "enum": [
+              "00",
+              "40",
+              "41",
+              "90"
+            ],
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbc Cents"
+          },
+          "pICMS_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picms Ppm"
+          },
+          "vICMS_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicms Cents"
+          },
+          "pFCP_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfcp Ppm"
+          },
+          "vFCP_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfcp Cents"
+          },
+          "vICMSDeson_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsdeson Cents"
+          },
+          "cBenef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cbenef"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST"
+        ],
+        "title": "IcmsNF3eIn",
+        "description": "ICMS do item: o grupo sai do `CST` (00 → `ICMS00`, 40/41 → `ICMS40`, 90 → `ICMS90`). Valor que o grupo\ndo CST não tem é recusado, nunca descartado em silêncio."
       },
       "IcmsOutraUFIn": {
         "properties": {
@@ -32837,7 +34303,7 @@
         ],
         "title": "InclusaoDFeMDFeIn"
       },
-      "InfAdicIn": {
+      "InfAdicNF3eIn": {
         "properties": {
           "infAdFisco": {
             "anyOf": [
@@ -32863,7 +34329,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "InfAdicIn"
+        "title": "InfAdicNF3eIn"
       },
       "InfIntermedIn": {
         "properties": {
@@ -34111,6 +35577,122 @@
         ],
         "title": "ItemCestOut"
       },
+      "ItemIn": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Codigo",
+            "default": "SKU"
+          },
+          "descricao": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Descricao"
+          },
+          "ncm": {
+            "type": "string",
+            "maxLength": 8,
+            "minLength": 8,
+            "title": "Ncm"
+          },
+          "cfop": {
+            "type": "string",
+            "maxLength": 4,
+            "minLength": 4,
+            "title": "Cfop"
+          },
+          "unidade": {
+            "type": "string",
+            "maxLength": 6,
+            "minLength": 1,
+            "title": "Unidade"
+          },
+          "quantidade": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantidade"
+          },
+          "valor_unitario": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Unitario"
+          },
+          "desconto": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Desconto",
+            "default": "0"
+          },
+          "cst": {
+            "type": "string",
+            "maxLength": 3,
+            "minLength": 2,
+            "title": "Cst",
+            "default": "00"
+          },
+          "aliquota_icms": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Aliquota Icms",
+            "default": "0"
+          },
+          "valor_icms": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Icms",
+            "default": "0"
+          }
+        },
+        "type": "object",
+        "required": [
+          "descricao",
+          "ncm",
+          "cfop",
+          "unidade",
+          "quantidade",
+          "valor_unitario"
+        ],
+        "title": "ItemIn"
+      },
       "ItemLoteRpsOut": {
         "properties": {
           "invoice_id": {
@@ -34161,6 +35743,132 @@
         ],
         "title": "ItemLoteRpsOut",
         "description": "Situação da fatura de um RPS do lote."
+      },
+      "ItemNF3eIn": {
+        "properties": {
+          "indOrigemQtd": {
+            "type": "string",
+            "pattern": "^[1-6]$",
+            "title": "Indorigemqtd"
+          },
+          "cProd": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Cprod"
+          },
+          "xProd": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Xprod"
+          },
+          "cClass": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cclass"
+          },
+          "CFOP": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cfop"
+          },
+          "uMed": {
+            "type": "string",
+            "pattern": "^[1-5]$",
+            "title": "Umed"
+          },
+          "qFaturada_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$",
+            "title": "Qfaturada Dec"
+          },
+          "vItem_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,10})?$",
+            "title": "Vitem Dec"
+          },
+          "vProd_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vprod Cents"
+          },
+          "ICMS": {
+            "$ref": "#/components/schemas/IcmsNF3eIn"
+          },
+          "PIS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PisNF3eIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "PISEfet": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PisEfetNF3eIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "COFINS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CofinsNF3eIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "COFINSEfet": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CofinsEfetNF3eIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "IBSCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IbsCbsNF3eIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "indOrigemQtd",
+          "cProd",
+          "xProd",
+          "cClass",
+          "uMed",
+          "qFaturada_dec",
+          "vItem_dec",
+          "vProd_cents",
+          "ICMS"
+        ],
+        "title": "ItemNF3eIn"
       },
       "ItemNbsOut": {
         "properties": {
@@ -34749,7 +36457,7 @@
           "ICMS": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__contrato_v2__grupos__IcmsIn"
+                "$ref": "#/components/schemas/IcmsIn"
               },
               {
                 "type": "null"
@@ -34789,7 +36497,7 @@
           "PIS": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__contrato_v2__grupos__PisIn"
+                "$ref": "#/components/schemas/PisIn"
               },
               {
                 "type": "null"
@@ -34809,7 +36517,7 @@
           "COFINS": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__contrato_v2__grupos__CofinsIn"
+                "$ref": "#/components/schemas/CofinsIn"
               },
               {
                 "type": "null"
@@ -36397,7 +38105,7 @@
         ],
         "title": "ManifestacaoRegistradaOut"
       },
-      "MedidorIn": {
+      "MedidorNF3eIn": {
         "properties": {
           "nMed": {
             "type": "string",
@@ -36429,7 +38137,7 @@
           "dMedAnt",
           "dMedAtu"
         ],
-        "title": "MedidorIn"
+        "title": "MedidorNF3eIn"
       },
       "MemoriaRegimeOut": {
         "properties": {
@@ -36913,18 +38621,18 @@
             "default": "1"
           },
           "emit": {
-            "$ref": "#/components/schemas/app__nf3e__pedido__EmitenteIn"
+            "$ref": "#/components/schemas/EmitenteNF3eIn"
           },
           "dest": {
-            "$ref": "#/components/schemas/app__nf3e__pedido__DestinatarioIn"
+            "$ref": "#/components/schemas/DestinatarioNF3eIn"
           },
           "acessante": {
-            "$ref": "#/components/schemas/AcessanteIn"
+            "$ref": "#/components/schemas/AcessanteNF3eIn"
           },
           "gSub": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__nf3e__pedido__SubstituicaoIn"
+                "$ref": "#/components/schemas/SubstituicaoNF3eIn"
               },
               {
                 "type": "null"
@@ -36933,7 +38641,7 @@
           },
           "gMed": {
             "items": {
-              "$ref": "#/components/schemas/MedidorIn"
+              "$ref": "#/components/schemas/MedidorNF3eIn"
             },
             "type": "array",
             "maxItems": 20,
@@ -36941,7 +38649,7 @@
           },
           "itens": {
             "items": {
-              "$ref": "#/components/schemas/app__nf3e__pedido__ItemIn"
+              "$ref": "#/components/schemas/ItemNF3eIn"
             },
             "type": "array",
             "maxItems": 990,
@@ -36955,11 +38663,11 @@
             "title": "Vnf Cents"
           },
           "gFat": {
-            "$ref": "#/components/schemas/FaturaIn"
+            "$ref": "#/components/schemas/FaturaNF3eIn"
           },
           "gHistFat": {
             "items": {
-              "$ref": "#/components/schemas/HistoricoIn"
+              "$ref": "#/components/schemas/HistoricoNF3eIn"
             },
             "type": "array",
             "maxItems": 5,
@@ -36969,7 +38677,7 @@
           "infAdic": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/InfAdicIn"
+                "$ref": "#/components/schemas/InfAdicNF3eIn"
               },
               {
                 "type": "null"
@@ -37175,18 +38883,18 @@
             "default": "1"
           },
           "emit": {
-            "$ref": "#/components/schemas/app__nf3e__pedido__EmitenteIn"
+            "$ref": "#/components/schemas/EmitenteNF3eIn"
           },
           "dest": {
-            "$ref": "#/components/schemas/app__nf3e__pedido__DestinatarioIn"
+            "$ref": "#/components/schemas/DestinatarioNF3eIn"
           },
           "acessante": {
-            "$ref": "#/components/schemas/AcessanteIn"
+            "$ref": "#/components/schemas/AcessanteNF3eIn"
           },
           "gSub": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__nf3e__pedido__SubstituicaoIn"
+                "$ref": "#/components/schemas/SubstituicaoNF3eIn"
               },
               {
                 "type": "null"
@@ -37195,7 +38903,7 @@
           },
           "gMed": {
             "items": {
-              "$ref": "#/components/schemas/MedidorIn"
+              "$ref": "#/components/schemas/MedidorNF3eIn"
             },
             "type": "array",
             "maxItems": 20,
@@ -37203,7 +38911,7 @@
           },
           "itens": {
             "items": {
-              "$ref": "#/components/schemas/app__nf3e__pedido__ItemIn"
+              "$ref": "#/components/schemas/ItemNF3eIn"
             },
             "type": "array",
             "maxItems": 990,
@@ -37217,11 +38925,11 @@
             "title": "Vnf Cents"
           },
           "gFat": {
-            "$ref": "#/components/schemas/FaturaIn"
+            "$ref": "#/components/schemas/FaturaNF3eIn"
           },
           "gHistFat": {
             "items": {
-              "$ref": "#/components/schemas/HistoricoIn"
+              "$ref": "#/components/schemas/HistoricoNF3eIn"
             },
             "type": "array",
             "maxItems": 5,
@@ -37231,7 +38939,7 @@
           "infAdic": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/InfAdicIn"
+                "$ref": "#/components/schemas/InfAdicNF3eIn"
               },
               {
                 "type": "null"
@@ -38719,11 +40427,11 @@
             "$ref": "#/components/schemas/app__nfe__pedido__EmitenteIn"
           },
           "destinatario": {
-            "$ref": "#/components/schemas/app__nfe__pedido__DestinatarioIn"
+            "$ref": "#/components/schemas/DestinatarioIn"
           },
           "itens": {
             "items": {
-              "$ref": "#/components/schemas/app__nfe__pedido__ItemIn"
+              "$ref": "#/components/schemas/ItemIn"
             },
             "type": "array",
             "maxItems": 990,
@@ -38917,11 +40625,11 @@
             "$ref": "#/components/schemas/app__nfe__pedido__EmitenteIn"
           },
           "destinatario": {
-            "$ref": "#/components/schemas/app__nfe__pedido__DestinatarioIn"
+            "$ref": "#/components/schemas/DestinatarioIn"
           },
           "itens": {
             "items": {
-              "$ref": "#/components/schemas/app__nfe__pedido__ItemIn"
+              "$ref": "#/components/schemas/ItemIn"
             },
             "type": "array",
             "maxItems": 990,
@@ -39592,7 +41300,7 @@
         "type": "object",
         "title": "PisCofinsIn"
       },
-      "PisEfetIn": {
+      "PisEfetNF3eIn": {
         "properties": {
           "vBCPISEfet_cents": {
             "type": "integer",
@@ -39620,7 +41328,122 @@
           "pPISEfet_ppm",
           "vPISEfet_cents"
         ],
-        "title": "PisEfetIn"
+        "title": "PisEfetNF3eIn"
+      },
+      "PisIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^\\d{2}$",
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbc Cents"
+          },
+          "pPIS_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ppis Ppm"
+          },
+          "qBCProd_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qbcprod Dec"
+          },
+          "vAliqProd_dec": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valiqprod Dec"
+          },
+          "vPIS_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vpis Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST"
+        ],
+        "title": "PisIn",
+        "description": "PIS: `PISAliq`, `PISQtde`, `PISNT` ou `PISOutr` conforme o `CST` (enumerações do XSD)."
+      },
+      "PisNF3eIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "pPIS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Ppis Ppm"
+          },
+          "vPIS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vpis Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "vBC_cents",
+          "pPIS_ppm",
+          "vPIS_cents"
+        ],
+        "title": "PisNF3eIn"
       },
       "PisStIn": {
         "properties": {
@@ -40045,11 +41868,12 @@
                 "cteos",
                 "mdfe",
                 "nfse-nacional",
-                "nfse-municipal"
+                "nfse-municipal",
+                "nf3e"
               ]
             },
             "type": "array",
-            "maxItems": 7,
+            "maxItems": 8,
             "title": "Modelos"
           }
         },
@@ -40058,7 +41882,7 @@
           "modelos"
         ],
         "title": "ProducaoIn",
-        "description": "Modelos com produção habilitada (ONB-070). Lista vazia desliga a produção.\n\nVale para toda transmissão com efeito fiscal em produção, no `/v1` e no `/v2`: emissão, eventos,\ncancelamento, inutilização, contingência (EPEC, transmissão posterior) e manifestação. `nfe`, `nfce`,\n`cte`, `cteos` e `mdfe` para os documentos da SEFAZ; `nfse-nacional`/`nfse-municipal` para a NFS-e\n(`/v1/emissoes`, integrações, lotes, cancelamento e eventos). Sem o modelo aqui, a produção dele é recusada\ncom `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de reservar número, abrir o certificado ou conectar."
+        "description": "Modelos com produção habilitada (ONB-070). Lista vazia desliga a produção.\n\nVale para toda transmissão com efeito fiscal em produção, no `/v1` e no `/v2`: emissão, eventos,\ncancelamento, inutilização, contingência (EPEC, transmissão posterior) e manifestação. `nfe`, `nfce`,\n`cte`, `cteos`, `mdfe` e `nf3e` para os documentos da SEFAZ; `nfse-nacional`/`nfse-municipal` para a NFS-e\n(`/v1/emissoes`, integrações, lotes, cancelamento e eventos). Sem o modelo aqui, a produção dele é recusada\ncom `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de reservar número, abrir o certificado ou conectar."
       },
       "ProdutoPredominanteIn": {
         "properties": {
@@ -43136,6 +44960,28 @@
         ],
         "title": "StatusTenant"
       },
+      "SubstituicaoNF3eIn": {
+        "properties": {
+          "chNF3e": {
+            "type": "string",
+            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
+            "title": "Chnf3E"
+          },
+          "motSub": {
+            "type": "string",
+            "pattern": "^0[1-5]$",
+            "title": "Motsub"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chNF3e",
+          "motSub"
+        ],
+        "title": "SubstituicaoNF3eIn",
+        "description": "`gSub` da NF3e de substituição (`finNF3e=2`): a chave da NF3e substituída e o motivo."
+      },
       "TenantCreate": {
         "properties": {
           "slug": {
@@ -43875,7 +45721,7 @@
             "title": "Fone"
           },
           "endereco": {
-            "$ref": "#/components/schemas/app__cte__pedido_comum__EnderecoIn"
+            "$ref": "#/components/schemas/EnderecoIn"
           },
           "email": {
             "anyOf": [
@@ -47103,84 +48949,6 @@
         "title": "ContingenciaOut",
         "description": "Estado da contingência de um documento. `status=autorizada` só existe com protocolo no documento."
       },
-      "app__contrato_v2__grupos__CofinsIn": {
-        "properties": {
-          "CST": {
-            "type": "string",
-            "pattern": "^\\d{2}$",
-            "title": "Cst"
-          },
-          "vBC_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vbc Cents"
-          },
-          "pCOFINS_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pcofins Ppm"
-          },
-          "qBCProd_dec": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qbcprod Dec"
-          },
-          "vAliqProd_dec": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Valiqprod Dec"
-          },
-          "vCOFINS_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vcofins Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "CST"
-        ],
-        "title": "CofinsIn"
-      },
       "app__contrato_v2__grupos__IbsCbsIn": {
         "properties": {
           "CST": {
@@ -47300,907 +49068,6 @@
         ],
         "title": "IbsCbsIn",
         "description": "Grupo `IBSCBS` (tipo `TTribNFe`, NT 2025.002). `CST` e `cClassTrib` são do chamador."
-      },
-      "app__contrato_v2__grupos__IcmsIn": {
-        "properties": {
-          "orig": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-8]$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Orig"
-          },
-          "CST": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{2}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cst"
-          },
-          "CSOSN": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{3}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Csosn"
-          },
-          "modBC": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Modbc"
-          },
-          "vBC_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vbc Cents"
-          },
-          "pRedBC_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Predbc Ppm"
-          },
-          "cBenefRBC": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 60,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cbenefrbc"
-          },
-          "pICMS_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Picms Ppm"
-          },
-          "vICMSOp_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vicmsop Cents"
-          },
-          "pDif_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pdif Ppm"
-          },
-          "vICMSDif_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vicmsdif Cents"
-          },
-          "vICMS_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vicms Cents"
-          },
-          "vBCFCP_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vbcfcp Cents"
-          },
-          "pFCP_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pfcp Ppm"
-          },
-          "vFCP_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vfcp Cents"
-          },
-          "pFCPDif_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pfcpdif Ppm"
-          },
-          "vFCPDif_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vfcpdif Cents"
-          },
-          "vFCPEfet_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vfcpefet Cents"
-          },
-          "modBCST": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Modbcst"
-          },
-          "pMVAST_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 10000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pmvast Ppm"
-          },
-          "pRedBCST_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Predbcst Ppm"
-          },
-          "vBCST_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vbcst Cents"
-          },
-          "pICMSST_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Picmsst Ppm"
-          },
-          "vICMSST_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vicmsst Cents"
-          },
-          "vBCFCPST_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vbcfcpst Cents"
-          },
-          "pFCPST_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pfcpst Ppm"
-          },
-          "vFCPST_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vfcpst Cents"
-          },
-          "vICMSDeson_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vicmsdeson Cents"
-          },
-          "motDesICMS": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{1,2}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Motdesicms"
-          },
-          "indDeduzDeson": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Inddeduzdeson"
-          },
-          "vICMSSTDeson_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vicmsstdeson Cents"
-          },
-          "motDesICMSST": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{1,2}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Motdesicmsst"
-          },
-          "qBCMono_dec": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qbcmono Dec"
-          },
-          "adRemICMS_dec": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Adremicms Dec"
-          },
-          "vICMSMono_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vicmsmono Cents"
-          },
-          "qBCMonoReten_dec": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qbcmonoreten Dec"
-          },
-          "adRemICMSReten_dec": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Adremicmsreten Dec"
-          },
-          "vICMSMonoReten_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vicmsmonoreten Cents"
-          },
-          "pRedAdRem_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Predadrem Ppm"
-          },
-          "motRedAdRem": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Motredadrem"
-          },
-          "vICMSMonoOp_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vicmsmonoop Cents"
-          },
-          "vICMSMonoDif_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vicmsmonodif Cents"
-          },
-          "qBCMonoDif_dec": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qbcmonodif Dec"
-          },
-          "adRemICMSDif_dec": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Adremicmsdif Dec"
-          },
-          "qBCMonoRet_dec": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qbcmonoret Dec"
-          },
-          "adRemICMSRet_dec": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Adremicmsret Dec"
-          },
-          "vICMSMonoRet_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vicmsmonoret Cents"
-          },
-          "vBCSTRet_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vbcstret Cents"
-          },
-          "pST_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pst Ppm"
-          },
-          "vICMSSubstituto_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vicmssubstituto Cents"
-          },
-          "vICMSSTRet_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vicmsstret Cents"
-          },
-          "vBCFCPSTRet_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vbcfcpstret Cents"
-          },
-          "pFCPSTRet_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pfcpstret Ppm"
-          },
-          "vFCPSTRet_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vfcpstret Cents"
-          },
-          "pRedBCEfet_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Predbcefet Ppm"
-          },
-          "vBCEfet_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vbcefet Cents"
-          },
-          "pICMSEfet_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Picmsefet Ppm"
-          },
-          "vICMSEfet_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vicmsefet Cents"
-          },
-          "pBCOp_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pbcop Ppm"
-          },
-          "UFST": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[A-Z]{2}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ufst"
-          },
-          "vBCSTDest_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vbcstdest Cents"
-          },
-          "vICMSSTDest_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vicmsstdest Cents"
-          },
-          "pCredSN_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pcredsn Ppm"
-          },
-          "vCredICMSSN_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vcredicmssn Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "IcmsIn",
-        "description": "ICMS do item, **plano**: o grupo (`ICMS00` … `ICMSSN900`, `ICMSPart`, `ICMSST`) sai do `CST`/`CSOSN`.\n\nOnde o XSD aceita o mesmo código em dois grupos, as tags informadas decidem: `UFST`/`pBCOp` levam a\n`ICMSPart` (CST 10 ou 90); `vBCSTDest`/`vICMSSTDest` levam a `ICMSST` (CST 41 ou 60)."
-      },
-      "app__contrato_v2__grupos__PisIn": {
-        "properties": {
-          "CST": {
-            "type": "string",
-            "pattern": "^\\d{2}$",
-            "title": "Cst"
-          },
-          "vBC_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vbc Cents"
-          },
-          "pPIS_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ppis Ppm"
-          },
-          "qBCProd_dec": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Qbcprod Dec"
-          },
-          "vAliqProd_dec": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{1,15}(\\.\\d{1,10})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Valiqprod Dec"
-          },
-          "vPIS_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vpis Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "CST"
-        ],
-        "title": "PisIn",
-        "description": "PIS: `PISAliq`, `PISQtde`, `PISNT` ou `PISOutr` conforme o `CST` (enumerações do XSD)."
       },
       "app__contrato_v2__grupos__ValoresIbsCbsIn": {
         "properties": {
@@ -48353,107 +49220,6 @@
         ],
         "title": "RegraIn"
       },
-      "app__cte__pedido_comum__EnderecoIn": {
-        "properties": {
-          "logradouro": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 2,
-            "title": "Logradouro"
-          },
-          "numero": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Numero"
-          },
-          "complemento": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 60,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Complemento"
-          },
-          "bairro": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 2,
-            "title": "Bairro"
-          },
-          "municipio_ibge": {
-            "type": "string",
-            "pattern": "^\\d{7}$",
-            "title": "Municipio Ibge"
-          },
-          "municipio": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 2,
-            "title": "Municipio"
-          },
-          "uf": {
-            "type": "string",
-            "enum": [
-              "AC",
-              "AL",
-              "AM",
-              "AP",
-              "BA",
-              "CE",
-              "DF",
-              "ES",
-              "GO",
-              "MA",
-              "MG",
-              "MS",
-              "MT",
-              "PA",
-              "PB",
-              "PE",
-              "PI",
-              "PR",
-              "RJ",
-              "RN",
-              "RO",
-              "RR",
-              "RS",
-              "SC",
-              "SE",
-              "SP",
-              "TO"
-            ],
-            "title": "Uf"
-          },
-          "cep": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{8}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cep"
-          }
-        },
-        "type": "object",
-        "required": [
-          "logradouro",
-          "numero",
-          "bairro",
-          "municipio_ibge",
-          "municipio",
-          "uf"
-        ],
-        "title": "EnderecoIn"
-      },
       "app__cte__schemas__EmitenteIn": {
         "properties": {
           "cnpj": {
@@ -48525,7 +49291,7 @@
             "title": "Regime Ibscbs"
           },
           "endereco": {
-            "$ref": "#/components/schemas/app__cte__pedido_comum__EnderecoIn"
+            "$ref": "#/components/schemas/EnderecoIn"
           },
           "fone": {
             "anyOf": [
@@ -48988,622 +49754,6 @@
         ],
         "title": "ParcelaIn"
       },
-      "app__nf3e__pedido__CofinsIn": {
-        "properties": {
-          "CST": {
-            "type": "string",
-            "pattern": "^[0-9]{2}$",
-            "title": "Cst"
-          },
-          "vBC_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vbc Cents"
-          },
-          "pCOFINS_ppm": {
-            "type": "integer",
-            "maximum": 1000000.0,
-            "minimum": 0.0,
-            "title": "Pcofins Ppm"
-          },
-          "vCOFINS_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vcofins Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "CST",
-          "vBC_cents",
-          "pCOFINS_ppm",
-          "vCOFINS_cents"
-        ],
-        "title": "CofinsIn"
-      },
-      "app__nf3e__pedido__DestinatarioIn": {
-        "properties": {
-          "xNome": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 2,
-            "title": "Xnome"
-          },
-          "CNPJ": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[A-Z0-9]{12}[0-9]{2}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cnpj"
-          },
-          "CPF": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]{11}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cpf"
-          },
-          "idOutros": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 20,
-                "minLength": 2
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Idoutros"
-          },
-          "indIEDest": {
-            "type": "string",
-            "enum": [
-              "1",
-              "2",
-              "9"
-            ],
-            "title": "Indiedest"
-          },
-          "IE": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 14,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ie"
-          },
-          "enderDest": {
-            "$ref": "#/components/schemas/app__nf3e__pedido__EnderecoIn"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "xNome",
-          "indIEDest",
-          "enderDest"
-        ],
-        "title": "DestinatarioIn",
-        "description": "Exatamente um de `CNPJ`, `CPF` e `idOutros` (escolha do `dest` no XSD)."
-      },
-      "app__nf3e__pedido__EmitenteIn": {
-        "properties": {
-          "CNPJ": {
-            "type": "string",
-            "pattern": "^[A-Z0-9]{12}[0-9]{2}$",
-            "title": "Cnpj"
-          },
-          "IE": {
-            "type": "string",
-            "pattern": "^[0-9]{2,14}$",
-            "title": "Ie"
-          },
-          "xNome": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 2,
-            "title": "Xnome"
-          },
-          "xFant": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 60,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Xfant"
-          },
-          "enderEmit": {
-            "$ref": "#/components/schemas/app__nf3e__pedido__EnderecoIn"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "CNPJ",
-          "IE",
-          "xNome",
-          "enderEmit"
-        ],
-        "title": "EmitenteIn"
-      },
-      "app__nf3e__pedido__EnderecoIn": {
-        "properties": {
-          "xLgr": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 2,
-            "title": "Xlgr"
-          },
-          "nro": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Nro"
-          },
-          "xBairro": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 2,
-            "title": "Xbairro"
-          },
-          "cMun": {
-            "type": "string",
-            "pattern": "^[0-9]{7}$",
-            "title": "Cmun"
-          },
-          "xMun": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 2,
-            "title": "Xmun"
-          },
-          "CEP": {
-            "type": "string",
-            "pattern": "^[0-9]{8}$",
-            "title": "Cep"
-          },
-          "UF": {
-            "type": "string",
-            "pattern": "^[A-Z]{2}$",
-            "title": "Uf"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "xLgr",
-          "nro",
-          "xBairro",
-          "cMun",
-          "xMun",
-          "CEP",
-          "UF"
-        ],
-        "title": "EnderecoIn",
-        "description": "`TEndeEmi`: o mesmo tipo para emitente e destinatário."
-      },
-      "app__nf3e__pedido__IbsCbsIn": {
-        "properties": {
-          "CST": {
-            "type": "string",
-            "pattern": "^[0-9]{3}$",
-            "title": "Cst"
-          },
-          "cClassTrib": {
-            "type": "string",
-            "pattern": "^[0-9]{6}$",
-            "title": "Cclasstrib"
-          },
-          "gIBSCBS": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/IbsCbsValoresIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "CST",
-          "cClassTrib"
-        ],
-        "title": "IbsCbsIn"
-      },
-      "app__nf3e__pedido__IcmsIn": {
-        "properties": {
-          "CST": {
-            "type": "string",
-            "enum": [
-              "00",
-              "40",
-              "41",
-              "90"
-            ],
-            "title": "Cst"
-          },
-          "vBC_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vbc Cents"
-          },
-          "pICMS_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Picms Ppm"
-          },
-          "vICMS_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vicms Cents"
-          },
-          "pFCP_ppm": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pfcp Ppm"
-          },
-          "vFCP_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vfcp Cents"
-          },
-          "vICMSDeson_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1000000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Vicmsdeson Cents"
-          },
-          "cBenef": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 10,
-                "minLength": 8
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cbenef"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "CST"
-        ],
-        "title": "IcmsIn",
-        "description": "ICMS do item: o grupo sai do `CST` (00 → `ICMS00`, 40/41 → `ICMS40`, 90 → `ICMS90`). Valor que o grupo\ndo CST não tem é recusado, nunca descartado em silêncio."
-      },
-      "app__nf3e__pedido__ItemIn": {
-        "properties": {
-          "indOrigemQtd": {
-            "type": "string",
-            "pattern": "^[1-6]$",
-            "title": "Indorigemqtd"
-          },
-          "cProd": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Cprod"
-          },
-          "xProd": {
-            "type": "string",
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Xprod"
-          },
-          "cClass": {
-            "type": "string",
-            "pattern": "^[0-9]{7}$",
-            "title": "Cclass"
-          },
-          "CFOP": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]{4}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cfop"
-          },
-          "uMed": {
-            "type": "string",
-            "pattern": "^[1-5]$",
-            "title": "Umed"
-          },
-          "qFaturada_dec": {
-            "type": "string",
-            "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$",
-            "title": "Qfaturada Dec"
-          },
-          "vItem_dec": {
-            "type": "string",
-            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,10})?$",
-            "title": "Vitem Dec"
-          },
-          "vProd_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vprod Cents"
-          },
-          "ICMS": {
-            "$ref": "#/components/schemas/app__nf3e__pedido__IcmsIn"
-          },
-          "PIS": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/app__nf3e__pedido__PisIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "PISEfet": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PisEfetIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "COFINS": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/app__nf3e__pedido__CofinsIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "COFINSEfet": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CofinsEfetIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "IBSCBS": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/app__nf3e__pedido__IbsCbsIn"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "indOrigemQtd",
-          "cProd",
-          "xProd",
-          "cClass",
-          "uMed",
-          "qFaturada_dec",
-          "vItem_dec",
-          "vProd_cents",
-          "ICMS"
-        ],
-        "title": "ItemIn"
-      },
-      "app__nf3e__pedido__PisIn": {
-        "properties": {
-          "CST": {
-            "type": "string",
-            "pattern": "^[0-9]{2}$",
-            "title": "Cst"
-          },
-          "vBC_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vbc Cents"
-          },
-          "pPIS_ppm": {
-            "type": "integer",
-            "maximum": 1000000.0,
-            "minimum": 0.0,
-            "title": "Ppis Ppm"
-          },
-          "vPIS_cents": {
-            "type": "integer",
-            "maximum": 1000000000000000.0,
-            "minimum": 0.0,
-            "title": "Vpis Cents"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "CST",
-          "vBC_cents",
-          "pPIS_ppm",
-          "vPIS_cents"
-        ],
-        "title": "PisIn"
-      },
-      "app__nf3e__pedido__SubstituicaoIn": {
-        "properties": {
-          "chNF3e": {
-            "type": "string",
-            "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
-            "title": "Chnf3E"
-          },
-          "motSub": {
-            "type": "string",
-            "pattern": "^0[1-5]$",
-            "title": "Motsub"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "chNF3e",
-          "motSub"
-        ],
-        "title": "SubstituicaoIn",
-        "description": "`gSub` da NF3e de substituição (`finNF3e=2`): a chave da NF3e substituída e o motivo."
-      },
-      "app__nfe__pedido__DestinatarioIn": {
-        "properties": {
-          "logradouro": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Logradouro"
-          },
-          "numero": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Numero"
-          },
-          "bairro": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Bairro"
-          },
-          "municipio": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Municipio"
-          },
-          "codigo_municipio": {
-            "type": "string",
-            "maxLength": 7,
-            "minLength": 7,
-            "title": "Codigo Municipio"
-          },
-          "uf": {
-            "type": "string",
-            "maxLength": 2,
-            "minLength": 2,
-            "title": "Uf"
-          },
-          "cep": {
-            "type": "string",
-            "maxLength": 8,
-            "minLength": 8,
-            "title": "Cep"
-          },
-          "documento": {
-            "type": "string",
-            "maxLength": 14,
-            "minLength": 11,
-            "title": "Documento"
-          },
-          "nome": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Nome"
-          }
-        },
-        "type": "object",
-        "required": [
-          "logradouro",
-          "numero",
-          "bairro",
-          "municipio",
-          "codigo_municipio",
-          "uf",
-          "cep",
-          "documento",
-          "nome"
-        ],
-        "title": "DestinatarioIn"
-      },
       "app__nfe__pedido__EmitenteIn": {
         "properties": {
           "logradouro": {
@@ -49700,122 +49850,6 @@
           "crt"
         ],
         "title": "EmitenteIn"
-      },
-      "app__nfe__pedido__ItemIn": {
-        "properties": {
-          "codigo": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Codigo",
-            "default": "SKU"
-          },
-          "descricao": {
-            "type": "string",
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Descricao"
-          },
-          "ncm": {
-            "type": "string",
-            "maxLength": 8,
-            "minLength": 8,
-            "title": "Ncm"
-          },
-          "cfop": {
-            "type": "string",
-            "maxLength": 4,
-            "minLength": 4,
-            "title": "Cfop"
-          },
-          "unidade": {
-            "type": "string",
-            "maxLength": 6,
-            "minLength": 1,
-            "title": "Unidade"
-          },
-          "quantidade": {
-            "anyOf": [
-              {
-                "type": "number",
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Quantidade"
-          },
-          "valor_unitario": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Valor Unitario"
-          },
-          "desconto": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Desconto",
-            "default": "0"
-          },
-          "cst": {
-            "type": "string",
-            "maxLength": 3,
-            "minLength": 2,
-            "title": "Cst",
-            "default": "00"
-          },
-          "aliquota_icms": {
-            "anyOf": [
-              {
-                "type": "number",
-                "maximum": 100.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Aliquota Icms",
-            "default": "0"
-          },
-          "valor_icms": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Valor Icms",
-            "default": "0"
-          }
-        },
-        "type": "object",
-        "required": [
-          "descricao",
-          "ncm",
-          "cfop",
-          "unidade",
-          "quantidade",
-          "valor_unitario"
-        ],
-        "title": "ItemIn"
       },
       "app__nfse__schemas__DocumentoOut": {
         "properties": {

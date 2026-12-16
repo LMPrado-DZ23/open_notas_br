@@ -58,14 +58,18 @@ from app.certificates.cofre import CertificadoA1
 from app.contrato_v2.modelos import MODELOS, ModeloV2
 from app.contrato_v2.pedido import CalculoIn, hash_canonico
 from app.core import auditoria
-from app.core.ambiente import tp_amb_do_contrato_v2
+from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import (
+    exigir_escopo_de_consulta,
+    exigir_escopo_de_transmissao,
+    exigir_producao_habilitada,
+)
 from app.danfe import ErroRepresentacao
 from app.danfe.nf3e import gerar_danf3e
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
@@ -274,7 +278,7 @@ async def emitir_nf3e(
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou a NF3e no envelope ({exc}); o documento não foi recebido",
+            detalhe="o autorizador recusou a NF3e no envelope (SOAP Fault); o documento não foi recebido",
             motivo=str(exc),
         ) from exc
     except ErroTransporte as exc:
@@ -284,7 +288,7 @@ async def emitir_nf3e(
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,
-            detalhe=str(exc) or "o autorizador não respondeu depois do envio",
+            detalhe="o autorizador não respondeu depois do envio; reconsulte antes de reenviar",
             pode_ter_sido_processada=True,
             referencia=pedido.referencia,
         ) from exc
@@ -403,12 +407,15 @@ async def reconsultar_nf3e(
         registro.estado in A_RECONSULTAR or documento.codigo_status == servico.RECUSA_ENVELOPE
     ):
         return _saida(registro, documento)
+    exigir_escopo_de_consulta(tenant, ambiente=ambiente_do_contrato_v2(registro.ambiente))
     url = await _url(
         db,
         ambiente=registro.ambiente,
         uf=servico.uf_da_chave(documento.chave or ""),
         servico_sefaz=ServicoSefaz.NF3E_CONSULTA,
     )
+    # A trava da referência não atravessa a rede: a consulta é leitura, e o que ela prova é gravado sobre o relido.
+    await db.commit()
     try:
         situacao = await servico.reconsultar(
             db, documento, transporte=_simulado(registro.ambiente, transporte_real), url=url
@@ -416,7 +423,7 @@ async def reconsultar_nf3e(
     except (ErroTransporte, ErroNF3e) as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"consulta sem resposta válida: {str(exc)[:300]}",
+            detalhe="consulta sem resposta válida do autorizador; nada foi gravado",
             pode_ter_sido_processada=True,
             referencia=referencia,
         ) from exc
@@ -652,6 +659,10 @@ async def pedir_evento_nf3e(
         if existente.estado != "nao_registrado":
             response.status_code = 200
             return await _saida_evento(db, existente, ja_existia=True)
+    # Depois da repetição (que só devolve o gravado) e antes de certificado, número e rede.
+    exigir_producao_habilitada(
+        tenant, modelo=str(MODELO), ambiente=ambiente_do_contrato_v2(registro.ambiente)
+    )
     if registro.estado != "autorizado":
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
@@ -719,14 +730,28 @@ async def pedir_evento_nf3e(
             pode_ter_sido_processada=False,
             referencia=referencia,
         ) from exc
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault: o evento não foi recebido; o pedido desta idempotência pode ir de novo.
+        await db.delete(evento)
+        await db.commit()
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="o autorizador recusou o evento no envelope (SOAP Fault); ele não foi registrado",
+            motivo=str(exc),
+            referencia=referencia,
+        ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,
-            detalhe=str(exc) or "o autorizador não respondeu ao evento",
+            detalhe="o autorizador não respondeu ao evento; reconsulte o evento antes de repetir",
             pode_ter_sido_processada=True,
             referencia=referencia,
         ) from exc
     gravado = resultado.evento
+    if resultado.ja_registrado:
+        # Outra requisição concluiu o evento no meio do envio: o rollback do serviço expirou os objetos da sessão.
+        await db.refresh(tenant)
+        await db.refresh(registro)
     await _travar_documento_e_registro(db, registro, documento)
     await db.refresh(evento, with_for_update=True)
     if evento.estado != "situacao_incerta":
@@ -826,6 +851,7 @@ async def reconsultar_evento_nf3e(
         )
     if evento.estado != "situacao_incerta":
         return await _saida_evento(db, evento, ja_existia=True)
+    exigir_escopo_de_consulta(tenant, ambiente=ambiente_do_contrato_v2(registro.ambiente))
     documento = await _documento(db, registro)
     assert (
         documento is not None and documento.chave
@@ -836,6 +862,8 @@ async def reconsultar_evento_nf3e(
         uf=servico.uf_da_chave(documento.chave),
         servico_sefaz=ServicoSefaz.NF3E_CONSULTA,
     )
+    # A trava do evento não atravessa a rede (ver `reconsultar_nf3e`).
+    await db.commit()
     try:
         situacao = await servico.reconsultar(
             db, documento, transporte=_simulado(registro.ambiente, transporte_real), url=url
@@ -843,7 +871,7 @@ async def reconsultar_evento_nf3e(
     except (ErroTransporte, ErroNF3e) as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"consulta sem resposta válida: {str(exc)[:300]}",
+            detalhe="consulta sem resposta válida do autorizador; nada foi gravado",
             pode_ter_sido_processada=True,
             referencia=referencia,
         ) from exc

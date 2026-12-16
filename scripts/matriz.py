@@ -2313,7 +2313,8 @@ _ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] 
         "NF3eRecepcaoSinc com GZip + Base64 (Visão Geral §3.4.1, §4.3), transporte dublê; endpoints de MG, "
         "MS, MT, PR e RS/SVRS da página Serviços (data/endpoints_nf3e_oficial.json); namespace do WSDL não "
         "lido (mTLS), a relação UF -> SVRS das demais UFs é FONTE_OFICIAL_INDISPONIVEL; queda grava SEM_CONF, "
-        "Fault grava FAULT, circuito aberto não grava; produção desligada por tenant e ambiente",
+        "Fault grava FAULT, circuito aberto não grava; Idempotency-Key opcional no /v1 (repetida "
+        "devolve a NF3e gravada, em voo é 409); produção pela habilitação nf3e do operador e o escopo da chave",
     ),
     "autorização síncrona": (
         Implementacao.IMPLEMENTED,
@@ -2332,7 +2333,8 @@ _ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] 
         "POST /v1/nf3e/{chave}/consultar e /v2/.../reconsultar: consSitNF3e validado no XSD; SEM_CONF vira "
         "autorizada com nf3eProc, 217 vira não autorizada (erro_envio no v2 depois da janela), 101 grava o "
         "cancelamento listado (101/102 sem o evento com prova não é autorizada); protocolo de outra chave ou de "
-        "rejeição recusado sem gravar; prova gravada nunca é trocada, nem por resposta atrasada",
+        "rejeição recusado sem gravar; prova gravada nunca é trocada, nem por resposta atrasada; em "
+        "produção exige o escopo de emissão",
     ),
     "cancelamento": (
         Implementacao.IMPLEMENTED,
@@ -2340,8 +2342,9 @@ _ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] 
         Dependencia.CREDENCIAMENTO,
         _EVIDENCIA_NF3E_V1,
         "evento 110111 (Visão Geral §6.1) validado em eventoNF3e e evCancNF3e, nSeqEvento 1 (L02), "
-        "135/134/136 gravam procEventoNF3e validado; 631 fica sem prova até a consulta; intenção gravada "
-        "antes do envio; substituição recusada sem chamar o autorizador (L08, 505); /v2 com idempotência e "
+        "135/134/136 gravam procEventoNF3e validado; 631 fica sem prova até a consulta; intenção "
+        "reservada por 3 min antes do envio, sem trava durante a rede; retorno sem ambiente, chave, tipo e "
+        "sequência deste evento não é prova; substituição recusada sem chamar o autorizador (L08, 505); /v2 com idempotência e "
         "reconsulta do evento incerto. Vinculação de pagamento (110300/110301) tem linha própria",
     ),
     "representação (PDF)": (

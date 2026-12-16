@@ -1,0 +1,594 @@
+"""NF3e nas regras comuns do projeto que nasceram depois do lote dela.
+
+- **produção**: cancelar (v1) e pedir evento (v2) passam pela habilitação do modelo `nf3e` depois da repetição e
+  antes de certificado e rede; a consulta em produção (v1 e v2) exige o escopo de emissão;
+- **envio único do evento**, com a reserva comum (`app.core.retorno_de_evento`): reserva vencida (processo que caiu)
+  libera a tentativa; recusa do envelope e circuito aberto tiram a intenção e devolvem a sequência;
+- **prova**: retorno 135 sem chave, tipo, sequência ou ambiente deste evento não registra nem cancela, e 631 sem prova
+  não é aceite;
+- **envio único da emissão no v1**: a `Idempotency-Key` repetida devolve a NF3e gravada; em voo é 409; outro corpo, 409;
+- texto de exceção de transporte não vai na resposta.
+
+PostgreSQL real e autorizador dublê.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from app.api.v1.nf3e import NF3eEmissaoIn
+from app.contrato_v2.pedido import hash_canonico
+from app.core.resiliencia import chave_sefaz, registro_padrao
+from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
+from app.db.models.contrato_v2 import DocumentoV2, EventoV2
+from app.db.models.enums import AmbienteFiscal, StatusFatura
+from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
+from app.db.models.nf3e import NumeracaoNF3e
+from app.db.models.tenant import Tenant
+from app.db.session import obter_sessionmaker
+from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte
+from sqlalchemy import func, select, update
+
+from tests import test_nf3e_contrato_v2 as v2
+from tests.nf3e_comum import pedido, ret_evento, ret_nf3e
+from tests.test_nf3e_rotas_v1 import (
+    JUSTIFICATIVA,
+    _autorizada,
+    _endpoints,
+    _eventos,
+    _tenant,
+    autorizador,
+    emissor,
+)
+
+__all__ = ["_endpoints", "autorizador", "emissor"]
+
+
+@pytest.fixture(autouse=True)
+def _circuitos_limpos():
+    registro_padrao.resetar()
+    yield
+    registro_padrao.resetar()
+
+
+async def _cancelar(cliente, emissor, chave):
+    return await cliente.post(
+        f"/v1/nf3e/{chave}/cancelar",
+        json={"justificativa": JUSTIFICATIVA},
+        headers=emissor["cabecalho"],
+    )
+
+
+async def _em_producao(chave: str) -> None:
+    async with obter_sessionmaker()() as sessao:
+        await sessao.execute(
+            update(FiscalDocument)
+            .where(FiscalDocument.chave == chave)
+            .values(ambiente=AmbienteFiscal.PRODUCAO)
+        )
+        await sessao.commit()
+
+
+class TestProducao:
+    async def test_cancelar_exige_habilitacao_e_devolve_o_ja_cancelado(
+        self, cliente, sessao_db, emissor, autorizador
+    ) -> None:
+        chave = await _autorizada(cliente, emissor)
+        await _em_producao(chave)
+        recusada = await _cancelar(cliente, emissor, chave)
+        assert recusada.status_code == 403
+        assert recusada.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO"
+        assert await _eventos() == [] and autorizador.servicos().count("evento") == 0
+
+        await sessao_db.execute(
+            update(Tenant)
+            .where(Tenant.id == emissor["tenant_id"])
+            .values(producao_modelos=["nf3e"])
+        )
+        await sessao_db.commit()
+        sem_escopo = await _cancelar(cliente, emissor, chave)
+        assert sem_escopo.json()["codigo"] == "ESCOPO_INSUFICIENTE"
+
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(
+                update(FiscalDocument)
+                .where(FiscalDocument.chave == chave)
+                .values(cancelado_em=datetime.now(UTC))
+            )
+            await sessao.commit()
+        repetida = await _cancelar(cliente, emissor, chave)
+        assert repetida.status_code == 200 and repetida.json()["situacao"] == "cancelado"
+        assert autorizador.servicos().count("evento") == 0
+
+    async def test_consultar_em_producao_exige_o_escopo_de_emissao(
+        self, cliente, sessao_db, emissor, autorizador
+    ) -> None:
+        chave = await _autorizada(cliente, emissor)
+        await _em_producao(chave)
+        leitor = await cliente.post(
+            "/v1/me/rotacionar-chave", json={"escopos": ["leitura"]}, headers=emissor["cabecalho"]
+        )
+        cabecalho = {"X-API-Key": leitor.json()["api_key"]}
+        resposta = await cliente.post(f"/v1/nf3e/{chave}/consultar", headers=cabecalho)
+        assert resposta.status_code == 403
+        assert resposta.json()["codigo"] == "ESCOPO_INSUFICIENTE"
+        assert autorizador.servicos().count("consulta") == 0
+
+    async def test_v2_evento_e_reconsultas_em_producao(
+        self, cliente, tenant_pronto, sessao_db, app_teste, monkeypatch
+    ) -> None:
+        """Documento v2 de produção não nasce hoje (409 até a homologação real): semeado, as regras valem."""
+        from app.api.v1 import nfe_emissao
+
+        from tests.nf3e_comum import AutorizadorFalso
+
+        falso = AutorizadorFalso()
+        monkeypatch.setitem(
+            app_teste.dependency_overrides, nfe_emissao.obter_transporte, lambda: falso
+        )
+        tenant_id = tenant_pronto["tenant"]["id"]
+        async with obter_sessionmaker()() as sessao:
+            documento = FiscalDocument(
+                tenant_id=tenant_id,
+                tipo_documento="nf3e",
+                ambiente=AmbienteFiscal.PRODUCAO,
+                chave="43261211222333000181660010000000011123456710",
+                codigo_status="SEM_CONF",
+                xml_assinado="<NF3e/>",
+            )
+            sessao.add(documento)
+            await sessao.flush()
+            registro = DocumentoV2(
+                tenant_id=tenant_id,
+                modelo="nf3e",
+                referencia="prod-ref",
+                hash_pedido="0" * 64,
+                ambiente="producao",
+                estado="processando",
+                fiscal_document_id=documento.id,
+                calculo={},
+                sequencia_aviso=0,
+            )
+            sessao.add(registro)
+            await sessao.flush()
+            sessao.add(
+                EventoV2(
+                    tenant_id=tenant_id,
+                    documento_id=registro.id,
+                    tipo="cancelamento",
+                    idempotencia="ev-1",
+                    hash_pedido="0" * 64,
+                    estado="situacao_incerta",
+                )
+            )
+            await sessao.commit()
+        cabecalho = tenant_pronto["cabecalho"]
+        evento = await cliente.post(
+            "/v2/nf3e/documentos/prod-ref/eventos", json=v2._evento(), headers=cabecalho
+        )
+        assert evento.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO", evento.text
+        leitor = await cliente.post(
+            "/v1/me/rotacionar-chave", json={"escopos": ["leitura"]}, headers=cabecalho
+        )
+        so_leitura = {"X-API-Key": leitor.json()["api_key"]}
+        for caminho in (
+            "/v2/nf3e/documentos/prod-ref/reconsultar",
+            "/v2/nf3e/documentos/prod-ref/eventos/ev-1/reconsultar",
+        ):
+            resposta = await cliente.post(caminho, headers=so_leitura)
+            assert resposta.json()["codigo"] == "ESCOPO_INSUFICIENTE", resposta.text
+        assert falso.chamadas == []
+
+
+class TestEventoUnico:
+    async def test_reserva_vencida_libera_a_tentativa(self, cliente, emissor, autorizador) -> None:
+        """Processo que caiu com a intenção reservada: depois do prazo, o mesmo cancelamento é transmitido."""
+        chave = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = ErroTransporte("host.interno:443 caiu")
+        primeira = await _cancelar(cliente, emissor, chave)
+        assert primeira.status_code == 504
+        assert "host.interno" not in primeira.text
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(
+                update(NfeEvento).values(reservado_ate=datetime.now(UTC) + timedelta(minutes=2))
+            )
+            await sessao.commit()
+        presa = await _cancelar(cliente, emissor, chave)
+        assert presa.status_code == 409
+        assert presa.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(
+                update(NfeEvento).values(reservado_ate=datetime.now(UTC) - timedelta(seconds=1))
+            )
+            await sessao.commit()
+        autorizador.respostas["evento"] = lambda c: ret_evento(c)
+        assert (await _cancelar(cliente, emissor, chave)).json()["situacao"] == "cancelado"
+        assert autorizador.servicos().count("evento") == 2
+
+    async def test_cancelada_enquanto_esperava_a_trava_devolve_o_registro(
+        self, cliente, emissor, autorizador, monkeypatch
+    ) -> None:
+        """A rota leu a nota ainda autorizada; na trava, acha o cancelamento de outro pedido e não transmite."""
+        from app.nf3e import servico
+
+        chave = await _autorizada(cliente, emissor)
+        travar = servico.travar
+
+        async def depois_do_outro(db, tenant_id, trava) -> None:
+            monkeypatch.setattr(servico, "travar", travar)
+            assert (await _cancelar(cliente, emissor, chave)).status_code == 200
+            await travar(db, tenant_id, trava)
+
+        monkeypatch.setattr(servico, "travar", depois_do_outro)
+        assert (await _cancelar(cliente, emissor, chave)).status_code == 200
+        assert autorizador.servicos().count("evento") == 1
+
+    async def test_resposta_atrasada_nao_troca_o_desfecho_de_outra_tentativa(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        chave = await _autorizada(cliente, emissor)
+
+        async def rede(c: str) -> bytes:
+            async with obter_sessionmaker()() as sessao:
+                await sessao.execute(
+                    update(NfeEvento).values(cstat="999", motivo="Rejeicao: outra")
+                )
+                await sessao.commit()
+            return ret_evento(c, "631", motivo="Rejeicao: Duplicidade de evento", protocolo=None)
+
+        autorizador.respostas["evento"] = rede
+        resposta = await _cancelar(cliente, emissor, chave)
+        assert (resposta.status_code, resposta.json()["codigo"]) == (
+            409,
+            "IDEMPOTENCIA_EM_ANDAMENTO",
+        )
+        (gravado,) = await _eventos()
+        assert (gravado.cstat, gravado.motivo) == ("999", "Rejeicao: outra")
+
+    async def test_fault_e_circuito_aberto_tiram_a_intencao(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        chave = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = ErroSefazDefinitivo("soap:Sender")
+        fault = await _cancelar(cliente, emissor, chave)
+        assert fault.status_code == 502 and fault.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        assert await _eventos() == []
+        circuito = registro_padrao.obter(chave_sefaz("RS", "nf3e-evento"))
+        for _ in range(10):
+            circuito.registrar_falha()
+        assert (await _cancelar(cliente, emissor, chave)).status_code == 504
+        assert await _eventos() == []
+
+    async def test_fault_sobre_tentativa_anterior_mantem_a_linha(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """A linha de uma tentativa anterior (que pode estar no autorizador) não é apagada por um fault novo."""
+        chave = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = ErroTransporte("queda")
+        assert (await _cancelar(cliente, emissor, chave)).status_code == 504
+        autorizador.respostas["evento"] = ErroSefazDefinitivo("soap:Sender")
+        assert (await _cancelar(cliente, emissor, chave)).status_code == 502
+        (gravado,) = await _eventos()
+        assert gravado.cstat is None and gravado.reservado_ate is None
+
+    async def test_v2_fault_tira_o_pedido_e_a_mesma_idempotencia_vai_de_novo(
+        self, cliente, tenant_pronto, sessao_db, app_teste
+    ) -> None:
+        from app.api.v1 import nfe_emissao
+
+        from tests.nf3e_comum import AutorizadorFalso, ret_nf3e
+
+        falso = AutorizadorFalso(
+            recepcao=lambda c: ret_nf3e(c), evento=ErroSefazDefinitivo("soap:Sender")
+        )
+        app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: falso
+        corpo = await v2._autorizada(cliente, tenant_pronto)
+        evento = v2._evento()
+        rota = f"/v2/nf3e/documentos/{corpo['referencia']}/eventos"
+        recusado = await cliente.post(rota, json=evento, headers=tenant_pronto["cabecalho"])
+        assert recusado.status_code == 502 and recusado.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+        async with obter_sessionmaker()() as sessao:
+            assert await sessao.scalar(select(func.count()).select_from(EventoV2)) == 0
+            assert await sessao.scalar(select(func.count()).select_from(NfeEvento)) == 0
+        falso.respostas["evento"] = lambda c: ret_evento(c)
+        de_novo = await cliente.post(rota, json=evento, headers=tenant_pronto["cabecalho"])
+        assert de_novo.status_code == 201 and de_novo.json()["estado"] == "registrado"
+
+
+class TestProva:
+    @pytest.mark.parametrize(
+        "trocar",
+        [
+            lambda r, c: r.replace(f"<chNF3e>{c}</chNF3e>".encode(), b""),
+            lambda r, _c: r.replace(b"<nSeqEvento>1<", b"<nSeqEvento>2<"),
+            lambda r, _c: r.replace(b"<tpEvento>110111<", b"<tpEvento>110300<"),
+            lambda r, _c: r.replace(b"<infEvento><tpAmb>2<", b"<infEvento><tpAmb>1<"),
+        ],
+        ids=["sem chave", "outra sequência", "outro tipo", "outro ambiente"],
+    )
+    async def test_135_sem_prova_deste_evento_nao_cancela(
+        self, cliente, emissor, autorizador, trocar
+    ) -> None:
+        chave = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = lambda c: trocar(ret_evento(c), c)
+        resposta = await _cancelar(cliente, emissor, chave)
+        assert resposta.status_code == 504, resposta.text
+        assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        (gravado,) = await _eventos()
+        assert (gravado.cstat, gravado.proc_evento, gravado.reservado_ate) == (None, None, None)
+        assert gravado.motivo.startswith("retorno do autorizador sem prova")
+        situacao = await cliente.get(f"/v1/nf3e/{chave}", headers=emissor["cabecalho"])
+        assert situacao.json()["situacao"] == "autorizado"
+
+    async def test_631_sem_prova_nao_e_aceite(self, cliente, emissor, autorizador) -> None:
+        chave = await _autorizada(cliente, emissor)
+        autorizador.respostas["evento"] = lambda c: ret_evento(
+            c, "631", motivo="Rejeicao: Duplicidade de evento", protocolo=None
+        )
+        resposta = await _cancelar(cliente, emissor, chave)
+        assert resposta.status_code == 200
+        assert resposta.json()["situacao"] == "autorizado"
+        (evento,) = resposta.json()["eventos"]
+        assert (evento["cstat"], evento["registrado"]) == ("631", False)
+
+
+async def test_outro_tenant_nao_transmite_evento(cliente, sessao_db, emissor, autorizador) -> None:
+    chave = await _autorizada(cliente, emissor)
+    outro = await _tenant(cliente, sessao_db, "nf3e-b")
+    for metodo, caminho, corpo in (
+        ("POST", f"/v1/nf3e/{chave}/cancelar", {"justificativa": JUSTIFICATIVA}),
+        ("POST", f"/v1/nf3e/{chave}/consultar", None),
+    ):
+        resposta = await cliente.request(metodo, caminho, json=corpo, headers=outro["cabecalho"])
+        assert resposta.status_code == 404
+    assert autorizador.servicos() == ["recepcao"]
+
+
+async def test_v2_reconsultas_nao_seguram_a_trava_durante_a_rede(
+    cliente, tenant_pronto, app_teste
+) -> None:
+    """A trava da referência (e a do evento) é solta antes da consulta: outra requisição não espera a rede."""
+    from app.api.v1 import nfe_emissao
+    from app.core.idempotencia import identificador
+
+    from tests.nf3e_comum import AutorizadorFalso, ret_cons_sit, ret_nf3e
+
+    tenant_id = tenant_pronto["tenant"]["id"]
+    cabecalho = tenant_pronto["cabecalho"]
+    livres: list[bool] = []
+    travas: list[str] = []
+
+    async def consultando(c: str) -> bytes:
+        async with obter_sessionmaker()() as sessao:
+            livre = await sessao.scalar(
+                select(func.pg_try_advisory_xact_lock(identificador(tenant_id, travas[-1])))
+            )
+            await sessao.rollback()
+        livres.append(livre)
+        return ret_cons_sit(c)
+
+    falso = AutorizadorFalso(
+        recepcao=ErroTransporte("queda"),
+        consulta=consultando,
+        evento=ErroTransporte("queda"),
+    )
+    app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: falso
+    corpo = v2._corpo()
+    await v2._emitir(cliente, tenant_pronto, corpo)
+    travas.append(f"v2:nf3e:{corpo['referencia']}")
+    rota = f"/v2/nf3e/documentos/{corpo['referencia']}"
+    reconsulta = await cliente.post(f"{rota}/reconsultar", headers=cabecalho)
+    assert reconsulta.json()["estado"] == "autorizado", reconsulta.text
+
+    falso.respostas["recepcao"] = lambda c: ret_nf3e(c)
+    evento = v2._evento()
+    assert (
+        await cliente.post(f"{rota}/eventos", json=evento, headers=cabecalho)
+    ).status_code == 504
+    registro = await v2._registro(corpo["referencia"])
+    travas.append(f"v2ev:{registro.id}:{evento['idempotencia']}")
+    resposta = await cliente.post(
+        f"{rota}/eventos/{evento['idempotencia']}/reconsultar", headers=cabecalho
+    )
+    assert resposta.status_code == 200, resposta.text
+    assert livres == [True, True]
+
+
+CHAVE_DO_PEDIDO = "conta-2026-12-uc-123456"
+
+
+async def _emitir_com_chave(cliente, emissor, chave=CHAVE_DO_PEDIDO, **extra):
+    return await cliente.post(
+        "/v1/nf3e/emitir",
+        json=pedido(**extra),
+        headers={**emissor["cabecalho"], "Idempotency-Key": chave},
+    )
+
+
+async def _faturas() -> list[Invoice]:
+    async with obter_sessionmaker()() as sessao:
+        return list((await sessao.scalars(select(Invoice))).all())
+
+
+async def _documentos() -> list[FiscalDocument]:
+    async with obter_sessionmaker()() as sessao:
+        return list((await sessao.scalars(select(FiscalDocument))).all())
+
+
+class TestEmissaoUnica:
+    async def test_repetida_devolve_a_mesma_nota_e_a_situacao_de_agora(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        primeira = await _emitir_com_chave(cliente, emissor)
+        assert primeira.status_code == 201, primeira.text
+        repetida = await _emitir_com_chave(cliente, emissor)
+        assert repetida.status_code == 200 and repetida.json() == primeira.json()
+        chave = primeira.json()["chave"]
+        assert [f.status for f in await _faturas()] == [StatusFatura.AUTORIZADA]
+
+        assert (await _cancelar(cliente, emissor, chave)).status_code == 200
+        depois = await _emitir_com_chave(cliente, emissor)
+        assert (depois.json()["chave"], depois.json()["situacao"]) == (chave, "cancelado")
+        assert [f.status for f in await _faturas()] == [StatusFatura.CANCELADA]
+        assert autorizador.servicos().count("recepcao") == 1
+
+    async def test_durante_a_rede_a_repetida_recebe_409_e_nada_fica_travado(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        vistos = []
+
+        async def rede(c: str) -> bytes:
+            async with obter_sessionmaker()() as sessao:
+                # NOWAIT: a linha do documento e o contador do número têm de estar livres durante a rede.
+                await sessao.execute(select(FiscalDocument).with_for_update(nowait=True))
+                await sessao.execute(select(NumeracaoNF3e).with_for_update(nowait=True))
+                await sessao.rollback()
+            vistos.append(await _emitir_com_chave(cliente, emissor))
+            return ret_nf3e(c)
+
+        autorizador.respostas["recepcao"] = rede
+        assert (await _emitir_com_chave(cliente, emissor)).status_code == 201
+        assert [(r.status_code, r.json()["codigo"]) for r in vistos] == [
+            (409, "IDEMPOTENCIA_EM_ANDAMENTO")
+        ]
+        assert autorizador.servicos() == ["recepcao"]
+
+    async def test_simultaneas_emitem_uma_so(self, cliente, emissor, autorizador) -> None:
+        respostas = await asyncio.gather(*(_emitir_com_chave(cliente, emissor) for _ in range(4)))
+        assert {r.status_code for r in respostas} <= {200, 201, 409}
+        assert [r.status_code for r in respostas].count(201) == 1
+        assert autorizador.servicos() == ["recepcao"] and len(await _documentos()) == 1
+
+    async def test_processo_que_caiu_sai_de_voo_no_prazo_sem_reenviar(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        assert (await _emitir_com_chave(cliente, emissor)).status_code == 201
+
+        async def em_voo_ha(tempo: timedelta) -> None:
+            async with obter_sessionmaker()() as sessao:
+                await sessao.execute(
+                    update(FiscalDocument).values(
+                        codigo_status="SEM_CONF",
+                        mensagem_status=EM_VOO,
+                        protocolo=None,
+                        xml_autorizado=None,
+                        updated_at=datetime.now(UTC) - tempo,
+                    )
+                )
+                await sessao.commit()
+
+        await em_voo_ha(RESERVA_DA_EMISSAO - timedelta(minutes=1))
+        assert (await _emitir_com_chave(cliente, emissor)).status_code == 409
+        await em_voo_ha(RESERVA_DA_EMISSAO + timedelta(minutes=1))
+        repetida = await _emitir_com_chave(cliente, emissor)
+        assert (repetida.status_code, repetida.json()["situacao"]) == (200, "sem_confirmacao")
+        assert autorizador.servicos() == ["recepcao"]
+
+    @pytest.mark.parametrize(
+        ("resposta", "status", "situacao", "fatura"),
+        [
+            (ErroTransporte("host.interno"), 504, "sem_confirmacao", StatusFatura.PENDENTE),
+            (b"<html/>", 504, "sem_confirmacao", StatusFatura.PENDENTE),
+            (ErroSefazDefinitivo("soap:Sender"), 502, "nao_autorizado", StatusFatura.REJEITADA),
+            (
+                lambda c: ret_nf3e(c, "228", motivo="Rejeicao: teste", com_protocolo=False),
+                201,
+                "nao_autorizado",
+                StatusFatura.REJEITADA,
+            ),
+        ],
+        ids=["sem resposta", "fora do leiaute", "fault", "rejeitada"],
+    )
+    async def test_desfecho_sem_nota_e_devolvido_logo_sem_reenviar(
+        self, cliente, emissor, autorizador, resposta, status, situacao, fatura
+    ) -> None:
+        autorizador.respostas["recepcao"] = resposta
+        primeira = await _emitir_com_chave(cliente, emissor)
+        assert primeira.status_code == status, primeira.text
+        repetida = await _emitir_com_chave(cliente, emissor)
+        assert (repetida.status_code, repetida.json()["situacao"]) == (200, situacao)
+        assert "host.interno" not in primeira.text + repetida.text
+        assert autorizador.servicos() == ["recepcao"]
+        assert [f.status for f in await _faturas()] == [fatura]
+
+    async def test_outro_corpo_e_409_e_outro_tenant_tem_a_propria_chave(
+        self, cliente, sessao_db, emissor, autorizador
+    ) -> None:
+        assert (await _emitir_com_chave(cliente, emissor)).status_code == 201
+        conflito = await _emitir_com_chave(cliente, emissor, serie=2)
+        assert (conflito.status_code, conflito.json()["codigo"]) == (409, "IDEMPOTENCIA_CONFLITO")
+        outro = await _tenant(cliente, sessao_db, "nf3e-b")
+        assert (await _emitir_com_chave(cliente, outro)).status_code == 201
+        assert autorizador.servicos() == ["recepcao"] * 2
+
+    async def test_recusa_antes_do_envio_devolve_a_chave_e_o_numero(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        circuito = registro_padrao.obter(chave_sefaz("RS", "nf3e-autorizacao"))
+        for _ in range(10):
+            circuito.registrar_falha()
+        assert (await _emitir_com_chave(cliente, emissor)).status_code == 504
+        assert await _faturas() == [] and await _documentos() == []
+        registro_padrao.resetar()
+        de_novo = await _emitir_com_chave(cliente, emissor)
+        assert (de_novo.status_code, de_novo.json()["numero"]) == (201, "1")
+
+    async def test_contingencia_repetida_devolve_a_mesma(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        extra = {
+            "tipo_emissao": "2",
+            "contingencia": {
+                "dh_cont": "2026-12-10T09:50:00-03:00",
+                "justificativa": "Sem acesso a internet na distribuidora",
+            },
+        }
+        primeira = await _emitir_com_chave(cliente, emissor, **extra)
+        assert primeira.status_code == 201, primeira.text
+        repetida = await _emitir_com_chave(cliente, emissor, **extra)
+        assert repetida.status_code == 200, repetida.text
+        # O gravado volta do banco em UTC: mesmo instante, outro fuso.
+        antes, depois = primeira.json(), repetida.json()
+        for campo in ("dh_cont", "emitido_em", "prazo_transmissao"):
+            inicio, agora = (c["contingencia"].pop(campo) for c in (antes, depois))
+            assert datetime.fromisoformat(inicio) == datetime.fromisoformat(agora), campo
+        assert depois == antes
+        assert len(await _documentos()) == 1 and autorizador.chamadas == []
+
+    async def test_repeticao_de_producao_nao_passa_pela_trava(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        """A repetição só devolve o gravado: vale mesmo com a habilitação de produção retirada."""
+        corpo = pedido(ambiente="producao")
+        completo = NF3eEmissaoIn.model_validate(corpo).model_dump(mode="json")
+        assert (await _emitir_com_chave(cliente, emissor)).status_code == 201
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(
+                update(Invoice).values(payload={"hash_pedido": hash_canonico(completo)})
+            )
+            await sessao.execute(update(FiscalDocument).values(ambiente=AmbienteFiscal.PRODUCAO))
+            await sessao.commit()
+        repetida = await _emitir_com_chave(cliente, emissor, ambiente="producao")
+        assert repetida.status_code == 200, repetida.text
+        nova = await _emitir_com_chave(cliente, emissor, "outra-chave", ambiente="producao")
+        assert nova.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO"
+        assert autorizador.servicos() == ["recepcao"]
+
+
+async def test_retorno_bruto_sem_prova_nao_sai_como_motivo(cliente, emissor, autorizador) -> None:
+    chave = await _autorizada(cliente, emissor)
+    autorizador.respostas["evento"] = lambda c: ret_evento(c, sequencia=2)
+    assert (await _cancelar(cliente, emissor, chave)).status_code == 504
+    situacao = await cliente.get(f"/v1/nf3e/{chave}", headers=emissor["cabecalho"])
+    assert [(e["cstat"], e["motivo"]) for e in situacao.json()["eventos"]] == [(None, None)]
+
+
+def test_os_esquemas_da_nf3e_nao_renomeiam_os_dos_outros_documentos(app_teste) -> None:
+    """Classe de mesmo nome em dois módulos faz o FastAPI trocar o nome das duas no OpenAPI, e o cliente gerado do
+    contrato publicado quebra: as da NF3e têm nome próprio."""
+    nomes = set(app_teste.openapi()["components"]["schemas"])
+    assert [n for n in nomes if "nf3e__" in n] == []
+    publicados = {"CofinsIn", "DestinatarioIn", "EnderecoIn", "IcmsIn", "ItemIn", "PisIn"}
+    assert publicados <= nomes
