@@ -80,8 +80,8 @@ def montar_proc(
 ) -> bytes:
     """`bpeProc` = BP-e assinado + `protBPe` (`procBPe_v1.00.xsd`), validado antes de sair; o TM usa `bpeTMProc`."""
     no = etree.Element(f"{{{NS}}}{raiz}", nsmap={None: NS}, versao=VERSAO)
-    no.append(etree.fromstring(bpe_assinado))
-    no.append(etree.fromstring(protocolo_xml))
+    no.append(etree.fromstring(bpe_assinado, xsd.parser()))
+    no.append(etree.fromstring(protocolo_xml, xsd.parser()))
     proc = etree.tostring(no, encoding="utf-8", xml_declaration=True)
     xsd.validar(proc, xsd_proc)
     return proc

@@ -517,7 +517,7 @@ def montar(
     etree.SubElement(especifico, f"{{{NS}}}descEvento").text = definicao.descricao
     etree.SubElement(especifico, f"{{{NS}}}nProt").text = protocolo
     _acrescentar(especifico, campos)
-    xsd.validar(etree.fromstring(etree.tostring(especifico)), definicao.xsd)
+    xsd.validar(etree.fromstring(etree.tostring(especifico), xsd.parser()), definicao.xsd)
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
 
 
@@ -550,8 +550,8 @@ def interpretar_retorno(raiz: etree._Element) -> ResultadoEvento:
 def montar_proc(evento_assinado: bytes, retorno: etree._Element) -> bytes:
     """`procEventoBPe` = evento assinado + `retEventoBPe`, validado no XSD."""
     raiz = etree.Element(f"{{{NS}}}procEventoBPe", nsmap={None: NS}, versao=VERSAO)
-    raiz.append(etree.fromstring(evento_assinado))
-    raiz.append(etree.fromstring(etree.tostring(retorno)))
+    raiz.append(etree.fromstring(evento_assinado, xsd.parser()))
+    raiz.append(etree.fromstring(etree.tostring(retorno), xsd.parser()))
     proc = etree.tostring(raiz, encoding="utf-8", xml_declaration=True)
     xsd.validar(proc, "procEventoBPe_v1.00.xsd")
     return proc

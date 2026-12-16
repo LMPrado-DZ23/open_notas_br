@@ -134,7 +134,7 @@ def da_raiz(xml_assinado: str | None) -> Variante:
     if not xml_assinado:
         return COMUM
     try:
-        raiz = etree.fromstring(xml_assinado.encode("utf-8"), xsd.PARSER)
+        raiz = etree.fromstring(xml_assinado.encode("utf-8"), xsd.parser())
     except etree.XMLSyntaxError:
         return COMUM
     return POR_RAIZ.get(etree.QName(raiz).localname, COMUM)

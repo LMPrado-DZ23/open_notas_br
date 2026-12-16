@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 
 from lxml import etree
 
-from app.bpe import NS
+from app.bpe import NS, xsd
 from app.core.ambiente import tp_amb
 from app.core.fiscal import FUSO_BRASILIA
 from app.db.models.enums import AmbienteFiscal
@@ -59,14 +59,14 @@ class SefazSimuladaBPe:
         self.cenario = cenario
 
     async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
-        dados = etree.fromstring(corpo).find(".//{*}bpeDadosMsg")
+        dados = etree.fromstring(corpo, xsd.parser()).find(".//{*}bpeDadosMsg")
         assert dados is not None  # todo envelope do BP-e sai do registro com bpeDadosMsg
         if len(dados):
             pedido = dados[0]
             if pedido.tag == f"{{{NS}}}eventoBPe":
                 return self._evento(pedido)
             return self._consulta(pedido)
-        bpe = etree.fromstring(gzip.decompress(base64.b64decode(dados.text or "")))
+        bpe = etree.fromstring(gzip.decompress(base64.b64decode(dados.text or "")), xsd.parser())
         return self._autorizar(bpe)
 
     def _autorizar(self, bpe: etree._Element) -> bytes:
