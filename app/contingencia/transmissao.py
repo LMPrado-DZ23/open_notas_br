@@ -32,7 +32,7 @@ from app.mdfe import autorizacao as mdfe_autorizacao
 from app.mdfe.transmissao import enviar as enviar_mdfe
 from app.nfe.lote import montar_enviNFe
 from app.nfe.servico import interpretar_autorizacao
-from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
+from app.nfe.transporte import ClienteSefaz, ErroTransporte, RespostaSefaz, TransporteSOAP
 
 #: Duplicidade da mesma chave: NF-e/NFC-e "204 Duplicidade de NF-e" (MOC 7.0 Anexo I, regra 2B08-20), MDF-e
 #: "204 Duplicidade de MDFe [nProt][dhAut]" (MOC MDF-e 3.00b Anexo I, regra F82) e CT-e "204 Duplicidade de CTe
@@ -187,6 +187,22 @@ def _interpretar_cte(resposta: RespostaSefaz, assinado: bytes, chave: str) -> Re
     )
 
 
+async def _enviar_dce(transporte: TransporteSOAP, url: str, assinado: bytes) -> RespostaSefaz:
+    """`retDCe` conferido ainda dentro do envio: fora do XSD, veredito de outra DC-e ou 100 sem protocolo é como não
+    ter resposta (incerto), nunca rejeição."""
+    try:
+        resposta = await dce_autorizacao.enviar(transporte, url=url, dce_assinada=assinado)
+    except ErroTransporte as exc:
+        # O motivo vai para a linha da contingência, que a API devolve: sem o texto da exceção.
+        raise ErroTransporte("sem resposta do autorizador") from exc
+    resultado = dce_autorizacao.conferir_retorno(resposta.elemento)
+    chave = dce_autorizacao.chave_da_dce(assinado)
+    sem_prova = resultado.cstat in dce_autorizacao.CSTAT_AUTORIZADA and not resultado.autorizada
+    if sem_prova or resultado.alheia(chave=chave, tp_amb=_tp_amb(assinado) or ""):
+        raise dce_autorizacao.RespostaForaDoLeiaute("o retorno não prova o desfecho desta DC-e")
+    return resposta
+
+
 def _interpretar_dce(resposta: RespostaSefaz, assinado: bytes, chave: str) -> RetornoTransmissao:
     resultado = dce_autorizacao.interpretar_retorno(resposta.elemento)
     return _protocolo_da_chave(
@@ -258,9 +274,7 @@ PERFIS: dict[str, PerfilTransmissao] = {
         "DC-e",
         ServicoSefaz.DCE_AUTORIZACAO,
         "dce",
-        lambda transporte, url, assinado: dce_autorizacao.enviar(
-            transporte, url=url, dce_assinada=assinado
-        ),
+        _enviar_dce,
         _interpretar_dce,
         endereco=lambda tp_amb: dce_servicos.url(dce_servicos.AUTORIZACAO, tp_amb=tp_amb),
         duplicidade=dce_autorizacao.CSTAT_INCERTA,

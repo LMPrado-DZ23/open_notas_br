@@ -44,7 +44,7 @@ from app.db.models.nfce_cancelamento import NfceCancelamento
 from sqlalchemy import func, select
 
 from notasbr.chave import montar_chave
-from tests import cteos_comum, ctesimp_comum
+from tests import cteos_comum, ctesimp_comum, dce_comum
 from tests.nfe_comum import retorno_nfe
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_nfe_emissao_servico import PEDIDO
@@ -101,6 +101,8 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "transportes_eventos_mdfe.pagamento_operacao_mdfe": ("mdfe", AQUI),
     "transportes_eventos_mdfe.alteracao_pagamento_mdfe": ("mdfe", AQUI),
     "transportes_eventos_mdfe.confirmacao_servico_mdfe": ("mdfe", AQUI),
+    "dce.emitir_dce": ("dce", AQUI),
+    "dce.cancelar_dce": ("dce", AQUI),
     # NFS-e: a trava está no serviço (`servico.emitir`, `cancelamento`, `eventos`).
     "emissoes.emitir": ("nfse-nacional/nfse-municipal", PROVA_NFSE),
     "emissoes.cancelar_emissao": ("nfse-nacional/nfse-municipal", PROVA_NFSE),
@@ -124,11 +126,17 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     # Evento v2 age sobre documento v2 gravado; documento v2 de produção não nasce enquanto `_exigir_producao`
     # responde 409 (ONB-106).
     "documentos.pedir_evento": ("v2", "test_v2_so_aceita_producao_com_trava_nos_eventos"),
+    "v2.dce.emitir": ("v2", PROVA_V2),
+    "v2.dce.pedir_evento": ("v2", "tests/test_dce_regras_comuns.py"),
 }
 
 #: Rota que fala com o autorizador, mas sem efeito fiscal → motivo.
 SEM_EFEITO_FISCAL: dict[str, str] = {
     "nfe_emissao.status_nfe": "status do serviço: consulta",
+    "dce.status_dce": "status do serviço: consulta (produção exige escopo de emissão)",
+    "dce.consultar_dce": "consulta a chave e grava o veredito com prova (produção exige escopo de emissão)",
+    "v2.dce.reconsultar": "consulta a chave e grava o veredito com prova (produção exige escopo de emissão)",
+    "v2.dce.reconsultar_evento": "consulta a chave e grava o evento com prova; nunca reenvia",
     "nfe_consulta.situacao_nfe": "situação da NF-e: consulta (produção exige escopo de emissão)",
     "nfe_consulta.reconciliar_nfe": "consulta a chave e grava o veredito local; não emite nem cancela",
     "nfce.situacao_nfce": "situação da NFC-e: consulta",
@@ -195,7 +203,16 @@ _MODULOS_QUE_MONTAM_TRANSPORTE = ("app.nfse.adapter", "app.nfse.factory")
 
 
 def _nome(funcao) -> str:
-    return f"{funcao.__module__.rsplit('.', 1)[-1]}.{funcao.__name__}"
+    """`módulo.função`; módulo do /v2 com homônimo no /v1 (`dce`) leva o prefixo `v2.`, para um não esconder o
+    outro no inventário."""
+    import importlib.util
+
+    modulo = funcao.__module__.rsplit(".", 1)[-1]
+    if funcao.__module__.startswith("app.api.v2.") and importlib.util.find_spec(
+        f"app.api.v1.{modulo}"
+    ):
+        modulo = f"v2.{modulo}"
+    return f"{modulo}.{funcao.__name__}"
 
 
 def _modulo_monta_transporte(nome: str) -> bool:
@@ -303,7 +320,7 @@ def test_substituicao_lote_rps_e_consultas_abrasf_chegam_as_travas() -> None:
 
 def test_vendas_chegam_as_travas_da_emissao() -> None:
     """`registrar_venda` e `confirmar_pagamento` → `_disparar` → `_emitir` → `documentos.emitir_documento`
-    (`_exigir_ambiente` → `_exigir_producao`) ou `emissoes.emitir_nfse` → `servico.emitir` (trava da NFS-e)."""
+    (`exigir_ambiente` → `_exigir_producao`) ou `emissoes.emitir_nfse` → `servico.emitir` (trava da NFS-e)."""
     from app.api.v1 import emissoes as rota_nfse
     from app.api.v2 import documentos, vendas
     from app.nfse import servico
@@ -313,8 +330,8 @@ def test_vendas_chegam_as_travas_da_emissao() -> None:
     assert _chama(vendas._disparar, "_emitir")
     assert _chama(vendas._emitir, "emitir_documento")
     assert _chama(vendas._emitir, "emitir_nfse")
-    assert _chama(documentos.emitir_documento, "_exigir_ambiente")
-    assert _chama(documentos._exigir_ambiente, "_exigir_producao")
+    assert _chama(documentos.emitir_documento, "exigir_ambiente")
+    assert _chama(documentos.exigir_ambiente, "_exigir_producao")
     assert _chama(rota_nfse.emitir_nfse, "emitir")
     assert _chama(servico.emitir, "exigir_producao_habilitada")
 
@@ -373,7 +390,15 @@ def test_catalogo_orienta_com_a_mesma_lista() -> None:
 
 @pytest.mark.parametrize(
     ("codigo", "slug"),
-    [("55", "nfe"), ("65", "nfce"), ("57", "cte"), ("67", "cteos"), ("58", "mdfe"), ("99", "99")],
+    [
+        ("55", "nfe"),
+        ("65", "nfce"),
+        ("57", "cte"),
+        ("67", "cteos"),
+        ("58", "mdfe"),
+        ("99", "dce"),
+        ("98", "98"),
+    ],
 )
 def test_modelo_do_codigo(codigo: str, slug: str) -> None:
     """Código fora da tabela volta cru: nenhum slug habilitável coincide com ele (falha fechada)."""
@@ -395,6 +420,7 @@ def _chave(modelo: str, numero: int, tp_emis: str = "1") -> str:
 
 
 CHAVES = {
+    "dce": _chave("99", 8),
     "nfe": _chave("55", 1),
     "cte": _chave("57", 2),
     "cteos": _chave("67", 3),
@@ -646,6 +672,23 @@ def test_toda_rota_travada_aqui_tem_pedido_de_producao() -> None:
     assert set(PEDIDOS) == {rota for rota, (_, prova) in TRAVADAS.items() if prova == AQUI}
 
 
+PEDIDOS["dce.emitir_dce"] = (
+    "POST",
+    "/v1/dce/emitir",
+    {
+        "serie": 1,
+        "ambiente": "producao",
+        "emissor": dce_comum.emissor(),
+        "documento": dce_comum.documento(),
+    },
+)
+PEDIDOS["dce.cancelar_dce"] = (
+    "POST",
+    f"/v1/dce/{CHAVES['dce']}/cancelar",
+    {"justificativa": JUSTIFICATIVA},
+)
+
+
 class _Espiao:
     """Transporte que só registra: a recusa tem de vir antes de qualquer chamada."""
 
@@ -760,6 +803,7 @@ async def tenant_de_producao(cliente, app_teste, sessao_db, monkeypatch):
             _documento(tenant_id, TipoDocumento.CTE, CHAVES["cte"]),
             _documento(tenant_id, TipoDocumento.CTE_OS, CHAVES["cteos"]),
             _documento(tenant_id, TipoDocumento.MDFE, CHAVES["mdfe"]),
+            _documento(tenant_id, TipoDocumento.DCE, CHAVES["dce"]),
             nfce,
             epec,
         ]

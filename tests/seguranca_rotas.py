@@ -338,6 +338,9 @@ CASOS.update(
         "GET /v2/dce/documentos/{referencia}/pdf": Caso("referencia_dce"),
         "POST /v2/dce/documentos/{referencia}/eventos": Caso("referencia_dce", json=_EVENTO_V2),
         "GET /v2/dce/documentos/{referencia}/eventos": Caso("referencia_dce"),
+        "POST /v2/dce/documentos/{referencia}/eventos/{idempotencia}/reconsultar": Caso(
+            "referencia_dce", fixos={"idempotencia": "evento-de-a-0001"}
+        ),
         "GET /v2/dce/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
             "referencia_dce", fixos={"tipo": "cancelamento", "sequencia": "1"}
         ),

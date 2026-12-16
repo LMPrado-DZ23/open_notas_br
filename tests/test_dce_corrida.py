@@ -136,7 +136,8 @@ async def test_v2_reconsulta_atrasada_nao_troca_autorizacao_por_erro_envio(
 async def test_v2_reconsulta_de_nota_cancelada_nao_devolve_autorizado(
     cliente, tenant, transporte_falso
 ) -> None:
-    """Consulta 101 (cancelada) com o `protDCe` da autorização: a prova é gravada, e o estado é `cancelado`."""
+    """Consulta 101 com o `protDCe` da autorização: a autorização é gravada, mas sem o evento com prova o estado é
+    `situacao_incerta`; com o `procEventoDCe` do cancelamento na consulta, `cancelado`."""
     cab = tenant["cabecalho"]
     corpo = pedido_v2(ambiente="homologacao")
 
@@ -146,13 +147,17 @@ async def test_v2_reconsulta_de_nota_cancelada_nao_devolve_autorizado(
     transporte_falso["impl"] = cai
     assert (await _emitir_v2(cliente, tenant, corpo)).status_code == 504
 
+    eventos = ""
+
     async def cancelada(*, url, corpo, timeout_s):
-        return c.ret_cons_sit((await _unico(FiscalDocument)).chave, cstat="101")
+        return c.ret_cons_sit((await _unico(FiscalDocument)).chave, cstat="101", eventos=eventos)
 
     transporte_falso["impl"] = cancelada
-    resposta = await cliente.post(
-        f"/v2/dce/documentos/{corpo['referencia']}/reconsultar", headers=cab
-    )
+    rota = f"/v2/dce/documentos/{corpo['referencia']}/reconsultar"
+    resposta = await cliente.post(rota, headers=cab)
+    assert resposta.json()["estado"] == "situacao_incerta", resposta.text
+    eventos = c.proc_cancelamento(await _unico(FiscalDocument))
+    resposta = await cliente.post(rota, headers=cab)
 
     assert resposta.json()["estado"] == "cancelado", resposta.text
     assert resposta.json()["prova"]["nProt"] == c.PROTOCOLO
@@ -229,7 +234,7 @@ async def test_v1_emissao_atrasada_nao_troca_a_autorizacao_da_consulta(
     resposta = await cliente.post(
         "/v1/dce/emitir",
         json={"serie": 1, "emissor": c.emissor(), "documento": c.documento()},
-        headers=cab,
+        headers=c.com_idempotencia(cab),
     )
 
     assert resposta.status_code == (504 if queda else 200), resposta.text
@@ -249,7 +254,7 @@ async def test_v1_sem_resposta_nao_devolve_rotulo_interno_no_cstat(
     resposta = await cliente.post(
         "/v1/dce/emitir",
         json={"serie": 1, "emissor": c.emissor(), "documento": c.documento()},
-        headers=tenant["cabecalho"],
+        headers=c.com_idempotencia(tenant["cabecalho"]),
     )
     assert resposta.status_code == 504
 
@@ -272,7 +277,7 @@ async def test_v1_cancelamento_atrasado_nao_apaga_a_prova_gravada_pela_consulta(
     emitida = await cliente.post(
         "/v1/dce/emitir",
         json={"serie": 1, "emissor": c.emissor(), "documento": c.documento()},
-        headers=cab,
+        headers=c.com_idempotencia(cab),
     )
     chave = emitida.json()["chave"]
 
@@ -312,7 +317,7 @@ async def test_v1_documento_removido_durante_a_consulta_e_nao_encontrado(
     await cliente.post(
         "/v1/dce/emitir",
         json={"serie": 1, "emissor": c.emissor(), "documento": c.documento()},
-        headers=cab,
+        headers=c.com_idempotencia(cab),
     )
     documento = await _unico(FiscalDocument)
 

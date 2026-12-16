@@ -13,8 +13,8 @@ Manual DC-e, Visão Geral, e NT 2024.001:
 
 **Prova do registro**: as fontes não dão o `cStat` do registro no prazo (ADR 0030, item 4.5). O registro é o `nProt`
 de 16 dígitos que o `retEventoDCe` só traz quando registra (R24), conferido contra chave, tipo, sequência e ambiente.
-573 ("Duplicidade de Evento", 3P15-10) é aceite sem prova: o cancelamento já existe, e a consulta traz o
-`procEventoDCe`.
+573 ("Duplicidade de Evento", 3P15-10) **não é aceite**: o cancelamento existe no autorizador, e a consulta traz o
+`procEventoDCe` que o prova.
 
 O `detEvento` é validado no `evCancDCe_v1.00.xsd` e o pedido inteiro no `eventoDCe_v1.00.xsd` (que aceita o
 `detEvento` com `processContents="skip"`).
@@ -65,6 +65,25 @@ class ResultadoEvento:
         return self.cstat != CSTAT_DUPLICADO and bool(
             self.protocolo and re.fullmatch(r"[0-9]{16}", self.protocolo)
         )
+
+    def alheio(self, *, chave: str, ambiente: str) -> bool:
+        """O retorno fala de outro ambiente, DC-e, tipo ou sequência: nada diz deste cancelamento."""
+        return (
+            self.ambiente != ambiente
+            or self.chave not in (None, chave)
+            or self.tipo not in (None, TIPO_CANCELAMENTO)
+            or self.sequencia not in (None, str(SEQUENCIA_CANCELAMENTO))
+        )
+
+    def prova(self, *, chave: str, ambiente: str) -> bool:
+        """Registro **deste** cancelamento: protocolo, ambiente, chave, tipo e sequência têm de vir e bater.
+
+        O `TRetEvento` deixa `chDCe`, `tpEvento` e `nSeqEvento` opcionais (0-1): o retorno sem eles é válido no XSD,
+        mas não diz de qual DC-e nem de qual evento fala. Faltando um, o desfecho sai da consulta, que traz o
+        `procEventoDCe` completo.
+        """
+        completo = None not in (self.chave, self.tipo, self.sequencia)
+        return self.registrado and completo and not self.alheio(chave=chave, ambiente=ambiente)
 
 
 @dataclass(frozen=True, slots=True)

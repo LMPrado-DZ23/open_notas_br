@@ -1,7 +1,8 @@
 """Retorno de evento que não diz de qual DC-e nem de qual evento fala não prova o cancelamento (contraprova do Codex).
 
 O `TRetEvento` deixa `chDCe`, `tpEvento` e `nSeqEvento` opcionais: o retorno sem eles (ou com outro valor) é válido no
-XSD, com `nProt` de 16 dígitos e o mesmo `tpAmb`. Pela `/v1` e pela `/v2`: a tentativa fica pendente (504, nada de
+XSD, com `nProt` de 16 dígitos e o mesmo `tpAmb`. A duplicidade (573), que não é aceite nem falha do retorno, está em
+`test_dce_regras_comuns.py`. Pela `/v1` e pela `/v2`: a tentativa fica pendente (504, nada de
 cancelamento afirmado), e a consulta seguinte, que traz o `procEventoDCe` completo, fecha o cancelamento.
 """
 
@@ -24,7 +25,6 @@ CASOS = [
     pytest.param({"chDCe": OUTRA_CHAVE}, id="outra-chDCe"),
     pytest.param({"tpEvento": "110112"}, id="outro-tpEvento"),
     pytest.param({"nSeqEvento": "2"}, id="outro-nSeqEvento"),
-    pytest.param({"chDCe": None, "cstat": "573", "protocolo": None}, id="573-sem-chDCe"),
     pytest.param({"tp_amb": "1"}, id="outro-tpAmb"),
 ]
 

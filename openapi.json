@@ -14624,6 +14624,17 @@
         "operationId": "emitir_dce_v1_dce_emitir_post",
         "parameters": [
           {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -14664,7 +14675,7 @@
             }
           },
           "409": {
-            "description": "Produção não habilitada, emissor fora desta entrega"
+            "description": "Produção não habilitada, emissor fora desta entrega, ou `Idempotency-Key` em transmissão ou usada com outro corpo"
           },
           "502": {
             "description": "O autorizador recusou o envelope (SOAP Fault)"
@@ -15061,7 +15072,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/app__api__v1__dce__CancelamentoIn"
+                "$ref": "#/components/schemas/CancelamentoDCeIn"
               }
             }
           }
@@ -15078,7 +15089,7 @@
             }
           },
           "409": {
-            "description": "DC-e sem protocolo ou já cancelada"
+            "description": "Produção não habilitada, DC-e sem protocolo ou já cancelada, ou cancelamento em envio"
           },
           "502": {
             "description": "O autorizador recusou o envelope (SOAP Fault)"
@@ -15972,6 +15983,76 @@
                     "$ref": "#/components/schemas/EventoV2Out"
                   },
                   "title": "Response Listar Eventos V2 Dce Documentos  Referencia  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/dce/documentos/{referencia}/eventos/{idempotencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)",
+        "description": "ONB-040: a consulta lista o cancelamento com prova → `registrado`; a DC-e consta autorizada, sem o evento, e a\ntransmissão original já terminou → `nao_registrado` (a mesma `idempotencia` pode ir de novo); qualquer outra\nresposta mantém `situacao_incerta`.",
+        "operationId": "reconsultar_evento_v2_dce_documentos__referencia__eventos__idempotencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "idempotencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Idempotencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoV2Out"
                 }
               }
             }
@@ -19737,7 +19818,7 @@
         "title": "AtividadeEventoIn",
         "description": "`serv/atvEvento`: `id_atv_evt` **ou** `endereco`; `c_mun` só nos subitens 12.13 e 17.10 (item 2.14)."
       },
-      "AutXmlIn": {
+      "AutXmlDCeIn": {
         "properties": {
           "CNPJ": {
             "anyOf": [
@@ -19766,7 +19847,7 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "AutXmlIn"
+        "title": "AutXmlDCeIn"
       },
       "AutorizacaoOut": {
         "properties": {
@@ -23157,6 +23238,23 @@
         ],
         "title": "CancelamentoComprovanteIn"
       },
+      "CancelamentoDCeIn": {
+        "properties": {
+          "justificativa": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 15,
+            "title": "Justificativa",
+            "description": "xJust"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "justificativa"
+        ],
+        "title": "CancelamentoDCeIn"
+      },
       "CancelamentoDesacordoIn": {
         "properties": {
           "protocolo_desacordo": {
@@ -26450,7 +26548,7 @@
               }
             ],
             "title": "Cstat",
-            "description": "cStat do autorizador (o do protocolo, quando há); null sem resposta conclusiva"
+            "description": "cStat do autorizador (o do protocolo, quando há); null sem resposta conclusiva e na DC-e cancelada (o 100 da autorização não vale mais)"
           },
           "motivo": {
             "anyOf": [
@@ -26477,7 +26575,7 @@
           "autorizado": {
             "type": "boolean",
             "title": "Autorizado",
-            "description": "true só com cStat 100 e protocolo de 16 dígitos gravado"
+            "description": "true só com cStat 100 e protocolo de 16 dígitos gravado, e a DC-e não cancelada"
           },
           "cancelado": {
             "type": "boolean",
@@ -26487,7 +26585,7 @@
           "sem_confirmacao": {
             "type": "boolean",
             "title": "Sem Confirmacao",
-            "description": "o envio ficou sem desfecho comprovado (sem resposta, autorização sem protocolo válido ou duplicidade): consulte a chave antes de qualquer reenvio",
+            "description": "sem desfecho comprovado (sem resposta, autorização sem protocolo válido, duplicidade ou consulta 101 sem o evento de cancelamento): consulte a chave antes de qualquer reenvio",
             "default": false
           },
           "proxima_acao": {
@@ -26760,7 +26858,7 @@
             "title": "Xnome"
           },
           "enderDest": {
-            "$ref": "#/components/schemas/EnderecoDestIn"
+            "$ref": "#/components/schemas/EnderecoDestDCeIn"
           }
         },
         "additionalProperties": false,
@@ -27923,7 +28021,7 @@
           },
           "autXML": {
             "items": {
-              "$ref": "#/components/schemas/AutXmlIn"
+              "$ref": "#/components/schemas/AutXmlDCeIn"
             },
             "type": "array",
             "maxItems": 10,
@@ -29128,7 +29226,7 @@
             "title": "Xnome"
           },
           "enderEmit": {
-            "$ref": "#/components/schemas/EnderecoEmitIn"
+            "$ref": "#/components/schemas/EnderecoEmitDCeIn"
           },
           "condicao": {
             "type": "string",
@@ -29340,7 +29438,7 @@
         ],
         "title": "EncerramentoMDFeIn"
       },
-      "EnderecoDestIn": {
+      "EnderecoDestDCeIn": {
         "properties": {
           "xLgr": {
             "type": "string",
@@ -29463,10 +29561,10 @@
           "UF",
           "CEP"
         ],
-        "title": "EnderecoDestIn",
+        "title": "EnderecoDestDCeIn",
         "description": "`TEndeDest`: pode ser no exterior (`UF` \"EX\"), com o país do destino."
       },
-      "EnderecoEmitIn": {
+      "EnderecoEmitDCeIn": {
         "properties": {
           "xLgr": {
             "type": "string",
@@ -29550,7 +29648,7 @@
           "UF",
           "CEP"
         ],
-        "title": "EnderecoEmitIn",
+        "title": "EnderecoEmitDCeIn",
         "description": "`TEndeEmi`: no Brasil (C13-10); `cPais`/`xPais` são escritos pelo motor (1058, BRASIL)."
       },
       "EnderecoEventoIn": {
@@ -30800,7 +30898,18 @@
           "comprovado": {
             "type": "boolean",
             "title": "Comprovado",
-            "description": "há procEventoDCe gravado; o aceite por 573 não tem"
+            "description": "há procEventoDCe gravado: só com ele o cancelamento é aceito"
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao"
           }
         },
         "type": "object",
@@ -34456,7 +34565,7 @@
           },
           "obsEmit": {
             "items": {
-              "$ref": "#/components/schemas/ObsIn"
+              "$ref": "#/components/schemas/ObsDCeIn"
             },
             "type": "array",
             "maxItems": 10,
@@ -34477,7 +34586,7 @@
           },
           "obsMarketplace": {
             "items": {
-              "$ref": "#/components/schemas/ObsIn"
+              "$ref": "#/components/schemas/ObsDCeIn"
             },
             "type": "array",
             "maxItems": 10,
@@ -39094,7 +39203,7 @@
         "title": "NotaMunicipalOut",
         "description": "Uma NFS-e municipal devolvida por consulta (leitura; nada é gravado)."
       },
-      "ObsIn": {
+      "ObsDCeIn": {
         "properties": {
           "xCampo": {
             "type": "string",
@@ -39115,7 +39224,7 @@
           "xCampo",
           "xTexto"
         ],
-        "title": "ObsIn"
+        "title": "ObsDCeIn"
       },
       "ObservacaoIn": {
         "properties": {
@@ -47883,23 +47992,6 @@
           "tem_segredo"
         ],
         "title": "WebhookConfigOut"
-      },
-      "app__api__v1__dce__CancelamentoIn": {
-        "properties": {
-          "justificativa": {
-            "type": "string",
-            "maxLength": 255,
-            "minLength": 15,
-            "title": "Justificativa",
-            "description": "xJust"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "justificativa"
-        ],
-        "title": "CancelamentoIn"
       },
       "app__api__v1__emissoes__CancelamentoIn": {
         "properties": {

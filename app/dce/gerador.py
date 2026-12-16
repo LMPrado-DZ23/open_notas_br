@@ -38,9 +38,9 @@ from app.dce.pedido import (
     UF_EXTERIOR,
     DocumentoDCeIn,
     EmissorDCeIn,
-    EnderecoDestIn,
-    EnderecoEmitIn,
-    ObsIn,
+    EnderecoDestDCeIn,
+    EnderecoEmitDCeIn,
+    ObsDCeIn,
     cnpj_assinante,
     identificador,
 )
@@ -160,7 +160,7 @@ def valor_unitario(texto: str) -> str:
     return f"{valor:.{casas}f}"
 
 
-def _endereco_comum(grupo: etree._Element, endereco: EnderecoEmitIn) -> None:
+def _endereco_comum(grupo: etree._Element, endereco: EnderecoEmitDCeIn) -> None:
     _sub(grupo, "xLgr", endereco.xLgr)
     _sub(grupo, "nro", endereco.nro)
     _opcional(grupo, "xCpl", endereco.xCpl)
@@ -176,7 +176,7 @@ def _endereco_comum(grupo: etree._Element, endereco: EnderecoEmitIn) -> None:
     _sub(grupo, "CEP", endereco.CEP)
 
 
-def _endereco_emit(pai: etree._Element, endereco: EnderecoEmitIn) -> None:
+def _endereco_emit(pai: etree._Element, endereco: EnderecoEmitDCeIn) -> None:
     grupo = _sub(pai, "enderEmit")
     _endereco_comum(grupo, endereco)
     _sub(grupo, "cPais", PAIS_BRASIL[0])
@@ -184,7 +184,7 @@ def _endereco_emit(pai: etree._Element, endereco: EnderecoEmitIn) -> None:
     _opcional(grupo, "fone", endereco.fone)
 
 
-def _endereco_dest(pai: etree._Element, endereco: EnderecoDestIn) -> None:
+def _endereco_dest(pai: etree._Element, endereco: EnderecoDestDCeIn) -> None:
     grupo = _sub(pai, "enderDest")
     _endereco_comum(grupo, endereco)
     _sub(grupo, "cPais", endereco.cPais or PAIS_BRASIL[0])
@@ -193,7 +193,7 @@ def _endereco_dest(pai: etree._Element, endereco: EnderecoDestIn) -> None:
     _opcional(grupo, "email", endereco.email)
 
 
-def _observacoes(pai: etree._Element, tag: str, itens: list[ObsIn]) -> None:
+def _observacoes(pai: etree._Element, tag: str, itens: list[ObsDCeIn]) -> None:
     for item in itens:
         obs = _sub(pai, tag)
         obs.set("xCampo", item.xCampo)

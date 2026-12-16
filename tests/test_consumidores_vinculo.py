@@ -701,6 +701,7 @@ _OPERACOES = [
     "GET /v2/dce/documentos/{referencia}/pdf",
     "POST /v2/dce/documentos/{referencia}/eventos",
     "GET /v2/dce/documentos/{referencia}/eventos",
+    "POST /v2/dce/documentos/{referencia}/eventos/{idempotencia}/reconsultar",
     "GET /v2/dce/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
     "GET /v2/capacidades",
     "POST /v2/{modelo}/documentos",

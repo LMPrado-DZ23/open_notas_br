@@ -72,7 +72,9 @@ def _chave_evento(corpo: bytes) -> str:
 
 
 async def _emitir(cliente, tenant, **extra):
-    return await cliente.post("/v1/dce/emitir", json=_pedido(**extra), headers=tenant["cabecalho"])
+    return await cliente.post(
+        "/v1/dce/emitir", json=_pedido(**extra), headers=c.com_idempotencia(tenant["cabecalho"])
+    )
 
 
 async def _documento(sessao_db, chave: str) -> FiscalDocument:
@@ -172,17 +174,17 @@ class TestEmissao:
         [
             (lambda chave: c.ret_dce(chave, cstat="215", com_protocolo=False), "215", False),
             (lambda chave: c.ret_dce(chave, protocolo=None), None, True),
-            (lambda chave: c.ret_dce(chave, protocolo="341260000000012"), None, True),
             (lambda chave: c.ret_dce(chave, cstat="452"), None, True),
-            (lambda chave: c.ret_dce("4" * 44), None, True),
+            (lambda chave: c.ret_dce(c.outra_chave(chave)), None, True),
+            (lambda chave: c.ret_dce(c.outra_chave(chave), cstat="215"), None, True),
             (lambda chave: c.ret_dce(chave, tp_amb="1"), None, True),
         ],
         ids=[
             "rejeicao",
             "100-sem-protocolo",
-            "protocolo-15",
             "duplicidade-452",
             "outra-chave",
+            "rejeicao-de-outra-chave",
             "outro-ambiente",
         ],
     )
@@ -198,15 +200,27 @@ class TestEmissao:
         xml = await cliente.get(f"/v1/dce/{corpo['chave']}/xml", headers=tenant["cabecalho"])
         assert xml.status_code == 409
 
-    async def test_proc_fora_do_xsd_nao_e_prova(self, cliente, tenant, transporte_falso) -> None:
+    @pytest.mark.parametrize(
+        ("antes", "depois"),
+        [
+            (b"<dhRecbto>2026-12-15", b"<dhRecbto>2026-13-15"),
+            (c.PROTOCOLO.encode(), c.PROTOCOLO[:15].encode()),
+        ],
+        ids=["data", "protocolo-15"],
+    )
+    async def test_retorno_fora_do_xsd_nao_e_prova(
+        self, cliente, tenant, transporte_falso, antes: bytes, depois: bytes
+    ) -> None:
         def recepcao(corpo):
-            return c.ret_dce(c.chave_do_envio(corpo)).replace(
-                b"<dhRecbto>2026-12-15", b"<dhRecbto>2026-13-15"
-            )
+            return c.ret_dce(c.chave_do_envio(corpo)).replace(antes, depois)
 
         _autorizador(transporte_falso, recepcao=recepcao)
-        corpo = (await _emitir(cliente, tenant)).json()
+        resposta = await _emitir(cliente, tenant)
+        assert resposta.status_code == 504, resposta.text
+        rota = resposta.json()["proxima_acao"].removeprefix("POST ").removesuffix("/consultar")
+        corpo = (await cliente.get(rota, headers=tenant["cabecalho"])).json()
         assert corpo["autorizado"] is False and corpo["sem_confirmacao"] is True
+        assert corpo["cstat"] is None and corpo["proxima_acao"] == f"POST {rota}/consultar"
 
     async def test_timeout_fault_e_circuito(
         self, cliente, tenant, transporte_falso, monkeypatch
@@ -321,7 +335,26 @@ class TestStatusEConsulta:
             consulta=lambda corpo: c.ret_cons_sit(_chave_evento(corpo), cstat="101"),
         )
         resposta = await cliente.post(f"/v1/dce/{chave}/consultar", headers=tenant["cabecalho"])
-        assert resposta.json()["cancelado"] is True
+        # 101 sem o evento com prova: nem autorizada, nem cancelada.
+        corpo = resposta.json()
+        assert (corpo["autorizado"], corpo["cancelado"], corpo["sem_confirmacao"]) == (
+            False,
+            False,
+            True,
+        )
+        assert corpo["cstat"] == "101"
+        proc = c.proc_cancelamento(await _documento(sessao_db, chave))
+        _autorizador(
+            transporte_falso,
+            consulta=lambda corpo: c.ret_cons_sit(_chave_evento(corpo), cstat="101", eventos=proc),
+        )
+        resposta = await cliente.post(f"/v1/dce/{chave}/consultar", headers=tenant["cabecalho"])
+        corpo = resposta.json()
+        assert corpo["cancelado"] is True and corpo["autorizado"] is False
+        assert corpo["cstat"] is None, "a cancelada não devolve o 100 da autorização"
+        registro = (await sessao_db.scalars(select(NfeEvento))).one()
+        assert erros_xsd(registro.xml_evento.encode(), "dce-1.00/eventoDCe_v1.00.xsd") == []
+        assert registro.protocolo_evento == c.PROTOCOLO_EVENTO
 
     async def test_consulta_101_sem_prova_nao_cancela(
         self, cliente, tenant, transporte_falso
@@ -393,6 +426,7 @@ class TestCancelamento:
             "aceito": True,
             "duplicado": False,
             "comprovado": True,
+            "proxima_acao": None,
         }
         assert enviados[0]["url"] == f"{URL_HOMOLOGACAO}/DCeRecepcaoEvento"
         registro = (await sessao_db.scalars(select(NfeEvento))).one()
@@ -403,7 +437,7 @@ class TestCancelamento:
         repetido = await self._cancelar(cliente, tenant, chave)
         assert repetido.json()["duplicado"] is True and len(enviados) == 1
 
-    async def test_573_aceita_sem_prova_e_a_consulta_completa(
+    async def test_573_nao_e_aceite_sem_prova_e_a_consulta_completa(
         self, cliente, tenant, transporte_falso, sessao_db
     ) -> None:
         chave = await _autorizada(cliente, tenant, transporte_falso)
@@ -412,7 +446,10 @@ class TestCancelamento:
             evento=lambda corpo: c.ret_evento(_chave_evento(corpo), cstat="573", protocolo=None),
         )
         resposta = await self._cancelar(cliente, tenant, chave)
-        assert resposta.json()["aceito"] is True and resposta.json()["comprovado"] is False
+        corpo = resposta.json()
+        assert (corpo["aceito"], corpo["duplicado"], corpo["comprovado"]) == (False, True, False)
+        assert corpo["proxima_acao"] == f"POST /v1/dce/{chave}/consultar"
+        assert (await _documento(sessao_db, chave)).cancelado_em is None
 
         evento_assinado = (await sessao_db.scalars(select(NfeEvento))).one().xml_evento
         corpo_evento = etree.fromstring(evento_assinado.encode())

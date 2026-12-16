@@ -8,6 +8,7 @@ log, métrica ou mensagem de erro procuram exatamente estes valores.
 from __future__ import annotations
 
 import copy
+import re
 from typing import Any
 
 from tests.test_fase2_certificado import CNPJ
@@ -103,6 +104,13 @@ PROTOCOLO_EVENTO = "3412600000000456"
 DH_RECEBIMENTO = "2026-12-15T10:00:05-03:00"
 
 
+def com_idempotencia(cabecalho: dict, chave: str | None = None) -> dict:
+    """Cabeçalho com a `Idempotency-Key` que `POST /v1/dce/emitir` exige (nova a cada chamada, se não dada)."""
+    import uuid
+
+    return {**cabecalho, "Idempotency-Key": chave or uuid.uuid4().hex}
+
+
 def envelope(conteudo: str, servico: str = "DCeAutorizacao") -> bytes:
     """Resposta SOAP 1.2 com o retorno fiscal dentro de `dceResultMsg` (forma do registro, não confirmada)."""
     return (
@@ -126,6 +134,11 @@ def chave_do_envio(corpo: bytes) -> str:
     inf = dce_do_envio(corpo).find(f"{{{NS}}}infDCe")
     assert inf is not None
     return inf.attrib["Id"][3:]
+
+
+def outra_chave(chave: str) -> str:
+    """Chave válida no leiaute, de outra DC-e."""
+    return f"{chave[:43]}{(int(chave[43]) + 1) % 10}"
 
 
 def prot_dce(
@@ -160,6 +173,11 @@ def ret_cons_sit(
 ) -> bytes:
     """`retConsSitDCe` (Visão Geral §5.2.2) com o protocolo e os `procEventoDCe` dados."""
     grupo = prot_dce(chave, tp_amb=tp_amb_protocolo) if com_protocolo else ""
+    # Cada evento vem no invólucro `procEventoDCe` do `consSitDCeTiposBasico_v1.00.xsd` (um `xs:any`).
+    eventos = "".join(
+        f'<procEventoDCe versao="1.00">{proc}</procEventoDCe>'
+        for proc in re.findall(r"<procEventoDCe .*?</procEventoDCe>", eventos, flags=re.S)
+    )
     return envelope(
         f'<retConsSitDCe xmlns="{NS}" versao="1.00"><tpAmb>2</tpAmb><verAplic>PR</verAplic>'
         f"<cStat>{cstat}</cStat><xMotivo>Situacao {cstat}</xMotivo><cUF>41</cUF>"
@@ -238,6 +256,7 @@ __all__ = [
     "MUNICIPIO_RS",
     "NS",
     "chave_do_envio",
+    "com_idempotencia",
     "dce_do_envio",
     "documento",
     "emissor",
@@ -250,14 +269,37 @@ __all__ = [
 ]
 
 
-def proc_evento(xml_evento: str, chave: str) -> str:
+def proc_evento(xml_evento: str, chave: str, **campos: Any) -> str:
     """`procEventoDCe` completo (evento gravado + retorno com chave, tipo e sequência), como a consulta o traz."""
     from lxml import etree
 
-    retorno = etree.fromstring(ret_evento(chave)).find(f".//{{{NS}}}retEventoDCe")
+    retorno = etree.fromstring(ret_evento(chave, **campos)).find(f".//{{{NS}}}retEventoDCe")
     return (
         f'<procEventoDCe xmlns="{NS}" versao="1.00">'
         + etree.tostring(etree.fromstring(xml_evento.encode())).decode()
         + etree.tostring(retorno).decode()
         + "</procEventoDCe>"
     )
+
+
+def proc_cancelamento(documento) -> str:
+    """`procEventoDCe` de um cancelamento pedido fora daqui: evento montado e assinado para o documento gravado."""
+    from datetime import UTC, datetime
+
+    from app.certificates.cofre import CertificadoA1
+    from app.dce import evento
+
+    from tests.test_fase2_certificado import SENHA, gerar_pfx
+
+    assinado = evento.assinar(
+        evento.montar_cancelamento(
+            chave=documento.chave,
+            autor=evento.autor_da_dce(documento.xml_assinado.encode()),
+            protocolo=PROTOCOLO,
+            justificativa="cancelada em outro sistema",
+            tp_amb="2",
+            momento=datetime.now(UTC),
+        ),
+        CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode()),
+    )
+    return proc_evento(assinado.decode(), documento.chave)

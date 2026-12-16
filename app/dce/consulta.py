@@ -1,8 +1,14 @@
 """Consulta da situação da DC-e (`DCeConsulta`, Manual DC-e, Visão Geral, §5.2) e status do serviço (§5.3).
 
 Pedido `consSitDCe` (tpAmb, xServ "CONSULTAR", chDCe), validado no XSD antes de sair. Retorno `retConsSitDCe`:
+validado no XSD e conferido contra a chave e o ambiente perguntados:
 `cStat` da situação (§5.2.5: 100 "Autorizado o Uso", 101 "Cancelamento de DCe Homologado"; J04: 217 inexistente),
 o `protDCe` e os eventos com protocolo (`procEventoDCe`, 0-N).
+
+**Eventos.** No `consSitDCeTiposBasico_v1.00.xsd` cada `procEventoDCe` do retorno é um invólucro com **um** `xs:any`
+("Retornar procEventoDCe da versão correspondente do evento DCe autorizado"): lê-se o `procEventoDCe` (`TProcEvento`)
+dentro dele; outro conteúdo não é prova e é ignorado. Sem retorno real versionado, esta leitura não foi conferida
+contra o autorizador.
 
 Status: `consStatServDCe` (tpAmb, cUF, xServ "STATUS"); §5.3.5: 107 em operação, 108 e 109 paralisado.
 """
@@ -14,8 +20,8 @@ from dataclasses import dataclass, field
 from lxml import etree
 
 from app.core import servicos_soap
-from app.dce import NS, VERSAO, xsd
-from app.dce.autorizacao import ResultadoDCe, interpretar_retorno
+from app.dce import NS, VERSAO, ErroDCe, xsd
+from app.dce.autorizacao import RespostaForaDoLeiaute, ResultadoDCe, interpretar_retorno
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 
 SERVICO = servicos_soap.DCE_CONSULTA
@@ -34,7 +40,9 @@ class EventoConsultado:
     sequencia: int
     cstat: str
     protocolo: str | None
+    #: O `procEventoDCe` inteiro e, dentro dele, o `eventoDCe` assinado.
     xml: bytes
+    evento: bytes
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,8 +100,10 @@ def interpretar(raiz: etree._Element) -> Situacao:
             cstat=_texto(proc, f"{_RETORNO}/d:cStat") or "",
             protocolo=_texto(proc, f"{_RETORNO}/d:nProt"),
             xml=etree.tostring(proc),
+            evento=etree.tostring(pedido),
         )
-        for proc in raiz.findall("d:procEventoDCe", _NS)
+        for proc in raiz.iterfind("d:procEventoDCe/d:procEventoDCe", _NS)
+        for pedido in proc.iterfind("d:eventoDCe", _NS)
     ]
     return Situacao(
         cstat=_texto(raiz, "d:cStat") or "",
@@ -114,18 +124,29 @@ def interpretar_status(raiz: etree._Element) -> StatusServico:
     )
 
 
+def _conferido(raiz: etree._Element, nome: str) -> etree._Element:
+    try:
+        xsd.validar(raiz, nome)
+    except ErroDCe as exc:
+        raise RespostaForaDoLeiaute(str(exc)) from exc
+    return raiz
+
+
 async def consultar(transporte: TransporteSOAP, *, url: str, chave: str, tp_amb: str) -> Situacao:
     resposta: RespostaSefaz = await ClienteSefaz(transporte).chamar(
         url=url, xml_fiscal=montar(chave=chave, tp_amb=tp_amb), servico=SERVICO
     )
-    return interpretar(resposta.elemento)
+    raiz = _conferido(resposta.elemento, "retConsSitDCe_v1.00.xsd")
+    if _texto(raiz, "d:tpAmb") != tp_amb or _texto(raiz, "d:chDCe") != chave:
+        raise RespostaForaDoLeiaute("a resposta da consulta é de outra DC-e ou de outro ambiente")
+    return interpretar(raiz)
 
 
 async def status(transporte: TransporteSOAP, *, url: str, tp_amb: str, cuf: str) -> StatusServico:
     resposta = await ClienteSefaz(transporte).chamar(
         url=url, xml_fiscal=montar_status(tp_amb=tp_amb, cuf=cuf), servico=SERVICO_STATUS
     )
-    return interpretar_status(resposta.elemento)
+    return interpretar_status(_conferido(resposta.elemento, "retConsStatServDCe_v1.00.xsd"))
 
 
 __all__ = [

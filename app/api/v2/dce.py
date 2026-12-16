@@ -17,7 +17,8 @@ ONB atendidos, cada um com teste que cita o id (`tests/test_dce_v2.py`):
   número da rejeitada (Visão Geral §5.1.4: a rejeitada "podendo ser corrigida e novamente transmitida");
 - **ONB-030 a 033**: `autorizado` só com prova completa — cStat 100, `nProt` de **16** dígitos, a chave deste
   documento, `tpAmb` igual ao pedido e `dhRecbto`; sem prova, `situacao_incerta`;
-- **ONB-040/041/052**: cancelamento 110111 idempotente por `idempotencia`, com o `procEventoDCe` por rota;
+- **ONB-040/041/052**: cancelamento 110111 idempotente por `idempotencia`, com o `procEventoDCe` por rota; a
+  duplicidade (573) sem prova fica `situacao_incerta`, e a reconsulta do evento traz a prova;
 - **ONB-050/051**: `dceProc` com `ETag`/`X-Sha256` e DACE em PDF;
 - **ONB-060**: aviso de webhook a cada mudança de estado;
 - **ONB-070/074**: `simulacao` (autorizador em processo), `homologacao`, e `producao` recusada até a homologação
@@ -43,6 +44,7 @@ from app.api.v1 import nfe_emissao
 from app.api.v2.documentos import (
     A_RECONSULTAR,
     COM_XML,
+    EVENTO_ATIVO_MAXIMO,
     SUBSTITUIVEIS,
     DocumentoV2Out,
     EventoV2In,
@@ -71,17 +73,22 @@ from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import (
+    exigir_escopo_de_consulta,
+    exigir_escopo_de_transmissao,
+    exigir_producao_habilitada,
+)
 from app.danfe import gerar as gerar_representacao
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.dce import evento, servico, servicos
-from app.dce.autorizacao import CSTAT_AUTORIZADA, CSTAT_INCERTA
-from app.dce.consulta import CSTAT_NAO_CONSTA
+from app.dce.autorizacao import CSTAT_AUTORIZADA, CSTAT_INCERTA, CSTAT_NUMERO_OCUPADO
+from app.dce.consulta import CSTAT_CANCELADA, CSTAT_NAO_CONSTA
 from app.dce.pedido import DocumentoDCeIn, EmissorDCeIn, cnpj_assinante, conferir
 from app.dce.simulador import URL_SIMULADOR, SefazSimuladaDCe
+from app.nfe.reconciliacao import foi_cancelada
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 
 router = APIRouter(prefix="/dce", tags=["contrato-v2"])
@@ -152,13 +159,15 @@ def prova_completa(prova: dict[str, str | None], *, tp_amb: str, chave: str | No
 def _estado(documento: FiscalDocument, registro: DocumentoV2) -> str:
     """Desfecho da transmissão no vocabulário da ONB-030 (a DC-e não tem denegação nem lote em processamento).
 
-    Com prova completa, a DC-e cancelada (`cancelado_em`, gravado pelo evento ou pela consulta 101) é `cancelado`: o
-    protocolo de autorização que ela guarda não a faz autorizada.
+    Com prova completa, a DC-e com o cancelamento provado é `cancelado`: o protocolo de autorização que ela guarda não
+    a faz autorizada. Na consulta 101 sem o evento com prova, nem uma coisa nem outra (`situacao_incerta`).
     """
+    if servico.encerrada_sem_prova(documento):
+        return "situacao_incerta"
     if documento.xml_autorizado:
         prova = extrair_prova(documento.xml_autorizado)
         return estado_com_prova(
-            cancelada=documento.cancelado_em is not None,
+            cancelada=foi_cancelada(documento),
             prova_ok=prova_completa(prova, tp_amb=_tp(registro), chave=documento.chave),
         )
     if documento.codigo_status in CSTAT_INCERTA | {servico.SEM_CONFIRMACAO}:
@@ -227,7 +236,9 @@ def _circuito(registro: DocumentoV2) -> str:
 async def _numero_reaproveitado(
     db: AsyncSession, tenant: Tenant, pedido: PedidoDCeV2In
 ) -> int | None:
-    """ONB-021/022: confere a tentativa anterior e devolve o número dela, se ainda puder ser usado."""
+    """ONB-021/022: confere a tentativa anterior e devolve o número dela, se ainda puder ser usado.
+
+    Tentativa que pode estar no autorizador (SOAP Fault, sem desfecho) não é substituída: reconsulte antes."""
     if pedido.substitui_referencia is None:
         return None
     await travar(db, tenant.id, f"v2:{MODELO}:{pedido.substitui_referencia}")
@@ -250,17 +261,21 @@ async def _numero_reaproveitado(
             DocumentoV2.substitui_referencia == anterior.referencia,
         )
     )
-    # Rejeição não consome o número (Visão Geral §5.1.4); a mesma série, o mesmo ambiente e o mesmo assinante.
-    if (
-        documento is None
-        or ja_reaproveitado is not None
-        or documento.protocolo
-        or documento.serie != str(pedido.serie)
-        or anterior.ambiente != pedido.ambiente
-        or (documento.chave or "")[6:20] != cnpj_assinante(pedido.emissor, pedido.documento.emit)
-    ):
+    # Rejeição não consome o número (Visão Geral §5.1.4), e ele volta uma vez só, na mesma identidade.
+    if documento is None or ja_reaproveitado is not None:
         return None
-    return int(documento.numero or 0) or None
+    reaproveitavel = servico.numero_reaproveitavel(
+        documento,
+        cnpj=cnpj_assinante(pedido.emissor, pedido.documento.emit),
+        serie=pedido.serie,
+        ambiente=ambiente_do_contrato_v2(pedido.ambiente),
+    )
+    return None if _numero_ocupado(anterior) else reaproveitavel
+
+
+def _numero_ocupado(registro: DocumentoV2) -> bool:
+    """O autorizador respondeu que já guarda uma DC-e com o número desta tentativa (451, 452 ou 453)."""
+    return (registro.rejeicao or {}).get("cStat") in CSTAT_NUMERO_OCUPADO
 
 
 @router.post(
@@ -344,9 +359,8 @@ async def emitir(
         numero=numero,
     )
     registro.fiscal_document_id = documento.id
+    # Gravado (commit em `servico.transmitir`) antes do envio: um timeout vira `situacao_incerta` reconsultável.
     registro.estado = "processando"
-    # Gravado antes do envio: um timeout vira `situacao_incerta` reconsultável, nunca "autorizado" sem prova.
-    await db.commit()
 
     transporte = (
         SefazSimuladaDCe(pedido.cenario_simulacao or "autorizar")
@@ -354,10 +368,11 @@ async def emitir(
         else transporte_real
     )
     try:
-        await servico.transmitir(
+        resultado = await servico.transmitir(
             db, documento, transporte=transporte, url=url, circuito=_circuito(registro)
         )
     except CircuitoAberto as exc:
+        # Nada saiu: a tentativa fica registrada, e o número dela volta numa `substitui_referencia`.
         registro.estado = "erro_envio"
         await avisar(db, tenant, registro)
         await db.commit()
@@ -375,18 +390,17 @@ async def emitir(
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o envelope da DC-e ({exc}); a DC-e não foi recebida",
+            detalhe="o autorizador recusou o envelope da DC-e (SOAP Fault); reconsulte antes de substituir",
             motivo=str(exc),
         ) from exc
     except ErroTransporte as exc:
-        await servico.anotar_falha(db, documento, codigo=servico.SEM_CONFIRMACAO, mensagem=str(exc))
-        if not await fechado_por_outra_requisicao(db, registro):
+        if not await _fechado(db, registro, documento):
             registro.estado = "situacao_incerta"
             await avisar(db, tenant, registro)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,
-            detalhe=str(exc) or "o autorizador não respondeu depois do envio",
+            detalhe="sem resposta válida do autorizador depois do envio; reconsulte antes de reenviar",
             pode_ter_sido_processada=True,
             referencia=pedido.referencia,
         ) from exc
@@ -399,6 +413,9 @@ async def emitir(
                 "cStat": documento.codigo_status,
                 "xMotivo": documento.mensagem_status,
             }
+        elif resultado.cstat in CSTAT_NUMERO_OCUPADO and registro.estado == "situacao_incerta":
+            # Guardado para a substituição: o número desta tentativa está com outra DC-e no autorizador.
+            registro.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
     await auditoria.registrar(
         db,
         acao=f"v2.{MODELO}.emitir",
@@ -453,25 +470,32 @@ async def reconsultar(
     await travar(db, tenant.id, f"v2:{MODELO}:{referencia}")
     registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     documento = await _documento(db, registro)
-    if registro.estado not in A_RECONSULTAR or documento is None:
+    # SOAP Fault e envio sem desfecho não provam que a DC-e ficou de fora: a reconsulta decide (217 libera o número).
+    if documento is None or not (
+        registro.estado in A_RECONSULTAR
+        or documento.codigo_status in (servico.RECUSA_ENVELOPE, servico.SEM_CONFIRMACAO)
+    ):
         return _saida(registro, documento)
+    exigir_escopo_de_consulta(tenant, ambiente=ambiente_do_contrato_v2(registro.ambiente))
     url = _url(registro, servicos.CONSULTA)
     transporte = SefazSimuladaDCe() if _simulacao(registro) else transporte_real
     # Vale o estado de quando a pergunta sai: a emissão pode terminar antes de a resposta chegar.
     emissao_ativa = emissao_pode_estar_ativa(registro)
+    # A trava da referência não atravessa a rede: o que a consulta prova é gravado sobre o relido.
+    await db.commit()
     try:
         situacao = await servico.consultar(db, documento, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou a consulta ({exc}); nada foi gravado",
+            detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
             motivo=str(exc),
             referencia=referencia,
         ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"consulta sem resposta válida: {exc}",
+            detalhe="consulta sem resposta válida do autorizador; nada foi gravado",
             pode_ter_sido_processada=True,
             referencia=referencia,
         ) from exc
@@ -484,7 +508,8 @@ async def reconsultar(
     elif not fechado and situacao.cstat == CSTAT_NAO_CONSTA and not emissao_ativa:
         # "Não consta" depois que a emissão terminou: nada chegou à autoridade; a tentativa pode ser substituída.
         registro.estado = "erro_envio"
-        registro.rejeicao = {"cStat": situacao.cstat, "xMotivo": situacao.motivo}
+        if not _numero_ocupado(registro):
+            registro.rejeicao = {"cStat": situacao.cstat, "xMotivo": situacao.motivo}
     if registro.estado != anterior:
         await avisar(db, tenant, registro)
     await auditoria.registrar(
@@ -649,11 +674,15 @@ async def pedir_evento(
                 hash_guardado=item.hash_pedido,
                 hash_recebido=hash_pedido,
             )
-        if item.estado != "situacao_incerta":
+        if item.estado not in ("situacao_incerta", "nao_registrado"):
             response.status_code = HTTP_200
             return await _saida_evento(db, item, ja_existia=True)
-        # Sem desfecho: o mesmo pedido reenvia a mesma intenção (um 573 depois dela vale como aceite).
-    elif registro.estado != "autorizado":
+        # Sem desfecho: o mesmo pedido reenvia a mesma intenção (o 573 depois dela não é aceite: falta a prova).
+    # Depois da repetição (que só devolve o gravado) e antes de certificado e rede.
+    exigir_producao_habilitada(
+        tenant, modelo=str(MODELO), ambiente=ambiente_do_contrato_v2(registro.ambiente)
+    )
+    if item is None and registro.estado != "autorizado":
         raise ErroDeCliente(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=f"{pedido.tipo} pede DC-e autorizada; estado atual: {registro.estado}",
@@ -671,10 +700,17 @@ async def pedir_evento(
             tipo=pedido.tipo,
             idempotencia=pedido.idempotencia,
             hash_pedido=hash_pedido,
-            estado="situacao_incerta",
         )
         db.add(item)
-        await db.commit()
+    item.estado = "situacao_incerta"
+    item.created_at = datetime.now(UTC)
+    # Persistente antes do serviço; o commit é o da intenção, na mesma transação.
+    await db.flush()
+    gravado_v2 = item
+
+    def ligar(intencao: NfeEvento) -> None:
+        gravado_v2.nfe_evento_id = intencao.id
+
     transporte = SefazSimuladaDCe() if _simulacao(registro) else transporte_real
     try:
         resultado = await servico.cancelar(
@@ -684,8 +720,13 @@ async def pedir_evento(
             justificativa=justificativa,
             transporte=transporte,
             url=url,
+            circuito=_circuito_evento(registro),
+            ao_registrar_intencao=ligar,
         )
     except CircuitoAberto as exc:
+        if primeira:
+            await db.delete(item)
+            await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
@@ -697,34 +738,134 @@ async def pedir_evento(
         # anterior pode ter registrado: o evento continua sem desfecho.
         if primeira:
             await _fechado(db, registro, documento)
+            await db.refresh(item, with_for_update=True)
             item.estado = "rejeitado"
             item.rejeicao = {"cStat": None, "xMotivo": str(exc)[:255]}
             await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
             await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o envelope do evento ({exc}); nada foi registrado",
+            detalhe="o autorizador recusou o envelope do evento (SOAP Fault); nada foi registrado",
             motivo=str(exc),
         ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_TIMEOUT,
-            detalhe=f"{exc}; o evento ficou sem desfecho. Repita o MESMO pedido",
+            detalhe="o autorizador não respondeu ao evento; reconsulte o evento ou repita o MESMO pedido",
             pode_ter_sido_processada=True,
             referencia=referencia,
         ) from exc
-    # `servico.cancelar` gravou e confirmou o evento; o registro do v2 é relido com trava antes do aviso.
+    # `servico.cancelar` gravou e confirmou o evento; documento, registro e evento do v2 são relidos com trava.
     await _fechado(db, registro, documento)
-    if resultado.aceito:
-        item.estado = "registrado"
-        item.nfe_evento_id = resultado.registro.id
-        registro.estado = "cancelado"
-        await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
-        await avisar(db, tenant, registro)
-    else:
+    await db.refresh(item, with_for_update=True)
+    gravado = resultado.registro
+    if item.estado != "situacao_incerta":
+        # A reconsulta do evento decidiu enquanto esta resposta vinha (e já avisou): nada a regravar.
+        pass
+    elif resultado.aceito:
+        await _marcar_registrado(db, tenant, registro, item, gravado)
+    elif not resultado.duplicado:
         item.estado = "rejeitado"
-        item.rejeicao = {"cStat": resultado.registro.cstat, "xMotivo": resultado.registro.motivo}
+        item.rejeicao = {"cStat": gravado.cstat, "xMotivo": gravado.motivo}
         await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
+    await db.commit()
+    return await _saida_evento(db, item, ja_existia=False)
+
+
+def _circuito_evento(registro: DocumentoV2) -> str:
+    return "simulador:dce-evento" if _simulacao(registro) else servico.CIRCUITO_EVENTO
+
+
+async def _marcar_registrado(
+    db: AsyncSession, tenant: Tenant, registro: DocumentoV2, item: EventoV2, gravado: NfeEvento
+) -> None:
+    item.nfe_evento_id = gravado.id
+    item.estado = "registrado"
+    item.rejeicao = None
+    await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=item.tipo)
+    registro.estado = "cancelado"
+    await avisar(db, tenant, registro)
+
+
+@router.post(
+    "/documentos/{referencia}/eventos/{idempotencia}/reconsultar",
+    response_model=EventoV2Out,
+    summary="Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)",
+)
+async def reconsultar_evento(
+    referencia: str,
+    idempotencia: str,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
+) -> EventoV2Out:
+    """ONB-040: a consulta lista o cancelamento com prova → `registrado`; a DC-e consta autorizada, sem o evento, e a
+    transmissão original já terminou → `nao_registrado` (a mesma `idempotencia` pode ir de novo); qualquer outra
+    resposta mantém `situacao_incerta`."""
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
+    item = await db.scalar(
+        select(EventoV2).where(
+            EventoV2.documento_id == registro.id, EventoV2.idempotencia == idempotencia
+        )
+    )
+    if item is None:
+        raise ErroDeCliente(
+            CodigoErro.EVENTO_NAO_ENCONTRADO,
+            detalhe=f"não há evento com idempotência {idempotencia} na referência {referencia}",
+        )
+    if item.estado != "situacao_incerta":
+        return await _saida_evento(db, item, ja_existia=True)
+    exigir_escopo_de_consulta(tenant, ambiente=ambiente_do_contrato_v2(registro.ambiente))
+    documento = await _documento(db, registro)
+    assert documento is not None  # evento só é gravado para documento autorizado
+    url = _url(registro, servicos.CONSULTA)
+    transporte = SefazSimuladaDCe() if _simulacao(registro) else transporte_real
+    try:
+        situacao = await servico.consultar(db, documento, transporte=transporte, url=url)
+    except (ErroSefazDefinitivo, ErroTransporte) as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe="consulta sem resposta válida do autorizador; nada foi gravado",
+            pode_ter_sido_processada=True,
+            referencia=referencia,
+        ) from exc
+    # `servico.consultar` já releu o documento com trava; agora o registro e o evento, nessa ordem.
+    await db.refresh(registro, with_for_update=True)
+    await db.refresh(item, with_for_update=True)
+    if item.estado != "situacao_incerta":
+        await db.commit()
+        return await _saida_evento(db, item, ja_existia=True)
+    gravado = await db.scalar(
+        select(NfeEvento).where(
+            NfeEvento.fiscal_document_id == documento.id,
+            NfeEvento.tipo_evento == evento.TIPO_CANCELAMENTO,
+            NfeEvento.proc_evento.is_not(None),
+        )
+    )
+    if gravado is not None:
+        await _marcar_registrado(db, tenant, registro, item, gravado)
+    elif (
+        situacao.cstat in CSTAT_AUTORIZADA
+        and datetime.now(UTC) - item.created_at >= EVENTO_ATIVO_MAXIMO
+    ):
+        item.estado = "nao_registrado"
+    elif situacao.cstat == CSTAT_CANCELADA and registro.estado == "autorizado":
+        registro.estado = _estado(documento, registro)
+        await avisar(db, tenant, registro)
+    await auditoria.registrar(
+        db,
+        acao=f"v2.{MODELO}.evento.reconsultar",
+        recurso_tipo="evento_v2",
+        ator=tenant.api_key_prefix,
+        tenant_id=tenant.id,
+        recurso_id=documento.chave,
+        resultado=item.estado,
+        detalhe={
+            "chave": documento.chave,
+            "cstat": situacao.cstat,
+            "idempotency_key": idempotencia,
+        },
+    )
     await db.commit()
     return await _saida_evento(db, item, ja_existia=False)
 

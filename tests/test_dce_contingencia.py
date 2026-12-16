@@ -54,7 +54,7 @@ async def _offline(cliente, tenant, transporte_falso) -> dict:
             "documento": c.documento(),
             "contingencia_offline": True,
         },
-        headers=tenant["cabecalho"],
+        headers=c.com_idempotencia(tenant["cabecalho"]),
     )
     assert resposta.status_code == 200, resposta.text
     assert enviados == [], "a contingência off-line não vai ao autorizador na emissão"

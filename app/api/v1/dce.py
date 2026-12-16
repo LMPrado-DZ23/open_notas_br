@@ -7,11 +7,13 @@ venda e não substitui NF-e/NFC-e (§2.3.1). O pedido declara o enquadramento do
 regra C02-30) e o motor recusa o que a fonte proíbe (ADR 0030).
 
 O corpo é o mesmo do `/v2/dce/documentos` (tags do leiaute + sufixo de unidade, `app.dce.pedido`). O número é do
-emissor (`app.dce.numeracao`, por CNPJ de quem assina, série e ambiente). Idempotência por referência e estado com
-prova são do `/v2/dce`; aqui a resposta traz `cStat`, motivo e protocolo como o autorizador os devolveu.
+emissor (`app.dce.numeracao`, por CNPJ de quem assina, série e ambiente). `POST /v1/dce/emitir` exige
+`Idempotency-Key`: repetida com o mesmo corpo, devolve a DC-e gravada sem reenviar. A resposta traz `cStat`, motivo e
+protocolo como o autorizador os devolveu; a DC-e cancelada não devolve o 100 da autorização.
 
 **Nada vai a autorizador real nos testes**: o transporte é a dependência `obter_transporte`, substituída por um
-dublê. Produção é recusada salvo modelo `dce` habilitado no tenant **e** escopo `producao` na chave. Remetente e
+dublê. Produção é recusada salvo modelo `dce` habilitado no tenant **e** escopo `producao` na chave, antes de
+certificado, número e rede; consultar a produção exige o escopo `emissao`. Remetente e
 destinatário costumam ser pessoas físicas: o 422 destas rotas não ecoa o corpo (`ROTAS_COM_SEGREDO_NO_CORPO`), e a
 auditoria grava só chave e `cStat`.
 """
@@ -20,31 +22,40 @@ from __future__ import annotations
 
 import hashlib
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Header, Query, Response
 from pydantic import AwareDatetime, BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
 from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.pedido import hash_canonico
 from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.fiscal import FUSO_BRASILIA
-from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
+from app.core.idempotencia import travar
+from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
+from app.core.transmissao import (
+    exigir_escopo_de_consulta,
+    exigir_escopo_de_transmissao,
+    exigir_producao_habilitada,
+)
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.danfe import gerar as gerar_representacao
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
-from app.db.models.invoice import FiscalDocument
+from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
-from app.dce import APLICABILIDADE, evento, servico, servicos
+from app.dce import APLICABILIDADE, evento, gerador, servico, servicos
 from app.dce.pedido import DocumentoDCeIn, EmissorDCeIn, cnpj_assinante, conferir
-from app.nfe.reconciliacao import cstat_da_prova
+from app.nfe.reconciliacao import cstat_gravado, foi_cancelada
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 
 router = APIRouter(prefix="/dce", tags=["dce"])
@@ -88,16 +99,21 @@ class DCeOut(BaseModel):
     tp_emis: str = Field(description="1 normal, 2 contingência off-line")
     cstat: str | None = Field(
         default=None,
-        description="cStat do autorizador (o do protocolo, quando há); null sem resposta conclusiva",
+        description=(
+            "cStat do autorizador (o do protocolo, quando há); null sem resposta conclusiva e na DC-e cancelada "
+            "(o 100 da autorização não vale mais)"
+        ),
     )
     motivo: str | None = None
     protocolo: str | None = None
-    autorizado: bool = Field(description="true só com cStat 100 e protocolo de 16 dígitos gravado")
+    autorizado: bool = Field(
+        description="true só com cStat 100 e protocolo de 16 dígitos gravado, e a DC-e não cancelada"
+    )
     cancelado: bool = False
     sem_confirmacao: bool = Field(
         default=False,
-        description="o envio ficou sem desfecho comprovado (sem resposta, autorização sem protocolo válido ou "
-        "duplicidade): consulte a chave antes de qualquer reenvio",
+        description="sem desfecho comprovado (sem resposta, autorização sem protocolo válido, duplicidade ou consulta "
+        "101 sem o evento de cancelamento): consulte a chave antes de qualquer reenvio",
     )
     proxima_acao: str | None = None
 
@@ -112,7 +128,7 @@ class StatusDCeOut(BaseModel):
     observacao: str | None
 
 
-class CancelamentoIn(Estrito):
+class CancelamentoDCeIn(Estrito):
     justificativa: str = Field(
         min_length=evento.MIN_JUSTIFICATIVA,
         max_length=evento.MAX_JUSTIFICATIVA,
@@ -129,7 +145,10 @@ class EventoDCeOut(BaseModel):
     protocolo: str | None
     aceito: bool
     duplicado: bool
-    comprovado: bool = Field(description="há procEventoDCe gravado; o aceite por 573 não tem")
+    comprovado: bool = Field(
+        description="há procEventoDCe gravado: só com ele o cancelamento é aceito"
+    )
+    proxima_acao: str | None = None
 
 
 def _tp_emis(documento: FiscalDocument) -> str:
@@ -137,19 +156,28 @@ def _tp_emis(documento: FiscalDocument) -> str:
     return chave[34:35] if len(chave) == 44 else ""
 
 
-def _saida(documento: FiscalDocument, *, proxima_acao: str | None = None) -> DCeOut:
+def _saida(documento: FiscalDocument) -> DCeOut:
+    cancelada = foi_cancelada(documento)
+    encerrada = servico.encerrada_sem_prova(documento)
+    sem_confirmacao = encerrada or documento.codigo_status == servico.SEM_CONFIRMACAO
+    tp_emis = _tp_emis(documento)
+    proxima_acao = None
+    if sem_confirmacao:
+        proxima_acao = f"POST /v1/dce/{documento.chave}/consultar"
+    elif tp_emis == gerador.TP_EMIS_OFFLINE and documento.codigo_status is None:
+        proxima_acao = f"POST /v1/contingencia/{documento.chave}/transmitir"
     return DCeOut(
         chave=documento.chave or "",
         numero=int(documento.numero or 0),
         serie=int(documento.serie or 0),
         ambiente=str(documento.ambiente),
-        tp_emis=_tp_emis(documento),
-        cstat=cstat_da_prova(documento) or None,
+        tp_emis=tp_emis,
+        cstat=documento.codigo_status if encerrada else cstat_gravado(documento) or None,
         motivo=documento.mensagem_status,
         protocolo=documento.protocolo,
-        autorizado=bool(documento.xml_autorizado),
-        cancelado=documento.cancelado_em is not None,
-        sem_confirmacao=documento.codigo_status == servico.SEM_CONFIRMACAO,
+        autorizado=bool(documento.xml_autorizado) and not cancelada and not encerrada,
+        cancelado=cancelada,
+        sem_confirmacao=sem_confirmacao,
         proxima_acao=proxima_acao,
     )
 
@@ -177,6 +205,7 @@ async def _gerar(
     ambiente: AmbienteFiscal,
     *,
     contingencia: bool = False,
+    invoice_id: UUID | None = None,
 ) -> FiscalDocument:
     # A data do leiaute é a de Brasília: AAMM da chave e `dhEmi`.
     momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
@@ -197,7 +226,67 @@ async def _gerar(
         dh_emissao=momento,
         certificado=certificado,
         contingencia=contingencia,
+        invoice_id=invoice_id,
     )
+
+
+async def _ja_emitida(
+    db: AsyncSession, tenant: Tenant, idempotency_key: str, hash_pedido: str
+) -> FiscalDocument | None:
+    """A DC-e que esta `Idempotency-Key` já emitiu; 409 se o corpo é outro ou se o envio ainda está em voo."""
+    fatura = await db.scalar(
+        select(Invoice).where(
+            Invoice.tenant_id == tenant.id, Invoice.idempotency_key == idempotency_key
+        )
+    )
+    if fatura is None:
+        return None
+    hash_guardado = (fatura.payload or {}).get("hash_pedido")
+    if hash_guardado != hash_pedido:
+        raise ErroDeCliente(
+            CodigoErro.IDEMPOTENCIA_CONFLITO, hash_guardado=hash_guardado, hash_recebido=hash_pedido
+        )
+    achado = (
+        await db.execute(
+            select(
+                FiscalDocument, FiscalDocument.updated_at > func.now() - RESERVA_DA_EMISSAO
+            ).where(FiscalDocument.tenant_id == tenant.id, FiscalDocument.invoice_id == fatura.id)
+        )
+    ).one_or_none()
+    if achado is None:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+            detalhe="a DC-e desta `Idempotency-Key` foi removida; nada foi reenviado",
+        )
+    documento, recente = achado
+    if documento.mensagem_status == EM_VOO and recente:
+        raise ErroDeCliente(
+            CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
+            detalhe="esta DC-e está sendo transmitida por outra requisição; nada foi reenviado",
+        )
+    return documento
+
+
+async def _abrir_fatura(
+    db: AsyncSession,
+    tenant: Tenant,
+    idempotency_key: str,
+    hash_pedido: str,
+    ambiente: AmbienteFiscal,
+) -> UUID:
+    """Registro da `Idempotency-Key`, como o da NF-e; sai no rollback se a emissão é recusada antes do envio."""
+    fatura = Invoice(
+        tenant_id=tenant.id,
+        idempotency_key=idempotency_key,
+        tipo_documento=TipoDocumento.DCE,
+        ambiente=ambiente,
+        valor_servico=Decimal(0),
+        descricao_servico="DC-e emitida por /v1/dce/emitir",
+        payload={"hash_pedido": hash_pedido},
+    )
+    db.add(fatura)
+    await db.flush()
+    return fatura.id
 
 
 @router.post(
@@ -229,23 +318,38 @@ async def gerar_dce(
     summary="Emite a DC-e: confere, numera, gera, assina, valida, transmite e grava o protocolo",
     description=APLICABILIDADE,
     responses={
-        409: {"description": "Produção não habilitada, emissor fora desta entrega"},
+        409: {
+            "description": (
+                "Produção não habilitada, emissor fora desta entrega, ou `Idempotency-Key` em transmissão ou usada com "
+                "outro corpo"
+            )
+        },
         502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
         504: {"description": "Autorizador sem resposta: consulte a chave antes de reenviar"},
     },
 )
 async def emitir_dce(
     pedido: DCeEmitirIn,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=120),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> DCeOut:
     exigir_escopo_de_transmissao(tenant)
+    hash_pedido = hash_canonico(pedido.model_dump(mode="json"))
+    # A trava cai no commit que grava a DC-e em voo, antes da rede: quem repete acha a linha e não envia.
+    await travar(db, tenant.id, idempotency_key)
+    existente = await _ja_emitida(db, tenant, idempotency_key, hash_pedido)
+    if existente is not None:
+        return _saida(existente)
     ambiente = AmbienteFiscal(pedido.ambiente)
     exigir_producao_habilitada(tenant, modelo=servico.SLUG, ambiente=ambiente)
+    invoice_id = await _abrir_fatura(db, tenant, idempotency_key, hash_pedido, ambiente)
     if pedido.contingencia_offline:
         # Off-line: nada vai ao autorizador agora (Visão Geral §7); a DC-e nasce com o prazo da regularização.
-        documento = await _gerar(db, tenant, pedido, ambiente, contingencia=True)
+        documento = await _gerar(
+            db, tenant, pedido, ambiente, contingencia=True, invoice_id=invoice_id
+        )
         await auditoria.registrar(
             db,
             acao="dce.emissao_contingencia",
@@ -257,35 +361,34 @@ async def emitir_dce(
             detalhe={"chave": documento.chave},
         )
         await db.commit()
-        return _saida(documento, proxima_acao=f"POST /v1/contingencia/{documento.chave}/transmitir")
+        return _saida(documento)
     url = servicos.url(servicos.AUTORIZACAO, tp_amb=tp_amb(ambiente))
-    documento = await _gerar(db, tenant, pedido, ambiente)
-    # Gravada antes do envio: uma queda depois de transmitir deixa a DC-e aqui, para a consulta resolver.
-    await db.commit()
+    documento = await _gerar(db, tenant, pedido, ambiente, invoice_id=invoice_id)
+    chave = documento.chave or ""
     try:
         await servico.transmitir(db, documento, transporte=transporte, url=url)
     except CircuitoAberto as exc:
+        # Nada saiu e nada foi confirmado: número e `Idempotency-Key` voltam no rollback da requisição.
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
-            chave=documento.chave,
+            pode_ter_sido_processada=False,
         ) from exc
     except ErroSefazDefinitivo as exc:
-        await servico.anotar_falha(db, documento, mensagem=f"SOAP Fault: {exc}")
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o envelope da DC-e ({exc}); a DC-e não foi recebida",
+            detalhe="o autorizador recusou o envelope da DC-e (SOAP Fault)",
             motivo=str(exc),
-            chave=documento.chave,
+            chave=chave,
         ) from exc
     except ErroTransporte as exc:
-        await servico.anotar_falha(db, documento, codigo=servico.SEM_CONFIRMACAO, mensagem=str(exc))
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe="o autorizador não respondeu; consulte a chave antes de reenviar",
-            proxima_acao=f"POST /v1/dce/{documento.chave}/consultar",
+            detalhe="sem resposta válida do autorizador; consulte a chave antes de reenviar",
+            pode_ter_sido_processada=True,
+            proxima_acao=f"POST /v1/dce/{chave}/consultar",
         ) from exc
     await auditoria.registrar(
         db,
@@ -314,6 +417,7 @@ async def status_dce(
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> StatusDCeOut:
     exigir_escopo_de_transmissao(tenant)
+    exigir_escopo_de_consulta(tenant, ambiente=ambiente)
     try:
         codigo_de(uf)
     except UfDesconhecida as exc:
@@ -333,11 +437,13 @@ async def status_dce(
         ) from exc
     except ErroSefazDefinitivo as exc:
         raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU, detalhe=f"SOAP Fault: {exc}", motivo=str(exc)
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe="o autorizador recusou a consulta de status (SOAP Fault)",
+            motivo=str(exc),
         ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"status sem resposta: {exc}"
+            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe="status sem resposta válida do autorizador"
         ) from exc
     return StatusDCeOut(
         autorizador=servicos.autorizador(),
@@ -371,18 +477,20 @@ async def consultar_dce(
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> DCeOut:
     documento = await _documento(db, tenant, chave)
+    exigir_escopo_de_consulta(tenant, ambiente=documento.ambiente)
     url = servicos.url(servicos.CONSULTA, tp_amb=tp_amb(AmbienteFiscal(documento.ambiente)))
     try:
         await servico.consultar(db, documento, transporte=transporte, url=url)
     except ErroSefazDefinitivo as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou a consulta ({exc}); nada foi gravado",
+            detalhe="o autorizador recusou a consulta (SOAP Fault); nada foi gravado",
             motivo=str(exc),
         ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL, detalhe=f"consulta sem resposta: {exc}"
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe="consulta sem resposta válida do autorizador; nada foi gravado",
         ) from exc
     await db.commit()
     return _saida(documento)
@@ -437,20 +545,25 @@ async def dace(
     response_model=EventoDCeOut,
     summary="Cancela a DC-e (evento 110111, sequência 1) e grava o procEventoDCe",
     responses={
-        409: {"description": "DC-e sem protocolo ou já cancelada"},
+        409: {
+            "description": "Produção não habilitada, DC-e sem protocolo ou já cancelada, ou cancelamento em envio"
+        },
         502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
         504: {"description": "Sem resposta: repita o mesmo pedido para conferir o desfecho"},
     },
 )
 async def cancelar_dce(
     chave: str,
-    pedido: CancelamentoIn,
+    pedido: CancelamentoDCeIn,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> EventoDCeOut:
     exigir_escopo_de_transmissao(tenant)
     documento = await _documento(db, tenant, chave)
+    if not foi_cancelada(documento):
+        # A repetição do cancelamento já registrado só devolve o gravado, sem transmitir.
+        exigir_producao_habilitada(tenant, modelo=servico.SLUG, ambiente=documento.ambiente)
     url = servicos.url(servicos.EVENTO, tp_amb=tp_amb(AmbienteFiscal(documento.ambiente)))
     try:
         resultado = await servico.cancelar(
@@ -465,16 +578,20 @@ async def cancelar_dce(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
+            pode_ter_sido_processada=False,
         ) from exc
     except ErroSefazDefinitivo as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o envelope do evento ({exc})",
+            detalhe="o autorizador recusou o envelope do evento (SOAP Fault); ele não foi registrado",
+            motivo=str(exc),
         ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe="o autorizador não respondeu; a tentativa ficou gravada. Repita o MESMO pedido",
+            detalhe="o autorizador não respondeu; a tentativa ficou gravada. Consulte a DC-e ou repita o MESMO pedido",
+            pode_ter_sido_processada=True,
+            proxima_acao=f"POST /v1/dce/{chave}/consultar",
         ) from exc
     registro = resultado.registro
     return EventoDCeOut(
@@ -487,6 +604,11 @@ async def cancelar_dce(
         aceito=resultado.aceito,
         duplicado=resultado.duplicado,
         comprovado=registro.proc_evento is not None,
+        proxima_acao=(
+            f"POST /v1/dce/{chave}/consultar"
+            if resultado.duplicado and not resultado.aceito
+            else None
+        ),
     )
 
 

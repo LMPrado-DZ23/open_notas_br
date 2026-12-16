@@ -53,7 +53,7 @@ class TestEsquema:
 
     def test_autxml_com_um_identificador(self) -> None:
         with pytest.raises(ValidationError, match="exatamente um"):
-            p.AutXmlIn.model_validate({})
+            p.AutXmlDCeIn.model_validate({})
 
     def test_emissao_propria_nao_tem_grupo_d(self) -> None:
         with pytest.raises(ValidationError, match="C02-40"):

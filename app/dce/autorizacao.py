@@ -18,12 +18,16 @@ from lxml import etree
 
 from app.core import servicos_soap
 from app.core.xml_seguro import parser_endurecido
-from app.dce import NS, VERSAO, xsd
-from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
+from app.dce import NS, VERSAO, ErroDCe, xsd
+from app.nfe.transporte import ClienteSefaz, ErroTransporte, RespostaSefaz, TransporteSOAP
 
 SERVICO = servicos_soap.DCE_AUTORIZACAO
 CSTAT_AUTORIZADA = frozenset({"100"})
 CSTAT_INCERTA = frozenset({"452", "453"})
+#: O autorizador guarda uma DC-e com este número (Anexo I, as três regras que acessam a base pela identidade da
+#: numeração): 451 "Duplicidade de DCe com diferença na Chave de Acesso" (B06-10), 452 (B06-20) e 453 (B06-30, já
+#: cancelada). O número não volta, nem depois de a consulta da chave daqui responder 217: a DC-e de lá pode ter outra.
+CSTAT_NUMERO_OCUPADO = CSTAT_INCERTA | {"451"}
 PROTOCOLO = re.compile(r"[0-9]{16}")
 _NS = {"d": NS}
 
@@ -35,7 +39,7 @@ class ResultadoDCe:
     chave: str | None
     protocolo: str | None
     protocolo_xml: bytes | None
-    #: `tpAmb` do infProt.
+    #: `tpAmb` do infProt; sem protocolo, o do próprio retorno.
     ambiente: str | None = None
 
     @property
@@ -48,7 +52,16 @@ class ResultadoDCe:
 
     def autoriza(self, *, chave: str, tp_amb: str) -> bool:
         """Autoriza **esta** DC-e neste ambiente: protocolo de outra chave ou de outro `tpAmb` não é prova."""
-        return self.autorizada and self.chave == chave and self.ambiente == tp_amb
+        return self.autorizada and not self.alheia(chave=chave, tp_amb=tp_amb)
+
+    def alheia(self, *, chave: str, tp_amb: str) -> bool:
+        """O veredito é de outra DC-e ou de outro ambiente: não prova autorização **nem rejeição** desta."""
+        de_outra_chave = self.protocolo_xml is not None and self.chave != chave
+        return de_outra_chave or self.ambiente != tp_amb
+
+
+class RespostaForaDoLeiaute(ErroTransporte):
+    """O autorizador respondeu algo que não passa no XSD: para o chamador, é como não ter resposta (incerto)."""
 
 
 def _texto(no: etree._Element, caminho: str) -> str | None:
@@ -61,9 +74,13 @@ def interpretar_retorno(raiz: etree._Element) -> ResultadoDCe:
     cstat = _texto(raiz, "d:cStat") or ""
     motivo = _texto(raiz, "d:xMotivo")
     protocolo = raiz.find("d:protDCe", _NS)
+    if protocolo is not None:
+        # No `retConsSitDCe` o `protDCe` é um invólucro com um `xs:any` ("Retornar protDCe da versão correspondente").
+        interno = protocolo.find("d:protDCe", _NS)
+        protocolo = interno if interno is not None else protocolo
     inf = protocolo.find("d:infProt", _NS) if protocolo is not None else None
     if protocolo is None or inf is None:
-        return ResultadoDCe(cstat, motivo, None, None, None)
+        return ResultadoDCe(cstat, motivo, None, None, None, ambiente=_texto(raiz, "d:tpAmb"))
     return ResultadoDCe(
         cstat=_texto(inf, "d:cStat") or cstat,
         motivo=_texto(inf, "d:xMotivo") or motivo,
@@ -72,6 +89,21 @@ def interpretar_retorno(raiz: etree._Element) -> ResultadoDCe:
         protocolo_xml=etree.tostring(protocolo),
         ambiente=_texto(inf, "d:tpAmb"),
     )
+
+
+def chave_da_dce(dce_assinada: bytes) -> str:
+    inf = etree.fromstring(dce_assinada, parser_endurecido()).find("d:infDCe", _NS)
+    assert inf is not None  # a DC-e assinada saiu do gerador e foi validada no XSD
+    return inf.attrib["Id"][3:]
+
+
+def conferir_retorno(raiz: etree._Element) -> ResultadoDCe:
+    """`retDCe` validado no `retDCe_v1.00.xsd` antes de valer como resposta."""
+    try:
+        xsd.validar(raiz, "retDCe_v1.00.xsd")
+    except ErroDCe as exc:
+        raise RespostaForaDoLeiaute(str(exc)) from exc
+    return interpretar_retorno(raiz)
 
 
 def montar_proc(dce_assinada: bytes, protocolo_xml: bytes) -> bytes:
@@ -94,8 +126,12 @@ async def enviar(transporte: TransporteSOAP, *, url: str, dce_assinada: bytes) -
 __all__ = [
     "CSTAT_AUTORIZADA",
     "CSTAT_INCERTA",
+    "CSTAT_NUMERO_OCUPADO",
     "SERVICO",
+    "RespostaForaDoLeiaute",
     "ResultadoDCe",
+    "chave_da_dce",
+    "conferir_retorno",
     "enviar",
     "interpretar_retorno",
     "montar_proc",

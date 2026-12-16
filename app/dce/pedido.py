@@ -64,7 +64,7 @@ VIGENCIA_MEI = {
 REGRA_EMISSORES = "Manual DC-e, Visão Geral §2.2.3; Anexo III §2; NT 2024.001 (tpEmit 4); ADR 0030"
 
 
-class EnderecoEmitIn(Estrito):
+class EnderecoEmitDCeIn(Estrito):
     """`TEndeEmi`: no Brasil (C13-10); `cPais`/`xPais` são escritos pelo motor (1058, BRASIL)."""
 
     xLgr: str = Field(min_length=2, max_length=60)
@@ -78,7 +78,7 @@ class EnderecoEmitIn(Estrito):
     fone: str | None = Field(default=None, pattern=r"^[0-9]{7,12}$")
 
 
-class EnderecoDestIn(EnderecoEmitIn):
+class EnderecoDestDCeIn(EnderecoEmitDCeIn):
     """`TEndeDest`: pode ser no exterior (`UF` "EX"), com o país do destino."""
 
     cPais: str | None = Field(default=None, pattern=r"^[0-9]{1,4}$")
@@ -100,7 +100,7 @@ class EmitDCeIn(Estrito):
     CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     idOutros: str | None = Field(default=None, pattern=ID_OUTROS)
     xNome: str = Field(min_length=2, max_length=60)
-    enderEmit: EnderecoEmitIn
+    enderEmit: EnderecoEmitDCeIn
     condicao: Literal["nao_contribuinte", "mei_consumidor_final"] = Field(
         description=(
             "declaração do usuário emitente (regra C02-30, rejeição 812): `nao_contribuinte` do ICMS, ou "
@@ -155,7 +155,7 @@ class DestDCeIn(Estrito):
     CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     idOutros: str | None = Field(default=None, pattern=ID_OUTROS)
     xNome: str = Field(min_length=2, max_length=60)
-    enderDest: EnderecoDestIn
+    enderDest: EnderecoDestDCeIn
 
     @model_validator(mode="after")
     def _um_identificador(self) -> DestDCeIn:
@@ -164,12 +164,12 @@ class DestDCeIn(Estrito):
         return self
 
 
-class AutXmlIn(Estrito):
+class AutXmlDCeIn(Estrito):
     CNPJ: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
     CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
 
     @model_validator(mode="after")
-    def _um_identificador(self) -> AutXmlIn:
+    def _um_identificador(self) -> AutXmlDCeIn:
         if not _um(self.CNPJ, self.CPF):
             raise ValueError("autXML: informe exatamente um de CNPJ e CPF")
         return self
@@ -202,7 +202,7 @@ class TranspDCeIn(Estrito):
     CNPJTransp: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
 
 
-class ObsIn(Estrito):
+class ObsDCeIn(Estrito):
     xCampo: str = Field(min_length=1, max_length=20)
     xTexto: str = Field(min_length=1, max_length=60)
 
@@ -211,15 +211,15 @@ class InfAdicDCeIn(Estrito):
     """Campos do usuário emitente e, do marketplace ou da transportadora, os do grupo de uso deles (NT 2024.001)."""
 
     infCpl: str | None = Field(default=None, min_length=1, max_length=5000)
-    obsEmit: list[ObsIn] = Field(default_factory=list, max_length=10)
+    obsEmit: list[ObsDCeIn] = Field(default_factory=list, max_length=10)
     infAdMarketplace: str | None = Field(default=None, min_length=1, max_length=5000)
-    obsMarketplace: list[ObsIn] = Field(default_factory=list, max_length=10)
+    obsMarketplace: list[ObsDCeIn] = Field(default_factory=list, max_length=10)
 
 
 class DocumentoDCeIn(Estrito):
     emit: EmitDCeIn
     dest: DestDCeIn
-    autXML: list[AutXmlIn] = Field(default_factory=list, max_length=10)
+    autXML: list[AutXmlDCeIn] = Field(default_factory=list, max_length=10)
     det: list[DetDCeIn] = Field(min_length=1, max_length=999)
     total: TotalDCeIn
     transp: TranspDCeIn
@@ -321,7 +321,7 @@ def _conferir_aplicabilidade(
 
 
 def _conferir_municipio(
-    erros: _Coletor, onde: str, endereco: EnderecoEmitIn, inexistente: str, divergente: str
+    erros: _Coletor, onde: str, endereco: EnderecoEmitDCeIn, inexistente: str, divergente: str
 ) -> None:
     achado = municipio(endereco.cMun)
     if achado is None:
@@ -472,16 +472,16 @@ __all__ = [
     "LIMITE_CENTAVOS",
     "TP_EMIT",
     "VIGENCIA_MEI",
-    "AutXmlIn",
+    "AutXmlDCeIn",
     "DestDCeIn",
     "DetDCeIn",
     "DocumentoDCeIn",
     "EmissorDCeIn",
     "EmitDCeIn",
-    "EnderecoDestIn",
-    "EnderecoEmitIn",
+    "EnderecoDestDCeIn",
+    "EnderecoEmitDCeIn",
     "InfAdicDCeIn",
-    "ObsIn",
+    "ObsDCeIn",
     "ProdDCeIn",
     "Totais",
     "TotalDCeIn",
