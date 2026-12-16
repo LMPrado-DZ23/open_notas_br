@@ -14,7 +14,12 @@ Fontes:
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
+from app.core.catalogo_erros import ErroDeCliente
+from app.nfag import pedido as pedido_ag
+from app.nfgas import pedido as pedido_gas
 from lxml import etree
 
 from notasbr.chave import montar_chave
@@ -228,6 +233,45 @@ async def test_vinculacao_na_emissao_recusada(cliente, tenant_gas, mudanca, trec
 
     assert recusado.status_code == 422, recusado.text
     assert trecho in recusado.text and "[nPag: 001]" in recusado.text
+
+
+@pytest.mark.parametrize(
+    ("ambiente", "dia", "recusa"),
+    [
+        ("homologacao", "2026-04-05", "06/04/2026 no tpAmb 2"),
+        ("homologacao", "2026-04-06", None),
+        ("simulacao", "2026-04-06", None),
+        ("producao", "2026-05-03", "04/05/2026 no tpAmb 1"),
+        ("producao", "2026-05-04", None),
+    ],
+)
+@pytest.mark.parametrize("modelo", ["nfag", "nfgas"])
+def test_vinculacao_na_emissao_segue_o_cronograma_do_ambiente(
+    modelo, ambiente, dia, recusa
+) -> None:
+    """NT 2026.001 v1.01, cronograma (p. 3): homologação em 06/04/2026 e produção em 04/05/2026."""
+    modulo, pedido, emitente, entrada = (
+        (ag, pedido_ag, pedido_ag.EmitenteNFAgIn, pedido_ag.DocumentoNFAgIn)
+        if modelo == "nfag"
+        else (gas, pedido_gas, pedido_gas.EmitenteNFGasIn, pedido_gas.DocumentoNFGasIn)
+    )
+    documento = modulo.documento()
+    documento["pgtoVinc"] = {"pgto": [dict(PAGAMENTO)]}
+
+    def conferir() -> None:
+        pedido.conferir(
+            emitente.model_validate(modulo.emitente()),
+            entrada.model_validate(documento),
+            dh_emissao=datetime.fromisoformat(f"{dia}T12:00:00-03:00"),
+            ambiente=ambiente,
+        )
+
+    if recusa is None:
+        conferir()
+        return
+    with pytest.raises(ErroDeCliente) as erro:
+        conferir()
+    assert recusa in str(erro.value.detalhe)
 
 
 async def test_vinculacao_com_numerador_repetido_e_recusada(cliente, tenant_gas) -> None:

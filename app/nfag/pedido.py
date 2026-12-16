@@ -28,6 +28,7 @@ from pydantic import Discriminator, Field, Tag, model_validator
 
 from app.contrato_v2.grupos import Centavos, Estrito, Ppm
 from app.contrato_v2.pedido import arredonda_par
+from app.core.ambiente import tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.dfe_servicos import ibscbs, vinculacao
@@ -959,7 +960,7 @@ def conferir(
         fonte="NT 2026.002 v1.00 da NFAg §6",
     )
     if documento.pgtoVinc is not None:
-        vinculacao.exigir_vigencia(PERFIL, "1" if ambiente == "producao" else "2", dh_emissao)
+        vinculacao.exigir_vigencia(PERFIL, tp_amb_do_contrato_v2(ambiente), dh_emissao)
         conferir_pgto_vinc(
             erros, documento.pgtoVinc, fonte="NT 2026.001 v1.01 da NFAg §2 (pp. 5-6)"
         )
