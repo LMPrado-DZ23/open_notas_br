@@ -834,3 +834,33 @@ async def test_desacordo_nao_segura_a_trava_na_rede_e_guarda_retorno_sem_prova(
     pendente = [e for e in await _eventos(sessao_db) if e.cstat is None]
     assert len(pendente) == 1
     assert "x" * 300 in (pendente[0].motivo or "")
+
+
+async def test_desacordo_duas_iguais_ao_mesmo_tempo_enviam_uma_vez_so(
+    cliente, tenant_pronto, tenant, sessao_db, transporte_falso
+) -> None:
+    """Duas requisições iguais ao mesmo tempo: a segunda não envia (reserva), e a primeira conclui."""
+    import asyncio
+
+    entrou = asyncio.Event()
+    liberar = asyncio.Event()
+    chamadas: list[int] = []
+
+    async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        chamadas.append(1)
+        if len(chamadas) > 1:  # um segundo envio é o defeito: não prende o teste
+            return ret("cte")
+        entrou.set()
+        await liberar.wait()
+        return ret("cte")
+
+    transporte_falso["impl"] = impl
+    await receber(sessao_db, tenant)
+    primeira = asyncio.create_task(desacordo(cliente, tenant_pronto["cabecalho"]))
+    await entrou.wait()
+    segunda = await desacordo(cliente, tenant_pronto["cabecalho"])
+    assert segunda.status_code == 409, segunda.text
+    assert segunda.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+    liberar.set()
+    assert (await primeira).status_code == 200
+    assert chamadas == [1]

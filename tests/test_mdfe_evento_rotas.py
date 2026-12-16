@@ -18,6 +18,8 @@ Nada aqui fala com a SEFAZ: o transporte é o dublê de `transporte_falso`.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from decimal import Decimal
@@ -1688,6 +1690,193 @@ class TestDesfechoDesconhecido:
         assert (linha.cstat, linha.protocolo_evento) == ("135", None)
 
 
+class TestReservaDaTentativa:
+    """Sem trava durante a rede, a reserva (`reservado_ate`) impede dois envios do mesmo evento em voo."""
+
+    @staticmethod
+    def _transporte_em_etapas(transporte_falso, respostas: list[bytes]):
+        """Cada chamada de rede avisa que está em voo e só devolve quando o teste a libera."""
+        entradas = [asyncio.Event() for _ in respostas]
+        liberacoes = [asyncio.Event() for _ in respostas]
+        chamadas: list[int] = []
+
+        async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            n = len(chamadas)
+            chamadas.append(n)
+            entradas[n].set()
+            await liberacoes[n].wait()
+            return respostas[n]
+
+        transporte_falso["impl"] = impl
+        return entradas, liberacoes, chamadas
+
+    @staticmethod
+    async def _cancelar(cliente, tenant_pronto):
+        return await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+    async def test_duas_iguais_ao_mesmo_tempo_enviam_uma_vez_so(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
+    ) -> None:
+        entradas, liberacoes, chamadas = self._transporte_em_etapas(transporte_falso, [resposta()])
+
+        primeira = asyncio.create_task(self._cancelar(cliente, tenant_pronto))
+        await entradas[0].wait()
+        segunda = await self._cancelar(cliente, tenant_pronto)
+
+        assert segunda.status_code == 409, segunda.text
+        assert segunda.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        assert "já está sendo enviado" in segunda.json()["detail"]
+        liberacoes[0].set()
+        assert (await primeira).status_code == 200
+        assert chamadas == [0]
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.reservado_ate) == ("135", None)
+
+    async def test_processo_que_cai_libera_depois_do_prazo_e_o_631_vale(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        from app.core import retorno_de_evento
+
+        entradas, liberacoes, chamadas = self._transporte_em_etapas(
+            transporte_falso, [resposta(), _ret("110111", cstat="631")]
+        )
+        primeira = asyncio.create_task(self._cancelar(cliente, tenant_pronto))
+        await entradas[0].wait()
+        primeira.cancel()  # o processo "caiu": a reserva fica gravada e nada a solta
+        with contextlib.suppress(asyncio.CancelledError):
+            await primeira
+        [linha] = await _eventos(sessao_db)
+        assert linha.cstat is None and linha.reservado_ate is not None
+
+        dentro_do_prazo = await self._cancelar(cliente, tenant_pronto)
+        assert dentro_do_prazo.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        assert chamadas == [0]
+
+        real = retorno_de_evento.agora
+        monkeypatch.setattr(
+            retorno_de_evento,
+            "agora",
+            lambda: real() + retorno_de_evento.RESERVA_DO_EVENTO + timedelta(seconds=1),
+        )
+        liberacoes[1].set()
+        depois = await self._cancelar(cliente, tenant_pronto)
+
+        assert depois.status_code == 200, depois.text
+        assert (depois.json()["cstat"], depois.json()["aceito"], depois.json()["comprovado"]) == (
+            "631",
+            True,
+            False,
+        )
+        assert chamadas == [0, 1]
+        assert (await _eventos(sessao_db))[0].reservado_ate is None
+
+    async def test_631_da_segunda_nao_apaga_a_prova_da_primeira(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        """A primeira estoura a reserva (ainda em voo); a segunda reenvia e grava 631; a prova da primeira vale."""
+        from app.core import retorno_de_evento
+
+        entradas, liberacoes, _chamadas = self._transporte_em_etapas(
+            transporte_falso, [resposta(), _ret("110111", cstat="631")]
+        )
+        primeira = asyncio.create_task(self._cancelar(cliente, tenant_pronto))
+        await entradas[0].wait()
+        real = retorno_de_evento.agora
+        monkeypatch.setattr(
+            retorno_de_evento,
+            "agora",
+            lambda: real() + retorno_de_evento.RESERVA_DO_EVENTO + timedelta(seconds=1),
+        )
+        segunda = asyncio.create_task(self._cancelar(cliente, tenant_pronto))
+        await entradas[1].wait()
+        liberacoes[1].set()
+        assert (await segunda).json()["cstat"] == "631"
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.proc_evento) == ("631", None)
+
+        liberacoes[0].set()
+        retorno = await primeira
+
+        assert (retorno.status_code, retorno.json()["cstat"], retorno.json()["comprovado"]) == (
+            200,
+            "135",
+            True,
+        )
+        [linha] = await _eventos(sessao_db)
+        assert linha.cstat == "135" and linha.proc_evento and linha.protocolo_evento
+
+    async def test_resposta_tardia_nao_sobrescreve_o_desfecho_gravado_por_outra(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        from app.core import retorno_de_evento
+
+        entradas, liberacoes, _chamadas = self._transporte_em_etapas(
+            transporte_falso, [_ret("110111", cstat="631"), resposta()]
+        )
+        primeira = asyncio.create_task(self._cancelar(cliente, tenant_pronto))
+        await entradas[0].wait()
+        real = retorno_de_evento.agora
+        monkeypatch.setattr(
+            retorno_de_evento,
+            "agora",
+            lambda: real() + retorno_de_evento.RESERVA_DO_EVENTO + timedelta(seconds=1),
+        )
+        segunda = asyncio.create_task(self._cancelar(cliente, tenant_pronto))
+        await entradas[1].wait()
+        liberacoes[1].set()
+        assert (await segunda).json()["comprovado"] is True
+        antes = (await _eventos(sessao_db))[0]
+        protocolo = antes.protocolo_evento
+
+        liberacoes[0].set()  # o 631 da primeira chega depois da prova da segunda
+        tardia = await primeira
+
+        assert tardia.status_code == 409, tardia.text
+        assert tardia.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.protocolo_evento) == ("135", protocolo)
+        assert linha.proc_evento
+
+    async def test_falha_da_rede_com_a_linha_ja_resolvida_por_outra_nao_a_mexe(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
+    ) -> None:
+        from app.db.session import obter_sessionmaker
+
+        async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            async with obter_sessionmaker()() as outra:
+                linha = (await outra.execute(select(NfeEvento))).scalars().one()
+                linha.cstat = "135"
+                linha.protocolo_evento = "935260000000999"
+                await outra.commit()
+            raise _queda()
+
+        transporte_falso["impl"] = impl
+        retorno = await self._cancelar(cliente, tenant_pronto)
+
+        assert retorno.status_code == 504, retorno.text
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.protocolo_evento) == ("135", "935260000000999")
+
+    async def test_falha_da_rede_solta_a_reserva_e_a_repeticao_reenvia_na_hora(
+        self, cliente, tenant_pronto, documento_mdfe, roteiro, sessao_db
+    ) -> None:
+        fila, enviados = roteiro
+        fila.append(_queda())
+        assert (await self._cancelar(cliente, tenant_pronto)).status_code == 504
+        [linha] = await _eventos(sessao_db)
+        assert linha.cstat is None and linha.reservado_ate is None
+
+        fila.append(_ret("110111", cstat="631"))
+        repetido = await self._cancelar(cliente, tenant_pronto)
+
+        assert repetido.status_code == 200, repetido.text
+        assert len(enviados) == 2
+
+
 class TestAuditoriaNaMesmaTransacao:
     async def test_falha_na_auditoria_nao_deixa_evento_aceito_sem_trilha(
         self, cliente, tenant_pronto, documento_mdfe, roteiro, sessao_db, monkeypatch
@@ -2439,6 +2628,48 @@ async def _eventos_recebido(sessao_db):
 
 
 class TestConfirmacaoDoServico:
+    async def test_retorno_sem_prova_e_504_do_catalogo_e_fica_guardado(
+        self, cliente, tenant_pronto, mdfe_recebido, capturar, sessao_db
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = _ret("110117", motivo="x" * 300)
+
+        resposta_http = await confirmar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta_http.status_code == 504, resposta_http.text
+        assert "não respondeu" not in resposta_http.json()["detail"]
+        [linha] = await _eventos_recebido(sessao_db)
+        assert linha.cstat is None and linha.reservado_ate is None
+        assert "x" * 300 in (linha.motivo or "")
+
+    async def test_duas_iguais_ao_mesmo_tempo_enviam_uma_vez_so(
+        self, cliente, tenant_pronto, mdfe_recebido, transporte_falso
+    ) -> None:
+        """Duas requisições iguais ao mesmo tempo: a segunda não envia (reserva), e a primeira conclui."""
+        import asyncio
+
+        entrou = asyncio.Event()
+        liberar = asyncio.Event()
+        chamadas: list[int] = []
+
+        async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            chamadas.append(1)
+            if len(chamadas) > 1:  # um segundo envio é o defeito: não prende o teste
+                return _ret("110117")
+            entrou.set()
+            await liberar.wait()
+            return _ret("110117")
+
+        transporte_falso["impl"] = impl
+        primeira = asyncio.create_task(confirmar(cliente, tenant_pronto["cabecalho"]))
+        await entrou.wait()
+        segunda = await confirmar(cliente, tenant_pronto["cabecalho"])
+        assert segunda.status_code == 409, segunda.text
+        assert segunda.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        liberar.set()
+        assert (await primeira).status_code == 200
+        assert chamadas == [1]
+
     @pytest.mark.parametrize(
         "xml", ["<mdfeProc", "nao e xml", "   "], ids=["truncado", "texto", "espaco"]
     )

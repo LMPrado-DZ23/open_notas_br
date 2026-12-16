@@ -488,6 +488,34 @@ class TestCancelamento:
         assert (linha.motivo or "").startswith("retorno do autorizador sem prova")
         assert "x" * 300 in (linha.motivo or "")
 
+    async def test_duas_iguais_ao_mesmo_tempo_enviam_uma_vez_so(
+        self, cliente, tenant_pronto, documento_cte, transporte_falso
+    ) -> None:
+        """Duas requisições iguais ao mesmo tempo: a segunda não envia (reserva), e a primeira conclui."""
+        import asyncio
+
+        entrou = asyncio.Event()
+        liberar = asyncio.Event()
+        chamadas: list[int] = []
+
+        async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            chamadas.append(1)
+            if len(chamadas) > 1:  # um segundo envio é o defeito: não prende o teste
+                return ret_evento()
+            entrou.set()
+            await liberar.wait()
+            return ret_evento()
+
+        transporte_falso["impl"] = impl
+        primeira = asyncio.create_task(cancelar(cliente, tenant_pronto["cabecalho"]))
+        await entrou.wait()
+        segunda = await cancelar(cliente, tenant_pronto["cabecalho"])
+        assert segunda.status_code == 409, segunda.text
+        assert segunda.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        liberar.set()
+        assert (await primeira).status_code == 200
+        assert chamadas == [1]
+
     async def test_retorno_de_outra_sequencia_e_504_e_nao_cancela(
         self, cliente, tenant_pronto, documento_cte, capturar, sessao_db
     ) -> None:

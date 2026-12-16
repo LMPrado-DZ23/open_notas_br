@@ -778,3 +778,18 @@ def test_proc_fora_do_xsd_nao_e_prova() -> None:
 
     with pytest.raises(ErroRetornoEventoMDFe, match="fora do leiaute"):
         validar_proc(b'<procEventoMDFe xmlns="http://www.portalfiscal.inf.br/mdfe" versao="3.00"/>')
+
+
+def test_detalhe_da_confirmacao_nao_depende_do_cnpj() -> None:
+    """`evConfirmaServMDFe_v3.00.xsd`: o `detEvento` é `descEvento` + `nProt`; o CNPJ do autor fica fora dele."""
+    from app.mdfe.evento_contratante import CNPJ_PROVISORIO
+
+    def detalhe(cnpj: str) -> bytes:
+        return construtor.detalhe_canonico(
+            construtor.montar_confirmacao_servico(
+                chave=CHAVE, cnpj=cnpj, protocolo="935260000000123", n_seq=1, ambiente="2"
+            )
+        )
+
+    assert detalhe(CNPJ_PROVISORIO) == detalhe("11222333000181") == detalhe("99888777000166")
+    assert b"CNPJ" not in detalhe("11222333000181")

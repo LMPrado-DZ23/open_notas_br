@@ -134,6 +134,8 @@ class EventoRecebido(Base, MixinId):
     protocolo_evento: Mapped[str | None] = mapped_column(String(15))
     xml_evento: Mapped[str | None] = mapped_column(Text)
     proc_evento: Mapped[str | None] = mapped_column(Text)
+    #: Tentativa em voo: pendente (`cstat` nulo) com reserva vigente não é reenviada (`app.core.retorno_de_evento`).
+    reservado_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), nullable=False
     )

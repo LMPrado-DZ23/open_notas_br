@@ -16,7 +16,6 @@ Contratante pessoa física ou estrangeiro não passa por aqui: o evento é assin
 from __future__ import annotations
 
 import re
-from collections.abc import Awaitable
 
 from lxml import etree
 from sqlalchemy import select
@@ -27,7 +26,12 @@ from app.core import auditoria, xml_seguro
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
-from app.core.retorno_de_evento import RetornoSemProva, guardar, retomar_e_reler
+from app.core.retorno_de_evento import (
+    concluindo,
+    exigir_sem_reserva_vigente,
+    reservar,
+    transmitir,
+)
 from app.core.transmissao import MODELO_MDFE, exigir_producao_habilitada
 from app.core.ufs import sigla_de
 from app.cte.evento_tomador import documento_recebido
@@ -35,6 +39,7 @@ from app.db.models.documento_recebido import DocumentoRecebido, EventoRecebido
 from app.db.models.tenant import Tenant
 from app.mdfe import evento as construtor
 from app.mdfe.evento import SEQUENCIA_MAX_DO_TIPO, ErroEventoMDFe
+from app.mdfe.evento_retorno import ResultadoEventoMDFe
 from app.mdfe.evento_servico import (
     NS,
     EventoRegistrado,
@@ -99,8 +104,10 @@ def _contratante_do_certificado(raiz: etree._Element, certificado) -> str:
     return achado
 
 
-#: O `detEvento` (o que identifica o pedido entre tentativas) não leva o CNPJ do autor: a repetição é achada
-#: antes do certificado, com este valor no lugar dele.
+#: O `detEvento` de `evConfirmaServMDFe_v3.00.xsd` tem só `descEvento` e `nProt`: o CNPJ do autor fica em
+#: `infEvento`, fora da identidade do pedido (`detalhe_canonico`). A repetição é achada antes do certificado, com
+#: este valor no lugar dele, e `test_mdfe_evento.py::test_detalhe_da_confirmacao_nao_depende_do_cnpj` prova que o
+#: resultado é o mesmo com o CNPJ real.
 CNPJ_PROVISORIO = "00000000000000"
 
 
@@ -196,6 +203,7 @@ async def registrar(
     url = await url_evento(db, uf=uf, ambiente=ambiente_documento)
 
     registro = next((item for item in anteriores if item.sequencia == sequencia), None)
+    exigir_sem_reserva_vigente(registro)
     if registro is None:
         registro = EventoRecebido(
             tenant_id=tenant_id,
@@ -211,15 +219,12 @@ async def registrar(
         registro.protocolo_evento = None
         registro.proc_evento = None
         registro.xml_evento = assinado.decode("utf-8")
+    reservar(registro)
     await db.commit()
 
-    # A trava NÃO é retomada antes da rede: nada fica travado enquanto o autorizador responde. Ela volta depois
-    # da resposta, com a linha relida.
-    def retomar() -> Awaitable[None]:
-        return travar(db, tenant_id, trava)
-
-    try:
-        resultado, proc = await enviar_e_ler(
+    # Sem trava durante a rede: a tentativa fica reservada e a trava volta depois, com a linha relida.
+    async def enviar() -> tuple[ResultadoEventoMDFe, bytes | None]:
+        return await enviar_e_ler(
             transporte,
             uf=uf,
             url=url,
@@ -229,35 +234,36 @@ async def registrar(
             tipo=tipo,
             sequencia=sequencia,
         )
-    except RetornoSemProva as sem_prova:
-        await guardar(db, registro, sem_prova, retomar_trava=retomar)
-        raise
-    await retomar_e_reler(db, registro, retomar)
-    aceito = resultado.registrado or (resultado.duplicado and repetida is not None)
-    registro.cstat = resultado.cstat
-    registro.motivo = resultado.motivo
-    registro.protocolo_evento = resultado.protocolo
-    registro.proc_evento = proc.decode("utf-8") if proc is not None else None
-    if not resultado.duplicado:
-        registro.xml_evento = assinado.decode("utf-8")
 
-    await auditoria.registrar(
-        db,
-        acao="mdfe.evento_contratante",
-        recurso_tipo=TIPO_DOCUMENTO,
-        recurso_id=chave,
-        ator=tenant.api_key_prefix,
-        tenant_id=tenant_id,
-        resultado=resultado.cstat,
-        detalhe={
-            "chave": chave,
-            "tipo_evento": tipo,
-            "sequencia": sequencia,
-            "cstat": resultado.cstat,
-            "aceito": aceito,
-        },
+    resultado, proc = await transmitir(
+        db, registro, retomar_trava=lambda: travar(db, tenant_id, trava), enviar=enviar
     )
-    await db.commit()
+    async with concluindo(db, registro, lambda: travar(db, tenant_id, trava)):
+        aceito = resultado.registrado or (resultado.duplicado and repetida is not None)
+        registro.cstat = resultado.cstat
+        registro.motivo = resultado.motivo
+        registro.protocolo_evento = resultado.protocolo
+        registro.proc_evento = proc.decode("utf-8") if proc is not None else None
+        if not resultado.duplicado:
+            registro.xml_evento = assinado.decode("utf-8")
+
+        await auditoria.registrar(
+            db,
+            acao="mdfe.evento_contratante",
+            recurso_tipo=TIPO_DOCUMENTO,
+            recurso_id=chave,
+            ator=tenant.api_key_prefix,
+            tenant_id=tenant_id,
+            resultado=resultado.cstat,
+            detalhe={
+                "chave": chave,
+                "tipo_evento": tipo,
+                "sequencia": sequencia,
+                "cstat": resultado.cstat,
+                "aceito": aceito,
+            },
+        )
+        await db.commit()
 
     if resultado.duplicado and not aceito:
         raise ErroDeCliente(

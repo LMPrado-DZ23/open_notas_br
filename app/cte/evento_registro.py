@@ -59,7 +59,13 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.resiliencia import chave_sefaz, registro_padrao
-from app.core.retorno_de_evento import RetornoSemProva, guardar, retomar_e_reler
+from app.core.retorno_de_evento import (
+    RetornoSemProva,
+    concluindo,
+    exigir_sem_reserva_vigente,
+    reservar,
+    transmitir,
+)
 from app.core.transmissao import exigir_producao_habilitada, modelo_do_codigo
 from app.core.ufs import sigla_de
 from app.cte import NS, eventos_prestacao
@@ -655,6 +661,7 @@ async def registrar(
     # Intenção antes do envio. Linha pendente que já existe não é tocada: o XML dela é o da tentativa que pode
     # estar no autorizador, e só um desfecho conhecido a substitui. Linha recusada é reaproveitada.
     registro = next((item for item in do_tipo if item.sequencia == sequencia), None)
+    exigir_sem_reserva_vigente(registro)
     if registro is None:
         registro = NfeEvento(
             tenant_id=tenant_id,
@@ -670,20 +677,21 @@ async def registrar(
         registro.protocolo_evento = None
         registro.proc_evento = None
         registro.xml_evento = assinado.decode("utf-8")
+    reservar(registro)
     await db.commit()
 
-    # O commit soltou a trava e ela NÃO é retomada antes do envio: nada fica travado durante a rede. A trava volta
-    # depois da resposta, com a linha relida (`retomar_e_reler`).
-    resposta = await enviar_evento(
-        transporte=transporte,
-        executar=executar,
-        circuito=chave_sefaz(autorizador, perfil.circuito),
-        autorizador=autorizador,
-        url=url,
-        assinado=assinado,
-    )
-    try:
-        resultado, proc = ler_desfecho(
+    # O commit soltou a trava e ela NÃO é retomada antes do envio: nada fica travado durante a rede. A tentativa
+    # fica reservada (`reservado_ate`); a trava volta depois da resposta, com a linha relida.
+    async def enviar() -> tuple[ResultadoEventoCTe, bytes | None]:
+        resposta = await enviar_evento(
+            transporte=transporte,
+            executar=executar,
+            circuito=chave_sefaz(autorizador, perfil.circuito),
+            autorizador=autorizador,
+            url=url,
+            assinado=assinado,
+        )
+        return ler_desfecho(
             resposta,
             assinado=assinado,
             ambiente=tp_amb_evento,
@@ -691,43 +699,44 @@ async def registrar(
             tipo=tipo,
             sequencia=sequencia,
         )
-    except RetornoSemProva as sem_prova:
-        await guardar(db, registro, sem_prova, retomar_trava=lambda: travar(db, tenant_id, trava))
-        raise
-    await retomar_e_reler(db, registro, lambda: travar(db, tenant_id, trava))
-    registrado = resultado.registrado
-    duplicado = resultado.duplicado
 
-    aceito = registrado or (
-        duplicado and (tipo == construtor.TIPO_CANCELAMENTO or repetida is not None)
+    resultado, proc = await transmitir(
+        db, registro, retomar_trava=lambda: travar(db, tenant_id, trava), enviar=enviar
     )
-    registro.cstat = resultado.cstat
-    registro.motivo = resultado.motivo
-    registro.protocolo_evento = resultado.protocolo
-    registro.proc_evento = proc.decode("utf-8") if proc is not None else None
-    if not duplicado:
-        # Registro ou rejeição: a resposta é sobre o XML enviado agora. No 631 fica o da tentativa pendente.
-        registro.xml_evento = assinado.decode("utf-8")
-    if aceito and tipo == construtor.TIPO_CANCELAMENTO:
-        documento.cancelado_em = datetime.now(UTC)
+    async with concluindo(db, registro, lambda: travar(db, tenant_id, trava)):
+        registrado = resultado.registrado
+        duplicado = resultado.duplicado
 
-    await auditoria.registrar(
-        db,
-        acao=perfil.acao_auditoria,
-        recurso_tipo=perfil.tipo_documento,
-        recurso_id=chave,
-        ator=ator,
-        tenant_id=tenant_id,
-        resultado=resultado.cstat,
-        detalhe={
-            "chave": chave,
-            "tipo_evento": tipo,
-            "sequencia": sequencia,
-            "cstat": resultado.cstat,
-            "aceito": aceito,
-        },
-    )
-    await db.commit()
+        aceito = registrado or (
+            duplicado and (tipo == construtor.TIPO_CANCELAMENTO or repetida is not None)
+        )
+        registro.cstat = resultado.cstat
+        registro.motivo = resultado.motivo
+        registro.protocolo_evento = resultado.protocolo
+        registro.proc_evento = proc.decode("utf-8") if proc is not None else None
+        if not duplicado:
+            # Registro ou rejeição: a resposta é sobre o XML enviado agora. No 631 fica o da tentativa pendente.
+            registro.xml_evento = assinado.decode("utf-8")
+        if aceito and tipo == construtor.TIPO_CANCELAMENTO:
+            documento.cancelado_em = datetime.now(UTC)
+
+        await auditoria.registrar(
+            db,
+            acao=perfil.acao_auditoria,
+            recurso_tipo=perfil.tipo_documento,
+            recurso_id=chave,
+            ator=ator,
+            tenant_id=tenant_id,
+            resultado=resultado.cstat,
+            detalhe={
+                "chave": chave,
+                "tipo_evento": tipo,
+                "sequencia": sequencia,
+                "cstat": resultado.cstat,
+                "aceito": aceito,
+            },
+        )
+        await db.commit()
 
     if duplicado and not aceito:
         raise ErroDeCliente(

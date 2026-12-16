@@ -43,6 +43,7 @@ def upgrade() -> None:
         sa.Column("protocolo_evento", sa.String(length=15), nullable=True),
         sa.Column("xml_evento", sa.Text(), nullable=True),
         sa.Column("proc_evento", sa.Text(), nullable=True),
+        sa.Column("reservado_ate", sa.DateTime(timezone=True), nullable=True),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -70,6 +71,10 @@ def upgrade() -> None:
         ),
     )
     op.create_index("ix_eventos_recebido_tenant_tipo", TABELA, ["tenant_id", "tipo_evento"])
+    # Reserva da tentativa em voo (`app.core.retorno_de_evento`): vale para os eventos de CT-e/MDF-e emitidos.
+    op.add_column(
+        "nfe_eventos", sa.Column("reservado_ate", sa.DateTime(timezone=True), nullable=True)
+    )
 
 
 def downgrade() -> None:
@@ -79,5 +84,6 @@ def downgrade() -> None:
             f"downgrade recusado: {TABELA} tem {linhas} linha(s); apagá-las esconderia desacordo "
             "possivelmente já registrado no fisco"
         )
+    op.drop_column("nfe_eventos", "reservado_ate")
     op.drop_index("ix_eventos_recebido_tenant_tipo", table_name=TABELA)
     op.drop_table(TABELA)

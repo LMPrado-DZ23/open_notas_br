@@ -624,6 +624,21 @@ class TestRecusasDoPedido:
         [linha] = (await sessao_db.execute(select(NfeEvento))).scalars().all()
         assert (linha.cstat, linha.protocolo_evento) == ("135", None)
 
+    async def test_retorno_sem_prova_e_504_do_catalogo_e_fica_guardado(
+        self, cliente, emitido, capturar, sessao_db
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = ret_evento(motivo="x" * 300)
+
+        resposta = await cancelar(cliente, emitido)
+
+        assert resposta.status_code == 504, resposta.text
+        assert "não respondeu" not in resposta.json()["detail"]
+        sessao_db.expire_all()
+        [linha] = (await sessao_db.execute(select(NfeEvento))).scalars().all()
+        assert linha.cstat is None and linha.reservado_ate is None
+        assert "x" * 300 in (linha.motivo or "")
+
     async def test_justificativa_curta_e_422(self, cliente, emitido, capturar) -> None:
         resposta = await cliente.post(
             f"{BASE}/cancelar", json={"justificativa": "curta"}, headers=emitido

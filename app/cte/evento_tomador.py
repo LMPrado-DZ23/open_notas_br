@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import Awaitable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -43,7 +42,12 @@ from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar
-from app.core.retorno_de_evento import RetornoSemProva, guardar, retomar_e_reler
+from app.core.retorno_de_evento import (
+    concluindo,
+    exigir_sem_reserva_vigente,
+    reservar,
+    transmitir,
+)
 from app.core.transmissao import exigir_producao_habilitada, modelo_do_codigo
 from app.core.ufs import sigla_de
 from app.cte import NS
@@ -61,6 +65,7 @@ from app.cte.evento_registro import (
     resposta_do_evento,
     url_evento,
 )
+from app.cte.evento_retorno import ResultadoEventoCTe
 from app.db.models.documento_recebido import DocumentoRecebido, EventoRecebido
 from app.db.models.tenant import Tenant
 from app.nfe.transporte import TransporteSOAP
@@ -352,6 +357,7 @@ async def registrar(
     url = await url_evento(db, perfil=perfil, uf=uf, ambiente=ambiente_documento)
 
     registro = next((item for item in do_tipo if item.sequencia == sequencia), None)
+    exigir_sem_reserva_vigente(registro)
     if registro is None:
         registro = EventoRecebido(
             tenant_id=tenant_id,
@@ -367,22 +373,20 @@ async def registrar(
         registro.protocolo_evento = None
         registro.proc_evento = None
         registro.xml_evento = assinado.decode("utf-8")
+    reservar(registro)
     await db.commit()
 
-    resposta = await enviar_evento(
-        transporte=transporte,
-        executar=executar,
-        circuito=chave_sefaz(uf, perfil.circuito),
-        autorizador=uf,
-        url=url,
-        assinado=assinado,
-    )
-
-    def retomar() -> Awaitable[None]:
-        return travar(db, tenant_id, trava)
-
-    try:
-        resultado, proc = ler_desfecho(
+    # Sem trava durante a rede: a tentativa fica reservada e a trava volta depois, com a linha relida.
+    async def enviar() -> tuple[ResultadoEventoCTe, bytes | None]:
+        resposta = await enviar_evento(
+            transporte=transporte,
+            executar=executar,
+            circuito=chave_sefaz(uf, perfil.circuito),
+            autorizador=uf,
+            url=url,
+            assinado=assinado,
+        )
+        return ler_desfecho(
             resposta,
             assinado=assinado,
             ambiente=tp_amb_evento,
@@ -390,36 +394,37 @@ async def registrar(
             tipo=tipo,
             sequencia=sequencia,
         )
-    except RetornoSemProva as sem_prova:
-        await guardar(db, registro, sem_prova, retomar_trava=retomar)
-        raise
-    await retomar_e_reler(db, registro, retomar)
-    registrado, duplicado = resultado.registrado, resultado.duplicado
-    aceito = registrado or (duplicado and repetida is not None)
-    registro.cstat = resultado.cstat
-    registro.motivo = resultado.motivo
-    registro.protocolo_evento = resultado.protocolo
-    registro.proc_evento = proc.decode("utf-8") if proc is not None else None
-    if not duplicado:
-        registro.xml_evento = assinado.decode("utf-8")
 
-    await auditoria.registrar(
-        db,
-        acao=perfil.acao_auditoria,
-        recurso_tipo=perfil.tipo_documento,
-        recurso_id=chave,
-        ator=ator,
-        tenant_id=tenant_id,
-        resultado=resultado.cstat,
-        detalhe={
-            "chave": chave,
-            "tipo_evento": tipo,
-            "sequencia": sequencia,
-            "cstat": resultado.cstat,
-            "aceito": aceito,
-        },
+    resultado, proc = await transmitir(
+        db, registro, retomar_trava=lambda: travar(db, tenant_id, trava), enviar=enviar
     )
-    await db.commit()
+    async with concluindo(db, registro, lambda: travar(db, tenant_id, trava)):
+        registrado, duplicado = resultado.registrado, resultado.duplicado
+        aceito = registrado or (duplicado and repetida is not None)
+        registro.cstat = resultado.cstat
+        registro.motivo = resultado.motivo
+        registro.protocolo_evento = resultado.protocolo
+        registro.proc_evento = proc.decode("utf-8") if proc is not None else None
+        if not duplicado:
+            registro.xml_evento = assinado.decode("utf-8")
+
+        await auditoria.registrar(
+            db,
+            acao=perfil.acao_auditoria,
+            recurso_tipo=perfil.tipo_documento,
+            recurso_id=chave,
+            ator=ator,
+            tenant_id=tenant_id,
+            resultado=resultado.cstat,
+            detalhe={
+                "chave": chave,
+                "tipo_evento": tipo,
+                "sequencia": sequencia,
+                "cstat": resultado.cstat,
+                "aceito": aceito,
+            },
+        )
+        await db.commit()
 
     if duplicado and not aceito:
         raise ErroDeCliente(

@@ -32,6 +32,18 @@ async def _tabela_existe() -> bool:
         await conexao.close()
 
 
+async def _colunas_de_reserva() -> set[str]:
+    """Tabelas que têm `reservado_ate` (a reserva da tentativa em voo, `app.core.retorno_de_evento`)."""
+    conexao = await _conexao()
+    try:
+        linhas = await conexao.fetch(
+            "select table_name from information_schema.columns where column_name = 'reservado_ate'"
+        )
+    finally:
+        await conexao.close()
+    return {linha["table_name"] for linha in linhas}
+
+
 async def _semear() -> None:
     conexao = await _conexao()
     try:
@@ -86,6 +98,7 @@ def test_migration_0070_sobe_confere_e_recusa_descer_com_dado() -> None:
     assert preparar.returncode == 0, preparar.stderr
     assert _alembic("upgrade", "head").returncode == 0
     assert _rodar(_tabela_existe())
+    assert _rodar(_colunas_de_reserva()) == {"nfe_eventos", "eventos_recebido"}
     conferencia = _alembic("check")
     assert conferencia.returncode == 0, conferencia.stdout + conferencia.stderr
 
@@ -99,6 +112,7 @@ def test_migration_0070_sobe_confere_e_recusa_descer_com_dado() -> None:
         _rodar(_apagar_eventos())
         assert _alembic("downgrade", "0047").returncode == 0
         assert not _rodar(_tabela_existe())
+        assert _rodar(_colunas_de_reserva()) == set()
         assert _alembic("upgrade", "head").returncode == 0
         assert _rodar(_tabela_existe())
     finally:
