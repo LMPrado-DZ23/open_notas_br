@@ -1652,6 +1652,41 @@ class TestDesfechoDesconhecido:
         [linha] = await _eventos(sessao_db)
         assert (linha.cstat, linha.protocolo_evento) == ("135", None)
 
+    async def test_resolvida_por_outra_durante_a_espera_com_retorno_que_prova_nao_e_sobrescrita(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db, monkeypatch
+    ) -> None:
+        """Outra requisição conclui a linha enquanto esta espera: a trava volta DEPOIS da rede, com a linha relida,
+        e o desfecho da outra vale (esta não grava por cima)."""
+        from app.mdfe import evento_servico
+        from sqlalchemy import update
+
+        estado, enviados = capturar
+        estado["resposta"] = resposta(tipo="110114")
+        original = evento_servico.travar
+        chamadas = 0
+
+        async def travar(db, tenant_id, chave):
+            nonlocal chamadas
+            chamadas += 1
+            if chamadas == 2:
+                await sessao_db.execute(update(NfeEvento).values(cstat="135"))
+                await sessao_db.commit()
+            await original(db, tenant_id, chave)
+
+        monkeypatch.setattr(evento_servico, "travar", travar)
+
+        retorno = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert retorno.status_code == 409, retorno.text
+        assert retorno.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        # Sem trava durante a rede, esta requisição enviou; o que ela NÃO faz é gravar por cima do desfecho
+        # que a outra já deixou na linha (cstat 135 sem protocolo de evento).
+        assert len(enviados) == 1
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.protocolo_evento) == ("135", None)
+
 
 class TestAuditoriaNaMesmaTransacao:
     async def test_falha_na_auditoria_nao_deixa_evento_aceito_sem_trilha(
@@ -2663,6 +2698,35 @@ class TestConfirmacaoDoServico:
         from sqlalchemy import update
 
         _estado, enviados = capturar
+        original = evento_contratante.travar
+        chamadas = 0
+
+        async def travar(db, tenant_id, nome):
+            nonlocal chamadas
+            chamadas += 1
+            if chamadas == 2:
+                await sessao_db.execute(update(EventoRecebido).values(cstat="135"))
+                await sessao_db.commit()
+            await original(db, tenant_id, nome)
+
+        monkeypatch.setattr(evento_contratante, "travar", travar)
+
+        resposta_http = await confirmar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta_http.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        assert len(enviados) == 1
+        [linha] = await _eventos_recebido(sessao_db)
+        assert (linha.cstat, linha.protocolo_evento) == ("135", None)
+
+    async def test_resolvida_por_outra_durante_a_espera_com_retorno_que_prova_nao_e_sobrescrita(
+        self, cliente, tenant_pronto, mdfe_recebido, capturar, sessao_db, monkeypatch
+    ) -> None:
+        from app.db.models.documento_recebido import EventoRecebido
+        from app.mdfe import evento_contratante
+        from sqlalchemy import update
+
+        estado, enviados = capturar
+        estado["resposta"] = _ret("110117")
         original = evento_contratante.travar
         chamadas = 0
 
