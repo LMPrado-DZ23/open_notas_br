@@ -1,7 +1,7 @@
 """NF3e (modelo 66): numeração por identidade, série e ambiente; CHECK de modelo de webservices_sefaz com '66'
 
 Revision ID: 0050
-Revises: 0047
+Revises: 0070
 Create Date: 2026-12-13
 
 1. `numeracao_nf3e` nasce vazia: contador por tenant, CNPJ do emitente, série e `tpAmb` (ver
