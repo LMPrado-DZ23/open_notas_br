@@ -117,7 +117,7 @@ reenviar A1 e regravar segredos à mão. Esse caminho continua válido como últ
 | Emissão retorna **503 com `Retry-After`** | circuito aberto: a SEFAZ falhou repetidamente | aguardar o `Retry-After`; conferir `GET /health/circuitos` e `opennotas_circuito_estado` em `/metrics` |
 | Emissão retorna **502** com `cStat` | rejeição ou erro do autorizador | ler `cStat`/`xMotivo` no corpo; rejeição fiscal **não** deve ser repetida |
 | Webhooks parados | `opennotas_worker_batimento 0` ou `worker.ok: false` em `/health` | subir/reiniciar o worker; conferir Redis |
-| Job falhando sempre | item em `dlq` | `POST /v1/admin/dlq/{id}/replay?tenant_id=…` com `X-Admin-Key` (rota **404** se `ADMIN_HABILITADO=false`) |
+| Job falhando sempre | item em `dlq` | `POST /v1/admin/dlq/{id}/replay?tenant_id=…` com `Authorization: Bearer` de um `SUPER_ADMIN` (em produção) ou `X-Admin-Key` (fora de produção); rota **404** se `ADMIN_HABILITADO=false` — ver `docs/SEGURANCA/admin-producao.md` |
 | Rate limit não bloqueia | Redis indisponível | **fail-open por desenho** (`app/core/ratelimit.py`: storage fora ⇒ permite) |
 | Certificado não abre | chave-mestra trocada ou ausente | reenviar o A1 (ver 5.2) |
 

@@ -27,7 +27,7 @@ CATALOGO = DIR / "doc-catalogo-de-servicos.html"
 PAGINAS = DIR / "doc-integra-contador-paginas-20261213.tar.xz"
 INDICE = DIR / "doc-integra-contador-indice-paginas.tsv"
 LOJA = DIR / "loja-serpro-produto-integracontador.json"
-ADR = RAIZ / "docs" / "adr" / "0018-conector-integra-contador.md"
+ADR = RAIZ / "docs" / "adr" / "0042-conector-integra-contador.md"
 _PADRAO_ID_SERVICO = re.compile(r"\b[A-Z][A-Z0-9]{3,}\d{2,3}\b")
 
 

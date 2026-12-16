@@ -1,6 +1,6 @@
 """Operações do Integra Contador com o banco: credencial, procuração, procurador, idempotência, prova e reconciliação.
 
-Ciclo de uma escrita (`/Declarar` ou `/Emitir`), ADR 0018 item 5, o mesmo para todo serviço:
+Ciclo de uma escrita (`/Declarar` ou `/Emitir`), ADR 0042 item 5, o mesmo para todo serviço:
 
 1. **sob trava** da chave de idempotência e do par (contribuinte, período) do grupo do serviço: chave repetida com
    o mesmo corpo devolve a operação gravada; com outro corpo é `IDEMPOTENCIA_CONFLITO`; operação sem desfecho do
@@ -43,6 +43,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
+from app.core.modelos_producao import MODELO_INTEGRA_CONTADOR
 from app.core.transmissao import exigir_producao_habilitada
 from app.core.vault import ErroDeCriptografia, obter_cofre
 from app.core.xml_seguro import ler_xml_externo
@@ -76,7 +77,7 @@ from app.nfe.transporte_tenant import certificado_para_conexao, contexto_tls
 
 Ambiente = Literal["simulacao", "producao"]
 #: Slug em `tenant.producao_modelos` que habilita chamada ao Integra Contador real.
-MODELO_PRODUCAO: Final = "integra-contador"
+MODELO_PRODUCAO: Final = MODELO_INTEGRA_CONTADOR
 OPERACAO_CERTIFICADO: Final = "integra_contador"
 ABERTAS: Final = ("enviando", "indeterminada")
 #: Mensagens do PGDAS-D que dizem "não há declaração no período" (`MSG_ISN_005` e `MSG_ISN_027`).

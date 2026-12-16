@@ -107,14 +107,10 @@ class TestJobsSimples:
 
 
 class TestEntregarWebhooks:
-    async def test_processa_e_commita(self, monkeypatch) -> None:
-        commits: list[bool] = []
+    async def test_processa_com_a_sessao_do_worker(self, monkeypatch) -> None:
         contagem = {"entregues": 3}
 
         class Sessao:
-            async def commit(self) -> None:
-                commits.append(True)
-
             async def __aenter__(self) -> Sessao:
                 return self
 
@@ -126,6 +122,7 @@ class TestEntregarWebhooks:
                 return Sessao()
 
         async def processar_falso(sessao) -> dict[str, int]:
+            assert isinstance(sessao, Sessao)
             return contagem
 
         monkeypatch.setattr(
@@ -134,4 +131,3 @@ class TestEntregarWebhooks:
         monkeypatch.setattr("app.webhooks.service.processar_pendentes", processar_falso)
 
         assert await worker.entregar_webhooks({"redis": RedisFalso()}) == contagem
-        assert commits == [True]

@@ -91,8 +91,9 @@ async def test_aplica_rejeicao_sem_criar_prova_de_autorizacao() -> None:
     )
 
     assert resultado.autorizada is False
-    assert documento.codigo_status == "539"
-    assert documento.mensagem_status == "Rejeitado"
+    # Na consulta, 539 não decide sobre o documento: o `SEM_CONF` continua mandando consultar.
+    assert documento.codigo_status == "SEM_CONF"
+    assert documento.mensagem_status is None
     assert documento.xml_autorizado is None
 
 

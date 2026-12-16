@@ -13,6 +13,10 @@ resultado do Web Service de Consulta Status do Serviço" (§11.3.3). A consulta 
 SVC ativada para a UF responde `113` ("Serviço SVC em operação", §4.6.5, regra M04) e a desativada `114` (M05). Só
 o `113` libera a emissão: nada é gerado nem gravado antes disso.
 
+**Consulta e cancelamento.** O documento autorizado na SVC é consultado nela "a qualquer tempo, independente da SVC
+estar ativa para recepção" (MOC CT-e 4.00 §4.5.6), e o cancelamento na SVC só atinge o que ela autorizou (§6.2.1). A
+SVC recusa os demais eventos (regra N09, 530): a carta de correção vai ao autorizador normal.
+
 O EPEC do CT-e (evento 110113 na SVC) deixou de ser aceito com a NT CT-e 2026.004 v1.02 §6 (rejeição 629); a
 contingência sem autorização prévia do CT-e e do CT-e OS é o off-line (tpEmis 2), regularizado por
 `/v1/contingencia` como o do MDF-e.
@@ -23,6 +27,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contingencia.svc import svc_da_chave
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
@@ -115,5 +120,6 @@ __all__ = [
     "AUTORIZADOR_DA_SVC",
     "CSTAT_SVC_EM_OPERACAO",
     "exigir_svc_em_operacao",
+    "svc_da_chave",
     "url_da_svc",
 ]

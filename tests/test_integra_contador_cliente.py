@@ -1,4 +1,4 @@
-"""Conector comum do Integra Contador (ADR 0018) contra o simulador em processo e transportes falsos.
+"""Conector comum do Integra Contador (ADR 0042) contra o simulador em processo e transportes falsos.
 
 O que se prova, sem rede:
 

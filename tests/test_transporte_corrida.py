@@ -3,12 +3,17 @@
 Com o pré-check do patch 05, o replay **sequencial** devolve o documento existente. Mas duas chamadas
 simultâneas passam as duas pelo `select`, **as duas transmitem** e a segunda morre no
 `uq_fiscal_documents_tenant_chave` — depois de uma chamada real ao autorizador.
+
+Desde o CT-e Simplificado (2026-12-15) a trava não atravessa a rede: a primeira grava a reserva ("em voo") e solta a
+trava no commit, antes de chamar o autorizador. A segunda, enquanto a primeira está na rede, **não espera** a trava:
+acha a reserva e responde 409 `IDEMPOTENCIA_EM_ANDAMENTO` sem enviar; repetida depois, devolve a prova.
 """
 
 from __future__ import annotations
 
 import asyncio
 import uuid
+from dataclasses import dataclass
 from types import SimpleNamespace
 
 import pytest
@@ -20,6 +25,13 @@ from app.db.session import obter_sessionmaker
 from tests.trava_controlada import ate, controlar_trava
 
 CHAVE = "35261211222333000181570010000000011000000019"
+
+
+@dataclass(frozen=True)
+class DadosMinimos:
+    """O que o fluxo lê do documento: o grupo do responsável técnico, preenchido antes de assinar."""
+
+    responsavel_tecnico: object | None = None
 
 
 @pytest.fixture
@@ -97,7 +109,7 @@ async def test_duas_transmissoes_simultaneas(tenant_transporte, monkeypatch) -> 
                 uf="SP",
                 ambiente=AmbienteFiscal.HOMOLOGACAO,
                 assinar=lambda _d, _c: b"<cte/>",
-                para_dominio=object(),
+                para_dominio=DadosMinimos(),
                 transmitir=transmitir,
                 interpretar=interpretar,
                 montar_proc=lambda _r, _a: b"<cteProc/>",
@@ -106,15 +118,19 @@ async def test_duas_transmissoes_simultaneas(tenant_transporte, monkeypatch) -> 
             return "ok"
         except Exception as exc:
             await sessao.rollback()
-            return type(exc).__name__
+            return getattr(getattr(exc, "codigo", None), "value", type(exc).__name__)
 
-    async with fabrica() as a, fabrica() as b:
+    async with fabrica() as a, fabrica() as b, fabrica() as c:
         tarefa_a = asyncio.create_task(emitir(a))
         await ate(na_rede, tarefa_a)
-        tarefa_b = asyncio.create_task(emitir(b))
-        await trava.ate_ficar_ocupada(tarefa_b)
+        # A primeira está na rede e a trava está livre: a segunda não espera, responde sem transmitir.
+        segunda = await emitir(b)
+        assert trava.tentativas_ocupadas == 0, (
+            "a trava ficou presa durante a chamada ao autorizador"
+        )
         liberar.set()
-        resultados = [await tarefa_a, await tarefa_b]
+        primeira = await tarefa_a
+        terceira = await emitir(c)
 
-    assert resultados == ["ok", "ok"], f"transmissões simultâneas: {resultados}"
+    assert [primeira, segunda, terceira] == ["ok", "IDEMPOTENCIA_EM_ANDAMENTO", "ok"]
     assert len(transmissoes) == 1, f"chamadas ao autorizador: {len(transmissoes)} (esperado 1)"

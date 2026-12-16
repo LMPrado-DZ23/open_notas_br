@@ -158,6 +158,31 @@ def lista_erros_lote(*pares: tuple[int, str]) -> str:
     return f"<ListaMensagemRetornoLote>{itens}</ListaMensagemRetornoLote>"
 
 
+def retorno_substituicao(
+    *,
+    substituida: str = "2026000001",
+    rps_substituida: int = 1,
+    substituidora: str = "2026000002",
+    rps_substituta: int = 2,
+    alerta: str = "",
+) -> str:
+    """`SubstituirNfseResposta`: a nota cancelada (`NfseSubstituida`) e a nova (`NfseSubstituidora`)."""
+    cancelada = comp_nfse(substituida, rps=rps_substituida, cancelada=True)
+    nova = comp_nfse(substituidora, rps=rps_substituta)
+    return resposta(
+        "SubstituirNfseResposta",
+        "<RetSubstituicao>"
+        f"<NfseSubstituida>{cancelada}{alerta}</NfseSubstituida>"
+        f"<NfseSubstituidora>{nova}</NfseSubstituidora></RetSubstituicao>",
+    )
+
+
+def lista_servicos(elemento: str, *rps: int, pagina: int = 1) -> str:
+    """Resposta de consulta por filtro: uma NFS-e por RPS, com `Pagina` (`ListaNfse`)."""
+    notas = "".join(comp_nfse(f"20260000{n:02d}", rps=n) for n in rps)
+    return resposta(elemento, f"<ListaNfse>{notas}<Pagina>{pagina}</Pagina></ListaNfse>")
+
+
 def resposta(elemento: str, conteudo: str) -> str:
     return f'<{elemento} xmlns="{NS_NFSE}">{conteudo}</{elemento}>'
 

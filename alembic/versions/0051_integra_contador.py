@@ -1,10 +1,10 @@
 """Integra Contador: credencial selada do contrato e operações com efeito na Receita
 
 Revision ID: 0051
-Revises: 0047
+Revises: 0070
 Create Date: 2026-12-15
 
-Só tabelas novas e vazias (ADR 0018): nenhuma tabela existente muda, então o upgrade é seguro com qualquer volume
+Só tabelas novas e vazias (ADR 0042): nenhuma tabela existente muda, então o upgrade é seguro com qualquer volume
 de dados e o código anterior continua válido durante o deploy.
 
 1. `integra_contador_credenciais`: consumer key e secret selados, um contratante por tenant;
@@ -13,7 +13,7 @@ de dados e o código anterior continua válido durante o deploy.
 O downgrade **recusa** quando há dado: desfazer apagaria a prova de declarações transmitidas à Receita e o estado
 de operações sem desfecho, que só a consulta resolve. Vazias, desfaz tudo.
 
-O número 0051 e o `down_revision` 0047 são provisórios: o integrador religa a cadeia na mescla.
+Religada depois da 0070 (cabeça da cadeia de main na mescla); a 0068 segue a esta e é a cabeça.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0051"
-down_revision: str | None = "0047"
+down_revision: str | None = "0070"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -68,7 +68,7 @@ def upgrade() -> None:
     )
     op.create_table(
         "integra_contador_operacoes",
-        # A prova não vai embora com o tenant: guarda fiscal (CTN art. 173), ADR 0018.
+        # A prova não vai embora com o tenant: guarda fiscal (CTN art. 173), ADR 0042.
         *_comuns("integra_contador_operacoes", "RESTRICT"),
         sa.Column("chave_idempotencia", sa.String(length=120), nullable=False),
         sa.Column("hash_pedido", sa.String(length=64), nullable=False),

@@ -3,7 +3,7 @@
 Só o dono do tenant: `/v1/me` e `/v1/integra-contador` estão em `app.api.deps.ROTAS_SO_DO_DONO` (a credencial de
 vínculo recebe 403). A chave do dono passa pelo escopo de sempre: `GET` exige `leitura`, `POST` exige `emissao`, e
 `ambiente=producao` exige ainda o modelo `integra-contador` habilitado pelo operador e o escopo `producao`
-(`exigir_producao_habilitada`). Desenho em `docs/adr/0018-conector-integra-contador.md`.
+(`exigir_producao_habilitada`). Desenho em `docs/adr/0042-conector-integra-contador.md`.
 
 - `ambiente=simulacao`: o simulador em processo (`app.integra_contador.simulador`), com prova marcada como
   sintética; bloqueado fora de teste como toda simulação fiscal (`SIMULACAO_FISCAL_HABILITADA`).

@@ -98,6 +98,17 @@ class TestGeracao:
         )
         assert resposta.status_code == 422
 
+    async def test_codificacao_multibyte_sem_bom_da_422_e_nao_500(self, cliente, tenant) -> None:
+        """Achado do fuzz (`test_propriedade_xml_hostil.py`): o `ElementTree` recusa a codificação com
+        `ValueError`, que escapava do `parse_seguro` como erro não tratado em vez de `XmlInvalido`."""
+        documento = '<?xml version="1.0" encoding="utf-16-le"?><nfeProc/>'.encode("utf-16-le")
+        resposta = await cliente.post(
+            "/v1/representacoes?formato=danfe",
+            files={"arquivo": ("utf16.xml", documento, "application/xml")},
+            headers=cabecalho(tenant),
+        )
+        assert resposta.status_code == 422, resposta.text
+
     async def test_arquivo_vazio_da_422(self, cliente, tenant) -> None:
         resposta = await cliente.post(
             "/v1/representacoes?formato=danfe",

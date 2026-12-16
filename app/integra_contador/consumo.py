@@ -1,4 +1,4 @@
-"""Teto de requisições e orçamento por tenant no Integra Contador (D37, ADR 0018 item 5).
+"""Teto de requisições e orçamento por tenant no Integra Contador (D37, ADR 0042 item 5).
 
 Fontes: preços por requisição da Loja Serpro (`F-IC-LOJA-PRODUTO`, aba Preço, faixa 1: Consulta R$ 0,24, Emissão
 R$ 0,32, Declaração R$ 0,40) e bilhetagem de `doc-codigos-de-retorno.html` (200, 202 e 403 cobrados; `/Apoiar` e

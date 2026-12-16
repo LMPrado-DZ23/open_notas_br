@@ -4,7 +4,7 @@ Revision ID: 0068
 Revises: 0051
 Create Date: 2026-12-15
 
-Só tabelas novas e vazias (ADR 0018): nenhuma tabela existente muda, então o upgrade é seguro com qualquer volume
+Só tabelas novas e vazias (ADR 0042): nenhuma tabela existente muda, então o upgrade é seguro com qualquer volume
 de dados e o código anterior continua válido durante o deploy.
 
 1. `integra_contador_limites`: teto de requisições, orçamento e percentual do aviso, um por tenant;

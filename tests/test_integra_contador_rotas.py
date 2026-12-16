@@ -1,4 +1,4 @@
-"""Rotas do Integra Contador (ADR 0018) contra o simulador em processo e PostgreSQL real.
+"""Rotas do Integra Contador (ADR 0042) contra o simulador em processo e PostgreSQL real.
 
 O que se prova:
 

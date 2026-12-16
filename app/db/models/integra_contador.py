@@ -1,4 +1,4 @@
-"""Integra Contador (ADR 0018): credencial do contrato com o Serpro e operações com efeito na Receita.
+"""Integra Contador (ADR 0042): credencial do contrato com o Serpro e operações com efeito na Receita.
 
 **Credencial.** Consumer key e secret ficam **selados** juntos (AES-256-GCM pelo cofre do serviço, AAD = tenant +
 CNPJ do contratante): o blob copiado para outro tenant, ou com outro contratante, não abre. Só o CNPJ do contratante

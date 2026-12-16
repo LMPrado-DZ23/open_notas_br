@@ -1,4 +1,4 @@
-# ADR 0018 — Conector comum do Integra Contador (Serpro)
+# ADR 0042 — Conector comum do Integra Contador (Serpro)
 
 - **Estado:** aceita; conector comum e PGDAS-D implementados em 2026-12-15 (ver "Implementação"); no segundo lote,
   teto e orçamento (D37), procurações, Autentica Procurador, regime de apuração e DEFIS (ver "Segundo lote");

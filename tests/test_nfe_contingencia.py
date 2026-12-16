@@ -17,15 +17,14 @@ import json
 from pathlib import Path
 
 import pytest
+from app.contingencia.regras import ARQUIVO_SVC_NFE, ContingenciaInvalida, svc_da_uf
 from app.core.schemas import raiz_schemas
 from app.nfe.contingencia import (
     DESCRICOES,
     ContingenciaIndisponivel,
     ModoEmissao,
-    autorizador_de_contingencia,
     classificar,
     disponiveis,
-    mapa_ufs,
 )
 from lxml import etree
 
@@ -82,6 +81,11 @@ class TestContraOXsd:
         assert set(DESCRICOES) == set(ModoEmissao)
 
 
+def mapa_ufs() -> dict[str, list[str] | str]:
+    dados: dict[str, list[str] | str] = json.loads(ARQUIVO_SVC_NFE.read_text(encoding="utf-8"))
+    return dados
+
+
 class TestMapaDeUfs:
     def test_total_de_ufs(self) -> None:
         dados = mapa_ufs()
@@ -103,19 +107,19 @@ class TestMapaDeUfs:
 
     @pytest.mark.parametrize("uf", ["SP", "MG", "RS", "TO"])
     def test_svc_an(self, uf: str) -> None:
-        assert autorizador_de_contingencia(uf) == "SVC-AN"
+        assert svc_da_uf("55", uf)[0] == "SVC-AN"
 
     @pytest.mark.parametrize("uf", ["GO", "AM", "PR", "MT"])
     def test_svc_rs(self, uf: str) -> None:
-        assert autorizador_de_contingencia(uf) == "SVC-RS"
+        assert svc_da_uf("55", uf)[0] == "SVC-RS"
 
     def test_aceita_minuscula_e_espaco(self) -> None:
-        assert autorizador_de_contingencia(" go ") == "SVC-RS"
+        assert svc_da_uf("55", " go ")[0] == "SVC-RS"
 
     @pytest.mark.parametrize("uf", ["XX", "", "SPP"])
     def test_uf_desconhecida_recusa(self, uf: str) -> None:
-        with pytest.raises(ContingenciaIndisponivel, match="autorizador de contingência"):
-            autorizador_de_contingencia(uf)
+        with pytest.raises(ContingenciaInvalida, match="sem SVC"):
+            svc_da_uf("55", uf)
 
 
 class TestDisponibilidade:

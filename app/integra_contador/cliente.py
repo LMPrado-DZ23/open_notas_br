@@ -1,4 +1,4 @@
-"""Cliente comum do Integra Contador: autenticação, envelope, erros e repetição segura (ADR 0018, itens 1 a 5).
+"""Cliente comum do Integra Contador: autenticação, envelope, erros e repetição segura (ADR 0042, itens 1 a 5).
 
 O transporte HTTP é **injetado** (`httpx.AsyncBaseTransport`): em teste e em `ambiente=simulacao` é o simulador
 em processo (`app.integra_contador.simulador`); em produção é o transporte com o e-CNPJ do contratante em mTLS

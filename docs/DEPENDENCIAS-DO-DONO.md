@@ -28,7 +28,7 @@ o que resta aqui são credenciais e habilitações externas.
 | D1 | ~~Certificado A1~~ — **resolvido em 2026-12-04**: há **dois certificados (PF e PJ) na máquina**, disponíveis para teste até o estágio final. **Envio de nota NÃO autorizado.** | testes de assinatura, mTLS e cadeia; todos os estágios **antes** da transmissão | `HOMOLOGATED` (que exige protocolo real) | — |
 | D2 | **Credenciamento NF-e/CT-e/MDF-e** na SEFAZ da UF | transmissão real | `HOMOLOGATED` de NF-e (55), CT-e (57), MDF-e (58) | F1, F2, F4, F5 |
 | D3 | **CSC / `idToken`** da NFC-e | QR Code e autorização | NFC-e em homologação; geração/Qr Code pode ser implementada e testada com CSC de teste | F3 |
-| D4 | **Contrato/credencial municipal** de NFS-e (ABRASF e outros) | driver municipal | NFS-e municipal além do padrão nacional | F9 |
+| D4 | **Contrato/credencial municipal** de NFS-e (ABRASF e outros) | driver municipal | NFS-e municipal além do padrão nacional; as três células "NFS-e municipal por padrão" (driver municipal específico: emissão, consulta, cancelamento) ficam `NOT_STARTED` até o dono indicar o município **e** haver padrão documentado dele. Goiânia é aderente ao Emissor Nacional e não ganha driver ABRASF sem confirmação (missão V7, E13) | F9 |
 | D5 | **Gateway de cobrança** (escolha comercial) | planos e cobrança | F14 só planeja; nada integra | F14 |
 | D29 | **Contrato/credencial da NFS-e de Goiânia** (ABRASF 2.04) | emissão e consulta municipais reais | `HOMOLOGATED` de NFS-e de Goiânia | F9 |
 | D30 | **Contrato da API Integra Contador (SERPRO)** (detalhado em D33 a D38, seção 1.2 ao fim deste arquivo) | consulta de procurações por serviço (`PROCURACOES` / `OBTERPROCURACAO41`, documentado em `sources/oficiais/integra-contador-2026-12-13/`) | representação por procuração automatizada; hoje só implementável o que a NFS-e nacional já expõe | F10 |
@@ -62,7 +62,7 @@ tudo o que não depende do certificado é implementado e testado até `TESTED_IN
 
 | # | Item | O que destrava | Observação |
 |---|---|---|---|
-| D6 | **Autorização escrita para `tpAmb=1`**, por emitente e por operação | primeira emissão real em produção | A6: sem isso, a flag fica desligada e a célula não passa de `TESTED_INTEGRATION` |
+| D6 | **Autorização escrita para `tpAmb=1`**, por emitente e por operação | primeira emissão real em produção | A6: sem isso, a flag fica desligada e a célula não passa de `TESTED_INTEGRATION`. NFS-e nacional: o que ter, decidir e desfazer está em [`NFSE-PRODUCAO-CHECKLIST.md`](NFSE-PRODUCAO-CHECKLIST.md) |
 | D7 | **Autorização para publicar no PyPI** | release do pacote `notasbr` | o job pausa no environment `pypi` esperando aprovação |
 | D8 | **Proteção de branch no `main`** | impede merge sem check | issue #52; se o nome do check divergir, trava todos os merges |
 | D9 | **Pentest externo** (opcional, recomendado) | evidência independente | F16 recomenda; não bloqueia o restante |
@@ -73,7 +73,7 @@ tudo o que não depende do certificado é implementado e testado até `TESTED_IN
 |---|---|---|---|
 | D10 | ~~Pacote oficial da reforma tributária para NF-e/NFC-e~~ **RESOLVIDO em 2026-12-03**: pacote **010h v1.03** (52.038 B, `bcbf6b27…`) traz `gIBSCBS`, `gIBS`, `gCBS`, `gIBSSN` e `gIBSCBSMono` em `DFeTiposBasicos_v1.00.xsd`; também a NT 2025.002 v1.53 e a LC 214/2025 | F6 | desbloqueado |
 | D11 | ~~Manuais de contingência e de NFC-e (QR Code, SVC)~~ **RESOLVIDO em 2026-12-03**: MOC 7.0 completo (visão geral + Anexos I a IV), DANFE NFC-e e QR Code v6.0, contingência offline v2.0, SVC-AN e SVC-RS, manual de contingência, todos com hash no manifesto | F3, F5 | desbloqueado |
-| D12 | Contratos/URLs municipais de NFS-e | F9 | depende de D4 |
+| D12 | Contratos/URLs municipais de NFS-e | F9 | depende de D4. No ABRASF 2.04 genérico isto também é o que falta para `HOMOLOGATED` de transmissão, autorização síncrona e assíncrona, consulta, cancelamento e lote (`CONTRATO_MUNICIPAL`); contingência por RPS (prazo e circulação do RPS são do município) e representação em PDF (o manual 2.04 não define leiaute de impressão) esperam o contrato de cada prefeitura |
 | D13 | XSD/MOC de NFCom, NF3e, BP-e, NFAg, CT-e OS | F18 | pesquisa por documento |
 | D17 | ~~Tabela do Simples com valor a deduzir~~ **RESOLVIDO em 2026-12-03** — o diagnóstico anterior estava **errado**: a LC 123/2006 traz a coluna, com o nome **"Valor a Deduzir (em R$)"** (5 ocorrências, uma por anexo). A busca anterior procurou "Parcela a Deduzir", que não existe no texto legal. Arquivos e hashes em `sources/manifest.yaml` | F11 | desbloqueado |
 | D16 | ~~Pacote oficial de distribuição DF-e e manifestação~~ **RESOLVIDO em 2026-12-03**: pacote DF-e v1.04 (7.199 B, `9bd6d478…`) e evento de Manifestação v1.01 (12.421 B, `05877dd4…`), ambos do Portal Nacional da NF-e; XSDs instalados e compilando | F2 (DF-e e manifestação) | desbloqueado |
@@ -218,4 +218,4 @@ Onde o dono entrega, quando tiver (sem mudar código):
 Notas que valem para qualquer chamada futura (da documentação oficial, `F-IC-TIMEOUT`): o `504` é estado
 indeterminado (a Receita pode ter concluído); não reenviar transmissão sem consultar antes.
 
-O desenho do conector está em `docs/adr/0018-conector-integra-contador.md`.
+O desenho do conector está em `docs/adr/0042-conector-integra-contador.md`.

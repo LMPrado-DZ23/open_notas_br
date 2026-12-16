@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import date, datetime, timedelta, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel, Field
@@ -29,7 +29,9 @@ from app.core.transmissao import exigir_escopo_de_transmissao
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.mdfe import evento as construtor
+from app.mdfe import evento_contratante
 from app.mdfe.evento_servico import registrar
+from app.mdfe.schemas import PagamentoIn
 from app.nfe.transporte import TransporteSOAP
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
@@ -88,6 +90,41 @@ class InclusaoDFeMDFeIn(BaseModel):
         min_length=construtor.NOME_MIN, max_length=construtor.NOME_MAX
     )
     documentos: list[DocumentoDFeIn] = Field(min_length=1)
+
+
+class PagamentoDaOperacaoIn(PagamentoIn):
+    """`infPag` do evento 110116: o do MDF-e rodoviário, sem `indAltoDesemp`, que o leiaute do evento não tem."""
+
+    alto_desempenho: Literal[False] = False
+
+
+class PagamentoOperacaoMDFeIn(BaseModel):
+    quantidade_viagens: int = Field(
+        ge=1,
+        le=99999,
+        description="qtdViagens: total de viagens realizadas com o pagamento do frete",
+    )
+    numero_viagem: int = Field(
+        ge=1, le=99999, description="nroViagem: número de referência da viagem do MDF-e"
+    )
+    pagamentos: list[PagamentoDaOperacaoIn] = Field(min_length=1, description="infPag, de 1 a n")
+
+
+class AlteracaoPagamentoMDFeIn(BaseModel):
+    pagamento: PagamentoDaOperacaoIn = Field(
+        description="infPag: um só por evento (MOC MDF-e 3.00b §6.7, HP04 1-1); dados novos do contratante"
+    )
+
+
+class ConfirmacaoServicoMDFeIn(BaseModel):
+    ambiente: str | None = Field(
+        default=None,
+        pattern="^(homologacao|producao)$",
+        description=(
+            "opcional; escolhe entre o MDF-e recebido em homologação e em produção quando o tenant recebeu "
+            "a mesma chave nos dois"
+        ),
+    )
 
 
 class EventoMDFeOut(BaseModel):
@@ -237,6 +274,71 @@ async def incluir_dfe_mdfe(
         db=db,
         transporte=transporte,
     )
+
+
+@router.post(
+    "/mdfe/{chave}/pagamento-operacao",
+    response_model=EventoMDFeOut,
+    summary="Informa o pagamento da operação de um MDF-e autorizado (evento 110116)",
+)
+async def pagamento_operacao_mdfe(
+    chave: ChaveMDFe,
+    pedido: PagamentoOperacaoMDFeIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> EventoMDFeOut:
+    return await _registrar(
+        chave=chave,
+        pedido=construtor.PagamentoOperacao(
+            quantidade_viagens=pedido.quantidade_viagens,
+            numero_viagem=pedido.numero_viagem,
+            pagamentos=tuple(item.para_dominio() for item in pedido.pagamentos),
+        ),
+        tenant=tenant,
+        db=db,
+        transporte=transporte,
+    )
+
+
+@router.post(
+    "/mdfe/{chave}/alteracao-pagamento",
+    response_model=EventoMDFeOut,
+    summary="Altera o pagamento do serviço de um MDF-e autorizado (evento 110118)",
+)
+async def alteracao_pagamento_mdfe(
+    chave: ChaveMDFe,
+    pedido: AlteracaoPagamentoMDFeIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> EventoMDFeOut:
+    return await _registrar(
+        chave=chave,
+        pedido=construtor.AlteracaoPagamento(pagamento=pedido.pagamento.para_dominio()),
+        tenant=tenant,
+        db=db,
+        transporte=transporte,
+    )
+
+
+@router.post(
+    "/mdfe/{chave}/confirmacao-servico",
+    response_model=EventoMDFeOut,
+    summary="Contratante confirma o serviço de um MDF-e recebido (evento 110117)",
+)
+async def confirmacao_servico_mdfe(
+    chave: ChaveMDFe,
+    pedido: ConfirmacaoServicoMDFeIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> EventoMDFeOut:
+    exigir_escopo_de_transmissao(tenant)
+    resultado = await evento_contratante.registrar(
+        db, tenant=tenant, transporte=transporte, chave=chave, ambiente=pedido.ambiente
+    )
+    return EventoMDFeOut(**asdict(resultado))
 
 
 __all__ = ["router"]
