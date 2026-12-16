@@ -38,6 +38,7 @@ from typing import cast
 from lxml import etree
 
 from app.contingencia.assinatura import assinar_chave
+from app.core.ambiente import ambiente_fiscal
 from app.core.fiscal import FUSO_BRASILIA, dh_emi
 from app.cte import (
     EMISSAO_OFFLINE,
@@ -67,6 +68,7 @@ from app.cte.comum import (
     sub,
     validar_icms,
 )
+from app.db.models.enums import AmbienteFiscal
 from notasbr.cadastros import cnpj_valido, cpf_valido
 from notasbr.chave import ChaveAcesso, chave_valida, codigo_uf
 from notasbr.erros import ChaveInvalida
@@ -628,7 +630,11 @@ def _validar_valores(dados: DadosCTe, tomador: Pessoa) -> None:
     tributos = dados.ibscbs
     reforma.validar_regime(tributos, crt=dados.emitente.crt, regime=dados.emitente.regime_ibscbs)
     if tributos is not None:
-        reforma.validar(tributos, emissao=emissao.date(), homologacao=dados.ambiente == "2")
+        reforma.validar(
+            tributos,
+            emissao=emissao.date(),
+            homologacao=ambiente_fiscal(dados.ambiente) is AmbienteFiscal.HOMOLOGACAO,
+        )
         if tributos.doacao and dados.emitente.cnpj == tomador.documento:
             raise ValueError(
                 "NT CT-e 2026.004 §3, rejeição 1055: doação com CNPJ/CPF do emitente igual ao do tomador"
