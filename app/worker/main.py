@@ -13,6 +13,9 @@ Jobs:
 - `entregar_webhooks` — retenta as entregas vencidas. O backoff real está no
   registro (`proxima_tentativa`); o cron só define a granularidade.
 - `processar_lote` — processa um lote já criado.
+- `processar_exportacoes` — exportação de XML em lote (ADR 0025): pega da fila no banco os pedidos livres, com
+  trava com dono; a coleta retoma do cursor e a montagem recomeça se o worker cair.
+- `expirar_exportacoes` — apaga a cópia (ZIP e manifesto) das exportações vencidas; o XML fiscal fica.
 - `avisar_certificados_vencendo` — uma vez por dia, aviso `certificado.vencendo` nos limiares de 30, 15, 7
   e 1 dia (ONB-072); o limiar já avisado não se repete.
 """
@@ -150,6 +153,27 @@ async def processar_lote(ctx: dict[str, Any], lote_id: str) -> str:
     return f"lote {lote_id}: {sucesso} sucesso, {falhas} falha(s)"
 
 
+async def processar_exportacoes(ctx: dict[str, Any]) -> dict[str, int]:
+    """Processa os pedidos de exportação livres na fila (um por vez, até 10 por execução)."""
+    from app.db.session import obter_sessionmaker_worker
+    from app.exportacao.processamento import processar_fila
+
+    resultados = await processar_fila(obter_sessionmaker_worker(), get_settings())
+    logger.info("job_exportacoes", extra={"processadas": len(resultados)})
+    return {"processadas": len(resultados)}
+
+
+async def expirar_exportacoes(ctx: dict[str, Any]) -> dict[str, int]:
+    """Apaga a cópia das exportações com prazo vencido."""
+    from app.db.session import obter_sessionmaker_worker
+    from app.exportacao.processamento import expirar_vencidas
+
+    async with obter_sessionmaker_worker()() as sessao:
+        expiradas = await expirar_vencidas(sessao)
+    logger.info("job_exportacoes_expiradas", extra={"expiradas": expiradas})
+    return {"expiradas": expiradas}
+
+
 async def ao_iniciar(ctx: dict[str, Any]) -> None:
     settings = get_settings()
     configurar_logging(settings.log_level, json_output=settings.log_json)
@@ -169,6 +193,8 @@ class WorkerSettings:
         processar_lote,
         reconciliar_emissao_pendentes,
         avisar_certificados_vencendo,
+        processar_exportacoes,
+        expirar_exportacoes,
     ]
     cron_jobs: ClassVar[list[Any]] = [
         # A cada 30 segundos: comprova processamento, não só processo vivo.
@@ -181,6 +207,11 @@ class WorkerSettings:
         cron(reconciliar_emissao_pendentes, minute=set(range(0, 60, 5))),
         # Uma vez por dia (08:00 UTC): o limiar é em dias, e a chave do fato impede aviso repetido.
         cron(avisar_certificados_vencendo, hour={8}, minute={0}, run_at_startup=True),
+        # A cada 10 s: pedidos de exportação. O teto do job é maior que o padrão porque a montagem de um ZIP grande
+        # não é retomada no meio (ADR 0025); o limite de documentos por pedido limita a duração.
+        cron(processar_exportacoes, second={0, 10, 20, 30, 40, 50}, timeout=3600, unique=True),
+        # De hora em hora: cópias vencidas apagadas (o download também recusa na hora, sem esperar o cron).
+        cron(expirar_exportacoes, minute={5}),
     ]
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
     on_startup = ao_iniciar

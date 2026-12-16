@@ -31,6 +31,22 @@
     ],
     "resposta": "object"
   },
+  "DELETE /v1/exportacoes/{exportacao_id}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "exportacao_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ExportacaoOut"
+  },
   "DELETE /v1/fretes/credencial": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -726,6 +742,54 @@
       ]
     ],
     "resposta": "#/components/schemas/IdentidadeOut"
+  },
+  "GET /v1/exportacoes": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/exportacoes/{exportacao_id}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "exportacao_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ExportacaoOut"
+  },
+  "GET /v1/exportacoes/{exportacao_id}/arquivo": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "exportacao_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
   },
   "GET /v1/fretes/oauth/callback": {
     "corpo_obrigatorio": [],
@@ -1737,6 +1801,11 @@
     "corpo_obrigatorio": [],
     "parametros": [
       [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
         "X-Admin-Token",
         "header",
         false
@@ -1957,6 +2026,11 @@
     "corpo_obrigatorio": [],
     "parametros": [
       [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
         "X-Admin-Key",
         "header",
         false
@@ -1976,6 +2050,11 @@
     ],
     "parametros": [
       [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
         "X-Admin-Key",
         "header",
         false
@@ -1989,6 +2068,11 @@
       "nome"
     ],
     "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
       [
         "X-Admin-Key",
         "header",
@@ -2005,6 +2089,11 @@
   "POST /v1/admin/dlq/{item_id}/replay": {
     "corpo_obrigatorio": [],
     "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
       [
         "X-Admin-Key",
         "header",
@@ -2031,6 +2120,11 @@
   "POST /v1/admin/tenants/{tenant_id}/revogar-chave": {
     "corpo_obrigatorio": [],
     "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
       [
         "X-Admin-Key",
         "header",
@@ -2321,6 +2415,20 @@
         "invoice_id",
         "path",
         true
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/exportacoes": {
+    "corpo_obrigatorio": [
+      "fim",
+      "inicio"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
       ]
     ],
     "resposta": ""
@@ -2718,6 +2826,11 @@
         false
       ],
       [
+        "modelo",
+        "query",
+        false
+      ],
+      [
         "recibo",
         "path",
         true
@@ -2917,6 +3030,11 @@
       "slug"
     ],
     "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
       [
         "X-Admin-Token",
         "header",
@@ -3292,6 +3410,11 @@
       "modelos"
     ],
     "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
       [
         "X-Admin-Key",
         "header",

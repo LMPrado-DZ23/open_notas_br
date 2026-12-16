@@ -1585,7 +1585,7 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"consumidor\": \"brizu\",\n  \"escopos\": [\n    \"\"\n  ]\n}",
+              "raw": "{\n  \"consumidor\": \"brizu\",\n  \"escopos\": [\n    \"\"\n  ],\n  \"expira_em\": \"\",\n  \"delegacao\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3166,6 +3166,164 @@
                 "v1",
                 "erros",
                 "{codigo}"
+              ]
+            },
+            "description": ""
+          }
+        }
+      ]
+    },
+    {
+      "name": "exportacoes",
+      "item": [
+        {
+          "name": "Pede a exportação de XML em lote (processada pelo worker)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/exportacoes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "exportacoes"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"inicio\": \"\",\n  \"fim\": \"\",\n  \"documentos\": [\n    \"\"\n  ],\n  \"direcoes\": [\n    \"\"\n  ],\n  \"situacoes\": [\n    \"\"\n  ],\n  \"incluir_eventos\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Exportações que esta credencial alcança",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/exportacoes",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "exportacoes"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Estado, progresso, contagem e arquivo da exportação",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/exportacoes/{exportacao_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "exportacoes",
+                "{exportacao_id}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Cancela a exportação e apaga a cópia gerada (o XML fiscal não é tocado)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/exportacoes/{exportacao_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "exportacoes",
+                "{exportacao_id}"
+              ]
+            },
+            "description": ""
+          }
+        },
+        {
+          "name": "Baixa o ZIP da exportação (XML byte a byte e manifesto.json com SHA-256 de cada um)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-API-Key",
+                "value": "{{api_key}}",
+                "description": "Chave do tenant. Deriva o tenant — nunca envie tenant_id no corpo."
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/exportacoes/{exportacao_id}/arquivo",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "exportacoes",
+                "{exportacao_id}",
+                "arquivo"
               ]
             },
             "description": ""

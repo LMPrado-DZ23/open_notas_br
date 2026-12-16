@@ -8,9 +8,9 @@
 
 | Eixo | O que mede | Valor |
 |---|---|---|
-| Linha/ramo | caminhos de código executados pelos testes | **100%** de linha e ramo — 35515 statements, 7548 ramos (`.coverage`) |
+| Linha/ramo | caminhos de código executados pelos testes | **100%** de linha e ramo — 36382 statements, 7716 ramos (`.coverage`) |
 | Funcional | fluxos ponta a ponta exercitados pelo `demo_e2e` (sem rede) | **11 passos**, 20 verificações |
-| Fiscal | células da matriz de capacidades | **232 células**: 174 `IMPLEMENTED`, 4 `IMPLEMENTATION_PENDING`, 12 `NOT_STARTED` |
+| Fiscal | células da matriz de capacidades | **232 células**: 175 `IMPLEMENTED`, 4 `IMPLEMENTATION_PENDING`, 11 `NOT_STARTED` |
 
 **Nenhum eixo substitui o outro.** Cobertura de linha em 100% convive com 47 células sem
 implementação; um fluxo funcional verde não prova que o autorizador aceita o documento.
@@ -41,13 +41,13 @@ Não é teste unitário: é o caminho completo (tenant → config → certificad
 
 | Dimensão | Valor | Células |
 |---|---|---|
-| Implementação | `IMPLEMENTED` | 174 |
+| Implementação | `IMPLEMENTED` | 175 |
 | Implementação | `IMPLEMENTATION_PENDING` | 4 |
-| Implementação | `NOT_STARTED` | 12 |
+| Implementação | `NOT_STARTED` | 11 |
 | Validação | `HOMOLOGATED` | 6 |
-| Validação | `TESTED_INTEGRATION` | 169 |
+| Validação | `TESTED_INTEGRATION` | 170 |
 | Validação | `TESTED_LOCAL` | 4 |
-| Validação | `NONE` | 53 |
+| Validação | `NONE` | 52 |
 
 Fonte: [`docs/MATRIZ-CAPACIDADES.md`](MATRIZ-CAPACIDADES.md) (gerada por `scripts/gerar_matriz.py`).
 

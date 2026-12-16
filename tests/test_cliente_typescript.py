@@ -243,10 +243,19 @@ ROTAS_COM_METODO = {
         "/v2/vendas/${encodeURIComponent(referencia)}/pagamento-confirmado",
     ),
     "/v2/preflight": ("preflight", "/v2/preflight?"),
+    "/v1/exportacoes": ("solicitarExportacao", "/v1/exportacoes"),
+    "/v1/exportacoes/{exportacao_id}": (
+        "exportacao",
+        "/v1/exportacoes/${encodeURIComponent(exportacaoId)}",
+    ),
+    "/v1/exportacoes/{exportacao_id}/arquivo": (
+        "baixarExportacao",
+        "/v1/exportacoes/${encodeURIComponent(exportacaoId)}/arquivo",
+    ),
 }
 
 #: Famílias cujas rotas o cliente tipado precisa cobrir. NF-e era a única verificada.
-FAMILIAS = ("/v1/nfe/", "/v1/nfce/", "/v1/transportes/", "/v2/recebidos")
+FAMILIAS = ("/v1/nfe/", "/v1/nfce/", "/v1/transportes/", "/v2/recebidos", "/v1/exportacoes")
 
 
 class TestRotas:

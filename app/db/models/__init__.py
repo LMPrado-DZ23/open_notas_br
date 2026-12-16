@@ -36,6 +36,7 @@ from app.db.models.enums import (
     StatusWebhook,
     TipoDocumento,
 )
+from app.db.models.exportacao import Exportacao, ExportacaoItem, ExportacaoParte
 from app.db.models.frete import FreteCredencial
 from app.db.models.invoice import (
     FiscalDocument,
@@ -84,6 +85,9 @@ __all__ = [
     "Empresa",
     "Estabelecimento",
     "EventoV2",
+    "Exportacao",
+    "ExportacaoItem",
+    "ExportacaoParte",
     "FiscalDocument",
     "FreteCredencial",
     "Invoice",

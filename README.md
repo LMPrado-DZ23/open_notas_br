@@ -411,6 +411,11 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `TENTATIVA_ANTERIOR_NAO_FINAL` | 409 | contrato v2 (`/v2`): `substitui_referencia` só vale para documento rejeitado ou com erro de envio |
 | `TOTAL_DIVERGENTE` | 422 | contrato v2 (`/v2`): um total do pedido não é a soma exata dos itens |
 | `TRIBUTO_INCONSISTENTE` | 422 | contrato v2 (`/v2`): um valor de tributo não é base x alíquota arredondado pela ABNT NBR 5891 (empate para o par) |
+| `EXPORTACAO_NAO_ENCONTRADA` | 404 | exportação em lote (`/v1/exportacoes`): não há exportação com este identificador para esta credencial |
+| `EXPORTACAO_LIMITE` | 429 | exportação em lote: o tenant já tem o máximo de exportações em andamento; nada foi criado |
+| `EXPORTACAO_NAO_CONCLUIDA` | 409 | exportação em lote: o ZIP não está pronto (pendente, em processamento, falhou ou foi cancelada) |
+| `EXPORTACAO_EXPIRADA` | 410 | exportação em lote: o ZIP passou do prazo e foi apagado; o XML fiscal continua guardado |
+| `EXPORTACAO_FORA_DA_DELEGACAO` | 403 | exportação em lote: o pedido inclui documento, direção ou período que o tenant não concedeu a este acesso |
 
 O catálogo vive em [`app/core/catalogo_erros.py`](app/core/catalogo_erros.py) e tem teste por código
 (`tests/test_catalogo_erros.py`). Capacidade sem rota **não** ganhou endpoint só para devolver erro:

@@ -163,6 +163,8 @@ TAREFAS: dict[str, str] = {
     "entregar_webhooks": "sem autorizador",
     "avisar_certificados_vencendo": "sem autorizador",
     "reconciliar_emissao_pendentes": "consulta da NFS-e pendente (sem efeito fiscal)",
+    "processar_exportacoes": "sem autorizador: monta o ZIP com o XML já guardado",
+    "expirar_exportacoes": "sem autorizador",
     "processar_lote": "transmite: `lote_service.processar` → `servico.emitir` (trava; hoje só homologação)",
 }
 

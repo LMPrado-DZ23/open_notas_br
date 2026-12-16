@@ -1155,6 +1155,66 @@ Detalha um código de erro do catálogo
 - `200`: Successful Response
 - `422`: Validation Error
 
+## exportacoes
+
+### `POST /v1/exportacoes`
+
+Pede a exportação de XML em lote (processada pelo worker)
+
+Corpo: `application/json`: ExportacaoIn
+
+- `201`: Successful Response
+- `200`: Pedido igual deste solicitante já vigente: o mesmo pedido, sem criar outro
+- `403`: Pedido fora do acesso delegado (EXPORTACAO_FORA_DA_DELEGACAO)
+- `429`: O tenant já tem o máximo de exportações em andamento
+- `422`: Validation Error
+
+### `GET /v1/exportacoes`
+
+Exportações que esta credencial alcança
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `limite` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/exportacoes/{exportacao_id}`
+
+Estado, progresso, contagem e arquivo da exportação
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `exportacao_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `DELETE /v1/exportacoes/{exportacao_id}`
+
+Cancela a exportação e apaga a cópia gerada (o XML fiscal não é tocado)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `exportacao_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/exportacoes/{exportacao_id}/arquivo`
+
+Baixa o ZIP da exportação (XML byte a byte e manifesto.json com SHA-256 de cada um)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `exportacao_id` | path | sim | string |  |
+
+- `200`: ZIP com os XML e o manifesto
+- `409`: Exportação ainda não concluída (ou falhou, ou foi cancelada)
+- `410`: Exportação expirada: o ZIP foi apagado
+- `422`: Validation Error
+
 ## frete
 
 ### `GET /v1/fretes/oauth/iniciar`
