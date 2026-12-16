@@ -680,11 +680,12 @@ def _entregas(inf: etree._Element, dados: DadosCTeSimp) -> None:
 def _modal(inf: etree._Element, dados: DadosCTeSimp) -> None:
     inf_modal = sub(inf, "infModal")
     inf_modal.set("versaoModal", VERSAO)
-    if dados.modal_dados is None:
-        # `_validar_modal` garantiu o RNTRC no rodoviário.
+    # O `ide/modal` decide o grupo (uma fonte só, como no CT-e): `_validar_modal` garantiu RNTRC e nada de
+    # `modal_dados` no rodoviário, e o grupo do próprio modal nos demais.
+    if dados.modal == modais.MODAL_RODOVIARIO:
         sub(sub(inf_modal, "rodo"), "RNTRC", dados.rntrc)
     else:
-        modais.montar(inf_modal, dados.modal_dados)
+        modais.montar(inf_modal, cast(modais.Aereo | modais.Aquaviario, dados.modal_dados))
 
 
 def _impostos_e_totais(inf: etree._Element, dados: DadosCTeSimp) -> None:

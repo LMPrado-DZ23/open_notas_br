@@ -37,6 +37,7 @@ from notasbr.chave import ChaveAcesso
 from tests.cte_comum import chave_cte, chave_nfe
 from tests.ctesimp_comum import CHAVE, NOME_HOMOLOGACAO, NS, pedido
 from tests.nfe_comum import habilitar_producao, tenant_com_escopo
+from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_transporte_schemas import cte as pedido_cte
 
 FONTE = "https://dfe-portal.svrs.rs.gov.br/cte/Servicos"
@@ -575,6 +576,19 @@ class TestContingencia:
         assert resposta.json()["autorizado"] is True
         assert resposta.json()["contingencia"]["autorizador"] == "SVC-SP"
         assert len(roteador.para(URL_SVC_RECEPCAO)) == 1
+        async with obter_sessionmaker()() as sessao:
+            linha = await sessao.scalar(select(DocumentoContingencia))
+            documento = await sessao.scalar(select(FiscalDocument))
+        assert linha is not None and linha.fiscal_document_id == documento.id
+        assert (linha.chave, linha.modelo, linha.tp_emis, linha.uf, linha.ambiente) == (
+            chave,
+            "57",
+            "8",
+            "GO",
+            "2",
+        )
+        assert (linha.autorizador, linha.status, linha.tentativas) == ("SVC-SP", "autorizada", 1)
+        assert linha.ultimo_cstat == "100"
 
     async def test_svc_fora_de_operacao_nao_grava(
         self, cliente, tenant_pronto, endpoints, roteador
@@ -708,6 +722,45 @@ class TestDepoisDaEmissao:
         assert outra.status_code == 409 and "rejeição 864" in outra.json()["detail"]
         assert roteador.para(URL_EVENTO) == []
 
+    async def test_outro_tenant_nao_transmite_nem_grava_sobre_a_chave(
+        self, cliente, tenant_pronto, endpoints, roteador
+    ) -> None:
+        """Contingência (transmitir e impresso), comprovante e insucesso de outro tenant: 404, nada enviado."""
+        chave = chave_cte(tp_emis="2")
+        emitida = await _emitir(
+            cliente,
+            tenant_pronto,
+            chave=chave,
+            tipo_emissao="2",
+            contingencia={
+                "dh_cont": "2026-11-26T11:00:00-03:00",
+                "justificativa": "AUTORIZADOR FORA DO AR NO MOMENTO",
+            },
+        )
+        assert emitida.status_code == 200, emitida.text
+        cabecalho = (await tenant_com_escopo(cliente))["cabecalho"]
+        antes = (await _contar(), await _contar(NfeEvento), await _contar(DocumentoContingencia))
+        entrega = {
+            "data_hora": "2026-11-27T10:00:00-03:00",
+            "documento_recebedor": "12345678900",
+            "nome_recebedor": "RECEBEDOR",
+            "imagem_base64": base64.b64encode(b"imagem").decode(),
+            "data_hora_hash": "2026-11-27T10:00:00-03:00",
+            "chaves_nfe": [chave_nfe(1)],
+        }
+        insucesso = {"data_hora_tentativa": "2026-11-27T10:00:00-03:00", "motivo": "1"}
+        for metodo, caminho, corpo in (
+            ("POST", f"/v1/contingencia/{chave}/transmitir", None),
+            ("GET", f"/v1/contingencia/{chave}/representacao", None),
+            ("POST", f"/v1/transportes/cte/{chave}/comprovante-entrega", entrega),
+            ("POST", f"/v1/transportes/cte/{chave}/insucesso-entrega", insucesso),
+        ):
+            resposta = await cliente.request(metodo, caminho, json=corpo, headers=cabecalho)
+            assert resposta.status_code == 404, (caminho, resposta.text)
+        assert roteador.enviados == []
+        depois = (await _contar(), await _contar(NfeEvento), await _contar(DocumentoContingencia))
+        assert depois == antes
+
     async def test_outro_tenant_nao_enxerga(
         self, cliente, tenant_pronto, endpoints, roteador, consulta_falsa
     ) -> None:
@@ -763,3 +816,251 @@ class TestDacte:
             " ".join(CHAVE[i : i + 4] for i in range(0, 44, 4)),
         ):
             assert esperado in texto, esperado
+        # O protocolo sai do `protCTe` do `cteSimpProc` gravado: nenhum obrigatório falta no rodapé.
+        assert "Campos não encontrados" not in texto
+
+
+# --------------------------------------------------------------------------------------------- tpCTe 6 pela rota
+
+
+class TestSubstituicaoPelaRota:
+    @pytest.mark.parametrize(
+        ("extra", "regra"),
+        [
+            ({"chave": chave_cte(tp_emis="8"), "tipo_emissao": "8"}, "940"),
+            (
+                {
+                    "chave": chave_cte(tp_emis="2"),
+                    "tipo_emissao": "2",
+                    "contingencia": {
+                        "dh_cont": "2026-11-26T11:00:00-03:00",
+                        "justificativa": "AUTORIZADOR FORA DO AR NO MOMENTO",
+                    },
+                },
+                "503",
+            ),
+            ({"substituicao": None}, "505"),
+        ],
+    )
+    async def test_emitir_recusa_antes_de_numero_e_rede(
+        self, cliente, tenant_pronto, endpoints, roteador, extra, regra
+    ) -> None:
+        corpo = {"tipo_cte": "6", "substituicao": {"chave": chave_cte(numero=9)}, **extra}
+        resposta = await _emitir(cliente, tenant_pronto, **corpo)
+        assert resposta.status_code == 422, resposta.text
+        assert f"rejeição {regra}" in resposta.json()["detail"]
+        assert roteador.enviados == []
+        assert (await _contar(), await _contar(DocumentoContingencia)) == (0, 0)
+
+    async def test_gerar_sem_substituicao_nao_consome_numero(self, cliente, tenant_pronto) -> None:
+        recusada = await cliente.post(
+            ROTA, json=_sem_identidade(tipo_cte="6"), headers=tenant_pronto["cabecalho"]
+        )
+        assert recusada.status_code == 422 and "rejeição 505" in recusada.json()["detail"]
+        seguinte = await cliente.post(
+            ROTA, json=_sem_identidade(), headers=tenant_pronto["cabecalho"]
+        )
+        assert _chave_do_xml(seguinte.content).numero_int == 1
+
+
+# --------------------------------------------------------------------------------------------- gerado e depois emitido
+
+
+async def _gerar(cliente, cabecalho) -> bytes:
+    resposta = await cliente.post(ROTA, json=pedido(), headers=cabecalho)
+    assert resposta.status_code == 200, resposta.text
+    return resposta.content
+
+
+class TestGeradoDepoisEmitido:
+    """O documento só gerado (`POST /cte-simplificado`) vira a reserva da emissão da mesma chave."""
+
+    async def test_emitir_o_gerado_autoriza_na_mesma_linha_sem_novo_numero(
+        self, cliente, tenant_pronto, endpoints, roteador
+    ) -> None:
+        await _gerar(cliente, tenant_pronto["cabecalho"])
+        resposta = await _emitir(cliente, tenant_pronto)
+        assert resposta.status_code == 200, resposta.text
+        assert resposta.json()["autorizado"] is True
+        assert await _contar() == 1
+        documento = await _documento()
+        assert (documento.codigo_status, documento.numero) == ("100", "1")
+        (enviado,) = roteador.para(URL_RECEPCAO)
+        assert documento.xml_assinado == enviado.decode()
+        seguinte = await cliente.post(
+            ROTA, json=_sem_identidade(), headers=tenant_pronto["cabecalho"]
+        )
+        assert _chave_do_xml(seguinte.content).numero_int == 2
+
+    async def test_producao_sem_habilitacao_continua_recusada(
+        self, cliente, tenant_pronto, endpoints, roteador
+    ) -> None:
+        gerado = await _gerar(cliente, tenant_pronto["cabecalho"])
+        resposta = await _emitir(cliente, tenant_pronto, ambiente="producao")
+        assert resposta.status_code == 403
+        documento = await _documento()
+        assert (documento.codigo_status, documento.xml_assinado) == (None, gerado.decode())
+        assert documento.ambiente.value == "homologacao"
+        assert roteador.enviados == []
+
+    async def test_nada_enviado_devolve_a_linha_ao_estado_de_gerada(
+        self, cliente, tenant_pronto, endpoints, roteador
+    ) -> None:
+        from app.nfe.transporte import ErroSefazDefinitivo
+
+        gerado = await _gerar(cliente, tenant_pronto["cabecalho"])
+        antes = await _documento()
+        roteador.respostas[URL_RECEPCAO] = ErroSefazDefinitivo("soap:Sender")
+        assert (await _emitir(cliente, tenant_pronto)).status_code == 502
+        documento = await _documento()
+        assert (
+            documento.codigo_status,
+            documento.mensagem_status,
+            documento.xml_assinado,
+            documento.emitido_em,
+        ) == (None, None, gerado.decode(), antes.emitido_em)
+        roteador.respostas[URL_RECEPCAO] = ret_simp()
+        assert (await _emitir(cliente, tenant_pronto)).json()["autorizado"] is True
+        assert await _contar() == 1
+
+    async def test_duas_emissoes_simultaneas_do_gerado_enviam_uma_vez(
+        self, cliente, tenant_pronto, endpoints, roteador
+    ) -> None:
+        await _gerar(cliente, tenant_pronto["cabecalho"])
+        na_rede, liberar = asyncio.Event(), asyncio.Event()
+
+        async def lenta() -> bytes:
+            na_rede.set()
+            await liberar.wait()
+            return ret_simp()
+
+        roteador.respostas[URL_RECEPCAO] = lenta
+        primeira = asyncio.create_task(_emitir(cliente, tenant_pronto))
+        await asyncio.wait_for(na_rede.wait(), 30)
+        segunda = await _emitir(cliente, tenant_pronto)
+        liberar.set()
+        assert (await primeira).status_code == 200
+        assert segunda.status_code == 409
+        assert len(roteador.para(URL_RECEPCAO)) == 1 and await _contar() == 1
+
+    async def test_gerado_de_outro_tenant_nao_e_tocado(
+        self, cliente, tenant_pronto, endpoints, roteador
+    ) -> None:
+        gerado = await _gerar(cliente, tenant_pronto["cabecalho"])
+        outro = await tenant_com_escopo(cliente)
+        enviado = await cliente.post(
+            "/v1/me/certificados",
+            files={"arquivo": ("c.pfx", gerar_pfx(), "application/x-pkcs12")},
+            data={"senha": SENHA.decode(), "apelido": "a1"},
+            headers=outro["cabecalho"],
+        )
+        assert enviado.status_code in (200, 201), enviado.text
+        resposta = await cliente.post(EMITIR, json=pedido(), headers=outro["cabecalho"])
+        assert resposta.status_code == 200, resposta.text
+        async with obter_sessionmaker()() as sessao:
+            linhas = (await sessao.scalars(select(FiscalDocument))).all()
+        assert len(linhas) == 2
+        do_primeiro = next(d for d in linhas if str(d.tenant_id) == tenant_pronto["tenant"]["id"])
+        assert (do_primeiro.codigo_status, do_primeiro.xml_assinado) == (None, gerado.decode())
+
+    async def test_repetir_o_offline_devolve_o_pendente(
+        self, cliente, tenant_pronto, endpoints, roteador
+    ) -> None:
+        """Documento off-line (sem `cStat`, com linha de contingência) não é "só gerado": a repetição devolve o
+        pendente, sem regravar nem abrir segunda linha."""
+        corpo = {
+            "chave": chave_cte(tp_emis="2"),
+            "tipo_emissao": "2",
+            "contingencia": {
+                "dh_cont": "2026-11-26T11:00:00-03:00",
+                "justificativa": "AUTORIZADOR FORA DO AR NO MOMENTO",
+            },
+        }
+        primeira = await _emitir(cliente, tenant_pronto, **corpo)
+        assert primeira.status_code == 200, primeira.text
+        antes = await _documento(corpo["chave"])
+        repetida = await _emitir(cliente, tenant_pronto, **corpo)
+        assert repetida.status_code == 200, repetida.text
+        assert repetida.json()["contingencia"]["status"] == "pendente"
+        depois = await _documento(corpo["chave"])
+        assert (depois.xml_assinado, depois.updated_at) == (antes.xml_assinado, antes.updated_at)
+        assert (await _contar(), await _contar(DocumentoContingencia)) == (1, 1)
+        assert roteador.enviados == []
+
+    async def test_offline_sobre_linha_gerada_nao_cria_segunda(
+        self, cliente, sessao_db, tenant_pronto, endpoints, roteador
+    ) -> None:
+        import uuid
+
+        from app.db.models.enums import AmbienteFiscal, TipoDocumento
+
+        chave = chave_cte(tp_emis="2")
+        sessao_db.add(
+            FiscalDocument(
+                tenant_id=uuid.UUID(tenant_pronto["tenant"]["id"]),
+                tipo_documento=TipoDocumento.CTE,
+                ambiente=AmbienteFiscal.HOMOLOGACAO,
+                chave=chave,
+                numero="1",
+                serie="1",
+                xml_assinado="<CTeSimp/>",
+            )
+        )
+        await sessao_db.commit()
+        resposta = await _emitir(
+            cliente,
+            tenant_pronto,
+            chave=chave,
+            tipo_emissao="2",
+            contingencia={
+                "dh_cont": "2026-11-26T11:00:00-03:00",
+                "justificativa": "AUTORIZADOR FORA DO AR NO MOMENTO",
+            },
+        )
+        assert resposta.status_code == 200, resposta.text
+        assert (await _contar(), await _contar(DocumentoContingencia)) == (1, 1)
+        assert (await _documento(chave)).xml_assinado.startswith("<?xml")
+
+
+RET_CTE = (
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    '<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+    '<cteRecepcaoResult xmlns="http://www.portalfiscal.inf.br/cte/wsdl/CTeRecepcaoSincV4">'
+    f'<retCTe xmlns="{NS}" versao="4.00"><tpAmb>2</tpAmb><cUF>52</cUF><verAplic>SVRS-TESTE</verAplic>'
+    "<cStat>100</cStat><xMotivo>Autorizado o uso do CT-e</xMotivo>{prot}</retCTe>"
+    "</cteRecepcaoResult></soap:Body></soap:Envelope>"
+)
+
+
+async def test_cte_normal_gerado_e_depois_emitido(
+    cliente, sessao_db, tenant_pronto, endpoints, roteador
+) -> None:
+    """A mesma correção vale para o CT-e 57 (o fluxo é o comum): a linha gerada vira a reserva."""
+    url = "https://cte-homologacao.svrs.invalido/ws/CTeRecepcaoSincV4"
+    sessao_db.add(
+        WebserviceSefaz(
+            modelo="57",
+            uf="GO",
+            ambiente="2",
+            servico=ServicoSefaz.CTE_RECEPCAO_SINC,
+            url=url,
+            versao_layout="4.00",
+            versao_soap="1.2",
+            fonte_url=FONTE,
+            autorizador="SVRS",
+        )
+    )
+    await sessao_db.commit()
+    normal = pedido_cte(data_emissao="2026-11-26T12:00:00")
+    gerado = await cliente.post(
+        "/v1/transportes/cte", json=normal, headers=tenant_pronto["cabecalho"]
+    )
+    assert gerado.status_code == 200, gerado.text
+    chave = normal["chave"]
+    roteador.respostas[url] = RET_CTE.replace("{prot}", _prot(chave, "100")).encode()
+    resposta = await cliente.post(
+        "/v1/transportes/cte/emitir", json=normal, headers=tenant_pronto["cabecalho"]
+    )
+    assert resposta.status_code == 200, resposta.text
+    assert resposta.json()["autorizado"] is True
+    assert await _contar() == 1

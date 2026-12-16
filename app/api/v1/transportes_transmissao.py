@@ -268,6 +268,22 @@ def _em_voo(documento: FiscalDocument, *, vigente: bool) -> bool:
     return documento.codigo_status == "SEM_CONF" and documento.mensagem_status == EM_VOO and vigente
 
 
+def _gerado_sem_envio(documento: FiscalDocument, linha: DocumentoContingencia | None) -> bool:
+    """Linha das rotas que só geram (`POST /cte`, `/cte-os`, `/cte-simplificado`, `/mdfe`): nunca foi enviada.
+
+    Todo caminho que envia grava `codigo_status` (o `cStat`, ou `SEM_CONF` antes da rede); o off-line, que não envia,
+    tem a linha de contingência. Sem nada disso, sem protocolo e sem cancelamento, o documento é só gerado: emitir
+    a mesma chave não é repetição de envio, e a linha vira a reserva desta emissão.
+    """
+    return (
+        documento.codigo_status is None
+        and documento.protocolo is None
+        and documento.xml_autorizado is None
+        and documento.cancelado_em is None
+        and linha is None
+    )
+
+
 async def _resposta_do_gravado(
     db: AsyncSession,
     *,
@@ -358,9 +374,14 @@ async def _fluxo(
                     "Repita o mesmo pedido em instantes para ver o desfecho"
                 ),
             )
-        return await _resposta_do_gravado(
-            db, tenant_id=tenant_id, perfil=perfil, chave=chave, existente=existente
-        )
+        linha_existente = await contingencia.obter(db, tenant_id=tenant_id, chave=chave)
+        if not _gerado_sem_envio(existente, linha_existente):
+            return await _resposta_do_gravado(
+                db, tenant_id=tenant_id, perfil=perfil, chave=chave, existente=existente
+            )
+        gerado: FiscalDocument | None = existente
+    else:
+        gerado = None
 
     # Produção (E9) depois da repetição, que só devolve o gravado, e antes do certificado e da rede. O modelo é o
     # do perfil da rota (57 CT-e e CT-e Simplificado, 67 CT-e OS, 58 MDF-e), não o `mod` da chave do pedido.
@@ -400,6 +421,7 @@ async def _fluxo(
             ambiente=ambiente,
             tp_emis=tp_emis,
             assinado=assinado,
+            gerado=gerado,
         )
 
     if svc is None:
@@ -411,17 +433,20 @@ async def _fluxo(
 
     # Reserva: o documento nasce "em voo" com o XML assinado (sem ele, uma autorização descoberta depois na consulta
     # não teria como montar o `proc`), e o commit solta a trava antes da rede.
-    reserva = FiscalDocument(
-        tenant_id=tenant_id,
-        tipo_documento=perfil.tipo,
-        ambiente=ambiente,
-        chave=chave,
-        numero=str(numero),
-        serie=str(serie),
-        codigo_status="SEM_CONF",
-        mensagem_status=EM_VOO,
-        xml_assinado=assinado.decode("utf-8"),
+    # O documento só gerado antes (mesma chave, mesmo número) vira a própria reserva: nada de segunda linha, e o
+    # número não é consumido de novo. O que ele era fica guardado para `desfazer`.
+    como_gerado = (
+        None
+        if gerado is None
+        else (gerado.ambiente, gerado.xml_assinado, gerado.numero, gerado.serie, gerado.emitido_em)
     )
+    reserva = gerado or FiscalDocument(tenant_id=tenant_id, tipo_documento=perfil.tipo, chave=chave)
+    reserva.ambiente = ambiente
+    reserva.numero = str(numero)
+    reserva.serie = str(serie)
+    reserva.codigo_status = "SEM_CONF"
+    reserva.mensagem_status = EM_VOO
+    reserva.xml_assinado = assinado.decode("utf-8")
     db.add(reserva)
     await db.flush()
     documento_id = reserva.id
@@ -438,9 +463,22 @@ async def _fluxo(
     async def desfazer(erro: ErroDeCliente) -> ErroDeCliente:
         """Nada foi enviado (SVC fora de operação, circuito aberto, SOAP Fault): a reserva sai, e nada fica gravado.
 
-        Sem envio o autorizador não conhece o documento, então nenhuma consulta pode ter gravado prova nele.
+        Sem envio o autorizador não conhece o documento, então nenhuma consulta pode ter gravado prova nele. A linha
+        que já existia como só gerada volta a ser o que era.
         """
-        await db.delete(await retomar())
+        documento = await retomar()
+        if como_gerado is None:
+            await db.delete(documento)
+        else:
+            (
+                documento.ambiente,
+                documento.xml_assinado,
+                documento.numero,
+                documento.serie,
+                documento.emitido_em,
+            ) = como_gerado
+            documento.codigo_status = None
+            documento.mensagem_status = None
         await db.commit()
         return erro
 
@@ -638,25 +676,26 @@ async def _gravar_em_contingencia(
     ambiente: AmbienteFiscal,
     tp_emis: str,
     assinado: bytes,
+    gerado: FiscalDocument | None,
 ) -> DocumentoEmitidoOut:
     """Documento emitido sem autorização prévia: grava o assinado e o prazo, e não transmite.
+
+    A linha só gerada antes com a mesma chave (`_gerado_sem_envio`) é reaproveitada, sem segunda linha.
 
     MDF-e off-line (MOC 3.00b §11.1): "emiti-lo em contingência Off-line, imprimir o DAMDFE e depois de superado o
     problema técnico, transmitir o arquivo XML do MDFe para autorização", em até 168 horas, com a mesma chave.
     CT-e e CT-e OS off-line (NT CT-e 2026.004 v1.02 §6): o mesmo, com o `dhCont`/`xJust` do XML gravados na linha.
     """
     emissao = _emissao(assinado)
-    documento = FiscalDocument(
-        tenant_id=tenant.id,
-        tipo_documento=perfil.tipo,
-        ambiente=ambiente,
-        chave=chave,
-        numero=str(numero),
-        serie=str(serie),
-        xml_assinado=assinado.decode("utf-8"),
-        emitido_em=emissao,
-        mensagem_status=f"emitido em contingência (tpEmis {tp_emis}), sem autorização",
+    documento = gerado or FiscalDocument(
+        tenant_id=tenant.id, tipo_documento=perfil.tipo, chave=chave
     )
+    documento.ambiente = ambiente
+    documento.numero = str(numero)
+    documento.serie = str(serie)
+    documento.xml_assinado = assinado.decode("utf-8")
+    documento.emitido_em = emissao
+    documento.mensagem_status = f"emitido em contingência (tpEmis {tp_emis}), sem autorização"
     db.add(documento)
     await db.flush()
     linha = contingencia.registrar(
