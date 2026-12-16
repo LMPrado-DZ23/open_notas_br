@@ -1129,7 +1129,12 @@ async def reconciliar_pendentes(
     corte = datetime.now(UTC) - timedelta(minutes=idade_min)
     resultado = await sessao.execute(
         select(Invoice)
-        .where(Invoice.status == StatusFatura.PROCESSANDO, Invoice.updated_at <= corte)
+        .where(
+            Invoice.status == StatusFatura.PROCESSANDO,
+            Invoice.updated_at <= corte,
+            # Os outros documentos têm a consulta deles: aqui só ocupariam o limite da varredura.
+            Invoice.tipo_documento == TipoDocumento.NFSE,
+        )
         .order_by(Invoice.updated_at)
         .limit(limite)
     )
