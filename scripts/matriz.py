@@ -1998,7 +1998,7 @@ _CELULAS_NFCOM = (
             "fisco lidos do procEventoNFCom (tests/test_nfcom_soap.py, tests/test_nfcom_corrida.py); rejeição com "
             "a orientação do catálogo do Anexo I da NFCom; retorno incompleto (protNFCom sem infProt) não autoriza "
             "nem derruba; consulta v1 exige escopo de transmissão e grava trilha; status do serviço em GET "
-            "/v1/nfcom/status (NFComStatusServico, §4.4; tests/test_nfcom_contraprova.py); eventos de marcação do "
+            "/v1/nfcom/status-servico (NFComStatusServico, §4.4; tests/test_nfcom_contraprova.py); eventos de marcação do "
             "Fisco (240140, 240150/240151, 240160 a 240162, 240170; §3.6.2, ONB-191) gravados só com prova desta "
             "chave e ambiente e vinculados (135; o 136 não vincula, §5.1.7), lidos também na reconsulta da autorizada pelo /v2 (GET .../eventos-fisco): 240140 marca "
             "a NFCom substituída e ajuste/cofaturamento ativos recusam o cancelamento aqui (L06, L08, L09; "

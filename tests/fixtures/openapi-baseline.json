@@ -1174,7 +1174,7 @@
     ],
     "resposta": "#/components/schemas/SituacaoOut"
   },
-  "GET /v1/nfcom/status": {
+  "GET /v1/nfcom/status-servico": {
     "corpo_obrigatorio": [],
     "parametros": [
       [

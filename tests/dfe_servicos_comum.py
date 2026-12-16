@@ -133,7 +133,7 @@ class Doc:
 
 
 DOCUMENTOS = [
-    Doc(PERFIL_NFCOM, nfcom_comum, "/v1/nfcom/status"),
+    Doc(PERFIL_NFCOM, nfcom_comum, "/v1/nfcom/status-servico"),
     Doc(PERFIL_NFAG, nfag_comum, "/v1/nfag/status-servico"),
     Doc(PERFIL_NFGAS, nfgas_comum, "/v1/nfgas/status-servico"),
 ]

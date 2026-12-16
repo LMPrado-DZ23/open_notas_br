@@ -1717,10 +1717,10 @@ export class ClienteNotas {
     });
   }
 
-  /** `GET /v1/nfcom/status` — status do serviço de autorização da NFCom na UF (MOC §4.4); não emite. */
+  /** `GET /v1/nfcom/status-servico` — status do serviço de autorização da NFCom na UF (MOC §4.4); não emite. */
   statusNfcom(uf: string, ambiente: "homologacao" | "producao" = "homologacao"): Promise<StatusNFComOut> {
     const consulta = `uf=${encodeURIComponent(uf)}&ambiente=${encodeURIComponent(ambiente)}`;
-    return this.pedir<StatusNFComOut>(`/v1/nfcom/status?${consulta}`, { method: "GET" });
+    return this.pedir<StatusNFComOut>(`/v1/nfcom/status-servico?${consulta}`, { method: "GET" });
   }
 
   /** `POST /v1/nfcom/{chave}/vincular-pagamento` — evento 110300 (NT NFCom 2026.001 v1.01 §3). */

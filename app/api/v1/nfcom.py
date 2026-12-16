@@ -182,7 +182,7 @@ class StatusNFComOut(BaseModel):
 
 
 @router.get(
-    "/status",
+    "/status-servico",
     response_model=StatusNFComOut,
     summary="Status do serviço de autorização da NFCom na UF (NFComStatusServico; não emite)",
     responses={

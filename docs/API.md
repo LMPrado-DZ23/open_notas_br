@@ -2120,7 +2120,7 @@ Corpo: `application/json`: NFComEmitirIn
 - `504`: Autorizador sem resposta: consulte a chave antes de reenviar
 - `422`: Validation Error
 
-### `GET /v1/nfcom/status`
+### `GET /v1/nfcom/status-servico`
 
 Status do serviço de autorização da NFCom na UF (NFComStatusServico; não emite)
 

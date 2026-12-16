@@ -13192,13 +13192,13 @@
         }
       }
     },
-    "/v1/nfcom/status": {
+    "/v1/nfcom/status-servico": {
       "get": {
         "tags": [
           "nfcom"
         ],
         "summary": "Status do serviço de autorização da NFCom na UF (NFComStatusServico; não emite)",
-        "operationId": "status_nfcom_v1_nfcom_status_get",
+        "operationId": "status_nfcom_v1_nfcom_status_servico_get",
         "parameters": [
           {
             "name": "uf",

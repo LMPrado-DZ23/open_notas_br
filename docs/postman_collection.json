@@ -5947,14 +5947,14 @@
               }
             ],
             "url": {
-              "raw": "{{base_url}}/v1/nfcom/status",
+              "raw": "{{base_url}}/v1/nfcom/status-servico",
               "host": [
                 "{{base_url}}"
               ],
               "path": [
                 "v1",
                 "nfcom",
-                "status"
+                "status-servico"
               ]
             },
             "description": ""

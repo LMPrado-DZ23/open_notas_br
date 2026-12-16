@@ -493,3 +493,8 @@ async def test_v2_reconsulta_nao_troca_o_cancelado_gravado_por_outra_requisicao(
     )
 
     assert resposta.json()["estado"] == "cancelado", resposta.text
+
+
+def test_descricao_de_evento_do_fisco_fora_da_relacao_nao_quebra(doc) -> None:
+    assert doc.perfil.descricao_fisco("240140").startswith("Autorizada")
+    assert doc.perfil.descricao_fisco("249999") == "evento do Fisco 249999"

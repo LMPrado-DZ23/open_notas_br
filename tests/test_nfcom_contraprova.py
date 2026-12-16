@@ -241,7 +241,7 @@ async def test_ponto_12_status_do_servico_pelo_registro_e_pelo_xsd(
 
     transporte_falso["impl"] = responde
     resposta = await cliente.get(
-        "/v1/nfcom/status?uf=rs&ambiente=homologacao", headers=tenant["cabecalho"]
+        "/v1/nfcom/status-servico?uf=rs&ambiente=homologacao", headers=tenant["cabecalho"]
     )
 
     assert resposta.status_code == 200, resposta.text
@@ -254,7 +254,7 @@ async def test_ponto_12_status_do_servico_pelo_registro_e_pelo_xsd(
     assert erros_xsd(montar(tp_amb="2"), "nfcom-1.00/consStatServNFCom_v1.00.xsd") == []
 
     sem_endpoint = await cliente.get(
-        "/v1/nfcom/status?uf=SP&ambiente=producao", headers=tenant["cabecalho"]
+        "/v1/nfcom/status-servico?uf=SP&ambiente=producao", headers=tenant["cabecalho"]
     )
     assert sem_endpoint.status_code == 501
     assert sem_endpoint.json()["codigo"] == "TRANSMISSAO_NAO_DISPONIVEL"
@@ -285,7 +285,7 @@ async def test_ponto_12_status_sem_resposta_ou_recusado(
         monkeypatch.setattr(rota, "executar", executar_aberto)
 
     resposta = await cliente.get(
-        "/v1/nfcom/status?uf=RS&ambiente=homologacao", headers=tenant["cabecalho"]
+        "/v1/nfcom/status-servico?uf=RS&ambiente=homologacao", headers=tenant["cabecalho"]
     )
 
     esperado = {"fault": 502, "queda": 504, "circuito": 504}[falha]
