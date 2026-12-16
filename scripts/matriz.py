@@ -1320,26 +1320,36 @@ _FONTE_SINCRONO_CTE = (
 _EVIDENCIA_NAO_APLICAVEL_CTE = "tests/test_cte_nao_aplicavel.py"
 
 _EVIDENCIA_CONTEUDO_CTE = "tests/test_cte_conteudo.py"
+_EVIDENCIA_EMISSAO_CTE = "tests/test_cte_emissao_integracao.py"
+_NOTA_EMISSAO_CTE = (
+    "emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave "
+    "enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, "
+    "consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
+)
 #: Uma célula por tipo de CT-e e por modal: a falta aparece na matriz em vez de sumir no agregado.
 _CELULAS_CTE_TIPOS_E_MODAIS = (
     _c(
         "CT-e (57)",
         "geração",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia=_EVIDENCIA_CONTEUDO_CTE,
-        nota="tpCTe 0 com infCTeNorm completo do pedido, validado no XSD do documento e do modal",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_EMISSAO_CTE,
+        nota=(
+            "tpCTe 0 com infCTeNorm completo do pedido, validado no XSD do documento e do modal; "
+            + _NOTA_EMISSAO_CTE
+        ),
         escopo=Escopo(operacao="tipo normal (tpCTe 0)"),
     ),
     _c(
         "CT-e (57)",
         "geração",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia=_EVIDENCIA_CONTEUDO_CTE,
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_EMISSAO_CTE,
         nota=(
             "tpCTe 1: infCteComp com 1 a 10 chaves, sem infCTeNorm; regras 459, 849, 907, 269 e 517 locais; "
-            "800 a 812, 267, 491, 655, 657 e 520 dependem do CT-e complementado no autorizador"
+            "800 a 812, 267, 491, 655, 657 e 520 dependem do CT-e complementado no autorizador; "
+            + _NOTA_EMISSAO_CTE
         ),
         escopo=Escopo(operacao="tipo complementar (tpCTe 1)"),
     ),
@@ -1347,11 +1357,12 @@ _CELULAS_CTE_TIPOS_E_MODAIS = (
         "CT-e (57)",
         "geração",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia=_EVIDENCIA_CONTEUDO_CTE,
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_EMISSAO_CTE,
         nota=(
             "tpCTe 3: infCteSub (chCte, indAlteraToma) no infCTeNorm; regras 505, 503, 847 e 510 locais; "
-            "568 a 571, 659, 739, 511 a 563, 834 e 738 a 742 dependem do CT-e substituído no autorizador"
+            "568 a 571, 659, 739, 511 a 563, 834 e 738 a 742 dependem do CT-e substituído no autorizador; "
+            + _NOTA_EMISSAO_CTE
         ),
         escopo=Escopo(operacao="tipo substituição (tpCTe 3)"),
     ),
@@ -1376,9 +1387,12 @@ _CELULAS_CTE_TIPOS_E_MODAIS = (
         "CT-e (57)",
         "geração",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
-        evidencia=_EVIDENCIA_CONTEUDO_CTE,
-        nota="rodo com RNTRC validado em cteModalRodoviario_v4.00.xsd; ordens de coleta (occ) não expostas",
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_EMISSAO_CTE,
+        nota=(
+            "rodo com RNTRC validado em cteModalRodoviario_v4.00.xsd; ordens de coleta (occ) não expostas; "
+            + _NOTA_EMISSAO_CTE
+        ),
         escopo=Escopo(operacao="modal rodoviário (01)"),
     ),
     *(
@@ -1386,12 +1400,12 @@ _CELULAS_CTE_TIPOS_E_MODAIS = (
             "CT-e (57)",
             "geração",
             Implementacao.IMPLEMENTED,
-            Validacao.TESTED_LOCAL,
-            evidencia="tests/test_cte_modais.py",
+            Validacao.TESTED_INTEGRATION,
+            evidencia=_EVIDENCIA_EMISSAO_CTE,
             nota=(
                 f"infModal/{tag} montado por app/cte/modais.py na ordem do XSD ({xsd}), validado nele e no do "
                 f"documento (580); Anexo I item {item}; recusas locais: {regras}; DACTE com os dados do modal e "
-                "golden (tests/test_cte_modais_golden.py)"
+                "golden (tests/test_cte_modais_golden.py); " + _NOTA_EMISSAO_CTE
             ),
             escopo=Escopo(operacao=f"modal {modal}"),
         )
