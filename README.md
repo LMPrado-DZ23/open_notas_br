@@ -351,6 +351,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 |---|---|---|
 | `ESCOPO_INSUFICIENTE` | 403 | chave sem `leitura`/`emissao` para o método |
 | `CERTIFICADO_AUSENTE` | 422 | tenant sem A1 ativo |
+| `CSC_AUSENTE` | 422 | NFC-e com QR Code v2 sem o CSC da UF e do ambiente no cofre |
 | `CERTIFICADO_VENCIDO` | 422 | A1 fora da validade |
 | `CERTIFICADO_AMBIGUO` | 409 | mais de um A1 ativo no tenant; ative só um em `POST /v1/me/certificados/{id}/ativar` |
 | `CERTIFICADO_CADEIA_INVALIDA` | 422 | A1 fora da cadeia ICP-Brasil, AC vencida, uso da chave inadequado, sem CNPJ no SAN ou chave de outro certificado (ADR 0040) |
@@ -413,6 +414,11 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `TENTATIVA_ANTERIOR_NAO_FINAL` | 409 | contrato v2 (`/v2`): `substitui_referencia` só vale para documento rejeitado ou com erro de envio |
 | `TOTAL_DIVERGENTE` | 422 | contrato v2 (`/v2`): um total do pedido não é a soma exata dos itens |
 | `TRIBUTO_INCONSISTENTE` | 422 | contrato v2 (`/v2`): um valor de tributo não é base x alíquota arredondado pela ABNT NBR 5891 (empate para o par) |
+| `EXPORTACAO_NAO_ENCONTRADA` | 404 | exportação em lote (`/v1/exportacoes`): não há exportação com este identificador para esta credencial |
+| `EXPORTACAO_LIMITE` | 429 | exportação em lote: o tenant já tem o máximo de exportações em andamento; nada foi criado |
+| `EXPORTACAO_NAO_CONCLUIDA` | 409 | exportação em lote: o ZIP não está pronto (pendente, em processamento, falhou ou foi cancelada) |
+| `EXPORTACAO_EXPIRADA` | 410 | exportação em lote: o ZIP passou do prazo e foi apagado; o XML fiscal continua guardado |
+| `EXPORTACAO_FORA_DA_DELEGACAO` | 403 | exportação em lote: o pedido inclui documento, direção ou período que o tenant não concedeu a este acesso |
 
 O catálogo vive em [`app/core/catalogo_erros.py`](app/core/catalogo_erros.py) e tem teste por código
 (`tests/test_catalogo_erros.py`). Capacidade sem rota **não** ganhou endpoint só para devolver erro:
@@ -579,6 +585,7 @@ DPS montada → assinada → enviada → XML autorizado persistido**.
 | Apuração (SIMPLE/Presumido, guia) | **implementado**: `GET /v1/apuracoes`, `GET /v1/apuracoes/{id}/guia`. IBS/CBS pela tabela oficial do ano; sem ela (hoje, fora de 2026), pela alíquota que o contribuinte grava com o ato que a sustenta em `PUT/GET/DELETE /v1/me/aliquotas-ibscbs/{ano}` — a origem sai em `fonte_aliquota_ibscbs`. Fatura cujo IBS/CBS não pôde ser calculado (ano sem alíquota oficial nem informada, ou outra recusa do motor) deixa a apuração `pending` com `total_tributos: null` e a causa por fatura em `pendencias`; desconto acima do valor deixa também `total_iss: null`; município sem `aliquota_iss` configurada marca cada fatura com `ALIQUOTA_ISS_AUSENTE` e deixa `total_iss` e `total_tributos` nulos (alíquota configurada como zero calcula e fecha); guia recusada com `APURACAO_PENDENTE` |
 | Tributos do item por regime | **implementado**: `POST /v1/tributario/regime/calcular` — Presumido e Real: ICMS, ICMS-ST, FCP (FECOP), DIFAL (base única ou dupla, informada; venda a não contribuinte ou entrada de outra UF), IPI, PIS, COFINS, ISS, IBS e CBS (LC 214/2025: 2026 e IBS de 2027-2028 pela lei, CBS de 2027-2028 informada); Simples: ICMS-ST do substituto (Res. CGSN 140/2018, art. 28), FCP-ST, DIFAL da entrada, IBS/CBS (2026 não aplicável); MEI: DIFAL da entrada com FCP do destino. Memória (base, alíquota, redução, valor, fundamento, passos, versão da regra e fontes com sha256) e os grupos do item no formato do `/v2`. Alíquota de UF, MVA, TIPI e alíquota municipal entram pelo pedido; faltando, o tributo volta `pendente` com `fonte_faltante`, nunca zero; o que a lei afasta volta `nao_aplicavel`. IS sempre pendente (lei ordinária). Decisões em `docs/DECISOES.md` (ADR-017 e ADR-018) |
 | Lotes assíncronos via CSV | **implementado**: `POST /v1/lotes`, `GET /v1/lotes/{id}` |
+| Lote de RPS da NFS-e municipal (ABRASF 2.04, tudo-ou-nada) | **implementado** contra transporte falso: `POST /v1/nfse/lotes-rps`, `GET /v1/nfse/lotes-rps/{id}`, `POST /v1/nfse/lotes-rps/{id}/consultar`; nenhuma prefeitura exercitada ([detalhes](docs/NFSE-MUNICIPAL-ABRASF.md)) |
 | Webhooks assinados (HMAC-SHA256) com retry, backoff e DLQ | **implementado**: `/v1/me/webhook` |
 | Conectores de parceiros (DZ23, Brizu) | **implementado**: `/v1/integracoes/*` |
 

@@ -196,7 +196,14 @@ CARGAS: tuple[tuple[str, Callable[[], object]], ...] = (
         "credenciamento por UF (data/ufs-credenciamento.json)",
         _carga("app.cadastro.credenciamento", "ufs_com_roteiro"),
     ),
-    ("contingência (data/contingencia_uf.json)", _carga("app.nfe.contingencia", "mapa_ufs")),
+    (
+        "contingência (data/contingencia_uf.json)",
+        _carga("app.contingencia.regras", "svc_da_uf", "55", "GO"),
+    ),
+    (
+        "contingência por ambiente (data/nfe_servicos_oficial.json)",
+        _carga("app.contingencia.regras", "svc_da_uf", "55", "PI", "2"),
+    ),
     ("códigos fiscais (data/codigos_fiscais.json)", _carga("app.tributario.codigos", "tags")),
     ("tabelas NCM/NBS/CEST/cClassTrib (app/tax/data)", _tabelas_de_tax),
     ("XSD da NFS-e ABRASF 2.04 (validador)", _carga("app.nfse.abrasf204.esquema", "validador")),

@@ -18,14 +18,14 @@
     "modelo": "55",
     "ambiente": "2",
     "servico": "NFeDistribuicaoDFe",
-    "url": "https://hom.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx",
+    "url": "https://hom1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx",
     "versao_soap": "1.2",
     "versao_layout": "1.01",
     "autorizador": "AN",
-    "procedencia": "informado_pelo_dono",
-    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webservices.aspx",
-    "fonte_sha256": null,
-    "observacao": "Host de homologacao do AN nao aparece na pagina oficial lida (que lista so producao). Valor informado pelo dono em 2026-12-03; o GET no host responde 403 ao WSDL, iguais ao de producao."
+    "procedencia": "oficial",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "fonte_sha256": "27159aa6aaefac6f74f00924da99c420d47244d5cebfb1db73463d88843a28f2",
+    "observacao": "Secao Ambiente Nacional da pagina oficial do portal NF-e de homologacao (sources/oficiais/webservices-nfe-2026-12-15), servico NFeDistribuicaoDFe versao 1.00. Corrige o host informado pelo dono (hom.nfe.fazenda.gov.br), que a pagina oficial nao publica."
   },
   {
     "uf": "AN",
@@ -46,14 +46,14 @@
     "modelo": "55",
     "ambiente": "2",
     "servico": "NFeRecepcaoEvento",
-    "url": "https://hom.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
+    "url": "https://hom1.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx",
     "versao_soap": "1.2",
     "versao_layout": "1.00",
     "autorizador": "AN",
-    "procedencia": "informado_pelo_dono",
-    "fonte_url": "https://www.nfe.fazenda.gov.br/portal/webservices.aspx",
-    "fonte_sha256": null,
-    "observacao": "Host de homologacao do AN informado pelo dono; nao consta na pagina oficial lida."
+    "procedencia": "oficial",
+    "fonte_url": "https://hom.nfe.fazenda.gov.br/portal/webServices.aspx?tipoConteudo=OUC/YVNWZfo=",
+    "fonte_sha256": "27159aa6aaefac6f74f00924da99c420d47244d5cebfb1db73463d88843a28f2",
+    "observacao": "Secao Ambiente Nacional da pagina oficial do portal NF-e de homologacao (sources/oficiais/webservices-nfe-2026-12-15): RecepcaoEvento 4.00. Corrige o host informado pelo dono (hom.nfe.fazenda.gov.br), que a pagina oficial nao publica."
   },
   {
     "uf": "AN",

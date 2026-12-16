@@ -29,8 +29,13 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import (
+    exigir_escopo_de_transmissao,
+    exigir_producao_habilitada,
+    modelo_do_codigo,
+)
 from app.core.ufs import UfDesconhecida, codigo_de
+from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
@@ -38,6 +43,7 @@ from app.nfe.inutilizacao import MAX_JUSTIFICATIVA, MIN_JUSTIFICATIVA
 from app.nfe.inutilizacao_servico import (
     FaixaJaInutilizada,
     InutilizacaoRecusada,
+    RetornoDeOutraFaixa,
     inutilizar,
 )
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
@@ -102,6 +108,11 @@ async def inutilizar_numeracao(
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> InutilizacaoOut:
     exigir_escopo_de_transmissao(tenant)
+    # `ambiente` do pedido é nome ("homologacao"/"producao"): uma conversão só, pela fonte única.
+    ambiente_pedido = AmbienteFiscal(pedido.ambiente)
+    exigir_producao_habilitada(
+        tenant, modelo=modelo_do_codigo(pedido.modelo), ambiente=ambiente_pedido
+    )
     # Valores do tenant capturados antes de qualquer transação: depois de commit/rollback o ORM expira os
     # atributos e o acesso em código síncrono estoura MissingGreenlet em sessão assíncrona.
     tenant_id = tenant.id
@@ -120,7 +131,7 @@ async def inutilizar_numeracao(
             detalhe="certificado sem CNPJ no titular: não há emitente para a inutilização",
         )
 
-    ambiente = tp_amb(pedido.ambiente)
+    ambiente = tp_amb(ambiente_pedido)
     try:
         # O leiaute pede `cUF` numérico (IBGE); a tabela de endpoints usa a sigla. Uma tabela oficial resolve.
         cuf = codigo_de(pedido.uf)
@@ -162,6 +173,11 @@ async def inutilizar_numeracao(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=str(exc) or "o autorizador de inutilização não respondeu",
+        ) from exc
+    except RetornoDeOutraFaixa as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"resposta que não é desta faixa, nada gravado; repita o mesmo pedido: {exc}",
         ) from exc
     except ErroValidacaoNFe as exc:
         # Validação local (faixa invertida, série fora da faixa): é erro de pedido, não do autorizador.

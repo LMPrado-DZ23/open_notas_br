@@ -11,6 +11,10 @@ Credencial de **consumidor** (`nbc_`), exigida rota a rota (não por método HTT
 
 Credencial de **vínculo** (`nb_`, chave de tenant): só os escopos operacionais da chave de tenant. `producao` fica
 de fora de propósito — produção é habilitação do dono do tenant, não algo que ele delega a outro produto.
+
+`exportacao` (ADR 0025) só existe no **acesso delegado** (vínculo com `delegacao`, o "módulo do contador"): pedir e
+cancelar exportação de XML em lote. O acesso delegado só aceita `leitura` e `exportacao` (`ESCOPOS_DELEGADOS`), e o
+banco recusa outro escopo nele (`ck_vinculos_consumidor_delegacao_somente_leitura`).
 """
 
 from __future__ import annotations
@@ -26,11 +30,20 @@ ESCOPOS_CONSUMIDOR: tuple[EscopoConsumidor, ...] = (
     "webhooks",
 )
 
-EscopoVinculo = Literal["leitura", "emissao", "eventos", "recebidos"]
-ESCOPOS_VINCULO: tuple[EscopoVinculo, ...] = ("leitura", "emissao", "eventos", "recebidos")
+EscopoVinculo = Literal["leitura", "emissao", "eventos", "recebidos", "exportacao"]
+ESCOPOS_VINCULO: tuple[EscopoVinculo, ...] = (
+    "leitura",
+    "emissao",
+    "eventos",
+    "recebidos",
+    "exportacao",
+)
+#: Os únicos escopos do acesso delegado: ler e exportar. Nada que emita, cancele ou transmita.
+ESCOPOS_DELEGADOS: frozenset[str] = frozenset({"leitura", "exportacao"})
 
 __all__ = [
     "ESCOPOS_CONSUMIDOR",
+    "ESCOPOS_DELEGADOS",
     "ESCOPOS_VINCULO",
     "EscopoConsumidor",
     "EscopoVinculo",

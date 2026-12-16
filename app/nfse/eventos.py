@@ -55,6 +55,8 @@ logger = logging.getLogger(__name__)
 
 #: Tipo com rota dedicada: muda status e tem validação de motivo própria.
 CANCELAMENTO = "101101"
+#: Registrado pelo Sistema Nacional quando gera a substituta (Anexo II v1.02, autor "MEmis"), nunca pelo emitente.
+CANCELAMENTO_POR_SUBSTITUICAO = "105102"
 
 
 class ErroDeEvento(Exception):
@@ -93,6 +95,11 @@ def validar_tipo(codigo: str, *, permitir_oficio: bool = False) -> None:
         raise TipoReservado(
             "cancelamento tem rota própria (POST /v1/emissoes/{id}/cancelamento): "
             "ele muda o status da nota e valida o motivo. Usar a rota dedicada."
+        )
+    if codigo == CANCELAMENTO_POR_SUBSTITUICAO:
+        raise TipoReservado(
+            "o cancelamento por substituição (105102) é registrado pelo Sistema Nacional ao gerar a substituta: "
+            "use POST /v1/emissoes/{id}/substituicao, que envia a DPS com o grupo subst"
         )
     tipo = obter_tipo(codigo)  # levanta se não existir
     if not permitir_oficio and codigo not in TIPOS_DO_CONTRIBUINTE:
@@ -263,5 +270,7 @@ def tipos_disponiveis(*, incluir_oficio: bool = False) -> list[str]:
     from app.nfse.eventos_tipos import TIPOS_EVENTO
 
     if incluir_oficio:
-        return sorted(c for c in TIPOS_EVENTO if c != CANCELAMENTO)
+        return sorted(
+            c for c in TIPOS_EVENTO if c not in (CANCELAMENTO, CANCELAMENTO_POR_SUBSTITUICAO)
+        )
     return sorted(c for c in TIPOS_DO_CONTRIBUINTE if c != CANCELAMENTO)

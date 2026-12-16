@@ -640,7 +640,8 @@ async def test_contingencia_ja_autorizada_devolve_o_cstat_do_protocolo(
 
     assert resposta.status_code == 200, resposta.text
     assert resposta.json()["ja_autorizado"] is True
-    assert resposta.json()["cstat"] == "150"
+    # Cancelada sai com cStat vazio, como na emissão: o 150 do protocolo faria parecer válida.
+    assert resposta.json()["cstat"] == ("" if rotulo == "CANCELADA" else "150")
 
 
 # ------------------------------------------------------------------ contrato v2: reconsulta atrasada

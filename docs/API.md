@@ -15,6 +15,7 @@ Reprocessar Dlq
 | `item_id` | path | sim | string |  |
 | `tenant_id` | query | sim | string |  |
 | `consumidor_id` | query | não | string | Consumidor em nome de quem o replay é feito (ADR 0015). Informado, o item precisa ser dele: num tenant com vínculo, o item de um consumidor não é reprocessado em nome de outro |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 - `200`: Successful Response
@@ -27,6 +28,7 @@ Confere a trilha de auditoria encadeada e aponta o primeiro elo quebrado (ADR 00
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `cadeia_id` | query | não | string | Só esta cadeia (o `tenant_id`; eventos sem tenant estão na cadeia de UUID nulo) |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 - `200`: Successful Response
@@ -39,6 +41,7 @@ Revoga a API key de um tenant (operação de plataforma)
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `tenant_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 - `204`: Successful Response
@@ -51,6 +54,7 @@ Habilita (ou desliga) a produção por modelo para um tenant (operador): contrat
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `tenant_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 Corpo: `application/json`: ProducaoIn
@@ -189,7 +193,7 @@ Operações que o motor oferece por documento, UF e ambiente, com o estado de ca
 |---|---|---|---|---|
 | `modelo` | query | não | string | 55, 65, 57, 67, 58, nfse-nacional, nfse-municipal |
 | `uf` | query | não | string | sigla da UF |
-| `ambiente` | query | não | producao\|homologacao |  |
+| `ambiente` | query | não | homologacao\|producao |  |
 
 - `200`: Successful Response
 - `422`: PEDIDO_INVALIDO: modelo, UF ou ambiente fora do catálogo
@@ -503,6 +507,7 @@ Cria um consumidor e a primeira credencial (operação de plataforma)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 Corpo: `application/json`: ConsumidorCreate
@@ -517,6 +522,7 @@ Emite credencial para um consumidor existente, inclusive o padrão (operação d
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `consumidor_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 Corpo: `application/json`: CredencialConsumidorIn
@@ -531,6 +537,7 @@ Suspende/reativa o consumidor e define a cota dele (operação de plataforma)
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `consumidor_id` | path | sim | string |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Key` | header | não | string |  |
 
 Corpo: `application/json`: ConsumidorAjusteIn
@@ -702,7 +709,7 @@ XML autorizado com o protocolo (nfeProc)
 
 ### `POST /v2/{modelo}/documentos/{referencia}/eventos`
 
-Pede um evento (cancelamento, carta de correção) com prova
+Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -803,6 +810,7 @@ Modalidades de contingência do modelo e o que o motor faz em cada uma
 |---|---|---|---|---|
 | `modelo` | path | sim | ModeloV2 |  |
 | `uf` | query | sim | string |  |
+| `ambiente` | query | não | homologacao\|producao | a SVC da NF-e pode mudar de um ambiente para o outro (PI); sem ele, a de produção |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -869,7 +877,7 @@ Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacun
 | `modelo` | query | não | ModeloV2 |  |
 | `cursor` | query | não | string |  |
 | `limite` | query | não | integer |  |
-| `ambiente` | query | não | producao\|homologacao |  |
+| `ambiente` | query | não | homologacao\|producao |  |
 | `interessado` | query | não | string |  |
 | `emitente` | query | não | string | CNPJ ou CPF |
 | `situacao` | query | não | autorizada\|denegada\|cancelada |  |
@@ -888,7 +896,7 @@ Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacun
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `modelo` | query | não | ModeloV2 |  |
-| `ambiente` | query | não | producao\|homologacao |  |
+| `ambiente` | query | não | homologacao\|producao |  |
 | `interessado` | query | não | string |  |
 
 - `200`: Successful Response
@@ -901,7 +909,7 @@ Detalhe estruturado do documento recebido, com os eventos distribuídos para a c
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 dígitos) |
-| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
 | `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
 
 - `200`: Successful Response
@@ -914,7 +922,7 @@ XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha2
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 dígitos) |
-| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
 | `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
 | `If-None-Match` | header | não | string |  |
 
@@ -930,7 +938,7 @@ DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 dígitos) |
-| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
 | `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
 | `formato` | query | não | a4\|simplificado | simplificado = DANFE simplificado, só NF-e |
 | `If-None-Match` | header | não | string |  |
@@ -947,7 +955,7 @@ Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 dígitos) |
-| `ambiente` | query | não | producao\|homologacao | obrigatório só se a chave veio em mais de um ambiente |
+| `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
 | `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
 
 Corpo: `application/json`: ManifestacaoRecebidoIn
@@ -1117,6 +1125,25 @@ Corpo: `application/json`: EventoIn
 - `409`: Emissão sem documento autorizado
 - `422`: Tipo reservado, de ofício ou campo inválido
 
+### `POST /v1/emissoes/{invoice_id}/substituicao`
+
+Substitui a NFS-e por outra (DPS com `subst` no nacional, SubstituirNfse no municipal), idempotente por Idempotency-Key
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `invoice_id` | path | sim | string |  |
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: SubstituicaoIn
+
+- `201`: Successful Response
+- `200`: A Idempotency-Key já havia criado a substituta
+- `403`: AMBIENTE_PRODUCAO_NAO_HABILITADO ou ESCOPO_INSUFICIENTE; recusado antes de qualquer envio
+- `404`: Emissão inexistente ou de outro tenant
+- `409`: NFS-e não substituível (cancelada, já substituída, com substituta sem desfecho, fora do prazo, com confirmação registrada), chave reutilizada com outro corpo ou sem procuração
+- `422`: Configuração, certificado, DPS ou RPS inválido, `codigo_cancelamento` fora do domínio do caminho (nacional ou municipal) ou campo que a regra do Anexo I não deixa mudar (E0059 a E0064)
+- `502`: A SEFIN ou o município recusou ou não confirmou a substituição
+
 ## erros
 
 ### `GET /v1/erros`
@@ -1139,6 +1166,66 @@ Detalha um código de erro do catálogo
 | `codigo` | path | sim | string |  |
 
 - `200`: Successful Response
+- `422`: Validation Error
+
+## exportacoes
+
+### `POST /v1/exportacoes`
+
+Pede a exportação de XML em lote (processada pelo worker)
+
+Corpo: `application/json`: ExportacaoIn
+
+- `201`: Successful Response
+- `200`: Pedido igual deste solicitante já vigente: o mesmo pedido, sem criar outro
+- `403`: Pedido fora do acesso delegado (EXPORTACAO_FORA_DA_DELEGACAO)
+- `429`: O tenant já tem o máximo de exportações em andamento
+- `422`: Validation Error
+
+### `GET /v1/exportacoes`
+
+Exportações que esta credencial alcança
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `limite` | query | não | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/exportacoes/{exportacao_id}`
+
+Estado, progresso, contagem e arquivo da exportação
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `exportacao_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `DELETE /v1/exportacoes/{exportacao_id}`
+
+Cancela a exportação e apaga a cópia gerada (o XML fiscal não é tocado)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `exportacao_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/exportacoes/{exportacao_id}/arquivo`
+
+Baixa o ZIP da exportação (XML byte a byte e manifesto.json com SHA-256 de cada um)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `exportacao_id` | path | sim | string |  |
+
+- `200`: ZIP com os XML e o manifesto
+- `409`: Exportação ainda não concluída (ou falhou, ou foi cancelada)
+- `410`: Exportação expirada: o ZIP foi apagado
 - `422`: Validation Error
 
 ## frete
@@ -1425,6 +1512,13 @@ Obter
 
 ## nfce
 
+### `GET /v1/nfce/epec/servicos`
+
+Serviços do EPEC da NFC-e (SEFAZ-SP): endereço da fonte e pendências (não consulta a SEFAZ)
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `POST /v1/nfce/emitir`
 
 Emite NFC-e modelo 65 usando transporte injetável
@@ -1454,7 +1548,7 @@ Corpo: `application/json`: PedidoNfceIn
 
 ### `POST /v1/nfce/{chave}/regularizacao`
 
-Enfileira NFC-e offline para regularização local, sem transmissão
+Regulariza agora a NFC-e off-line, pelo mesmo caminho do worker (transmite com a mesma chave)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -1462,11 +1556,13 @@ Enfileira NFC-e offline para regularização local, sem transmissão
 | `uf` | query | sim | string |  |
 
 - `200`: Successful Response
+- `403`: Produção não habilitada para o tenant
+- `404`: Não há NFC-e off-line com esta chave para o tenant
 - `422`: Validation Error
 
 ### `GET /v1/nfce/{chave}/regularizacao`
 
-Consulta o estado local da regularização NFC-e
+Estado da regularização da NFC-e off-line (a linha que o worker e a rota de transmissão atualizam)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -1490,7 +1586,7 @@ Corpo: `application/json`: RegularizacaoSimuladaIn
 
 ### `POST /v1/nfce/{chave}/cancelamento`
 
-Enfileira intenção local de cancelamento NFC-e, sem transmissão
+Cancela a NFC-e (evento 110111) — transmite ao autorizador, com a prova gravada
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -1499,11 +1595,14 @@ Enfileira intenção local de cancelamento NFC-e, sem transmissão
 Corpo: `application/json`: CancelamentoNfceIn
 
 - `200`: Successful Response
-- `422`: Validation Error
+- `404`: NFC-e inexistente para este tenant
+- `409`: Outra justificativa já pedida, ou NFC-e cancelada por outro evento (110112)
+- `422`: NFC-e sem autorização, ou evento recusado pela autoridade (cStat literal)
+- `504`: Autorizador inacessível; repetir o mesmo pedido é seguro
 
 ### `GET /v1/nfce/{chave}/cancelamento`
 
-Consulta a intenção local de cancelamento NFC-e
+Cancelamento da NFC-e: o pedido e a situação real do evento 110111 (prova gravada)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -1597,6 +1696,23 @@ Reconcilia NFC-e sem confirmação: consulta a chave e grava o veredito
 
 - `200`: Successful Response
 - `422`: Validation Error
+
+### `POST /v1/nfce/{chave}/cancelamento-substituicao`
+
+Cancela a NFC-e por substituição (evento 110112, NT 2018.004) — transmite ao autorizador
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: CancelamentoSubstituicaoIn
+
+- `201`: Successful Response
+- `200`: Já estava registrado: nada foi enviado de novo
+- `404`: NFC-e inexistente para este tenant
+- `409`: Prazo de 168 h vencido ou NFC-e sem autorização / já cancelada
+- `422`: Regra da NT 2018.004 violada ou evento recusado pela autoridade
+- `504`: Autorizador inacessível; repetir é seguro
 
 ## nfe
 
@@ -1784,6 +1900,7 @@ Consulta o recibo do lote assíncrono e aplica o desfecho nos documentos
 | `recibo` | path | sim | string |  |
 | `uf` | query | sim | string |  |
 | `ambiente` | query | não | 1\|2 | tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422 |
+| `modelo` | query | não | 55\|65 | Modelo do lote: 55 (NF-e, padrão) ou 65 (NFC-e emitida com sincrono=false) |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -1817,6 +1934,104 @@ Consulta o status do serviço de autorização de NF-e (não emite)
 - `200`: Successful Response
 - `422`: Validation Error
 
+## nfse-municipal
+
+### `POST /v1/nfse/lotes-rps`
+
+Envia um lote de RPS ao município (RecepcionarLoteRps, assíncrono)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string | Chave idempotente por tenant: a mesma chave devolve o lote que já existe, sem reenviar. |
+
+Corpo: `application/json`: LoteRpsIn
+
+- `201`: Successful Response
+- `200`: A Idempotency-Key já havia criado este lote
+- `409`: Chave reutilizada com outro conteúdo, certificado ambíguo ou sem procuração
+- `422`: Rota não municipal, configuração, certificado ou RPS inválido
+
+### `GET /v1/nfse/lotes-rps/{lote_id}`
+
+Situação do lote de RPS e de cada item, sem consultar o município
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `lote_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Lote inexistente ou de outro tenant
+- `422`: Validation Error
+
+### `POST /v1/nfse/lotes-rps/{lote_id}/consultar`
+
+Consulta o município (ConsultarLoteRps) e conclui as notas do lote já processado
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `lote_id` | path | sim | string |  |
+
+- `200`: Successful Response
+- `404`: Lote inexistente ou de outro tenant
+- `422`: Validation Error
+
+### `GET /v1/nfse/municipal/prestadas`
+
+NFS-e prestadas pelo tenant no município (ConsultarNfseServicoPrestado)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ambiente` | query | sim | AmbienteFiscal | Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão |
+| `municipio_ibge` | query | não | string | Obrigatório com mais de um município configurado |
+| `numero_nfse` | query | não | integer |  |
+| `emissao_de` | query | não | string |  |
+| `emissao_ate` | query | não | string |  |
+| `competencia_de` | query | não | string |  |
+| `competencia_ate` | query | não | string |  |
+| `tomador_documento` | query | não | string |  |
+| `intermediario_documento` | query | não | string |  |
+| `pagina` | query | não | integer |  |
+
+- `200`: Successful Response
+- `502`: O município não respondeu no leiaute
+- `422`: Validation Error
+
+### `GET /v1/nfse/municipal/tomadas`
+
+NFS-e em que o tenant é tomador ou intermediário (ConsultarNfseServicoTomado)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ambiente` | query | sim | AmbienteFiscal | Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão |
+| `municipio_ibge` | query | não | string | Obrigatório com mais de um município configurado |
+| `numero_nfse` | query | não | integer |  |
+| `emissao_de` | query | não | string |  |
+| `emissao_ate` | query | não | string |  |
+| `competencia_de` | query | não | string |  |
+| `competencia_ate` | query | não | string |  |
+| `prestador_documento` | query | não | string |  |
+| `pagina` | query | não | integer |  |
+
+- `200`: Successful Response
+- `502`: O município não respondeu no leiaute
+- `422`: Validation Error
+
+### `GET /v1/nfse/municipal/faixa`
+
+NFS-e do tenant entre dois números (ConsultarNfsePorFaixa)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `ambiente` | query | sim | AmbienteFiscal | Ambiente da configuração fiscal; sem padrão: nada consulta a produção por omissão |
+| `numero_inicial` | query | sim | integer |  |
+| `numero_final` | query | sim | integer |  |
+| `municipio_ibge` | query | não | string | Obrigatório com mais de um município configurado |
+| `pagina` | query | não | integer |  |
+
+- `200`: Successful Response
+- `502`: O município não respondeu no leiaute
+- `422`: Validation Error
+
 ## preflight
 
 ### `GET /v2/preflight`
@@ -1831,6 +2046,7 @@ O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, s
 | `uf` | query | não | string | UF do emitente: obrigatória na NF-e/NFC-e; na NFS-e, se vier, tem de ser a do município |
 | `municipio` | query | não | string | código IBGE: obrigatório na NFS-e |
 | `serie` | query | não | integer | série da NF-e/NFC-e; na NFS-e a série é a da configuração fiscal do município |
+| `versao_qrcode` | query | não | 2\|3 | versão do QR Code da NFC-e que será emitida: o CSC só é conferido no v2 |
 
 - `200`: Successful Response
 - `422`: CNPJ, UF ou município inválido para o modelo
@@ -1891,7 +2107,7 @@ Corpo: `multipart/form-data`: Body_gerar_representacao_v1_representacoes_post
 
 ### `PUT /v1/me/responsavel-tecnico`
 
-Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e/NFC-e do tenant
+Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e, NFC-e, CT-e, CT-e OS e MDF-e do tenant
 
 Corpo: `application/json`: ResponsavelTecnicoIn
 
@@ -2008,6 +2224,7 @@ Cria um tenant e devolve a API key (uma única vez)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
+| `Authorization` | header | não | string |  |
 | `X-Admin-Token` | header | não | string | Token administrativo |
 
 Corpo: `application/json`: TenantCreate
@@ -2023,6 +2240,7 @@ Lista tenants (administrativo)
 |---|---|---|---|---|
 | `limite` | query | não | integer |  |
 | `deslocamento` | query | não | integer |  |
+| `Authorization` | header | não | string |  |
 | `X-Admin-Token` | header | não | string | Token administrativo |
 
 - `200`: Successful Response

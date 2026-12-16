@@ -207,7 +207,8 @@ class TestListaDeNotas:
         assert "textContent" in js
 
     def test_selo_autorizada_so_com_autorizado(self, js: str) -> None:
-        assert 'nota.autorizado ? "Autorizada"' in js
+        # Com protocolo e sem autorização vigente a nota está cancelada: o selo não mostra o "100" do protocolo.
+        assert 'nota.autorizado ? "Autorizada" : nota.protocolo ? "Cancelada"' in js
 
     def test_lista_pede_a_rota_certa(self, js: str) -> None:
         assert 'documentos: "/v1/nfe/documentos"' in js

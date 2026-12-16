@@ -37,6 +37,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.consumidores.service import vinculo_vigente
 from app.core.crypto import Cofre, ErroDeCriptografia, aad_do_tenant
 from app.db.models.consumidor import Consumidor, VinculoConsumidor
 from app.db.models.dlq import ItemDLQ
@@ -52,6 +53,8 @@ logger = logging.getLogger(__name__)
 BACKOFF_SEGUNDOS: tuple[int, ...] = (10, 30, 120, 600, 1800)
 MAX_TENTATIVAS = len(BACKOFF_SEGUNDOS)
 TIMEOUT_ENTREGA_SEGUNDOS = 10.0
+#: Quanto tempo um aviso em mãos fica fora da fila. Bem maior que uma entrega: só vence se o worker caiu no meio.
+RESERVA_DE_ENTREGA = timedelta(minutes=5)
 
 
 class ErroWebhook(Exception):
@@ -485,7 +488,7 @@ async def _consumidor_vinculado(
         .where(
             Consumidor.id == consumidor_id,
             VinculoConsumidor.tenant_id == tenant.id,
-            VinculoConsumidor.revogado_em.is_(None),
+            vinculo_vigente(),
         )
     )
 
@@ -795,7 +798,7 @@ async def _guardar_na_dlq(sessao: AsyncSession, entrega: WebhookDelivery, tenant
 async def pendentes_para_entrega(
     sessao: AsyncSession, *, limite: int = 50, agora: datetime | None = None
 ) -> list[WebhookDelivery]:
-    """Entregas vencidas, prontas para nova tentativa."""
+    """Entregas vencidas, prontas para nova tentativa, travadas (`SKIP LOCKED`) até o commit de quem chamou."""
     momento = agora or _agora()
     resultado = await sessao.execute(
         select(WebhookDelivery)
@@ -806,6 +809,7 @@ async def pendentes_para_entrega(
         )
         .order_by(WebhookDelivery.proxima_tentativa)
         .limit(limite)
+        .with_for_update(skip_locked=True)
     )
     return list(resultado.scalars().all())
 
@@ -813,10 +817,20 @@ async def pendentes_para_entrega(
 async def processar_pendentes(
     sessao: AsyncSession, *, limite: int = 50, cliente: httpx.AsyncClient | None = None
 ) -> dict[str, int]:
-    """Entrega tudo que está vencido. Devolve contagem por desfecho."""
-    entregas = await pendentes_para_entrega(sessao, limite=limite)
+    """Entrega até `limite` avisos vencidos, com commit por aviso. Devolve contagem por desfecho.
+
+    Com mais de um worker, o cron de cada um lia as mesmas linhas enquanto o outro ainda as entregava, e o integrador
+    recebia o mesmo aviso duas vezes. Cada aviso é reservado antes da rede: `proxima_tentativa` vai para depois de
+    `RESERVA_DE_ENTREGA` e o commit solta a trava. Se o worker cair no meio, o aviso volta à fila sozinho.
+    """
     contagem = {"entregues": 0, "pendentes": 0, "falhas": 0}
-    for entrega in entregas:
+    for _ in range(limite):
+        vencidas = await pendentes_para_entrega(sessao, limite=1)
+        if not vencidas:
+            break
+        entrega = vencidas[0]
+        entrega.proxima_tentativa = _agora() + RESERVA_DE_ENTREGA
+        await sessao.commit()
         try:
             await entregar(sessao, entrega, cliente=cliente)
         except Exception as exc:
@@ -825,7 +839,7 @@ async def processar_pendentes(
             logger.exception("webhook_entrega_inesperada", extra={"entrega_id": str(entrega.id)})
             entrega.status = StatusWebhook.FALHOU
             entrega.ultimo_erro = f"erro inesperado: {type(exc).__name__}: {str(exc)[:300]}"
-            await sessao.flush()
+        await sessao.commit()
         if entrega.status == StatusWebhook.ENTREGUE:
             contagem["entregues"] += 1
         elif entrega.status == StatusWebhook.FALHOU:

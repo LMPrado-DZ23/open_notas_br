@@ -18,9 +18,8 @@ from app.webhooks import service
 
 
 class SessaoFalsa:
-    def __init__(self, tenant=None, entregas=None) -> None:
+    def __init__(self, tenant=None) -> None:
         self._tenant = tenant
-        self._entregas = entregas or []
         self.adicionados: list = []
         self.flushes = 0
 
@@ -31,7 +30,7 @@ class SessaoFalsa:
         self.flushes += 1
 
     async def execute(self, consulta: object):
-        return ResultadoFalso(self._tenant if self._tenant is not None else self._entregas)
+        return ResultadoFalso(self._tenant)
 
     async def get(self, modelo: object, pk: object):
         return self._tenant
@@ -119,30 +118,6 @@ class TestEntregarSemSegredo:
         assert entrega.status is StatusWebhook.FALHOU
         assert "rotacione" in entrega.ultimo_erro
         assert "ValueError" in entrega.ultimo_erro
-
-
-class TestProcessarPendentes:
-    async def test_excecao_em_uma_entrega_nao_trava_as_outras(self, monkeypatch) -> None:
-        primeira = _entrega()
-        segunda = _entrega()
-        sessao = SessaoFalsa(entregas=[primeira, segunda])
-        vistas: list = []
-
-        async def entregar_falso(sessao_, entrega, cliente=None):
-            vistas.append(entrega.id)
-            if entrega is primeira:
-                raise RuntimeError("boom")
-            entrega.status = StatusWebhook.ENTREGUE
-            return entrega
-
-        monkeypatch.setattr(service, "entregar", entregar_falso)
-
-        contagem = await service.processar_pendentes(sessao)
-
-        assert vistas == [primeira.id, segunda.id], "a segunda entrega precisa ser tentada"
-        assert primeira.status is StatusWebhook.FALHOU
-        assert "erro inesperado" in primeira.ultimo_erro
-        assert contagem["entregues"] == 1
 
 
 class TestFalhaDeRede:

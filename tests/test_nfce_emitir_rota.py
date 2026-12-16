@@ -20,8 +20,8 @@ def _pedido_nfce(**extra):
     return {
         **PEDIDO,
         "modelo": "65",
-        "url_qrcode": "https://nfce.example.invalid/qrcode",
-        "url_consulta": "https://nfce.example.invalid/consulta",
+        "url_qrcode": "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+        "url_consulta": "www.sefaz.go.gov.br/nfce/consulta",
         **extra,
     }
 
@@ -304,9 +304,10 @@ async def test_nfce_timeout_vincula_documento_ambiguo_e_retry_nao_reenvia(
         app_teste.dependency_overrides.pop(nfe_emissao.obter_transporte, None)
         registro_padrao.resetar()
 
-    assert segunda.status_code == 201
-    assert segunda.json()["ja_existia"] is True
-    assert segunda.json()["cstat"] == "SEM_CONF"
+    # Sem confirmação a nota pode existir no autorizador: a repetição manda consultar, como na NF-e.
+    assert segunda.status_code == 504
+    assert segunda.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+    assert "/situacao" in segunda.json()["proxima_acao"]
     assert chamadas["quantidade"] == 1
 
 

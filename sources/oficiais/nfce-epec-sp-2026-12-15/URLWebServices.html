@@ -1,0 +1,399 @@
+
+
+<!DOCTYPE html>
+
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head><meta id="ctl00_HeadMeta" content="IE=8" http-equiv="X-UA-Compatible" /><title>
+	Secretaria da Fazenda - Governo do Estado de São Paulo
+</title>
+
+    <!--///////////////////////////////////////////TAGS -->
+    <meta name="description" content="Secretaria da Fazenda - Governo do Estado de São Paulo" /><meta name="keywords" content="secretaria da fazenda, são paulo, ipva, icms, nota fiscal paulista, nota fiscal de consumidor eletrônica" /><meta content="text/html; charset=iso-8859-1" http-equiv="Content-Type" /><link rel="shortcut icon" href="../favicon.ico" type="image/x-icon" /><link rel="icon" type="image/x-icon" href="../favicon.ico" />
+
+    <!--///////////////////////////////////////////ESTILOS -->
+    <link rel="stylesheet" type="text/css" href="../arquivos/estilos.css" /><link rel="stylesheet" type="text/css" href="../arquivos/barrasp.css" /><link rel="stylesheet" type="text/css" href="../arquivos/menus.css" />
+
+    <!--///////////////////////////////////////////SCRIPTS -->
+    <script type="text/JavaScript">
+    <!--
+    function MM_jumpMenu(selObj, restore) {
+        eval("window.open('" + selObj.options[selObj.selectedIndex].value + "','_blank')");
+        if (restore) selObj.selectedIndex = 0;
+    }
+    //-->
+    </script>
+
+    <script type="text/javascript">
+        function IEHoverPseudo() {
+            try {
+                var navItems = document.getElementById("primary-nav").getElementsByTagName("li");
+
+                for (var i = 0; i < navItems.length; i++) {
+                    if (navItems[i].className == "menuparent") {
+                        navItems[i].onmouseover = function () { this.className += " over"; }
+                        navItems[i].onmouseout = function () { this.className = "menuparent"; }
+                    }
+                }
+            }
+            catch (err)
+            { }
+        }
+        window.onload = IEHoverPseudo;
+    </script>
+
+    <script type="text/javascript">
+        <!--//--><![CDATA[//><!--
+
+    sfHover = function () {
+        var sfEls = document.getElementById("nav").getElementsByTagName("LI");
+        for (var i = 0; i < sfEls.length; i++) {
+            sfEls[i].onmouseover = function () {
+                this.className += " sfhover";
+            }
+            sfEls[i].onmouseout = function () {
+                this.className = this.className.replace(new RegExp(" sfhover\\b"), "");
+            }
+        }
+    }
+    if (window.attachEvent) window.attachEvent("onload", sfHover);
+
+    //--><!]]></script>
+
+    <script type="text/javascript" src="/NFCePortal/arquivos/rotinasTerraForum.js"></script>
+    <script type="text/javascript" src="/NFCePortal/Scripts/jquery-3.7.1.min.js"></script>
+    <script type="text/javascript" src="/NFCePortal/Scripts/jquery-ui-1.13.2.min.js"></script>
+    <script type="text/javascript" src='/NFCePortal/Scripts/scripts.js'></script>
+    <meta name="GENERATOR" content="MSHTML 10.00.9200.16721" />
+</head>
+
+<body id="tf_body">
+    <form name="aspnetForm" method="post" action="./URLWebServices.aspx" id="aspnetForm">
+<div>
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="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" />
+</div>
+
+<div>
+
+	<input type="hidden" name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="AA149BBF" />
+</div>
+        <div id="barrasp_global">
+            <div id="barrasp_nav">
+                <ul>
+                    <li><a href="http://www.saopaulo.sp.gov.br/" target="_blank">Portal do Governo </a></li>
+                    <li><a href="http://www.cidadao.sp.gov.br/" target="_blank">Cidadão.SP</a> </li>
+                    <li><a href="http://www.investimentos.sp.gov.br/" target="_blank">Investimentos.SP</a></li>
+                </ul>
+                <select onchange="MM_jumpMenu(this,0)" name="menu1" class="barrasp_nav_FORM" style="margin:10px 0px 0px 5px;">
+                    <option selected="selected">Destaques</option>
+                    <option value="http://www.saopaulo.sp.gov.br/sis/noticias.asp">SP Notícias</option>
+                    <option value="">Destaques</option>
+                    <option value="http://www.poupatempo.sp.gov.br">Poupatempo</option>
+                    <option value="http://www.acessasaopaulo.sp.gov.br">Acessa São Paulo</option>
+                    <option value="http://www.e-negociospublicos.com.br">Licitações</option>
+                    <option value="">---------------------------------</option>
+                    <option value="">Secretarias:</option>
+                    <option value="http://www.sap.sp.gov.br">- Administração Penitenciária</option>
+                    <option value="http://www.agricultura.sp.gov.br">- Agricultura e Abastecimento</option>
+                    <option value="http://www.desenvolvimentosocial.sp.gov.br">- Assistência e Desenvolvimento Social</option>
+                    <option value="http://www.casacivil.sp.gov.br">- Casa Civil</option>
+                    <option value="http://www.casamilitar.sp.gov.br">- Casa Militar</option>
+                    <option value="http://www.saopaulo.sp.gov.br/linha/sec_comunic.htm">- Comunicação</option>
+                    <option value="http://www.cultura.sp.gov.br">- Cultura</option>
+                    <option value="http://www.desenvolvimento.sp.gov.br">- Desenvolvimento</option>
+                    <option value="http://www.pessoacomdeficiencia.sp.gov.br">- Direitos da Pessoa com Deficiência</option>
+                    <option value="http://www.planejamento.sp.gov.br">- Economia e Planejamento</option>
+                    <option value="http://www.educacao.sp.gov.br">- Educação</option>
+                    <option value="http://www.emprego.sp.gov.br">- Emprego e Relações do Trabalho</option>
+                    <option value="http://www.saopaulo.sp.gov.br/linha/sec_ensinosup.htm">- Ensino Superior</option>
+                    <option value="http://www.sejel.sp.gov.br">- Esporte e Lazer</option>
+                    <option value="http://www.fazenda.sp.gov.br">- Fazenda</option>
+                    <option value="http://www.saopaulo.sp.gov.br/linha/sec_gestao.htm">- Gestão Pública</option>
+                    <option value="http://www.habitacao.sp.gov.br">- Habitação</option>
+                    <option value="http://www.justica.sp.gov.br">- Justiça e Defesa da Cidadania</option>
+                    <option value="http://www.ambiente.sp.gov.br">- Meio Ambiente</option>
+                    <option value="http://www.pge.sp.gov.br">- Procuradoria Geral do Estado</option>
+                    <option value="http://www.saopaulo.sp.gov.br/linha/sec_rel_inst.htm">- Relações Institucionais</option>
+                    <option value="http://www.energia.sp.gov.br">- Saneamento e Energia</option>
+                    <option value="http://www.saude.sp.gov.br">- Saúde</option>
+                    <option value="http://www.ssp.sp.gov.br">- Segurança Pública</option>
+                    <option value="http://www.transportes.sp.gov.br">- Transportes</option>
+                    <option value="http://www.stm.sp.gov.br">- Transportes Metropolitanos</option>
+                </select>
+                <h1 id="barrasp_logo">
+                    <a title="Governo do Estado de São Paulo"
+                        href="http://www.saopaulo.sp.gov.br/" target="_blank">Portal do Governo do Estado de São Paulo</a>
+                </h1>
+            </div>
+        </div>
+        <table cellspacing="0" cellpadding="0" width="776" align="center" border="0">
+            <tbody>
+                <tr>
+                    <td align="center">
+                        <div id="tf_header">
+                            <h1 id="logo">
+                                <a title="Secretaria da Fazenda do Estado de São Paulo"
+                                    href="http://www.fazenda.sp.gov.br/">Secretaria da Fazenda
+                                </a>
+                            </h1>
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <td align="center">
+                        <div id="menutopo">
+                            <ul id="nav">
+                                <li><a href="http://www.fazenda.sp.gov.br/">Home</a> </li>
+                                <li><a href="#">Institucional</a>
+                                    <ul>
+                                        <li><a href="http://www.fazenda.sp.gov.br/institucional/oque.shtm">Sobre a Secretaria</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/institucional/endereco.shtm">Endereços - Secretaria e Postos</a>
+                                        </li>
+                                        <li><a href="http://www.fazesp.sp.gov.br/">Escola Fazendária - Fazesp</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/bibliotecapesquisa/Sistema/Anonimo/Abertura.aspx">Biblioteca</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/educacao_fiscal/">Educação Fiscal</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/ouvidoria/">Ouvidoria</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/etica/">Ética</a>
+                                        </li>
+                                        <!-- <li><a href="http://www.institucional.jucesp.sp.gov.br" target="_blank">Jucesp</a></li> -->
+                                        <li><a href="http://www.codecon.sp.gov.br/">Codecon </a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/tit/">Tribunal de Impostos e Taxas</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/cpsec/">CPSEC</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/rh_folha/">RH-Folh@</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/cpp/">CPP</a>
+                                    </li></ul>			
+                                </li>
+                                <li><a href="http://www.fazenda.sp.gov.br/servicos/default.shtm">Produtos e Serviços</a>
+                                </li>
+                                <li><a href="http://www.fazenda.sp.gov.br/legislacao/">Legislação</a>
+                                </li>
+                                <li><a href="http://www.fazenda.sp.gov.br/contas1/default.shtm">Prestando Contas</a>
+                                </li>
+                                <li><a href="http://www.fazenda.sp.gov.br/municipios/">Municípios e Parcerias</a>
+                                </li>
+                                <li><a href="http://www.fazenda.sp.gov.br/publicacao/noticias.aspx">Notícias</a>
+                                </li>
+                                <li><a href="http://www.fazenda.sp.gov.br/download/default.shtm">Download</a>
+                                </li>
+                                <li class="menusemborda">
+                                    <a href="#">Fale Conosco</a>
+                                    <ul>
+                                        <li><a href="http://www.fazenda.sp.gov.br/email/default2.asp">Correio Eletrônico</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/email/telefone.shtm">Telefones</a>
+                                        </li>
+                                        <li><a href="http://www.fazenda.sp.gov.br/email/atendimento_presencial.shtm">Atendimento Presencial</a>
+                                        </li>
+                                    </ul>
+                                </li>
+                            </ul>
+                            <ul></ul>
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <table cellspacing="0" cellpadding="0" width="776" align="center" border="0">
+                            <tbody>
+                                <tr>
+                                    <td id="tf_colesq" valign="top" width="160">
+                                        <ul id="primary-nav">
+                                            <div class="tf_topomenuesq"></div>
+                                            <li><a href="/NFCePortal/Default.aspx">Home - NFC-e</a>
+
+                                            </li>
+                                            <li class="menuparent">
+                                                <a>Credenciamento</a>
+                                                <ul>
+                                                    <li>
+                                                        <a href="https://www.nfce.fazenda.sp.gov.br/NFCeSiteContribuinte?c=s">- com validade jurídica</a>
+                                                    </li>
+                                                    <li>
+                                                        <a href="https://www.homologacao.nfce.fazenda.sp.gov.br/NFCeSiteContribuinte?c=s">- ambiente de testes</a>
+                                                    </li>
+                                                </ul>
+                                            </li>
+                                            <li class="menuparent">
+                                                <a>Consulta à NFC-e</a>
+                                                <ul>
+                                                    <li>
+                                                        <a href="https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica">- com validade jurídica</a>
+                                                    </li>
+                                                    <li>
+                                                        <a href="https://www.homologacao.nfce.fazenda.sp.gov.br/NFCeConsultaPublica">- ambiente de testes</a>
+                                                    </li>
+                                                </ul>
+                                            </li>
+                                            <li class="menuparent">
+                                                <a>Consulta Inutilização</a>
+                                                <ul>
+                                                    <li>
+                                                        <a href="https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica?c=i">- com validade jurídica</a>
+                                                    </li>
+                                                    <li>
+                                                        <a href="https://www.homologacao.nfce.fazenda.sp.gov.br/NFCeConsultaPublica?c=i">- ambiente de testes</a>
+                                                    </li>
+                                                </ul>
+                                            </li>                                            
+                                            <li class="menuparent">
+                                                <a>Gerenciar Cód Segurança</a>
+                                                <ul>
+                                                    <li>
+                                                        <a href="https://www.nfce.fazenda.sp.gov.br/NFCeSiteContribuinte">- com validade jurídica</a>
+                                                    </li>
+                                                    <li>
+                                                        <a href="https://www.homologacao.nfce.fazenda.sp.gov.br/NFCeSiteContribuinte">- ambiente de testes</a>
+                                                    </li>
+                                                </ul>
+                                            </li>
+                                            <li>
+                                                <a href="/NFCePortal/Paginas/URLWebServices.aspx">URL QR Code / WebServices</a>
+                                            </li>
+                                            <li>
+                                                <a href="/NFCePortal/Paginas/GeraQRCode.aspx">Validar XML / Calcular QR-Code</a>
+                                            </li>
+                                            <li class="menuparent">
+                                                <a>Downloads</a>
+                                                <ul>
+                                                    <li>
+                                                        <a href="/NFCePortal/Paginas/ArquivosVigentes.aspx">Arquivos Vigentes</a>
+                                                    </li>
+                                                    <li>
+                                                        <a href="/NFCePortal/Paginas/HistoricoArquivos.aspx">Histórico de Arquivos</a>
+                                                    </li>
+                                                </ul>
+                                            </li>
+                                            <li class="menuparent">
+                                                <a>Legislação</a>
+                                                <ul>
+                                                    <li>
+                                                        <a href="/NFCePortal/Paginas/LegislacaoEmVigor.aspx">Legislação em Vigor</a>
+                                                    </li>
+                                                    <li>
+                                                        <a href="/NFCePortal/Paginas/HistoricoLegislacao.aspx">Histórico</a>
+                                                    </li>
+                                                </ul>
+                                            </li>
+                                            <li>
+                                                <a href="/NFCePortal/Paginas/Contingencia.aspx">Contingência</a>
+                                            </li>
+                                            <li>
+                                                <a href="/NFCePortal/Paginas/DuvidasFrequentes.aspx">Dúvidas Freqüentes</a>
+                                            </li>
+                                            <li>
+                                                <a href="https://www.fazenda.sp.gov.br/email/default2.asp">Fale Conosco</a>
+                                            </li>
+                                            <li>
+                                                <a href="/NFCePortal/Paginas/Links.aspx">Links</a>
+                                            </li>
+                                            <li>
+                                                <a href="/NFCePortal/Paginas/UsuariosFirefox.aspx">Para usuários Firefox</a>
+                                            </li>
+                                            <li class="tf_basemenuesq"></li>
+                                        </ul>
+                                    </td>
+                                    <td id="tf_main" valign="top">
+                                        <div id="tf_texto">
+                                            <div id="tf_navegacao">
+                                                <img src="/NFCePortal/arquivos/bullet-voltar.jpg" width="12" height="12" />
+                                                <a href="javascript:history.back();">Voltar</a>
+                                                <img src="/NFCePortal/arquivos/bullet-home.gif" width="12" height="12" />
+                                                <a href="http://www.fazenda.sp.gov.br/">Página Inicial</a>
+                                                <img src="/NFCePortal/arquivos/bullet-imprimir.gif" width="12" height="12" />
+                                                <a href="javascript:self.print();">Imprimir</a>
+                                            </div>
+                                            
+    <table cellspacing="0" cellpadding="0" width="590" border="0">
+        <div id="tf_breadcrumb">
+            <script>mostraBreadcrumb('URL WebService');</script>
+        </div>
+        <h1>Nota Fiscal de Consumidor Eletrônica</h1>
+        <div id="tf_linha"></div>
+        <tbody>
+            <tr>
+                <td>
+                    <!-- o texto começa aqui -->
+                        <div>
+                            <script type='text/javascript'>
+                                     function CarregaConteudoIFrame()
+                                     {
+                                         var doc = document.getElementById('iFrameContent').contentWindow.document;
+                                         if (doc.body.innerHTML == "")
+                                         {
+                                             doc.open();
+                                             doc.write('<div id="Conteudo" style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px;"><strong>URL WEBSERVICES -&nbsp;<span style="color: rgb(255, 0, 0);">AMBIENTE DE HOMOLOGA&Ccedil;&Atilde;O</span></strong><br /><br /><strong>1. Endere&ccedil;os dos WebServices dispon&iacute;veis na SEFAZ/SP no ambiente de homologa&ccedil;&atilde;o </strong><br /><br />1.1 WebServices do ambiente de homologa&ccedil;&atilde;o da vers&atilde;o 4.00 (NT2016.002) da SEFAZ/SP:<br /><br />&nbsp;<table border="1" cellpadding="1" cellspacing="1">	<thead>		<tr>			<th scope="col"><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">Servi&ccedil;o</span></th>			<th scope="col"><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">Endere&ccedil;o</span></th>		</tr>	</thead>	<tbody>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">NfeAutoriza&ccedil;&atilde;o4</span></td>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeAutorizacao4.asmx&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;</span></td>		</tr>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">NfeRetAutorizacao4</span></td>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeRetAutorizacao4.asmx</span></td>		</tr>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">NfeInutilizacao4</span></td>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeInutilizacao4.asmx</span></td>		</tr>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">NfeConsultaProtocolo4</span></td>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeConsultaProtocolo4.asmx</span></td>		</tr>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">NfeRecepcaoEvento4</span></td>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeRecepcaoEvento4.asmx</span></td>		</tr>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">NfeStatusServico4</span></td>			<td>			<div style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;"><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeStatusServico4.asmx</span></div>			</td>		</tr>	</tbody></table><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px;"><br />&nbsp;</div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px;">1.2 WebService do ambiente de homologa&ccedil;&atilde;o da conting&ecirc;ncia EPEC:<br /><br />&nbsp;<table border="1" cellpadding="1" cellspacing="1" style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">	<tbody>		<tr>			<td>Servi&ccedil;o</td>			<td>Endere&ccedil;o</td>		</tr>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">RecepcaoEPEC</span></td>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://homologacao.nfce.epec.fazenda.sp.gov.br/EPECws/RecepcaoEPEC.asm</span></td>		</tr>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">NfeStatusServico2&nbsp; &nbsp; &nbsp; &nbsp;</span></td>			<td>			<div style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://homologacao.nfce.epec.fazenda.sp.gov.br/EPECws/EPECStatusServico.asmx</div>			</td>		</tr>	</tbody></table></div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px;"><br />&nbsp;</div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px;"><strong>2.&nbsp; URL QR Code</strong><br /><br />A URL a ser utilizada na consulta via QR Code no ambiente de homologa&ccedil;&atilde;o dever&aacute; ser:<br /><br />&nbsp;</div><div style="width: 590px; line-height: normal;"><table border="1" cellpadding="1" cellspacing="1">	<tbody>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://www.homologacao.nfce.fazenda.sp.gov.br/NFCeConsultaPublica/Paginas/ConsultaQRCode.aspx</span></td>		</tr>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode</span></td>		</tr>	</tbody></table></div><div style="width: 590px; line-height: normal; margin-left: 40px;">&nbsp;</div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px; margin-left: 40px;">&nbsp;</div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px;"><strong style="color: rgb(51, 51, 51); font-family: Arial, Helvetica, sans-serif; font-size: 11px; background-color: rgb(255, 255, 255);">3.&nbsp; URL Consulta P&uacute;blica</strong></div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px;"><br />&nbsp;</div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px;"><table border="1" cellpadding="1" cellspacing="1" style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">	<tbody>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://www.homologacao.nfce.fazenda.sp.gov.br/NFCeConsultaPublica&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;&nbsp;</span></td>		</tr>		<tr>			<td>			<div style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://www.homologacao.nfce.fazenda.sp.gov.br/consulta</div>			</td>		</tr>	</tbody></table></div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px; margin-left: 40px;">&nbsp;</div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px;"><br /><strong>URL WEBSERVICES -&nbsp;<span style="color: rgb(255, 0, 0);">AMBIENTE DE PRODU&Ccedil;&Atilde;O</span></strong><br /><br /><strong>1. Endere&ccedil;os dos WebServices dispon&iacute;veis na SEFAZ/SP no ambiente de produ&ccedil;&atilde;o</strong><br /><br />1.1&nbsp;WebServices<span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">&nbsp;do&nbsp;</span>ambiente<span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">&nbsp;de produ&ccedil;&atilde;o</span><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">&nbsp;da&nbsp;</span>vers&atilde;o<span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">&nbsp;4.00 (NT2016.002) da&nbsp;</span>SEFAZ<span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">/SP:</span><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px; margin-left: 40px;">&nbsp;</div><div style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">&nbsp;</div><table border="1" cellpadding="1" cellspacing="1">	<thead>		<tr>			<th scope="col"><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">Servi&ccedil;o</span></th>			<th scope="col"><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">Endere&ccedil;o</span></th>		</tr>	</thead>	<tbody>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">NfeAutoriza&ccedil;&atilde;o4</span></td>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://nfce.fazenda.sp.gov.br/ws/NFeAutorizacao4.asmx&nbsp;</span></td>		</tr>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">NfeRetAutorizacao4</span></td>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://nfce.fazenda.sp.gov.br/ws/NFeRetAutorizacao4.asmx&nbsp;</span></td>		</tr>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">NfeInutilizacao4</span></td>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://nfce.fazenda.sp.gov.br/ws/NFeInutilizacao4.asmx&nbsp;</span></td>		</tr>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">NfeConsultaProtocolo4</span></td>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://nfce.fazenda.sp.gov.br/ws/NFeConsultaProtocolo4.asmx&nbsp;</span></td>		</tr>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">NfeRecepcaoEvento4</span></td>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://nfce.fazenda.sp.gov.br/ws/NFeRecepcaoEvento4.asmx&nbsp;</span></td>		</tr>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">NfeStatusServico4</span></td>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://nfce.fazenda.sp.gov.br/ws/NFeStatusServico4.asmx&nbsp;</span></td>		</tr>	</tbody></table></div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px; margin-left: 40px;">&nbsp;</div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px;">&nbsp;</div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px; margin-left: 40px;">&nbsp;</div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px;">1.2 WebService do ambiente de produ&ccedil;&atilde;o da conting&ecirc;ncia EPEC<em>:</em></div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px;"><br />&nbsp;</div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px;"><table border="1" cellpadding="1" cellspacing="1" style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">	<tbody>		<tr>			<th scope="col"><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">Servi&ccedil;o</span></th>			<th scope="col"><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">Endere&ccedil;o</span></th>		</tr>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">RecepcaoEPEC</span></td>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://nfce.epec.fazenda.sp.gov.br/EPECws/RecepcaoEPEC.asm</span></td>		</tr>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">NfeStatusServico2&nbsp; &nbsp;</span></td>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://nfce.epec.fazenda.sp.gov.br/EPECws/EPECStatusServico.asm</span></td>		</tr>	</tbody></table></div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px;"><br />&nbsp;</div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px;"><strong>2.&nbsp; URL QR Code</strong><br />&nbsp;</div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px;">A URL a ser utilizada na consulta via QR Code no ambiente de produ&ccedil;&atilde;o dever&aacute; ser:<br /><br />&nbsp;<table border="1" cellpadding="1" cellspacing="1" style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">	<tbody>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica/Paginas/ConsultaQRCode.aspx</span></td>		</tr>		<tr>			<td>			<div style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://www.nfce.fazenda.sp.gov.br/qrcode</div>			</td>		</tr>	</tbody></table></div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px;"><br /><strong>3. Consulta&nbsp;P&uacute;blica</strong><br />&nbsp;<table border="1" cellpadding="1" cellspacing="1" style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">	<tbody>		<tr>			<td><span style="font-family: Arial, Helvetica, sans-serif; font-size: 11px;">https://www.nfce.fazenda.sp.gov.br/NFCeConsultaPublica</span></td>		</tr>	</tbody></table></div><div style="width: 590px; line-height: normal; font-family: Arial, Helvetica, sans-serif; font-size: 11px;">&nbsp;</div></div>');
+                                             doc.close();
+                                             document.getElementById('iFrameContent').style.height = 
+                                                 document.getElementById('iFrameContent').contentWindow.document.getElementById('Conteudo').offsetHeight + 'px';
+                                             $('#iFrameContent').contents().find('#Avisos').removeAttr('contenteditable');
+                                             $('#iFrameContent').contents().find('#Avisos a').css('word-break','break-all');
+                                         }
+                                     }
+                                 </script>
+                                 <iframe id='iFrameContent' onload='CarregaConteudoIFrame()' frameborder='0' width='100%' marginheight='0' marginwidth='0' scrolling='no' style='margin-bottom: 20px'>                                
+                                 </iframe>
+                                 
+                        </div>
+                    <table width="100%" border="0">
+                        <tr>
+                            <td>
+                                <div align="right">
+                                    <a class="2" id="PaginaInicial" href="../Default.aspx">Pág. Inicial NFC-e</a>
+                                </div>
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+                                            
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </td>
+                </tr>
+                <tr>
+                    <td align="right">
+                        <div id="tf_rodape_versao" style="font-size: 10px; color: gray">
+                            Versão do Site: 1.2.5.1-P20-0
+                        </div>
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <div id="tf_rodape">
+                            Secretaria da Fazenda do Estado de São Paulo - Av.
+                        Rangel Pestana, 300 - São Paulo / SP - 01017-911 - PABX (11)3243-3400
+                        &nbsp; | &nbsp; <a href="https://portal.fazenda.sp.gov.br/Paginas/mapa-do-site.aspx">Mapa do Site </a>
+                            <!-- Secretaria da Fazenda do Estado de S&atilde;o Paulo &nbsp; | &nbsp; <a href="/mapa_do_site">Mapa do Site</a> -->
+                        </div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+        <!--
+               <TABLE width="100%" border=0>
+                   <TR>
+                       <TD width="20%" align="left">&nbsp;</TD>
+                       <TD width="60%" align="center" valign="middle"><font color="#444444" size="1">Secretaria da Fazenda do Estado de São Paulo</TD>
+                       <TD width="20%" align="right" valign="middle"><a href="/mapa_do_site">Mapa do Site</a></TD>
+                   </TR>
+               </TABLE>
+    -->
+    </form>
+</body>
+
+
+
+</html>

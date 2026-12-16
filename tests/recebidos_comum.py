@@ -32,8 +32,10 @@ NS = "http://www.portalfiscal.inf.br/nfe"
 NS_WSDL = "http://www.portalfiscal.inf.br/nfe/wsdl/NFeDistribuicaoDFe"
 CNPJ_EMITENTE = "11444777000161"
 CPF_EMITENTE = "11144477735"
-URL_DIST_HOMOLOGACAO = "https://hom.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx"
-URL_EVENTO_HOMOLOGACAO = "https://hom.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx"
+URL_DIST_HOMOLOGACAO = "https://hom1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx"
+URL_EVENTO_HOMOLOGACAO = (
+    "https://hom1.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx"
+)
 PARSER = etree.XMLParser(resolve_entities=False, no_network=True)
 
 __all__ = ["CNPJ_INTERESSADO"]

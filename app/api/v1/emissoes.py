@@ -12,7 +12,6 @@ tenant (`obter_transporte_municipal`). DANFSe e eventos do leiaute nacional não
 from __future__ import annotations
 
 import uuid
-from datetime import date
 
 from fastapi import (
     APIRouter,
@@ -47,6 +46,7 @@ from app.db.session import get_session
 from app.nfse import cancelamento as cancelamento_service
 from app.nfse import eventos as eventos_service
 from app.nfse import servico as emissao_service
+from app.nfse import substituicao as substituicao_service
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
 from app.nfse.adapter import SefinMockAdapter
@@ -61,8 +61,15 @@ from app.nfse.injecao import (
     emitir_com_circuito,
     executar_com_circuito,
 )
+from app.nfse.rastro_emissao import registrar_laudo
 from app.nfse.resiliencia import registro_padrao
-from app.nfse.schemas import DocumentoOut, EmissaoDetalheOut, EmissaoIn, EmissaoOut
+from app.nfse.schemas import (
+    DocumentoOut,
+    EmissaoDetalheOut,
+    EmissaoIn,
+    EmissaoOut,
+    VinculoSubstituicaoOut,
+)
 from app.nfse.servico import (
     CertificadoAusente,
     ConfiguracaoFiscalAusente,
@@ -70,7 +77,6 @@ from app.nfse.servico import (
     IndicadorOperacaoRecusado,
     RepresentacaoNaoAutorizada,
 )
-from app.tax import auditoria_service, integracao_emissao
 
 HTTP_409 = 409
 HTTP_422 = 422
@@ -134,8 +140,11 @@ def _payload_comparavel(payload: dict) -> dict:
     A chave viaja no header `Idempotency-Key` **ou** no campo do body, e os dois são contratos
     válidos. Comparar o dump inteiro fazia o mesmo pedido, enviado uma vez de cada forma, parecer
     divergente e devolver 409 — recusa falsa de um reenvio legítimo.
+
+    Campo `None` também sai: é o mesmo que ausente. Sem isso, um campo opcional novo no contrato (os grupos da
+    NT 009) fazia o reenvio de um pedido gravado antes dele parecer outro corpo.
     """
-    return {k: v for k, v in payload.items() if k != "idempotency_key"}
+    return {k: v for k, v in payload.items() if k != "idempotency_key" and v is not None}
 
 
 def _recusar_payload_divergente(existente: Invoice, dados: BaseModel) -> None:
@@ -344,21 +353,8 @@ async def emitir_nfse(
 
     # Laudo do cálculo na MESMA transação da fatura. Commitado à parte, uma emissão
     # que falhasse depois deixaria laudo de um cálculo que nunca virou nota — prova
-    # de algo que não existiu. `getattr` porque o laudo não pode depender de campo
-    # opcional do schema: campo ausente vira None, não AttributeError.
-    laudo = integracao_emissao.da_emissao(
-        emitente={"uf": getattr(dados, "uf", None)},
-        tomador=({"documento": dados.tomador_documento} if dados.tomador_documento else None),
-        servico={
-            "valor": dados.valor,
-            "municipio_ibge": getattr(dados, "municipio_ibge", None),
-            "codigo_tributacao_nacional": getattr(dados, "codigo_tributacao_nacional", None),
-        },
-        resultado={},
-        data_emissao=date.today(),
-        trace_id=invoice.id,
-    )
-    await auditoria_service.registrar(db, tenant_id=tenant.id, laudo=laudo, invoice_id=invoice.id)
+    # de algo que não existiu.
+    await registrar_laudo(db, tenant, invoice, municipio_ibge=dados.municipio_ibge)
 
     adaptador = SefinMockAdapter(dados.ambiente) if settings.nfse_adapter == "mock" else None
 
@@ -440,6 +436,18 @@ async def emitir_nfse(
     return _emissao_out(invoice, documento, ja_existia=False)
 
 
+async def _detalhe(db: AsyncSession, invoice: Invoice) -> EmissaoDetalheOut:
+    """A emissão com o XML autorizado e, se houver, as duas pontas da substituição."""
+    documento = await _documento_da_fatura(db, invoice)
+    base = _emissao_out(invoice, documento, ja_existia=False)
+    vinculo = await substituicao_service.vinculo(db, invoice)
+    return EmissaoDetalheOut(
+        **base.model_dump(),
+        xml_autorizado=documento.xml_autorizado if documento else None,
+        substituicao=None if vinculo is None else VinculoSubstituicaoOut(**vinculo),
+    )
+
+
 @router.get(
     "/emissoes/{invoice_id}",
     response_model=EmissaoDetalheOut,
@@ -457,12 +465,7 @@ async def consultar_emissao(
     if invoice is None:
         raise HTTPException(status_code=404, detail="emissão não encontrada")
 
-    documento = await _documento_da_fatura(db, invoice)
-    base = _emissao_out(invoice, documento, ja_existia=False)
-    return EmissaoDetalheOut(
-        **base.model_dump(),
-        xml_autorizado=documento.xml_autorizado if documento else None,
-    )
+    return await _detalhe(db, invoice)
 
 
 @router.post(
@@ -513,12 +516,7 @@ async def reconciliar_emissao(
         await db.rollback()
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
-    documento = await _documento_da_fatura(db, invoice)
-    base = _emissao_out(invoice, documento, ja_existia=False)
-    return EmissaoDetalheOut(
-        **base.model_dump(),
-        xml_autorizado=documento.xml_autorizado if documento else None,
-    )
+    return await _detalhe(db, invoice)
 
 
 @router.get(
@@ -817,6 +815,8 @@ async def eventos_disponiveis(
         "tipos": eventos_service.tipos_disponiveis(incluir_oficio=incluir_oficio),
         "observacao": (
             "Cancelamento (101101) não aparece: use POST /v1/emissoes/{id}/cancelamento. "
+            "Cancelamento por substituição (105102) também não: o Sistema Nacional o registra ao gerar a "
+            "substituta de POST /v1/emissoes/{id}/substituicao. "
             "Os tipos de ofício só aparecem com incluir_oficio=true e são disparados "
             "pelo fisco, não pelo contribuinte."
         ),

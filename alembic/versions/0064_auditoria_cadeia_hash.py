@@ -1,7 +1,7 @@
 """Trilha de auditoria encadeada por HMAC, por tenant, com marco de início (ADR 0041).
 
 Revision ID: 0064
-Revises: 0047
+Revises: 0075
 
 Até aqui a trilha era só append-only por trigger: quem desliga o trigger (dono do banco, restore manipulado,
 `session_replication_role`) altera, apaga, insere e reordena sem deixar marca. Agora cada evento leva o HMAC do
@@ -29,7 +29,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0064"
-down_revision = "0047"
+down_revision = "0075"
 branch_labels = None
 depends_on = None
 
