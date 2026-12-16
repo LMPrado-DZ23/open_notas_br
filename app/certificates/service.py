@@ -18,6 +18,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Sequence
+from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -155,16 +156,22 @@ async def _registrar_conferencia(
         logger.warning("certificado_com_raiz_sintetica", extra={"certificado_id": str(registro.id)})
     if momento == "uso" and not indeterminada:
         return
-    await auditoria.registrar(
-        sessao,
-        acao=f"certificado.conferencia_{momento}",
-        recurso_tipo="certificado",
-        recurso_id=str(registro.id),
-        tenant_id=registro.tenant_id,
-        ator="sistema:cofre",
-        resultado=str(resultado.revogacao),
-        detalhe={"motivo": resultado.motivo},
-    )
+    campos: dict[str, Any] = {
+        "acao": f"certificado.conferencia_{momento}",
+        "recurso_tipo": "certificado",
+        "recurso_id": str(registro.id),
+        "tenant_id": registro.tenant_id,
+        "ator": "sistema:cofre",
+        "resultado": str(resultado.revogacao),
+        "detalhe": {"motivo": resultado.motivo},
+    }
+    if momento == "uso":
+        # O uso é seguido de assinatura e transmissão com a transação da operação aberta: o fato (a revogação ficou
+        # indeterminada) vai para a trilha em transação própria, sem segurar a cadeia do tenant durante a rede. Vale
+        # mesmo que a operação desfaça: a conferência aconteceu.
+        await auditoria.registrar_a_parte(sessao, **campos)
+        return
+    await auditoria.registrar(sessao, **campos)
 
 
 async def por_fingerprint(
