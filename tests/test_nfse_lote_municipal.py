@@ -921,6 +921,156 @@ class TestRespostaAtrasada:
             assert "lote_recepcionado" not in tipos
 
 
+class TestRespostaDefinitivaDepoisDaConsulta:
+    """O POST idempotente repetido devolve o lote em `enviando` enquanto o envio está na rede; o cliente consulta, a
+    consulta por RPS não acha nota e o lote vira `ambiguo`. A resposta do envio que chega depois:
+
+    - definitiva (protocolo, notas do síncrono, recusa) resolve o lote, só nos itens ainda pendentes;
+    - ambígua não mexe no lote que já saiu de `enviando`.
+
+    A ordem é imposta pela rede segurada (`TransporteMunicipal.segurar`): o envio só responde depois da consulta.
+    """
+
+    async def _consultar_durante_o_envio(
+        self, cliente, prestador, transporte, chave: str, *, sincrono: bool = False
+    ) -> None:
+        async def repetir_e_consultar() -> None:
+            repetido = await enviar_lote(cliente, prestador, chave, sincrono=sincrono)
+            assert (repetido.status_code, repetido.json()["status"]) == (200, "enviando")
+            consulta = await cliente.post(
+                f"{ROTA}/{repetido.json()['id']}/consultar", headers=cabecalho(prestador)
+            )
+            assert consulta.json()["status"] == "ambiguo", consulta.text
+
+        operacao = "RecepcionarLoteRpsSincrono" if sincrono else "RecepcionarLoteRps"
+        transporte.segurar(operacao, repetir_e_consultar)
+
+    async def _tipos(self, sessao_db, lote_id: str) -> list[list[str]]:
+        return [
+            [e.tipo for e in await _eventos(sessao_db, fatura.id)]
+            for fatura in await _faturas(sessao_db, lote_id)
+        ]
+
+    async def test_protocolo_atrasado_resolve_o_lote_ambiguo(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        chave = "lote-def-protocolo"
+        await self._consultar_durante_o_envio(cliente, prestador, transporte, chave)
+
+        corpo = (await enviar_lote(cliente, prestador, chave)).json()
+
+        assert (corpo["status"], corpo["protocolo"], corpo["mensagem"]) == (
+            "enviado",
+            PROTOCOLO,
+            None,
+        )
+        assert (
+            await self._tipos(sessao_db, corpo["id"])
+            == [["envio_iniciado", "timeout_ambiguo", "lote_recepcionado"]] * 2
+        )
+        # O protocolo leva o lote até o fim pela consulta normal.
+        transporte.respostas["ConsultarLoteRps"] = [lote_processado(1, 2)]
+        fim = await cliente.post(f"{ROTA}/{corpo['id']}/consultar", headers=cabecalho(prestador))
+        assert fim.json()["status"] == "processado", fim.text
+        assert len(await _documentos(sessao_db)) == 2
+
+    async def test_protocolo_atrasado_nao_toca_a_nota_que_a_consulta_autorizou(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        chave = "lote-def-protocolo-parcial"
+        transporte.respostas["ConsultarNfsePorRps"] = [
+            consulta_ok(numero_nfse(1), rps=1),
+            consulta_sem_nota(),
+        ]
+        await self._consultar_durante_o_envio(cliente, prestador, transporte, chave)
+
+        corpo = (await enviar_lote(cliente, prestador, chave)).json()
+
+        assert (corpo["status"], corpo["protocolo"]) == ("enviado", PROTOCOLO)
+        assert [i["status"] for i in corpo["itens"]] == ["authorized", "processing"]
+        autorizada, pendente = await self._tipos(sessao_db, corpo["id"])
+        assert "lote_recepcionado" not in autorizada
+        assert pendente == ["envio_iniciado", "timeout_ambiguo", "lote_recepcionado"]
+        transporte.respostas["ConsultarLoteRps"] = [lote_processado(1, 2)]
+        fim = await cliente.post(f"{ROTA}/{corpo['id']}/consultar", headers=cabecalho(prestador))
+        assert fim.json()["status"] == "processado", fim.text
+        assert sorted(d.numero for d in await _documentos(sessao_db)) == [
+            numero_nfse(1),
+            numero_nfse(2),
+        ]
+
+    async def test_notas_do_sincrono_atrasadas_resolvem_o_lote_ambiguo(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        chave = "lote-def-sincrono"
+        await self._consultar_durante_o_envio(cliente, prestador, transporte, chave, sincrono=True)
+
+        corpo = (await enviar_lote(cliente, prestador, chave, sincrono=True)).json()
+
+        assert (corpo["status"], corpo["mensagem"]) == ("processado", None)
+        assert [i["status"] for i in corpo["itens"]] == ["authorized", "authorized"]
+        assert len(await _documentos(sessao_db)) == 2
+        for tipos in await self._tipos(sessao_db, corpo["id"]):
+            assert tipos[:2] == ["envio_iniciado", "timeout_ambiguo"]
+            assert tipos.count("autorizada") == 1
+
+    async def test_recusa_atrasada_rejeita_os_itens_pendentes(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        chave = "lote-def-recusa"
+        transporte.respostas["RecepcionarLoteRps"] = [recepcao_recusada("E10")]
+        await self._consultar_durante_o_envio(cliente, prestador, transporte, chave)
+
+        corpo = (await enviar_lote(cliente, prestador, chave)).json()
+
+        assert corpo["status"] == "rejeitado"
+        assert "E10" in corpo["mensagem"]
+        assert [i["status"] for i in corpo["itens"]] == ["rejected", "rejected"]
+        assert all("E10" in i["erro"] for i in corpo["itens"])
+        assert (
+            await self._tipos(sessao_db, corpo["id"])
+            == [["envio_iniciado", "timeout_ambiguo", "rejeitada"]] * 2
+        )
+
+    async def test_resposta_ambigua_atrasada_nao_mexe_no_lote(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        chave = "lote-def-ambigua"
+        transporte.respostas["RecepcionarLoteRps"] = [ErroTransporteAbrasf("conexão caiu")]
+        await self._consultar_durante_o_envio(cliente, prestador, transporte, chave)
+
+        corpo = (await enviar_lote(cliente, prestador, chave)).json()
+
+        assert corpo["status"] == "ambiguo"
+        assert corpo["mensagem"] == lote_municipal.MENSAGEM_ENVIO_INTERROMPIDO
+        assert [i["status"] for i in corpo["itens"]] == ["processing", "processing"]
+        assert (
+            await self._tipos(sessao_db, corpo["id"]) == [["envio_iniciado", "timeout_ambiguo"]] * 2
+        )
+
+    async def test_recusa_atrasada_nao_rejeita_a_nota_que_a_consulta_autorizou(
+        self, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        chave = "lote-def-recusa-parcial"
+        transporte.respostas["RecepcionarLoteRps"] = [recepcao_recusada("E10")]
+        transporte.respostas["ConsultarNfsePorRps"] = [
+            consulta_ok(numero_nfse(1), rps=1),
+            consulta_sem_nota(),
+        ]
+        await self._consultar_durante_o_envio(cliente, prestador, transporte, chave)
+
+        corpo = (await enviar_lote(cliente, prestador, chave)).json()
+
+        assert corpo["status"] == "rejeitado"
+        assert [i["status"] for i in corpo["itens"]] == ["authorized", "rejected"]
+        assert corpo["itens"][0]["chave"] == chave_do_rps(1)
+        assert corpo["itens"][0]["erro"] is None
+        assert len(await _documentos(sessao_db)) == 1
+        autorizada, rejeitada = await self._tipos(sessao_db, corpo["id"])
+        assert "rejeitada" not in autorizada and autorizada.count("autorizada") == 1
+        assert rejeitada == ["envio_iniciado", "timeout_ambiguo", "rejeitada"]
+
+
 class TestNotaCancelada:
     """Nota que o município devolve já cancelada não é autorização: a fatura fica `cancelled`."""
 
