@@ -138,7 +138,8 @@ class Perfil:
         return f"fin{self.radical}"
 
     def descricao_fisco(self, tipo: str) -> str:
-        return dict(self.eventos_fisco)[tipo]
+        """Descrição do MOC; tipo fora da relação do perfil (gravado antes de uma mudança dela) vai pelo código."""
+        return dict(self.eventos_fisco).get(tipo, f"evento do Fisco {tipo}")
 
     def xsd(self, raiz: str) -> str:
         """Nome do arquivo XSD de uma raiz: `xsd("nfcom")` = `nfcom_v1.00.xsd`."""

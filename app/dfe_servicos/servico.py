@@ -18,7 +18,7 @@ requisição pode ter autorizado ou cancelado o documento enquanto esta esperava
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -28,11 +28,17 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
-from app.core import auditoria, recepcao_compactada
+from app.core import auditoria, recepcao_compactada, retorno_de_evento
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.retorno_de_evento import (
+    RetornoSemProva,
+    concluindo,
+    exigir_sem_reserva_vigente,
+    reservar,
+)
 from app.core.ufs import codigo_de, sigla_de
 from app.core.xml_seguro import parser_endurecido
 from app.db.documento_travado import reler_com_trava
@@ -354,13 +360,10 @@ async def consultar(
         documento.mensagem_status = autorizacao.motivo
     await _prova_do_cancelamento(perfil, db, documento, situacao)
     await _prova_dos_pagamentos(perfil, db, documento, situacao)
-    if (
-        situacao.cstat == consulta.CSTAT_CANCELADA
-        and tem_autorizacao(documento)
-        and documento.cancelado_em is None
-    ):
-        # 101 sozinho não prova o cancelamento (nem deste documento nem deste ambiente): fica incerto até a
-        # consulta listar o `procEvento*` vinculado.
+    if situacao.cstat == consulta.CSTAT_CANCELADA and tem_autorizacao(documento):
+        # O 101 do autorizador fica gravado, com ou sem a prova. Sozinho ele não prova o cancelamento (nem deste
+        # documento nem deste ambiente): sem o `procEvento*` vinculado (`cancelado_em` nulo), a situação é incerta
+        # (`encerrado_sem_prova`).
         documento.codigo_status = consulta.CSTAT_CANCELADA
         documento.mensagem_status = situacao.motivo
     await _registrar_eventos_do_fisco(perfil, db, documento, situacao)
@@ -378,11 +381,26 @@ def trava_evento(perfil: Perfil, documento: FiscalDocument, tipo: str) -> str:
     return f"evento:{perfil.slug}:{documento.chave}:{tipo}"
 
 
+def _raiz(xml: bytes | str | None) -> etree._Element | None:
+    """O XML gravado já lido, ou `None` se vazio ou ilegível: dado gravado ruim não derruba a consulta."""
+    bruto = xml.encode("utf-8") if isinstance(xml, str) else xml
+    if not bruto:
+        return None
+    try:
+        return etree.fromstring(bruto, parser_endurecido())
+    except etree.XMLSyntaxError:
+        return None
+
+
 def assinatura(xml: bytes | str | None) -> str | None:
-    """`SignatureValue` do evento: identifica **o** evento assinado aqui entre os da mesma sequência."""
-    bruto = xml.encode("utf-8") if isinstance(xml, str) else (xml or b"<x/>")
-    raiz = etree.fromstring(bruto, parser_endurecido())
-    return raiz.findtext(".//{http://www.w3.org/2000/09/xmldsig#}SignatureValue")
+    """`SignatureValue` do evento: identifica **o** evento assinado aqui entre os da mesma sequência. Sem XML
+    legível, `None`, e a linha não casa com evento nenhum."""
+    raiz = _raiz(xml)
+    return (
+        None
+        if raiz is None
+        else raiz.findtext(".//{http://www.w3.org/2000/09/xmldsig#}SignatureValue")
+    )
 
 
 def prova_listada(
@@ -481,6 +499,8 @@ def _gravar_prova(registro: NfeEvento, resultado: evento.ResultadoEvento, proc: 
     registro.motivo = resultado.motivo
     registro.protocolo_evento = resultado.protocolo
     registro.proc_evento = proc.decode("utf-8")
+    # Resolvida pela consulta: nenhuma tentativa está mais em voo para esta linha.
+    registro.reservado_ate = None
 
 
 async def _prova_dos_pagamentos(
@@ -501,6 +521,8 @@ async def _prova_dos_pagamentos(
     ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
     for registro in pendentes:
         nossa = assinatura(registro.xml_evento)
+        if nossa is None:
+            continue
         for item in situacao.eventos:
             achado = prova_listada(
                 perfil,
@@ -625,8 +647,12 @@ def exigir_cancelavel(perfil: Perfil, fiscal: SituacaoFiscal) -> None:
 
 def finalidade(perfil: Perfil, documento: FiscalDocument) -> str:
     """`ide/fin*` do XML gravado (0 normal, 3 substituição; 4 ajuste na NFCom)."""
-    raiz = etree.fromstring((documento.xml_assinado or "").encode("utf-8"), parser_endurecido())
-    return raiz.findtext(f".//{{{perfil.ns}}}ide/{{{perfil.ns}}}{perfil.fin}") or ""
+    raiz = _raiz(documento.xml_assinado)
+    return (
+        ""
+        if raiz is None
+        else raiz.findtext(f".//{{{perfil.ns}}}ide/{{{perfil.ns}}}{perfil.fin}") or ""
+    )
 
 
 async def conferir_cancelamento(
@@ -810,6 +836,8 @@ async def cancelar(
                     "pedido ou consulte a chave"
                 ),
             )
+        # Tentativa em voo (reserva vigente): esta não envia (`app.core.retorno_de_evento`).
+        exigir_sem_reserva_vigente(registro)
         assinado = registro.xml_evento.encode("utf-8")
     else:
         assinado = await _assinar_cancelamento(perfil, db, tenant, documento, justificativa)
@@ -824,67 +852,132 @@ async def cancelar(
     registro.cstat = None
     registro.motivo = None
     registro.xml_evento = assinado.decode("utf-8")
+    dono = reservar(registro)
     await db.commit()
 
-    uf = uf_do_documento(documento)
-    ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
-
-    async def chamada():
-        return await evento.enviar(perfil, transporte, url=url, evento_assinado=assinado)
-
-    resposta = await executar(
-        registro_padrao,
-        chave_sefaz(uf, f"{perfil.slug}-evento"),
-        chamada,
-        erros_transitorios=(ErroTransporte,),
-    )
-    resultado = evento.interpretar_retorno(perfil, resposta.elemento)
-    duplicado = resultado.cstat == evento.CSTAT_DUPLICADO
-    exigir_prova_do_retorno(
+    enviado = await enviar_evento(
         perfil,
-        resultado,
-        chave=chave,
-        ambiente=ambiente,
-        tipo=evento.TIPO_CANCELAMENTO,
-        sequencia=evento.SEQUENCIA_CANCELAMENTO,
+        db,
+        tenant=tenant,
+        documento=documento,
+        registro=registro,
+        trava=trava,
+        transporte=transporte,
+        url=url,
+        dono=dono,
     )
-    proc = proc_do_evento(perfil, assinado, resposta.elemento, resultado)
-    # A trava caiu no commit da intenção: outro pedido (ou a consulta) pode ter gravado a prova enquanto este
-    # esperava a resposta (que então é 631). A prova gravada não é trocada. Documento antes do evento.
-    await travar(db, tenant.id, trava)
-    await reler(perfil, db, documento)
-    await db.refresh(registro, with_for_update=True)
-    if registro.proc_evento is not None:
+    if enviado is None:
         return Cancelamento(
             registro, aceito=True, duplicado=True, cancelou=documento.cancelado_em is not None
         )
-    registro.cstat = resultado.cstat
-    registro.motivo = resultado.motivo
-    registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
-    registro.proc_evento = proc
+    resultado, proc = enviado
+    duplicado = resultado.cstat == evento.CSTAT_DUPLICADO
     cancelou = resultado.cstat == evento.CSTAT_VINCULADO
-    if cancelou:
-        documento.cancelado_em = datetime.now(UTC)
-    await auditoria.registrar(
-        db,
-        acao=f"{perfil.slug}.evento",
-        recurso_tipo=perfil.slug,
-        recurso_id=chave,
-        ator=tenant.api_key_prefix,
-        tenant_id=tenant.id,
-        resultado=resultado.cstat,
-        detalhe={
-            "chave": chave,
-            "tipo_evento": evento.TIPO_CANCELAMENTO,
-            "aceito": resultado.registrado,
-        },
-    )
-    await db.commit()
+    async with concluindo(db, registro, retomada(perfil, db, tenant, documento, trava), dono):
+        registro.cstat = resultado.cstat
+        registro.motivo = resultado.motivo
+        registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
+        registro.proc_evento = proc
+        if cancelou:
+            documento.cancelado_em = datetime.now(UTC)
+        await auditoria.registrar(
+            db,
+            acao=f"{perfil.slug}.evento",
+            recurso_tipo=perfil.slug,
+            recurso_id=chave,
+            ator=tenant.api_key_prefix,
+            tenant_id=tenant.id,
+            resultado=resultado.cstat,
+            detalhe={
+                "chave": chave,
+                "tipo_evento": evento.TIPO_CANCELAMENTO,
+                "aceito": resultado.registrado,
+            },
+        )
+        await db.commit()
     if duplicado:
         return await _provar_duplicidade(
             perfil, db, documento, registro, transporte=transporte, url=url_consulta
         )
     return Cancelamento(registro, aceito=resultado.registrado, duplicado=False, cancelou=cancelou)
+
+
+def retomada(
+    perfil: Perfil, db: AsyncSession, tenant: Tenant, documento: FiscalDocument, trava: str
+) -> Callable[[], Awaitable[None]]:
+    """Depois da rede: a trava do evento e o documento relido com trava (evento, depois documento)."""
+
+    async def retomar() -> None:
+        await travar(db, tenant.id, trava)
+        await reler(perfil, db, documento)
+
+    return retomar
+
+
+async def enviar_evento(
+    perfil: Perfil,
+    db: AsyncSession,
+    *,
+    tenant: Tenant,
+    documento: FiscalDocument,
+    registro: NfeEvento,
+    trava: str,
+    transporte: TransporteSOAP,
+    url: str,
+    dono: datetime,
+) -> tuple[evento.ResultadoEvento, str | None] | None:
+    """Envia a intenção reservada SEM trava (`app.core.retorno_de_evento.transmitir`) e devolve o desfecho com a trava
+    retomada, o documento e a linha relidos e a reserva solta; `None` quando outra requisição gravou a prova
+    enquanto esta estava na rede (a prova gravada vale e não é trocada).
+
+    Retorno que não prova este evento (aceite ou 631 de outra chave, ambiente, tipo ou sequência; `procEvento*` fora
+    do XSD) é `RetornoSemProva` (504): a linha fica pendente com o retorno bruto, e a consulta resolve.
+    """
+    assinado = (registro.xml_evento or "").encode("utf-8")
+    chave = documento.chave or ""
+    ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
+    retomar = retomada(perfil, db, tenant, documento, trava)
+
+    async def enviar() -> tuple[evento.ResultadoEvento, bytes | None]:
+        async def chamada():
+            return await evento.enviar(perfil, transporte, url=url, evento_assinado=assinado)
+
+        resposta = await executar(
+            registro_padrao,
+            chave_sefaz(uf_do_documento(documento), f"{perfil.slug}-evento"),
+            chamada,
+            erros_transitorios=(ErroTransporte,),
+        )
+        resultado = evento.interpretar_retorno(perfil, resposta.elemento)
+        try:
+            exigir_prova_do_retorno(
+                perfil,
+                resultado,
+                chave=chave,
+                ambiente=ambiente,
+                tipo=registro.tipo_evento,
+                sequencia=registro.sequencia,
+            )
+            proc = proc_do_evento(perfil, assinado, resposta.elemento, resultado)
+        except ErroDeCliente as exc:
+            raise RetornoSemProva(detalhe=exc.detalhe or "", elemento=resposta.elemento) from exc
+        return resultado, proc.encode("utf-8") if proc is not None else None
+
+    try:
+        resultado, proc = await retorno_de_evento.transmitir(
+            db, registro, retomar_trava=retomar, enviar=enviar, dono=dono
+        )
+    except ErroDeCliente as exc:
+        if exc.codigo is not CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO:
+            raise
+        # Outra requisição concluiu a linha durante a rede: só a prova dela encerra este pedido como aceito.
+        await retomar()
+        await db.refresh(registro)
+        if registro.proc_evento is None:
+            raise
+        await db.commit()
+        return None
+    return resultado, proc.decode("utf-8") if proc is not None else None
 
 
 def proc_do_evento(

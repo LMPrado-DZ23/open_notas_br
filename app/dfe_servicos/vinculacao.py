@@ -34,13 +34,13 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
-from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.retorno_de_evento import concluindo, exigir_sem_reserva_vigente, reservar
 from app.core.xml_seguro import parser_endurecido
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.dfe_servicos import Perfil, evento, servico
-from app.nfe.transporte import ErroTransporte, TransporteSOAP
+from app.nfe.transporte import TransporteSOAP
 from notasbr.cadastros import cnpj_valido
 
 #: Cronograma da NT 2026.001 v1.01 (p. 3), por `tpAmb`: "06 abril 2026" em homologação, "04 maio 2026" em produção.
@@ -53,11 +53,6 @@ class Registro:
     registro: NfeEvento
     aceito: bool
     duplicado: bool
-
-    @property
-    def incerto(self) -> bool:
-        """631 sem a prova que a consulta traria, ou intenção sem resposta: nem aceito nem rejeitado."""
-        return not self.aceito and self.registro.cstat in (None, evento.CSTAT_DUPLICADO)
 
 
 def exigir_vigencia(perfil: Perfil, tp: str, momento: datetime) -> None:
@@ -184,52 +179,46 @@ async def _transmitir(
     trava: str,
     transporte: TransporteSOAP,
     url: str,
+    dono: datetime,
 ) -> Registro:
-    """Envia a intenção gravada e grava o desfecho, relendo documento e evento com trava depois da rede."""
-    assinado = (registro.xml_evento or "").encode("utf-8")
+    """Envia a intenção reservada sem trava e grava o desfecho com documento e evento relidos com trava."""
     chave = documento.chave or ""
-    ambiente = tp_amb(AmbienteFiscal(documento.ambiente))
-
-    async def chamada():
-        return await evento.enviar(perfil, transporte, url=url, evento_assinado=assinado)
-
-    resposta = await executar(
-        registro_padrao,
-        chave_sefaz(servico.uf_do_documento(documento), f"{perfil.slug}-evento"),
-        chamada,
-        erros_transitorios=(ErroTransporte,),
-    )
-    resultado = evento.interpretar_retorno(perfil, resposta.elemento)
-    servico.exigir_prova_do_retorno(
-        perfil, resultado, chave=chave, ambiente=ambiente, tipo=tipo, sequencia=registro.sequencia
-    )
-    proc = servico.proc_do_evento(perfil, assinado, resposta.elemento, resultado)
-    await travar(db, tenant.id, trava)
-    await servico.reler(perfil, db, documento)
-    await db.refresh(registro, with_for_update=True)
-    if registro.proc_evento is not None:
-        await db.commit()
-        return Registro(registro, aceito=True, duplicado=True)
-    registro.cstat = resultado.cstat
-    registro.motivo = resultado.motivo
-    registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
-    registro.proc_evento = proc
-    await auditoria.registrar(
+    enviado = await servico.enviar_evento(
+        perfil,
         db,
-        acao=f"{perfil.slug}.evento",
-        recurso_tipo=perfil.slug,
-        recurso_id=chave,
-        ator=tenant.api_key_prefix,
-        tenant_id=tenant.id,
-        resultado=resultado.cstat,
-        detalhe={
-            "chave": chave,
-            "tipo_evento": tipo,
-            "sequencia": registro.sequencia,
-            "aceito": proc is not None,
-        },
+        tenant=tenant,
+        documento=documento,
+        registro=registro,
+        trava=trava,
+        transporte=transporte,
+        url=url,
+        dono=dono,
     )
-    await db.commit()
+    if enviado is None:
+        return Registro(registro, aceito=True, duplicado=True)
+    resultado, proc = enviado
+    retomar = servico.retomada(perfil, db, tenant, documento, trava)
+    async with concluindo(db, registro, retomar, dono):
+        registro.cstat = resultado.cstat
+        registro.motivo = resultado.motivo
+        registro.protocolo_evento = resultado.protocolo if resultado.registrado else None
+        registro.proc_evento = proc
+        await auditoria.registrar(
+            db,
+            acao=f"{perfil.slug}.evento",
+            recurso_tipo=perfil.slug,
+            recurso_id=chave,
+            ator=tenant.api_key_prefix,
+            tenant_id=tenant.id,
+            resultado=resultado.cstat,
+            detalhe={
+                "chave": chave,
+                "tipo_evento": tipo,
+                "sequencia": registro.sequencia,
+                "aceito": proc is not None,
+            },
+        )
+        await db.commit()
     return Registro(
         registro, aceito=proc is not None, duplicado=resultado.cstat == evento.CSTAT_DUPLICADO
     )
@@ -277,8 +266,14 @@ async def _registrar(
             return await _provar_pela_consulta(
                 perfil, db, documento, anterior, transporte=transporte, url=url_consulta
             )
+        # Documento cancelado depois da intenção: a pendente não vai mais à rede, e fica gravada (se chegou ao
+        # autorizador, a consulta grava a prova dela).
+        _exigir_viva(perfil, documento)
+        # Tentativa em voo (reserva vigente): esta não envia (`app.core.retorno_de_evento`).
+        exigir_sem_reserva_vigente(anterior)
         registro = anterior
-        # O reenvio da mesma intenção vai à rede sem trava (a do evento e a do pedido do v2 caem no commit).
+        dono = reservar(registro)
+        # O reenvio vai à rede sem trava (a do evento e a do pedido do v2 caem no commit) e com a reserva gravada.
         await db.commit()
     else:
         _exigir_viva(perfil, documento)
@@ -299,6 +294,7 @@ async def _registrar(
             xml_evento=assinado.decode("utf-8"),
         )
         db.add(registro)
+        dono = reservar(registro)
         await db.flush()
         if ao_registrar_intencao is not None:
             ao_registrar_intencao(registro)
@@ -313,6 +309,7 @@ async def _registrar(
         trava=trava,
         transporte=transporte,
         url=url,
+        dono=dono,
     )
 
 

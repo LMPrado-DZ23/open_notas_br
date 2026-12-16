@@ -463,8 +463,10 @@ async def reconsultar(
     # `servico.consultar` já releu o documento com trava; agora o registro.
     fechado = await fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
-    if documento.xml_autorizado and registro.estado in A_RECONSULTAR | {"autorizado"}:
-        # Também o autorizado: a consulta pode ter trazido o cancelamento com prova, ou o 101 sem ela.
+    if documento.xml_autorizado:
+        # O estado sai do documento relido com trava (`servico.consultar`), o que inclui o que a v1 ou outra
+        # requisição gravou enquanto esta esperava a rede. `cancelado_em` nunca volta a nulo, então o recálculo não
+        # tira um `cancelado`: a consulta pode ter trazido o cancelamento com prova, ou o 101 sem ela.
         registro.estado = estado(perfil, documento, registro)
         registro.rejeicao = None
     elif not fechado and situacao.cstat == CSTAT_NAO_CONSTA and not emissao_ativa:
@@ -817,7 +819,7 @@ async def pedir_evento(
                 cancelamento.registro,
                 cancelamento.cancelou,
             )
-            incerto = cancelamento.duplicado and not aceito
+            duplicado = cancelamento.duplicado
         else:
             if pagamento is not None:
                 desfecho = await vinculacao.vincular(
@@ -844,7 +846,7 @@ async def pedir_evento(
                     ao_registrar_intencao=ligar,
                 )
             aceito, gravado, cancelou = desfecho.aceito, desfecho.registro, False
-            incerto = desfecho.incerto
+            duplicado = desfecho.duplicado
     except CircuitoAberto as exc:
         await db.commit()
         raise ErroDeCliente(
@@ -875,14 +877,19 @@ async def pedir_evento(
             pode_ter_sido_processada=True,
             referencia=referencia,
         ) from exc
-    # O serviço gravou e confirmou o evento; o registro do v2 é relido com trava antes do aviso.
+    # O serviço gravou e confirmou o evento; o registro do v2 é relido com trava antes do aviso. Uma régua para os
+    # três eventos: sem desfecho é só o 631 sem a prova da consulta; queda de rede levanta antes (504) e o pedido
+    # fica `situacao_incerta`, e a rejeição é o resto.
+    incerto = duplicado and not aceito
     await _fechado(perfil, db, registro, documento)
     if aceito:
         item.estado = "registrado"
         item.nfe_evento_id = gravado.id
-        await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
+        # Contrato do aviso: o `evento.registrado` do cancelamento já sai com o documento `cancelado`.
         if cancelou:
             registro.estado = "cancelado"
+        await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=pedido.tipo)
+        if codigo == evento.TIPO_CANCELAMENTO:
             await avisar(db, tenant, registro)
     elif not incerto:
         # Rejeição. O 631 sem a prova que a consulta traria (incerto) deixa o evento em `situacao_incerta`: o mesmo
