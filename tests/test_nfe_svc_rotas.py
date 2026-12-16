@@ -556,7 +556,7 @@ class TestRoteamentoPelaChave:
     @pytest.mark.parametrize(
         ("tp_emis", "modelo", "esperado"),
         [("6", "55", "SVC-AN"), ("7", "55", "SVC-RS"), ("1", "55", None), ("4", "55", None),
-         ("6", "65", None), ("7", "57", None)],
+         ("6", "65", None), ("7", "57", "SVC-RS"), ("8", "67", "SVC-SP"), ("6", "57", None)],
     )  # fmt: skip
     def test_svc_da_chave(self, tp_emis, modelo, esperado) -> None:
         chave = montar_chave(
@@ -570,6 +570,29 @@ class TestRoteamentoPelaChave:
             c_nf="00000001",
         )
         assert roteamento.svc_da_chave(chave) == esperado
+
+    async def test_destino_na_svc_so_para_nf_e(self) -> None:
+        """Regra única de `svc_da_chave` (NF-e, CT-e e CT-e OS); a consulta e o evento daqui são só da NF-e."""
+        from app.db.models.webservice_sefaz import ServicoSefaz
+
+        chave_cte = montar_chave(
+            c_uf="52",
+            aamm="2612",
+            cnpj=CNPJ,
+            modelo="57",
+            serie=1,
+            numero=1,
+            tp_emis="7",
+            c_nf="00000001",
+        )
+        destino = await roteamento.destino_da_chave(
+            None,
+            chave=chave_cte,
+            uf="GO",
+            ambiente="2",
+            servico=ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+        )
+        assert destino is None
 
     @pytest.mark.parametrize("chave", ["", "123", "x" * 44, "6" * 43])
     def test_chave_invalida_nao_e_da_svc(self, chave) -> None:

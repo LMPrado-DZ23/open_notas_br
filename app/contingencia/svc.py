@@ -104,7 +104,8 @@ async def destino_da_chave(
 
     `servico` é o serviço do ambiente normal (`NFE_CONSULTA_PROTOCOLO` ou `NFE_RECEPCAO_EVENTO`).
     """
-    svc = svc_da_chave(chave)
+    # Os serviços daqui são da NF-e: CT-e e CT-e OS da SVC vão por `app.contingencia.cte`.
+    svc = svc_da_chave(chave) if chave[20:22] == MODELO_NFE else None
     if svc is None:
         return None
     url = await url_na_svc(
