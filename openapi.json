@@ -43883,12 +43883,15 @@
                 "cte",
                 "cteos",
                 "mdfe",
+                "bpe",
+                "bpe-tm",
+                "bpe-ta",
                 "nfse-nacional",
                 "nfse-municipal"
               ]
             },
             "type": "array",
-            "maxItems": 7,
+            "maxItems": 10,
             "title": "Modelos"
           }
         },
