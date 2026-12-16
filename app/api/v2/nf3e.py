@@ -750,8 +750,8 @@ async def pedir_evento_nf3e(
     gravado = resultado.evento
     if resultado.ja_registrado:
         # Outra requisição concluiu o evento no meio do envio: o rollback do serviço expirou os objetos da sessão.
+        # O registro e o documento são relidos logo abaixo.
         await db.refresh(tenant)
-        await db.refresh(registro)
     await _travar_documento_e_registro(db, registro, documento)
     await db.refresh(evento, with_for_update=True)
     if evento.estado != "situacao_incerta":
