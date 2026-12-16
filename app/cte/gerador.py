@@ -38,6 +38,7 @@ from typing import cast
 from lxml import etree
 
 from app.contingencia.assinatura import assinar_chave
+from app.core.ambiente import tp_amb
 from app.core.fiscal import FUSO_BRASILIA, dh_emi
 from app.cte import (
     EMISSAO_OFFLINE,
@@ -50,14 +51,20 @@ from app.cte import (
 )
 from app.cte import ibscbs as reforma
 from app.cte.comum import (
+    CFOP_DE_TRANSPORTE,
+    FORMAS_DE_EMISSAO,
     LIMITE_VALOR_PRESTACAO,
     SERIES_RESERVADAS,
-    UF_EXTERIOR,
     Componente,
     Endereco,
     Icms,
     IcmsUFFim,
     Local,
+    conferir_autorizados,
+    conferir_cfop,
+    conferir_chave,
+    conferir_chaves,
+    conferir_municipio,
     decimal_formatado,
     dinheiro,
     dinheiro_opcional,
@@ -67,17 +74,15 @@ from app.cte.comum import (
     sub,
     validar_icms,
 )
+from app.db.models.enums import AmbienteFiscal
 from notasbr.cadastros import cnpj_valido, cpf_valido
-from notasbr.chave import ChaveAcesso, chave_valida, codigo_uf
-from notasbr.erros import ChaveInvalida
+from notasbr.chave import ChaveAcesso
 
 VERSAO = "4.00"
 
 #: `tpAmb` aceito pelo leiaute: "1" produção, "2" homologação. Não há valor padrão: quem chama decide,
 #: e o mesmo valor escolhe o endpoint e o ambiente gravado no banco.
 AMBIENTES = ("1", "2")
-#: `tpEmis` emitidos: normal, off-line e SVC-RS/SVC-SP.
-FORMAS_DE_EMISSAO = ("1", EMISSAO_OFFLINE, "7", "8")
 #: `tpCTe` do `TFinCTe`: 0 normal, 1 complementar, 3 substituição. O CT-e Simplificado (5 e 6, NT 2024.002) tem
 #: documento próprio (`cteSimp_v4.00.xsd`) e não é gerado aqui.
 TIPOS_CTE = ("0", "1", "3")
@@ -96,18 +101,6 @@ SERVICOS_COM_DOCUMENTO_ANTERIOR = ("1", "2", "3")
 #: Serviço vinculado a multimodal (651/814).
 SERVICO_VINCULADO_MULTIMODAL = "4"
 
-#: MOC CT-e 4.00, Visão Geral, item 12 ("Relação de CFOP válidos para autorização de CT-e"): regra 676.
-CFOP_DE_TRANSPORTE = frozenset(
-    {
-        "5351", "5352", "5353", "5354", "5355", "5356", "5357", "5359", "5360",
-        "5601", "5602", "5603", "5605", "5606", "5932", "5949",
-        "6351", "6352", "6353", "6354", "6355", "6356", "6357", "6359", "6360",
-        "6603", "6932", "6949",
-        "7358", "7949",
-    }
-)  # fmt: skip
-#: Regras 524 e 908: prestação iniciada em UF diversa da do prestador.
-CFOP_UF_DIVERSA = frozenset({"5932", "6932"})
 #: UFs que não aceitam tomador isento de inscrição (indIEToma=2): NT CT-e 2025.001 v1.14b §15, regra 617.
 UFS_SEM_TOMADOR_ISENTO = frozenset(
     {"AM", "BA", "CE", "GO", "MG", "MS", "MT", "PE", "RN", "SE", "SP", "PI", "PA", "RJ"}
@@ -116,8 +109,6 @@ UFS_SEM_TOMADOR_ISENTO = frozenset(
 LIMITE_DOCUMENTOS = 2000
 #: `tpDoc` aceitos em `infOutros` na operação interestadual (regra 813): NC-e SAT (59) e NFC-e (65).
 OUTROS_INTERESTADUAIS = frozenset({"59", "65"})
-#: `autXML` tem no máximo 10 ocorrências no XSD.
-LIMITE_AUTORIZADOS = 10
 #: `IE` do tomador isento (regra 482).
 ISENTO = "ISENTO"
 
@@ -331,51 +322,21 @@ def _emissao(dados: DadosCTe) -> datetime:
 
 
 def _validar_chave(dados: DadosCTe) -> ChaveAcesso:
-    if len(dados.chave) != 44 or not dados.chave.isdigit():
-        raise ValueError("chave precisa ter 44 dígitos")
-    try:
-        chave = ChaveAcesso.parse(dados.chave)
-    except ChaveInvalida as exc:
-        raise ValueError("chave de CT-e inválida: dígito verificador ou formato") from exc
-    if chave.modelo != "57":
-        raise ValueError("chave de CT-e deve usar modelo 57")
-    if dados.tipo_emissao not in FORMAS_DE_EMISSAO:
-        raise ValueError(
-            f"tpEmis {dados.tipo_emissao!r} não é emitido: só 1 (normal), 2 (off-line), 7 (SVC-RS) e 8 (SVC-SP)"
-        )
-    if chave.tp_emis != dados.tipo_emissao:
-        raise ValueError(
-            f"tpEmis da chave ({chave.tp_emis}) diverge da forma de emissão ({dados.tipo_emissao}): o tpEmis faz "
-            "parte da chave de acesso"
-        )
+    chave = conferir_chave(
+        dados.chave,
+        tipo_emissao=dados.tipo_emissao,
+        serie=dados.serie,
+        numero=dados.numero,
+        cnpj=dados.emitente.cnpj,
+        uf=dados.emitente.endereco.uf,
+    )
     conferir_dhcont_xjust(
         tipo_emissao=dados.tipo_emissao,
         dh_cont=dados.dh_cont,
         justificativa=dados.justificativa,
         emissao=dados.data_emissao,
     )
-    if chave.serie_int != dados.serie or chave.numero_int != dados.numero:
-        raise ValueError("série/número do CT-e divergem da chave de acesso")
-    if chave.cnpj != dados.emitente.cnpj:
-        raise ValueError("CNPJ do emitente diverge da chave de acesso")
-    if chave.c_uf != _codigo_uf(dados.emitente.endereco.uf):
-        raise ValueError("rejeição 247: UF do emitente diverge da UF da chave de acesso")
     return chave
-
-
-def _codigo_uf(uf: str) -> str | None:
-    try:
-        return codigo_uf(uf)
-    except ValueError:
-        return None
-
-
-def _conferir_municipio(municipio_ibge: str, uf: str, *, regra: str, papel: str) -> None:
-    """Município deve pertencer à UF: os 2 dígitos da esquerda do código IBGE são o código da UF."""
-    if uf == UF_EXTERIOR:
-        return
-    if municipio_ibge[:2] != _codigo_uf(uf):
-        raise ValueError(f"rejeição {regra}: código de município diverge da UF ({papel})")
 
 
 #: (atributo, grupo do XML, código de rejeição de município, código de CNPJ, código de CPF)
@@ -406,7 +367,7 @@ def _validar_pessoas(dados: DadosCTe) -> None:
             raise ValueError(f"rejeição {regra_cnpj}: CNPJ do {nome} inválido")
         if pessoa.cpf is not None and not cpf_valido(pessoa.cpf):
             raise ValueError(f"rejeição {regra_cpf}: CPF do {nome} inválido")
-        _conferir_municipio(
+        conferir_municipio(
             pessoa.endereco.municipio_ibge, pessoa.endereco.uf, regra=regra_mun, papel=nome
         )
         if pessoa.nome_fantasia is not None and atributo not in ("remetente", "tomador"):
@@ -502,7 +463,7 @@ def _validar_servico(dados: DadosCTe) -> None:
         raise ValueError(
             "rejeição 814: CT-e multimodal só deve ser informado para serviço vinculado a multimodal"
         )
-    _conferir_chaves(dados.chaves_multimodal, modelo="57", duplicada="714", invalida="845")
+    conferir_chaves(dados.chaves_multimodal, modelo="57", duplicada="714", invalida="845")
     if servico in SERVICOS_COM_DOCUMENTO_ANTERIOR and not dados.documentos_anteriores:
         raise ValueError(
             "rejeição 521: os documentos de transporte anterior devem ser informados para subcontratação, "
@@ -523,29 +484,13 @@ def _validar_servico(dados: DadosCTe) -> None:
                 "emissor do documento anterior exige ao menos um documento (chave de CT-e ou documento em papel)"
             )
         chaves_anteriores.extend(emissor.chaves_cte)
-    _conferir_chaves(tuple(chaves_anteriores), modelo="57", duplicada="543", invalida="844")
+    conferir_chaves(tuple(chaves_anteriores), modelo="57", duplicada="543", invalida="844")
     for emissor in dados.documentos_anteriores:
         for chave in emissor.chaves_cte:
             if ChaveAcesso.parse(chave).cnpj != emissor.cnpj:
                 raise ValueError(
                     "rejeição 733: emitente do documento anterior deve ser o mesmo indicado no grupo emiDocAnt"
                 )
-
-
-def _conferir_chaves(
-    chaves: tuple[str, ...], *, modelo: str | None, duplicada: str, invalida: str
-) -> None:
-    """Chave com DV válido e, quando `modelo` é dado, desse modelo; sem repetição."""
-    vistas: set[str] = set()
-    for chave in chaves:
-        if not chave_valida(chave) or modelo not in (None, chave[20:22]):
-            raise ValueError(
-                f"rejeição {invalida}: chave de acesso inválida (dígito verificador ou modelo diferente de "
-                f"{modelo}) [chave: {chave}]"
-            )
-        if chave in vistas:
-            raise ValueError(f"rejeição {duplicada}: chave de acesso duplicada [chave: {chave}]")
-        vistas.add(chave)
 
 
 def _validar_documentos(dados: DadosCTe) -> None:
@@ -571,8 +516,8 @@ def _validar_documentos(dados: DadosCTe) -> None:
         raise ValueError(
             "rejeição 601: quantidade de documentos transportados excede o limite de 2000"
         )
-    _conferir_chaves(tuple(d.chave for d in nfe), modelo="55", duplicada="527", invalida="843")
-    _conferir_chaves(dados.chaves_dce, modelo=None, duplicada="527", invalida="843")
+    conferir_chaves(tuple(d.chave for d in nfe), modelo="55", duplicada="527", invalida="843")
+    conferir_chaves(dados.chaves_dce, modelo=None, duplicada="527", invalida="843")
     interestadual = dados.inicio.uf != dados.fim.uf
     for outro in dados.outros_documentos:
         if interestadual and outro.tipo not in OUTROS_INTERESTADUAIS:
@@ -583,32 +528,13 @@ def _validar_documentos(dados: DadosCTe) -> None:
 
 
 def _validar_cfop(dados: DadosCTe) -> None:
-    cfop = dados.cfop
-    if cfop not in CFOP_DE_TRANSPORTE:
-        raise ValueError(
-            f"rejeição 676: CFOP {cfop} inválido para CT-e (MOC CT-e 4.00, Visão Geral, item 12)"
-        )
-    ini, fim = dados.inicio.uf, dados.fim.uf
-    if fim == UF_EXTERIOR:
-        esperado = "7"
-    elif ini == fim:
-        esperado = "5"
-    else:
-        esperado = "6"
-    if not cfop.startswith(esperado):
-        raise ValueError(
-            f"rejeição 519: CFOP inválido para a operação (início {ini}, fim {fim}): deve iniciar por {esperado}"
-        )
-    if UF_EXTERIOR in (ini, fim):
-        return
-    if dados.emitente.endereco.uf != ini and cfop not in CFOP_UF_DIVERSA:
-        raise ValueError(
-            "rejeição 524: prestação iniciada em UF diversa da do emitente: CFOP deve ser 5932 ou 6932"
-        )
-    if dados.emitente.endereco.uf == ini and cfop in CFOP_UF_DIVERSA:
-        raise ValueError(
-            "rejeição 908: CFOP 5932 ou 6932 só para prestação iniciada em UF diversa da do emitente"
-        )
+    conferir_cfop(
+        dados.cfop,
+        uf_inicio=dados.inicio.uf,
+        uf_fim=dados.fim.uf,
+        uf_emitente=dados.emitente.endereco.uf,
+        regra_uf_diversa_indevida="908",
+    )
 
 
 def _validar_valores(dados: DadosCTe, tomador: Pessoa) -> None:
@@ -628,7 +554,11 @@ def _validar_valores(dados: DadosCTe, tomador: Pessoa) -> None:
     tributos = dados.ibscbs
     reforma.validar_regime(tributos, crt=dados.emitente.crt, regime=dados.emitente.regime_ibscbs)
     if tributos is not None:
-        reforma.validar(tributos, emissao=emissao.date(), homologacao=dados.ambiente == "2")
+        reforma.validar(
+            tributos,
+            emissao=emissao.date(),
+            homologacao=dados.ambiente == tp_amb(AmbienteFiscal.HOMOLOGACAO),
+        )
         if tributos.doacao and dados.emitente.cnpj == tomador.documento:
             raise ValueError(
                 "NT CT-e 2026.004 §3, rejeição 1055: doação com CNPJ/CPF do emitente igual ao do tomador"
@@ -654,8 +584,6 @@ def _validar_valores(dados: DadosCTe, tomador: Pessoa) -> None:
 
 
 def _validar_autorizados(dados: DadosCTe) -> None:
-    if len(dados.autorizados_xml) > LIMITE_AUTORIZADOS:
-        raise ValueError("autorizados ao XML (autXML): no máximo 10")
     atores = {
         p.documento
         for p in (
@@ -667,23 +595,7 @@ def _validar_autorizados(dados: DadosCTe) -> None:
         )
         if p is not None
     }
-    vistos: set[str] = set()
-    for documento in dados.autorizados_xml:
-        if len(documento) not in (14, 11):
-            raise ValueError(
-                f"autorizado ao XML é CNPJ (14 dígitos) ou CPF (11 dígitos): {documento!r} tem {len(documento)}"
-            )
-        if len(documento) == 14 and not cnpj_valido(documento):
-            raise ValueError(f"rejeição 699: CNPJ autorizado ao XML inválido ({documento})")
-        if len(documento) == 11 and not cpf_valido(documento):
-            raise ValueError(f"rejeição 700: CPF autorizado ao XML inválido ({documento})")
-        if documento in vistos:
-            raise ValueError(f"rejeição 715: autorizado ao XML duplicado ({documento})")
-        if documento in atores:
-            raise ValueError(
-                f"rejeição 828: CNPJ/CPF autorizado ao XML já declarado como ator do CT-e ({documento})"
-            )
-        vistos.add(documento)
+    conferir_autorizados(dados.autorizados_xml, atores=atores)
 
 
 #: Grupos de `infCTeNorm`, que o complementar não tem (Anexo I, G016/G017: rejeições 458 e 459).
@@ -715,7 +627,7 @@ def _validar_complementar(dados: DadosCTe) -> None:
         )
     if len(complementados) > LIMITE_COMPLEMENTADOS:
         raise ValueError("chaves_complementadas: no máximo 10 CT-e por complementar (infCteComp)")
-    _conferir_chaves(complementados, modelo="57", duplicada="907", invalida="849")
+    conferir_chaves(complementados, modelo="57", duplicada="907", invalida="849")
     for complementado in complementados:
         if ChaveAcesso.parse(complementado).cnpj != dados.emitente.cnpj:
             raise ValueError(
@@ -732,7 +644,7 @@ def _validar_substituto(dados: DadosCTe) -> None:
         )
     if dados.tipo_emissao != "1":
         raise ValueError("rejeição 503: CT-e substituto deve ter tipo de emissão normal (tpEmis 1)")
-    _conferir_chaves((substituicao.chave,), modelo="57", duplicada="847", invalida="847")
+    conferir_chaves((substituicao.chave,), modelo="57", duplicada="847", invalida="847")
     if ChaveAcesso.parse(substituicao.chave).cnpj != dados.emitente.cnpj:
         raise ValueError(
             "rejeição 510: CNPJ do emitente do CT-e substituto deve ser igual ao do CT-e substituído"
@@ -801,14 +713,14 @@ def validar_regras(dados: DadosCTe) -> ChaveAcesso:
             f"modal {dados.modal!r} inválido: 01 a 06 (rodoviário, aéreo, aquaviário, ferroviário, dutoviário, multimodal)"
         )
     complementar = _validar_tipo(dados, chave)
-    _conferir_municipio(
+    conferir_municipio(
         dados.emitente.endereco.municipio_ibge,
         dados.emitente.endereco.uf,
         regra="712",
         papel="emitente",
     )
-    _conferir_municipio(dados.inicio.municipio_ibge, dados.inicio.uf, regra="456", papel="início")
-    _conferir_municipio(dados.fim.municipio_ibge, dados.fim.uf, regra="414", papel="término")
+    conferir_municipio(dados.inicio.municipio_ibge, dados.inicio.uf, regra="456", papel="início")
+    conferir_municipio(dados.fim.municipio_ibge, dados.fim.uf, regra="414", papel="término")
     _validar_cfop(dados)
     _validar_pessoas(dados)
     tomador = _validar_tomador(dados)

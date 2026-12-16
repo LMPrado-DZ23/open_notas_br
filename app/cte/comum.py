@@ -1,4 +1,6 @@
-"""Peças comuns do CT-e (modelo 57) e do CT-e OS (modelo 67): formatação, endereço, componentes e ICMS.
+"""Peças comuns do CT-e (modelo 57), do CT-e Simplificado (57, `CTeSimp`) e do CT-e OS (modelo 67): formatação,
+endereço, componentes, ICMS e as conferências de chave, município, CFOP e autorizados ao XML que o Anexo I do MOC e
+a NT CT-e 2024.002 repetem com o mesmo texto.
 
 Os dois documentos usam os mesmos tipos do `cteTiposBasico_v4.00.xsd` para endereço (`TEndereco`/`TEndeEmi`),
 componente do valor (`Comp`) e os grupos do ICMS (`TImp` no 57, `TImpOS` no 67; a única diferença é o `ICMS60`,
@@ -18,6 +20,11 @@ from typing import Literal
 
 from lxml import etree
 
+from app.cte import EMISSAO_OFFLINE
+from notasbr.cadastros import cnpj_valido, cpf_valido
+from notasbr.chave import ChaveAcesso, chave_valida, codigo_uf
+from notasbr.erros import ChaveInvalida
+
 NS = "http://www.portalfiscal.inf.br/cte"
 
 #: Tolerância da regra 675 (ICMS = base x alíquota): "R$ 0,01 para mais ou para menos" (Anexo I, 2.1 e 2.2).
@@ -28,6 +35,22 @@ LIMITE_VALOR_PRESTACAO = Decimal("9999999.99")
 SERIES_RESERVADAS = range(890, 900)
 #: `TUf` aceita `EX` (exterior); as regras de operação interna/interestadual excluem esse caso.
 UF_EXTERIOR = "EX"
+#: `tpEmis` emitidos no CT-e e no CT-e Simplificado: normal, off-line (NT CT-e 2026.004 v1.02 §6) e SVC-RS/SVC-SP
+#: (MOC CT-e 4.00 §11.3.3). EPEC (4) e FS-DA (5) saíram com a NT 2026.004 §6; NFF (3) é do fisco.
+FORMAS_DE_EMISSAO = ("1", EMISSAO_OFFLINE, "7", "8")
+#: MOC CT-e 4.00, Visão Geral, item 12 ("Relação de CFOP válidos para autorização de CT-e"): regra 676 (G044 no
+#: CT-e Simplificado, NT 2024.002 §2.3).
+CFOP_DE_TRANSPORTE = frozenset(
+    {
+        "5351", "5352", "5353", "5354", "5355", "5356", "5357", "5359", "5360",
+        "5601", "5602", "5603", "5605", "5606", "5932", "5949",
+        "6351", "6352", "6353", "6354", "6355", "6356", "6357", "6359", "6360",
+        "6603", "6932", "6949",
+        "7358", "7949",
+    }
+)  # fmt: skip
+#: Regras 524 e 908 (954 no CT-e Simplificado): prestação iniciada em UF diversa da do prestador.
+CFOP_UF_DIVERSA = frozenset({"5932", "6932"})
 
 
 def sub(pai: etree._Element, tag: str, texto: object | None = None) -> etree._Element:
@@ -71,6 +94,132 @@ def conferir_produto(
         raise ValueError(
             f"{regra}: {rotulo} ({valor}) não corresponde à base x alíquota ({esperado})"
         )
+
+
+# ---------------------------------------------------------------------------
+# Conferências comuns (Anexo I do MOC CT-e 4.00; NT CT-e 2024.002 §2.3)
+# ---------------------------------------------------------------------------
+
+
+def codigo_da_uf(uf: str) -> str | None:
+    """Código IBGE da UF; `None` para o que não é UF (o `EX` do exterior)."""
+    try:
+        return codigo_uf(uf)
+    except ValueError:
+        return None
+
+
+def conferir_municipio(municipio_ibge: str, uf: str, *, regra: str, papel: str) -> None:
+    """Município deve pertencer à UF: os 2 dígitos da esquerda do código IBGE são o código da UF."""
+    if uf == UF_EXTERIOR:
+        return
+    if municipio_ibge[:2] != codigo_da_uf(uf):
+        raise ValueError(f"rejeição {regra}: código de município diverge da UF ({papel})")
+
+
+def conferir_chaves(
+    chaves: tuple[str, ...], *, modelo: str | None, duplicada: str, invalida: str
+) -> None:
+    """Chave com DV válido e, quando `modelo` é dado, desse modelo; sem repetição."""
+    vistas: set[str] = set()
+    for chave in chaves:
+        if not chave_valida(chave) or modelo not in (None, chave[20:22]):
+            raise ValueError(
+                f"rejeição {invalida}: chave de acesso inválida (dígito verificador ou modelo diferente de "
+                f"{modelo}) [chave: {chave}]"
+            )
+        if chave in vistas:
+            raise ValueError(f"rejeição {duplicada}: chave de acesso duplicada [chave: {chave}]")
+        vistas.add(chave)
+
+
+def conferir_chave(
+    chave: str, *, tipo_emissao: str, serie: int, numero: int, cnpj: str, uf: str
+) -> ChaveAcesso:
+    """A chave do próprio CT-e: DV, modelo 57 (732), `tpEmis`, série, número, CNPJ e UF (247) do documento."""
+    if len(chave) != 44 or not chave.isdigit():
+        raise ValueError("chave precisa ter 44 dígitos")
+    try:
+        lida = ChaveAcesso.parse(chave)
+    except ChaveInvalida as exc:
+        raise ValueError("chave de CT-e inválida: dígito verificador ou formato") from exc
+    if lida.modelo != "57":
+        raise ValueError("chave de CT-e deve usar modelo 57")
+    if tipo_emissao not in FORMAS_DE_EMISSAO:
+        raise ValueError(
+            f"tpEmis {tipo_emissao!r} não é emitido: só 1 (normal), 2 (off-line), 7 (SVC-RS) e 8 (SVC-SP)"
+        )
+    if lida.tp_emis != tipo_emissao:
+        raise ValueError(
+            f"tpEmis da chave ({lida.tp_emis}) diverge da forma de emissão ({tipo_emissao}): o tpEmis faz "
+            "parte da chave de acesso"
+        )
+    if lida.serie_int != serie or lida.numero_int != numero:
+        raise ValueError("série/número do CT-e divergem da chave de acesso")
+    if lida.cnpj != cnpj:
+        raise ValueError("CNPJ do emitente diverge da chave de acesso")
+    if lida.c_uf != codigo_da_uf(uf):
+        raise ValueError("rejeição 247: UF do emitente diverge da UF da chave de acesso")
+    return lida
+
+
+def conferir_cfop(
+    cfop: str, *, uf_inicio: str, uf_fim: str, uf_emitente: str, regra_uf_diversa_indevida: str
+) -> None:
+    """Regras 676, 519 e 524, e a do 5932/6932 indevido (908 no CT-e; 954 no CT-e Simplificado, NT 2024.002)."""
+    if cfop not in CFOP_DE_TRANSPORTE:
+        raise ValueError(
+            f"rejeição 676: CFOP {cfop} inválido para CT-e (MOC CT-e 4.00, Visão Geral, item 12)"
+        )
+    if uf_fim == UF_EXTERIOR:
+        esperado = "7"
+    elif uf_inicio == uf_fim:
+        esperado = "5"
+    else:
+        esperado = "6"
+    if not cfop.startswith(esperado):
+        raise ValueError(
+            f"rejeição 519: CFOP inválido para a operação (início {uf_inicio}, fim {uf_fim}): deve iniciar por "
+            f"{esperado}"
+        )
+    if UF_EXTERIOR in (uf_inicio, uf_fim):
+        return
+    if uf_emitente != uf_inicio and cfop not in CFOP_UF_DIVERSA:
+        raise ValueError(
+            "rejeição 524: prestação iniciada em UF diversa da do emitente: CFOP deve ser 5932 ou 6932"
+        )
+    if uf_emitente == uf_inicio and cfop in CFOP_UF_DIVERSA:
+        raise ValueError(
+            f"rejeição {regra_uf_diversa_indevida}: CFOP 5932 ou 6932 só para prestação iniciada em UF diversa "
+            "da do emitente"
+        )
+
+
+#: `autXML` tem no máximo 10 ocorrências no XSD.
+LIMITE_AUTORIZADOS = 10
+
+
+def conferir_autorizados(autorizados: tuple[str, ...], *, atores: set[str]) -> None:
+    """Autorizados ao XML: 699 (CNPJ), 700 (CPF), 715 (duplicado) e 828 (já é ator do CT-e)."""
+    if len(autorizados) > LIMITE_AUTORIZADOS:
+        raise ValueError("autorizados ao XML (autXML): no máximo 10")
+    vistos: set[str] = set()
+    for documento in autorizados:
+        if len(documento) not in (14, 11):
+            raise ValueError(
+                f"autorizado ao XML é CNPJ (14 dígitos) ou CPF (11 dígitos): {documento!r} tem {len(documento)}"
+            )
+        if len(documento) == 14 and not cnpj_valido(documento):
+            raise ValueError(f"rejeição 699: CNPJ autorizado ao XML inválido ({documento})")
+        if len(documento) == 11 and not cpf_valido(documento):
+            raise ValueError(f"rejeição 700: CPF autorizado ao XML inválido ({documento})")
+        if documento in vistos:
+            raise ValueError(f"rejeição 715: autorizado ao XML duplicado ({documento})")
+        if documento in atores:
+            raise ValueError(
+                f"rejeição 828: CNPJ/CPF autorizado ao XML já declarado como ator do CT-e ({documento})"
+            )
+        vistos.add(documento)
 
 
 # ---------------------------------------------------------------------------
@@ -329,6 +478,10 @@ class IcmsUFFim:
 
 
 __all__ = [
+    "CFOP_DE_TRANSPORTE",
+    "CFOP_UF_DIVERSA",
+    "FORMAS_DE_EMISSAO",
+    "LIMITE_AUTORIZADOS",
     "LIMITE_VALOR_PRESTACAO",
     "NS",
     "SERIES_RESERVADAS",
@@ -348,6 +501,12 @@ __all__ = [
     "IcmsSN",
     "IcmsUFFim",
     "Local",
+    "codigo_da_uf",
+    "conferir_autorizados",
+    "conferir_cfop",
+    "conferir_chave",
+    "conferir_chaves",
+    "conferir_municipio",
     "conferir_produto",
     "decimal_formatado",
     "dinheiro",
