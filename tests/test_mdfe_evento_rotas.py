@@ -18,7 +18,11 @@ Nada aqui fala com a SEFAZ: o transporte é o dublê de `transporte_falso`.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
+from decimal import Decimal
 
 import pytest
 from app.core.schemas import raiz_schemas
@@ -29,6 +33,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from lxml import etree
 from sqlalchemy import select
 
+from tests.nfe_comum import habilitar_producao
 from tests.test_mdfe_evento import ret_evento
 from tests.test_mdfe_transmissao import payload, ret_mdfe
 from tests.test_transporte_schemas import CHAVE_DOC, CHAVE_MDFE
@@ -74,6 +79,13 @@ def envelope(retorno: bytes) -> bytes:
 
 def resposta(cstat: str = "135", **extra) -> bytes:
     return envelope(ret_evento(cstat, **extra))
+
+
+def sem_campo(corpo: bytes, campo: str) -> bytes:
+    """Tira um campo do `infEvento` do retorno, como o XSD permite (e o `tpAmb`, que a leitura tolera)."""
+    import re
+
+    return re.sub(rf"<{campo}>[^<]*</{campo}>".encode(), b"", corpo)
 
 
 def schema(arquivo: str) -> etree.XMLSchema:
@@ -191,6 +203,123 @@ def _documento_manual(tenant_id, **extra) -> FiscalDocument:
     }
     dados.update(extra)
     return FiscalDocument(**dados)
+
+
+async def _trava_livre_na_rede(tenant_id, chave_trava: str) -> bool:
+    """Numa segunda conexão: a trava do evento está livre agora? (`pg_try_advisory_xact_lock`)."""
+    from app.core.idempotencia import identificador
+    from app.db.session import obter_sessionmaker
+    from sqlalchemy import text
+
+    async with obter_sessionmaker()() as outra:
+        obtida = (
+            await outra.execute(
+                text("select pg_try_advisory_xact_lock(:c)"),
+                {"c": identificador(tenant_id, chave_trava)},
+            )
+        ).scalar_one()
+        await outra.rollback()
+    return bool(obtida)
+
+
+class TestTravaDuranteARede:
+    """Nada fica travado enquanto o autorizador responde; a trava volta depois, com a linha relida."""
+
+    async def test_cancelamento_nao_segura_a_trava_na_rede(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
+    ) -> None:
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        vistas: list[bool] = []
+
+        async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            vistas.append(await _trava_livre_na_rede(tenant.id, f"evento:mdfe:{CHAVE}:110111"))
+            return resposta()
+
+        transporte_falso["impl"] = impl
+        retorno = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert retorno.status_code == 200, retorno.text
+        assert vistas == [True]
+
+    async def test_confirmacao_do_contratante_nao_segura_a_trava_na_rede(
+        self, cliente, tenant_pronto, endpoint_evento, transporte_falso, sessao_db
+    ) -> None:
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        await _receber_mdfe(sessao_db, tenant)
+        vistas: list[bool] = []
+
+        async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            vistas.append(await _trava_livre_na_rede(tenant.id, f"evento:mdfe:{CHAVE}:110117"))
+            return _ret("110117")
+
+        transporte_falso["impl"] = impl
+        retorno = await confirmar(cliente, tenant_pronto["cabecalho"])
+        assert retorno.status_code == 200, retorno.text
+        assert vistas == [True]
+
+    async def test_linha_resolvida_por_outra_requisicao_durante_a_rede_nao_e_sobrescrita(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
+    ) -> None:
+        from app.db.session import obter_sessionmaker
+
+        async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            # Outra requisição conclui a mesma linha enquanto esta espera a rede.
+            async with obter_sessionmaker()() as outra:
+                linha = (await outra.execute(select(NfeEvento))).scalars().one()
+                linha.cstat = "135"
+                linha.protocolo_evento = "935260000000999"
+                linha.proc_evento = "<procEventoMDFe/>"
+                await outra.commit()
+            return resposta()
+
+        transporte_falso["impl"] = impl
+        retorno = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert retorno.status_code == 409, retorno.text
+        assert retorno.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        [linha] = await _eventos(sessao_db)
+        assert linha.protocolo_evento == "935260000000999"
+
+    @pytest.mark.parametrize("rota", ["cancelar", "pagamento-operacao", "alteracao-pagamento"])
+    async def test_retorno_sem_prova_fica_guardado_na_tentativa_pendente(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db, rota: str
+    ) -> None:
+        estado, _enviados = capturar
+        tipo = {
+            "cancelar": "110111",
+            "pagamento-operacao": "110116",
+            "alteracao-pagamento": "110118",
+        }[rota]
+        # 135 que fala deste evento, mas cujo `xMotivo` estoura o XSD do `procEventoMDFe` (255).
+        estado["resposta"] = _ret(tipo, motivo="x" * 300)
+        if rota == "pagamento-operacao":
+            await _como_tac_agregado(sessao_db)
+        corpo = {
+            "cancelar": {"justificativa": JUSTIFICATIVA},
+            "pagamento-operacao": PAGAMENTO,
+            "alteracao-pagamento": {"pagamento": PAGAMENTO["pagamentos"][0]},
+        }[rota]
+
+        retorno = await cliente.post(
+            f"{BASE}/{rota}", json=corpo, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert retorno.status_code == 504, retorno.text
+        detalhe_http = retorno.json()["detail"]
+        assert "respondeu 135" in detalhe_http and "não passa no XSD" in detalhe_http
+        assert "não respondeu" not in detalhe_http
+        [linha] = await _eventos(sessao_db)
+        assert linha.cstat is None and linha.proc_evento is None
+        assert (linha.motivo or "").startswith("retorno do autorizador sem prova")
+        assert "<retEvento" in (linha.motivo or "") and "x" * 300 in (linha.motivo or "")
+        assert (await _documento(sessao_db)).cancelado_em is None
 
 
 class TestCancelamento:
@@ -1001,6 +1130,36 @@ class TestGuardasDoServico:
         assert retorno.status_code == 422, retorno.text
         assert "XML assinado" in retorno.json()["detail"]
 
+    @pytest.mark.parametrize(
+        "xml",
+        ["", "   ", "<MDFe", "nao e xml", '<!DOCTYPE a [<!ENTITY x "y">]><MDFe/>'],
+        ids=["vazio", "so-espaco", "truncado", "texto", "doctype"],
+    )
+    async def test_xml_gravado_ilegivel_e_erro_do_catalogo_e_nao_500(
+        self, cliente, tenant_pronto, sessao_db, endpoint_evento, xml: str
+    ) -> None:
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        sessao_db.add(_documento_manual(tenant.id, xml_assinado=xml))
+        await sessao_db.commit()
+
+        retorno = await self._cancelar(cliente, tenant_pronto["cabecalho"])
+
+        assert retorno.status_code == 422, retorno.text
+        assert retorno.json()["codigo"] == "PEDIDO_INVALIDO"
+        assert "emitente" in retorno.json()["detail"]
+
+    async def test_pagamento_com_xml_ilegivel_e_erro_do_catalogo(
+        self, cliente, tenant_pronto, sessao_db, endpoint_evento
+    ) -> None:
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        sessao_db.add(_documento_manual(tenant.id, xml_assinado="<MDFe"))
+        await sessao_db.commit()
+
+        retorno = await alterar(cliente, tenant_pronto["cabecalho"])
+
+        assert retorno.status_code == 422, retorno.text
+        assert retorno.json()["codigo"] == "PEDIDO_INVALIDO"
+
     async def test_mdfe_sem_cnpj_no_xml(
         self, cliente, tenant_pronto, sessao_db, endpoint_evento
     ) -> None:
@@ -1106,6 +1265,7 @@ class TestEndpointEAmbiente:
         tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
         sessao_db.add(_documento_manual(tenant.id, ambiente="producao"))
         await sessao_db.commit()
+        await habilitar_producao(sessao_db, tenant.id, "mdfe")
 
         retorno = await cliente.post(
             f"{BASE}/cancelar",
@@ -1128,6 +1288,7 @@ class TestEndpointEAmbiente:
         sessao_db.add(_endpoint(ServicoSefaz.MDFE_RECEPCAO_EVENTO, url, ambiente="1"))
         sessao_db.add(_documento_manual(tenant.id, ambiente="producao"))
         await sessao_db.commit()
+        await habilitar_producao(sessao_db, tenant.id, "mdfe")
 
         retorno = await cliente.post(
             f"{BASE}/cancelar",
@@ -1385,24 +1546,86 @@ class TestDesfechoDesconhecido:
         assert retorno.status_code == 504, retorno.text
         assert (await _documento(sessao_db)).cancelado_em is None
 
-    async def test_registro_sem_os_campos_opcionais_do_retorno_e_aceite(
+    @pytest.mark.parametrize("campo", ["tpAmb", "chMDFe", "tpEvento", "nSeqEvento"])
+    async def test_aceite_sem_um_dos_quatro_campos_nao_e_prova(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, campo
+    ) -> None:
+        """`chMDFe`, `tpEvento` e `nSeqEvento` são opcionais no XSD, mas sem eles o retorno não diz de qual
+        evento fala: o aceite fica pendente (como a queda de rede), nada é afirmado, e a repetição fecha."""
+        transporte_falso["resposta"] = sem_campo(resposta("135", tipo="110114"), campo)
+
+        retorno = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert retorno.status_code == 504, retorno.text
+        assert retorno.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        [pendente] = await _eventos(sessao_db)
+        assert (pendente.cstat, pendente.protocolo_evento, pendente.proc_evento) == (
+            None,
+            None,
+            None,
+        )
+
+        transporte_falso["resposta"] = resposta("135", tipo="110114")
+        repetido = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+        assert repetido.status_code == 200, repetido.text
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, "135")]
+
+    @pytest.mark.parametrize(
+        "extra",
+        [{"tp_amb": "1"}, {"chave": "52" + "9" * 42}, {"tipo": "110111"}, {"sequencia": 2}],
+        ids=["ambiente", "chave", "tipo", "sequencia"],
+    )
+    async def test_aceite_com_campo_trocado_nao_e_prova(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, extra
+    ) -> None:
+        transporte_falso["resposta"] = resposta("135", **{"tipo": "110114", **extra})
+
+        retorno = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert retorno.status_code == 504, retorno.text
+        [pendente] = await _eventos(sessao_db)
+        assert pendente.cstat is None
+
+    @pytest.mark.parametrize("campo", ["tpAmb", "chMDFe", "tpEvento", "nSeqEvento"])
+    async def test_631_sem_um_dos_quatro_campos_nao_e_aceite(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, campo
+    ) -> None:
+        transporte_falso["resposta"] = sem_campo(resposta("631", protocolo=None), campo)
+
+        retorno = await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert retorno.status_code == 504, retorno.text
+        assert (await _documento(sessao_db)).cancelado_em is None
+
+    async def test_rejeicao_sem_os_campos_continua_rejeicao(
         self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
     ) -> None:
-        """`chMDFe`, `tpEvento` e `nSeqEvento` são `minOccurs=0`: ausência não reprova o registro."""
-        transporte_falso["resposta"] = resposta("135", com_vinculo=False)
+        """O XSD deixa os campos opcionais: rejeição enxuta é rejeição, não falha de transporte."""
+        transporte_falso["resposta"] = resposta("215", com_vinculo=False, protocolo=None)
 
         retorno = await cliente.post(
             f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
         )
 
         assert retorno.status_code == 200, retorno.text
-        assert retorno.json()["aceito"] is True
-        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, "135")]
+        assert retorno.json()["aceito"] is False
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, "215")]
 
     async def test_outra_requisicao_resolveu_a_intencao_durante_a_espera(
         self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db, monkeypatch
     ) -> None:
-        """Entre gravar a intenção e retomar a trava, outra requisição concluiu: esta não envia."""
+        """Outra requisição conclui a linha enquanto esta espera: a trava volta DEPOIS da rede, com a linha relida,
+        e o desfecho da outra vale (esta não grava por cima)."""
         from app.mdfe import evento_servico
         from sqlalchemy import update
 
@@ -1414,7 +1637,9 @@ class TestDesfechoDesconhecido:
             nonlocal chamadas
             chamadas += 1
             if chamadas == 2:
-                await sessao_db.execute(update(NfeEvento).values(cstat="135"))
+                await sessao_db.execute(
+                    update(NfeEvento).values(cstat="135", proc_evento="<procEventoMDFe/>")
+                )
                 await sessao_db.commit()
             await original(db, tenant_id, chave)
 
@@ -1426,7 +1651,368 @@ class TestDesfechoDesconhecido:
 
         assert retorno.status_code == 409, retorno.text
         assert retorno.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
-        assert enviados == []
+        # Sem trava durante a rede, esta requisição enviou; o que ela NÃO faz é gravar por cima do desfecho
+        # que a outra já deixou na linha (135 com a prova dela, sem o protocolo desta).
+        assert len(enviados) == 1
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.protocolo_evento) == ("135", None)
+
+    async def test_resolvida_por_outra_durante_a_espera_com_retorno_que_prova_nao_e_sobrescrita(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db, monkeypatch
+    ) -> None:
+        """Outra requisição conclui a linha enquanto esta espera: a trava volta DEPOIS da rede, com a linha relida,
+        e o desfecho da outra vale (esta não grava por cima)."""
+        from app.mdfe import evento_servico
+        from sqlalchemy import update
+
+        estado, enviados = capturar
+        estado["resposta"] = resposta(tipo="110114")
+        original = evento_servico.travar
+        chamadas = 0
+
+        async def travar(db, tenant_id, chave):
+            nonlocal chamadas
+            chamadas += 1
+            if chamadas == 2:
+                await sessao_db.execute(
+                    update(NfeEvento).values(cstat="135", proc_evento="<procEventoMDFe/>")
+                )
+                await sessao_db.commit()
+            await original(db, tenant_id, chave)
+
+        monkeypatch.setattr(evento_servico, "travar", travar)
+
+        retorno = await cliente.post(
+            f"{BASE}/condutores", json=CONDUTOR, headers=tenant_pronto["cabecalho"]
+        )
+
+        assert retorno.status_code == 409, retorno.text
+        assert retorno.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        # Sem trava durante a rede, esta requisição enviou; o que ela NÃO faz é gravar por cima do desfecho
+        # que a outra já deixou na linha (135 com a prova dela, sem o protocolo desta).
+        assert len(enviados) == 1
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.protocolo_evento) == ("135", None)
+
+
+class TestReservaDaTentativa:
+    """Sem trava durante a rede, a reserva (`reservado_ate`) impede dois envios do mesmo evento em voo."""
+
+    @staticmethod
+    def _transporte_em_etapas(transporte_falso, respostas: list):
+        """Cada chamada de rede avisa que está em voo e só devolve quando o teste a libera."""
+        entradas = [asyncio.Event() for _ in respostas]
+        liberacoes = [asyncio.Event() for _ in respostas]
+        chamadas: list[int] = []
+
+        async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            n = len(chamadas)
+            chamadas.append(n)
+            entradas[n].set()
+            await liberacoes[n].wait()
+            if isinstance(respostas[n], BaseException):
+                raise respostas[n]
+            return respostas[n]
+
+        transporte_falso["impl"] = impl
+        return entradas, liberacoes, chamadas
+
+    @staticmethod
+    async def _cancelar(cliente, tenant_pronto):
+        return await cliente.post(
+            f"{BASE}/cancelar",
+            json={"justificativa": JUSTIFICATIVA},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+    async def test_duas_iguais_ao_mesmo_tempo_enviam_uma_vez_so(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
+    ) -> None:
+        entradas, liberacoes, chamadas = self._transporte_em_etapas(transporte_falso, [resposta()])
+
+        primeira = asyncio.create_task(self._cancelar(cliente, tenant_pronto))
+        await entradas[0].wait()
+        segunda = await self._cancelar(cliente, tenant_pronto)
+
+        assert segunda.status_code == 409, segunda.text
+        assert segunda.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        assert "já está sendo enviado" in segunda.json()["detail"]
+        liberacoes[0].set()
+        assert (await primeira).status_code == 200
+        assert chamadas == [0]
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.reservado_ate) == ("135", None)
+
+    async def test_processo_que_cai_libera_depois_do_prazo_e_o_631_vale(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        from app.core import retorno_de_evento
+
+        entradas, liberacoes, chamadas = self._transporte_em_etapas(
+            transporte_falso, [resposta(), _ret("110111", cstat="631")]
+        )
+        primeira = asyncio.create_task(self._cancelar(cliente, tenant_pronto))
+        await entradas[0].wait()
+        primeira.cancel()  # o processo "caiu": a reserva fica gravada e nada a solta
+        with contextlib.suppress(asyncio.CancelledError):
+            await primeira
+        [linha] = await _eventos(sessao_db)
+        assert linha.cstat is None and linha.reservado_ate is not None
+
+        dentro_do_prazo = await self._cancelar(cliente, tenant_pronto)
+        assert dentro_do_prazo.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        assert chamadas == [0]
+
+        real = retorno_de_evento.agora
+        monkeypatch.setattr(
+            retorno_de_evento,
+            "agora",
+            lambda: real() + retorno_de_evento.RESERVA_DO_EVENTO + timedelta(seconds=1),
+        )
+        liberacoes[1].set()
+        depois = await self._cancelar(cliente, tenant_pronto)
+
+        assert depois.status_code == 200, depois.text
+        assert (depois.json()["cstat"], depois.json()["aceito"], depois.json()["comprovado"]) == (
+            "631",
+            True,
+            False,
+        )
+        assert chamadas == [0, 1]
+        assert (await _eventos(sessao_db))[0].reservado_ate is None
+
+    @pytest.mark.parametrize("sem_prova", ["631", "999"])
+    async def test_desfecho_sem_prova_da_segunda_nao_apaga_a_prova_da_primeira(
+        self,
+        cliente,
+        tenant_pronto,
+        documento_mdfe,
+        transporte_falso,
+        sessao_db,
+        monkeypatch,
+        sem_prova,
+    ) -> None:
+        """A primeira estoura a reserva (ainda em voo); a segunda reenvia e grava 631 ou rejeição; a prova da
+        primeira vale."""
+        from app.core import retorno_de_evento
+
+        entradas, liberacoes, _chamadas = self._transporte_em_etapas(
+            transporte_falso, [resposta(), _ret("110111", cstat=sem_prova)]
+        )
+        primeira = asyncio.create_task(self._cancelar(cliente, tenant_pronto))
+        await entradas[0].wait()
+        real = retorno_de_evento.agora
+        monkeypatch.setattr(
+            retorno_de_evento,
+            "agora",
+            lambda: real() + retorno_de_evento.RESERVA_DO_EVENTO + timedelta(seconds=1),
+        )
+        segunda = asyncio.create_task(self._cancelar(cliente, tenant_pronto))
+        await entradas[1].wait()
+        liberacoes[1].set()
+        assert (await segunda).json()["cstat"] == sem_prova
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.proc_evento) == (sem_prova, None)
+
+        liberacoes[0].set()
+        retorno = await primeira
+
+        assert (retorno.status_code, retorno.json()["cstat"], retorno.json()["comprovado"]) == (
+            200,
+            "135",
+            True,
+        )
+        [linha] = await _eventos(sessao_db)
+        assert linha.cstat == "135" and linha.proc_evento and linha.protocolo_evento
+
+    async def test_resposta_tardia_nao_sobrescreve_o_desfecho_gravado_por_outra(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        from app.core import retorno_de_evento
+
+        entradas, liberacoes, _chamadas = self._transporte_em_etapas(
+            transporte_falso, [_ret("110111", cstat="631"), resposta()]
+        )
+        primeira = asyncio.create_task(self._cancelar(cliente, tenant_pronto))
+        await entradas[0].wait()
+        real = retorno_de_evento.agora
+        monkeypatch.setattr(
+            retorno_de_evento,
+            "agora",
+            lambda: real() + retorno_de_evento.RESERVA_DO_EVENTO + timedelta(seconds=1),
+        )
+        segunda = asyncio.create_task(self._cancelar(cliente, tenant_pronto))
+        await entradas[1].wait()
+        liberacoes[1].set()
+        assert (await segunda).json()["comprovado"] is True
+        antes = (await _eventos(sessao_db))[0]
+        protocolo = antes.protocolo_evento
+
+        liberacoes[0].set()  # o 631 da primeira chega depois da prova da segunda
+        tardia = await primeira
+
+        assert tardia.status_code == 409, tardia.text
+        assert tardia.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.protocolo_evento) == ("135", protocolo)
+        assert linha.proc_evento
+
+    async def _a_vence_b_reserva_c_tenta(
+        self, cliente, tenant_pronto, transporte_falso, sessao_db, monkeypatch, *, resposta_de_a
+    ):
+        """A passa do prazo em voo; B reserva a mesma linha e transmite; A termina mal; C tenta entrar."""
+        from app.core import retorno_de_evento
+
+        entradas, liberacoes, chamadas = self._transporte_em_etapas(
+            transporte_falso, [resposta_de_a, resposta()]
+        )
+        a = asyncio.create_task(self._cancelar(cliente, tenant_pronto))
+        await entradas[0].wait()
+        real = retorno_de_evento.agora
+        monkeypatch.setattr(
+            retorno_de_evento,
+            "agora",
+            lambda: real() + retorno_de_evento.RESERVA_DO_EVENTO + timedelta(seconds=1),
+        )
+        b = asyncio.create_task(self._cancelar(cliente, tenant_pronto))
+        await entradas[1].wait()
+        [linha] = await _eventos(sessao_db)
+        reserva_de_b = linha.reservado_ate
+
+        liberacoes[0].set()  # A termina (mal) depois de B já estar em voo
+        return a, b, liberacoes, chamadas, reserva_de_b
+
+    async def _c_nao_entra_e_b_conclui(
+        self, cliente, tenant_pronto, sessao_db, b, liberacoes, chamadas, reserva_de_b
+    ) -> None:
+        [linha] = await _eventos(sessao_db)
+        assert linha.cstat is None and linha.motivo is None
+        assert linha.reservado_ate == reserva_de_b  # a reserva de B segue intacta
+
+        c = await self._cancelar(cliente, tenant_pronto)
+        assert c.status_code == 409 and c.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        assert chamadas == [0, 1]  # nada saiu para a rede por causa de C
+
+        liberacoes[1].set()
+        concluida = await b
+        assert (concluida.status_code, concluida.json()["cstat"]) == (200, "135")
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.reservado_ate) == ("135", None)
+
+    async def test_falha_de_rede_tardia_de_a_nao_solta_a_reserva_de_b(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        a, b, lib, chamadas, reserva_de_b = await self._a_vence_b_reserva_c_tenta(
+            cliente, tenant_pronto, transporte_falso, sessao_db, monkeypatch, resposta_de_a=_queda()
+        )
+        assert (await a).status_code == 504
+        await self._c_nao_entra_e_b_conclui(
+            cliente, tenant_pronto, sessao_db, b, lib, chamadas, reserva_de_b
+        )
+
+    async def test_retorno_sem_prova_tardio_de_a_nao_escreve_na_linha_de_b(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        a, b, lib, chamadas, reserva_de_b = await self._a_vence_b_reserva_c_tenta(
+            cliente,
+            tenant_pronto,
+            transporte_falso,
+            sessao_db,
+            monkeypatch,
+            resposta_de_a=_ret("110111", motivo="x" * 300),
+        )
+        tardia = await a
+        assert tardia.status_code == 504, tardia.text  # responde o erro dela
+        await self._c_nao_entra_e_b_conclui(
+            cliente, tenant_pronto, sessao_db, b, lib, chamadas, reserva_de_b
+        )
+
+    async def test_falha_ao_gravar_o_desfecho_de_a_nao_solta_a_reserva_de_b(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        from app.mdfe import evento_servico
+
+        original = evento_servico.auditoria.registrar
+        chamou = {"n": 0}
+
+        async def quebra_so_a_primeira(*args, **kwargs):
+            chamou["n"] += 1
+            if chamou["n"] == 1:
+                raise RuntimeError("auditoria fora do ar")
+            return await original(*args, **kwargs)
+
+        monkeypatch.setattr(evento_servico.auditoria, "registrar", quebra_so_a_primeira)
+        a, b, lib, chamadas, reserva_de_b = await self._a_vence_b_reserva_c_tenta(
+            cliente,
+            tenant_pronto,
+            transporte_falso,
+            sessao_db,
+            monkeypatch,
+            resposta_de_a=resposta(),
+        )
+        with pytest.raises(RuntimeError, match="auditoria fora do ar"):
+            await a
+        await self._c_nao_entra_e_b_conclui(
+            cliente, tenant_pronto, sessao_db, b, lib, chamadas, reserva_de_b
+        )
+
+    async def test_prova_de_a_depois_de_vencida_vale_e_b_nao_a_sobrescreve(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db, monkeypatch
+    ) -> None:
+        a, b, lib, chamadas, _reserva = await self._a_vence_b_reserva_c_tenta(
+            cliente,
+            tenant_pronto,
+            transporte_falso,
+            sessao_db,
+            monkeypatch,
+            resposta_de_a=resposta(),
+        )
+        assert (await a).status_code == 200  # a prova de A vale mesmo com a reserva vencida
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.reservado_ate) == ("135", None)
+        protocolo = linha.protocolo_evento
+
+        lib[1].set()  # B, ainda em voo, acha a linha resolvida
+        tardia = await b
+        assert tardia.status_code == 409 and tardia.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.protocolo_evento) == ("135", protocolo)
+        assert chamadas == [0, 1]
+
+    async def test_falha_da_rede_com_a_linha_ja_resolvida_por_outra_nao_a_mexe(
+        self, cliente, tenant_pronto, documento_mdfe, transporte_falso, sessao_db
+    ) -> None:
+        from app.db.session import obter_sessionmaker
+
+        async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            async with obter_sessionmaker()() as outra:
+                linha = (await outra.execute(select(NfeEvento))).scalars().one()
+                linha.cstat = "135"
+                linha.protocolo_evento = "935260000000999"
+                await outra.commit()
+            raise _queda()
+
+        transporte_falso["impl"] = impl
+        retorno = await self._cancelar(cliente, tenant_pronto)
+
+        assert retorno.status_code == 504, retorno.text
+        [linha] = await _eventos(sessao_db)
+        assert (linha.cstat, linha.protocolo_evento) == ("135", "935260000000999")
+
+    async def test_falha_da_rede_solta_a_reserva_e_a_repeticao_reenvia_na_hora(
+        self, cliente, tenant_pronto, documento_mdfe, roteiro, sessao_db
+    ) -> None:
+        fila, enviados = roteiro
+        fila.append(_queda())
+        assert (await self._cancelar(cliente, tenant_pronto)).status_code == 504
+        [linha] = await _eventos(sessao_db)
+        assert linha.cstat is None and linha.reservado_ate is None
+
+        fila.append(_ret("110111", cstat="631"))
+        repetido = await self._cancelar(cliente, tenant_pronto)
+
+        assert repetido.status_code == 200, repetido.text
+        assert len(enviados) == 2
 
 
 class TestAuditoriaNaMesmaTransacao:
@@ -1556,3 +2142,988 @@ class TestSituacaoDoDocumento:
         )
 
         assert retorno.status_code == 200, retorno.text
+
+
+# ---------------------------------------------------------------------------------------------------
+# 110116 (pagamento da operação, emitente) e 110117 (confirmação do serviço, contratante): ONB-171
+# ---------------------------------------------------------------------------------------------------
+
+PROTOCOLO_EVENTO_MDFE = "935260000000123"
+PAGAMENTO = {
+    "quantidade_viagens": 3,
+    "numero_viagem": 1,
+    "pagamentos": [
+        {
+            "cnpj": "11222333000181",
+            "componentes": [{"tipo": "04", "valor": "1000.00"}],
+            "valor_contrato": "1000.00",
+            "forma_pagamento": "0",
+            "pix": "chave-pix-do-frete",
+        }
+    ],
+}
+PROP_TAC_AGREGADO = "<prop><CNPJ>11222333000181</CNPJ><RNTRC>12345678</RNTRC><xNome>TAC</xNome><tpProp>0</tpProp></prop>"
+
+
+async def _como_tac_agregado(sessao_db, *, com_prop: str = PROP_TAC_AGREGADO) -> None:
+    """O MDF-e emitido de teste não tem proprietário do veículo de tração: põe o TAC agregado (regra 723)."""
+    documento = await _documento(sessao_db)
+    xml = documento.xml_assinado or ""
+    assert "</veicTracao>" in xml
+    documento.xml_assinado = xml.replace("</veicTracao>", f"{com_prop}</veicTracao>", 1)
+    await sessao_db.commit()
+
+
+def _ret(tipo: str, cstat: str = "135", **extra) -> bytes:
+    if cstat == "631":
+        extra.setdefault("protocolo", None)
+    return resposta(cstat, tipo=tipo, **extra)
+
+
+async def pagar(cliente, cab, **extra):
+    return await cliente.post(
+        f"{BASE}/pagamento-operacao", json={**PAGAMENTO, **extra}, headers=cab
+    )
+
+
+class TestPagamentoOperacao:
+    async def test_135_grava_a_prova_no_xsd_e_o_evento_passa_nos_dois_xsd(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        from app.mdfe import evento as construtor_mdfe
+        from app.mdfe.evento_retorno import validar_proc
+
+        estado, enviados = capturar
+        estado["resposta"] = _ret("110116", protocolo=PROTOCOLO_EVENTO_MDFE)
+        await _como_tac_agregado(sessao_db)
+
+        resposta_http = await pagar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta_http.status_code == 200, resposta_http.text
+        assert resposta_http.json() == {
+            "chave": CHAVE,
+            "tipo_evento": "110116",
+            "sequencia": 1,
+            "cstat": "135",
+            "motivo": "Evento registrado e vinculado a MDF-e",
+            "protocolo": PROTOCOLO_EVENTO_MDFE,
+            "aceito": True,
+            "duplicado": False,
+            "comprovado": True,
+        }
+        evento = evento_enviado(enviados[0]["corpo"])
+        construtor_mdfe._validar(etree.tostring(evento))
+        assert evento.findtext(f".//{{{NS}}}nProt") == PROTOCOLO_MDFE
+        assert evento.findtext(f".//{{{NS}}}qtdViagens") == "00003"
+        assert evento.findtext(f".//{{{NS}}}infPag/{{{NS}}}vContrato") == "1000.00"
+        [gravado] = await _eventos(sessao_db)
+        validar_proc((gravado.proc_evento or "").encode())
+        assert (gravado.tipo_evento, gravado.sequencia, gravado.cstat) == ("110116", 1, "135")
+
+    async def test_evento_unico_o_segundo_pedido_devolve_o_gravado_sem_enviar(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        estado, enviados = capturar
+        estado["resposta"] = _ret("110116")
+        await _como_tac_agregado(sessao_db)
+        primeira = await pagar(cliente, tenant_pronto["cabecalho"])
+
+        segunda = await pagar(cliente, tenant_pronto["cabecalho"])
+
+        assert segunda.json() == {**primeira.json(), "duplicado": True}
+        assert len(enviados) == 1
+
+        # Pedido DIFERENTE do registrado não é dado como o que o cliente pediu: recusa e remete ao 110118.
+        diferente = await pagar(cliente, tenant_pronto["cabecalho"], numero_viagem=2)
+        assert diferente.status_code == 409, diferente.text
+        assert "110118" in diferente.json()["detail"]
+        assert len(enviados) == 1
+
+    async def test_rejeicao_nao_consome_a_sequencia_unica(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        estado, _enviados = capturar
+        await _como_tac_agregado(sessao_db)
+        estado["resposta"] = _ret("110116", cstat="574", protocolo=None)
+        recusado = await pagar(cliente, tenant_pronto["cabecalho"])
+        assert (recusado.status_code, recusado.json()["aceito"]) == (200, False)
+
+        estado["resposta"] = _ret("110116")
+        aceito = await pagar(cliente, tenant_pronto["cabecalho"])
+
+        assert (aceito.json()["sequencia"], aceito.json()["aceito"]) == (1, True)
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, "135")]
+
+    async def test_queda_deixa_pendente_e_o_631_da_repeticao_vale_como_aceite(
+        self, cliente, tenant_pronto, documento_mdfe, roteiro, sessao_db
+    ) -> None:
+        fila, _enviados = roteiro
+        await _como_tac_agregado(sessao_db)
+        fila.append(TimeoutError("sem resposta"))
+        caiu = await pagar(cliente, tenant_pronto["cabecalho"])
+        assert (caiu.status_code, caiu.json()["codigo"]) == (504, "AUTORIZADOR_INACESSIVEL")
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [(1, None)]
+
+        fila.append(_ret("110116", cstat="631"))
+        repetido = await pagar(cliente, tenant_pronto["cabecalho"])
+
+        assert (repetido.json()["aceito"], repetido.json()["comprovado"]) == (True, False)
+
+    async def test_soap_fault_e_502(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        estado, _enviados = capturar
+        await _como_tac_agregado(sessao_db)
+        estado["resposta"] = (
+            b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+            b"<soap:Fault><soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code>"
+            b'<soap:Reason><soap:Text xml:lang="pt">falha</soap:Text></soap:Reason>'
+            b"</soap:Fault></soap:Body></soap:Envelope>"
+        )
+        assert (await pagar(cliente, tenant_pronto["cabecalho"])).status_code == 502
+
+    @pytest.mark.parametrize(
+        "troca",
+        [{"sequencia": 2}, {"tp_amb": "1"}, {"chave": "52" + "9" * 42}, {"tipo": "110111"}],
+        ids=["sequencia", "ambiente", "chave", "tipo"],
+    )
+    async def test_retorno_que_nao_bate_nao_e_prova(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db, troca: dict
+    ) -> None:
+        estado, _enviados = capturar
+        await _como_tac_agregado(sessao_db)
+        argumentos = dict(troca)
+        estado["resposta"] = _ret(argumentos.pop("tipo", "110116"), **argumentos)
+
+        resposta_http = await pagar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta_http.status_code == 504, resposta_http.text
+        [pendente] = await _eventos(sessao_db)
+        assert (pendente.cstat, pendente.proc_evento) == (None, None)
+
+    async def test_proc_fora_do_xsd_nao_e_prova(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db, monkeypatch
+    ) -> None:
+        from app.mdfe import evento_servico
+
+        estado, _enviados = capturar
+        estado["resposta"] = _ret("110116")
+        await _como_tac_agregado(sessao_db)
+
+        def recusa(_xml: bytes) -> None:
+            raise evento_servico.ErroRetornoEventoMDFe("fora do leiaute")
+
+        monkeypatch.setattr(evento_servico, "validar_proc", recusa)
+
+        resposta_http = await pagar(cliente, tenant_pronto["cabecalho"])
+
+        assert (
+            resposta_http.status_code == 504 and "procEventoMDFe" in resposta_http.json()["detail"]
+        )
+        [pendente] = await _eventos(sessao_db)
+        assert pendente.cstat is None
+
+    async def test_so_o_modal_rodoviario_722(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        _estado, enviados = capturar
+        await _como_tac_agregado(sessao_db)
+        documento = await _documento(sessao_db)
+        documento.xml_assinado = (
+            (documento.xml_assinado or "")
+            .replace("<rodo>", "<aereo>")
+            .replace("</rodo>", "</aereo>")
+        )
+        await sessao_db.commit()
+
+        resposta_http = await pagar(cliente, tenant_pronto["cabecalho"])
+
+        assert (resposta_http.status_code, resposta_http.json()["codigo"]) == (
+            409,
+            "EVENTO_NAO_PERMITIDO_NO_ESTADO",
+        )
+        assert "722" in resposta_http.json()["detail"] and enviados == []
+
+    async def test_so_proprietario_tac_agregado_723(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        _estado, enviados = capturar
+        # O MDF-e emitido de teste não tem proprietário: sem `prop` com tpProp 0, é 723.
+        resposta_http = await pagar(cliente, tenant_pronto["cabecalho"])
+        assert resposta_http.status_code == 409 and "723" in resposta_http.json()["detail"]
+        await _como_tac_agregado(
+            sessao_db, com_prop=PROP_TAC_AGREGADO.replace("<tpProp>0", "<tpProp>1")
+        )
+        resposta_http = await pagar(cliente, tenant_pronto["cabecalho"])
+        assert resposta_http.status_code == 409 and "723" in resposta_http.json()["detail"]
+        assert enviados == []
+
+    @pytest.mark.parametrize(
+        ("troca", "rejeicao"),
+        [
+            ({"cnpj": "11222333000182"}, "727"),
+            ({"valor_contrato": "900.00"}, "746"),
+            ({"forma_pagamento": "1"}, "724"),
+            ({"valor_adiantamento": "100.00"}, "739"),
+            ({"pix": None, "cnpj_ipef": "11222333000182"}, "728"),
+        ],
+        ids=["727", "746", "724", "739", "728"],
+    )
+    async def test_regras_do_pagamento_do_moc(
+        self,
+        cliente,
+        tenant_pronto,
+        documento_mdfe,
+        capturar,
+        sessao_db,
+        troca: dict,
+        rejeicao: str,
+    ) -> None:
+        _estado, enviados = capturar
+        await _como_tac_agregado(sessao_db)
+        pagamento = {**PAGAMENTO["pagamentos"][0], **troca}
+        pagamento = {k: v for k, v in pagamento.items() if v is not None}
+
+        resposta_http = await pagar(cliente, tenant_pronto["cabecalho"], pagamentos=[pagamento])
+
+        assert resposta_http.status_code == 422, resposta_http.text
+        assert f"rejeição {rejeicao}" in resposta_http.json()["detail"]
+        assert enviados == []
+
+    async def test_corpo_invalido_e_422(
+        self, cliente, tenant_pronto, documento_mdfe, capturar
+    ) -> None:
+        _estado, enviados = capturar
+        for troca in (
+            {"pagamentos": []},
+            {"quantidade_viagens": 0},
+            {"numero_viagem": 100000},
+            {"pagamentos": [{**PAGAMENTO["pagamentos"][0], "alto_desempenho": True}]},
+        ):
+            assert (await pagar(cliente, tenant_pronto["cabecalho"], **troca)).status_code == 422
+        assert enviados == []
+
+    async def test_outro_tenant_e_404_e_producao_e_escopo_fecham(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        from tests.nfe_comum import tenant_com_escopo
+
+        _estado, enviados = capturar
+        outro = await tenant_com_escopo(cliente)
+        assert (await pagar(cliente, outro["cabecalho"])).status_code == 404
+
+        await _como_tac_agregado(sessao_db)
+        documento = await _documento(sessao_db)
+        documento.ambiente = "producao"
+        await sessao_db.commit()
+        bloqueado = await pagar(cliente, tenant_pronto["cabecalho"])
+        assert bloqueado.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO"
+        documento.ambiente = "homologacao"
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        tenant.api_key_escopos = ["leitura"]
+        await sessao_db.commit()
+        sem_escopo = await pagar(cliente, tenant_pronto["cabecalho"])
+        assert (sem_escopo.status_code, sem_escopo.json()["codigo"]) == (403, "ESCOPO_INSUFICIENTE")
+        assert enviados == []
+
+    async def test_bordas_do_construtor_do_pagamento(self) -> None:
+        from app.mdfe.evento import ErroEventoMDFe, montar_pagamento_operacao
+        from app.mdfe.rodoviario import ComponentePagamento, Pagamento
+
+        valido = Pagamento(
+            componentes=(ComponentePagamento("04", Decimal("1.00")),),
+            valor_contrato=Decimal("1.00"),
+            forma_pagamento="0",
+            cnpj="11222333000181",
+            pix="chave-pix",
+        )
+        base = {
+            "chave": CHAVE,
+            "cnpj": "11222333000181",
+            "protocolo": PROTOCOLO_MDFE,
+            "quantidade_viagens": 1,
+            "numero_viagem": 1,
+            "pagamentos": (valido,),
+            "ambiente": "2",
+        }
+        for troca, trecho in (
+            ({"quantidade_viagens": 0}, "qtdViagens"),
+            ({"numero_viagem": 100000}, "nroViagem"),
+            ({"pagamentos": ()}, "ao menos um infPag"),
+            ({"pagamentos": (replace(valido, alto_desempenho=True),)}, "indAltoDesemp"),
+        ):
+            with pytest.raises(ErroEventoMDFe, match=trecho):
+                montar_pagamento_operacao(**{**base, **troca})
+
+    async def test_sequencia_maxima_636(self) -> None:
+        from app.mdfe.evento import (
+            ErroEventoMDFe,
+            montar_confirmacao_servico,
+            montar_pagamento_operacao,
+        )
+        from app.mdfe.rodoviario import ComponentePagamento, Pagamento
+
+        pagamento = Pagamento(
+            componentes=(ComponentePagamento("04", Decimal("1.00")),),
+            valor_contrato=Decimal("1.00"),
+            forma_pagamento="0",
+            cnpj="11222333000181",
+            pix="chave-pix",
+        )
+        with pytest.raises(ErroEventoMDFe, match="rejeição 636"):
+            montar_pagamento_operacao(
+                chave=CHAVE,
+                cnpj="11222333000181",
+                protocolo=PROTOCOLO_MDFE,
+                quantidade_viagens=1,
+                numero_viagem=1,
+                pagamentos=(pagamento,),
+                n_seq=2,
+                ambiente="2",
+            )
+        with pytest.raises(ErroEventoMDFe, match="rejeição 636"):
+            montar_confirmacao_servico(
+                chave=CHAVE,
+                cnpj="11222333000181",
+                protocolo=PROTOCOLO_MDFE,
+                n_seq=100,
+                ambiente="2",
+            )
+
+
+async def alterar(cliente, cab, **extra):
+    return await cliente.post(
+        f"{BASE}/alteracao-pagamento",
+        json={"pagamento": {**PAGAMENTO["pagamentos"][0], **extra}},
+        headers=cab,
+    )
+
+
+class TestPagamentoJaRegistradoComOutroConteudo:
+    async def test_segundo_110116_diferente_e_recusado_e_o_igual_devolve_o_gravado(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        estado, enviados = capturar
+        estado["resposta"] = _ret("110116")
+        await _como_tac_agregado(sessao_db)
+        primeira = await pagar(cliente, tenant_pronto["cabecalho"])
+        assert primeira.status_code == 200, primeira.text
+
+        igual = await pagar(cliente, tenant_pronto["cabecalho"])
+        assert (igual.status_code, igual.json()["duplicado"]) == (200, True)
+
+        outro = dict(PAGAMENTO["pagamentos"][0], pix="outra-chave-pix")
+        diferente = await pagar(cliente, tenant_pronto["cabecalho"], pagamentos=[outro])
+
+        assert diferente.status_code == 409, diferente.text
+        assert diferente.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+        assert "110118" in diferente.json()["detail"]
+        assert len(enviados) == 1
+
+
+class TestAlteracaoDoPagamento:
+    """110118 (MOC MDF-e 3.00b §6.7): autor é o emitente, sem exigir 110116 antes nem TAC agregado."""
+
+    async def test_135_grava_a_prova_e_nao_exige_o_110116_nem_o_tac_agregado(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        from app.mdfe import evento as construtor_mdfe
+        from app.mdfe.evento_retorno import validar_proc
+
+        estado, enviados = capturar
+        estado["resposta"] = _ret("110118", protocolo=PROTOCOLO_EVENTO_MDFE)
+
+        resposta_http = await alterar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta_http.status_code == 200, resposta_http.text
+        assert (resposta_http.json()["tipo_evento"], resposta_http.json()["sequencia"]) == (
+            "110118",
+            1,
+        )
+        evento = evento_enviado(enviados[0]["corpo"])
+        construtor_mdfe._validar(etree.tostring(evento))
+        assert evento.findtext(f".//{{{NS}}}nProt") == PROTOCOLO_MDFE
+        assert len(evento.findall(f".//{{{NS}}}infPag")) == 1
+        [gravado] = await _eventos(sessao_db)
+        validar_proc((gravado.proc_evento or "").encode())
+
+    async def test_conteudo_novo_sai_na_sequencia_seguinte_e_o_mesmo_nao_retransmite(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        estado, enviados = capturar
+        estado["resposta"] = _ret("110118")
+        primeira = await alterar(cliente, tenant_pronto["cabecalho"])
+        repetida = await alterar(cliente, tenant_pronto["cabecalho"])
+        assert repetida.json() == {**primeira.json(), "duplicado": True}
+        assert len(enviados) == 1
+
+        estado["resposta"] = _ret("110118", sequencia=2)
+        nova = await alterar(cliente, tenant_pronto["cabecalho"], pix="outra-chave-pix")
+
+        assert (nova.status_code, nova.json()["sequencia"]) == (200, 2)
+        assert [(e.sequencia, e.cstat) for e in await _eventos(sessao_db)] == [
+            (1, "135"),
+            (2, "135"),
+        ]
+
+    async def test_queda_pendente_631_so_vale_para_a_pendente_nossa_e_soap_fault(
+        self, cliente, tenant_pronto, documento_mdfe, roteiro, sessao_db
+    ) -> None:
+        fila, _enviados = roteiro
+        fila.append(TimeoutError("sem resposta"))
+        assert (await alterar(cliente, tenant_pronto["cabecalho"])).status_code == 504
+        fila.append(_ret("110118", cstat="631"))
+        repetido = await alterar(cliente, tenant_pronto["cabecalho"])
+        assert (repetido.json()["aceito"], repetido.json()["comprovado"]) == (True, False)
+
+        fila.append(_ret("110118", cstat="631", sequencia=2))
+        outro = await alterar(cliente, tenant_pronto["cabecalho"], pix="outra-chave-pix")
+        assert (outro.status_code, outro.json()["codigo"]) == (409, "EVENTO_SEQUENCIA_EM_USO")
+
+        fila.append(
+            b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+            b"<soap:Fault><soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code>"
+            b'<soap:Reason><soap:Text xml:lang="pt">falha</soap:Text></soap:Reason>'
+            b"</soap:Fault></soap:Body></soap:Envelope>"
+        )
+        assert (
+            await alterar(cliente, tenant_pronto["cabecalho"], pix="terceira-chave")
+        ).status_code == 502
+
+    @pytest.mark.parametrize(
+        "troca",
+        [{"sequencia": 2}, {"tp_amb": "1"}, {"chave": "52" + "9" * 42}, {"tipo": "110116"}],
+        ids=["sequencia", "ambiente", "chave", "tipo"],
+    )
+    async def test_retorno_que_nao_bate_nao_e_prova(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db, troca: dict
+    ) -> None:
+        estado, _enviados = capturar
+        argumentos = dict(troca)
+        estado["resposta"] = _ret(argumentos.pop("tipo", "110118"), **argumentos)
+
+        resposta_http = await alterar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta_http.status_code == 504, resposta_http.text
+        [pendente] = await _eventos(sessao_db)
+        assert pendente.cstat is None
+
+    async def test_so_o_modal_rodoviario_749(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        _estado, enviados = capturar
+        documento = await _documento(sessao_db)
+        documento.xml_assinado = (
+            (documento.xml_assinado or "")
+            .replace("<rodo>", "<aereo>")
+            .replace("</rodo>", "</aereo>")
+        )
+        await sessao_db.commit()
+
+        resposta_http = await alterar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta_http.status_code == 409 and "749" in resposta_http.json()["detail"]
+        assert enviados == []
+
+    @pytest.mark.parametrize(
+        ("troca", "rejeicao"),
+        [
+            ({"cnpj": "11222333000182"}, "727"),
+            ({"valor_contrato": "900.00"}, "746"),
+            ({"forma_pagamento": "1"}, "724"),
+            ({"valor_adiantamento": "100.00"}, "739"),
+            ({"pix": None, "cnpj_ipef": "11222333000182"}, "728"),
+        ],
+        ids=["727", "746", "724", "739", "728"],
+    )
+    async def test_regras_do_pagamento_do_moc(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, troca: dict, rejeicao: str
+    ) -> None:
+        _estado, enviados = capturar
+        pagamento = {**PAGAMENTO["pagamentos"][0], **troca}
+        pagamento = {k: v for k, v in pagamento.items() if v is not None}
+
+        resposta_http = await cliente.post(
+            f"{BASE}/alteracao-pagamento",
+            json={"pagamento": pagamento},
+            headers=tenant_pronto["cabecalho"],
+        )
+
+        assert resposta_http.status_code == 422, resposta_http.text
+        assert f"rejeição {rejeicao}" in resposta_http.json()["detail"]
+        assert enviados == []
+
+    async def test_um_so_infpag_por_evento_e_corpo_invalido_e_422(
+        self, cliente, tenant_pronto, documento_mdfe, capturar
+    ) -> None:
+        _estado, enviados = capturar
+        pagamento = PAGAMENTO["pagamentos"][0]
+        for corpo in (
+            {"pagamento": [pagamento]},
+            {"pagamento": {**pagamento, "alto_desempenho": True}},
+            {},
+        ):
+            resposta_http = await cliente.post(
+                f"{BASE}/alteracao-pagamento", json=corpo, headers=tenant_pronto["cabecalho"]
+            )
+            assert resposta_http.status_code == 422
+        assert enviados == []
+
+    async def test_outro_tenant_producao_e_escopo(
+        self, cliente, tenant_pronto, documento_mdfe, capturar, sessao_db
+    ) -> None:
+        from tests.nfe_comum import tenant_com_escopo
+
+        _estado, enviados = capturar
+        outro = await tenant_com_escopo(cliente)
+        assert (await alterar(cliente, outro["cabecalho"])).status_code == 404
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        tenant.api_key_escopos = ["leitura"]
+        await sessao_db.commit()
+        sem_escopo = await alterar(cliente, tenant_pronto["cabecalho"])
+        assert (sem_escopo.status_code, sem_escopo.json()["codigo"]) == (403, "ESCOPO_INSUFICIENTE")
+        assert enviados == []
+
+    async def test_sequencia_maxima_636_e_alto_desempenho(self) -> None:
+        from app.mdfe.evento import ErroEventoMDFe, montar_alteracao_pagamento
+        from app.mdfe.rodoviario import ComponentePagamento, Pagamento
+
+        pagamento = Pagamento(
+            componentes=(ComponentePagamento("04", Decimal("1.00")),),
+            valor_contrato=Decimal("1.00"),
+            forma_pagamento="0",
+            cnpj="11222333000181",
+            pix="chave-pix",
+        )
+        base = {
+            "chave": CHAVE,
+            "cnpj": "11222333000181",
+            "protocolo": PROTOCOLO_MDFE,
+            "pagamento": pagamento,
+            "ambiente": "2",
+        }
+        with pytest.raises(ErroEventoMDFe, match="rejeição 636"):
+            montar_alteracao_pagamento(**base, n_seq=100)
+        with pytest.raises(ErroEventoMDFe, match="indAltoDesemp"):
+            montar_alteracao_pagamento(
+                **{**base, "pagamento": replace(pagamento, alto_desempenho=True)}
+            )
+
+
+async def _receber_mdfe(sessao_db, tenant: Tenant, *, xml: str | None = None, **campos):
+    from app.db.models.documento_recebido import DocumentoRecebido
+
+    base = {
+        "tenant_id": tenant.id,
+        "modelo": "mdfe",
+        "direcao": "recebido",
+        "cnpj": "11222333000181",
+        "ambiente": "2",
+        "chave": CHAVE,
+        "nsu": "000000000000001",
+        "tipo": "completo",
+        "situacao": "autorizada",
+        "protocolo": PROTOCOLO_MDFE,
+        "xml_completo": xml
+        or (
+            f'<mdfeProc xmlns="{NS}" versao="3.00"><MDFe><infMDFe><infModal><rodo><infANTT>'
+            "<infContratante><CNPJ>11222333000181</CNPJ></infContratante></infANTT></rodo></infModal>"
+            "</infMDFe></MDFe></mdfeProc>"
+        ),
+    }
+    linha = DocumentoRecebido(**{**base, **campos})
+    sessao_db.add(linha)
+    await sessao_db.commit()
+    return linha
+
+
+async def confirmar(cliente, cab, **extra):
+    return await cliente.post(f"{BASE}/confirmacao-servico", json=extra, headers=cab)
+
+
+@pytest.fixture
+async def mdfe_recebido(sessao_db, tenant_pronto, endpoint_evento) -> Tenant:
+    tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+    await _receber_mdfe(sessao_db, tenant)
+    return tenant
+
+
+async def _eventos_recebido(sessao_db):
+    from app.db.models.documento_recebido import EventoRecebido
+
+    sessao_db.expire_all()
+    return list(
+        (
+            await sessao_db.execute(
+                select(EventoRecebido).order_by(
+                    EventoRecebido.tipo_evento, EventoRecebido.sequencia
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+class TestConfirmacaoDoServico:
+    async def test_retorno_sem_prova_e_504_do_catalogo_e_fica_guardado(
+        self, cliente, tenant_pronto, mdfe_recebido, capturar, sessao_db
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = _ret("110117", motivo="x" * 300)
+
+        resposta_http = await confirmar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta_http.status_code == 504, resposta_http.text
+        assert "não respondeu" not in resposta_http.json()["detail"]
+        [linha] = await _eventos_recebido(sessao_db)
+        assert linha.cstat is None and linha.reservado_ate is None
+        assert "x" * 300 in (linha.motivo or "")
+
+    async def test_duas_iguais_ao_mesmo_tempo_enviam_uma_vez_so(
+        self, cliente, tenant_pronto, mdfe_recebido, transporte_falso
+    ) -> None:
+        """Duas requisições iguais ao mesmo tempo: a segunda não envia (reserva), e a primeira conclui."""
+        import asyncio
+
+        entrou = asyncio.Event()
+        liberar = asyncio.Event()
+        chamadas: list[int] = []
+
+        async def impl(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+            chamadas.append(1)
+            if len(chamadas) > 1:  # um segundo envio é o defeito: não prende o teste
+                return _ret("110117")
+            entrou.set()
+            await liberar.wait()
+            return _ret("110117")
+
+        transporte_falso["impl"] = impl
+        primeira = asyncio.create_task(confirmar(cliente, tenant_pronto["cabecalho"]))
+        await entrou.wait()
+        segunda = await confirmar(cliente, tenant_pronto["cabecalho"])
+        assert segunda.status_code == 409, segunda.text
+        assert segunda.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        liberar.set()
+        assert (await primeira).status_code == 200
+        assert chamadas == [1]
+
+    @pytest.mark.parametrize(
+        "xml", ["<mdfeProc", "nao e xml", "   "], ids=["truncado", "texto", "espaco"]
+    )
+    async def test_xml_recebido_ilegivel_e_erro_do_catalogo(
+        self, cliente, tenant_pronto, sessao_db, endpoint_evento, capturar, xml: str
+    ) -> None:
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        await _receber_mdfe(sessao_db, tenant, xml=xml)
+
+        resposta_http = await confirmar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta_http.status_code == 422, resposta_http.text
+        assert resposta_http.json()["codigo"] == "PEDIDO_INVALIDO"
+        assert await _eventos_recebido(sessao_db) == []
+
+    async def test_135_grava_a_prova_e_o_autor_e_o_contratante_do_xml(
+        self, cliente, tenant_pronto, mdfe_recebido, capturar, sessao_db
+    ) -> None:
+        from app.mdfe import evento as construtor_mdfe
+        from app.mdfe.evento_retorno import validar_proc
+
+        estado, enviados = capturar
+        estado["resposta"] = _ret("110117", protocolo=PROTOCOLO_EVENTO_MDFE)
+
+        resposta_http = await confirmar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta_http.status_code == 200, resposta_http.text
+        assert (resposta_http.json()["tipo_evento"], resposta_http.json()["aceito"]) == (
+            "110117",
+            True,
+        )
+        evento = evento_enviado(enviados[0]["corpo"])
+        construtor_mdfe._validar(etree.tostring(evento))
+        assert evento.findtext(f".//{{{NS}}}CNPJ") == "11222333000181"
+        assert evento.findtext(f".//{{{NS}}}nProt") == PROTOCOLO_MDFE
+        assert evento.findtext(f".//{{{NS}}}cOrgao") == CHAVE[:2]
+        [gravado] = await _eventos_recebido(sessao_db)
+        validar_proc((gravado.proc_evento or "").encode())
+        assert (await _eventos(sessao_db)) == []
+        auditoria = (
+            (
+                await sessao_db.execute(
+                    select(AuditoriaEvento).where(AuditoriaEvento.acao == "mdfe.evento_contratante")
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert [(item.recurso_id, item.resultado) for item in auditoria] == [(CHAVE, "135")]
+
+    async def test_repeticao_nao_retransmite_e_rejeicao_nao_consome_sequencia(
+        self, cliente, tenant_pronto, mdfe_recebido, capturar, sessao_db
+    ) -> None:
+        estado, enviados = capturar
+        estado["resposta"] = _ret("110117", cstat="574", protocolo=None)
+        recusado = await confirmar(cliente, tenant_pronto["cabecalho"])
+        assert recusado.json()["aceito"] is False
+        estado["resposta"] = _ret("110117")
+        primeira = await confirmar(cliente, tenant_pronto["cabecalho"])
+        segunda = await confirmar(cliente, tenant_pronto["cabecalho"])
+
+        assert (primeira.json()["sequencia"], segunda.json()["duplicado"]) == (1, True)
+        assert len(enviados) == 2
+
+    async def test_queda_pendente_e_631_resolve_e_631_sem_pendente_e_409(
+        self, cliente, tenant_pronto, mdfe_recebido, roteiro, sessao_db
+    ) -> None:
+        fila, _enviados = roteiro
+        fila.append(TimeoutError("sem resposta"))
+        caiu = await confirmar(cliente, tenant_pronto["cabecalho"])
+        assert caiu.status_code == 504
+        assert [(e.sequencia, e.cstat) for e in await _eventos_recebido(sessao_db)] == [(1, None)]
+        fila.append(_ret("110117", cstat="631"))
+        repetido = await confirmar(cliente, tenant_pronto["cabecalho"])
+        assert (repetido.json()["aceito"], repetido.json()["comprovado"]) == (True, False)
+
+    async def test_631_de_outro_autor_sem_pendente_nossa_e_409(
+        self, cliente, tenant_pronto, mdfe_recebido, capturar, sessao_db
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = _ret("110117", cstat="631")
+
+        resposta_http = await confirmar(cliente, tenant_pronto["cabecalho"])
+
+        assert (resposta_http.status_code, resposta_http.json()["codigo"]) == (
+            409,
+            "EVENTO_SEQUENCIA_EM_USO",
+        )
+
+    async def test_soap_fault_e_retorno_que_nao_bate(
+        self, cliente, tenant_pronto, mdfe_recebido, capturar, sessao_db
+    ) -> None:
+        estado, _enviados = capturar
+        estado["resposta"] = _ret("110117", sequencia=2)
+        assert (await confirmar(cliente, tenant_pronto["cabecalho"])).status_code == 504
+        estado["resposta"] = (
+            b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
+            b"<soap:Fault><soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code>"
+            b'<soap:Reason><soap:Text xml:lang="pt">falha</soap:Text></soap:Reason>'
+            b"</soap:Fault></soap:Body></soap:Envelope>"
+        )
+        assert (await confirmar(cliente, tenant_pronto["cabecalho"])).status_code == 502
+
+    async def test_so_modal_rodoviario_747(
+        self, cliente, tenant_pronto, sessao_db, endpoint_evento, capturar
+    ) -> None:
+        _estado, enviados = capturar
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        await _receber_mdfe(
+            sessao_db,
+            tenant,
+            xml=f'<mdfeProc xmlns="{NS}"><MDFe><infMDFe><infModal><aereo/></infModal></infMDFe></MDFe></mdfeProc>',
+        )
+
+        resposta_http = await confirmar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta_http.status_code == 409 and "747" in resposta_http.json()["detail"]
+        assert enviados == []
+
+    async def test_autor_tem_de_ser_um_dos_contratantes_748(
+        self, cliente, tenant_pronto, sessao_db, endpoint_evento, capturar
+    ) -> None:
+        _estado, enviados = capturar
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        await _receber_mdfe(
+            sessao_db,
+            tenant,
+            xml=(
+                f'<mdfeProc xmlns="{NS}"><MDFe><infMDFe><infModal><rodo><infANTT><infContratante>'
+                "<CNPJ>11444777000161</CNPJ></infContratante></infANTT></rodo></infModal></infMDFe></MDFe></mdfeProc>"
+            ),
+        )
+
+        resposta_http = await confirmar(cliente, tenant_pronto["cabecalho"])
+
+        assert (resposta_http.status_code, resposta_http.json()["codigo"]) == (
+            422,
+            "CERTIFICADO_CNPJ_BASE_DIVERGENTE",
+        )
+        assert "748" in resposta_http.json()["detail"] and enviados == []
+
+    @pytest.mark.parametrize(
+        ("campos", "regra"),
+        [({"situacao": "cancelada"}, "218"), ({"protocolo": None}, "222")],
+        ids=["cancelado", "sem-protocolo"],
+    )
+    async def test_cancelado_ou_sem_protocolo(
+        self, cliente, tenant_pronto, sessao_db, endpoint_evento, capturar, campos: dict, regra: str
+    ) -> None:
+        _estado, enviados = capturar
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        await _receber_mdfe(sessao_db, tenant, **campos)
+
+        resposta_http = await confirmar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta_http.status_code == 409 and regra in resposta_http.json()["detail"]
+        assert enviados == []
+
+    async def test_documento_nao_recebido_resumo_e_outro_tenant(
+        self, cliente, tenant_pronto, sessao_db, endpoint_evento, capturar
+    ) -> None:
+        from tests.nfe_comum import tenant_com_escopo
+
+        _estado, enviados = capturar
+        nao_recebido = await confirmar(cliente, tenant_pronto["cabecalho"])
+        assert nao_recebido.json()["codigo"] == "DOCUMENTO_RECEBIDO_NAO_ENCONTRADO"
+
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        await _receber_mdfe(
+            sessao_db, tenant, tipo="resumo", xml_completo=None, xml_resumo="<resMDFe/>"
+        )
+        resumo = await confirmar(cliente, tenant_pronto["cabecalho"])
+        assert resumo.json()["codigo"] == "RECEBIDO_SEM_XML_COMPLETO"
+
+        outro = await tenant_com_escopo(cliente)
+        assert (await confirmar(cliente, outro["cabecalho"])).status_code == 404
+        assert enviados == []
+
+    async def test_producao_escopo_endpoint_e_certificado(
+        self, cliente, tenant_pronto, mdfe_recebido, capturar, sessao_db
+    ) -> None:
+        from app.db.models.documento_recebido import DocumentoRecebido
+        from app.db.models.webservice_sefaz import WebserviceSefaz
+        from sqlalchemy import delete, update
+
+        _estado, enviados = capturar
+        await sessao_db.execute(update(DocumentoRecebido).values(ambiente="1"))
+        await sessao_db.commit()
+        assert (await confirmar(cliente, tenant_pronto["cabecalho"])).json()[
+            "codigo"
+        ] == "AMBIENTE_PRODUCAO_NAO_HABILITADO"
+        await sessao_db.execute(update(DocumentoRecebido).values(ambiente="2"))
+        await sessao_db.execute(delete(WebserviceSefaz))
+        await sessao_db.commit()
+        assert (await confirmar(cliente, tenant_pronto["cabecalho"])).status_code == 501
+        mdfe_recebido.api_key_escopos = None
+        await sessao_db.commit()
+        assert (await confirmar(cliente, tenant_pronto["cabecalho"])).status_code == 403
+        assert enviados == []
+
+    async def test_tenant_sem_certificado(
+        self, cliente, sessao_db, endpoint_evento, transporte_falso
+    ) -> None:
+        from tests.nfe_comum import tenant_com_escopo
+
+        sem = await tenant_com_escopo(cliente)
+        dono = await _tenant_do_cabecalho(sessao_db, sem)
+        await _receber_mdfe(sessao_db, dono)
+
+        resposta_http = await confirmar(cliente, sem["cabecalho"])
+
+        assert (resposta_http.status_code, resposta_http.json()["codigo"]) == (
+            422,
+            "CERTIFICADO_AUSENTE",
+        )
+
+    async def test_protocolo_malformado_no_documento_recebido_e_recusado(
+        self, cliente, tenant_pronto, sessao_db, endpoint_evento, capturar
+    ) -> None:
+        _estado, enviados = capturar
+        tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
+        await _receber_mdfe(sessao_db, tenant, protocolo="123")
+
+        resposta_http = await confirmar(cliente, tenant_pronto["cabecalho"])
+
+        assert (resposta_http.status_code, resposta_http.json()["codigo"]) == (
+            422,
+            "PEDIDO_INVALIDO",
+        )
+        assert enviados == []
+
+    async def test_sequencia_alem_do_maximo_636(
+        self, cliente, tenant_pronto, mdfe_recebido, capturar, sessao_db, monkeypatch
+    ) -> None:
+        from app.db.models.documento_recebido import DocumentoRecebido
+        from app.mdfe import evento_contratante
+        from sqlalchemy import update
+
+        estado, enviados = capturar
+        monkeypatch.setitem(evento_contratante.SEQUENCIA_MAX_DO_TIPO, "110117", 1)
+        estado["resposta"] = _ret("110117")
+        assert (await confirmar(cliente, tenant_pronto["cabecalho"])).status_code == 200
+        # Outro protocolo é outro pedido: a sequência 2 passa do máximo.
+        await sessao_db.execute(update(DocumentoRecebido).values(protocolo="935260000000999"))
+        await sessao_db.commit()
+
+        resposta_http = await confirmar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta_http.status_code == 422 and "636" in resposta_http.json()["detail"]
+        assert len(enviados) == 1
+
+    async def test_outra_requisicao_resolveu_a_intencao_durante_a_espera(
+        self, cliente, tenant_pronto, mdfe_recebido, capturar, sessao_db, monkeypatch
+    ) -> None:
+        from app.db.models.documento_recebido import EventoRecebido
+        from app.mdfe import evento_contratante
+        from sqlalchemy import update
+
+        _estado, enviados = capturar
+        original = evento_contratante.travar
+        chamadas = 0
+
+        async def travar(db, tenant_id, nome):
+            nonlocal chamadas
+            chamadas += 1
+            if chamadas == 2:
+                await sessao_db.execute(
+                    update(EventoRecebido).values(cstat="135", proc_evento="<procEventoMDFe/>")
+                )
+                await sessao_db.commit()
+            await original(db, tenant_id, nome)
+
+        monkeypatch.setattr(evento_contratante, "travar", travar)
+
+        resposta_http = await confirmar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta_http.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        assert len(enviados) == 1
+        [linha] = await _eventos_recebido(sessao_db)
+        assert (linha.cstat, linha.protocolo_evento) == ("135", None)
+
+    async def test_resolvida_por_outra_durante_a_espera_com_retorno_que_prova_nao_e_sobrescrita(
+        self, cliente, tenant_pronto, mdfe_recebido, capturar, sessao_db, monkeypatch
+    ) -> None:
+        from app.db.models.documento_recebido import EventoRecebido
+        from app.mdfe import evento_contratante
+        from sqlalchemy import update
+
+        estado, enviados = capturar
+        estado["resposta"] = _ret("110117")
+        original = evento_contratante.travar
+        chamadas = 0
+
+        async def travar(db, tenant_id, nome):
+            nonlocal chamadas
+            chamadas += 1
+            if chamadas == 2:
+                await sessao_db.execute(
+                    update(EventoRecebido).values(cstat="135", proc_evento="<procEventoMDFe/>")
+                )
+                await sessao_db.commit()
+            await original(db, tenant_id, nome)
+
+        monkeypatch.setattr(evento_contratante, "travar", travar)
+
+        resposta_http = await confirmar(cliente, tenant_pronto["cabecalho"])
+
+        assert resposta_http.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+        assert len(enviados) == 1
+        [linha] = await _eventos_recebido(sessao_db)
+        assert (linha.cstat, linha.protocolo_evento) == ("135", None)
+
+    async def test_ambiente_do_corpo_filtra_ou_nao_acha(
+        self, cliente, tenant_pronto, mdfe_recebido, capturar
+    ) -> None:
+        _estado, enviados = capturar
+        resposta_http = await confirmar(cliente, tenant_pronto["cabecalho"], ambiente="producao")
+        assert resposta_http.json()["codigo"] == "DOCUMENTO_RECEBIDO_NAO_ENCONTRADO"
+        assert enviados == []

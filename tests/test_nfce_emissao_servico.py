@@ -29,8 +29,8 @@ async def test_emissao_nfce_duas_consecutivas(sessao_db, certificado):
         {
             **PEDIDO,
             "modelo": "65",
-            "url_qrcode": "https://nfce.example.invalid/qrcode",
-            "url_consulta": "https://nfce.example.invalid/consulta",
+            "url_qrcode": "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+            "url_consulta": "www.sefaz.go.gov.br/nfce/consulta",
         }
     )
     for numero in (1, 2):
@@ -73,8 +73,8 @@ async def test_nfce_offline_recusa_antes_de_numerar(sessao_db, certificado):
                 "dh_cont": "2026-01-02T08:00:00-03:00",
                 "justificativa": "SEFAZ sem resposta no PDV",
             },
-            "url_qrcode": "https://nfce.example.invalid/qrcode",
-            "url_consulta": "https://nfce.example.invalid/consulta",
+            "url_qrcode": "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+            "url_consulta": "www.sefaz.go.gov.br/nfce/consulta",
         }
     )
     with pytest.raises(ErroDeCliente) as erro:

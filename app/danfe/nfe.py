@@ -379,13 +379,24 @@ class CupomNfce:
 
 
 class Dacte:
-    """Representação `cte/dacte` — DACTE em A4 paisagem."""
+    """Representação `cte/dacte` — DACTE em A4 paisagem, do CT-e e do CT-e Simplificado (mesmo modelo 57).
+
+    O simplificado (`cteSimpProc`/`CTeSimp`, NT CT-e 2024.002) tem outra estrutura (entregas em `det`, um tomador
+    só): a raiz do XML escolhe o extrator, e quem pede `dacte` recebe o do documento que mandou.
+    """
 
     tipo = TipoRepresentacao(documento="cte", formato="dacte")
 
     def gerar(self, xml: bytes) -> bytes:
         from app.danfe.cte import extrair_dacte, gerar_dacte
+        from app.danfe.ctesimp import (
+            documento_simplificado,
+            extrair_dacte_simplificado,
+            gerar_dacte_simplificado,
+        )
 
+        if documento_simplificado(parse_seguro(xml)):
+            return gerar_dacte_simplificado(extrair_dacte_simplificado(xml))
         return gerar_dacte(extrair_dacte(xml))
 
 

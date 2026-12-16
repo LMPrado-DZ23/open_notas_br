@@ -1,7 +1,7 @@
 # Schemas do BP-e 1.00 — origem e versão
 
 Pacote de liberação oficial do BP-e (modelo 63), **PL_BPe_100b NT 2026.005 RTC SN 1.01**, o mais recente entre os
-pacotes do insumo do dono e o que vale em 15/12/2026 (ADR 0020). É cumulativo: traz o leiaute da NT 2026.004 RTC
+pacotes do insumo do dono e o que vale em 15/12/2026 (ADR 0042). É cumulativo: traz o leiaute da NT 2026.004 RTC
 1.02 (valor líquido `vBPLiq`, grupo `gMultaJuros`, evento de fornecimento não realizado em todos os modais), o grupo
 IBSCBS da NT 2025.001 RTC v1.14a, a vinculação de pagamento da NT 2026.001 v1.01 e acrescenta o campo do Simples
 Nacional da NT 2026.005 (`emit/tpRegimeIBSCBS`) e os eventos do fisco 412140/412141.
@@ -21,7 +21,7 @@ Nacional da NT 2026.005 (`emit/tpRegimeIBSCBS`) e os eventos do fisco 412140/412
 Os seis pacotes do insumo (`sources/oficiais/insumos-2026-12-03/bpe/esquemas/`) foram comparados arquivo a arquivo.
 O PL NT 2026.005 RTC SN 1.01 só difere do PL NT 2026.004 RTC 1.02 em `bpeTiposBasico_v1.00.xsd` (o campo opcional
 `tpRegimeIBSCBS`) e nos eventos novos `evTributacaoSN_v1.00.xsd` e `evCancTributacaoSN_v1.00.xsd` (do fisco). As
-duas NTs estão em produção desde 14/12/2026. A ordem de sobreposição das NTs e as vigências estão no ADR 0020.
+duas NTs estão em produção desde 14/12/2026. A ordem de sobreposição das NTs e as vigências estão no ADR 0042.
 
 ## O que este pacote NÃO prova
 

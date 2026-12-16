@@ -32,6 +32,7 @@ from app.nfse.abrasf204.modelo import (
     Contato,
     CpfCnpj,
     Endereco,
+    FiltroNfse,
     IdentificacaoPessoa,
     IdentificacaoRps,
     Lote,
@@ -344,6 +345,84 @@ def montar_cancelar(pedido: etree._Element) -> etree._Element:
     """`CancelarNfseEnvio` com o `Pedido` (assinado ou não) já montado."""
     envio = _envio("CancelarNfseEnvio", [pedido])
     validar(envio, elemento="CancelarNfseEnvio")
+    return envio
+
+
+def montar_substituir(
+    pedido: etree._Element, rps: etree._Element, *, id_substituicao: str
+) -> etree._Element:
+    """`SubstituirNfseEnvio`: `Pedido` (cancelamento da substituída) e `Rps` (a substituta), já assinados."""
+    envio = _envio("SubstituirNfseEnvio", [])
+    grupo = _filho(envio, "SubstituicaoNfse")
+    _atributo(grupo, "Id", id_substituicao)
+    grupo.append(pedido)
+    grupo.append(rps)
+    validar(envio, elemento="SubstituirNfseEnvio")
+    return envio
+
+
+def _pagina(pagina: int) -> str:
+    return _inteiro(pagina, campo="Pagina")
+
+
+def montar_consulta_servicos(
+    nome: str,
+    quem: tuple[str, IdentificacaoPessoa],
+    filtro: FiltroNfse,
+    *,
+    pagina: int,
+    outros: Iterable[tuple[str, IdentificacaoPessoa | None]] = (),
+) -> etree._Element:
+    """`ConsultarNfseServicoPrestadoEnvio` ou `ConsultarNfseServicoTomadoEnvio`.
+
+    `quem` é o `Prestador` (prestados) ou o `Consulente` (tomados); `outros` são os opcionais do XSD, na
+    ordem da sequência (`Prestador`, `Tomador`, `Intermediario`), omitidos quando `None`.
+    """
+    escolhas = [
+        filtro.numero_nfse is not None,
+        filtro.emissao is not None,
+        filtro.competencia is not None,
+    ]
+    if sum(escolhas) != 1:
+        raise ErroLeiauteAbrasf(
+            "a consulta exige exatamente um filtro: NumeroNfse, PeriodoEmissao ou PeriodoCompetencia"
+        )
+    for escolhido in (filtro.emissao, filtro.competencia):
+        if escolhido is not None and escolhido[0] > escolhido[1]:
+            raise ErroLeiauteAbrasf("período invertido: DataInicial depois de DataFinal")
+    envio = etree.Element(_q(nome), nsmap={None: NS_NFSE})
+    _pessoa(envio, quem[0], quem[1])
+    if filtro.numero_nfse is not None:
+        _filho(envio, "NumeroNfse", _inteiro(filtro.numero_nfse, campo="NumeroNfse"))
+    for periodo, intervalo in (
+        ("PeriodoEmissao", filtro.emissao),
+        ("PeriodoCompetencia", filtro.competencia),
+    ):
+        if intervalo is not None:
+            grupo = _filho(envio, periodo)
+            _filho(grupo, "DataInicial", _data(intervalo[0]))
+            _filho(grupo, "DataFinal", _data(intervalo[1]))
+    for papel, pessoa in outros:
+        if pessoa is not None:
+            _pessoa(envio, papel, pessoa)
+    _filho(envio, "Pagina", _pagina(pagina))
+    validar(envio, elemento=nome)
+    return envio
+
+
+def montar_consulta_faixa(
+    prestador: IdentificacaoPessoa, inicial: int, final: int, *, pagina: int
+) -> etree._Element:
+    """`ConsultarNfseFaixaEnvio`: NFS-e do prestador entre dois números."""
+    if inicial > final:
+        raise ErroLeiauteAbrasf("faixa invertida: NumeroNfseInicial maior que NumeroNfseFinal")
+    envio = etree.Element(_q("ConsultarNfseFaixaEnvio"), nsmap={None: NS_NFSE})
+    _pessoa(envio, "Prestador", prestador)
+    faixa = _filho(envio, "Faixa")
+    _filho(faixa, "NumeroNfseInicial", _inteiro(inicial, campo="NumeroNfseInicial"))
+    _filho(faixa, "NumeroNfseFinal", _inteiro(final, campo="NumeroNfseFinal"))
+    _filho(envio, "Pagina", _pagina(pagina))
+    validar(envio, elemento="ConsultarNfseFaixaEnvio")
     return envio
 
 

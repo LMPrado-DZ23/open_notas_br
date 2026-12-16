@@ -33,6 +33,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     Uuid,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -92,6 +93,10 @@ class DocumentoContingencia(Base, MixinId, MixinTimestamps):
     epec_motivo: Mapped[str | None] = mapped_column(String(500))
     epec_protocolo: Mapped[str | None] = mapped_column(String(20))
     epec_registrado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Reserva do worker de regularização (até quando) ou a próxima tentativa (espera crescente); migration 0075.
+    proxima_tentativa: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Quando saiu o aviso `contingencia.prazo_vencido`; o aviso não se repete.
+    prazo_avisado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         ForeignKeyConstraint(
@@ -109,6 +114,13 @@ class DocumentoContingencia(Base, MixinId, MixinTimestamps):
             name="status",
         ),
         Index("ix_documentos_contingencia_tenant_status", "tenant_id", "status"),
+        Index(
+            "ix_documentos_contingencia_regularizacao",
+            "proxima_tentativa",
+            postgresql_where=text(
+                "modelo = '65' AND tp_emis = '9' AND status IN ('pendente', 'sem_confirmacao')"
+            ),
+        ),
     )
 
 

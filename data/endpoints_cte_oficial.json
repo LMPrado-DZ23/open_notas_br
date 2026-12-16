@@ -23,6 +23,16 @@
     "uf": "MG",
     "modelo": "57",
     "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.fazenda.mg.gov.br/cte/services/CTeRecepcaoSimpV4",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
+    "autorizador": "MG"
+  },
+  {
+    "uf": "MG",
+    "modelo": "57",
+    "ambiente": "1",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte.fazenda.mg.gov.br/cte/services/CTeRecepcaoSincV4",
     "versao_soap": "1.2",
@@ -55,6 +65,16 @@
     "ambiente": "2",
     "servico": "CTeRecepcaoEvento",
     "url": "https://hcte.fazenda.mg.gov.br/cte/services/CTeRecepcaoEventoV4",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
+    "autorizador": "MG"
+  },
+  {
+    "uf": "MG",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://hcte.fazenda.mg.gov.br/cte/services/CTeRecepcaoSimpV4",
     "versao_soap": "1.2",
     "fonte_url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
     "autorizador": "MG"
@@ -183,6 +203,16 @@
     "uf": "MS",
     "modelo": "57",
     "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://producao.cte.ms.gov.br/ws/CTeRecepcaoSimpV4",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
+    "autorizador": "MS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "57",
+    "ambiente": "1",
     "servico": "CTeRecepcaoSinc",
     "url": "https://producao.cte.ms.gov.br/ws/CTeRecepcaoSincV4",
     "versao_soap": "1.2",
@@ -215,6 +245,16 @@
     "ambiente": "2",
     "servico": "CTeRecepcaoEvento",
     "url": "https://homologacao.cte.ms.gov.br/ws/CTeRecepcaoEventoV4",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
+    "autorizador": "MS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://homologacao.cte.ms.gov.br/ws/CTeRecepcaoSimpV4",
     "versao_soap": "1.2",
     "fonte_url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
     "autorizador": "MS"
@@ -343,6 +383,16 @@
     "uf": "MT",
     "modelo": "57",
     "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.sefaz.mt.gov.br/cte-ws/services/CTeRecepcaoSimpV4",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
+    "autorizador": "MT"
+  },
+  {
+    "uf": "MT",
+    "modelo": "57",
+    "ambiente": "1",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte.sefaz.mt.gov.br/ctews2/services/CTeRecepcaoSincV4",
     "versao_soap": "1.2",
@@ -375,6 +425,16 @@
     "ambiente": "2",
     "servico": "CTeRecepcaoEvento",
     "url": "https://homologacao.sefaz.mt.gov.br/ctews2/services/CTeRecepcaoEventoV4",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
+    "autorizador": "MT"
+  },
+  {
+    "uf": "MT",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://homologacao.sefaz.mt.gov.br/cte-ws/services/CTeRecepcaoSimpV4",
     "versao_soap": "1.2",
     "fonte_url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
     "autorizador": "MT"
@@ -503,6 +563,16 @@
     "uf": "PR",
     "modelo": "57",
     "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.fazenda.pr.gov.br/cte4/CTeRecepcaoSimpV4",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
+    "autorizador": "PR"
+  },
+  {
+    "uf": "PR",
+    "modelo": "57",
+    "ambiente": "1",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte.fazenda.pr.gov.br/cte4/CTeRecepcaoSincV4",
     "versao_soap": "1.2",
@@ -535,6 +605,16 @@
     "ambiente": "2",
     "servico": "CTeRecepcaoEvento",
     "url": "https://homologacao.cte.fazenda.pr.gov.br/cte4/CTeRecepcaoEventoV4",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
+    "autorizador": "PR"
+  },
+  {
+    "uf": "PR",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://homologacao.cte.fazenda.pr.gov.br/cte4/CTeRecepcaoSimpV4",
     "versao_soap": "1.2",
     "fonte_url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
     "autorizador": "PR"
@@ -663,6 +743,16 @@
     "uf": "RS",
     "modelo": "57",
     "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "57",
+    "ambiente": "1",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx",
     "versao_soap": "1.2",
@@ -695,6 +785,16 @@
     "ambiente": "2",
     "servico": "CTeRecepcaoEvento",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoEventoV4/CTeRecepcaoEventoV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
     "autorizador": "SVRS"
@@ -823,6 +923,16 @@
     "uf": "SP",
     "modelo": "57",
     "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
+    "autorizador": "SVSP"
+  },
+  {
+    "uf": "SP",
+    "modelo": "57",
+    "ambiente": "1",
     "servico": "CTeRecepcaoSinc",
     "url": "https://nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSincV4.asmx",
     "versao_soap": "1.2",
@@ -855,6 +965,16 @@
     "ambiente": "2",
     "servico": "CTeRecepcaoEvento",
     "url": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoEventoV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
+    "autorizador": "SVSP"
+  },
+  {
+    "uf": "SP",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://dfe-portal.svrs.rs.gov.br/cte/Servicos",
     "autorizador": "SVSP"

@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from enum import StrEnum
 
+from app.nfe.cancelamento_substituicao import FONTE_PRAZO, PRAZO
+
 
 class ModeloV2(StrEnum):
     NFE = "nfe"
@@ -81,7 +83,12 @@ MODELOS: dict[ModeloV2, Modelo] = {
         "65",
         True,
         True,
-        (EventoModelo("cancelamento", "110111", True),),
+        (
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo(
+                "cancelamento_substituicao", "110112", True, prazo=PRAZO, fonte_prazo=FONTE_PRAZO
+            ),
+        ),
     ),
     ModeloV2.NFSE_NACIONAL: Modelo(
         ModeloV2.NFSE_NACIONAL, None, False, True, (EventoModelo("cancelamento", None, False),)

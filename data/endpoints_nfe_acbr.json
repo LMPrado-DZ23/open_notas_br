@@ -1,2706 +1,6 @@
 [
   {
     "uf": "AC",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AC",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AC",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AC",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AC",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AC",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AC",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AC",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AC",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AC",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AL",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AL",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AL",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AL",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AL",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AL",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AL",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AL",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AL",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AL",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AM",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.sefaz.am.gov.br/services2/services/NfeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
-  },
-  {
-    "uf": "AM",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.sefaz.am.gov.br/services2/services/NfeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
-  },
-  {
-    "uf": "AM",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.sefaz.am.gov.br/services2/services/NfeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
-  },
-  {
-    "uf": "AM",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.sefaz.am.gov.br/services2/services/NfeConsulta4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
-  },
-  {
-    "uf": "AM",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.sefaz.am.gov.br/services2/services/NfeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
-  },
-  {
-    "uf": "AM",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://homnfe.sefaz.am.gov.br/services2/services/NfeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
-  },
-  {
-    "uf": "AM",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://homnfe.sefaz.am.gov.br/services2/services/NfeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
-  },
-  {
-    "uf": "AM",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://homnfe.sefaz.am.gov.br/services2/services/NfeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
-  },
-  {
-    "uf": "AM",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://homnfe.sefaz.am.gov.br/services2/services/NfeConsulta4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
-  },
-  {
-    "uf": "AM",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://homnfe.sefaz.am.gov.br/services2/services/NfeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
-  },
-  {
-    "uf": "AP",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AP",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AP",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AP",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AP",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AP",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AP",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AP",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AP",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AP",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "BA",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.sefaz.ba.gov.br/webservices/NFeAutorizacao4/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "BA"
-  },
-  {
-    "uf": "BA",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.sefaz.ba.gov.br/webservices/NFeRetAutorizacao4/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "BA"
-  },
-  {
-    "uf": "BA",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.sefaz.ba.gov.br/webservices/NFeStatusServico4/NFeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "BA"
-  },
-  {
-    "uf": "BA",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.sefaz.ba.gov.br/webservices/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "BA"
-  },
-  {
-    "uf": "BA",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.sefaz.ba.gov.br/webservices/NFeInutilizacao4/NFeInutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "BA"
-  },
-  {
-    "uf": "BA",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://hnfe.sefaz.ba.gov.br/webservices/NFeAutorizacao4/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "BA"
-  },
-  {
-    "uf": "BA",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://hnfe.sefaz.ba.gov.br/webservices/NFeRetAutorizacao4/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "BA"
-  },
-  {
-    "uf": "BA",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://hnfe.sefaz.ba.gov.br/webservices/NFeStatusServico4/NFeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "BA"
-  },
-  {
-    "uf": "BA",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://hnfe.sefaz.ba.gov.br/webservices/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "BA"
-  },
-  {
-    "uf": "BA",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://hnfe.sefaz.ba.gov.br/webservices/NFeInutilizacao4/NFeInutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "BA"
-  },
-  {
-    "uf": "CE",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "CE",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "CE",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "CE",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "CE",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "CE",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "CE",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "CE",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "CE",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "CE",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "DF",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "DF",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "DF",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "DF",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "DF",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "DF",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "DF",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "DF",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "DF",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "DF",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "ES",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "ES",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "ES",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "ES",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "ES",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "ES",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "ES",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "ES",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "ES",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "ES",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "GO",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.sefaz.go.gov.br/nfe/services/NFeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
-  },
-  {
-    "uf": "GO",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.sefaz.go.gov.br/nfe/services/NFeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
-  },
-  {
-    "uf": "GO",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.sefaz.go.gov.br/nfe/services/NFeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
-  },
-  {
-    "uf": "GO",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.sefaz.go.gov.br/nfe/services/NFeConsultaProtocolo4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
-  },
-  {
-    "uf": "GO",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.sefaz.go.gov.br/nfe/services/NFeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
-  },
-  {
-    "uf": "GO",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://homolog.sefaz.go.gov.br/nfe/services/NFeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
-  },
-  {
-    "uf": "GO",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://homolog.sefaz.go.gov.br/nfe/services/NFeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
-  },
-  {
-    "uf": "GO",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://homolog.sefaz.go.gov.br/nfe/services/NFeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
-  },
-  {
-    "uf": "GO",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://homolog.sefaz.go.gov.br/nfe/services/NFeConsultaProtocolo4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
-  },
-  {
-    "uf": "GO",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://homolog.sefaz.go.gov.br/nfe/services/NFeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
-  },
-  {
-    "uf": "MA",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVAN"
-  },
-  {
-    "uf": "MA",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeRetAutorizacao4/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVAN"
-  },
-  {
-    "uf": "MA",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVAN"
-  },
-  {
-    "uf": "MA",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVAN"
-  },
-  {
-    "uf": "MA",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://www.sefazvirtual.fazenda.gov.br/NFeInutilizacao4/NFeInutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVAN"
-  },
-  {
-    "uf": "MA",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeAutorizacao4/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVAN"
-  },
-  {
-    "uf": "MA",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeRetAutorizacao4/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVAN"
-  },
-  {
-    "uf": "MA",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVAN"
-  },
-  {
-    "uf": "MA",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVAN"
-  },
-  {
-    "uf": "MA",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://hom.sefazvirtual.fazenda.gov.br/NFeInutilizacao4/NFeInutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVAN"
-  },
-  {
-    "uf": "MG",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.fazenda.mg.gov.br/nfe2/services/NFeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MG"
-  },
-  {
-    "uf": "MG",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.fazenda.mg.gov.br/nfe2/services/NFeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MG"
-  },
-  {
-    "uf": "MG",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.fazenda.mg.gov.br/nfe2/services/NFeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MG"
-  },
-  {
-    "uf": "MG",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.fazenda.mg.gov.br/nfe2/services/NFeConsultaProtocolo4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MG"
-  },
-  {
-    "uf": "MG",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.fazenda.mg.gov.br/nfe2/services/NFeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MG"
-  },
-  {
-    "uf": "MG",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://hnfe.fazenda.mg.gov.br/nfe2/services/NFeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MG"
-  },
-  {
-    "uf": "MG",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://hnfe.fazenda.mg.gov.br/nfe2/services/NFeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MG"
-  },
-  {
-    "uf": "MG",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://hnfe.fazenda.mg.gov.br/nfe2/services/NFeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MG"
-  },
-  {
-    "uf": "MG",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://hnfe.fazenda.mg.gov.br/nfe2/services/NFeConsultaProtocolo4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MG"
-  },
-  {
-    "uf": "MG",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://hnfe.fazenda.mg.gov.br/nfe2/services/NFeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MG"
-  },
-  {
-    "uf": "MS",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.sefaz.ms.gov.br/ws/NFeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MS",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.sefaz.ms.gov.br/ws/NFeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MS",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.sefaz.ms.gov.br/ws/NFeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MS",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.sefaz.ms.gov.br/ws/NFeConsultaProtocolo4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MS",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.sefaz.ms.gov.br/ws/NFeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MS",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://hom.nfe.sefaz.ms.gov.br/ws/NFeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MS",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://hom.nfe.sefaz.ms.gov.br/ws/NFeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MS",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://hom.nfe.sefaz.ms.gov.br/ws/NFeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MS",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://hom.nfe.sefaz.ms.gov.br/ws/NFeConsultaProtocolo4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MS",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://hom.nfe.sefaz.ms.gov.br/ws/NFeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MT",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.sefaz.mt.gov.br/nfews/v2/services/NfeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
-  },
-  {
-    "uf": "MT",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.sefaz.mt.gov.br/nfews/v2/services/NfeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
-  },
-  {
-    "uf": "MT",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.sefaz.mt.gov.br/nfews/v2/services/NfeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
-  },
-  {
-    "uf": "MT",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.sefaz.mt.gov.br/nfews/v2/services/NfeConsulta4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
-  },
-  {
-    "uf": "MT",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.sefaz.mt.gov.br/nfews/v2/services/NfeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
-  },
-  {
-    "uf": "MT",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://homologacao.sefaz.mt.gov.br/nfews/v2/services/NfeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
-  },
-  {
-    "uf": "MT",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://homologacao.sefaz.mt.gov.br/nfews/v2/services/NfeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
-  },
-  {
-    "uf": "MT",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://homologacao.sefaz.mt.gov.br/nfews/v2/services/NfeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
-  },
-  {
-    "uf": "MT",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://homologacao.sefaz.mt.gov.br/nfews/v2/services/NfeConsulta4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
-  },
-  {
-    "uf": "MT",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://homologacao.sefaz.mt.gov.br/nfews/v2/services/NfeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
-  },
-  {
-    "uf": "PA",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PA",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PA",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PA",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PA",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PA",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PA",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PA",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PA",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PA",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PB",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PB",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PB",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PB",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PB",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PB",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PB",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PB",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PB",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PB",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PE",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.sefaz.pe.gov.br/nfe-service/services/NFeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PE"
-  },
-  {
-    "uf": "PE",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.sefaz.pe.gov.br/nfe-service/services/NFeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PE"
-  },
-  {
-    "uf": "PE",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.sefaz.pe.gov.br/nfe-service/services/NFeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PE"
-  },
-  {
-    "uf": "PE",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.sefaz.pe.gov.br/nfe-service/services/NFeConsultaProtocolo4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PE"
-  },
-  {
-    "uf": "PE",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.sefaz.pe.gov.br/nfe-service/services/NFeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PE"
-  },
-  {
-    "uf": "PE",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfehomolog.sefaz.pe.gov.br/nfe-service/services/NFeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PE"
-  },
-  {
-    "uf": "PE",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfehomolog.sefaz.pe.gov.br/nfe-service/services/NFeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PE"
-  },
-  {
-    "uf": "PE",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://nfehomolog.sefaz.pe.gov.br/nfe-service/services/NFeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PE"
-  },
-  {
-    "uf": "PE",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfehomolog.sefaz.pe.gov.br/nfe-service/services/NFeConsultaProtocolo4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PE"
-  },
-  {
-    "uf": "PE",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfehomolog.sefaz.pe.gov.br/nfe-service/services/NFeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PE"
-  },
-  {
-    "uf": "PI",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PI",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PI",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PI",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PI",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PI",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PI",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PI",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PI",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PI",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "PR",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.sefa.pr.gov.br/nfe/NFeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
-  },
-  {
-    "uf": "PR",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.sefa.pr.gov.br/nfe/NFeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
-  },
-  {
-    "uf": "PR",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.sefa.pr.gov.br/nfe/NFeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
-  },
-  {
-    "uf": "PR",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.sefa.pr.gov.br/nfe/NFeConsultaProtocolo4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
-  },
-  {
-    "uf": "PR",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.sefa.pr.gov.br/nfe/NFeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
-  },
-  {
-    "uf": "PR",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://homologacao.nfe.sefa.pr.gov.br/nfe/NFeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
-  },
-  {
-    "uf": "PR",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://homologacao.nfe.sefa.pr.gov.br/nfe/NFeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
-  },
-  {
-    "uf": "PR",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://homologacao.nfe.sefa.pr.gov.br/nfe/NFeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
-  },
-  {
-    "uf": "PR",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://homologacao.nfe.sefa.pr.gov.br/nfe/NFeConsultaProtocolo4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
-  },
-  {
-    "uf": "PR",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://homologacao.nfe.sefa.pr.gov.br/nfe/NFeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
-  },
-  {
-    "uf": "RJ",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RJ",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RJ",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RJ",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RJ",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RJ",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RJ",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RJ",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RJ",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RJ",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RN",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RN",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RN",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RN",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RN",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RN",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RN",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RN",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RN",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RN",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RO",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RO",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RO",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RO",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RO",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RO",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RO",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RO",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RO",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RO",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RR",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RR",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RR",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RR",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RR",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RR",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RR",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RR",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RR",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RR",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "RS",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.sefazrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
-  },
-  {
-    "uf": "RS",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.sefazrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
-  },
-  {
-    "uf": "RS",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.sefazrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
-  },
-  {
-    "uf": "RS",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.sefazrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
-  },
-  {
-    "uf": "RS",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.sefazrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
-  },
-  {
-    "uf": "RS",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe-homologacao.sefazrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
-  },
-  {
-    "uf": "RS",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe-homologacao.sefazrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
-  },
-  {
-    "uf": "RS",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe-homologacao.sefazrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
-  },
-  {
-    "uf": "RS",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe-homologacao.sefazrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
-  },
-  {
-    "uf": "RS",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe-homologacao.sefazrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
-  },
-  {
-    "uf": "SC",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SC",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SC",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SC",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SC",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SC",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SC",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SC",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SC",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SC",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SE",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SE",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SE",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SE",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SE",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SE",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SE",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SE",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SE",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SE",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "SP",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.fazenda.sp.gov.br/ws/nfeautorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
-  },
-  {
-    "uf": "SP",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.fazenda.sp.gov.br/ws/nferetautorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
-  },
-  {
-    "uf": "SP",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.fazenda.sp.gov.br/ws/nfestatusservico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
-  },
-  {
-    "uf": "SP",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.fazenda.sp.gov.br/ws/nfeconsultaprotocolo4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
-  },
-  {
-    "uf": "SP",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.fazenda.sp.gov.br/ws/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
-  },
-  {
-    "uf": "SP",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://homologacao.nfe.fazenda.sp.gov.br/ws/nfeautorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
-  },
-  {
-    "uf": "SP",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://homologacao.nfe.fazenda.sp.gov.br/ws/nferetautorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
-  },
-  {
-    "uf": "SP",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://homologacao.nfe.fazenda.sp.gov.br/ws/nfestatusservico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
-  },
-  {
-    "uf": "SP",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://homologacao.nfe.fazenda.sp.gov.br/ws/nfeconsultaprotocolo4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
-  },
-  {
-    "uf": "SP",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://homologacao.nfe.fazenda.sp.gov.br/ws/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
-  },
-  {
-    "uf": "TO",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "TO",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "TO",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "TO",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "TO",
-    "modelo": "55",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "TO",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "TO",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "TO",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "TO",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "TO",
-    "modelo": "55",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SVRS"
-  },
-  {
-    "uf": "AC",
     "modelo": "65",
     "ambiente": "1",
     "servico": "NFeAutorizacao",
@@ -2752,6 +52,16 @@
   {
     "uf": "AC",
     "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AC",
+    "modelo": "65",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -2795,6 +105,16 @@
     "ambiente": "2",
     "servico": "NFeInutilizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AC",
+    "modelo": "65",
+    "ambiente": "2",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
     "autorizador": "SVRS"
@@ -2852,6 +172,16 @@
   {
     "uf": "AL",
     "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AL",
+    "modelo": "65",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -2900,104 +230,14 @@
     "autorizador": "SVRS"
   },
   {
-    "uf": "AM",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfce.sefaz.am.gov.br/nfce-services/services/NfeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
-  },
-  {
-    "uf": "AM",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfce.sefaz.am.gov.br/nfce-services/services/NfeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
-  },
-  {
-    "uf": "AM",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfce.sefaz.am.gov.br/nfce-services/services/NfeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
-  },
-  {
-    "uf": "AM",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfce.sefaz.am.gov.br/nfce-services/services/NfeConsulta4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
-  },
-  {
-    "uf": "AM",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfce.sefaz.am.gov.br/nfce-services/services/NfeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
-  },
-  {
-    "uf": "AM",
+    "uf": "AL",
     "modelo": "65",
     "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://homnfce.sefaz.am.gov.br/nfce-services-nac/services/NfeAutorizacao4",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
-  },
-  {
-    "uf": "AM",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://homnfce.sefaz.am.gov.br/nfce-services-nac/services/NfeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
-  },
-  {
-    "uf": "AM",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://homnfce.sefaz.am.gov.br/nfce-services-nac/services/NfeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
-  },
-  {
-    "uf": "AM",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://homnfce.sefaz.am.gov.br/nfce-services-nac/services/NfeConsulta4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
-  },
-  {
-    "uf": "AM",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://homnfce.sefaz.am.gov.br/nfce-services-nac/services/NfeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "AM"
+    "autorizador": "SVRS"
   },
   {
     "uf": "AP",
@@ -3052,6 +292,16 @@
   {
     "uf": "AP",
     "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AP",
+    "modelo": "65",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -3095,6 +345,16 @@
     "ambiente": "2",
     "servico": "NFeInutilizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AP",
+    "modelo": "65",
+    "ambiente": "2",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
     "autorizador": "SVRS"
@@ -3152,6 +412,16 @@
   {
     "uf": "BA",
     "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "BA",
+    "modelo": "65",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -3195,6 +465,16 @@
     "ambiente": "2",
     "servico": "NFeInutilizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "BA",
+    "modelo": "65",
+    "ambiente": "2",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
     "autorizador": "SVRS"
@@ -3252,6 +532,16 @@
   {
     "uf": "CE",
     "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "CE",
+    "modelo": "65",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -3295,6 +585,16 @@
     "ambiente": "2",
     "servico": "NFeInutilizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "CE",
+    "modelo": "65",
+    "ambiente": "2",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
     "autorizador": "SVRS"
@@ -3352,6 +652,16 @@
   {
     "uf": "DF",
     "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "DF",
+    "modelo": "65",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -3395,6 +705,16 @@
     "ambiente": "2",
     "servico": "NFeInutilizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "DF",
+    "modelo": "65",
+    "ambiente": "2",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
     "autorizador": "SVRS"
@@ -3452,6 +772,16 @@
   {
     "uf": "ES",
     "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "ES",
+    "modelo": "65",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -3500,104 +830,14 @@
     "autorizador": "SVRS"
   },
   {
-    "uf": "GO",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfe.sefaz.go.gov.br/nfe/services/NFeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
-  },
-  {
-    "uf": "GO",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfe.sefaz.go.gov.br/nfe/services/NFeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
-  },
-  {
-    "uf": "GO",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfe.sefaz.go.gov.br/nfe/services/NFeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
-  },
-  {
-    "uf": "GO",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfe.sefaz.go.gov.br/nfe/services/NFeConsultaProtocolo4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
-  },
-  {
-    "uf": "GO",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfe.sefaz.go.gov.br/nfe/services/NFeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
-  },
-  {
-    "uf": "GO",
+    "uf": "ES",
     "modelo": "65",
     "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://homolog.sefaz.go.gov.br/nfe/services/NFeAutorizacao4",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
-  },
-  {
-    "uf": "GO",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://homolog.sefaz.go.gov.br/nfe/services/NFeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
-  },
-  {
-    "uf": "GO",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://homolog.sefaz.go.gov.br/nfe/services/NFeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
-  },
-  {
-    "uf": "GO",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://homolog.sefaz.go.gov.br/nfe/services/NFeConsultaProtocolo4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
-  },
-  {
-    "uf": "GO",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://homolog.sefaz.go.gov.br/nfe/services/NFeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "GO"
+    "autorizador": "SVRS"
   },
   {
     "uf": "MA",
@@ -3652,6 +892,16 @@
   {
     "uf": "MA",
     "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MA",
+    "modelo": "65",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -3695,6 +945,16 @@
     "ambiente": "2",
     "servico": "NFeInutilizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MA",
+    "modelo": "65",
+    "ambiente": "2",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
     "autorizador": "SVRS"
@@ -3752,6 +1012,16 @@
   {
     "uf": "MG",
     "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.fazenda.mg.gov.br/nfce/services/NFeRecepcaoEvento4",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "MG"
+  },
+  {
+    "uf": "MG",
+    "modelo": "65",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://hnfce.fazenda.mg.gov.br/nfce/services/NFeAutorizacao4",
@@ -3800,204 +1070,14 @@
     "autorizador": "MG"
   },
   {
-    "uf": "MS",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfce.sefaz.ms.gov.br/ws/NFeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MS",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfce.sefaz.ms.gov.br/ws/NFeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MS",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfce.sefaz.ms.gov.br/ws/NFeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MS",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfce.sefaz.ms.gov.br/ws/NFeConsultaProtocolo4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MS",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfce.sefaz.ms.gov.br/ws/NFeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MS",
+    "uf": "MG",
     "modelo": "65",
     "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://hom.nfce.sefaz.ms.gov.br/ws/NFeAutorizacao4",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://hnfce.fazenda.mg.gov.br/nfce/services/NFeRecepcaoEvento4",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MS",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://hom.nfce.sefaz.ms.gov.br/ws/NFeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MS",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://hom.nfce.sefaz.ms.gov.br/ws/NFeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MS",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://hom.nfce.sefaz.ms.gov.br/ws/NFeConsultaProtocolo4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MS",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://hom.nfce.sefaz.ms.gov.br/ws/NFeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MS"
-  },
-  {
-    "uf": "MT",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfce.sefaz.mt.gov.br/nfcews/services/NfeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
-  },
-  {
-    "uf": "MT",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfce.sefaz.mt.gov.br/nfcews/services/NfeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
-  },
-  {
-    "uf": "MT",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfce.sefaz.mt.gov.br/nfcews/services/NfeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
-  },
-  {
-    "uf": "MT",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfce.sefaz.mt.gov.br/nfcews/services/NfeConsulta4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
-  },
-  {
-    "uf": "MT",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfce.sefaz.mt.gov.br/nfcews/services/NfeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
-  },
-  {
-    "uf": "MT",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://homologacao.sefaz.mt.gov.br/nfcews/services/NfeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
-  },
-  {
-    "uf": "MT",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://homologacao.sefaz.mt.gov.br/nfcews/services/NfeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
-  },
-  {
-    "uf": "MT",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://homologacao.sefaz.mt.gov.br/nfcews/services/NfeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
-  },
-  {
-    "uf": "MT",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://homologacao.sefaz.mt.gov.br/nfcews/services/NfeConsulta4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
-  },
-  {
-    "uf": "MT",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://homologacao.sefaz.mt.gov.br/nfcews/services/NfeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "MT"
+    "autorizador": "MG"
   },
   {
     "uf": "PA",
@@ -4052,6 +1132,16 @@
   {
     "uf": "PA",
     "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PA",
+    "modelo": "65",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -4095,6 +1185,16 @@
     "ambiente": "2",
     "servico": "NFeInutilizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PA",
+    "modelo": "65",
+    "ambiente": "2",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
     "autorizador": "SVRS"
@@ -4152,6 +1252,16 @@
   {
     "uf": "PB",
     "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PB",
+    "modelo": "65",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -4200,6 +1310,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "PB",
+    "modelo": "65",
+    "ambiente": "2",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "PE",
     "modelo": "65",
     "ambiente": "1",
@@ -4245,6 +1365,16 @@
     "ambiente": "1",
     "servico": "NFeInutilizacao",
     "url": "https://nfce.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PE",
+    "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
     "autorizador": "SVRS"
@@ -4300,6 +1430,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "PE",
+    "modelo": "65",
+    "ambiente": "2",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "PI",
     "modelo": "65",
     "ambiente": "1",
@@ -4345,6 +1485,16 @@
     "ambiente": "1",
     "servico": "NFeInutilizacao",
     "url": "https://nfce.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PI",
+    "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
     "autorizador": "SVRS"
@@ -4400,104 +1550,14 @@
     "autorizador": "SVRS"
   },
   {
-    "uf": "PR",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfce.sefa.pr.gov.br/nfce/NFeAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
-  },
-  {
-    "uf": "PR",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfce.sefa.pr.gov.br/nfce/NFeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
-  },
-  {
-    "uf": "PR",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfce.sefa.pr.gov.br/nfce/NFeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
-  },
-  {
-    "uf": "PR",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfce.sefa.pr.gov.br/nfce/NFeConsultaProtocolo4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
-  },
-  {
-    "uf": "PR",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfce.sefa.pr.gov.br/nfce/NFeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
-  },
-  {
-    "uf": "PR",
+    "uf": "PI",
     "modelo": "65",
     "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://homologacao.nfce.sefa.pr.gov.br/nfce/NFeAutorizacao4",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
-  },
-  {
-    "uf": "PR",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://homologacao.nfce.sefa.pr.gov.br/nfce/NFeRetAutorizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
-  },
-  {
-    "uf": "PR",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://homologacao.nfce.sefa.pr.gov.br/nfce/NFeStatusServico4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
-  },
-  {
-    "uf": "PR",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://homologacao.nfce.sefa.pr.gov.br/nfce/NFeConsultaProtocolo4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
-  },
-  {
-    "uf": "PR",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://homologacao.nfce.sefa.pr.gov.br/nfce/NFeInutilizacao4",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "PR"
+    "autorizador": "SVRS"
   },
   {
     "uf": "RJ",
@@ -4552,6 +1612,16 @@
   {
     "uf": "RJ",
     "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "65",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -4595,6 +1665,16 @@
     "ambiente": "2",
     "servico": "NFeInutilizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "65",
+    "ambiente": "2",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
     "autorizador": "SVRS"
@@ -4652,6 +1732,16 @@
   {
     "uf": "RN",
     "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RN",
+    "modelo": "65",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -4700,6 +1790,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "RN",
+    "modelo": "65",
+    "ambiente": "2",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "RO",
     "modelo": "65",
     "ambiente": "1",
@@ -4745,6 +1845,16 @@
     "ambiente": "1",
     "servico": "NFeInutilizacao",
     "url": "https://nfce.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RO",
+    "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
     "autorizador": "SVRS"
@@ -4800,6 +1910,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "RO",
+    "modelo": "65",
+    "ambiente": "2",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "RR",
     "modelo": "65",
     "ambiente": "1",
@@ -4845,6 +1965,16 @@
     "ambiente": "1",
     "servico": "NFeInutilizacao",
     "url": "https://nfce.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RR",
+    "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
     "autorizador": "SVRS"
@@ -4900,104 +2030,14 @@
     "autorizador": "SVRS"
   },
   {
-    "uf": "RS",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfce.sefazrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
-  },
-  {
-    "uf": "RS",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfce.sefazrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
-  },
-  {
-    "uf": "RS",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfce.sefazrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
-  },
-  {
-    "uf": "RS",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfce.sefazrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
-  },
-  {
-    "uf": "RS",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfce.sefazrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
-  },
-  {
-    "uf": "RS",
+    "uf": "RR",
     "modelo": "65",
     "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfce-homologacao.sefazrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
-  },
-  {
-    "uf": "RS",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfce-homologacao.sefazrs.rs.gov.br/ws/NfeRetAutorizacao/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
-  },
-  {
-    "uf": "RS",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://nfce-homologacao.sefazrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
-  },
-  {
-    "uf": "RS",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfce-homologacao.sefazrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
-  },
-  {
-    "uf": "RS",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfce-homologacao.sefazrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "RS"
+    "autorizador": "SVRS"
   },
   {
     "uf": "SC",
@@ -5052,6 +2092,16 @@
   {
     "uf": "SC",
     "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SC",
+    "modelo": "65",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -5095,6 +2145,16 @@
     "ambiente": "2",
     "servico": "NFeInutilizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SC",
+    "modelo": "65",
+    "ambiente": "2",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
     "autorizador": "SVRS"
@@ -5152,6 +2212,16 @@
   {
     "uf": "SE",
     "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SE",
+    "modelo": "65",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -5200,104 +2270,14 @@
     "autorizador": "SVRS"
   },
   {
-    "uf": "SP",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeAutorizacao",
-    "url": "https://nfce.fazenda.sp.gov.br/ws/NFeAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
-  },
-  {
-    "uf": "SP",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://nfce.fazenda.sp.gov.br/ws/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
-  },
-  {
-    "uf": "SP",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeStatusServico",
-    "url": "https://nfce.fazenda.sp.gov.br/ws/NFeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
-  },
-  {
-    "uf": "SP",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://nfce.fazenda.sp.gov.br/ws/NFeConsultaProtocolo4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
-  },
-  {
-    "uf": "SP",
-    "modelo": "65",
-    "ambiente": "1",
-    "servico": "NFeInutilizacao",
-    "url": "https://nfce.fazenda.sp.gov.br/ws/NFeInutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
-  },
-  {
-    "uf": "SP",
+    "uf": "SE",
     "modelo": "65",
     "ambiente": "2",
-    "servico": "NFeAutorizacao",
-    "url": "https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeAutorizacao4.asmx",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
-  },
-  {
-    "uf": "SP",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeRetAutorizacao",
-    "url": "https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeRetAutorizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
-  },
-  {
-    "uf": "SP",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeStatusServico",
-    "url": "https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeStatusServico4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
-  },
-  {
-    "uf": "SP",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeConsultaProtocolo",
-    "url": "https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeConsultaProtocolo4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
-  },
-  {
-    "uf": "SP",
-    "modelo": "65",
-    "ambiente": "2",
-    "servico": "NFeInutilizacao",
-    "url": "https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeInutilizacao4.asmx",
-    "versao_soap": "1.2",
-    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
-    "autorizador": "SP"
+    "autorizador": "SVRS"
   },
   {
     "uf": "TO",
@@ -5352,6 +2332,16 @@
   {
     "uf": "TO",
     "modelo": "65",
+    "ambiente": "1",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "TO",
+    "modelo": "65",
     "ambiente": "2",
     "servico": "NFeAutorizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
@@ -5395,6 +2385,16 @@
     "ambiente": "2",
     "servico": "NFeInutilizacao",
     "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "TO",
+    "modelo": "65",
+    "ambiente": "2",
+    "servico": "NFeRecepcaoEvento",
+    "url": "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrNFe/ACBrNFeServicos.ini",
     "autorizador": "SVRS"
@@ -5442,6 +2442,16 @@
   {
     "uf": "AC",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AC",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx",
@@ -5475,6 +2485,16 @@
     "ambiente": "2",
     "servico": "CTeConsultaV4",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AC",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -5522,6 +2542,16 @@
   {
     "uf": "AL",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AL",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx",
@@ -5555,6 +2585,16 @@
     "ambiente": "2",
     "servico": "CTeConsultaV4",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AL",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -5602,6 +2642,16 @@
   {
     "uf": "AM",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AM",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx",
@@ -5635,6 +2685,16 @@
     "ambiente": "2",
     "servico": "CTeConsultaV4",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AM",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -5682,6 +2742,16 @@
   {
     "uf": "AP",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SP"
+  },
+  {
+    "uf": "AP",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSincV4.asmx",
@@ -5720,6 +2790,16 @@
     "autorizador": "SP"
   },
   {
+    "uf": "AP",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SP"
+  },
+  {
     "uf": "BA",
     "modelo": "57",
     "ambiente": "1",
@@ -5762,6 +2842,16 @@
   {
     "uf": "BA",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "BA",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx",
@@ -5795,6 +2885,16 @@
     "ambiente": "2",
     "servico": "CTeConsultaV4",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "BA",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -5842,6 +2942,16 @@
   {
     "uf": "CE",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "CE",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx",
@@ -5880,6 +2990,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "CE",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "DF",
     "modelo": "57",
     "ambiente": "1",
@@ -5915,6 +3035,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "DF",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -5960,6 +3090,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "DF",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "ES",
     "modelo": "57",
     "ambiente": "1",
@@ -5995,6 +3135,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "ES",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6040,6 +3190,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "ES",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "GO",
     "modelo": "57",
     "ambiente": "1",
@@ -6075,6 +3235,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "GO",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6120,6 +3290,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "GO",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "MA",
     "modelo": "57",
     "ambiente": "1",
@@ -6155,6 +3335,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MA",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6200,6 +3390,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "MA",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "PA",
     "modelo": "57",
     "ambiente": "1",
@@ -6235,6 +3435,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PA",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6280,6 +3490,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "PA",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "PB",
     "modelo": "57",
     "ambiente": "1",
@@ -6322,6 +3542,16 @@
   {
     "uf": "PB",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PB",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx",
@@ -6355,6 +3585,16 @@
     "ambiente": "2",
     "servico": "CTeConsultaV4",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PB",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6402,6 +3642,16 @@
   {
     "uf": "PE",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SP"
+  },
+  {
+    "uf": "PE",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSincV4.asmx",
@@ -6440,6 +3690,16 @@
     "autorizador": "SP"
   },
   {
+    "uf": "PE",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SP"
+  },
+  {
     "uf": "PI",
     "modelo": "57",
     "ambiente": "1",
@@ -6475,6 +3735,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PI",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6520,6 +3790,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "PI",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "RJ",
     "modelo": "57",
     "ambiente": "1",
@@ -6555,6 +3835,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6600,6 +3890,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "RJ",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "RN",
     "modelo": "57",
     "ambiente": "1",
@@ -6635,6 +3935,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RN",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6680,6 +3990,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "RN",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "RO",
     "modelo": "57",
     "ambiente": "1",
@@ -6722,6 +4042,16 @@
   {
     "uf": "RO",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RO",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx",
@@ -6755,6 +4085,16 @@
     "ambiente": "2",
     "servico": "CTeConsultaV4",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RO",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6802,6 +4142,16 @@
   {
     "uf": "RR",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SP"
+  },
+  {
+    "uf": "RR",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSincV4.asmx",
@@ -6840,6 +4190,16 @@
     "autorizador": "SP"
   },
   {
+    "uf": "RR",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SP"
+  },
+  {
     "uf": "SC",
     "modelo": "57",
     "ambiente": "1",
@@ -6875,6 +4235,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SC",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6920,6 +4290,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "SC",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "SE",
     "modelo": "57",
     "ambiente": "1",
@@ -6955,6 +4335,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SE",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -7000,6 +4390,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "SE",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "TO",
     "modelo": "57",
     "ambiente": "1",
@@ -7042,6 +4442,16 @@
   {
     "uf": "TO",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "TO",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx",
@@ -7075,6 +4485,16 @@
     "ambiente": "2",
     "servico": "CTeConsultaV4",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "TO",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"

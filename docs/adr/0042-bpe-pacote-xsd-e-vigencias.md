@@ -1,4 +1,4 @@
-# ADR 0020 — BP-e: pacote de XSD vigente e sobreposição das notas técnicas
+# ADR 0042 — BP-e: pacote de XSD vigente e sobreposição das notas técnicas
 
 - **Estado:** aceito
 - **Escopo:** `src/notasbr/schemas/bpe-1.00/`, `app/bpe/` (pedido, gerador, evento), matriz do BP-e

@@ -75,7 +75,7 @@ def test_xsd_versionados_sao_os_bytes_do_pacote_vigente() -> None:
 
 
 def test_pacote_sn_contem_o_da_nt_2026_004_e_so_acrescenta_o_simples() -> None:
-    """ADR 0020: o PL NT 2026.005 SN 1.01 é cumulativo sobre o PL NT 2026.004 RTC 1.02."""
+    """ADR 0042: o PL NT 2026.005 SN 1.01 é cumulativo sobre o PL NT 2026.004 RTC 1.02."""
 
     def xsds(nome: str) -> dict[str, bytes]:
         with zipfile.ZipFile(INSUMOS / "esquemas" / nome) as pacote:
@@ -344,7 +344,7 @@ def test_tipos_transmitidos_cabem_no_pedido_de_evento_do_v2() -> None:
 
 
 def test_catalogo_tem_a_recepcao_do_tm_so_em_mg_e_svrs_e_a_do_ta_so_na_svrs() -> None:
-    """A página oficial de serviços: `BPeRecepcaoTM` em MG e SVRS, `BPeRecepcaoTA` só na SVRS (ADR 0020 §4)."""
+    """A página oficial de serviços: `BPeRecepcaoTM` em MG e SVRS, `BPeRecepcaoTA` só na SVRS (ADR 0042 §4)."""
     linhas = json.loads(bpe_svrs.DESTINO_ENDPOINTS.read_text(encoding="utf-8"))
     por_servico: dict[str, set[tuple[str, str]]] = {}
     for linha in linhas:

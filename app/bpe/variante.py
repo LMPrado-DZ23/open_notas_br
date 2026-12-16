@@ -1,7 +1,7 @@
 """As três variantes do modelo 63: BP-e normal, BP-e TM (transporte metropolitano) e BP-e TA (transporte aéreo).
 
 Compartilham a chave de acesso, a numeração, a consulta, o status e o registro de eventos; mudam a raiz, o XSD, o
-serviço de recepção, o documento processado e os eventos permitidos (ADR 0020 §4, com a fonte de cada linha). Um
+serviço de recepção, o documento processado e os eventos permitidos (ADR 0042 §4, com a fonte de cada linha). Um
 documento gravado sabe a variante pela raiz do XML assinado: a chave é a mesma nas três.
 """
 

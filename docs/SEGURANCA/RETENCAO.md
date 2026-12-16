@@ -31,3 +31,8 @@ pedido de eliminação sobre documento dentro do prazo é **recusado**, com o di
 Eliminação **não** é "apagar a linha": o documento fiscal é evidência de autorização (A5) e a trilha de auditoria é
 append-only. A política de eliminação de dado pessoal em documento fora do prazo será implementada junto das rotas de
 LGPD (F7), e o que ela **não** pode fazer já está definido aqui.
+
+**Trilha de auditoria (ADR 0041).** A trilha é encadeada por HMAC, e o dado pessoal dela (`ator`, `recurso_id`,
+`detalhe`) fica **fora** do HMAC: entra só um compromisso com sal aleatório por evento. Fora do prazo acima,
+`app/core/auditoria_cadeia.eliminar_dados_pessoais` anula esses campos e o sal sem quebrar a cadeia; dentro do prazo,
+recusa com o texto de `motivo_da_recusa`. O banco aceita essa alteração e nenhuma outra. A rota pública continua na F7.

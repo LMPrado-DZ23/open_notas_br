@@ -17,12 +17,11 @@ from xml.etree import ElementTree as ET
 
 from notasbr.chave import montar_chave
 from notasbr.xml_util import local
-from tests.construir import CNPJ_DESTINATARIO, CNPJ_EMITENTE, cte, mdfe, nfe, transformar
+from tests.construir import CNPJ_DESTINATARIO, CNPJ_EMITENTE, NS_CTE, mdfe, nfe, transformar
 
 CPF_CONSUMIDOR = "11144477735"
 CNPJ_TRANSPORTADORA = "11222333000181"
 URL_CONSULTA_NFCE = "https://www.exemplo.fazenda.gov.br/nfce/consulta"
-QR_CTE = "https://www.exemplo.fazenda.gov.br/cte/qrcode?chCTe=SINTETICO"
 QR_MDFE = "https://www.exemplo.fazenda.gov.br/mdfe/qrcode?chMDFe=SINTETICO"
 
 
@@ -235,30 +234,55 @@ def nfce_cupom(
 # ----------------------------------------------------------------------
 # CT-e (DACTE)
 # ----------------------------------------------------------------------
-ICMS_CTE = {
-    "ICMS20": [
-        ("CST", "20"),
-        ("pRedBC", "10.00"),
-        ("vBC", "1350.00"),
-        ("pICMS", "12.00"),
-        ("vICMS", "162.00"),
-    ],
-    "ICMS45": [("CST", "40")],
-    "ICMS60": [
-        ("CST", "60"),
-        ("vBCSTRet", "1500.00"),
-        ("vICMSSTRet", "180.00"),
-        ("pICMSSTRet", "12.00"),
-    ],
-    "ICMSOutraUF": [
-        ("CST", "90"),
-        ("pRedBCOutraUF", "5.00"),
-        ("vBCOutraUF", "1425.00"),
-        ("pICMSOutraUF", "7.00"),
-        ("vICMSOutraUF", "99.75"),
-    ],
-    "ICMSSN": [("indSN", "1")],
+#: Grupos do ICMS por variante, no formato do pedido (`IcmsIn`): conta conferida pela regra 675.
+ICMS_CTE: dict[str, dict[str, str]] = {
+    "ICMS00": {"grupo": "ICMS00", "base": "1500.00", "aliquota": "12.00", "valor": "180.00"},
+    "ICMS20": {
+        "grupo": "ICMS20",
+        "reducao_base": "10.00",
+        "base": "1350.00",
+        "aliquota": "12.00",
+        "valor": "162.00",
+    },
+    "ICMS45": {"grupo": "ICMS45", "cst": "40"},
+    "ICMS60": {
+        "grupo": "ICMS60",
+        "base_st_retido": "1500.00",
+        "valor_st_retido": "180.00",
+        "aliquota_st_retido": "12.00",
+    },
+    "ICMSOutraUF": {
+        "grupo": "ICMSOutraUF",
+        "reducao_base": "5.00",
+        "base": "1425.00",
+        "aliquota": "7.00",
+        "valor": "99.75",
+    },
+    "ICMSSN": {"grupo": "ICMSSN"},
 }
+PROTOCOLO_CTE = "135250000000002"
+#: Tomador `toma4` do caso: CNPJ válido que não é de nenhuma outra pessoa do CT-e (regra 799).
+CNPJ_TOMADOR = "33444555000181"
+
+
+def _endereco_cte(municipio_ibge: str, municipio: str, uf: str, **extra: str) -> dict[str, str]:
+    return {
+        "logradouro": "Rua Exemplo",
+        "numero": "100",
+        "bairro": "Centro",
+        "municipio_ibge": municipio_ibge,
+        "municipio": municipio,
+        "uf": uf,
+        **extra,
+    }
+
+
+SAO_PAULO = ("3550308", "Sao Paulo", "SP")
+RIO = ("3304557", "Rio de Janeiro", "RJ")
+
+
+def _pessoa_cte(nome: str, local: tuple[str, str, str], **extra: str) -> dict[str, object]:
+    return {"nome": nome, "cnpj": CNPJ_DESTINATARIO, "endereco": _endereco_cte(*local), **extra}
 
 
 def cte_dacte(
@@ -270,57 +294,110 @@ def cte_dacte(
     chaves_nfe: int = 1,
     icms: str | None = "ICMS00",
     com_exped_receb: bool = True,
+    pedido_extra: dict[str, object] | None = None,
 ) -> bytes:
-    """CT-e com tomador. `toma3` é o código `toma` (0 rem, 1 exped, 2 receb, 3 dest).
+    """`cteProc` montado pelo **gerador de produção** (`app.cte.gerador.gerar`), sem assinatura.
 
-    `chaves_nfe` acima de 1 acrescenta NF-e transportadas, de chaves válidas e distintas. `icms`
-    é o grupo de tributação (`ICMS00`, `ICMS20`, `ICMS45`, `ICMS60`, `ICMSOutraUF`, `ICMSSN`) ou
-    `None` para CT-e sem o grupo `imp`.
+    CT-e normal rodoviário SP -> RJ (CFOP 6353), tomador destinatário contribuinte, frete de R$ 1.500,00 com
+    ICMS00 a 12%, carga de R$ 10.000,00 e `chaves_nfe` NF-e transportadas. `toma3` é o papel do tomador (0 rem,
+    1 exped, 2 receb, 3 dest) e `toma4` usa um tomador terceiro; `icms` escolhe o grupo (`ICMS_CTE`).
+
+    Variantes que o gerador recusa por regra e o DACTE precisa ler mesmo assim, porque o XML pode ser de terceiro
+    (recebidos): `toma3` `None` ou `"9"` (sem tomador definido) e `icms=None` (sem o grupo `ICMS`) são aplicadas
+    no XML depois de gerado.
     """
+    from app.cte.gerador import gerar
+    from app.cte.schemas import CTeIn
+    from lxml import etree
 
-    def enriquecer(raiz: ET.Element) -> None:
-        inf = _achar(raiz, "CTe", "infCte")
-        ide = _achar(inf, "ide")
-        _definir(ide, "tpAmb", tp_amb)
-        _filho(_achar(inf, "emit", "enderEmit"), "fone", "1155556666")
-        if toma4:
-            tomador = _filho(ide, "toma4")
-            _filho(tomador, "toma", "4")
-            _filho(tomador, "CNPJ", "11222333000181")
-            _filho(tomador, "xNome", "Tomador Quatro Exemplo")
-        elif toma3 is not None:
-            _filho(_filho(ide, "toma3"), "toma", toma3)
-        if com_exped_receb:
-            for grupo, grupo_endereco, nome in (
-                ("exped", "enderExped", "Expedidor Exemplo"),
-                ("receb", "enderReceb", "Recebedor Exemplo"),
-            ):
-                pessoa = _filho(inf, grupo)
-                _filho(pessoa, "CNPJ", CNPJ_DESTINATARIO)
-                _filho(pessoa, "xNome", nome)
-                endereco = _filho(pessoa, grupo_endereco)
-                _filho(endereco, "xLgr", "Rua Terminal")
-                _filho(endereco, "nro", "7")
-                _filho(endereco, "xMun", "Santos")
-                _filho(endereco, "UF", "SP")
-        imposto = _achar(inf, "imp")
-        grupo_icms = _achar(imposto, "ICMS")
-        if icms != "ICMS00":
-            for filho in list(grupo_icms):
-                grupo_icms.remove(filho)
-        if icms is None:
-            imposto.remove(grupo_icms)
-        elif icms != "ICMS00":
-            variante = _filho(grupo_icms, icms)
-            for campo, valor in ICMS_CTE[icms]:
-                _filho(variante, campo, valor)
-        documentos = _achar(inf, "infCTeNorm", "infDoc")
-        for numero in range(1000, 1000 + chaves_nfe - 1):
-            _filho(_filho(documentos, "infNFe"), "chave", _chave("55", numero, CNPJ_DESTINATARIO))
-        suplemento = _filho(_achar(raiz, "CTe"), "infCTeSupl")
-        _filho(suplemento, "qrCodCTe", QR_CTE)
+    chave = _chave("57", 456, CNPJ_EMITENTE)
+    papel = "4" if toma4 else (toma3 if toma3 in ("0", "1", "2", "3") else "3")
+    extra: dict[str, object] = {}
+    if com_exped_receb or papel in ("1", "2"):
+        extra["expedidor"] = _pessoa_cte("Expedidor Exemplo", SAO_PAULO, fone="1133334444")
+        extra["recebedor"] = _pessoa_cte("Recebedor Exemplo", RIO)
+    if toma4:
+        extra["tomador"] = {
+            "nome": "Tomador Quatro Exemplo",
+            "cnpj": CNPJ_TOMADOR,
+            "endereco": _endereco_cte(*SAO_PAULO),
+        }
+    pedido = {
+        "numero": 456,
+        "serie": 1,
+        "chave": chave,
+        "tipo_cte": "0",
+        "cfop": "6353",
+        "natureza_operacao": "Prestacao de servico de transporte",
+        "data_emissao": "2025-01-20T09:00:00-03:00",
+        "modal": "01",
+        "tipo_servico": "0",
+        "inicio": dict(zip(("municipio_ibge", "municipio", "uf"), SAO_PAULO, strict=True)),
+        "fim": dict(zip(("municipio_ibge", "municipio", "uf"), RIO, strict=True)),
+        "retira": "1",
+        "ind_ie_tomador": "9",
+        "papel_tomador": papel,
+        "emitente": {
+            "cnpj": CNPJ_EMITENTE,
+            "ie": "111111111111",
+            "nome": "Transportadora Exemplo LTDA",
+            "crt": "3",
+            "endereco": _endereco_cte(*SAO_PAULO, cep="01001000"),
+            "fone": "1155556666",
+        },
+        "remetente": _pessoa_cte("Remetente Exemplo", SAO_PAULO, ie="111111111111"),
+        "destinatario": _pessoa_cte("Destinatario Exemplo", RIO),
+        "valor_total": "1500.00",
+        "valor_receber": "1500.00",
+        "componentes": [{"nome": "Frete peso", "valor": "1500.00"}],
+        "icms": ICMS_CTE[icms or "ICMS00"],
+        "carga": {
+            "valor": "10000.00",
+            "produto_predominante": "Mercadoria",
+            "quantidades": [
+                {"unidade": "01", "tipo_medida": "PESO BRUTO", "quantidade": "1250.5000"},
+                {"unidade": "03", "tipo_medida": "VOLUMES", "quantidade": "12"},
+            ],
+        },
+        "rntrc": "12345678",
+        "chaves_documentos": [
+            _chave("55", 999 + indice, CNPJ_DESTINATARIO) for indice in range(chaves_nfe)
+        ],
+        "observacoes": "Entrega no horario comercial",
+        **extra,
+        **(pedido_extra or {}),
+    }
+    documento = gerar(CTeIn(**pedido).para_dominio(ambiente=tp_amb))
 
-    return transformar(cte(com_protocolo=com_protocolo), enriquecer)
+    def ns(caminho: str) -> str:
+        return "/".join(f"{{{NS_CTE}}}{parte}" for parte in caminho.split("/"))
+
+    ide = documento.find(ns("infCte/ide"))
+    if not toma4 and toma3 not in ("0", "1", "2", "3"):
+        grupo = ide.find(ns("toma3"))
+        if toma3 is None:
+            ide.remove(grupo)
+        else:
+            grupo.find(ns("toma")).text = toma3
+    if icms is None:
+        imposto = documento.find(ns("infCte/imp"))
+        imposto.remove(imposto.find(ns("ICMS")))
+
+    # Sem protocolo, o documento vai dentro do `cteProc` sem `protCTe`, como a rota de contingência o guarda.
+    proc = etree.Element(f"{{{NS_CTE}}}cteProc", nsmap={None: NS_CTE}, versao="4.00")
+    proc.append(documento)
+    if not com_protocolo:
+        return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(proc)
+    proc.append(
+        etree.fromstring(
+            f'<protCTe xmlns="{NS_CTE}" versao="4.00"><infProt><tpAmb>{tp_amb}</tpAmb>'
+            f"<verAplic>SVRS-TESTE</verAplic><chCTe>{chave}</chCTe>"
+            "<dhRecbto>2025-01-20T09:05:00-03:00</dhRecbto>"
+            f"<nProt>{PROTOCOLO_CTE}</nProt><digVal>YWJjZGVmZ2hpamtsbW5vcHFyc3Q=</digVal>"
+            "<cStat>100</cStat><xMotivo>Autorizado o uso do CT-e</xMotivo></infProt></protCTe>"
+        )
+    )
+    return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(proc)
 
 
 # ----------------------------------------------------------------------

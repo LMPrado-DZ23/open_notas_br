@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.admin_auth import exigir_chave_admin
+from app.api.admin_operador import exigir_operador_da_plataforma
 from app.consumidores import service
 from app.consumidores.deps import exigir_escopo_consumidor
 from app.consumidores.schemas import (
@@ -106,7 +106,7 @@ def _credencial_emitida(credencial: object, chave: str) -> CredencialConsumidorE
     response_model=ConsumidorCriadoOut,
     status_code=status.HTTP_201_CREATED,
     summary="Cria um consumidor e a primeira credencial (operação de plataforma)",
-    dependencies=[Depends(exigir_chave_admin)],
+    dependencies=[Depends(exigir_operador_da_plataforma)],
 )
 async def criar_consumidor(
     dados: ConsumidorCreate, db: AsyncSession = Depends(get_session)
@@ -139,7 +139,7 @@ async def criar_consumidor(
     status_code=status.HTTP_201_CREATED,
     summary="Emite credencial para um consumidor existente, inclusive o padrão (operação de plataforma)",
     description="Aceita qualquer escopo válido: é o caminho para ampliar escopo de um consumidor.",
-    dependencies=[Depends(exigir_chave_admin)],
+    dependencies=[Depends(exigir_operador_da_plataforma)],
 )
 async def emitir_credencial_admin(
     consumidor_id: uuid.UUID, dados: CredencialConsumidorIn, db: AsyncSession = Depends(get_session)
@@ -173,7 +173,7 @@ async def emitir_credencial_admin(
         "credenciais de vínculo que ele usa; reativar religa. A cota (`limite_requisicoes_por_minuto`) vale para "
         "o consumidor somado em todos os tenants que opera; `null` volta ao padrão da configuração."
     ),
-    dependencies=[Depends(exigir_chave_admin)],
+    dependencies=[Depends(exigir_operador_da_plataforma)],
 )
 async def ajustar_consumidor(
     consumidor_id: uuid.UUID, dados: ConsumidorAjusteIn, db: AsyncSession = Depends(get_session)

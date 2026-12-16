@@ -2,7 +2,7 @@
 
 Fontes (bytes em `sources/oficiais/insumos-2026-12-03/bpe/` e `sources/oficiais/bpe-servicos-2026-12-15/`, sha256 em
 `sources/manifest.yaml`): MOC BP-e 1.00b (Visão Geral, Anexo I, Anexo II), as NTs da reforma e o pacote de liberação
-PL_BPe_100b NT 2026.005 RTC SN 1.01 (`src/notasbr/schemas/bpe-1.00/`). Pacote e vigências: ADR 0020.
+PL_BPe_100b NT 2026.005 RTC SN 1.01 (`src/notasbr/schemas/bpe-1.00/`). Pacote e vigências: ADR 0042.
 
 Escopo desta entrega, e por quê:
 
@@ -10,7 +10,7 @@ Escopo desta entrega, e por quê:
   contingência off-line (`tpEmis` 2, MOC §12); a substituição (`tpBPe` 3), o grupo de multa e juros, as compras
   governamentais e a partilha do ICMS com a UF de fim (`ICMSUFFim`) são recusados com `409 CAPACIDADE_INDISPONIVEL`;
 - BP-e TM (`BPeTM`, tpBPe 4) e BP-e TA (`BPeTA`, modal 2): variantes com raiz, XSD e serviço de recepção próprios
-  (`app.bpe.variante`, ADR 0020 §4), com a mesma chave, numeração, consulta, status e registro de eventos;
+  (`app.bpe.variante`, ADR 0042 §4), com a mesma chave, numeração, consulta, status e registro de eventos;
 - só os autorizadores que a página oficial de serviços nomeia (MG, MS, MT, PR, SP e RS/SVRS): para as demais UFs não
   há fonte de qual autorizador as atende.
 """

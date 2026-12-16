@@ -241,7 +241,18 @@ def test_imagem_nao_carrega_os_pdfs_de_fonte(imagem: Imagem) -> None:
     ]
     pesado = sum((RAIZ / p).stat().st_size for p in levados)
     assert pesado < 5 * 1024 * 1024, f"sources/ na imagem pesa {pesado} bytes: {levados[:10]}"
-    assert not [p for p in levados if p.lower().endswith((".pdf", ".zip", ".xlsx"))]
+    assert not [
+        p
+        for p in levados
+        if p.lower().endswith((".pdf", ".zip", ".xlsx")) and p not in ZIPS_LIDOS_EM_RUNTIME
+    ]
+
+
+#: Único ZIP lido em runtime, com o motivo: o pacote oficial das ACs da ICP-Brasil é a âncora da conferência do A1 e
+#: tem o SHA-512 conferido **inteiro** contra o `hashsha512.txt` oficial — extraído, perderia a prova (ADR 0040).
+ZIPS_LIDOS_EM_RUNTIME = frozenset(
+    {"sources/oficiais/insumos-2026-12-04/chatgpt-auditoria/complemento-2/ACcompactado.zip"}
+)
 
 
 # --- guarda estática -------------------------------------------------------------------------------

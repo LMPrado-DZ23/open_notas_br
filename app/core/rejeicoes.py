@@ -29,6 +29,8 @@ ARQUIVO: Final = Path(__file__).resolve().parent.parent.parent / "data" / "rejei
 #: no MDF-e (`656` do MDF-e é divergência de chave), por isso a lista é por fonte.
 ESPERA_NFE: Final = frozenset({"108", "109", "656"})
 CSTAT_NAO_CATALOGADO: Final = "999"
+#: "Não consta na base de dados": resposta da consulta (NF-e 217), nunca veredito sobre o documento.
+CSTAT_NAO_CONSTA: Final = "217"
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +101,23 @@ def classe_de(fonte: str, codigo: str, tipo: str) -> Classe:
     if tipo == "resultado":
         return RESULTADO
     return CORRIGIR
+
+
+def decide_o_documento(modelo: str, cstat: str, *, consulta: bool = False) -> bool:
+    """O código é veredito do autorizador sobre o próprio documento, pelo catálogo oficial do modelo.
+
+    Decide a denegação e, na resposta à autorização, a rejeição do conteúdo (`CORRIGIR_PEDIDO`). Não decidem, porque o
+    documento pode existir no autorizador e só a consulta diz: processamento, duplicidade, serviço paralisado,
+    consumo indevido, erro não catalogado, código fora da fonte oficial e 217 "não consta", que a autorização ainda
+    em andamento pode desmentir. Na consulta (`consulta=True`) a rejeição é do pedido de consulta (ambiente,
+    certificado), não do documento: só a denegação decide.
+    """
+    achada = buscar(modelo, cstat)
+    if achada is None or cstat == CSTAT_NAO_CONSTA:
+        return False
+    if consulta:
+        return achada.classe is DENEGADO
+    return achada.classe in (CORRIGIR, DENEGADO)
 
 
 @dataclass(frozen=True, slots=True)

@@ -31,6 +31,7 @@ from tests.contrato_v2_comum import situacao
 from tests.golden_pdf import colapsar, texto_normalizado
 from tests.nfe_comum import NS, retorno_evento, retorno_nfe, retorno_stat
 from tests.test_contingencia_nfce import autorizar_com_protocolo_completo
+from tests.test_nfce_inutilizacao_integracao import ret_inut
 from tests.test_nfe_emissao_servico import PEDIDO
 
 URL_NORMAL = "https://homologacao.sefaz.invalida/nfe/ws"
@@ -213,16 +214,12 @@ async def test_svc_indisponivel_contingencia_retorno_e_regularizacao(
         f"/v1/nfe/{pendente.chave}/situacao?uf=GO", headers=tenant_pronto["cabecalho"]
     )
     assert consulta.status_code == 200 and consulta.json()["autorizada"] is False
-    roteador.respostas[URL_NORMAL] = (
-        b'<?xml version="1.0" encoding="utf-8"?>'
-        b'<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>'
-        + (
-            f'<retInutNFe xmlns="{NS}" versao="4.00"><infInut><tpAmb>2</tpAmb>'
-            "<verAplic>SVRS</verAplic><cStat>102</cStat><xMotivo>Inutilizacao homologada</xMotivo>"
-            "<cUF>52</cUF><dhRecbto>2026-12-10T10:00:00-03:00</dhRecbto>"
-            "<nProt>152260000000123</nProt></infInut></retInutNFe>"
-        ).encode()
-        + b"</soap:Body></soap:Envelope>"
+    roteador.respostas[URL_NORMAL] = ret_inut(
+        modelo="55",
+        inicial="1",
+        final="1",
+        ano=pendente.chave[2:4],
+        cnpj=pendente.chave[6:20],
     )
     inutilizada = await cliente.post(
         "/v2/nfe/inutilizacoes",

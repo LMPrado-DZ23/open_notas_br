@@ -88,6 +88,9 @@ async def enviar_certificado(
         raise HTTPException(status_code=HTTP_409, detail=str(exc)) from exc
     except ErroCertificado as exc:
         await db.rollback()
+        if exc.codigo:
+            # Recusa da conferência ICP-Brasil (ADR 0040): o handler do app devolve o código do catálogo.
+            raise
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
     await db.refresh(registro)
