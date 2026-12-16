@@ -51,7 +51,7 @@ def _documento_com_deducao() -> dict:
     }
     desconto = c.item()
     desconto["prod"].update(
-        {"cProd": "DESC", "xProd": "DESCONTO FIDELIDADE", "cClass": "5000101", "CFOP": None}
+        {"cProd": "DESC", "xProd": "DESCONTO FIDELIDADE", "cClass": "5900501", "CFOP": None}
     )
     desconto["prod"].update({"vItem_cents": 1000, "vProd_cents": 1000})
     desconto["imposto"] = {"indSemCST": "1"}
@@ -141,7 +141,7 @@ def test_sem_qrcode_nem_tributos_e_xml_que_nao_e_nfcom() -> None:
 
 
 @pytest.mark.parametrize(
-    ("cclass", "esperado"), [("0100101", "-100,00"), ("5000101", "100,00")], ids=["soma", "deducao"]
+    ("cclass", "esperado"), [("0100101", "-100,00"), ("5900501", "100,00")], ids=["soma", "deducao"]
 )
 def test_devolucao_inverte_o_sinal_do_item_e_do_total(cclass: str, esperado: str) -> None:
     """MOC NFCom Anexo I, observação geral do grupo de totais: `indDevolucao` multiplica o valor do item por -1,

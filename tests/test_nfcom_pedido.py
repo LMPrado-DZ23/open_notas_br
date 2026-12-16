@@ -21,6 +21,7 @@ from app.nfcom.pedido import (
 )
 from pydantic import ValidationError
 
+from notasbr.chave import calcular_dv
 from tests import nfcom_comum as c
 
 EM_2026 = datetime(2026, 12, 13, 13, 0, tzinfo=UTC)
@@ -333,7 +334,7 @@ class TestTotais:
     def test_cclass_de_deducao_entra_negativo_e_soma_negativa_recusa(self) -> None:
         documento = c.documento()
         desconto = c.item()
-        desconto["prod"].update({"cClass": "5000101", "vItem_cents": 3000, "vProd_cents": 3000})
+        desconto["prod"].update({"cClass": "5900501", "vItem_cents": 3000, "vProd_cents": 3000})
         desconto["imposto"] = {"indSemCST": "1"}
         desconto["prod"]["CFOP"] = None
         documento["det"].append(desconto)
@@ -362,7 +363,7 @@ def test_ponto_9_desconto_e_outras_despesas_levam_o_sinal_do_cclass() -> None:
     documento = c.documento()
     deducao = c.item()
     deducao["prod"].update(
-        {"cProd": "DED", "xProd": "DEDUCAO", "cClass": "5000101", "CFOP": None, "vItem_cents": 1300}
+        {"cProd": "DED", "xProd": "DEDUCAO", "cClass": "5900501", "CFOP": None, "vItem_cents": 1300}
     )
     deducao["prod"].update({"vDesc_cents": 300, "vOutro_cents": 100, "vProd_cents": 1100})
     deducao["imposto"] = {"indSemCST": "1"}
@@ -383,3 +384,96 @@ def test_ponto_9_infcpl_tem_o_tamanho_do_xsd() -> None:
         documento["infAdic"] = {"infCpl": invalido}
         with pytest.raises(ValidationError, match="infCpl"):
             DocumentoNFComIn.model_validate(documento)
+
+
+def _chave_anterior() -> str:
+    """Chave de uma NFCom anterior do mesmo emitente (nov/2026, número 7), referida pelo ajuste."""
+    base = f"432611{c.emitente()['CNPJ']}620010000000071" + "01234567"
+    return base + calcular_dv(base)
+
+
+class TestTabelasDaSvrs:
+    """`app.rtc` ligado à NFCom: a tabela de cClass da NFCom (Portal SVRS, `nfcom-cclass.html`) com os indicadores
+    do MOC NFCom 1.00a, Anexo I (G83, G87, G88, G89 e G100), e CST e cClassTrib pela tabela da SVRS com o indicador
+    por documento (`Contexto.modelo` = "nfcom"), NT NFCom 2025.001 RTC v1.14a, regras 002, 003, 004 e 004-a (p. 9).
+
+    Os códigos vêm da tabela extraída (`app/tax/data/tabelas_rtc_svrs.json`): 0500101 é o primeiro pré-pago,
+    1200101 o único de faturamento centralizado, 1300101 o único de cofaturamento. O exemplo antigo de dedução
+    (5000101) não existe na tabela da NFCom (as deduções são 5900101 a 5900501): os testes de dedução passaram a
+    usar 5900501 ("Outras deduções").
+    """
+
+    def _com_cclass(self, cclass: str, **ide: str) -> dict[str, Any]:
+        documento = c.documento()
+        documento["det"][0]["prod"]["cClass"] = cclass
+        documento["ide"].update(ide)
+        return documento
+
+    def _nao_tributado(self, documento: dict[str, Any], **icms90: int) -> dict[str, Any]:
+        imposto = documento["det"][0]["imposto"]
+        del imposto["ICMS00"]
+        imposto["ICMS90"] = {"CST": "90", **icms90}
+        documento["total"]["ICMSTot"] = {
+            "vBC_cents": 0,
+            "vICMS_cents": icms90.get("vICMS_cents", 0),
+        }
+        return documento
+
+    def test_cclass_fora_da_tabela_da_nfcom(self) -> None:
+        regras = _regras(self._com_cclass("0931001"))
+        assert regras == [
+            "MOC NFCom 1.00a, Anexo I, G83 (rejeição 276, p. 15): cClass fora da tabela da NFCom"
+        ]
+        _conferir(self._com_cclass("0100201"))
+
+    def test_pre_pago_exige_o_indicador(self) -> None:
+        assert [r.split(": ")[0] for r in _regras(self._com_cclass("0500101"))] == [
+            "MOC NFCom 1.00a, Anexo I, G87 (rejeição 522, p. 15)"
+        ]
+        _conferir(self._com_cclass("0500101", indPrePago="1"))
+
+    def test_faturamento_centralizado_nao_e_tributado(self) -> None:
+        assert [r.split(": ")[0] for r in _regras(self._com_cclass("1200101"))] == [
+            "MOC NFCom 1.00a, Anexo I, G89 (rejeição 269, p. 15)"
+        ]
+        destacado = self._nao_tributado(self._com_cclass("1200101"), vICMS_cents=0)
+        assert "G89" in _regras(destacado)[0]
+        _conferir(self._nao_tributado(self._com_cclass("1200101")))
+
+    def test_faturamento_centralizado_so_na_normal_ou_substituicao(self) -> None:
+        ajuste = self._nao_tributado(self._com_cclass("1200101", finNFCom="4"))
+        ajuste["det"][0].update({"chNFComAnt": _chave_anterior(), "nItemAnt": "1"})
+        del ajuste["gFat"]
+        regras = _regras(ajuste)
+        assert [r for r in regras if "G88" in r] == [
+            "MOC NFCom 1.00a, Anexo I, G88 (rejeição 277, p. 15): cClass de faturamento centralizado só na NFCom"
+            " normal ou de substituição"
+        ], regras
+
+    def test_cofaturamento_e_capacidade_por_falta_do_cnpjld(self) -> None:
+        codigo, detalhes = _recusa(self._nao_tributado(self._com_cclass("1300101")))
+        assert codigo == "CAPACIDADE_INDISPONIVEL"
+        assert detalhes[0]["capacidade"] == "cClass=1300101" and "G100" in detalhes[0]["motivo"]
+
+    @pytest.mark.parametrize(
+        ("cst", "cclasstrib", "regra"),
+        [
+            ("550", "550020", "regra 004-a (rejeição 388"),
+            ("999", "999001", "regra 002 (rejeição 311"),
+            ("000", "000999", "regra 003 (rejeição 312"),
+            ("000", "410001", "regra 004 (rejeição 313"),
+        ],
+        ids=["so-na-nfe", "cst-inexistente", "classificacao-inexistente", "cst-incompativel"],
+    )
+    def test_cst_e_cclasstrib_pela_tabela_da_svrs(
+        self, cst: str, cclasstrib: str, regra: str
+    ) -> None:
+        documento = c.documento()
+        documento["det"][0]["imposto"]["IBSCBS"] = {"CST": cst, "cClassTrib": cclasstrib}
+        regras = _regras(documento)
+        assert any(regra in r for r in regras), regras
+
+    def test_classificacao_permitida_na_nfcom_passa(self) -> None:
+        documento = c.documento()
+        documento["det"][0]["imposto"]["IBSCBS"] = {"CST": "820", "cClassTrib": "820008"}
+        _conferir(documento)

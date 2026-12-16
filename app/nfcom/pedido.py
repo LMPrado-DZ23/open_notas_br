@@ -9,7 +9,10 @@ Conferências, todas juntas antes de recusar (o cliente corrige tudo de uma vez)
 1. `PEDIDO_INVALIDO` — esquema (Pydantic, campo desconhecido recusado) e escolhas do leiaute (um destinatário,
    um grupo de ICMS);
 2. `CAPACIDADE_INDISPONIVEL` — `tpFat` diferente de 0 (cofaturamento e faturamento centralizado, fora desta entrega);
-3. `REGRA_LEIAUTE` — regras do Anexo I conferíveis sem o autorizador, cada uma com a regra e a rejeição. Da NFCom
+3. `REGRA_LEIAUTE` — regras do Anexo I conferíveis sem o autorizador, cada uma com a regra e a rejeição. Tabelas da
+   SVRS (`app.rtc.tabelas`): cClass na tabela da NFCom e o que os indicadores dele exigem (G83, G87, G88 e G89; o
+   cofaturamento, G100, recusa como capacidade) e CST e cClassTrib vigentes, compatíveis e permitidos na NFCom (NT 2025.001 RTC v1.14a, regras 002,
+   003, 004 e 004-a, p. 9; `Contexto.modelo` = "nfcom" da tabela de cClassTrib). Da NFCom
    de substituição e de ajuste (G43 a G66): G43, G44, G45, G46, G47, G53, G58, G59, G64 e G80 conferem aqui; as que
    dependem de o autorizador conhecer a nota anterior (G48 a G52, G54 a G56, G60 a G63, G66 e o tpFat da anterior
    na G65) ficam com ele (`docs/adr/0019-nfcom-substituicao-e-ajuste.md`);
@@ -34,6 +37,8 @@ from app.contrato_v2.pedido import arredonda_par
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.ufs import UfDesconhecida, codigo_de, sigla_de
 from app.danfse.localidades import municipio
+from app.rtc import tabelas
+from app.rtc.regras import Rotulos, conferir_classificacao
 from notasbr.cadastros import cnpj_valido
 from notasbr.chave import calcular_dv
 
@@ -48,6 +53,21 @@ CFOP_NFCOM = frozenset(
 )
 #: Tolerância da regra G86 (rejeição 435): R$ 0,05 para mais ou para menos.
 TOLERANCIA_G86 = 5
+ANEXO = "MOC NFCom 1.00a, Anexo I"
+NT_RTC = "NT NFCom 2025.001 RTC v1.14a"
+#: Regras do CST e do cClassTrib (`app.rtc.regras.conferir_classificacao`) na NT da reforma da NFCom, p. 9. A NFCom
+#: não tem `gTribRegular` no pedido: as chaves do grupo regular não são usadas.
+ROTULOS_CLASSIFICACAO = Rotulos(
+    regra={
+        "cst": f"{NT_RTC}, regra 002 (rejeição 311, p. 9)",
+        "classificacao": f"{NT_RTC}, regra 003 (rejeição 312, p. 9)",
+        "classificacao_cst": f"{NT_RTC}, regra 004 (rejeição 313, p. 9)",
+        "classificacao_modelo": f"{NT_RTC}, regra 004-a (rejeição 388, p. 9)",
+    },
+    reducao_vedada_sem_aliquota=False,
+    reducao_compra_gov_so_com_aliquota=False,
+    compra_gov_uf=False,
+)
 
 
 # ----------------------------------------------------------------------------------- grupos
@@ -799,6 +819,75 @@ def _conferir_item(erros: _Coletor, n: int, det: DetNFComIn) -> None:
             )
 
 
+def _conferir_cclass(erros: _Coletor, n: int, det: DetNFComIn, ide: IdeNFComIn) -> None:
+    """cClass na tabela da NFCom do Portal SVRS (`app.rtc.tabelas`) e o que os indicadores dele exigem (Anexo I,
+    pp. 15-16). Só o faturamento normal (tpFat 0) é montado, então G92 e G101 (tpFat 1 e 2) não se aplicam. O item de
+    cofaturamento exige o CNPJLD (G100), que o pedido ainda não monta: recusa como capacidade, e G95 e G98 (as outras
+    exigências do cClass de cofaturamento) ficam para quando o CNPJLD for montado."""
+    prod = det.prod
+    classe = tabelas.cclass("nfcom", prod.cClass)
+    if classe is None:
+        erros.add(
+            CodigoErro.REGRA_LEIAUTE,
+            item=n,
+            campo="prod.cClass",
+            regra=f"{ANEXO}, G83 (rejeição 276, p. 15): cClass fora da tabela da NFCom",
+            recebido=prod.cClass,
+        )
+        return
+    icms90 = det.imposto.ICMS90
+    sem_destaque = icms90 is not None and icms90.vICMS_cents is None
+    recusas = (
+        (
+            classe.pre_pago and ide.indPrePago is None,
+            f"{ANEXO}, G87 (rejeição 522, p. 15): cClass de serviço pré-pago exige ide.indPrePago",
+        ),
+        (
+            classe.fat_centralizado and ide.finNFCom not in ("0", "3"),
+            f"{ANEXO}, G88 (rejeição 277, p. 15): cClass de faturamento centralizado só na NFCom normal ou de"
+            " substituição",
+        ),
+        (
+            classe.fat_centralizado and not sem_destaque,
+            f"{ANEXO}, G89 (rejeição 269, p. 15): item de faturamento centralizado não é tributado (ICMS90 sem"
+            " destaque de ICMS)",
+        ),
+    )
+    for recusa, regra in recusas:
+        if recusa:
+            erros.add(
+                CodigoErro.REGRA_LEIAUTE,
+                item=n,
+                campo="prod.cClass",
+                regra=regra,
+                recebido=prod.cClass,
+            )
+    if classe.cofaturamento:
+        erros.add(
+            CodigoErro.CAPACIDADE_INDISPONIVEL,
+            item=n,
+            campo="prod.cClass",
+            capacidade=f"cClass={prod.cClass}",
+            motivo=f"{ANEXO}, G100 (rejeição 263, p. 16): item de cofaturamento exige o CNPJLD, que o pedido ainda"
+            " não monta",
+        )
+
+
+def _conferir_classificacao(erros: _Coletor, n: int, det: DetNFComIn, emissao: date) -> None:
+    ibscbs = det.imposto.IBSCBS
+    if ibscbs is not None:
+        conferir_classificacao(
+            erros.add,
+            n,
+            cst=ibscbs.CST,
+            c_class_trib=ibscbs.cClassTrib,
+            regular=None,
+            emissao=emissao,
+            rotulos=ROTULOS_CLASSIFICACAO,
+            modelo="nfcom",
+        )
+
+
 def _somar(documento: DocumentoNFComIn, valor: Callable[[DetNFComIn], int | None]) -> int:
     return sum(sinal(det) * (valor(det) or 0) for det in documento.det)
 
@@ -930,6 +1019,8 @@ def conferir(
     _conferir_cabecalho(erros, emitente, documento, hoje=dh_emissao.date())
     for n, det in enumerate(documento.det, start=1):
         _conferir_item(erros, n, det)
+        _conferir_cclass(erros, n, det, documento.ide)
+        _conferir_classificacao(erros, n, det, dh_emissao.date())
     totais = calcular_totais(documento, ano_emissao=dh_emissao.year)
     _conferir_totais(erros, documento.total, totais)
     erros.levantar()

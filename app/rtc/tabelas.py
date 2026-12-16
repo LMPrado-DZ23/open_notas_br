@@ -57,6 +57,10 @@ class CClass:
     cbs_zero: bool
     fat_conjunto: bool
     fat_agregado: bool
+    #: Só na tabela da NFCom (MOC NFCom 1.00a, Anexo I, G87, G88 e G95).
+    pre_pago: bool = False
+    fat_centralizado: bool = False
+    cofaturamento: bool = False
 
 
 def _vigente(registro: dict[str, Any], quando: date) -> bool:
@@ -119,6 +123,9 @@ def cclass(modelo: str, codigo: str) -> CClass | None:
         cbs_zero=achado["cbs_zero"],
         fat_conjunto=achado.get("fat_conjunto", False),
         fat_agregado=achado.get("fat_agregado", False),
+        pre_pago=achado.get("pre_pago", False),
+        fat_centralizado=achado.get("fat_centralizado", False),
+        cofaturamento=achado.get("cofaturamento", False),
     )
 
 
