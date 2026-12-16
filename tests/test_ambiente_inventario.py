@@ -87,6 +87,9 @@ EXCECOES: dict[tuple[str, str], str] = {
     ("app/api/v1/transportes_cteos.py", "ambiente: str = Field(default='homologacao'"): (
         "padrão público da emissão de CT-e OS; produção exige pedido explícito (A6)"
     ),
+    ("app/api/v1/transportes_ctesimp.py", "ambiente: str = Field(default='homologacao'"): (
+        "padrão público da emissão do CT-e Simplificado; produção exige pedido explícito (A6)"
+    ),
     ("app/api/v1/transportes_transmissao.py", "ambiente: str = Field(default='homologacao'"): (
         "padrão público da emissão de CT-e e de MDF-e; produção exige pedido explícito (A6)"
     ),

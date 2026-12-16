@@ -25,8 +25,8 @@ def _regras(crt: str, icms: dict, *, modelo: str = "55", cfop: str = "5102", **e
     corpo["emitente"]["crt"] = crt
     if modelo == "65":
         corpo["nfce"] = {
-            "url_qrcode": "https://nfce.example.invalid/qrcode",
-            "url_consulta": "https://nfce.example.invalid/consulta",
+            "url_qrcode": "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+            "url_consulta": "www.sefaz.go.gov.br/nfce/consulta",
         }
     try:
         converter(PedidoV2In.model_validate(corpo), modelo_codigo=modelo)

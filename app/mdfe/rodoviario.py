@@ -232,7 +232,7 @@ def _conferir_proprietario(
         )
 
 
-def _conferir_pagamento(pagamento: Pagamento, *, data_emissao: date) -> None:
+def conferir_pagamento(pagamento: Pagamento, *, data_emissao: date) -> None:
     documento = pagamento.cpf or pagamento.cnpj
     if documento is not None and not _documento_valido(documento):
         raise _recusa(
@@ -337,7 +337,7 @@ def _conferir_antt(antt: InformacoesANTT, *, data_emissao: date, regras_de_prest
     if regras_de_prestador:
         # F52 a F63 só valem com "regras de prestador": no carga própria sem `tpTransp` o MOC não as aplica.
         for pagamento in antt.pagamentos:
-            _conferir_pagamento(pagamento, data_emissao=data_emissao)
+            conferir_pagamento(pagamento, data_emissao=data_emissao)
 
 
 def conferir(
@@ -455,7 +455,7 @@ def _proprietario(pai: etree._Element, proprietario: Proprietario | None) -> Non
     _sub(prop, "tpProp", proprietario.tipo)
 
 
-def _pagamento(pai: etree._Element, pagamento: Pagamento) -> None:
+def xml_pagamento(pai: etree._Element, pagamento: Pagamento) -> None:
     pag = _sub(pai, "infPag")
     _opcional(pag, "xNome", pagamento.nome)
     _identificacao(
@@ -522,7 +522,7 @@ def _antt(pai: etree._Element, antt: InformacoesANTT) -> None:
             _sub(contrato, "NroContrato", contratante.contrato.numero)
             _sub(contrato, "vContratoGlobal", _dinheiro(contratante.contrato.valor_global))
     for pagamento in antt.pagamentos:
-        _pagamento(inf, pagamento)
+        xml_pagamento(inf, pagamento)
 
 
 def montar(inf_modal: etree._Element, modal: ModalRodoviario) -> etree._Element:
@@ -582,5 +582,7 @@ __all__ = [
     "ValePedagio",
     "VeiculoTracao",
     "conferir",
+    "conferir_pagamento",
     "montar",
+    "xml_pagamento",
 ]

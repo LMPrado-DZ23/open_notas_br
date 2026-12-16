@@ -30,7 +30,8 @@ from cryptography.hazmat.primitives.serialization import (
 )
 from cryptography.x509.oid import NameOID
 
-from tests.test_fase2_certificado import CNPJ, SENHA, _der_utf8, gerar_pfx
+from tests.icp_sintetica import der_texto as _der_utf8
+from tests.test_fase2_certificado import CNPJ, SENHA, gerar_pfx
 
 #: OID de outro dado de pessoa física/jurídica do SAN ICP-Brasil (não é CNPJ).
 OID_OUTRO = x509.ObjectIdentifier("2.16.76.1.3.1")

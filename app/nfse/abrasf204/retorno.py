@@ -40,6 +40,10 @@ ELEMENTO_RESPOSTA: Final[dict[Operacao, str]] = {
     Operacao.CONSULTAR_NFSE_POR_RPS: "ConsultarNfseRpsResposta",
     Operacao.CONSULTAR_LOTE_RPS: "ConsultarLoteRpsResposta",
     Operacao.CANCELAR_NFSE: "CancelarNfseResposta",
+    Operacao.SUBSTITUIR_NFSE: "SubstituirNfseResposta",
+    Operacao.CONSULTAR_NFSE_SERVICO_PRESTADO: "ConsultarNfseServicoPrestadoResposta",
+    Operacao.CONSULTAR_NFSE_SERVICO_TOMADO: "ConsultarNfseServicoTomadoResposta",
+    Operacao.CONSULTAR_NFSE_POR_FAIXA: "ConsultarNfseFaixaResposta",
 }
 
 
@@ -76,6 +80,9 @@ class NfseRetornada:
     cancelada: bool
     #: CNPJ ou CPF do `Prestador` da declaração que originou a nota.
     prestador: str | None = None
+    #: CNPJ ou CPF do tomador e do intermediário da declaração, quando identificados.
+    tomador: str | None = None
+    intermediario: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +101,10 @@ class RetornoAbrasf:
     data_hora_cancelamento: str | None = None
     #: `numero/cpf_cnpj/codigo_municipio` da nota cuja confirmação de cancelamento veio no retorno.
     nfse_cancelada: tuple[str, str, str] | None = None
+    #: `NfseSubstituida` do `SubstituirNfse`; a substituta (`NfseSubstituidora`) é a única de `nfses`.
+    nfse_substituida: NfseRetornada | None = None
+    #: `Pagina` de `ListaNfse` nas consultas por filtro.
+    pagina: str | None = None
 
 
 def _q(*nomes: str) -> str:
@@ -122,6 +133,12 @@ def _cpf_cnpj(raiz: etree._Element, *caminho: str) -> str:
     return _texto(grupo, "Cnpj") or _texto(grupo, "Cpf") or ""
 
 
+def _documento_opcional(raiz: etree._Element, *caminho: str) -> str | None:
+    """`CpfCnpj` de um grupo que pode não existir na declaração (tomador e intermediário)."""
+    grupo = raiz.find(_q(*caminho, "CpfCnpj"))
+    return None if grupo is None else _texto(grupo, "Cnpj") or _texto(grupo, "Cpf")
+
+
 def _mensagens(raiz: etree._Element, *caminho: str) -> tuple[Mensagem, ...]:
     """`MensagemRetorno` da lista no caminho exato do XSD (`raiz/<caminho>/MensagemRetorno`)."""
     return tuple(
@@ -147,6 +164,10 @@ def _nfse(comp: etree._Element) -> NfseRetornada:
         rps=_ident_rps(inf, *declaracao, "Rps", "IdentificacaoRps"),
         cancelada=comp.find(_q("NfseCancelamento")) is not None,
         prestador=_cpf_cnpj(inf, *declaracao, "Prestador"),
+        tomador=_documento_opcional(inf, *declaracao, "TomadorServico", "IdentificacaoTomador"),
+        intermediario=_documento_opcional(
+            inf, *declaracao, "Intermediario", "IdentificacaoIntermediario"
+        ),
     )
 
 
@@ -170,7 +191,13 @@ def interpretar(operacao: Operacao, xml: bytes) -> RetornoAbrasf:
 
     situacao = _texto(raiz, "Situacao")
     # `CompNfse` é filho direto em ConsultarNfseRpsResposta e filho de `ListaNfse` nas demais.
-    compostos = [*raiz.iterfind(_q("CompNfse")), *raiz.iterfind(_q("ListaNfse", "CompNfse"))]
+    substituicao = ("RetSubstituicao",)
+    compostos = [
+        *raiz.iterfind(_q("CompNfse")),
+        *raiz.iterfind(_q("ListaNfse", "CompNfse")),
+        *raiz.iterfind(_q(*substituicao, "NfseSubstituidora", "CompNfse")),
+    ]
+    substituida = raiz.find(_q(*substituicao, "NfseSubstituida", "CompNfse"))
     cancelamento = ("RetCancelamento", "NfseCancelamento", "Confirmacao")
     pedido = (*cancelamento, "Pedido", "InfPedidoCancelamento", "IdentificacaoNfse")
     identificacao = raiz.find(_q(*pedido))
@@ -179,8 +206,11 @@ def interpretar(operacao: Operacao, xml: bytes) -> RetornoAbrasf:
         sucesso=False,
         erros=_mensagens(raiz, "ListaMensagemRetorno")
         + _mensagens(raiz, "ListaMensagemRetornoLote"),
-        alertas=_mensagens(raiz, "ListaNfse", "ListaMensagemAlertaRetorno"),
+        alertas=_mensagens(raiz, "ListaNfse", "ListaMensagemAlertaRetorno")
+        + _mensagens(raiz, *substituicao, "NfseSubstituida", "ListaMensagemAlertaRetorno"),
         nfses=tuple(_nfse(comp) for comp in compostos),
+        nfse_substituida=None if substituida is None else _nfse(substituida),
+        pagina=_texto(raiz, "ListaNfse", "Pagina"),
         protocolo=_texto(raiz, "Protocolo"),
         numero_lote=_texto(raiz, "NumeroLote"),
         data_recebimento=_texto(raiz, "DataRecebimento"),

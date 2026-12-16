@@ -46,3 +46,16 @@ sources/oficiais/motor-tributario-3-2026-12-14/* -text
 # Fontes oficiais da NF3e (MOC, NT, pacote de schemas e as páginas Serviços e Documentos do portal): o sha256 em
 # sources/manifest.yaml é dos bytes baixados. Mesma correção.
 sources/oficiais/nf3e-2026-12-13/* -text
+# DOC-ICP-04 compilado (ITI): o sha256 em sources/manifest.yaml é dos bytes baixados.
+sources/oficiais/iti-doc-icp-04-2026-12-15/* -text
+# Páginas "Documentos" do portal SVRS (detector de NT, V7 §10.8): sha256 em sources/manifest.yaml dos bytes baixados.
+sources/oficiais/portal-svrs-documentos-2026-12-15/* -text
+# Páginas oficiais dos web services da NF-e (Portal Nacional e SVRS): sha256 dos bytes baixados (CRLF).
+sources/oficiais/webservices-nfe-2026-12-15/*.html -text
+# Gerados por scripts/extrair_webservices_nfe.py; o --check compara bytes.
+data/nfe_servicos_oficial.json -text
+data/endpoints_nfe_oficial.json -text
+# Fontes oficiais da SEFAZ-SP do EPEC da NFC-e: sha256 em sources/manifest.yaml dos bytes baixados (CRLF).
+sources/oficiais/nfce-epec-sp-2026-12-15/*.html -text
+# Endereços do QR Code e da consulta da NFC-e por UF (Portal Nacional da NFC-e): sha256 dos bytes baixados (CRLF).
+sources/oficiais/nfce-qrcode-uf-2026-12-15/*.html -text

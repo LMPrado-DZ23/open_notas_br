@@ -13,7 +13,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfe_nfce.py",
           "fonte": "",
-          "nota": "POST /v1/nfe/gerar e /v1/nfe/emitir: XML conferido campo a campo contra o pedido (ide, emit, dest, itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; NT 2025.002-RTC v1.61 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, 211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py"
+          "nota": "POST /v1/nfe/gerar e /v1/nfe/emitir: XML conferido campo a campo contra o pedido (ide, emit, dest, itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; NT 2025.002-RTC v1.61 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, 211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py; endereço dos eventos RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py"
         },
         {
           "capacidade": "validação XSD",
@@ -83,7 +83,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_nfe_consulta.py",
           "fonte": "",
-          "nota": "GET /v1/nfe/{chave}/situacao e POST .../reconciliar com consSitNFe validado no XSD oficial (PL 010d, REFERENCIAS §17); 217 marca NAO_CONSTA e não autoriza; status do serviço é outra coisa"
+          "nota": "GET /v1/nfe/{chave}/situacao e POST .../reconciliar (chave com tpEmis 6/7 vai à SVC que a autorizou, Anexo III §2.1.3.4 f: tests/test_nfe_svc_rotas.py) com consSitNFe validado no XSD oficial (PL 010d, REFERENCIAS §17); 217 marca NAO_CONSTA e não autoriza; status do serviço é outra coisa"
         },
         {
           "capacidade": "cancelamento",
@@ -93,7 +93,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_nfe_eventos_transmissao.py",
           "fonte": "",
-          "nota": "evento 110111 com campos da MOC 7.0 §4.9.1, envelope validado no XSD oficial; HOMOLOGATED depende de credenciamento (D2)"
+          "nota": "evento 110111 com campos da MOC 7.0 §4.9.1, envelope validado no XSD oficial; endereço do NFeRecepcaoEvento por UF do emitente e ambiente do documento (27 UF x 2) da página oficial Relação de Serviços Web, nas rotas reais (tests/test_nfe_eventos_endpoints_rotas.py); NF-e autorizada na SVC (tpEmis 6/7) é cancelada na SVC-AN/SVC-RS que a autorizou, com o circuito dela (Anexo III §2.1.3.4 c; tests/test_nfe_svc_rotas.py); HOMOLOGATED depende de credenciamento (D2)"
         },
         {
           "capacidade": "carta de correção",
@@ -103,7 +103,7 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_nfe_eventos_transmissao.py",
           "fonte": "",
-          "nota": "evento 110110 com xCorrecao e xCondUso literal (§4.10.1); sequência por tipo; HOMOLOGATED depende de credenciamento (D2)"
+          "nota": "evento 110110 com xCorrecao e xCondUso literal (§4.10.1); sequência por tipo; mesmo endereço oficial por UF e ambiente do cancelamento, também para a NF-e da SVC (a SVC não atende CC-e, §2.1.3.4 d); HOMOLOGATED depende de credenciamento (D2)"
         },
         {
           "capacidade": "inutilização",
@@ -119,21 +119,21 @@
           "capacidade": "manifestação do destinatário",
           "escopo": {},
           "implementacao": "IMPLEMENTED",
-          "validacao": "TESTED_LOCAL",
+          "validacao": "TESTED_INTEGRATION",
           "dependencia": "AUTORIZACAO_DO_DONO",
-          "evidencia": "tests/test_nfe_manifestacao_rota.py",
+          "evidencia": "tests/test_nfe_recebidos_integracao.py",
           "fonte": "",
-          "nota": "4 eventos (210200/210210/210220/210240) com o mapa do XSD oficial, assinatura por evento, rota e persistência; falta A1 ICP-Brasil para transmitir. Endpoint do AN confirmado na página oficial"
+          "nota": "POST /v2/recebidos/{chave}/manifestacao nos 4 eventos (210200/210210/210220/210240): envEvento que sai validado no envConfRecebto_v1.00.xsd, assinatura conferida sem signxml contra o A1 de teste do tenant (byte adulterado e outro certificado invalidam), retEnvEvento do XSD, registro relido depois de descartar o pool e outro tenant 404; repetição, recusa e queda em tests/test_recebidos_rotas.py e a rota v1 em tests/test_nfe_manifestacao_rota.py. Transporte falso; falta A1 ICP-Brasil para transmitir. Endpoint do AN (cOrgao 90) confirmado nas páginas oficiais de produção e de homologação (hom1.nfe.fazenda.gov.br); a rota usa a linha AN, não a UF da chave"
         },
         {
           "capacidade": "distribuição DF-e",
           "escopo": {},
           "implementacao": "IMPLEMENTED",
-          "validacao": "TESTED_LOCAL",
+          "validacao": "TESTED_INTEGRATION",
           "dependencia": "AUTORIZACAO_DO_DONO",
-          "evidencia": "tests/test_nfe_dfe_servico.py",
+          "evidencia": "tests/test_nfe_recebidos_integracao.py",
           "fonte": "",
-          "nota": "distNSU/consNSU/consChNFe, docZip com teto de descompressão, dedup por NSU e controle de NSU; namespace/SOAPAction por referências de terceiro corroboradas (D27-A aberto); WSDL oficial 403"
+          "nota": "POST /v2/recebidos/sincronizar com PostgreSQL real e retDistDFeInt do XSD 1.01: distNSU parte do ultNSU gravado (0 → 2 → 4) e não volta com o 137 zerado; queda no meio do lote não deixa nada e o mesmo pedido grava tudo; 137 e 656 gravam uma hora e barram distNSU e consNSU sem tocar o transporte (o ultNSU do 656 não é adotado); duas instâncias da aplicação ao mesmo tempo, a segunda parada na trava (evento observado, sem relógio), sem NSU em dobro nem regresso. consChNFe e o docZip com teto em tests/test_nfe_dfe_servico.py. Namespace/SOAPAction por referências de terceiro corroboradas (D27-A aberto; WSDL oficial 403); transporte falso, sem AN real"
         },
         {
           "capacidade": "contingência",
@@ -188,7 +188,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfe_nfce.py",
           "fonte": "",
-          "nota": "POST /v1/nfce/gerar: mod=65 conferido campo a campo contra o pedido, número reservado na chave, QR Code v3 (?p=chave|3|tpAmb) e urlChave; sem transmissão"
+          "nota": "POST /v1/nfce/gerar: mod=65 conferido campo a campo contra o pedido, número reservado na chave, QR Code v3 (?p=chave|3|tpAmb) e urlChave; sem transmissão. QR Code por registry UF -> versão e URL (app/nfe/qrcode_uf.py: v3 em todas as UF pela NT 2025.001 v1.03, v2 sem data de fim e recusado para pessoa física; URL oficial só de SP), v2 com o CSC lido do cofre e CSC_AUSENTE antes de numerar, hash e modelos conferidos contra os exemplos do Manual DANFE NFC-e v6.0 §4.3.6.1, §4.4.1 e §4.4.2 (tests/test_nfce_qrcode_registry.py, tests/test_nfce_qrcode_csc_rota.py); infRespTec também na off-line. URL do QR Code e urlChave das 27 UF pelo Portal Nacional da NFC-e (data/nfce_qrcode_uf.json, scripts.extrair_qrcode_nfce --check), com a vigência da página (GO, MG, PB, RJ, RN) e SP pela página da SEFAZ-SP (QR concorda; urlChave de produção diverge e vale a da SEFAZ-SP); preenchidas pelo motor quando o pedido não as traz e conferidas antes de numerar. AM e MA: linha da página não utilizável (sem esquema, espaço, parâmetro de exemplo), vale a URL do pedido"
         },
         {
           "capacidade": "validação XSD",
@@ -244,11 +244,11 @@
           "capacidade": "consulta de recibo",
           "escopo": {},
           "implementacao": "IMPLEMENTED",
-          "validacao": "TESTED_LOCAL",
+          "validacao": "TESTED_INTEGRATION",
           "dependencia": "CERTIFICADO_A1",
-          "evidencia": "tests/test_nfce_consulta_recibo.py",
+          "evidencia": "tests/test_nfce_recibo_integracao.py",
           "fonte": "",
-          "nota": "fila idempotente por tenant/chave, estados locais e simulação de 103/104/100/106; consReciNFe real e homologação continuam fora do escopo"
+          "nota": "POST /v1/nfe/recibos/{recibo}?uf=..&modelo=65: consReciNFe validado no XSD para o NFeRetAutorizacao do modelo 65 da tabela (não o do 55); 104 com protNFe 100 grava protocolo e procNFe (procNFe_v4.00.xsd, digVal igual ao DigestValue e assinatura conferida contra o A1 do tenant), relidos depois de descartar o pool; 105 não muda nada, 225 não vira autorização, resposta tardia não rebaixa a autorizada; sem modelo a rota segue a da NF-e e não toca a NFC-e, e outro tenant com o mesmo recibo não alcança a nota. A fila local com desfecho simulado continua em tests/test_nfce_consulta_recibo.py. Transporte falso; endpoints do modelo 65 da tabela por UF (fonte de terceiro, nfephp)"
         },
         {
           "capacidade": "consulta por chave/situação",
@@ -268,7 +268,19 @@
           "dependencia": "CERTIFICADO_A1",
           "evidencia": "tests/test_contrato_v2.py",
           "fonte": "",
-          "nota": "transmitido pelo contrato v2 (POST /v2/nfce/documentos/{referencia}/eventos): evento 110111 assinado, envEvento validado no XSD oficial, retEvento com protocolo e procEventoNFe servido por rota (ONB-111). Contra SEFAZ simulada e dublê de transporte; sem homologação real. A rota v1 de intenção local continua em tests/test_nfce_cancelamento.py"
+          "nota": "transmitido pelo contrato v2 (POST /v2/nfce/documentos/{referencia}/eventos): evento 110111 assinado, envEvento validado no XSD oficial, retEvento com protocolo e procEventoNFe servido por rota (ONB-111). Contra SEFAZ simulada e dublê de transporte; sem homologação real. Endereço do evento do modelo 65 pela página oficial da NFC-e (SVRS) em AM, GO, MS, MT, PR, RS e SP, produção e homologação, e nunca o do 55 (tests/test_nfce_eventos_endpoints_rotas.py); as outras 20 UF seguem com a linha de terceiro (ACBr) até a relação UF -> autorizador da NFC-e entrar como fonte oficial. O cancelamento por substituição (110112) tem linha própria. POST /v1/nfce/{chave}/cancelamento transmite pelo mesmo registro de evento (prova, 573 com consulta, repetição sem rede, 409 se cancelada por 110112, trava de produção, outro tenant 404; tests/test_nfce_cancelamento_v1.py); 110111 e 110112 dividem a trava evento:{chave}:cancelamento (tests/test_evento_sequencia_corrida.py)"
+        },
+        {
+          "capacidade": "cancelamento",
+          "escopo": {
+            "operacao": "cancelamento por substituição (110112)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CERTIFICADO_A1",
+          "evidencia": "tests/test_nfce_cancelamento_substituicao.py",
+          "fonte": "",
+          "nota": "evento 110112 da NT 2018.004 por POST /v1/nfce/{chave}/cancelamento-substituicao e por POST /v2/nfce/documentos/{referencia}/eventos (tipo=cancelamento_substituicao, tests/test_contrato_v2_cancelamento_substituicao.py): regras da NT §2.7 conferidas antes de assinar (tpEmis 1 e 9, 168 h da autorização, emissão até 2 h, vNF, vICMS, destinatário e itens, substituta autorizada do mesmo tenant e emitente; tests/test_nfce_substituicao_regras.py), envelope no XSD genérico e no envEventoCancSubst_v1.00 do pacote oficial, endereço de evento do modelo 65, nota relida com trava depois da rede; sucesso, rejeição, queda, resposta atrasada (reconsulta), repetição e dois pedidos simultâneos; a nota vira cancelada, a substituta não muda, a fatura dela fecha e sai o webhook. Transporte falso; sem homologação"
         },
         {
           "capacidade": "carta de correção",
@@ -284,11 +296,11 @@
           "capacidade": "inutilização",
           "escopo": {},
           "implementacao": "IMPLEMENTED",
-          "validacao": "TESTED_LOCAL",
+          "validacao": "TESTED_INTEGRATION",
           "dependencia": "CREDENCIAMENTO",
-          "evidencia": "tests/test_nfe_inutilizacao_rota.py",
+          "evidencia": "tests/test_nfce_inutilizacao_integracao.py",
           "fonte": "",
-          "nota": "POST /v1/nfe/inutilizacao seleciona o endpoint de modelo 65 e envia mod=65 com transporte e resposta sintéticos; sem transmissão oficial. HOMOLOGATED depende de credenciamento (D2)"
+          "nota": "POST /v1/nfe/inutilizacao com modelo 65: inutNFe no endpoint do modelo 65, validado no inutNFe_v4.00.xsd, mod=65, CNPJ do certificado e assinatura conferida contra o A1 do tenant; 102 grava protocolo e retInutNFe (XSD), relidos depois de descartar o pool; faixa por modelo e por tenant, repetida é 422 sem transmitir. Defeito corrigido: um 102 de outra faixa (modelo, série ou números) era gravado como prova; agora nada é gravado e a rota responde 504 retentável. Transporte falso; HOMOLOGATED depende de credenciamento (D2)"
         },
         {
           "capacidade": "manifestação do destinatário",
@@ -305,10 +317,10 @@
           "escopo": {},
           "implementacao": "NOT_STARTED",
           "validacao": "NONE",
-          "dependencia": "CSC",
+          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
           "evidencia": "",
           "fonte": "",
-          "nota": ""
+          "nota": "pesquisa: o MOC 7.0 §5.7 e a NT 2014.002 v1.40 descrevem o NFeDistribuicaoDFe para os 'atores da NF-e', e o MOC avisa (§2, p. 16) que o acrônimo NF-e vale para os modelos 55 e 65; a única regra que separa o modelo é a H122 (618, 'modelo diferente de 55'), só no consChNFe. Nenhum trecho diz se o distNSU/consNSU entrega NFC-e, então nem N/A nem implementação. Falta: NT ou FAQ do Portal Nacional da NF-e que diga se o Ambiente Nacional distribui a NFC-e (modelo 65). A dependência antiga (CSC) não tinha relação com a distribuição"
         },
         {
           "capacidade": "contingência",
@@ -318,7 +330,19 @@
           "dependencia": "CREDENCIAMENTO",
           "evidencia": "tests/test_contingencia_nfce.py",
           "fonte": "",
-          "nota": "off-line (tpEmis 9) por POST /v1/nfce/emitir e /v1/nfce/gerar: número novo, dhCont/xJust obrigatórios, prazo até o fim do 1º dia útil seguinte (MOC 7.0 Anexo IV §2-§4); DANFE NFC-e com 'EMITIDA EM CONTINGÊNCIA' e 2ª via 'Via do Estabelecimento'; POST /v1/contingencia/{chave}/transmitir com o mesmo XML e a mesma chave (rejeição, queda e SOAP Fault cobertos); a nº pendente de retorno é consultada e inutilizada (§5). Dia útil sem feriados (sem tabela oficial: antecipa o prazo). Fora: EPEC da NFC-e (tpEmis 4)"
+          "nota": "off-line (tpEmis 9) por POST /v1/nfce/emitir e /v1/nfce/gerar: número novo, dhCont/xJust obrigatórios, prazo até o fim do 1º dia útil seguinte (MOC 7.0 Anexo IV §2-§4); DANFE NFC-e com 'EMITIDA EM CONTINGÊNCIA' e 2ª via 'Via do Estabelecimento'; POST /v1/contingencia/{chave}/transmitir com o mesmo XML e a mesma chave (rejeição, queda e SOAP Fault cobertos); a nº pendente de retorno é consultada e inutilizada (§5). Dia útil sem feriados (sem tabela oficial: antecipa o prazo). O EPEC da NFC-e (tpEmis 4) tem linha própria. Regularização pelo worker (app/contingencia/regularizacao_nfce.py): fila com reserva por prazo e SKIP LOCKED, nada travado durante a rede, espera crescente, consulta da chave antes de reenviar o que ficou sem desfecho, aviso contingencia.prazo_vencido, trava de produção e escopo; dois workers com banco real sem dupla transmissão e worker que cai devolve o item (tests/test_nfce_regularizacao_worker.py); POST /v1/nfce/{chave}/regularizacao dá o mesmo passo do worker para a chave. Contrato do PDV em docs/integrations/pdv-nfce.md"
+        },
+        {
+          "capacidade": "contingência",
+          "escopo": {
+            "operacao": "EPEC (tpEmis 4)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_LOCAL",
+          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
+          "evidencia": "tests/test_nfce_epec_sp.py",
+          "fonte": "pendente: endereços do RecepcaoEPEC (homologação e produção) e do EPECStatusServico de produção terminam em '.asm' na página da SEFAZ-SP; namespace e action do Web Service (sem WSDL); se o nfeCabecMsg da NT 2014.003 §03.7 ainda é exigido; leiaute da consulta de status (NfeStatusServico2); prazo legal da SEFAZ-SP para o bloqueio (NT §04)",
+          "nota": "só SP (NT 2016.002 v1.61; demais UFs recusadas com a regra B22-60, tests/test_nfce_epec_fora.py), pela NT 2014.003 v1.01 da SEFAZ-SP: POST /v1/nfce/emitir com tipo_emissao 4 gera a NFC-e (número novo, dhCont/xJust), monta o evento 110140 no eventoEPEC_v0.01.xsd oficial (assinado), registra no RecepcaoEPEC (sucesso só 136; 485 sem inventar protocolo; 142 com chNFePend), prazo de 24 h (MOC 7.0 Anexo I B09-50), bloqueio local de novo EPEC com EPEC vencido (§04.2), DANFE NFC-e com a frase da NT e o protocolo/motivo/hora (§03.1a D), regularização com a mesma chave por POST /v1/contingencia/{chave}/transmitir, dois pedidos sem reenvio; GET /v1/nfce/epec/servicos mostra os endereços e pendências. A transmissão real é recusada (501) até a fonte dar o que falta; os testes usam dublê da definição SOAP e transporte simulado"
         },
         {
           "capacidade": "representação (PDF)",
@@ -363,7 +387,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_transportes.py",
           "fonte": "",
-          "nota": "POST /v1/transportes/cte: XML conferido campo a campo contra o pedido, número reservado na chave; sem transmissão"
+          "nota": "POST /v1/transportes/cte: XML conferido campo a campo contra o pedido, número reservado na chave; sem transmissão; nenhum valor fiscal presumido (ADR-023): CFOP, natureza, tpServ, início/fim, retira, indIEToma, papéis (rem/exped/receb/dest/toma4), componentes, ICMS de todos os grupos do TImp com desoneração, ICMSUFFim, IBS/CBS (gIBSCBS, gTribRegular, gTribSN, estorno) e vTotDFe, carga com valor próprio, NF-e/outros/DC-e, docAnt, multimodal, observações e autXML vêm do pedido e são conferidos pelas regras locais do Anexo I 2.1, da NT 2025.001 v1.14b §5 e da NT 2026.005 SN v1.01 (tests/test_cte_conteudo.py); pedido reduzido do contrato anterior recebe 422 com a lista do que informar"
         },
         {
           "capacidade": "validação XSD",
@@ -503,7 +527,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_golden_representacoes.py",
           "fonte": "",
-          "nota": "golden do DACTE conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência off-line, sem protocolo, o DACTE sai com 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC CT-e 4.00 §11.3.2, FS-DA; a NT 2026.004 v1.02 §6, G008/G009 e H004/H005, troca FS-DA por OffLine) sem 'SEM VALOR FISCAL', e o quadro do dhCont/xJust que o XML traz, titulado pelo tpEmis lido do XML; pendente só a confirmação por um Anexo II atualizado em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários"
+          "nota": "golden do DACTE montado pelo gerador de produção (tests/golden_documentos.py, cte_dacte) e conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador com IE, endereço e indicador, quantidades, RNTRC, outros documentos, documentos anteriores, desoneração, partilha com a UF de término, IBS/CBS, vTotDFe e observações (tests/test_cte_conteudo.py), tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência off-line, sem protocolo, o DACTE sai com 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC CT-e 4.00 §11.3.2, FS-DA; a NT 2026.004 v1.02 §6, G008/G009 e H004/H005, troca FS-DA por OffLine) sem 'SEM VALOR FISCAL', e o quadro do dhCont/xJust que o XML traz, titulado pelo tpEmis lido do XML; pendente só a confirmação por um Anexo II atualizado em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários"
         },
         {
           "capacidade": "armazenamento",
@@ -524,6 +548,210 @@
           "evidencia": "tests/test_integracao_transportes.py",
           "fonte": "",
           "nota": "reserva atômica por tenant+série+modelo; cinco requisições simultâneas, cada uma com app, cliente e sessão próprios, recebem 1 a 5 sem repetir nem pular; chave composta quando a identidade é omitida. A evidência antiga (tests/test_transporte_emissao_rota.py) só tinha reserva sequencial"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "tipo normal (tpCTe 0)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_emissao_integracao.py",
+          "fonte": "",
+          "nota": "tpCTe 0 com infCTeNorm completo do pedido, validado no XSD do documento e do modal; emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "tipo complementar (tpCTe 1)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_emissao_integracao.py",
+          "fonte": "",
+          "nota": "tpCTe 1: infCteComp com 1 a 10 chaves, sem infCTeNorm; regras 459, 849, 907, 269 e 517 locais; 800 a 812, 267, 491, 655, 657 e 520 dependem do CT-e complementado no autorizador; emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "tipo substituição (tpCTe 3)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_emissao_integracao.py",
+          "fonte": "",
+          "nota": "tpCTe 3: infCteSub (chCte, indAlteraToma) no infCTeNorm; regras 505, 503, 847 e 510 locais; 568 a 571, 659, 739, 511 a 563, 834 e 738 a 742 dependem do CT-e substituído no autorizador; emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "CT-e Simplificado (tpCTe 5/6)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_ctesimp_rotas.py",
+          "fonte": "",
+          "nota": "CT-e Simplificado (tpCTe 5 e 6, documento CTeSimp, NT CT-e 2024.002 v1.05 com NT 2026.004 §2, §6 e §8): POST /v1/transportes/cte-simplificado (gera) e /cte-simplificado/emitir (CTeRecepcaoSimpV4, cteSimpProc no procCTeSimp_v4.00.xsd); entregas em det com NF-e ou CT-e anteriores, IBS/CBS por item e IBSCBSTot pela soma; regras locais do grupo G com o código; SVC só tpCTe 5 (940), off-line, consulta, eventos e DACTE pelas rotas do CT-e; transporte falso. Ficam com o autorizador as regras de base e cadastro (lista em app/ctesimp/gerador.py)"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "modal rodoviário (01)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_emissao_integracao.py",
+          "fonte": "",
+          "nota": "rodo com RNTRC validado em cteModalRodoviario_v4.00.xsd; ordens de coleta (occ) não expostas; emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "modal aéreo (02)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_emissao_integracao.py",
+          "fonte": "",
+          "nota": "infModal/aereo montado por app/cte/modais.py na ordem do XSD (cteModalAereo_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.2; recusas locais: 581 (vCarga); sem regra de negócio local além do XSD; DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py); emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "modal aquaviário (03)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_emissao_integracao.py",
+          "fonte": "",
+          "nota": "infModal/aquav montado por app/cte/modais.py na ordem do XSD (cteModalAquaviario_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.4; recusas locais: 581, 526 (containers só no redespacho intermediário e no vinculado, e obrigatórios neles); DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py); emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "modal ferroviário (04)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_emissao_integracao.py",
+          "fonte": "",
+          "nota": "infModal/ferrov montado por app/cte/modais.py na ordem do XSD (cteModalFerroviario_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.3; recusas locais: 581, 582, 583, 584, 842; 709/710/711 (CT-e da ferrovia de origem) dependem do autorizador; DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py); emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "modal dutoviário (05)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_emissao_integracao.py",
+          "fonte": "",
+          "nota": "infModal/duto montado por app/cte/modais.py na ordem do XSD (cteModalDutoviario_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.5; recusas locais: vCarga dispensado (581 só para os outros modais); DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py); emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
+        },
+        {
+          "capacidade": "geração",
+          "escopo": {
+            "operacao": "modal multimodal (06)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_cte_emissao_integracao.py",
+          "fonte": "",
+          "nota": "infModal/multimodal montado por app/cte/modais.py na ordem do XSD (cteMultiModal_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.6; recusas locais: 581; CNPJ da seguradora é obrigatório só no seguro do responsável pela contratação do transporte (Anexo I 3.6), o que o pedido não distingue: o XSD aceita o elemento vazio e a regra fica sem conferência local; DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py); emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 110160 (registro do multimodal)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_cte_eventos_prestacao_rotas.py",
+          "fonte": "",
+          "nota": "POST /v1/transportes/cte/{chave}/registro-multimodal: eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em evRegMultimodal_v4.00.xsd; registro comum (app/cte/evento_registro.py): intenção gravada antes do envio, procEventoCTe no XSD só com ambiente, chave, tipo e sequência conferidos, pedido repetido sem retransmitir, retomada depois de queda (504 com a tentativa pendente; 631 só vale para tentativa pendente nossa), SOAP Fault 502; recusas locais do MOC antes do envio (679 CT-e multimodal; sequência até 20 (636)); protocolo do CT-e e CNPJ do emitente vêm do documento gravado; exige o escopo de emissão e a trava de produção; falta credenciamento para homologar (D2)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 110180 (comprovante de entrega)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_cte_eventos_prestacao_rotas.py",
+          "fonte": "",
+          "nota": "POST /v1/transportes/cte/{chave}/comprovante-entrega: eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em evCECTe_v4.00.xsd; registro comum (app/cte/evento_registro.py): intenção gravada antes do envio, procEventoCTe no XSD só com ambiente, chave, tipo e sequência conferidos, pedido repetido sem retransmitir, retomada depois de queda (504 com a tentativa pendente; 631 só vale para tentativa pendente nossa), SOAP Fault 502; recusas locais do MOC antes do envio (636 até 999, 872, 873, 869, 870, 865, 871, 864, 860, 861); protocolo do CT-e e CNPJ do emitente vêm do documento gravado; exige o escopo de emissão e a trava de produção; falta credenciamento para homologar (D2)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 110181 (cancelamento do comprovante)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_cte_eventos_prestacao_rotas.py",
+          "fonte": "",
+          "nota": "POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar: eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em evCancCECTe_v4.00.xsd; registro comum (app/cte/evento_registro.py): intenção gravada antes do envio, procEventoCTe no XSD só com ambiente, chave, tipo e sequência conferidos, pedido repetido sem retransmitir, retomada depois de queda (504 com a tentativa pendente; 631 só vale para tentativa pendente nossa), SOAP Fault 502; recusas locais do MOC antes do envio (636 até 999, 866 protocolo de comprovante ativo); protocolo do CT-e e CNPJ do emitente vêm do documento gravado; exige o escopo de emissão e a trava de produção; falta credenciamento para homologar (D2)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 110190 (insucesso na entrega)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_cte_eventos_prestacao_rotas.py",
+          "fonte": "",
+          "nota": "POST /v1/transportes/cte/{chave}/insucesso-entrega: eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em evIECTe_v4.00.xsd; registro comum (app/cte/evento_registro.py): intenção gravada antes do envio, procEventoCTe no XSD só com ambiente, chave, tipo e sequência conferidos, pedido repetido sem retransmitir, retomada depois de queda (504 com a tentativa pendente; 631 só vale para tentativa pendente nossa), SOAP Fault 502; recusas locais do MOC antes do envio (636 até 999, 918, 919, 869, 920, 921, 922, 864, 923, 924, 926); protocolo do CT-e e CNPJ do emitente vêm do documento gravado; exige o escopo de emissão e a trava de produção; falta credenciamento para homologar (D2)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 110191 (cancelamento do insucesso)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_cte_eventos_prestacao_rotas.py",
+          "fonte": "",
+          "nota": "POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar: eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em evCancIECTe_v4.00.xsd; registro comum (app/cte/evento_registro.py): intenção gravada antes do envio, procEventoCTe no XSD só com ambiente, chave, tipo e sequência conferidos, pedido repetido sem retransmitir, retomada depois de queda (504 com a tentativa pendente; 631 só vale para tentativa pendente nossa), SOAP Fault 502; recusas locais do MOC antes do envio (636 até 999, 866 protocolo de insucesso ativo); protocolo do CT-e e CNPJ do emitente vêm do documento gravado; exige o escopo de emissão e a trava de produção; falta credenciamento para homologar (D2)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 610110 (prestação em desacordo)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_cte_evento_tomador.py",
+          "fonte": "",
+          "nota": "POST /v1/transportes/cte/{chave}/desacordo: evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em eventoCTe_v4.00.xsd e em evPrestDesacordo_v4.00.xsd; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave (§3.7.1 p. 28: 'SVRS' está na coluna do meio, 'SEFAZ Autoriz.' na do local, lidos por coordenadas); registro comum (intenção antes do envio, procEventoCTe no XSD, repetição sem reenviar, queda, 631, SOAP Fault); recusas locais antes do envio (636 até 20, 787 (45 dias da autorização), 205, 218 e 755 (autor é o tomador)); exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 610111 (cancelamento do desacordo)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_cte_evento_tomador.py",
+          "fonte": "",
+          "nota": "POST /v1/transportes/cte/{chave}/desacordo/cancelar: evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em eventoCTe_v4.00.xsd e em evCancPrestDesacordo_v4.00.xsd; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave (§3.7.1 p. 28: 'SVRS' está na coluna do meio, 'SEFAZ Autoriz.' na do local, lidos por coordenadas); registro comum (intenção antes do envio, procEventoCTe no XSD, repetição sem reenviar, queda, 631, SOAP Fault); recusas locais antes do envio (636 até 20, 866 (protocolo de desacordo ativo), 218 e 755); exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
         },
         {
           "capacidade": "contingência",
@@ -566,6 +794,42 @@
     "67": {
       "nome": "CT-e OS (67)",
       "operacoes": [
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 110170 (informações da GTV)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_cte_eventos_prestacao_rotas.py",
+          "fonte": "",
+          "nota": "POST /v1/transportes/cte-os/{chave}/gtv: eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em evGTV_v4.00.xsd; registro comum (app/cte/evento_registro.py): intenção gravada antes do envio, procEventoCTe no XSD só com ambiente, chave, tipo e sequência conferidos, pedido repetido sem retransmitir, retomada depois de queda (504 com a tentativa pendente; 631 só vale para tentativa pendente nossa), SOAP Fault 502; recusas locais do MOC antes do envio (636 até 99, 889 transporte de valores, 415, 416, 208, 237, GTV repetida); protocolo do CT-e e CNPJ do emitente vêm do documento gravado; exige o escopo de emissão e a trava de produção; falta credenciamento para homologar (D2)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 610110 (prestação em desacordo)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_cte_evento_tomador.py",
+          "fonte": "",
+          "nota": "POST /v1/transportes/cte-os/{chave}/desacordo: evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em eventoCTe_v4.00.xsd e em evPrestDesacordo_v4.00.xsd; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave (§3.7.1 p. 28: 'SVRS' está na coluna do meio, 'SEFAZ Autoriz.' na do local, lidos por coordenadas); registro comum (intenção antes do envio, procEventoCTe no XSD, repetição sem reenviar, queda, 631, SOAP Fault); recusas locais antes do envio (636 até 20, 787 (45 dias da autorização), 205, 218 e 755 (autor é o tomador)); exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 610111 (cancelamento do desacordo)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_cte_evento_tomador.py",
+          "fonte": "",
+          "nota": "POST /v1/transportes/cte-os/{chave}/desacordo/cancelar: evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em eventoCTe_v4.00.xsd e em evCancPrestDesacordo_v4.00.xsd; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave (§3.7.1 p. 28: 'SVRS' está na coluna do meio, 'SEFAZ Autoriz.' na do local, lidos por coordenadas); registro comum (intenção antes do envio, procEventoCTe no XSD, repetição sem reenviar, queda, 631, SOAP Fault); recusas locais antes do envio (636 até 20, 866 (protocolo de desacordo ativo), 218 e 755); exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
+        },
         {
           "capacidade": "geração",
           "escopo": {},
@@ -694,7 +958,7 @@
           "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
           "evidencia": "tests/test_recebidos_cte_rotas.py",
           "fonte": "",
-          "nota": "o cteOSProc que vier no CTeDistribuicaoDFe é lido (procCTeOS_v4.00.xsd), gravado como modelo=cte e sai em DACTE OS em GET /v2/recebidos/{chave}/pdf (rota HTTP, PostgreSQL e transporte falso); a NT CT-e 2015.002 v1.00a (2015/2016, anterior ao modelo 67) não cita o CT-e OS: falta fonte oficial de que o Ambiente Nacional o distribui"
+          "nota": "o cteOSProc que vier no CTeDistribuicaoDFe é lido (procCTeOS_v4.00.xsd), gravado como modelo=cte e sai em DACTE OS em GET /v2/recebidos/{chave}/pdf (rota HTTP, PostgreSQL e transporte falso); a NT CT-e 2015.002 v1.00a (2015/2016, anterior ao modelo 67) não cita o CT-e OS. Pesquisa conferida em 15/12/2026: nem o PL_CTeDistDFe_100, nem o MOC CT-e 4.00, nem a Relação de Serviços Web do Portal CT-e (que lista o CTeDistribuicaoDFe 1.00 do AN sem modelo) dizem se o modelo 67 entra. Falta: NT de distribuição do CT-e posterior à 2015.002, ou FAQ do Portal CT-e, que inclua (ou exclua) o modelo 67"
         },
         {
           "capacidade": "contingência",
@@ -778,6 +1042,42 @@
       "nome": "MDF-e (58)",
       "operacoes": [
         {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 110116 (pagamento da operação)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_mdfe_evento_rotas.py",
+          "fonte": "",
+          "nota": "ONB-171, POST /v1/transportes/mdfe/{chave}/pagamento-operacao: autor é o emitente (MOC MDF-e 3.00b §6.5); eventoMDFe validado em eventoMDFe_v3.00.xsd e evPagtoOperMDFe_v3.00.xsd; nSeqEvento 1 (636); recusas locais 722 (modal rodoviário), 723 (proprietário TAC agregado) e K07 a K16 do infPag (724, 727, 728, 729, 735 a 739, 746); intenção antes do envio, procEventoMDFe no XSD, repetição sem reenviar, 631, queda, SOAP Fault; exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 110117 (confirmação do serviço)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_mdfe_evento_rotas.py",
+          "fonte": "",
+          "nota": "ONB-171, POST /v1/transportes/mdfe/{chave}/confirmacao-servico: autor é o contratante (MOC MDF-e 3.00b §6.6) sobre o MDF-e recebido pela distribuição DF-e (eventos_recebido, migration 0070); evConfirmaServMDFe_v3.00.xsd; 636 (1 a 99), 747 (modal rodoviário), 748 (autor é um dos contratantes), 218 e 222; registro com prova, repetição, 631, queda e SOAP Fault; exige escopo de emissão e produção habilitada. O 110117 deste MOC é a confirmação, não a alteração do pagamento (essa é o 110118, abaixo)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "evento 110118 (alteração do pagamento do serviço)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_mdfe_evento_rotas.py",
+          "fonte": "",
+          "nota": "ONB-171, POST /v1/transportes/mdfe/{chave}/alteracao-pagamento: autor é o emitente (MOC MDF-e 3.00b §6.7, como o 110116, mas sem TAC agregado, sem infViagens e sem indAltoDesemp, e com a sequência de 1 a 99, K01/636); evAlteracaoPagtoServMDFe_v3.00.xsd; recusas locais 749 (modal rodoviário), 724/729 (prazo), 727, 728, 746 e 735 a 738 (e 739, regra F63 da emissão aplicada por analogia: não consta do §6.7.1); o MOC não exige o 110116 antes; o mesmo infPag repetido devolve o gravado, conteúdo novo sai na sequência seguinte; registro com prova, 631, queda e SOAP Fault; exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
+        },
+        {
           "capacidade": "geração",
           "escopo": {},
           "implementacao": "IMPLEMENTED",
@@ -830,21 +1130,21 @@
         {
           "capacidade": "autorização assíncrona",
           "escopo": {},
-          "implementacao": "NOT_STARTED",
+          "implementacao": "NOT_APPLICABLE",
           "validacao": "NONE",
-          "dependencia": "CREDENCIAMENTO",
-          "evidencia": "",
-          "fonte": "",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_mdfe_nao_aplicavel.py",
+          "fonte": "NT MDF-e 2024.001 v1.02, 'Desativação do Serviço Assíncrono' (p. 5): 'Data de Desativação dos Serviços MDFeRecepcao e MDFeRetornoRecepcao: 30/06/2024'; o MOC MDF-e 3.00b §3.1 e §3.3 só documenta a recepção síncrona (MDFeRecepcaoSinc), a única que a página de serviços da SVRS publica",
           "nota": ""
         },
         {
           "capacidade": "consulta de recibo",
           "escopo": {},
-          "implementacao": "NOT_STARTED",
+          "implementacao": "NOT_APPLICABLE",
           "validacao": "NONE",
-          "dependencia": "CREDENCIAMENTO",
-          "evidencia": "",
-          "fonte": "",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_mdfe_nao_aplicavel.py",
+          "fonte": "NT MDF-e 2024.001 v1.02, 'Desativação do Serviço Assíncrono' (p. 5): 'Data de Desativação dos Serviços MDFeRecepcao e MDFeRetornoRecepcao: 30/06/2024'; o MOC MDF-e 3.00b §3.1 e §3.3 só documenta a recepção síncrona (MDFeRecepcaoSinc), a única que a página de serviços da SVRS publica; o recibo só existia no lote assíncrono (MDFeRetornoRecepcao, desativado na mesma data)",
           "nota": ""
         },
         {
@@ -880,11 +1180,11 @@
         {
           "capacidade": "inutilização",
           "escopo": {},
-          "implementacao": "NOT_STARTED",
+          "implementacao": "NOT_APPLICABLE",
           "validacao": "NONE",
-          "dependencia": "CREDENCIAMENTO",
-          "evidencia": "",
-          "fonte": "",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_mdfe_nao_aplicavel.py",
+          "fonte": "Ajuste SINIEF 21/2010, cláusula décima quarta: o Pedido de Inutilização de Número do MDF-e é a 'Redação original, efeitos até 30.11.12'; desde 01.12.12 a cláusula trata do encerramento. O MOC MDF-e 3.00b §3.1 (Modelo Conceitual) lista os serviços sem inutilização, o PL 3.00b não tem inutMDFe e a página de serviços da SVRS não o publica",
           "nota": ""
         },
         {
@@ -1148,7 +1448,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_integracao_nfse_nacional.py",
           "fonte": "",
-          "nota": "POST /v1/emissoes: a DPS que sai para o dublê da SEFIN é conferida campo a campo contra pedido e configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute 1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da NT 009 (vAjusteBC, atvEvento/cMun, imovel, bensMoveis, condominios) só na biblioteca"
+          "nota": "POST /v1/emissoes: a DPS que sai para o dublê da SEFIN é conferida campo a campo contra pedido e configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute 1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py)"
         },
         {
           "capacidade": "validação XSD",
@@ -1231,6 +1531,18 @@
           "nota": "ciclo real (1.01): emitir → consultar → cancelar. 1.02: pedido na versão da nota, chave com série e código alfanumérico, validado no pedRegEvento_v1.02.xsd (local)"
         },
         {
+          "capacidade": "cancelamento",
+          "escopo": {
+            "operacao": "substituição"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "AUTORIZACAO_DO_DONO",
+          "evidencia": "tests/test_nfse_substituicao_nacional.py",
+          "fonte": "",
+          "nota": "POST /v1/emissoes/{id}/substituicao: DPS com subst (chSubstda, cMotivo, xMotivo) e a competência da substituída, validada no DPS_v1.01.xsd; o 105102 é do Sistema Nacional (Anexo II v1.02, autor MEmis) e o motor nunca o envia. Regras locais do Anexo I v1.02 (E0042, E0046, E0050 com teto de 2 anos, E0059 a E0064, E0070/E0072, E0078); substituta gravada antes da rede, antiga cancelada só com a substituta autorizada trazendo a chave dela, nenhuma trava durante a rede, uma substituta por vez; prova do 105102 guardada; webhooks nfse.autorizada (com substitui) e nfse.substituida; DANFSe da substituta com a chave substituída; as duas pontas em GET /v1/emissoes/{id}. Só com o dublê da SEFIN: nenhuma substituição real em Produção Restrita"
+        },
+        {
           "capacidade": "carta de correção",
           "escopo": {},
           "implementacao": "NOT_APPLICABLE",
@@ -1263,22 +1575,22 @@
         {
           "capacidade": "distribuição DF-e",
           "escopo": {},
-          "implementacao": "IMPLEMENTED",
+          "implementacao": "IN_PROGRESS",
           "validacao": "TESTED_LOCAL",
-          "dependencia": "NONE",
-          "evidencia": "tests/test_nfse_roteamento.py",
+          "dependencia": "FONTE_OFICIAL_INDISPONIVEL",
+          "evidencia": "tests/test_adapter_descodificacao.py",
           "fonte": "",
-          "nota": "ADN implementado; sem chamada real; 1.02 usa /v2 no lugar de /contribuintes (inferido)"
+          "nota": "só o cliente do ADN (GET /contribuintes/DFe/{NSU}?lote=true, cnpjConsulta) com o corpo da implementação de referência; sem rota, sem controle de NSU nem visão em /v2/recebidos (que responde 501 MODELO_SEM_MOTOR). Bloqueado pela D31 (docs/DEPENDENCIAS-DO-DONO.md): o Manual dos Contribuintes da API do ADN v1.1 não traz o corpo da resposta e o Swagger exige certificado ICP-Brasil; pesquisa no REQ-19 do manifesto. Rebaixado de IMPLEMENTED: a capacidade nos outros documentos inclui o controle de NSU, que aqui não existe"
         },
         {
           "capacidade": "contingência",
           "escopo": {},
-          "implementacao": "NOT_STARTED",
+          "implementacao": "NOT_APPLICABLE",
           "validacao": "NONE",
           "dependencia": "NONE",
-          "evidencia": "",
-          "fonte": "",
-          "nota": "padrão nacional não define contingência; falta decisão/fonte"
+          "evidencia": "tests/test_nfse_contingencia_nao_aplicavel.py",
+          "fonte": "XSD oficial da NFS-e nacional 1.01 e 1.02 (sources/oficiais, pacotes do manifesto): TSTipoEmissao só tem '1 - Emissão normal no modelo da NFS-e Nacional' e '2 - Emissão original em leiaute próprio do município com transcrição', e o TCInfDPS não tem tpEmis, dhCont nem xJust; FAQ NFS-e v1.5, 18.5: na falha de transmissão, 'simplesmente tente uma nova transmissão'",
+          "nota": ""
         },
         {
           "capacidade": "representação (PDF)",
@@ -1320,7 +1632,7 @@
           "dependencia": "NONE",
           "evidencia": "tests/test_nfse_leiaute_102_servico.py",
           "fonte": "",
-          "nota": "emissão em produção a partir de 08/12/2026 sai 1.02 (NFSE_VERSAO_LEIAUTE_PRODUCAO, 1.01 só como escolha explícita); evento autorizada registra versão, série na chave e emitRepres. Grupos da NT 009 montados e validados no XSD só na biblioteca; /v1/emissoes ainda não os recebe"
+          "nota": "emissão em produção a partir de 08/12/2026 sai 1.02 (NFSE_VERSAO_LEIAUTE_PRODUCAO, 1.01 só como escolha explícita); evento autorizada registra versão, série na chave e emitRepres. Grupos da NT 009 montados e validados no XSD e recebidos em /v1/emissoes (ajuste_bc, atividade_evento, imovel, bens_moveis, condominios)"
         },
         {
           "capacidade": "validação XSD",
@@ -1369,6 +1681,19 @@
           "evidencia": "tests/test_nfse_leiaute_102_servico.py",
           "fonte": "",
           "nota": "pedido na versão da nota (chave com série e código alfanumérico), validado no pedRegEvento_v1.02.xsd"
+        },
+        {
+          "capacidade": "cancelamento",
+          "escopo": {
+            "versao": "1.02",
+            "operacao": "substituição"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "AUTORIZACAO_DO_DONO",
+          "evidencia": "tests/test_nfse_substituicao_102.py",
+          "fonte": "",
+          "nota": "substituta em produção sai 1.02 e valida no DPS_v1.02.xsd, para nota 1.02 e para nota 1.01 (a chave do 1.01 cabe no TSChaveNFSe do 1.02); nota 1.02 com DPS 1.01 é recusada antes do envio; trava de produção antes de tudo. Só com o dublê da SEFIN"
         },
         {
           "capacidade": "geração",
@@ -1441,22 +1766,22 @@
         {
           "capacidade": "autorização assíncrona",
           "escopo": {},
-          "implementacao": "IN_PROGRESS",
-          "validacao": "TESTED_LOCAL",
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
           "dependencia": "CONTRATO_MUNICIPAL",
-          "evidencia": "tests/test_abrasf204_driver.py",
+          "evidencia": "tests/test_nfse_lote_municipal.py",
           "fonte": "",
-          "nota": "RecepcionarLoteRps[Sincrono] no driver, fora do fluxo: o lote ABRASF é tudo-ou-nada e o /v1/lotes é linha a linha com falha parcial (cada linha vai por GerarNfse)"
+          "nota": "POST /v1/nfse/lotes-rps: RecepcionarLoteRps com RPS e lote assinados e validados no XSD antes de sair (um erro rejeita o lote inteiro, manual 5.2), protocolo persistido (nfse_lotes_municipais) e desfecho ambíguo consultado por RPS antes de qualquer conclusão, sem reenvio. O lote síncrono tem célula própria. cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
         },
         {
           "capacidade": "consulta de recibo",
           "escopo": {},
-          "implementacao": "IN_PROGRESS",
-          "validacao": "TESTED_LOCAL",
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
           "dependencia": "CONTRATO_MUNICIPAL",
-          "evidencia": "tests/test_abrasf204_driver.py",
+          "evidencia": "tests/test_nfse_lote_municipal.py",
           "fonte": "",
-          "nota": "ConsultarLoteRps no driver, fora do fluxo: depende do lote assíncrono, que não é ligado"
+          "nota": "POST /v1/nfse/lotes-rps/{id}/consultar: ConsultarLoteRps pelo protocolo, uma consulta por chamada até a situação 3 ou 4 (1 e 2 mantêm o lote enviado); as NFS-e são conferidas contra os RPS enviados. O 2.04 não tem ConsultarSituacaoLoteRps: a situação vem na própria ConsultarLoteRpsResposta. cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
         },
         {
           "capacidade": "consulta por chave/situação",
@@ -1481,41 +1806,41 @@
         {
           "capacidade": "carta de correção",
           "escopo": {},
-          "implementacao": "NOT_STARTED",
+          "implementacao": "NOT_APPLICABLE",
           "validacao": "NONE",
-          "dependencia": "CONTRATO_MUNICIPAL",
-          "evidencia": "",
-          "fonte": "",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_abrasf204_escopo_wsdl.py",
+          "fonte": "WSDL oficial ABRASF 2.04 (sources/oficiais/abrasf-nfse-2.04/ABRASF-NFSe-2.04-wsdl.zip, nfse.wsdl): o portType tem só GerarNfse, RecepcionarLoteRps, RecepcionarLoteRpsSincrono, CancelarNfse, SubstituirNfse, ConsultarLoteRps, ConsultarNfsePorRps, ConsultarNfseServicoPrestado, ConsultarNfseServicoTomado e ConsultarNfsePorFaixa; o manual 2.04 lista as mesmas funcionalidades (7.2.1 a 7.2.10); o padrão não tem carta de correção: a NFS-e gerada não é alterada, só cancelada ou substituída (manual 5.1; SubstituirNfse, 7.2.5)",
           "nota": ""
         },
         {
           "capacidade": "inutilização",
           "escopo": {},
-          "implementacao": "NOT_STARTED",
+          "implementacao": "NOT_APPLICABLE",
           "validacao": "NONE",
-          "dependencia": "CONTRATO_MUNICIPAL",
-          "evidencia": "",
-          "fonte": "",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_abrasf204_escopo_wsdl.py",
+          "fonte": "WSDL oficial ABRASF 2.04 (sources/oficiais/abrasf-nfse-2.04/ABRASF-NFSe-2.04-wsdl.zip, nfse.wsdl): o portType tem só GerarNfse, RecepcionarLoteRps, RecepcionarLoteRpsSincrono, CancelarNfse, SubstituirNfse, ConsultarLoteRps, ConsultarNfsePorRps, ConsultarNfseServicoPrestado, ConsultarNfseServicoTomado e ConsultarNfsePorFaixa; o manual 2.04 lista as mesmas funcionalidades (7.2.1 a 7.2.10); o padrão não tem inutilização: a numeração do RPS é do contribuinte (manual 5.2) e não é reservada junto à administração",
           "nota": ""
         },
         {
           "capacidade": "manifestação do destinatário",
           "escopo": {},
-          "implementacao": "NOT_STARTED",
+          "implementacao": "NOT_APPLICABLE",
           "validacao": "NONE",
-          "dependencia": "CONTRATO_MUNICIPAL",
-          "evidencia": "",
-          "fonte": "",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_abrasf204_escopo_wsdl.py",
+          "fonte": "WSDL oficial ABRASF 2.04 (sources/oficiais/abrasf-nfse-2.04/ABRASF-NFSe-2.04-wsdl.zip, nfse.wsdl): o portType tem só GerarNfse, RecepcionarLoteRps, RecepcionarLoteRpsSincrono, CancelarNfse, SubstituirNfse, ConsultarLoteRps, ConsultarNfsePorRps, ConsultarNfseServicoPrestado, ConsultarNfseServicoTomado e ConsultarNfsePorFaixa; o manual 2.04 lista as mesmas funcionalidades (7.2.1 a 7.2.10); o padrão não tem manifestação do destinatário: o tomador só aparece nas consultas de serviços tomados (manual 7.2.9)",
           "nota": ""
         },
         {
           "capacidade": "distribuição DF-e",
           "escopo": {},
-          "implementacao": "NOT_STARTED",
+          "implementacao": "NOT_APPLICABLE",
           "validacao": "NONE",
-          "dependencia": "CONTRATO_MUNICIPAL",
-          "evidencia": "",
-          "fonte": "",
+          "dependencia": "NONE",
+          "evidencia": "tests/test_abrasf204_escopo_wsdl.py",
+          "fonte": "WSDL oficial ABRASF 2.04 (sources/oficiais/abrasf-nfse-2.04/ABRASF-NFSe-2.04-wsdl.zip, nfse.wsdl): o portType tem só GerarNfse, RecepcionarLoteRps, RecepcionarLoteRpsSincrono, CancelarNfse, SubstituirNfse, ConsultarLoteRps, ConsultarNfsePorRps, ConsultarNfseServicoPrestado, ConsultarNfseServicoTomado e ConsultarNfsePorFaixa; o manual 2.04 lista as mesmas funcionalidades (7.2.1 a 7.2.10); o padrão não tem distribuição por NSU: só consultas por filtro (ConsultarNfseServicoPrestado, ServicoTomado e PorFaixa, manual 7.2.8 a 7.2.10), que não distribuem documentos e ficam nas células de consulta (serviços prestados, tomados e faixa)",
           "nota": ""
         },
         {
@@ -1524,19 +1849,19 @@
           "implementacao": "NOT_STARTED",
           "validacao": "NONE",
           "dependencia": "CONTRATO_MUNICIPAL",
-          "evidencia": "",
+          "evidencia": "tests/test_abrasf204_escopo_wsdl.py",
           "fonte": "",
-          "nota": ""
+          "nota": "o manual 2.04 (capítulo 4) prevê o RPS como contingência, a critério de cada administração municipal, com conversão em NFS-e no prazo da legislação municipal: o prazo e a circulação do RPS são do município e não estão em fonte versionada. A conversão (lote de RPS) existe em POST /v1/nfse/lotes-rps; emitir RPS com o webservice fora do ar não está implementado"
         },
         {
           "capacidade": "representação (PDF)",
           "escopo": {},
           "implementacao": "NOT_STARTED",
           "validacao": "NONE",
-          "dependencia": "NONE",
+          "dependencia": "CONTRATO_MUNICIPAL",
           "evidencia": "tests/test_nfse_emissao_municipal.py",
           "fonte": "",
-          "nota": "DANFSe nacional recusado (422) para a nota ABRASF: com o XML 2.04 sairia em branco; não há leiaute oficial de representação municipal no repositório"
+          "nota": "o manual 2.04 define só o XML (a nota fica \"disponível para consulta e visualização\", 6.1.1 e 6.1.7) e nenhum leiaute de impressão: cada prefeitura tem o seu, e nenhum está em fonte versionada, então nenhum é inventado. DANFSe nacional recusado (422) para a nota ABRASF: com o XML 2.04 sairia em branco"
         },
         {
           "capacidade": "armazenamento",
@@ -1599,6 +1924,76 @@
           "evidencia": "tests/test_nfse_emissao_municipal.py",
           "fonte": "",
           "nota": "CancelarNfse por POST /v1/emissoes/{id}/cancelamento; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
+        },
+        {
+          "capacidade": "emissão municipal por padrão",
+          "escopo": {
+            "versao": "2.04",
+            "padrao": "ABRASF",
+            "operacao": "substituição"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CONTRATO_MUNICIPAL",
+          "evidencia": "tests/test_nfse_substituicao_municipal.py",
+          "fonte": "",
+          "nota": "SubstituirNfse por POST /v1/emissoes/{id}/substituicao: pedido e RPS assinados, XSD antes de sair, trava da fatura (uma substituição por vez), desfecho ambíguo consultado por RPS antes de qualquer reenvio e antiga cancelada só depois da consulta dela, laudo e métrica como a emissão; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
+        },
+        {
+          "capacidade": "emissão municipal por padrão",
+          "escopo": {
+            "versao": "2.04",
+            "padrao": "ABRASF",
+            "operacao": "lote síncrono"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CONTRATO_MUNICIPAL",
+          "evidencia": "tests/test_nfse_lote_municipal.py",
+          "fonte": "",
+          "nota": "RecepcionarLoteRpsSincrono por POST /v1/nfse/lotes-rps com sincrono=true: as notas voltam na chamada, conferidas contra os RPS enviados; cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
+        },
+        {
+          "capacidade": "consulta municipal por padrão",
+          "escopo": {
+            "versao": "2.04",
+            "padrao": "ABRASF",
+            "operacao": "serviços prestados"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CONTRATO_MUNICIPAL",
+          "evidencia": "tests/test_nfse_consultas_municipais.py",
+          "fonte": "",
+          "nota": "ConsultarNfseServicoPrestado por GET /v1/nfse/municipal/prestadas (leitura); cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
+        },
+        {
+          "capacidade": "consulta municipal por padrão",
+          "escopo": {
+            "versao": "2.04",
+            "padrao": "ABRASF",
+            "operacao": "serviços tomados"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CONTRATO_MUNICIPAL",
+          "evidencia": "tests/test_nfse_consultas_municipais.py",
+          "fonte": "",
+          "nota": "ConsultarNfseServicoTomado por GET /v1/nfse/municipal/tomadas (leitura); cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
+        },
+        {
+          "capacidade": "consulta municipal por padrão",
+          "escopo": {
+            "versao": "2.04",
+            "padrao": "ABRASF",
+            "operacao": "faixa de NFS-e"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CONTRATO_MUNICIPAL",
+          "evidencia": "tests/test_nfse_consultas_municipais.py",
+          "fonte": "",
+          "nota": "ConsultarNfsePorFaixa por GET /v1/nfse/municipal/faixa (leitura); cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma prefeitura exercitada"
         }
       ]
     }

@@ -5,6 +5,8 @@
    voltar — nem definido, nem importado, nem acessado como atributo de outro módulo.
 2. **Produção por tenant, documento e ambiente**: `exigir_producao_habilitada` não faz nada em homologação e,
    em produção, exige o modelo em `tenant.producao_modelos` **e** o escopo `producao` na chave.
+3. **Consulta de produção**: `exigir_escopo_de_consulta` não faz nada em homologação e, em produção, exige escopo
+   declarado com `emissao` (o A1 do tenant fala com o autorizador de produção), sem pedir a habilitação do modelo.
 """
 
 from __future__ import annotations
@@ -172,4 +174,26 @@ def test_homologacao_como_string_crua_continua_liberada() -> None:
         _tenant(None, None),  # type: ignore[arg-type]
         modelo=transmissao.MODELO_NFSE_NACIONAL,
         ambiente="homologacao",
+    )
+
+
+@pytest.mark.parametrize("escopos", [None, ["leitura"], ["leitura", "eventos"]])
+def test_consulta_de_producao_exige_escopo_de_emissao(escopos) -> None:
+    with pytest.raises(ErroDeCliente) as erro:
+        transmissao.exigir_escopo_de_consulta(
+            _tenant(None, escopos),  # type: ignore[arg-type]
+            ambiente="producao",
+        )
+    assert erro.value.codigo is CodigoErro.ESCOPO_INSUFICIENTE
+
+
+def test_consulta_de_homologacao_e_com_escopo_de_emissao_passam() -> None:
+    """Sem habilitação do modelo: consultar não emite. Só a homologação sai cedo (falha fechada)."""
+    transmissao.exigir_escopo_de_consulta(
+        _tenant(None, None),  # type: ignore[arg-type]
+        ambiente=AmbienteFiscal.HOMOLOGACAO,
+    )
+    transmissao.exigir_escopo_de_consulta(
+        _tenant(None, ["leitura", "emissao"]),  # type: ignore[arg-type]
+        ambiente=AmbienteFiscal.PRODUCAO,
     )

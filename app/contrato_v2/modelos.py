@@ -14,6 +14,7 @@ from enum import StrEnum
 from pydantic import BaseModel
 
 from app.nf3e.pedido import CAPACIDADES as CAPACIDADES_NF3E
+from app.nfe.cancelamento_substituicao import FONTE_PRAZO, PRAZO
 
 
 class ModeloV2(StrEnum):
@@ -91,7 +92,12 @@ MODELOS: dict[ModeloV2, Modelo] = {
         "65",
         True,
         True,
-        (EventoModelo("cancelamento", "110111", True),),
+        (
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo(
+                "cancelamento_substituicao", "110112", True, prazo=PRAZO, fonte_prazo=FONTE_PRAZO
+            ),
+        ),
     ),
     ModeloV2.NFSE_NACIONAL: Modelo(
         ModeloV2.NFSE_NACIONAL, None, False, True, (EventoModelo("cancelamento", None, False),)

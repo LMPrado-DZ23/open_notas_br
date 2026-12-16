@@ -16,8 +16,9 @@ ordem de `condominios/gDesconto` (NT 009 v1.02, item 2.19).
 
 Grupos da NT 009 montados aqui, com o item da NT v1.02 que os define: `vAjusteBC` (2.3 e 2.13), `atvEvento/cMun`
 (2.14), `IBSCBS/imovel` (2.6, fato gerador 99.03), `IBSCBS/bensMoveis` (2.7, 99.04) e `IBSCBS/condominios`
-(2.15 e 2.19, 99.05). Eles existem na biblioteca; a rota `/v1/emissoes` ainda não os recebe (pendência de
-contrato registrada no ADR 0017).
+(2.15 e 2.19, 99.05).
+
+Substituição: o grupo `subst` (`chSubstda`, `cMotivo`, `xMotivo`) e a competência fixa (`d_compet`) da substituta.
 """
 
 from __future__ import annotations
@@ -83,6 +84,8 @@ TP_DESCONTO_CONDOMINIO = frozenset({"1", "2"})
 SUBITENS_MUNICIPIO_EVENTO = frozenset({"1213", "1710"})
 #: Subitem das operações condominiais (NT 009 v1.02 item 2.15, código 99.05.01).
 SUBITEM_CONDOMINIOS = "9905"
+#: `cMotivo` da substituição (`TSCodJustSubst` de `tiposSimples_v1.01.xsd` e `_v1.02.xsd`, iguais).
+MOTIVOS_SUBSTITUICAO = frozenset({"01", "02", "03", "04", "05", "99"})
 #: Limites de ocorrência do XSD (`maxOccurs`).
 MAX_DOCUMENTOS_AJUSTE_BC = 1000
 MAX_UNIDADES_IMOBILIARIAS = 99
@@ -350,6 +353,21 @@ class Condominios:
 
 
 @dataclass(slots=True)
+class Substituicao:
+    """Grupo `infDPS/subst` (`TCSubstituicao`): a NFS-e que esta DPS substitui.
+
+    O Sistema Nacional cancela a substituída ao gerar a substituta e registra ele mesmo o evento 105102 (Anexo II
+    v1.02, aba "TIPO EVENTOS DE NFSe": autor "MEmis"); o emitente só informa a chave e o motivo na DPS.
+    """
+
+    chave: str
+    #: `TSCodJustSubst`: 01, 02, 03, 04, 05 ou 99.
+    c_motivo: str
+    #: `TSMotivo` (15 a 255), obrigatório com `cMotivo` 99 (regra E0078 do Anexo I v1.02).
+    x_motivo: str | None = None
+
+
+@dataclass(slots=True)
 class Tributacao:
     """Grupo `valores/trib`."""
 
@@ -412,6 +430,11 @@ class DpsInput:
     versao_leiaute: VersaoLeiaute | None = None
     ajuste_bc: AjusteBC | None = None
     atv_evento: AtividadeEvento | None = None
+    #: NFS-e substituída por esta DPS (`subst`).
+    substituicao: Substituicao | None = None
+    #: `dCompet`. `None` = a data de `dh_emi`. A substituta mantém a competência da substituída (regras E0059 a
+    #: E0064 do Anexo I: a data de competência não muda na substituição).
+    d_compet: date | None = None
 
 
 def versao_da_dps(entrada: DpsInput) -> VersaoLeiaute:
@@ -590,6 +613,25 @@ def _validar(entrada: DpsInput) -> None:
             if not (ibs.destinatario.nome or "").strip():
                 raise ErroDps("nome do destinatário é obrigatório quando informado (dest/xNome)")
             _validar_endereco(ibs.destinatario.endereco, "destinatário")
+
+
+def _validar_substituicao(subst: Substituicao, versao: VersaoLeiaute) -> None:
+    """Forma do grupo `subst`: chave no padrão da versão da DPS, motivo do domínio e descrição no tamanho."""
+    if not perfil(versao).chave_valida(subst.chave):
+        raise ErroDps(
+            f"chSubstda fora do padrão TSChaveNFSe do leiaute {versao.value}: a NFS-e substituída não pode ser "
+            "referenciada por uma DPS desta versão"
+        )
+    if subst.c_motivo not in MOTIVOS_SUBSTITUICAO:
+        raise ErroDps(
+            f"cMotivo da substituição inválido: {subst.c_motivo!r} (01, 02, 03, 04, 05 ou 99)"
+        )
+    if subst.x_motivo is None:
+        if subst.c_motivo == "99":
+            raise ErroDps("cMotivo 99 exige xMotivo (regra E0078 do Anexo I)")
+        return
+    if not 15 <= len(subst.x_motivo.strip()) <= 255:
+        raise ErroDps("xMotivo da substituição tem de 15 a 255 caracteres (TSMotivo)")
 
 
 def _validar_grupos_nt009(entrada: DpsInput, versao: VersaoLeiaute, nt009: bool) -> None:
@@ -1111,6 +1153,8 @@ def construir_dps(entrada: DpsInput) -> ET.Element:
         versao is VersaoLeiaute.V1_02 or leiaute(entrada.ambiente, entrada.dh_emi) == LEIAUTE_NT009
     )
     _validar_grupos_nt009(entrada, versao, nt009)
+    if entrada.substituicao is not None:
+        _validar_substituicao(entrada.substituicao, versao)
 
     raiz = ET.Element(f"{{{NS_NFSE}}}DPS")
     raiz.set("versao", versao.value)
@@ -1126,11 +1170,17 @@ def construir_dps(entrada: DpsInput) -> ET.Element:
     _sub(inf, "verAplic", entrada.ver_aplic)
     _sub(inf, "serie", str(int(entrada.serie)))
     _sub(inf, "nDPS", str(int(entrada.n_dps)))
-    _sub(inf, "dCompet", entrada.dh_emi.date().isoformat())
+    _sub(inf, "dCompet", (entrada.d_compet or entrada.dh_emi.date()).isoformat())
     _sub(inf, "tpEmit", entrada.tp_emit)
     if nt009:
         _sub(inf, "finNFSe", "0")
     _sub(inf, "cLocEmi", entrada.c_mun_emissor)
+    if entrada.substituicao is not None:
+        # `subst` vem depois de `cLocEmi` e antes de `prest` (`TCInfDPS`, XSD 1.01 e 1.02).
+        grupo = _sub(inf, "subst")
+        _sub(grupo, "chSubstda", entrada.substituicao.chave)
+        _sub(grupo, "cMotivo", entrada.substituicao.c_motivo)
+        _opt(grupo, "xMotivo", (entrada.substituicao.x_motivo or "").strip())
 
     _prestador(inf, entrada.prestador)
     if entrada.tomador is not None:

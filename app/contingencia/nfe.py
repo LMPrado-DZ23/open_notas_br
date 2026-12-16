@@ -12,6 +12,8 @@ Emissão **sem** autorização prévia (NFC-e off-line, tpEmis 9; NF-e EPEC, tpE
 EPEC da NF-e: o evento 110140 vai ao Web Service de Registro de Eventos do **Ambiente Nacional** (MOC 7.0 §3.3,
 "O EPEC deve ser enviado para o Ambiente Nacional (AN)"); o sucesso é `cStat 136` — "não existe a possibilidade do
 retorno 135" (§5.12.4) — ou `573` (já registrado).
+
+EPEC da NFC-e (só SP): mesmo fluxo, com o evento e o serviço da SEFAZ-SP (`app.contingencia.nfce_epec`).
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ from datetime import UTC, datetime
 from lxml import etree
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contingencia import nfce_epec
 from app.contingencia import servico as contingencia
 from app.core import auditoria, servicos_soap
 from app.core.ambiente import tp_amb
@@ -32,9 +35,8 @@ from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.webservice_sefaz import ServicoSefaz
-from app.nfe import epec, numeracao
-from app.nfe.assinatura import assinar_nfe
-from app.nfe.gerador import gerar_nfe
+from app.nfe import epec, numeracao, responsavel_tecnico_servico
+from app.nfe.assinatura import gerar_e_assinar_nfe
 from app.nfe.pedido import PedidoNfceIn, PedidoNfeIn, _extrair_chave, montar_nota
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import validar_xsd
@@ -71,7 +73,11 @@ async def emitir_sem_autorizacao(
     numero = await numeracao.reservar(sessao, tenant_id, serie=pedido.serie, modelo=int(modelo))
     nota = montar_nota(pedido, numero=numero, serie=pedido.serie, permitir_nfce=eh_nfce)
     nota.ambiente = tp_amb(ambiente)
-    assinada = assinar_nfe(gerar_nfe(nota), certificado)  # type: ignore[arg-type]
+    # Contingência também leva o `infRespTec` do tenant, com o CSRT da UF (V7 §10.10, NT 2018.005).
+    nota.responsavel_tecnico = await responsavel_tecnico_servico.do_tenant(
+        sessao, tenant_id, uf=nota.emitente.uf
+    )
+    assinada = gerar_e_assinar_nfe(nota, certificado)  # type: ignore[arg-type]
     validar_xsd(assinada)
 
     chave = _extrair_chave(assinada)
@@ -171,18 +177,47 @@ async def registrar_epec(
         url=url, xml_fiscal=pedido, servico=servicos_soap.NFE_RECEPCAO_EVENTO
     )
     resultado = epec.interpretar_retorno(resposta.elemento)
-    # `chNFe` e `tpEvento` são opcionais no retorno (leiauteEPEC_v1.00.xsd, `retEvento/infEvento`, minOccurs=0):
-    # ausente quer dizer "não veio", não divergência. Chave presente e diferente é recusa.
-    aceito = resultado.aceito and resultado.chave in (None, linha.chave)
-    contingencia.anotar_epec(
-        linha,
-        aceito=aceito,
-        cstat=resultado.cstat_evento or resultado.cstat_lote,
-        motivo=resultado.motivo_evento or resultado.motivo_lote,
-        protocolo=resultado.protocolo,
-        registrado_em=contingencia.instante_do_registro(resultado.dh_registro),
-    )
+    cstat = resultado.cstat_evento or resultado.cstat_lote
+    motivo = resultado.motivo_evento or resultado.motivo_lote
+    if resultado.cstat_evento in epec.CSTAT_EPEC_ACEITO:
+        # 136/573 só valem com lote processado e chave, tipo, sequência e ambiente vindos e iguais ao enviado.
+        falta = resultado.divergencia(chave=linha.chave, ambiente=linha.ambiente)
+        if falta is not None:
+            contingencia.anotar_epec_a_confirmar(linha, cstat=cstat, motivo=motivo, falta=falta)
+            return resultado
+        contingencia.anotar_epec(
+            linha,
+            aceito=True,
+            cstat=cstat,
+            motivo=motivo,
+            protocolo=resultado.protocolo,
+            registrado_em=contingencia.instante_do_registro(resultado.dh_registro),
+        )
+        return resultado
+    contingencia.anotar_epec(linha, aceito=False, cstat=cstat, motivo=motivo, protocolo=None)
     return resultado
+
+
+async def exigir_epec_disponivel(
+    sessao: AsyncSession, *, modelo: str, ambiente: str, tenant_id: uuid.UUID, cnpj: str
+) -> None:
+    """Recusa o EPEC antes de gastar número: sem serviço para enviar o evento, ou com EPEC de NFC-e vencido.
+
+    NF-e: endpoint de evento do Ambiente Nacional na tabela oficial. NFC-e: o RecepcaoEPEC da SEFAZ-SP com fonte
+    completa e nenhum EPEC do emitente pendente além do prazo (NT 2014.003 §04.2).
+    """
+    if modelo == "65":
+        nfce_epec.exigir_transmissivel(ambiente)
+        await nfce_epec.exigir_sem_epec_vencido(sessao, tenant_id=tenant_id, cnpj=cnpj)
+        return
+    await contingencia.url_do_servico(
+        sessao,
+        uf="AN",
+        modelo="55",
+        ambiente=ambiente,
+        servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+        rotulo="registro de eventos do Ambiente Nacional",
+    )
 
 
 async def registrar_epec_da_nfe(
@@ -198,30 +233,34 @@ async def registrar_epec_da_nfe(
     """Envia o EPEC ao AN e anota o resultado, com os erros do catálogo.
 
     Queda (504) e SOAP Fault (502) gravam o que já existe — o documento e a linha sem EPEC — e mandam repetir
-    `POST /v1/contingencia/{chave}/epec`: o AN responde `573` se o primeiro envio tiver chegado.
+    `POST /v1/contingencia/{chave}/epec`: o AN responde `573` se o primeiro envio tiver chegado. Na NFC-e, a
+    repetição de um EPEC que chegou volta `485`, que deixa a linha pendente sem inventar protocolo.
     """
-    url = await contingencia.url_do_servico(
-        sessao,
-        uf="AN",
-        modelo="55",
-        ambiente=linha.ambiente,
-        servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
-        rotulo="registro de eventos do Ambiente Nacional",
-    )
     repetir = f"POST /v1/contingencia/{linha.chave}/epec"
+    autoridade = "a SEFAZ-SP (RecepcaoEPEC)" if linha.modelo == "65" else "o Ambiente Nacional"
+    assinada = (documento.xml_assinado or "").encode("utf-8")
     try:
-        await registrar_epec(
-            linha,
-            assinada=(documento.xml_assinado or "").encode("utf-8"),
-            certificado=certificado,
-            transporte=transporte,
-            url=url,
-        )
+        if linha.modelo == "65":
+            await nfce_epec.registrar(
+                linha, assinada=assinada, certificado=certificado, transporte=transporte
+            )
+        else:
+            url = await contingencia.url_do_servico(
+                sessao,
+                uf="AN",
+                modelo="55",
+                ambiente=linha.ambiente,
+                servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+                rotulo="registro de eventos do Ambiente Nacional",
+            )
+            await registrar_epec(
+                linha, assinada=assinada, certificado=certificado, transporte=transporte, url=url
+            )
     except ErroSefazDefinitivo as exc:
         await sessao.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o Ambiente Nacional recusou o EPEC ({exc}); nada foi registrado",
+            detalhe=f"{autoridade} recusou o EPEC ({exc}); nada foi registrado",
             motivo=str(exc),
             proxima_acao=f"corrija a causa e repita {repetir}",
         ) from exc
@@ -229,13 +268,13 @@ async def registrar_epec_da_nfe(
         await sessao.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe="o Ambiente Nacional não respondeu ao EPEC; o documento está gravado sem EPEC",
-            proxima_acao=f"repita {repetir} (573 = já registrado)",
+            detalhe=f"{autoridade} não respondeu ao EPEC; o documento está gravado sem EPEC",
+            proxima_acao=f"repita {repetir}",
         ) from exc
     await auditoria.registrar(
         sessao,
         acao="contingencia.epec",
-        recurso_tipo="nfe",
+        recurso_tipo=documento.tipo_documento,
         recurso_id=linha.chave,
         ator=ator,
         tenant_id=tenant_id,
@@ -251,6 +290,7 @@ async def registrar_epec_da_nfe(
 __all__ = [
     "EmitidoEmContingencia",
     "emitir_sem_autorizacao",
+    "exigir_epec_disponivel",
     "montar_epec",
     "registrar_epec",
     "registrar_epec_da_nfe",

@@ -31,6 +31,22 @@
     ],
     "resposta": "object"
   },
+  "DELETE /v1/exportacoes/{exportacao_id}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "exportacao_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ExportacaoOut"
+  },
   "DELETE /v1/fretes/credencial": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -110,6 +126,27 @@
       ]
     ],
     "resposta": "#/components/schemas/VinculoOut"
+  },
+  "GET /v1/admin/auditoria/integridade": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
+        "X-Admin-Key",
+        "header",
+        false
+      ],
+      [
+        "cadeia_id",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "object"
   },
   "GET /v1/admin/permissoes": {
     "corpo_obrigatorio": [],
@@ -727,6 +764,54 @@
     ],
     "resposta": "#/components/schemas/IdentidadeOut"
   },
+  "GET /v1/exportacoes": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "limite",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
+  "GET /v1/exportacoes/{exportacao_id}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "exportacao_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ExportacaoOut"
+  },
+  "GET /v1/exportacoes/{exportacao_id}/arquivo": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "exportacao_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
   "GET /v1/fretes/oauth/callback": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -1079,6 +1164,17 @@
     ],
     "resposta": ""
   },
+  "GET /v1/nfce/epec/servicos": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
   "GET /v1/nfce/{chave}/cancelamento": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -1300,6 +1396,175 @@
       ]
     ],
     "resposta": "#/components/schemas/SituacaoOut"
+  },
+  "GET /v1/nfse/lotes-rps/{lote_id}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "lote_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/LoteRpsOut"
+  },
+  "GET /v1/nfse/municipal/faixa": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        true
+      ],
+      [
+        "municipio_ibge",
+        "query",
+        false
+      ],
+      [
+        "numero_final",
+        "query",
+        true
+      ],
+      [
+        "numero_inicial",
+        "query",
+        true
+      ],
+      [
+        "pagina",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ConsultaNfseOut"
+  },
+  "GET /v1/nfse/municipal/prestadas": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        true
+      ],
+      [
+        "competencia_ate",
+        "query",
+        false
+      ],
+      [
+        "competencia_de",
+        "query",
+        false
+      ],
+      [
+        "emissao_ate",
+        "query",
+        false
+      ],
+      [
+        "emissao_de",
+        "query",
+        false
+      ],
+      [
+        "intermediario_documento",
+        "query",
+        false
+      ],
+      [
+        "municipio_ibge",
+        "query",
+        false
+      ],
+      [
+        "numero_nfse",
+        "query",
+        false
+      ],
+      [
+        "pagina",
+        "query",
+        false
+      ],
+      [
+        "tomador_documento",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ConsultaNfseOut"
+  },
+  "GET /v1/nfse/municipal/tomadas": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        true
+      ],
+      [
+        "competencia_ate",
+        "query",
+        false
+      ],
+      [
+        "competencia_de",
+        "query",
+        false
+      ],
+      [
+        "emissao_ate",
+        "query",
+        false
+      ],
+      [
+        "emissao_de",
+        "query",
+        false
+      ],
+      [
+        "municipio_ibge",
+        "query",
+        false
+      ],
+      [
+        "numero_nfse",
+        "query",
+        false
+      ],
+      [
+        "pagina",
+        "query",
+        false
+      ],
+      [
+        "prestador_documento",
+        "query",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/ConsultaNfseOut"
   },
   "GET /v1/rejeicoes": {
     "corpo_obrigatorio": [],
@@ -1616,6 +1881,11 @@
     "corpo_obrigatorio": [],
     "parametros": [
       [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
         "X-Admin-Token",
         "header",
         false
@@ -1836,6 +2106,11 @@
     "corpo_obrigatorio": [],
     "parametros": [
       [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
         "X-Admin-Key",
         "header",
         false
@@ -1855,6 +2130,11 @@
     ],
     "parametros": [
       [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
         "X-Admin-Key",
         "header",
         false
@@ -1868,6 +2148,11 @@
       "nome"
     ],
     "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
       [
         "X-Admin-Key",
         "header",
@@ -1884,6 +2169,11 @@
   "POST /v1/admin/dlq/{item_id}/replay": {
     "corpo_obrigatorio": [],
     "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
       [
         "X-Admin-Key",
         "header",
@@ -1910,6 +2200,11 @@
   "POST /v1/admin/tenants/{tenant_id}/revogar-chave": {
     "corpo_obrigatorio": [],
     "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
       [
         "X-Admin-Key",
         "header",
@@ -2179,6 +2474,45 @@
     ],
     "resposta": "#/components/schemas/EmissaoDetalheOut"
   },
+  "POST /v1/emissoes/{invoice_id}/substituicao": {
+    "corpo_obrigatorio": [
+      "codigo_cancelamento",
+      "descricao",
+      "valor"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "invoice_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/exportacoes": {
+    "corpo_obrigatorio": [
+      "fim",
+      "inicio"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
   "POST /v1/fretes/cotacao": {
     "corpo_obrigatorio": [
       "cep_destino",
@@ -2367,9 +2701,7 @@
     "corpo_obrigatorio": [
       "destinatario",
       "emitente",
-      "itens",
-      "url_consulta",
-      "url_qrcode"
+      "itens"
     ],
     "parametros": [
       [
@@ -2389,9 +2721,7 @@
     "corpo_obrigatorio": [
       "destinatario",
       "emitente",
-      "itens",
-      "url_consulta",
-      "url_qrcode"
+      "itens"
     ],
     "parametros": [
       [
@@ -2419,6 +2749,25 @@
       ]
     ],
     "resposta": "#/components/schemas/CancelamentoNfceOut"
+  },
+  "POST /v1/nfce/{chave}/cancelamento-substituicao": {
+    "corpo_obrigatorio": [
+      "chave_substituta",
+      "justificativa"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
   },
   "POST /v1/nfce/{chave}/cancelamento/preparar": {
     "corpo_obrigatorio": [],
@@ -2628,6 +2977,11 @@
         false
       ],
       [
+        "modelo",
+        "query",
+        false
+      ],
+      [
         "recibo",
         "path",
         true
@@ -2753,6 +3107,40 @@
     ],
     "resposta": "#/components/schemas/ReconciliacaoOut"
   },
+  "POST /v1/nfse/lotes-rps": {
+    "corpo_obrigatorio": [
+      "itens"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/nfse/lotes-rps/{lote_id}/consultar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "lote_id",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/LoteRpsOut"
+  },
   "POST /v1/representacoes": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -2794,6 +3182,11 @@
     ],
     "parametros": [
       [
+        "Authorization",
+        "header",
+        false
+      ],
+      [
         "X-Admin-Token",
         "header",
         false
@@ -2803,15 +3196,21 @@
   },
   "POST /v1/transportes/cte": {
     "corpo_obrigatorio": [
-      "chaves_documentos",
+      "cfop",
       "data_emissao",
-      "destinatario",
       "emitente",
+      "fim",
+      "icms",
+      "ind_ie_tomador",
+      "inicio",
+      "modal",
+      "natureza_operacao",
       "papel_tomador",
-      "peso",
-      "produto",
-      "rntrc",
+      "retira",
       "serie",
+      "tipo_cte",
+      "tipo_servico",
+      "valor_receber",
       "valor_total"
     ],
     "parametros": [
@@ -2907,19 +3306,143 @@
     ],
     "resposta": "#/components/schemas/EventoCTeOSOut"
   },
-  "POST /v1/transportes/cte/emitir": {
+  "POST /v1/transportes/cte-os/{chave}/desacordo": {
     "corpo_obrigatorio": [
-      "chave",
-      "chaves_documentos",
+      "observacao"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte-os/{chave}/desacordo/cancelar": {
+    "corpo_obrigatorio": [
+      "protocolo_desacordo"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte-os/{chave}/gtv": {
+    "corpo_obrigatorio": [
+      "guias"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoCTeOSOut"
+  },
+  "POST /v1/transportes/cte-simplificado": {
+    "corpo_obrigatorio": [
+      "carga",
+      "cfop",
       "data_emissao",
-      "destinatario",
       "emitente",
+      "entregas",
+      "icms",
+      "ind_ie_tomador",
+      "modal",
+      "natureza_operacao",
+      "papel_tomador",
+      "retira",
+      "serie",
+      "tipo_cte",
+      "tipo_servico",
+      "tomador",
+      "uf_fim",
+      "uf_inicio",
+      "valor_receber",
+      "valor_total"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/transportes/cte-simplificado/emitir": {
+    "corpo_obrigatorio": [
+      "carga",
+      "cfop",
+      "chave",
+      "data_emissao",
+      "emitente",
+      "entregas",
+      "icms",
+      "ind_ie_tomador",
+      "modal",
+      "natureza_operacao",
       "numero",
       "papel_tomador",
-      "peso",
-      "produto",
-      "rntrc",
+      "retira",
       "serie",
+      "tipo_cte",
+      "tipo_servico",
+      "tomador",
+      "uf_fim",
+      "uf_inicio",
+      "valor_receber",
+      "valor_total"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/DocumentoEmitidoOut"
+  },
+  "POST /v1/transportes/cte/emitir": {
+    "corpo_obrigatorio": [
+      "cfop",
+      "chave",
+      "data_emissao",
+      "emitente",
+      "fim",
+      "icms",
+      "ind_ie_tomador",
+      "inicio",
+      "modal",
+      "natureza_operacao",
+      "numero",
+      "papel_tomador",
+      "retira",
+      "serie",
+      "tipo_cte",
+      "tipo_servico",
+      "valor_receber",
       "valor_total"
     ],
     "parametros": [
@@ -2952,6 +3475,137 @@
   "POST /v1/transportes/cte/{chave}/carta-correcao": {
     "corpo_obrigatorio": [
       "correcoes"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/comprovante-entrega": {
+    "corpo_obrigatorio": [
+      "data_hora",
+      "data_hora_hash",
+      "documento_recebedor",
+      "imagem_base64",
+      "nome_recebedor"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar": {
+    "corpo_obrigatorio": [
+      "protocolo_comprovante"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/desacordo": {
+    "corpo_obrigatorio": [
+      "observacao"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/desacordo/cancelar": {
+    "corpo_obrigatorio": [
+      "protocolo_desacordo"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/insucesso-entrega": {
+    "corpo_obrigatorio": [
+      "data_hora_tentativa",
+      "motivo"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar": {
+    "corpo_obrigatorio": [
+      "protocolo_insucesso"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/registro-multimodal": {
+    "corpo_obrigatorio": [
+      "registro"
     ],
     "parametros": [
       [
@@ -3028,6 +3682,24 @@
     ],
     "resposta": "#/components/schemas/DocumentoEmitidoOut"
   },
+  "POST /v1/transportes/mdfe/{chave}/alteracao-pagamento": {
+    "corpo_obrigatorio": [
+      "pagamento"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoMDFeOut"
+  },
   "POST /v1/transportes/mdfe/{chave}/cancelar": {
     "corpo_obrigatorio": [
       "justificativa"
@@ -3065,6 +3737,22 @@
     ],
     "resposta": "#/components/schemas/EventoMDFeOut"
   },
+  "POST /v1/transportes/mdfe/{chave}/confirmacao-servico": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoMDFeOut"
+  },
   "POST /v1/transportes/mdfe/{chave}/dfe": {
     "corpo_obrigatorio": [
       "documentos",
@@ -3088,6 +3776,26 @@
   "POST /v1/transportes/mdfe/{chave}/encerrar": {
     "corpo_obrigatorio": [
       "municipio_ibge"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoMDFeOut"
+  },
+  "POST /v1/transportes/mdfe/{chave}/pagamento-operacao": {
+    "corpo_obrigatorio": [
+      "numero_viagem",
+      "pagamentos",
+      "quantidade_viagens"
     ],
     "parametros": [
       [
@@ -3168,6 +3876,11 @@
       "modelos"
     ],
     "parametros": [
+      [
+        "Authorization",
+        "header",
+        false
+      ],
       [
         "X-Admin-Key",
         "header",

@@ -1,7 +1,8 @@
-"""Trilha de auditoria append-only (C1).
+"""Trilha de auditoria append-only (C1), encadeada por HMAC (ADR 0041).
 
 A tabela `auditoria_eventos` guarda **o que aconteceu**, não o que a aplicação gostaria que tivesse
-acontecido. O banco recusa `UPDATE` e `DELETE` por trigger; este módulo só escreve.
+acontecido. O banco recusa `UPDATE` e `DELETE` por trigger; este módulo só escreve. Cada evento leva o elo da cadeia
+do tenant (`auditoria_cadeia.encadear`): apagar, alterar, inserir no meio ou reordenar aparece na verificação.
 
 Regras de conteúdo, porque auditoria que vaza é segundo incidente:
 
@@ -20,6 +21,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.consumidores import contexto as contexto_consumidor
+from app.core import auditoria_cadeia
 from app.db.models.auditoria import AuditoriaEvento
 
 #: Campos aceitos em `detalhe`. Qualquer outro é descartado — a lista é a defesa, não o chamador.
@@ -59,6 +61,21 @@ CHAVES_PERMITIDAS = frozenset(
         "tp_emis",
         "autorizador",
         "fora_do_prazo",
+        # Cancelamento por substituição da NFC-e (110112): chave de acesso da substituta (`chNFeRef`), identificador
+        # público do documento como a própria `chave`.
+        "chave_substituta",
+        # Acesso delegado e exportação em lote (ADR 0025): o que foi concedido (escopos, documentos, direções,
+        # janela e prazo) e o que saiu (quantidade de itens, tamanho e SHA-256 do ZIP). Parâmetros do pedido, não
+        # dado de cliente: nenhuma chave de acesso nem conteúdo de XML entra aqui.
+        "escopos",
+        "documentos",
+        "direcoes",
+        "periodo_inicio",
+        "periodo_fim",
+        "expira_em",
+        "itens",
+        "bytes",
+        "sha256",
     }
 )
 
@@ -88,7 +105,9 @@ async def registrar(
     detalhe: dict[str, Any] | None = None,
     consumidor_id: uuid.UUID | None = None,
 ) -> AuditoriaEvento:
-    """Grava um evento. Não faz commit: entra na transação de quem chamou.
+    """Grava um evento encadeado. Não faz commit: entra na transação de quem chamou.
+
+    Trava a cabeça da cadeia do tenant até o fim da transação (ADR 0041): chame depois das outras travas.
 
     `consumidor_id` omitido = o consumidor que a autenticação desta requisição resolveu (ADR 0015): o dono do
     tenant ou o vinculado, conforme a credencial usada. Fora de requisição (worker) fica `NULL`.
@@ -103,6 +122,7 @@ async def registrar(
         resultado=resultado,
         detalhe=_limpar_detalhe(detalhe),
     )
+    await auditoria_cadeia.encadear(sessao, evento)
     sessao.add(evento)
     await sessao.flush()
     return evento

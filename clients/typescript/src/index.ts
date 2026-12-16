@@ -285,6 +285,40 @@ export interface NfeEvento {
   /** `true` quando o evento está registrado — inclusive no caso de duplicidade (cStat 573). */
   registrado: boolean;
   ja_estava_registrado: boolean;
+  /**
+   * `true` quando o cancelamento voltou 573 e a consulta de situação não trouxe a prova do evento: a nota ainda
+   * não está marcada como cancelada. Repita o pedido para consultar de novo.
+   */
+  cancelamento_a_confirmar?: boolean;
+}
+
+/**
+ * `POST /v1/nfce/{chave}/cancelamento-substituicao` — desfecho do evento 110112 (NT 2018.004).
+ *
+ * `cstat` é o literal da autoridade. `ja_estava_registrado: true` = nada foi enviado agora (repetição ou 573).
+ */
+export interface NfceCancelamentoSubstituicao {
+  chave: string;
+  chave_substituta: string;
+  tipo_evento: string;
+  sequencia: number;
+  cstat: string;
+  motivo: string | null;
+  protocolo: string | null;
+  registrado: boolean;
+  ja_estava_registrado: boolean;
+}
+
+/** `GET /v1/nfce/epec/servicos` — um serviço do EPEC da NFC-e (SEFAZ-SP), sem consultar a SEFAZ. */
+export interface ServicoEpecNfce {
+  servico: string;
+  ambiente: "producao" | "homologacao";
+  uf: string;
+  /** Exatamente como está na página oficial da SEFAZ-SP. */
+  url_na_fonte: string;
+  /** `false`: o motor recusa usar o serviço; `pendencias` diz por quê. */
+  utilizavel: boolean;
+  pendencias: string[];
 }
 
 /** Página da lista de notas emitidas. `proxima_pagina` é cursor opaco. */
@@ -317,15 +351,19 @@ export type CodigoErro =
   | "CANCELAMENTO_NFCE_CONFLITO"
   | "CAPACIDADE_INDISPONIVEL"
   | "CERTIFICADO_AUSENTE"
+  | "CSC_AUSENTE"
   | "CERTIFICADO_CNPJ_BASE_DIVERGENTE"
   | "CERTIFICADO_VENCIDO"
   | "CERTIFICADO_AMBIGUO"
+  | "CERTIFICADO_CADEIA_INVALIDA"
+  | "CERTIFICADO_REVOGADO"
   | "CONTINGENCIA_NAO_SUPORTADA"
   | "COTA_EXCEDIDA"
   | "DISTRIBUICAO_EM_ESPERA"
   | "LOTE_DFE_INCONSISTENTE"
   | "MANIFESTACAO_RECUSADA"
   | "RECEBIDO_SEM_XML_COMPLETO"
+  | "DOCUMENTO_RECEBIDO_NAO_ENCONTRADO"
   | "NFSE_ROTA_INDEFINIDA"
   | "NFSE_MUNICIPIO_SEM_REGISTRO"
   | "NFSE_PROVEDOR_MUNICIPAL_SEM_DRIVER"
@@ -365,7 +403,12 @@ export type CodigoErro =
   | "TRIBUTO_INCONSISTENTE"
   | "TRIBUTO_NAO_SUPORTADO"
   | "VENDA_NAO_ENCONTRADA"
-  | "CSRT_LIMITE_DA_UF";
+  | "CSRT_LIMITE_DA_UF"
+  | "EXPORTACAO_NAO_ENCONTRADA"
+  | "EXPORTACAO_LIMITE"
+  | "EXPORTACAO_NAO_CONCLUIDA"
+  | "EXPORTACAO_EXPIRADA"
+  | "EXPORTACAO_FORA_DA_DELEGACAO";
 
 /** `VendaOut` — a venda, a regra que decidiu e o documento pedido (`/v2/vendas`). */
 export interface Venda {
@@ -506,6 +549,40 @@ export interface Problema {
 }
 
 /** Erro de cliente com status e código preservados. `retryable=false` significa: não insista. */
+/** Exportação de XML em lote (ADR 0025): o que pedir. Período pela data de emissão, com fuso. */
+export interface PedidoExportacao {
+  inicio: string;
+  fim: string;
+  documentos?: Array<"nfe" | "nfce" | "nfse" | "cte" | "cteos" | "mdfe">;
+  direcoes?: Array<"emitidos" | "recebidos">;
+  situacoes?: Array<"autorizado" | "cancelado" | "denegado" | "rejeitado" | "pendente">;
+  incluir_eventos?: boolean;
+}
+
+/** `ExportacaoOut` — estado, progresso, contagem do manifesto e, pronto, o arquivo (tamanho e SHA-256). */
+export interface Exportacao {
+  id: string;
+  estado: "pendente" | "processando" | "concluida" | "falhou" | "cancelada" | "expirada";
+  etapa: "coleta" | "montagem" | "fim";
+  solicitante: string;
+  acesso_delegado: boolean;
+  inicio: string;
+  fim: string;
+  documentos: string[];
+  direcoes: string[];
+  situacoes: string[];
+  incluir_eventos: boolean;
+  corte_em: string;
+  criada_em: string;
+  progresso: { total_itens: number; itens_processados: number };
+  tentativas: number;
+  erro?: string | null;
+  contagem?: Record<string, unknown> | null;
+  arquivo?: { bytes: number; sha256: string; partes: number; download: string } | null;
+  concluida_em?: string | null;
+  expira_em?: string | null;
+}
+
 export class ErroApi extends Error {
   readonly status: number;
   readonly codigo: CodigoErro | undefined;
@@ -598,6 +675,84 @@ export interface Emissao {
   ambiente?: "homologacao" | "producao";
   municipio_ibge?: string;
   idempotency_key?: string;
+  /** Grupos da NT 009 (DPS nacional); formato em `GruposNt009In` do OpenAPI. Recusados na rota municipal. */
+  ajuste_bc?: Record<string, unknown>;
+  atividade_evento?: Record<string, unknown>;
+  imovel?: Record<string, unknown>;
+  bens_moveis?: { ncm: string; descricao: string; quantidade: number }[];
+  condominios?: Record<string, unknown>;
+}
+
+/**
+ * Substituição de NFS-e (`POST /v1/emissoes/{invoice_id}/substituicao`): o serviço da substituta e o motivo.
+ *
+ * NFS-e nacional: `codigo_cancelamento` é o `cMotivo` da substituição ("01" a "05" ou "99") e `motivo` (15 a 255
+ * caracteres) é obrigatório com "99"; a competência é a da substituída. NFS-e municipal ABRASF 2.04: "1" a "5".
+ */
+export interface SubstituicaoNfse {
+  valor: number;
+  descricao: string;
+  competencia?: string;
+  tomador_documento?: string;
+  tomador_nome?: string;
+  tomador_email?: string;
+  referencia_externa?: string;
+  codigo_cancelamento: "01" | "02" | "03" | "04" | "05" | "99" | "1" | "2" | "3" | "4" | "5";
+  motivo?: string;
+}
+
+/** Um serviço do lote de RPS (`POST /v1/nfse/lotes-rps`): os campos de negócio de `Emissao`. */
+export interface ItemLoteRps {
+  valor: number;
+  descricao: string;
+  competencia?: string;
+  tomador_documento?: string;
+  tomador_nome?: string;
+  tomador_email?: string;
+  referencia_externa?: string;
+}
+
+export interface LoteRps {
+  itens: ItemLoteRps[];
+  ambiente?: "homologacao" | "producao";
+  municipio_ibge?: string;
+  /** `RecepcionarLoteRpsSincrono`: as notas voltam na própria chamada. */
+  sincrono?: boolean;
+}
+
+/** Lote de RPS da NFS-e municipal ABRASF 2.04: `enviado` espera `consultarLoteRps` até sair da fila. */
+export interface LoteRpsSituacao {
+  id: string;
+  status: "enviando" | "enviado" | "processado" | "rejeitado" | "ambiguo";
+  municipio_ibge: string;
+  ambiente: "homologacao" | "producao";
+  numero_lote: number;
+  protocolo: string | null;
+  situacao_municipio: "1" | "2" | "3" | "4" | null;
+  mensagem: string | null;
+  itens: {
+    invoice_id: string;
+    rps_numero: number;
+    rps_serie: string;
+    status: string;
+    chave: string | null;
+    erro: string | null;
+  }[];
+  ja_existia: boolean;
+}
+
+export interface ConsultaNfseMunicipal {
+  pagina: number | null;
+  notas: {
+    numero: string;
+    codigo_verificacao: string;
+    data_emissao: string;
+    cancelada: boolean;
+    prestador: string | null;
+    rps_numero: number | null;
+    rps_serie: string | null;
+  }[];
+  mensagens: { codigo: string; mensagem: string; correcao: string | null }[];
 }
 
 export interface Cancelamento {
@@ -710,7 +865,7 @@ export interface NfeGerada {
 /** Estados da intenção local de cancelamento de NFC-e. Nenhum equivale a evento aceito pela SEFAZ. */
 export type StatusCancelamentoNfce = "pending" | "simulated_accepted" | "simulated_rejected";
 
-/** `POST|GET /v1/nfce/{chave}/cancelamento` — estado local, não prova fiscal. */
+/** `POST|GET /v1/nfce/{chave}/cancelamento` — evento 110111 transmitido; `registrado`/`autorizada` só com a prova. */
 export interface CancelamentoNfce {
   chave: string;
   justificativa: string;
@@ -723,18 +878,24 @@ export interface CancelamentoNfce {
   protocolo?: string | null;
   evento_preparado?: boolean;
   evento_preparado_em?: string | null;
+  tipo_evento?: string | null;
+  sequencia?: number | null;
+  registrado?: boolean;
+  ja_estava_registrado?: boolean;
+  cancelamento_a_confirmar?: boolean;
 }
 
-/** Estados da fila local de regularização de NFC-e offline. */
+/** Estados da regularização de NFC-e off-line (`authorized` só com a prova gravada; os sintéticos só em /simular). */
 export type StatusRegularizacaoNfce =
   | "pending"
   | "processing"
   | "simulated"
   | "not_found"
   | "rejected"
-  | "error";
+  | "error"
+  | "authorized";
 
-/** `POST|GET /v1/nfce/{chave}/regularizacao` — fila local, não autorização fiscal. */
+/** `POST|GET /v1/nfce/{chave}/regularizacao` — `autorizada` e `protocolo` só com a prova gravada. */
 export interface RegularizacaoNfce {
   chave: string;
   status: StatusRegularizacaoNfce;
@@ -987,6 +1148,70 @@ export class ClienteNotas {
     return this.pedir(`/v1/emissoes/${encodeURIComponent(invoiceId)}`);
   }
 
+  /**
+   * `POST /v1/nfse/lotes-rps` — envia o lote de RPS ao município (`RecepcionarLoteRps`, assíncrono).
+   *
+   * O lote é tudo-ou-nada e devolve o protocolo; repetir a **mesma** `Idempotency-Key` devolve o lote que
+   * já existe, sem reenviar. Só para município de rota municipal (ABRASF 2.04).
+   */
+  enviarLoteRps(lote: LoteRps, idempotencyKey: string): Promise<LoteRpsSituacao> {
+    return this.pedir<LoteRpsSituacao>("/v1/nfse/lotes-rps", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(lote),
+    });
+  }
+
+  /** `GET /v1/nfse/lotes-rps/{lote_id}` — situação gravada, sem falar com o município. */
+  obterLoteRps(loteId: string): Promise<LoteRpsSituacao> {
+    return this.pedir<LoteRpsSituacao>(`/v1/nfse/lotes-rps/${encodeURIComponent(loteId)}`);
+  }
+
+  /** `POST /v1/nfse/lotes-rps/{lote_id}/consultar` — uma consulta ao município por chamada (`ConsultarLoteRps`). */
+  consultarLoteRps(loteId: string): Promise<LoteRpsSituacao> {
+    return this.pedir<LoteRpsSituacao>(`/v1/nfse/lotes-rps/${encodeURIComponent(loteId)}/consultar`, {
+      method: "POST",
+    });
+  }
+
+  /** `POST /v1/emissoes/{invoice_id}/reconciliar` — consulta a DPS da emissão em `processing` e a conclui se a nota existe. */
+  reconciliarEmissao(invoiceId: string): Promise<unknown> {
+    return this.pedir(`/v1/emissoes/${encodeURIComponent(invoiceId)}/reconciliar`, { method: "POST" });
+  }
+
+  /**
+   * `POST /v1/emissoes/{invoice_id}/substituicao` — emite a substituta e, confirmada a troca, cancela a antiga.
+   *
+   * NFS-e nacional: a DPS sai com o grupo `subst` e o Sistema Nacional registra sozinho o cancelamento por
+   * substituição (105102) na antiga. A substituta é uma emissão nova, idempotente por `Idempotency-Key`; resposta
+   * 502 ambígua não se repete com outra chave: reconcilie a substituta em `reconciliarEmissao`.
+   *
+   * NFS-e municipal ABRASF 2.04: `SubstituirNfse` no município (`codigo_cancelamento` "1" a "5"); a antiga só é
+   * cancelada quando o município confirma.
+   */
+  substituirEmissao(
+    invoiceId: string,
+    substituicao: SubstituicaoNfse,
+    idempotencyKey: string,
+  ): Promise<unknown> {
+    return this.pedir(`/v1/emissoes/${encodeURIComponent(invoiceId)}/substituicao`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(substituicao),
+    });
+  }
+
+  /** `GET /v1/nfse/municipal/{prestadas|tomadas|faixa}` — leitura; `ambiente` é obrigatório nos filtros. */
+  consultarNfseMunicipal(
+    tipo: "prestadas" | "tomadas" | "faixa",
+    filtros: Record<string, string | number>,
+  ): Promise<ConsultaNfseMunicipal> {
+    const parametros = new URLSearchParams(
+      Object.entries(filtros).map(([chave, valor]) => [chave, String(valor)]),
+    );
+    return this.pedir<ConsultaNfseMunicipal>(`/v1/nfse/municipal/${tipo}?${parametros.toString()}`);
+  }
+
   /** `POST /v1/emissoes/{invoice_id}/cancelamento` (NFS-e nacional) */
   cancelarEmissao(invoiceId: string, cancelamento: Cancelamento): Promise<unknown> {
     return this.pedir(`/v1/emissoes/${encodeURIComponent(invoiceId)}/cancelamento`, {
@@ -1111,15 +1336,22 @@ export class ClienteNotas {
     );
   }
 
-  /** `POST /v1/nfe/recibos/{recibo}` — desfecho do lote assíncrono (`105`). */
-  consultarReciboNfe(recibo: string, uf: string): Promise<NfeRecibo> {
+  /**
+   * `POST /v1/nfe/recibos/{recibo}` — desfecho do lote assíncrono (`105`).
+   * `modelo` "65" consulta o recibo da NFC-e emitida com `sincrono=false`.
+   */
+  consultarReciboNfe(recibo: string, uf: string, modelo: "55" | "65" = "55"): Promise<NfeRecibo> {
+    const sufixo = modelo === "55" ? "" : `&modelo=${modelo}`;
     return this.pedir<NfeRecibo>(
-      `/v1/nfe/recibos/${encodeURIComponent(recibo)}?uf=${encodeURIComponent(uf)}`,
+      `/v1/nfe/recibos/${encodeURIComponent(recibo)}?uf=${encodeURIComponent(uf)}${sufixo}`,
       { method: "POST" },
     );
   }
 
-  /** `POST /v1/nfe/{chave}/cancelar` — evento 110111. `cStat 573` volta como `ja_estava_registrado`. */
+  /**
+   * `POST /v1/nfe/{chave}/cancelar` — evento 110111. `cStat 573` volta como `ja_estava_registrado`; a nota só está
+   * cancelada com `cancelamento_a_confirmar` falso (a consulta trouxe a prova do evento).
+   */
   cancelarNfe(chave: string, justificativa: string): Promise<NfeEvento> {
     return this.pedir<NfeEvento>(`/v1/nfe/${encodeURIComponent(chave)}/cancelar`, {
       method: "POST",
@@ -1182,9 +1414,9 @@ export class ClienteNotas {
   }
 
   /**
-   * `POST /v1/nfce/{chave}/cancelamento` — registra a **intenção** local.
+   * `POST /v1/nfce/{chave}/cancelamento` — transmite o evento 110111 (desde 15/12/2026; o nome ficou).
    *
-   * Não é evento autorizado: `aceito_sinteticamente` só existe depois de uma simulação explícita.
+   * `registrado` e `autorizada` só com a prova gravada; 573 sem ela volta com `cancelamento_a_confirmar`.
    */
   enfileirarCancelamentoNfce(chave: string, justificativa: string): Promise<CancelamentoNfce> {
     return this.pedir<CancelamentoNfce>(
@@ -1197,6 +1429,31 @@ export class ClienteNotas {
     );
   }
 
+  /**
+   * `POST /v1/nfce/{chave}/cancelamento-substituicao` — cancela a NFC-e por substituição (evento 110112),
+   * **transmitido**. `chaveSubstituta` é a NFC-e emitida em contingência off-line para a mesma operação, já
+   * autorizada (NT 2018.004). Repetir devolve o evento já registrado, sem novo envio.
+   */
+  cancelarNfcePorSubstituicao(
+    chave: string,
+    justificativa: string,
+    chaveSubstituta: string,
+  ): Promise<NfceCancelamentoSubstituicao> {
+    return this.pedir<NfceCancelamentoSubstituicao>(
+      `/v1/nfce/${encodeURIComponent(chave)}/cancelamento-substituicao`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ justificativa, chave_substituta: chaveSubstituta }),
+      },
+    );
+  }
+
+  /** `GET /v1/nfce/epec/servicos` — endereços do EPEC da NFC-e (SP) e o que falta para usá-los. */
+  servicosEpecNfce(): Promise<ServicoEpecNfce[]> {
+    return this.pedir<ServicoEpecNfce[]>("/v1/nfce/epec/servicos");
+  }
+
   /** Prepara e assina localmente o evento 110111. Não transmite e não autoriza. */
   prepararCancelamentoNfce(chave: string): Promise<CancelamentoNfce> {
     return this.pedir<CancelamentoNfce>(
@@ -1205,7 +1462,7 @@ export class ClienteNotas {
     );
   }
 
-  /** `GET /v1/nfce/{chave}/cancelamento` — estado da intenção local. */
+  /** `GET /v1/nfce/{chave}/cancelamento` — o pedido e a situação real do evento 110111. */
   consultarCancelamentoNfce(chave: string): Promise<CancelamentoNfce> {
     return this.pedir<CancelamentoNfce>(
       `/v1/nfce/${encodeURIComponent(chave)}/cancelamento`,
@@ -1232,7 +1489,7 @@ export class ClienteNotas {
     );
   }
 
-  /** `POST /v1/nfce/{chave}/regularizacao?uf=` — enfileira a regularização de NFC-e offline. */
+  /** `POST /v1/nfce/{chave}/regularizacao?uf=` — regulariza agora, pelo caminho do worker (transmite). */
   regularizarNfce(chave: string, uf: string): Promise<RegularizacaoNfce> {
     return this.pedir<RegularizacaoNfce>(
       `/v1/nfce/${encodeURIComponent(chave)}/regularizacao?uf=${encodeURIComponent(uf)}`,
@@ -1240,7 +1497,7 @@ export class ClienteNotas {
     );
   }
 
-  /** `GET /v1/nfce/{chave}/regularizacao` — estado da fila local. */
+  /** `GET /v1/nfce/{chave}/regularizacao` — estado da regularização (a linha que o worker atualiza). */
   consultarRegularizacaoNfce(chave: string): Promise<RegularizacaoNfce> {
     return this.pedir<RegularizacaoNfce>(
       `/v1/nfce/${encodeURIComponent(chave)}/regularizacao`,
@@ -1324,6 +1581,43 @@ export class ClienteNotas {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pedido),
     });
+  }
+
+  /**
+   * `POST /v1/transportes/cte-simplificado/emitir` — transmite o CT-e Simplificado (modelo 57, tpCTe 5 ou 6).
+   *
+   * O corpo é o `CTeSimplificadoTransmissaoIn` do OpenAPI. Depois de emitido é um CT-e: consulta, eventos e DACTE
+   * são os do CT-e.
+   */
+  emitirCteSimplificado(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
+    return this.pedir<DocumentoTransporte>("/v1/transportes/cte-simplificado/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
+   * `POST /v1/transportes/cte-simplificado` — XML do CT-e Simplificado (`CTeSimp`) assinado, sem transmitir.
+   *
+   * O corpo é o `CTeSimplificadoIn` do OpenAPI.
+   */
+  async gerarCteSimplificado(pedido: Record<string, unknown>): Promise<string> {
+    const resposta = await this.http(`${this.baseUrl}/v1/transportes/cte-simplificado`, {
+      method: "POST",
+      headers: { ...this.cabecalhos(), "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+    if (!resposta.ok) {
+      const problema = (await resposta.json().catch(() => ({
+        status: resposta.status,
+        title: resposta.statusText,
+        detail: resposta.statusText,
+        type: "about:blank",
+      }))) as Problema;
+      throw new ErroApi(problema);
+    }
+    return resposta.text();
   }
 
   /**
@@ -1495,6 +1789,170 @@ export class ClienteNotas {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ correcoes, ambiente }),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/registro-multimodal` — evento 110160 (`RegistroMultimodalIn`: `registro`, `documento?`, `ambiente?`). */
+  registroMultimodalCte(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/registro-multimodal`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/comprovante-entrega` — evento 110180 (`ComprovanteEntregaIn`; a imagem vai em Base64 e só serve ao hash). */
+  comprovanteEntregaCte(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/comprovante-entrega`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar` — evento 110181. */
+  cancelarComprovanteEntregaCte(
+    chave: string,
+    protocoloComprovante: string,
+    ambiente?: "homologacao" | "producao",
+  ): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/comprovante-entrega/cancelar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ protocolo_comprovante: protocoloComprovante, ambiente }),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/insucesso-entrega` — evento 110190 (`InsucessoEntregaIn`). */
+  insucessoEntregaCte(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/insucesso-entrega`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar` — evento 110191. */
+  cancelarInsucessoEntregaCte(
+    chave: string,
+    protocoloInsucesso: string,
+    ambiente?: "homologacao" | "producao",
+  ): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/insucesso-entrega/cancelar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ protocolo_insucesso: protocoloInsucesso, ambiente }),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte-os/{chave}/gtv` — evento 110170 (`GTVIn`: `guias`, `ambiente?`). */
+  gtvCteOs(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte-os/${encodeURIComponent(chave)}/gtv`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/desacordo` — evento 610110 do tomador sobre CT-e recebido (`DesacordoIn`: `observacao`, `ambiente?`). */
+  desacordoCte(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/desacordo`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/desacordo/cancelar` — evento 610111 (`protocolo_desacordo`). */
+  cancelarDesacordoCte(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/desacordo/cancelar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte-os/{chave}/desacordo` — evento 610110 sobre CT-e OS recebido. */
+  desacordoCteOs(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte-os/${encodeURIComponent(chave)}/desacordo`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte-os/{chave}/desacordo/cancelar` — evento 610111 sobre CT-e OS recebido. */
+  cancelarDesacordoCteOs(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte-os/${encodeURIComponent(chave)}/desacordo/cancelar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/mdfe/{chave}/pagamento-operacao` — evento 110116 (`PagamentoOperacaoMDFeIn`). */
+  pagamentoOperacaoMdfe(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/mdfe/${encodeURIComponent(chave)}/pagamento-operacao`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/mdfe/{chave}/alteracao-pagamento` — evento 110118 (`AlteracaoPagamentoMDFeIn`). */
+  alteracaoPagamentoMdfe(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/mdfe/${encodeURIComponent(chave)}/alteracao-pagamento`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/mdfe/{chave}/confirmacao-servico` — evento 110117 do contratante sobre MDF-e recebido. */
+  confirmacaoServicoMdfe(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/mdfe/${encodeURIComponent(chave)}/confirmacao-servico`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
       },
     );
   }
@@ -2233,6 +2691,46 @@ export class ClienteNotas {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pedido),
     });
+  }
+
+  /**
+   * `POST /v1/exportacoes` — pede o ZIP de XML do período (processado pelo worker). Pedido igual já vigente devolve o
+   * mesmo pedido. Com a credencial do acesso delegado (contador), só o que a delegação cobre.
+   */
+  solicitarExportacao(pedido: PedidoExportacao): Promise<Exportacao> {
+    return this.pedir<Exportacao>("/v1/exportacoes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `GET /v1/exportacoes` — pedidos que esta credencial alcança. */
+  exportacoes(limite = 50): Promise<Exportacao[]> {
+    return this.pedir<Exportacao[]>(`/v1/exportacoes?limite=${limite}`);
+  }
+
+  /** `GET /v1/exportacoes/{id}` — estado, progresso, contagem e arquivo. */
+  exportacao(exportacaoId: string): Promise<Exportacao> {
+    return this.pedir<Exportacao>(`/v1/exportacoes/${encodeURIComponent(exportacaoId)}`);
+  }
+
+  /** `DELETE /v1/exportacoes/{id}` — cancela e apaga a cópia gerada; o XML fiscal não é tocado. */
+  cancelarExportacao(exportacaoId: string): Promise<Exportacao> {
+    return this.pedir<Exportacao>(`/v1/exportacoes/${encodeURIComponent(exportacaoId)}`, {
+      method: "DELETE",
+    });
+  }
+
+  /**
+   * `GET /v1/exportacoes/{id}/arquivo` — o ZIP (XML byte a byte e `manifesto.json` com SHA-256 de cada um). Confira
+   * o cabeçalho `X-Arquivo-SHA256`; vencido é 410 `EXPORTACAO_EXPIRADA`.
+   */
+  async baixarExportacao(exportacaoId: string): Promise<ArrayBuffer> {
+    const resposta = await this.obterBruto(
+      `/v1/exportacoes/${encodeURIComponent(exportacaoId)}/arquivo`,
+    );
+    return resposta.arrayBuffer();
   }
 
   private escopoRecebido(escopo: EscopoRecebido & { formato?: string }): string {

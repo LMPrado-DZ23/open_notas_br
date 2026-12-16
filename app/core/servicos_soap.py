@@ -166,7 +166,8 @@ _ENVELOPE_CTE = Fonte(
 _ENVELOPE_CTE_RECEPCAO = Fonte(
     Procedencia.OFICIAL,
     "MOC CT-e 4.00, Visão Geral, §3.2.2 (SOAP 1.2, cteDadosMsg), §3.4.1 (recepção compactada em GZip convertido "
-    "para Base64 — o MOC a define para CT-e, CT-e OS e GTV-e; este registro só implementa as duas primeiras) e "
+    "para Base64 — o MOC a define para CT-e, CT-e OS e GTV-e, e a NT CT-e 2024.002 §2 para o CT-e Simplificado; este registro "
+    "implementa todas menos a GTV-e) e "
     "histórico 4.00a (eliminação do SOAP Header)",
 )
 _ENVELOPE_MDFE = Fonte(
@@ -557,6 +558,31 @@ CTE_RECEPCAO_OS = ServicoSoap(
     fonte_retorno_fiscal=_xsd(f"{_SCHEMAS_CTE}/retCTeOS_v4.00.xsd", "retCTeOS"),
 )
 
+CTE_RECEPCAO_SIMP = ServicoSoap(
+    nome="ctesimp.recepcao",
+    documento="CT-e Simplificado",
+    servico_ws="CTeRecepcaoSimpV4",
+    metodo="cteRecepcaoSimp",
+    soap_versao="1.2",
+    ns_servico=f"{_WSDL_CTE}/CTeRecepcaoSimpV4",
+    elemento_dados="cteDadosMsg",
+    compactado=True,
+    acao=f"{_WSDL_CTE}/CTeRecepcaoSimpV4/cteRecepcaoSimp",
+    retorno_fiscal=f"{{{NS_CTE}}}retCTeSimp",
+    retornos_envelope=(("cteRecepcaoSimpResult",), ("cteResultMsg",)),
+    fonte_envelope=_ENVELOPE_CTE_RECEPCAO,
+    fonte_servico=Fonte(
+        Procedencia.NAO_CONFIRMADO,
+        "NT CT-e 2024.002 v1.05 §2: 'Nome Serviço: CTeRecepcaoSimpV4', 'Método: cteRecepcaoSimp', 'Compactada "
+        "utilizando GZip (Base64)' (oficial; o V4 no nome é a correção da v1.04); o namespace "
+        "http://www.portalfiscal.inf.br/cte/wsdl/CTeRecepcaoSimpV4 segue a forma dos WSDL de CT-e 4.00 lidos com "
+        "mTLS (status, consulta e recepção síncrona, docs/auditoria_inicial.md §31 e §37), não o WSDL deste serviço",
+        pendencia=f"WSDL do CTeRecepcaoSimpV4 — {_SEM_WSDL}",
+    ),
+    fonte_retorno=_retorno_asmx_inferido("CTeRecepcaoSimpV4", "cteRecepcaoSimp", "cte"),
+    fonte_retorno_fiscal=_xsd(f"{_SCHEMAS_CTE}/retCTeSimp_v4.00.xsd", "retCTeSimp"),
+)
+
 CTE_RECEPCAO_EVENTO = ServicoSoap(
     nome="cte.recepcao_evento",
     documento="CT-e e CT-e OS",
@@ -892,6 +918,7 @@ SERVICOS: tuple[ServicoSoap, ...] = (
     CTE_CONSULTA,
     CTE_RECEPCAO_SINC,
     CTE_RECEPCAO_OS,
+    CTE_RECEPCAO_SIMP,
     CTE_RECEPCAO_EVENTO,
     CTE_DISTRIBUICAO_DFE,
     MDFE_STATUS,
@@ -910,6 +937,7 @@ __all__ = [
     "CTE_DISTRIBUICAO_DFE",
     "CTE_RECEPCAO_EVENTO",
     "CTE_RECEPCAO_OS",
+    "CTE_RECEPCAO_SIMP",
     "CTE_RECEPCAO_SINC",
     "CTE_STATUS",
     "MDFE_CONSULTA",

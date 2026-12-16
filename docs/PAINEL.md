@@ -1,18 +1,18 @@
 # Painel (vista derivada)
 
-> Gerado por `python -m scripts.gerar_painel` em 2026-12-15. **Não editar à mão.**
+> Gerado por `python -m scripts.gerar_painel` em 2026-12-16. **Não editar à mão.**
 > Intenção: `docs/ROADMAP.md` e `docs/DECISOES.md`. Estado: código + testes medidos agora.
 
 ## Baseline medida
 
 | Métrica | Valor |
 |---|---|
-| Rotas | 210 |
-| Tabelas ORM | 53 |
-| Migrations | 49 (head `0059`) |
+| Rotas | 238 |
+| Tabelas ORM | 60 |
+| Migrations | 54 (head `0075`) |
 | Testes aprovados | ver `docs/ESTADO.md` |
 | Municípios no seed | 5571 (IBGE, 27 UFs) |
-| Cobertura fiscal universal V7 | 80.29%; 243 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 167/208, 35 N/A oficiais |
+| Cobertura fiscal universal V7 | 89.66%; 275 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 208/232, 43 N/A oficiais |
 | Postgres de teste | porta 55434, db `notasbr` |
 
 ## Onde está o resto (e por que não está aqui)

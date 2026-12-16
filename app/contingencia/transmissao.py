@@ -23,6 +23,7 @@ from app.cte import autorizacao as cte_autorizacao
 from app.cte.transmissao import enviar as enviar_cte
 from app.cteos import autorizacao as cteos_autorizacao
 from app.cteos.transmissao import enviar as enviar_cteos
+from app.ctesimp.transmissao import enviar as enviar_ctesimp
 from app.db.models.enums import TipoDocumento
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.mdfe import autorizacao as mdfe_autorizacao
@@ -36,10 +37,15 @@ from app.nfe.lote import montar_enviNFe
 from app.nfe.servico import interpretar_autorizacao
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
 
+#: Veredito de autorização (uso autorizado e autorizado fora de prazo) nos cinco modelos com contingência.
+CSTAT_AUTORIZADA = frozenset({"100", "150"})
+
 
 @dataclass(frozen=True, slots=True)
 class RetornoTransmissao:
-    """Desfecho de uma transmissão: autorizado só com protocolo e `proc` montado (A5)."""
+    """Desfecho de uma transmissão: autorizado só com veredito de autorização, protocolo e `proc` montado (A5).
+
+    Denegação (110, 301, 302...) traz protocolo e pode trazer o `proc`, e não é autorização."""
 
     cstat: str
     motivo: str | None
@@ -48,7 +54,7 @@ class RetornoTransmissao:
 
     @property
     def autorizada(self) -> bool:
-        return self.proc is not None and bool(self.protocolo)
+        return self.cstat in CSTAT_AUTORIZADA and self.proc is not None and bool(self.protocolo)
 
 
 @dataclass(frozen=True, slots=True)
@@ -261,6 +267,22 @@ PERFIS: dict[str, PerfilTransmissao] = {
 }
 
 
+#: CT-e Simplificado (modelo 57, raiz `CTeSimp`): o mesmo do CT-e, com a recepção própria `CTeRecepcaoSimpV4` (NT CT-e
+#: 2024.002 v1.05 §2) e o mesmo retorno (`retCTeSimp` com `protCTe`, lido por `app.cte.autorizacao`). O circuito é o do
+#: CT-e porque o autorizador é o mesmo.
+PERFIL_CTE_SIMPLIFICADO = PerfilTransmissao(
+    "57",
+    TipoDocumento.CTE.value,
+    "CT-e Simplificado",
+    ServicoSefaz.CTE_RECEPCAO_SIMP,
+    "cte",
+    lambda transporte, url, assinado: enviar_ctesimp(
+        transporte, url=url, ctesimp_assinado=assinado
+    ),
+    _interpretar_cte,
+)
+
+
 #: Duplicidade da mesma chave: NF-e/NFC-e "204 Duplicidade de NF-e" (MOC 7.0 Anexo I, regra 2B08-20), MDF-e
 #: "204 Duplicidade de MDFe [nProt][dhAut]" (MOC MDF-e 3.00b Anexo I, regra F82), CT-e "204 Duplicidade de CTe
 #: [nProt][dhAut]" (MOC CT-e 4.00 Anexo I, regra G158) e NF3e "204 Duplicidade de NF3e [nProt][dhAut]" (MOC NF3e 1.00a Anexo I, regra G46). O documento pode estar autorizado:
@@ -279,11 +301,22 @@ def perfil_de(modelo: str) -> PerfilTransmissao:
     return perfil
 
 
+def perfil_do_documento(modelo: str, assinado: bytes) -> PerfilTransmissao:
+    """`perfil_de`, com o modelo 57 separado pela raiz do XML assinado: CT-e e CT-e Simplificado vão a serviços
+    diferentes."""
+    raiz = etree.fromstring(assinado, etree.XMLParser(resolve_entities=False, no_network=True))
+    if modelo == "57" and raiz.tag == cte_autorizacao.TAG_CTE_SIMP:
+        return PERFIL_CTE_SIMPLIFICADO
+    return perfil_de(modelo)
+
+
 __all__ = [
     "CSTAT_DUPLICIDADE",
+    "PERFIL_CTE_SIMPLIFICADO",
     "PERFIS",
     "PerfilTransmissao",
     "RetornoTransmissao",
     "perfil_de",
+    "perfil_do_documento",
     "prova_da_chave",
 ]

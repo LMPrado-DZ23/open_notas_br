@@ -44,6 +44,11 @@ class StatusFatura(enum.StrEnum):
     CANCELADA = "cancelled"
 
 
+#: Situações finais da fatura: a nota existe (autorizada ou cancelada). Pedido repetido com a mesma chave devolve a
+#: situação gravada, nunca reprocessa.
+FATURA_ENCERRADA = frozenset({StatusFatura.AUTORIZADA, StatusFatura.CANCELADA})
+
+
 class StatusRegularizacao(enum.StrEnum):
     """Estado operacional da fila local de NFC-e offline.
 
