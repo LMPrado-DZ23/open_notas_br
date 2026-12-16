@@ -171,20 +171,38 @@ async def test_so_o_evento_do_fisco_com_prova_deste_documento_e_gravado(
     )
 
 
-async def test_l07_documento_de_substituicao_nao_se_cancela(
+#: `gSub` de cada documento (o grupo do leiaute, `fin*` 3): tag da chave substituída e um `motSub` do domínio
+#: (NFCom e NFGás 01, NFAg 07, os mesmos dos testes de substituição de cada documento).
+_G_SUB = {"nfcom": ("chNFCom", "01"), "nfag": ("chNFAg", "07"), "nfgas": ("chNFGas", "01")}
+
+
+def _substituta(doc: Doc, substituida: str) -> dict:
+    documento = doc.comum.documento()
+    documento["ide"][doc.perfil.fin] = "3"
+    tag, motivo = _G_SUB[doc.slug]
+    documento["gSub"] = {tag: substituida, "motSub": motivo}
+    return documento
+
+
+async def test_l07_substituicao_emitida_pela_rota_nao_se_cancela(
     cliente, sessao_db, transporte_falso, doc
 ) -> None:
-    """O XML gravado com `fin*` 3 (o gerador da NFAg e da NFGás ainda não monta a substituição: o documento é
-    ajustado no banco para provar a regra do núcleo pela rota)."""
+    """L07 por emissão real: a substituta sai pela rota v1 (`fin*` 3 e `gSub` com a chave da original), e o
+    cancelamento dela é recusado antes da rede."""
     tenant = await doc.tenant(cliente, sessao_db)
-    chave = await _autorizada(cliente, tenant, transporte_falso, doc)
-    fin = doc.perfil.fin
-    documento = (await sessao_db.scalars(select(FiscalDocument))).one()
-    assert f"<{fin}>0</{fin}>" in documento.xml_assinado
-    documento.xml_assinado = documento.xml_assinado.replace(
-        f"<{fin}>0</{fin}>", f"<{fin}>3</{fin}>"
+    original = await _autorizada(cliente, tenant, transporte_falso, doc)
+    emitida = await cliente.post(
+        f"/v1/{doc.slug}/emitir",
+        json={**doc.corpo_v1(), "documento": _substituta(doc, original)},
+        headers=tenant["cabecalho"],
     )
-    await sessao_db.commit()
+    assert emitida.json()["autorizado"] is True, emitida.text
+    chave = emitida.json()["chave"]
+    gravada = (
+        await sessao_db.scalars(select(FiscalDocument).where(FiscalDocument.chave == chave))
+    ).one()
+    fin = doc.perfil.fin
+    assert f"<{fin}>3</{fin}>" in gravada.xml_assinado and original in gravada.xml_assinado
     enviados: list[str] = []
     _sefaz(transporte_falso, doc, chave, "", enviados)
 
@@ -192,6 +210,36 @@ async def test_l07_documento_de_substituicao_nao_se_cancela(
 
     assert recusado.status_code == 409 and "L07" in recusado.json()["detail"], recusado.text
     assert enviados == []
+
+
+async def test_l07_substituicao_emitida_pelo_v2_nao_se_cancela(
+    cliente, sessao_db, transporte_falso, doc
+) -> None:
+    tenant = await doc.tenant(cliente, sessao_db)
+    original = await _autorizada(cliente, tenant, transporte_falso, doc)
+    corpo = doc.pedido_v2(ambiente="homologacao", documento=_substituta(doc, original))
+    rota = f"/v2/{doc.slug}/documentos"
+    emitido = await cliente.post(
+        rota, json=corpo, headers={**tenant["cabecalho"], "Idempotency-Key": corpo["referencia"]}
+    )
+    assert emitido.json()["estado"] == "autorizado", emitido.text
+    enviados: list[str] = []
+    _sefaz(transporte_falso, doc, emitido.json()["chave"], "", enviados)
+
+    evento = await cliente.post(
+        f"{rota}/{corpo['referencia']}/eventos",
+        json={
+            "tipo": "cancelamento",
+            "idempotencia": "s" * 32,
+            "dados": {"justificativa": JUSTIFICATIVA},
+        },
+        headers=tenant["cabecalho"],
+    )
+
+    assert evento.status_code == 409 and "L07" in evento.json()["detail"], evento.text
+    assert enviados == []
+    async with obter_sessionmaker()() as outra:
+        assert (await outra.scalars(select(EventoV2))).all() == []
 
 
 async def test_v2_reconsulta_le_eventos_do_fisco_e_recusa_o_cancelamento_sem_evento_incerto(
