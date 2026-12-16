@@ -4450,6 +4450,82 @@ fontes:
     tipo: "Markdown"
     status_coleta: coletado
     conteudo: "URL, data e SHA-256 de cada arquivo da pasta."
+  - id: F-SVRS-RTC-CCLASSTRIB
+    requisito: [REQ-2]
+    orgao: "SVRS — Portal DF-e"
+    titulo: "Classificação Tributária do IBS e da CBS (CST e cClassTrib)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/CFF/ClassificacaoTributaria"
+    arquivo: sources/oficiais/rtc-tabelas-svrs-2026-12-15/cclasstrib.html
+    bytes: 4189640
+    sha256: cfb2d4078af0569ec466efe510a07a2f54cc28d14f502432e4dd8cc7a664c568
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8 (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      JSON embutido em dadosOriginais: por CST, o que exige ou veda; por cClassTrib, percentuais de redução, tributação regular, estorno, monofasia, vigência e os documentos que o aceitam (IndNfe, IndNfce, IndCte, IndBpe, IndNf3e, IndNfcom, IndNfag, IndNfgas...).
+    limitacao: >
+      A página não publica número de versão; cada linha do cClassTrib traz a própria data de publicação e vigência.
+  - id: F-SVRS-NFAG-CCLASS
+    requisito: [REQ-2]
+    orgao: "SVRS — Portal DF-e"
+    titulo: "Tabela cClass da NFAg"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFAG/tabelacclass"
+    arquivo: sources/oficiais/rtc-tabelas-svrs-2026-12-15/nfag-cclass.html
+    bytes: 94843
+    sha256: bc51cf78229ec6cb0dafe0f5858cce64c65813b0d271d48e44766204526e5ffe
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8 (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Itens da NFAg e os indicadores de dedução, CBS zero em ZFM/ALC, faturamento conjunto e centralizado.
+    limitacao: >
+      A página não publica número de versão; cada linha do cClassTrib traz a própria data de publicação e vigência.
+  - id: F-SVRS-NFGAS-CCLASS
+    requisito: [REQ-2]
+    orgao: "SVRS — Portal DF-e"
+    titulo: "Tabela cClass da NFGás"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFGAS/tabelacclass"
+    arquivo: sources/oficiais/rtc-tabelas-svrs-2026-12-15/nfgas-cclass.html
+    bytes: 113018
+    sha256: ae2ba9d61a29b081dbe14c2d0f14e3f92dbb17db9a67edb1df7a36255f2cdb63
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8 (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Itens da NFGás e os indicadores de dedução, CBS zero em ZFM/ALC e faturamento agregado.
+    limitacao: >
+      A página não publica número de versão; cada linha do cClassTrib traz a própria data de publicação e vigência.
+  - id: F-SVRS-NFCOM-CCLASS
+    requisito: [REQ-2]
+    orgao: "SVRS — Portal DF-e"
+    titulo: "Tabela cClass da NFCom"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NFCOM/tabelacclass"
+    arquivo: sources/oficiais/rtc-tabelas-svrs-2026-12-15/nfcom-cclass.html
+    bytes: 174813
+    sha256: aead35e0a633551f6544dd8e13dfa23b2b2a174f820393559107bf510686a16c
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8 (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Itens da NFCom e os indicadores de dedução, CBS zero em ZFM/ALC, pré-pago, centralizado e COFAT.
+    limitacao: >
+      A página não publica número de versão; cada linha do cClassTrib traz a própria data de publicação e vigência.
+  - id: F-SVRS-RTC-CREDITO-PRESUMIDO
+    requisito: [REQ-2]
+    orgao: "SVRS — Portal DF-e"
+    titulo: "Tabela de crédito presumido do IBS e da CBS"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/CFF/TabelaCreditoPresumido"
+    arquivo: sources/oficiais/rtc-tabelas-svrs-2026-12-15/credito-presumido.html
+    bytes: 143581
+    sha256: 771044240e571ccd9e04eb87a868f1948414f032b98e992464470b9932888c8a
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8 (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    uso: >
+      Códigos de crédito presumido, forma de apropriação e documentos que os aceitam.
+    limitacao: >
+      A página não publica número de versão; cada linha do cClassTrib traz a própria data de publicação e vigência.
+
 nao_encontrado:
   - requisito: REQ-1
     procurado: "pacote XSD identificado como NT-009, publicado/atualizado em 2026-11-24"

@@ -58,3 +58,5 @@ data/nfag_servicos_svrs.json -text
 data/endpoints_nfag_oficial.json -text
 data/nfgas_servicos_svrs.json -text
 data/endpoints_nfgas_oficial.json -text
+# Tabelas oficiais da reforma e do cClass no Portal DF-e SVRS: sha256 dos bytes baixados.
+sources/oficiais/rtc-tabelas-svrs-2026-12-15/*.html -text
