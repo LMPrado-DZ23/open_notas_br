@@ -21,6 +21,7 @@ from sqlalchemy import select
 
 from tests import nfgas_comum as c
 from tests.golden_pdf import texto_normalizado
+from tests.idempotencia_comum import com_chave
 from tests.verificacao_xmldsig import erros_xsd
 
 NS = f"{{{c.NS}}}"
@@ -69,7 +70,7 @@ async def _offline(cliente, tenant) -> dict:
             "tipo_emissao": "2",
             "contingencia": CONTINGENCIA,
         },
-        headers=tenant["cabecalho"],
+        headers=com_chave(tenant["cabecalho"]),
     )
     assert resposta.status_code == 200, resposta.text
     return resposta.json()

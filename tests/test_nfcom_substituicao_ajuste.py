@@ -27,6 +27,7 @@ from sqlalchemy import select
 from notasbr.chave import calcular_dv
 from tests import nfcom_comum as c
 from tests.golden_pdf import colapsar, texto_normalizado
+from tests.idempotencia_comum import com_chave
 from tests.test_nfcom_v2 import _emitir as emitir_v2
 from tests.test_nfcom_v2 import pedido as pedido_v2
 
@@ -316,7 +317,7 @@ async def _emitir_v1(cliente, tenant, documento: dict[str, Any]):
     return await cliente.post(
         "/v1/nfcom/emitir",
         json={"serie": 1, "emitente": c.emitente(), "documento": documento},
-        headers=tenant["cabecalho"],
+        headers=com_chave(tenant["cabecalho"]),
     )
 
 

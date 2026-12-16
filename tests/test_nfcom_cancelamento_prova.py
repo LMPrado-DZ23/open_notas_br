@@ -18,6 +18,7 @@ from app.nfe.soap import desenvelopar
 from sqlalchemy import delete, select
 
 from tests import nfcom_comum as c
+from tests.idempotencia_comum import com_chave
 from tests.test_nfcom_v2 import _emitir as emitir_v2
 from tests.test_nfcom_v2 import pedido as pedido_v2
 
@@ -54,7 +55,7 @@ async def _autorizada_v1(cliente, tenant, transporte_falso) -> str:
     emitida = await cliente.post(
         "/v1/nfcom/emitir",
         json={"serie": 1, "emitente": c.emitente(), "documento": c.documento()},
-        headers=tenant["cabecalho"],
+        headers=com_chave(tenant["cabecalho"]),
     )
     return emitida.json()["chave"]
 

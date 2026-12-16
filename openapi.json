@@ -14513,6 +14513,17 @@
         "operationId": "emitir_nfcom_v1_nfcom_emitir_post",
         "parameters": [
           {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -14553,23 +14564,16 @@
             }
           },
           "409": {
-            "description": "Produção não habilitada, capacidade fora desta entrega"
+            "description": "Produção não habilitada, capacidade fora desta entrega ou Idempotency-Key já usada com outro corpo"
+          },
+          "422": {
+            "description": "Sem Idempotency-Key (8 a 120 caracteres) ou pedido inválido"
           },
           "502": {
             "description": "O autorizador recusou o envelope (SOAP Fault)"
           },
           "504": {
             "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
           }
         }
       }
@@ -15178,6 +15182,17 @@
         "operationId": "emitir_nfag_v1_nfag_emitir_post",
         "parameters": [
           {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -15218,23 +15233,16 @@
             }
           },
           "409": {
-            "description": "Produção não habilitada, capacidade fora desta entrega"
+            "description": "Produção não habilitada, capacidade fora desta entrega ou Idempotency-Key já usada com outro corpo"
+          },
+          "422": {
+            "description": "Sem Idempotency-Key (8 a 120 caracteres) ou pedido inválido"
           },
           "502": {
             "description": "O autorizador recusou o envelope (SOAP Fault)"
           },
           "504": {
             "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
           }
         }
       }
@@ -15843,6 +15851,17 @@
         "operationId": "emitir_nfgas_v1_nfgas_emitir_post",
         "parameters": [
           {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
             "name": "X-API-Key",
             "in": "header",
             "required": false,
@@ -15883,23 +15902,16 @@
             }
           },
           "409": {
-            "description": "Produção não habilitada, capacidade fora desta entrega"
+            "description": "Produção não habilitada, capacidade fora desta entrega ou Idempotency-Key já usada com outro corpo"
+          },
+          "422": {
+            "description": "Sem Idempotency-Key (8 a 120 caracteres) ou pedido inválido"
           },
           "502": {
             "description": "O autorizador recusou o envelope (SOAP Fault)"
           },
           "504": {
             "description": "Autorizador sem resposta: consulte a chave antes de reenviar"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
           }
         }
       }
@@ -42162,6 +42174,12 @@
               }
             ],
             "description": "emitida off-line (tpEmis 2): prazo e situação da transmissão posterior"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "description": "true na repetição da mesma Idempotency-Key: o documento que ela já tinha criado",
+            "default": false
           }
         },
         "type": "object",
@@ -42379,6 +42397,12 @@
               }
             ],
             "description": "emitida off-line (tpEmis 2): prazo e situação da transmissão posterior"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "description": "true na repetição da mesma Idempotency-Key: o documento que ela já tinha criado",
+            "default": false
           }
         },
         "type": "object",
@@ -42596,6 +42620,12 @@
               }
             ],
             "description": "emitida off-line (tpEmis 2): prazo e situação da transmissão posterior"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "description": "true na repetição da mesma Idempotency-Key: o documento que ela já tinha criado",
+            "default": false
           }
         },
         "type": "object",

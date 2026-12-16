@@ -28,6 +28,7 @@ from lxml import etree
 from sqlalchemy import select, update
 
 from tests.dfe_servicos_comum import DOCUMENTOS, IDS, Doc
+from tests.idempotencia_comum import com_chave
 
 JUSTIFICATIVA = "erro de faturamento do periodo"
 PGTO = {
@@ -66,7 +67,7 @@ async def _linhas(tipo: str) -> list[NfeEvento]:
 async def _autorizada(cliente, tenant, transporte_falso, doc: Doc) -> str:
     doc.autorizador(transporte_falso, recepcao=doc.autoriza)
     emitida = await cliente.post(
-        f"/v1/{doc.slug}/emitir", json=doc.corpo_v1(), headers=tenant["cabecalho"]
+        f"/v1/{doc.slug}/emitir", json=doc.corpo_v1(), headers=com_chave(tenant["cabecalho"])
     )
     assert emitida.json()["autorizado"] is True, emitida.text
     return emitida.json()["chave"]

@@ -24,6 +24,7 @@ from lxml import etree
 from sqlalchemy import select
 
 from tests import nfcom_comum as c
+from tests.idempotencia_comum import com_chave
 
 JUSTIFICATIVA = "erro de faturamento do periodo"
 OUTRA = "faturamento emitido em duplicidade"
@@ -68,7 +69,7 @@ async def _autorizada(cliente, tenant, transporte_falso) -> str:
     emitida = await cliente.post(
         "/v1/nfcom/emitir",
         json={"serie": 1, "emitente": c.emitente(), "documento": c.documento()},
-        headers=tenant["cabecalho"],
+        headers=com_chave(tenant["cabecalho"]),
     )
     return emitida.json()["chave"]
 

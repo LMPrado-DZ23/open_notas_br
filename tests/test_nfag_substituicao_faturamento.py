@@ -16,6 +16,7 @@ from lxml import etree
 from notasbr.chave import montar_chave
 from tests import nfag_comum as c
 from tests.golden_pdf import texto_normalizado
+from tests.idempotencia_comum import com_chave
 from tests.test_fase2_certificado import CNPJ
 from tests.test_nfag_rotas_v1 import NS, _pedido
 from tests.verificacao_xmldsig import erros_xsd
@@ -288,7 +289,7 @@ async def test_substituta_nao_sai_em_contingencia_offline(cliente, tenant) -> No
             "tipo_emissao": "2",
             "contingencia": CONTINGENCIA,
         },
-        headers=tenant["cabecalho"],
+        headers=com_chave(tenant["cabecalho"]),
     )
 
     assert recusado.status_code == 422, recusado.text

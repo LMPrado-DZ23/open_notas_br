@@ -29,6 +29,7 @@ from sqlalchemy import select
 from tests import nfcom_comum as c
 from tests.disputa import GravacaoConcorrente, situacao_gravada
 from tests.golden_pdf import texto_normalizado
+from tests.idempotencia_comum import com_chave
 from tests.verificacao_xmldsig import erros_xsd, verificar_assinatura
 
 NS = f"{{{c.NS}}}"
@@ -69,7 +70,7 @@ def _pedido(**extra) -> dict:
 
 async def _emitir_offline(cliente, tenant, **extra) -> dict:
     resposta = await cliente.post(
-        "/v1/nfcom/emitir", json=_pedido(**extra), headers=tenant["cabecalho"]
+        "/v1/nfcom/emitir", json=_pedido(**extra), headers=com_chave(tenant["cabecalho"])
     )
     assert resposta.status_code == 200, resposta.text
     return resposta.json()
@@ -200,7 +201,7 @@ class TestEmissaoOffline:
         enviados = _sem_rede(transporte_falso)
 
         resposta = await cliente.post(
-            "/v1/nfcom/emitir", json=_pedido(**extra), headers=tenant["cabecalho"]
+            "/v1/nfcom/emitir", json=_pedido(**extra), headers=com_chave(tenant["cabecalho"])
         )
 
         assert resposta.status_code == 422, resposta.text
@@ -214,7 +215,9 @@ class TestEmissaoOffline:
         depois = {"dh_cont": "2026-12-11T10:00:01-03:00", "justificativa": JUSTIFICATIVA}
 
         recusada = await cliente.post(
-            "/v1/nfcom/emitir", json=_pedido(contingencia=depois), headers=tenant["cabecalho"]
+            "/v1/nfcom/emitir",
+            json=_pedido(contingencia=depois),
+            headers=com_chave(tenant["cabecalho"]),
         )
 
         assert recusada.status_code == 422, recusada.text
@@ -228,7 +231,9 @@ class TestEmissaoOffline:
         _sem_rede(transporte_falso)
 
         resposta = await cliente.post(
-            "/v1/nfcom/emitir", json=_pedido(ambiente="producao"), headers=tenant["cabecalho"]
+            "/v1/nfcom/emitir",
+            json=_pedido(ambiente="producao"),
+            headers=com_chave(tenant["cabecalho"]),
         )
 
         assert resposta.status_code in (403, 409), resposta.text

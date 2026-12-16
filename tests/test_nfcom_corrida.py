@@ -18,6 +18,7 @@ from sqlalchemy import select
 
 from tests import nfcom_comum as c
 from tests.disputa import GravacaoConcorrente, gravar, remover
+from tests.idempotencia_comum import com_chave
 from tests.test_nfcom_v2 import _emitir as _emitir_v2
 from tests.test_nfcom_v2 import pedido as pedido_v2
 
@@ -232,7 +233,7 @@ async def test_v1_emissao_atrasada_nao_troca_a_autorizacao_da_consulta(
     resposta = await cliente.post(
         "/v1/nfcom/emitir",
         json={"serie": 1, "emitente": c.emitente(), "documento": c.documento()},
-        headers=cab,
+        headers=com_chave(cab),
     )
 
     assert resposta.status_code == (504 if queda else 200), resposta.text
@@ -252,7 +253,7 @@ async def test_v1_sem_resposta_nao_devolve_rotulo_interno_no_cstat(
     resposta = await cliente.post(
         "/v1/nfcom/emitir",
         json={"serie": 1, "emitente": c.emitente(), "documento": c.documento()},
-        headers=tenant["cabecalho"],
+        headers=com_chave(tenant["cabecalho"]),
     )
     assert resposta.status_code == 504
 
@@ -275,7 +276,7 @@ async def test_v1_cancelamento_atrasado_nao_apaga_a_prova_gravada_pela_consulta(
     emitida = await cliente.post(
         "/v1/nfcom/emitir",
         json={"serie": 1, "emitente": c.emitente(), "documento": c.documento()},
-        headers=cab,
+        headers=com_chave(cab),
     )
     chave = emitida.json()["chave"]
 
@@ -315,7 +316,7 @@ async def test_v1_documento_removido_durante_a_consulta_e_nao_encontrado(
     await cliente.post(
         "/v1/nfcom/emitir",
         json={"serie": 1, "emitente": c.emitente(), "documento": c.documento()},
-        headers=cab,
+        headers=com_chave(cab),
     )
     documento = await _unico(FiscalDocument)
 

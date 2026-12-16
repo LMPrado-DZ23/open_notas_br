@@ -3,8 +3,11 @@
 As rotas de cada documento (`app.api.v1.nfcom`, `app.api.v1.nfag`, `app.api.v1.nfgas`) declaram o corpo e a
 resposta e delegam aqui. O corpo é o mesmo do `/v2/<documento>/documentos` (tags do leiaute + sufixo de unidade):
 o cliente manda os tributos e os totais calculados, e o serviço confere e monta — nunca corrige. O número é do
-emissor (por identidade, modelo, série e ambiente). Idempotência por referência e estado com prova são do `/v2`;
-aqui a resposta traz `cStat`, motivo e protocolo como o autorizador os devolveu.
+emissor (por identidade, modelo, série e ambiente). Referência e estado com prova são do `/v2`; aqui a resposta traz
+`cStat`, motivo e protocolo como o autorizador os devolveu.
+
+**`Idempotency-Key` obrigatória na emissão**, pelo mecanismo de `POST /v1/nfe/emitir`: trava por (tenant, chave) e
+fatura única (`uq_invoices_tenant_idempotency_key`). Mesma chave e mesmo corpo, o mesmo documento; outro corpo, 409.
 
 **Contingência off-line** (`tipo_emissao` 2, §11 dos MOC): o documento é gerado, assinado e gravado com `tpEmis` 2,
 `dhCont`/`xJust` e o `sign` no QR Code, **sem transmitir**; a linha de `documentos_contingencia` nasce no mesmo
@@ -31,16 +34,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.grupos import Estrito
+from app.contrato_v2.pedido import hash_canonico
 from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.fiscal import FUSO_BRASILIA
+from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.danfe import gerar as gerar_representacao
-from app.db.models.enums import AmbienteFiscal
-from app.db.models.invoice import FiscalDocument
+from app.db.documento_travado import fechar_fatura
+from app.db.models.enums import AmbienteFiscal, StatusFatura
+from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
 from app.dfe_servicos import Perfil, evento, servico, vinculacao
 from app.dfe_servicos.consulta import Status, consultar_status
@@ -231,28 +237,138 @@ async def gerar_xml(motor: Motor, pedido: Any, *, tenant: Tenant, db: AsyncSessi
     return Response(content=(gerado.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML)
 
 
+@dataclass(frozen=True, slots=True)
+class Emissao:
+    """O documento da `Idempotency-Key`, com a linha da contingência quando é off-line."""
+
+    documento: FiscalDocument
+    contingencia: ContingenciaOut | None = None
+    ja_existia: bool = False
+
+
+async def _emissao_da_chave(
+    perfil: Perfil, db: AsyncSession, tenant: Tenant, idempotency_key: str, hash_pedido: str
+) -> tuple[Invoice, FiscalDocument] | None:
+    """A emissão que a chave já criou (a fatura e o documento nascem no mesmo commit). Outro corpo, ou chave já
+    usada em outro documento fiscal, é conflito."""
+    fatura = await db.scalar(
+        select(Invoice).where(
+            Invoice.tenant_id == tenant.id, Invoice.idempotency_key == idempotency_key
+        )
+    )
+    if fatura is None:
+        return None
+    if (fatura.payload or {}).get("hash_pedido") != hash_pedido:
+        raise ErroDeCliente(
+            CodigoErro.IDEMPOTENCIA_CONFLITO,
+            detalhe="esta Idempotency-Key já foi usada com outro pedido; nada foi emitido",
+            proxima_acao="repita o pedido original com a mesma chave, ou use outra chave para outro documento",
+        )
+    gravado = await db.scalar(
+        select(FiscalDocument).where(
+            FiscalDocument.tenant_id == tenant.id, FiscalDocument.invoice_id == fatura.id
+        )
+    )
+    if gravado is None:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+            detalhe=f"a {perfil.rotulo} desta Idempotency-Key não existe mais",
+        )
+    return fatura, gravado
+
+
+async def _repeticao(
+    perfil: Perfil, db: AsyncSession, tenant: Tenant, gravado: FiscalDocument
+) -> Emissao:
+    """O pedido repetido devolve o gravado, sem número, certificado nem rede. Normal ainda sem desfecho (tentativa
+    em voo ou sem resposta) é 504: só a consulta da chave diz o que houve."""
+    linha = await contingencia.obter(db, tenant_id=tenant.id, chave=gravado.chave or "")
+    sem_desfecho = not servico.fechado(gravado) and gravado.codigo_status in (
+        None,
+        servico.SEM_CONFIRMACAO,
+    )
+    if linha is None and sem_desfecho:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                f"a emissão desta Idempotency-Key ainda não tem desfecho; a {perfil.rotulo} já existe e nada foi "
+                "reenviado"
+            ),
+            chave=gravado.chave,
+            proxima_acao=f"POST /v1/{perfil.slug}/{gravado.chave}/consultar",
+        )
+    return Emissao(
+        gravado,
+        contingencia=contingencia.para_saida(linha) if linha is not None else None,
+        ja_existia=True,
+    )
+
+
+async def _abrir_fatura(
+    perfil: Perfil,
+    db: AsyncSession,
+    tenant: Tenant,
+    gerado: FiscalDocument,
+    idempotency_key: str,
+    hash_pedido: str,
+) -> None:
+    """A fatura que prende a `Idempotency-Key` ao documento (`uq_invoices_tenant_idempotency_key`), no mesmo commit
+    dele: pedido recusado antes daqui não gasta a chave."""
+    fatura = Invoice(
+        tenant_id=tenant.id,
+        idempotency_key=idempotency_key,
+        status=StatusFatura.PROCESSANDO,
+        tipo_documento=perfil.tipo_documento,
+        ambiente=gerado.ambiente,
+        valor_servico="0",
+        descricao_servico=f"{perfil.rotulo} emitida por /v1/{perfil.slug}/emitir",
+        payload={"hash_pedido": hash_pedido},
+    )
+    db.add(fatura)
+    await db.flush()
+    gerado.invoice_id = fatura.id
+
+
 async def emitir(
     motor: Motor,
     pedido: Any,
     *,
+    idempotency_key: str,
     tenant: Tenant,
     db: AsyncSession,
     transporte: TransporteSOAP,
-) -> tuple[FiscalDocument, ContingenciaOut | None]:
-    """Emite: off-line grava sem transmitir; normal grava, transmite e anota o desfecho."""
+) -> Emissao:
+    """Emite: off-line grava sem transmitir; normal grava, transmite e anota o desfecho.
+
+    A mesma `Idempotency-Key` com o mesmo corpo devolve o documento que ela criou. Só a tentativa que comprovadamente
+    não foi recebida (circuito aberto, SOAP Fault; fatura em `ERRO`) volta à rede, com o MESMO documento assinado.
+    """
     perfil = motor.perfil
     exigir_escopo_de_transmissao(tenant)
+    hash_pedido = hash_canonico(pedido.model_dump(mode="json", exclude_none=True))
+    await travar(db, tenant.id, idempotency_key)
+    anterior = await _emissao_da_chave(perfil, db, tenant, idempotency_key, hash_pedido)
+    if anterior is not None and anterior[0].status is not StatusFatura.ERRO:
+        return await _repeticao(perfil, db, tenant, anterior[1])
     ambiente = AmbienteFiscal(pedido.ambiente)
     exigir_producao_habilitada(tenant, modelo=perfil.slug, ambiente=ambiente)
     uf = pedido.emitente.enderEmit.UF
     quando = momento(pedido)
     if pedido.contingencia is not None:
-        return await _emitir_offline(motor, db, tenant, pedido, ambiente, quando)
+        return await _emitir_offline(
+            motor, db, tenant, pedido, ambiente, quando, idempotency_key, hash_pedido
+        )
     url = await servico.url_servico(
         perfil, db, uf=uf, ambiente=tp_amb(ambiente), servico=perfil.ws_recepcao
     )
-    gerado = await gerar(motor, db, tenant, pedido, ambiente, quando)
-    # Gravado antes do envio: uma queda depois de transmitir deixa o documento aqui, para a consulta resolver.
+    if anterior is not None:
+        fatura, gerado = anterior
+        fatura.status = StatusFatura.PROCESSANDO
+    else:
+        gerado = await gerar(motor, db, tenant, pedido, ambiente, quando)
+        await _abrir_fatura(perfil, db, tenant, gerado, idempotency_key, hash_pedido)
+    # Gravado antes do envio: uma queda depois de transmitir deixa o documento aqui, para a consulta resolver. O
+    # commit solta a trava da chave: a repetição simultânea encontra o documento e não envia.
     await db.commit()
     try:
         await servico.transmitir(
@@ -264,6 +380,9 @@ async def emitir(
             circuito=servico.circuito(perfil, uf),
         )
     except CircuitoAberto as exc:
+        # Nada saiu: a repetição da mesma chave envia este mesmo documento.
+        await fechar_fatura(db, gerado, StatusFatura.ERRO)
+        await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"circuito aberto para {uf}; nada foi enviado. Tente em {exc.retry_after_s:.0f}s",
@@ -272,6 +391,9 @@ async def emitir(
     except ErroSefazDefinitivo as exc:
         # O documento gravado (e o número) fica com o desfecho consultável pela chave, que vai na resposta.
         await servico.anotar_falha(perfil, db, gerado, mensagem=f"SOAP Fault: {exc}")
+        if not servico.fechado(gerado):
+            # Não foi recebido: a repetição da mesma chave envia este mesmo documento.
+            await fechar_fatura(db, gerado, StatusFatura.ERRO)
         await db.commit()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
@@ -300,10 +422,15 @@ async def emitir(
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
         resultado=gerado.codigo_status,
-        detalhe={"chave": gerado.chave, "cstat": gerado.codigo_status, "uf": uf},
+        detalhe={
+            "chave": gerado.chave,
+            "cstat": gerado.codigo_status,
+            "uf": uf,
+            "idempotency_key": idempotency_key,
+        },
     )
     await db.commit()
-    return gerado, None
+    return Emissao(gerado)
 
 
 async def _emitir_offline(
@@ -313,11 +440,14 @@ async def _emitir_offline(
     pedido: Any,
     ambiente: AmbienteFiscal,
     quando: datetime,
-) -> tuple[FiscalDocument, ContingenciaOut | None]:
+    idempotency_key: str,
+    hash_pedido: str,
+) -> Emissao:
     """Documento emitido sem autorização prévia (§11 dos MOC): grava o assinado e o prazo, e não transmite."""
     perfil = motor.perfil
     dados: ContingenciaOfflineIn = pedido.contingencia
     gerado = await gerar(motor, db, tenant, pedido, ambiente, quando, dados)
+    await _abrir_fatura(perfil, db, tenant, gerado, idempotency_key, hash_pedido)
     uf = pedido.emitente.enderEmit.UF
     linha = contingencia.registrar(
         db,
@@ -338,10 +468,15 @@ async def _emitir_offline(
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
         resultado="contingencia",
-        detalhe={"chave": gerado.chave, "uf": uf, "tp_emis": TP_EMIS_OFFLINE},
+        detalhe={
+            "chave": gerado.chave,
+            "uf": uf,
+            "tp_emis": TP_EMIS_OFFLINE,
+            "idempotency_key": idempotency_key,
+        },
     )
     await db.commit()
-    return gerado, contingencia.para_saida(linha)
+    return Emissao(gerado, contingencia=contingencia.para_saida(linha))
 
 
 async def consultar(
@@ -617,6 +752,7 @@ __all__ = [
     "MEDIA_XML",
     "CancelamentoVinculacaoIn",
     "ContingenciaOfflineIn",
+    "Emissao",
     "EmissaoV1",
     "EventoFiscoOut",
     "Motor",

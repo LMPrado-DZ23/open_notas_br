@@ -14,6 +14,7 @@ from sqlalchemy import select
 
 from tests import nfag_comum as c
 from tests import test_nfag_v2 as v2
+from tests.idempotencia_comum import com_chave
 from tests.test_nfag_prova_evento import _consulta_completa, _proc
 from tests.test_nfag_rotas_v1 import _autorizada, _autorizador, _emitir, _pedido
 from tests.test_nfag_vinculacao import PGTO
@@ -418,7 +419,7 @@ async def test_chave_so_de_leitura_nao_emite_nem_transmite_evento(
         enviados=enviados,
     )
 
-    resposta = await cliente.post(rota, json=corpo, headers=leitura["cabecalho"])
+    resposta = await cliente.post(rota, json=corpo, headers=com_chave(leitura["cabecalho"]))
 
     assert resposta.status_code == 403, resposta.text
     assert enviados == []
@@ -446,7 +447,7 @@ async def test_producao_exige_o_modelo_habilitado_e_o_escopo_de_producao(
     )
 
     v1 = await cliente.post(
-        "/v1/nfag/emitir", json=_pedido(ambiente="producao"), headers=tenant["cabecalho"]
+        "/v1/nfag/emitir", json=_pedido(ambiente="producao"), headers=com_chave(tenant["cabecalho"])
     )
     v2_resposta = await v2._emitir(cliente, tenant, v2.pedido(ambiente="producao"))
 

@@ -18,7 +18,7 @@ import dataclasses
 import functools
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Header, Query, Response
 from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -109,6 +109,10 @@ class NFGasOut(BaseModel):
         default=None,
         description="emitida off-line (tpEmis 2): prazo e situação da transmissão posterior",
     )
+    ja_existia: bool = Field(
+        default=False,
+        description="true na repetição da mesma Idempotency-Key: o documento que ela já tinha criado",
+    )
 
 
 class StatusNFGasOut(BaseModel):
@@ -169,21 +173,35 @@ async def gerar_nfgas(
     response_model=NFGasOut,
     summary="Emite NFGás: confere, numera, gera, assina, valida, transmite e grava o protocolo",
     responses={
-        409: {"description": "Produção não habilitada, capacidade fora desta entrega"},
+        409: {
+            "description": "Produção não habilitada, capacidade fora desta entrega ou Idempotency-Key já usada com "
+            "outro corpo"
+        },
+        422: {"description": "Sem Idempotency-Key (8 a 120 caracteres) ou pedido inválido"},
         502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
         504: {"description": "Autorizador sem resposta: consulte a chave antes de reenviar"},
     },
 )
 async def emitir_nfgas(
     pedido: NFGasEmitirIn,
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=120),
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> NFGasOut:
-    documento, contingencia = await v1.emitir(
-        _motor(pedido.ambiente), pedido, tenant=tenant, db=db, transporte=transporte
+    emissao = await v1.emitir(
+        _motor(pedido.ambiente),
+        pedido,
+        idempotency_key=idempotency_key,
+        tenant=tenant,
+        db=db,
+        transporte=transporte,
     )
-    return NFGasOut(**await v1.saida(PERFIL, db, documento), contingencia=contingencia)
+    return NFGasOut(
+        **await v1.saida(PERFIL, db, emissao.documento),
+        contingencia=emissao.contingencia,
+        ja_existia=emissao.ja_existia,
+    )
 
 
 @router.get(

@@ -27,6 +27,7 @@ from lxml import etree
 from sqlalchemy import delete, select, update
 
 from tests.dfe_servicos_comum import DOCUMENTOS, IDS, Doc
+from tests.idempotencia_comum import com_chave
 
 JUSTIFICATIVA = "erro de faturamento do periodo"
 OUTRA_CHAVE = "43261211222333000181620010000000021012345672"
@@ -51,7 +52,7 @@ async def _unico(modelo, *condicoes):
 async def _autorizada(cliente, tenant, transporte_falso, doc: Doc) -> str:
     doc.autorizador(transporte_falso, recepcao=doc.autoriza)
     emitida = await cliente.post(
-        f"/v1/{doc.slug}/emitir", json=doc.corpo_v1(), headers=tenant["cabecalho"]
+        f"/v1/{doc.slug}/emitir", json=doc.corpo_v1(), headers=com_chave(tenant["cabecalho"])
     )
     assert emitida.json()["autorizado"] is True, emitida.text
     return emitida.json()["chave"]
@@ -109,7 +110,7 @@ async def test_prot_sem_infprot_na_recepcao_fica_sem_confirmacao(
     )
 
     resposta = await cliente.post(
-        f"/v1/{doc.slug}/emitir", json=doc.corpo_v1(), headers=tenant["cabecalho"]
+        f"/v1/{doc.slug}/emitir", json=doc.corpo_v1(), headers=com_chave(tenant["cabecalho"])
     )
 
     assert resposta.status_code == 200, resposta.text

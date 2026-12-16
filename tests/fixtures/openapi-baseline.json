@@ -2821,6 +2821,11 @@
     ],
     "parametros": [
       [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
         "X-API-Key",
         "header",
         false
@@ -3120,6 +3125,11 @@
       "emitente"
     ],
     "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
       [
         "X-API-Key",
         "header",
@@ -3426,6 +3436,11 @@
       "emitente"
     ],
     "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
       [
         "X-API-Key",
         "header",

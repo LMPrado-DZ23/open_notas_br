@@ -42,8 +42,8 @@ from app.core.retorno_de_evento import (
 from app.core.transmissao import exigir_producao_habilitada
 from app.core.ufs import codigo_de, sigla_de
 from app.core.xml_seguro import parser_endurecido
-from app.db.documento_travado import reler_com_trava
-from app.db.models.enums import AmbienteFiscal
+from app.db.documento_travado import fechar_fatura, reler_com_trava
+from app.db.models.enums import AmbienteFiscal, StatusFatura
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -253,6 +253,17 @@ async def anotar_falha(
     await db.flush()
 
 
+async def acompanhar_fatura(db: AsyncSession, documento: FiscalDocument) -> None:
+    """A fatura da emissão v1 (a da `Idempotency-Key`) acompanha o desfecho gravado no documento; sem desfecho, fica
+    como está. O documento do v2 não tem fatura (`fechar_fatura` não faz nada)."""
+    if documento.cancelado_em is not None:
+        await fechar_fatura(db, documento, StatusFatura.CANCELADA)
+    elif tem_autorizacao(documento):
+        await fechar_fatura(db, documento, StatusFatura.AUTORIZADA)
+    elif documento.codigo_status not in (None, SEM_CONFIRMACAO):
+        await fechar_fatura(db, documento, StatusFatura.REJEITADA)
+
+
 def uf_do_documento(documento: FiscalDocument) -> str:
     """UF do autorizador: a do emitente, pela posição cUF da chave."""
     return sigla_de((documento.chave or "")[:2])
@@ -306,6 +317,7 @@ async def transmitir(
         documento.mensagem_status = f"autorizador respondeu {resultado.cstat} sem protocolo válido"
     # No banco antes de qualquer releitura (`reler` repõe o objeto com o que está gravado).
     await db.flush()
+    await acompanhar_fatura(db, documento)
     return resultado
 
 
@@ -375,6 +387,7 @@ async def consultar(
         documento.mensagem_status = situacao.motivo
     await _registrar_eventos_do_fisco(perfil, db, documento, situacao)
     await db.flush()
+    await acompanhar_fatura(db, documento)
     return situacao
 
 
@@ -894,6 +907,7 @@ async def cancelar(
         registro.proc_evento = proc
         if cancelou:
             documento.cancelado_em = datetime.now(UTC)
+            await acompanhar_fatura(db, documento)
         await auditoria.registrar(
             db,
             acao=f"{perfil.slug}.evento",
@@ -1005,6 +1019,16 @@ async def enviar_evento(
             raise
         await db.commit()
         return None
+    except Exception:
+        # A falha da rede pode encontrar a linha já de outra tentativa, e o `rollback` de
+        # `app.core.retorno_de_evento` expira a sessão inteira: relê tudo que quem chama ainda usa. Se outra
+        # requisição gravou a prova, ela vale, e a falha desta tentativa não a desmente.
+        for objeto in (documento, registro, tenant):
+            await db.refresh(objeto)
+        if registro.proc_evento is None:
+            raise
+        await db.commit()
+        return None
     return resultado, proc.decode("utf-8") if proc is not None else None
 
 
@@ -1048,6 +1072,7 @@ __all__ = [
     "SEM_CONFIRMACAO",
     "Cancelamento",
     "SituacaoFiscal",
+    "acompanhar_fatura",
     "anotar_falha",
     "assinatura",
     "cancelar",

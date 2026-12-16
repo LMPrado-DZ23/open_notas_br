@@ -21,6 +21,7 @@ from sqlalchemy import select
 from tests import nfag_comum as c
 from tests import test_nfag_v2 as v2
 from tests.disputa import GravacaoConcorrente, gravar, remover
+from tests.idempotencia_comum import com_chave
 from tests.test_nfag_vinculacao import PGTO
 
 JUSTIFICATIVA = "Fatura emitida em duplicidade"
@@ -66,7 +67,7 @@ async def _emitir_v1(cliente, tenant):
     return await cliente.post(
         "/v1/nfag/emitir",
         json={"serie": 1, "dhEmi": c.DH_EMI, "emitente": c.emitente(), "documento": c.documento()},
-        headers=tenant["cabecalho"],
+        headers=com_chave(tenant["cabecalho"]),
     )
 
 

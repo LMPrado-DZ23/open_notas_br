@@ -25,6 +25,7 @@ from app.db.session import obter_sessionmaker
 from sqlalchemy import select, text, update
 
 from tests.dfe_servicos_comum import DOCUMENTOS, IDS, Doc
+from tests.idempotencia_comum import com_chave
 
 PGTO = {
     "nPag": 1,
@@ -69,7 +70,7 @@ async def _livre(tenant_id: str, chave: str) -> bool:
 async def _autorizada(cliente, tenant, transporte_falso, doc: Doc) -> str:
     doc.autorizador(transporte_falso, recepcao=doc.autoriza)
     emitida = await cliente.post(
-        f"/v1/{doc.slug}/emitir", json=doc.corpo_v1(), headers=tenant["cabecalho"]
+        f"/v1/{doc.slug}/emitir", json=doc.corpo_v1(), headers=com_chave(tenant["cabecalho"])
     )
     assert emitida.json()["autorizado"] is True, emitida.text
     return emitida.json()["chave"]

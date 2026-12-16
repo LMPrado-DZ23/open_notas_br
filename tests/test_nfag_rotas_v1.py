@@ -29,6 +29,7 @@ from lxml import etree
 from sqlalchemy import select
 
 from tests import nfag_comum as c
+from tests.idempotencia_comum import com_chave
 from tests.verificacao_xmldsig import adulterar_um_byte, erros_xsd, verificar_assinatura
 
 NS = f"{{{c.NS}}}"
@@ -76,7 +77,9 @@ def _autorizador(estado, *, recepcao=None, consulta=None, evento=None, status=No
 
 
 async def _emitir(cliente, tenant, **extra):
-    return await cliente.post("/v1/nfag/emitir", json=_pedido(**extra), headers=tenant["cabecalho"])
+    return await cliente.post(
+        "/v1/nfag/emitir", json=_pedido(**extra), headers=com_chave(tenant["cabecalho"])
+    )
 
 
 async def _autorizada(cliente, tenant, transporte_falso) -> str:

@@ -10,6 +10,7 @@ from app.db.session import obter_sessionmaker
 from sqlalchemy import select, update
 
 from tests import nfcom_comum as c
+from tests.idempotencia_comum import com_chave
 
 
 @pytest.fixture(autouse=True)
@@ -43,7 +44,7 @@ async def _sem_resposta(cliente, tenant, transporte_falso) -> str:
     resposta = await cliente.post(
         "/v1/nfcom/emitir",
         json={"serie": 1, "emitente": c.emitente(), "documento": c.documento()},
-        headers=tenant["cabecalho"],
+        headers=com_chave(tenant["cabecalho"]),
     )
     assert resposta.status_code == 504, resposta.text
     return (await _unico(FiscalDocument)).chave
@@ -115,7 +116,7 @@ async def test_ponto_5_protnfcom_sem_infprot_na_recepcao_fica_sem_confirmacao(
     resposta = await cliente.post(
         "/v1/nfcom/emitir",
         json={"serie": 1, "emitente": c.emitente(), "documento": c.documento()},
-        headers=tenant["cabecalho"],
+        headers=com_chave(tenant["cabecalho"]),
     )
 
     assert resposta.status_code == 200, resposta.text
