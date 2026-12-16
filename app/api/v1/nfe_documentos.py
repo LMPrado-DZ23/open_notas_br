@@ -23,6 +23,7 @@ from app.api.deps import tenant_atual
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
+from app.nfe.reconciliacao import cstat_gravado, foi_cancelada
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
@@ -85,7 +86,12 @@ async def listar_documentos(
         FiscalDocument.tipo_documento == "nfe",
     )
     if apenas_autorizados:
-        consulta = consulta.where(FiscalDocument.protocolo.is_not(None))
+        # O mesmo critério do campo `autorizado`, em SQL.
+        consulta = consulta.where(
+            FiscalDocument.protocolo.is_not(None),
+            FiscalDocument.codigo_status.is_distinct_from("CANCELADA"),
+            FiscalDocument.cancelado_em.is_(None),
+        )
 
     if cursor:
         try:
@@ -120,10 +126,10 @@ async def listar_documentos(
                 chave=documento.chave,
                 numero=documento.numero,
                 serie=documento.serie,
-                cstat=documento.codigo_status,
+                cstat=cstat_gravado(documento) or None,
                 motivo=documento.mensagem_status,
                 protocolo=documento.protocolo,
-                autorizado=bool(documento.protocolo),
+                autorizado=bool(documento.protocolo) and not foi_cancelada(documento),
                 criado_em=documento.created_at,
             )
             for documento in visiveis

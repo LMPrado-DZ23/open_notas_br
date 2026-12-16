@@ -48,7 +48,7 @@ from app.core.transmissao import (
     exigir_escopo_de_transmissao,
     exigir_producao_habilitada,
 )
-from app.db.models.contingencia import STATUS_REJEITADA, DocumentoContingencia
+from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.tenant import Tenant
@@ -56,6 +56,14 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe import servico as emissao
 from app.nfe.pedido import PedidoNfeIn, erro_de_leiaute
+from app.nfe.reconciliacao import (
+    autorizacao_vigente,
+    cstat_da_prova,
+    cstat_gravado,
+    motivo_gravado,
+    tem_autorizacao,
+    veredito_gravado,
+)
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
@@ -220,15 +228,17 @@ async def emitir_nfe(
     if existente is not None:
         linha = await contingencia.obter(db, tenant_id=tenant.id, chave=existente.chave or "")
         saida = contingencia.para_saida(linha) if linha is not None else None
-        if existente.protocolo:
+        if tem_autorizacao(existente):
+            vigente = autorizacao_vigente(existente)
             return NfeEmitidaOut(
                 chave=existente.chave or "",
                 numero=int(existente.numero or 0),
                 serie=int(existente.serie or 1),
-                cstat=existente.codigo_status or "",
-                autorizada=True,
+                cstat=cstat_gravado(existente),
+                autorizada=vigente,
                 protocolo=existente.protocolo,
-                xml_autorizado=existente.xml_autorizado,
+                motivo=None if vigente else motivo_gravado(existente),
+                xml_autorizado=existente.xml_autorizado if vigente else None,
                 ja_existia=True,
                 contingencia=saida,
             )
@@ -255,15 +265,19 @@ async def emitir_nfe(
                     else f"transmita em POST /v1/contingencia/{linha.chave}/transmitir"
                 ),
             )
-        if linha is not None and linha.status == STATUS_REJEITADA:
-            # SVC que respondeu e recusou: o desfecho é conhecido e está gravado; não é "sem confirmação".
+        cstat = (
+            cstat_da_prova(existente) or (linha.ultimo_cstat if linha is not None else None) or ""
+        )
+        if veredito_gravado(existente, cstat):
+            # O autorizador (o normal ou a SVC) recusou: o desfecho é conhecido e está gravado; não é "sem
+            # confirmação", e mandar consultar seria à toa.
             return NfeEmitidaOut(
                 chave=existente.chave or "",
                 numero=int(existente.numero or 0),
                 serie=int(existente.serie or 1),
-                cstat=existente.codigo_status or linha.ultimo_cstat or "",
+                cstat=cstat,
                 autorizada=False,
-                motivo=existente.mensagem_status or linha.ultimo_motivo,
+                motivo=existente.mensagem_status or (linha.ultimo_motivo if linha else None),
                 ja_existia=True,
                 contingencia=saida,
             )

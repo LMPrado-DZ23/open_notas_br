@@ -87,6 +87,13 @@ class EventoOut(BaseModel):
     ja_estava_registrado: bool = Field(
         default=False, description="true quando o autorizador respondeu 573 (duplicidade)"
     )
+    cancelamento_a_confirmar: bool = Field(
+        default=False,
+        description=(
+            "true quando o autorizador diz que o cancelamento já consta (573), mas a consulta de situação não "
+            "trouxe a prova do evento: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo"
+        ),
+    )
 
 
 def _uf_da_chave(chave: str) -> str:
@@ -111,6 +118,19 @@ async def _url_evento(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) ->
             CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
             detalhe=f"sem endpoint de evento de NF-e para UF {uf} no ambiente {ambiente.value}",
         )
+    return url
+
+
+async def _url_consulta(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) -> str | None:
+    """Consulta de situação, para provar o cancelamento que volta 573; sem endpoint, o cancelamento fica a confirmar."""
+    url: str | None = await db.scalar(
+        select(WebserviceSefaz.url).where(
+            WebserviceSefaz.modelo == MODELO_NFE,
+            WebserviceSefaz.uf == uf,
+            WebserviceSefaz.ambiente == tp_amb(ambiente),
+            WebserviceSefaz.servico == ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+        )
+    )
     return url
 
 
@@ -166,6 +186,7 @@ async def _registrar(
     exigir_producao_habilitada(tenant, modelo=SLUG_NFE, ambiente=documento.ambiente)
     cnpj, uf = _emitente(documento)
     url = await _url_evento(db, uf=uf, ambiente=documento.ambiente)
+    url_consulta = await _url_consulta(db, uf=uf, ambiente=documento.ambiente)
 
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
@@ -187,6 +208,7 @@ async def _registrar(
             id_lote=str(int(uuid.uuid4().int % 10**15)),
             certificado=certificado,
             transporte=transporte,
+            url_consulta=url_consulta,
         )
 
     try:
@@ -235,7 +257,7 @@ async def _registrar(
         recurso_id=chave,
         ator=tenant.api_key_prefix,
         tenant_id=tenant.id,
-        resultado="registrado",
+        resultado="a_confirmar" if resultado.cancelamento_a_confirmar else "registrado",
         detalhe={
             "cstat": resultado.cstat,
             "protocolo": resultado.protocolo,
@@ -254,6 +276,7 @@ async def _registrar(
         protocolo=resultado.protocolo,
         registrado=resultado.registrado or resultado.ja_estava_registrado,
         ja_estava_registrado=resultado.ja_estava_registrado,
+        cancelamento_a_confirmar=resultado.cancelamento_a_confirmar,
     )
 
 
