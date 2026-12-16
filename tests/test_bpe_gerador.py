@@ -555,6 +555,14 @@ def test_substituicao_e_capacidade_indisponivel() -> None:
     assert erro.codigo.value == "CAPACIDADE_INDISPONIVEL"
 
 
+@pytest.mark.parametrize("valor", ["1", "2", "4", "9"])
+def test_tpbpe_fora_da_tabela_e_erro_de_pedido_e_nao_capacidade(valor: str) -> None:
+    """A tabela do XSD só tem 0 e 3 (o 4 é do TM): outro valor é 422, não "ainda não"."""
+    erro = _recusa(c.emitente(), _com(ide__tpBPe=valor))
+    assert erro.codigo.value == "REGRA_LEIAUTE"
+    assert any(r.startswith("tabela do XSD (TTipoBPe)") for r in _regras(erro))
+
+
 def test_contingencia_depois_da_emissao_e_recusada() -> None:
     depois = {**CONTINGENCIA, "dhCont": (MOMENTO + timedelta(minutes=1)).isoformat()}
     assert any(

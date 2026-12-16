@@ -408,12 +408,19 @@ def _conferir_cabecalho(
     erros: Coletor, emitente: EmitenteBPeIn, documento: DocumentoBPeIn, dh_emissao: datetime
 ) -> None:
     ide = documento.ide
-    if ide.tpBPe != "0":
+    if ide.tpBPe == "3":
         erros.add(
             CodigoErro.CAPACIDADE_INDISPONIVEL,
             campo="ide.tpBPe",
             capacidade=f"tpBPe={ide.tpBPe}",
             motivo="só o BP-e normal (0) é montado; a substituição (3) ainda não",
+        )
+    elif ide.tpBPe != "0":
+        # Fora da tabela do XSD (`TTipoBPe`: 0 normal, 3 substituição; o 4 é do TM, em rota própria): erro do pedido.
+        erros.regra(
+            "ide.tpBPe",
+            "tabela do XSD (TTipoBPe): 0 (normal) ou 3 (substituição)",
+            recebido=ide.tpBPe,
         )
     if not cnpj_valido(emitente.CNPJ):
         erros.regra("emitente.CNPJ", "F28 (rejeição 207)")

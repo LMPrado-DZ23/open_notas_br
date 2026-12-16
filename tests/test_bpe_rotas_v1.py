@@ -1199,10 +1199,13 @@ class TestUfSemAutorizadorPublicado:
             },
         )
 
-        for resposta in (gerado, contingencia):
-            assert resposta.status_code == 409, resposta.text
-            assert resposta.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
-            assert "GO" in resposta.json()["detail"]
+        assert gerado.status_code == 409, gerado.text
+        assert gerado.json()["codigo"] == "CAPACIDADE_INDISPONIVEL"
+        assert "GO" in gerado.json()["detail"]
+        # Na emissão o endpoint da UF vem antes do número: sem autorizador cadastrado a recusa é a do endpoint, e nem
+        # a contingência off-line gasta número com um bilhete que não teria como ser regularizado.
+        assert contingencia.json()["codigo"] == "TRANSMISSAO_NAO_DISPONIVEL"
+        assert "GO" in contingencia.json()["detail"]
         assert (await sessao_db.scalars(select(FiscalDocument))).all() == []
 
     async def test_simulacao_pela_v2(self, cliente, tenant) -> None:
