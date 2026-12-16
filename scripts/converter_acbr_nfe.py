@@ -35,6 +35,10 @@ MODELOS_CTE = frozenset({"57", "67"})
 #: MOC MDF-e 3.00b §3.9 (a SEFAZ Virtual RS autoriza para todos os Estados).
 OFICIAL_MDFE = Path("data/endpoints_mdfe_oficial.json")
 MODELOS_MDFE = frozenset({"58"})
+#: Linhas da NF-e (55) das páginas oficiais "Relação de Serviços Web" (`scripts.extrair_webservices_nfe`): as 27 UF,
+#: seis serviços, produção e homologação. A cobertura é por chave (UF, modelo, ambiente, serviço), não por UF: a
+#: fonte oficial só vale onde fala do serviço. NFC-e (65) fica de fora: a página lida não cobre esse modelo.
+OFICIAL_NFE = Path("data/endpoints_nfe_oficial.json")
 #: Serviços do CT-e extraídos da página oficial (URLs de QR Code por autorizador e ambiente).
 SERVICOS_CTE_OFICIAL = Path("data/cte_servicos_svrs.json")
 #: UF x ambiente -> URL de consulta do QR Code do CT-e (lida por `app.cte.qrcode`).
@@ -87,8 +91,9 @@ MAPA = {
     "nfestatusservico_4.00": "NFeStatusServico",
     "nfeconsultaprotocolo_4.00": "NFeConsultaProtocolo",
     "nfeinutilizacao_4.00": "NFeInutilizacao",
-    "recepcacevento_4.00": "NFeRecepcaoEvento",
-    "recepaoevento_4.00": "NFeRecepcaoEvento",
+    # Chave do evento no INI (NF-e e NFC-e). Estava grafada `recepcacevento`/`recepaoevento`, e o ACBr ficava sem
+    # nenhum NFeRecepcaoEvento. Onde a fonte oficial cobre a chave, vale ela (`sem_linhas_oficiais`).
+    "recepcaoevento_4.00": "NFeRecepcaoEvento",
 }
 
 
@@ -122,13 +127,28 @@ def ufs_com_mdfe_oficial() -> frozenset[str]:
     return _ufs_do_arquivo(OFICIAL_MDFE)
 
 
+def chaves_com_nfe_oficial() -> frozenset[tuple[str, str, str, str]]:
+    """Chaves (UF, modelo, ambiente, serviço) da NF-e que as páginas oficiais cobrem (prevalecem sobre o ACBr)."""
+    if not OFICIAL_NFE.is_file():
+        return frozenset()
+    return frozenset(
+        (linha["uf"], linha["modelo"], linha["ambiente"], linha["servico"])
+        for linha in json.loads(OFICIAL_NFE.read_text(encoding="utf-8"))
+    )
+
+
 def sem_linhas_oficiais(linhas: list[dict]) -> list[dict]:
-    """Tira do catálogo de terceiro as linhas que a página oficial da SVRS já cobre (vale a oficial)."""
+    """Tira do catálogo de terceiro as linhas que a fonte oficial já cobre (vale a oficial).
+
+    CT-e, CT-e OS e MDF-e: por UF (a página da SVRS cobre o documento inteiro para a UF). NF-e: por chave.
+    """
     cobertas = ((MODELOS_CTE, ufs_com_cte_oficial()), (MODELOS_MDFE, ufs_com_mdfe_oficial()))
+    nfe = chaves_com_nfe_oficial()
     return [
         linha
         for linha in linhas
         if not any(linha["modelo"] in modelos and linha["uf"] in ufs for modelos, ufs in cobertas)
+        and (linha["uf"], linha["modelo"], linha["ambiente"], linha["servico"]) not in nfe
     ]
 
 
@@ -256,6 +276,8 @@ def main() -> int:
 
     linhas, usados = linhas_acbr()
 
+    # NF-e (55): onde as páginas oficiais "Relação de Serviços Web" cobrem o serviço, vale a oficial
+    # (`data/endpoints_nfe_oficial.json`, `scripts.extrair_webservices_nfe`).
     # CT-e (57), CT-e OS (67) e MDF-e (58): onde a página oficial da SVRS cobre a UF, vale a página oficial
     # (`data/endpoints_cte_oficial.json` e `data/endpoints_mdfe_oficial.json`, gerados por
     # `scripts.extrair_servicos_svrs`). As linhas do ACBr dessas UFs saem daqui para não haver duas procedências
@@ -263,8 +285,9 @@ def main() -> int:
     antes = len(linhas)
     linhas = sem_linhas_oficiais(linhas)
     print(
-        f"CT-e pela fonte oficial em {sorted(ufs_com_cte_oficial())} e MDF-e em "
-        f"{len(ufs_com_mdfe_oficial())} UF(s): {antes - len(linhas)} linha(s) do ACBr removida(s)"
+        f"NF-e pela fonte oficial em {len(chaves_com_nfe_oficial())} chave(s), CT-e em "
+        f"{sorted(ufs_com_cte_oficial())} e MDF-e em {len(ufs_com_mdfe_oficial())} UF(s): "
+        f"{antes - len(linhas)} linha(s) do ACBr removida(s)"
     )
 
     validas, erros = validar_lote(linhas)

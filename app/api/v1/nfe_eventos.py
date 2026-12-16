@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.nfe_emissao import obter_transporte
 from app.certificates import service as certificados
+from app.contingencia import svc
 from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -121,8 +122,25 @@ async def _url_evento(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) ->
     return url
 
 
-async def _url_consulta(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) -> str | None:
-    """Consulta de situação, para provar o cancelamento que volta 573; sem endpoint, o cancelamento fica a confirmar."""
+async def _url_consulta(
+    db: AsyncSession, *, chave: str, uf: str, ambiente: AmbienteFiscal
+) -> str | None:
+    """Consulta de situação, para provar o cancelamento que volta 573; sem endpoint, o cancelamento fica a confirmar.
+
+    A NF-e autorizada pela SVC é consultada na SVC, que é quem tem o evento dela.
+    """
+    try:
+        destino = await svc.destino_da_chave(
+            db,
+            chave=chave,
+            uf=uf,
+            ambiente=tp_amb(ambiente),
+            servico=ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+        )
+    except ErroDeCliente:
+        return None
+    if destino is not None:
+        return destino.url
     url: str | None = await db.scalar(
         select(WebserviceSefaz.url).where(
             WebserviceSefaz.modelo == MODELO_NFE,
@@ -185,8 +203,22 @@ async def _registrar(
     documento = await _documento(db, tenant_id=tenant.id, chave=chave)
     exigir_producao_habilitada(tenant, modelo=SLUG_NFE, ambiente=documento.ambiente)
     cnpj, uf = _emitente(documento)
-    url = await _url_evento(db, uf=uf, ambiente=documento.ambiente)
-    url_consulta = await _url_consulta(db, uf=uf, ambiente=documento.ambiente)
+    # MOC 7.0 Anexo III §2.1.3.4 c) e d): a SVC registra só o cancelamento (110111) e só da NF-e que ela autorizou
+    # (tpEmis 6/7 na chave); CC-e e demais eventos continuam no ambiente normal da UF.
+    destino = (
+        await svc.destino_da_chave(
+            db,
+            chave=chave,
+            uf=uf,
+            ambiente=tp_amb(documento.ambiente),
+            servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+        )
+        if tipo == TP_CANCELAMENTO
+        else None
+    )
+    url = destino.url if destino else await _url_evento(db, uf=uf, ambiente=documento.ambiente)
+    circuito = destino.svc if destino else uf
+    url_consulta = await _url_consulta(db, chave=chave, uf=uf, ambiente=documento.ambiente)
 
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
@@ -214,14 +246,14 @@ async def _registrar(
     try:
         resultado = await executar(
             registro_padrao,
-            chave_sefaz(uf, "evento"),
+            chave_sefaz(circuito, "evento"),
             chamada,
             erros_transitorios=(ErroTransporte,),
         )
     except CircuitoAberto as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"circuito aberto para {uf}; tente em {exc.retry_after_s:.0f}s",
+            detalhe=f"circuito aberto para {circuito}; tente em {exc.retry_after_s:.0f}s",
         ) from exc
     except ErroTransporte as exc:
         raise ErroDeCliente(
