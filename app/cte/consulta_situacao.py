@@ -74,9 +74,8 @@ def montar_cons_sit_cte(*, chave: str, ambiente: str) -> bytes:
     etree.SubElement(raiz, f"{{{NS_CTE}}}tpAmb").text = ambiente
     etree.SubElement(raiz, f"{{{NS_CTE}}}xServ").text = "CONSULTAR"
     etree.SubElement(raiz, f"{{{NS_CTE}}}chCTe").text = chave
-    schema = _schema_pedido()
-    if not schema.validate(raiz):
-        raise ValueError(f"consSitCTe fora do leiaute: {schema.error_log.last_error}")
+    # A chave e o ambiente já foram conferidos acima: aqui o XSD só prova o pedido montado.
+    _schema_pedido().assertValid(raiz)
     return b'<?xml version="1.0" encoding="UTF-8"?>' + etree.tostring(raiz)
 
 

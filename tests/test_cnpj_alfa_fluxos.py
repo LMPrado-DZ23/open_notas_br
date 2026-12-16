@@ -167,10 +167,10 @@ ENVELOPE = (
 )
 
 
-def _chave(modelo: str, *, cnpj: str = EMITENTE) -> str:
+def _chave(modelo: str, *, cnpj: str = EMITENTE, aamm: str = "2611") -> str:
     return montar_chave(
         c_uf="52",
-        aamm="2611",
+        aamm=aamm,
         cnpj=cnpj,
         modelo=modelo,
         serie=1,
@@ -649,3 +649,33 @@ async def test_manifestacao_recusa_chave_alfanumerica_sem_chamar_o_autorizador(
     assert resposta.json()["codigo"] == "CNPJ_ALFANUMERICO_NAO_ACEITO"
     assert "Manifestação do Destinatário" in resposta.json()["detail"]
     assert chamadas == []
+
+
+@pytest.mark.parametrize("documento", ["cte", "cte-os", "mdfe"])
+async def test_geracao_local_recusa_o_cnpj_com_letra_que_o_leiaute_nao_aceita(
+    cliente, alfa, documento: str
+) -> None:
+    """Rotas que só geram: antes da vigência (CT-e e CT-e OS) e no MDF-e, cujo `Id` ainda é numérico, é 422 com o
+    código próprio, não `REGRA_LEIAUTE`."""
+    antes = "2026-03-30T12:00:00-03:00"
+    if documento == "cte":
+        corpo = _pedido_cte_alfa(data_emissao=antes)
+    elif documento == "cte-os":
+        corpo = pedido_cteos(chave=_chave("67", aamm="2603"), data_emissao=antes)
+        corpo["emitente"]["cnpj"] = EMITENTE_NA_ENTRADA
+    else:
+        corpo = TestMDFeIn().base(chave=_chave("58"))
+        corpo["emitente"]["cnpj"] = EMITENTE_NA_ENTRADA
+    resposta = await cliente.post(
+        f"/v1/transportes/{documento}", json=corpo, headers=alfa["cabecalho"]
+    )
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json().get("codigo") == "CNPJ_ALFANUMERICO_NAO_ACEITO", resposta.text
+
+
+async def test_cpf_com_letra_na_pessoa_do_cte_e_422(cliente, alfa) -> None:
+    corpo = _pedido_cte_alfa()
+    corpo["destinatario"] = {**corpo["destinatario"], "cnpj": None, "cpf": "1234567890A"}
+    resposta = await cliente.post("/v1/transportes/cte", json=corpo, headers=alfa["cabecalho"])
+    assert resposta.status_code == 422, resposta.text
+    assert "CPF deve conter apenas dígitos" in resposta.text

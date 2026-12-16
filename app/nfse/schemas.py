@@ -18,15 +18,14 @@ from app.db.models.nfse_lote_municipal import StatusLoteMunicipal
 from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, cnpj_valido, normalizar_cnpj
 
 
-def _documento_do_tomador(valor: str | None) -> str | None:
+def _documento_do_tomador(valor: str) -> str:
     """Documento com letra só pode ser CNPJ alfanumérico (CPF é só dígitos): o DV precisa conferir. O de dígitos
     segue como antes (o motor não o conferia neste ponto)."""
-    if valor is not None:
-        canonico = normalizar_cnpj(valor)
-        if any(c.isalpha() for c in canonico) and not cnpj_valido(canonico):
-            raise ValueError(
-                f"documento do tomador: {MENSAGEM_CNPJ_INVALIDO} (dígito verificador não confere)"
-            )
+    canonico = normalizar_cnpj(valor)
+    if any(c.isalpha() for c in canonico) and not cnpj_valido(canonico):
+        raise ValueError(
+            f"documento do tomador: {MENSAGEM_CNPJ_INVALIDO} (dígito verificador não confere)"
+        )
     return valor
 
 
