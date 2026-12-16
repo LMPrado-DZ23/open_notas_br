@@ -18,6 +18,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 import yaml
@@ -41,11 +42,13 @@ PENDENCIAS = {
         "a SVRS atende; essas UF seguem com a linha de terceiro (ACBr)"
     ),
     "NfeConsultaCadastro": "serviço sem valor no enum ServicoSefaz: fica no dado extraído, sem linha de catálogo",
-    "SVC-AN e SVC-RS": (
-        "autorização e status na SVC (NFeAutorizacaoSVC, NFeStatusServicoSVC) por UF: o dado está em "
-        "nfe_servicos_oficial.json; a carga em webservices_sefaz não faz parte deste lote"
+    "NFeRetAutorizacao na SVC": (
+        "retorno do recibo na SVC (Anexo III §2.1.3.4 b) sem linha e sem rota: a emissão pela SVC é síncrona"
     ),
-    "SVC de homologação": "o mapa data/contingencia_uf.json é o de produção; em homologação o PI está na SVC-RS",
+    "SVC do PI em homologação": (
+        "data/contingencia_uf.json e `regras.conferir_svc` são o mapa de produção; em homologação o PI está na SVC-RS "
+        "(página oficial). A linha de homologação do PI diz SVC-RS, e `tpEmis` 6 em homologação é recusado com 501"
+    ),
 }
 
 
@@ -58,7 +61,14 @@ def _todas_as_linhas() -> list[dict]:
 
 
 def _linhas(modelo: str = "55") -> list[dict]:
-    return [e for e in _todas_as_linhas() if e["modelo"] == modelo]
+    """Linhas do autorizador normal (sem as da SVC, que têm serviço próprio)."""
+    return [
+        e for e in _todas_as_linhas() if e["modelo"] == modelo and not e["servico"].endswith("SVC")
+    ]
+
+
+def _linhas_svc() -> list[dict]:
+    return [e for e in _todas_as_linhas() if e["servico"].endswith("SVC")]
 
 
 def _chave(linha: dict) -> tuple[str, str, str, str]:
@@ -235,17 +245,17 @@ class TestGerado:
 
     def test_linhas_de_catalogo_sao_27_uf_x_2_ambientes_x_6_servicos(self) -> None:
         linhas = _todas_as_linhas()
-        assert len(linhas) == (27 + len(UFS_NFCE_OFICIAIS)) * 2 * 6
+        assert len(linhas) == (27 + len(UFS_NFCE_OFICIAIS)) * 2 * 6 + 27 * 2 * 4
         validas, erros = validar_lote(linhas)
         assert erros == [] and len(validas) == len(linhas)
-        assert {e["servico"] for e in linhas} == {
+        assert {e["servico"] for e in linhas if not e["servico"].endswith("SVC")} == {
             "NFeInutilizacao", "NFeConsultaProtocolo", "NFeStatusServico",
             "NFeRecepcaoEvento", "NFeAutorizacao", "NFeRetAutorizacao",
         }  # fmt: skip
-        assert {e["fonte_url"] for e in linhas if e["ambiente"] == "1" and e["modelo"] == "55"} == {
+        assert {e["fonte_url"] for e in _linhas() if e["ambiente"] == "1"} == {
             nfe.PORTAL_PRODUCAO.url_pagina
         }
-        assert {e["fonte_url"] for e in linhas if e["ambiente"] == "2" and e["modelo"] == "55"} == {
+        assert {e["fonte_url"] for e in _linhas() if e["ambiente"] == "2"} == {
             nfe.PORTAL_HOMOLOGACAO.url_pagina
         }
         assert {e["versao_layout"] for e in linhas} == {"4.00"}
@@ -475,10 +485,13 @@ class TestPendencias:
         assert [s for s in _dado()["servicos"] if s["servico"] == "NfeConsultaCadastro"]
         assert "NfeConsultaCadastro" in PENDENCIAS
 
-    def test_svc_so_esta_no_dado_e_nao_na_carga(self) -> None:
-        assert "SVC" not in " ".join(e["autorizador"] for e in _todas_as_linhas())
-        assert {s["autorizador"] for s in _dado()["servicos"]} >= {"SVC-AN", "SVC-RS"}
-        assert "SVC-AN e SVC-RS" in PENDENCIAS
+    def test_retorno_de_recibo_da_svc_e_pendencia_nomeada(self) -> None:
+        assert not [
+            e
+            for e in _todas_as_linhas()
+            if "RetAutorizacao" in e["servico"] and "SVC" in e["servico"]
+        ]
+        assert "NFeRetAutorizacao na SVC" in PENDENCIAS
 
     def test_mapa_de_contingencia_do_projeto_e_o_de_producao_e_so_o_pi_muda_em_homologacao(
         self,
@@ -489,7 +502,7 @@ class TestPendencias:
         assert mapa["svc_rs"] == contingencia["1"]["SVC-RS"]
         assert set(contingencia["2"]["SVC-AN"]) ^ set(contingencia["1"]["SVC-AN"]) == {"PI"}
         assert "PI" in contingencia["2"]["SVC-RS"] and "PI" not in contingencia["1"]["SVC-RS"]
-        assert "SVC de homologação" in PENDENCIAS
+        assert "SVC do PI em homologação" in PENDENCIAS
 
     def test_nfce_so_tem_fonte_oficial_nas_ufs_com_tabela_propria(self) -> None:
         oficial = {e["uf"] for e in _linhas("65")}
@@ -887,3 +900,92 @@ class TestNfceOficial:
             evento_sp["url"]
             == "https://homologacao.nfce.fazenda.sp.gov.br/ws/NFeRecepcaoEvento4.asmx"
         )
+
+
+class TestSvcDaNfe:
+    """Linhas da SVC-AN e da SVC-RS por UF (MOC 7.0 Anexo III §2.1.3.4), das tabelas SVC-AN/SVC-RS das páginas oficiais."""
+
+    SERVICOS: ClassVar[set[str]] = {
+        "NFeAutorizacaoSVC",
+        "NFeConsultaProtocoloSVC",
+        "NFeRecepcaoEventoSVC",
+        "NFeStatusServicoSVC",
+    }
+
+    def test_quatro_servicos_por_uf_e_ambiente_sem_inutilizacao_nem_cce(self) -> None:
+        linhas = _linhas_svc()
+        assert len(linhas) == 27 * 2 * 4
+        assert {e["servico"] for e in linhas} == self.SERVICOS
+        assert {e["modelo"] for e in linhas} == {"55"}
+        assert len({_chave(e) for e in linhas}) == len(linhas)
+        assert {(e["uf"], e["ambiente"]) for e in linhas} == {
+            (uf, a) for uf in UFS for a in ("1", "2")
+        }
+
+    def test_a_uf_vai_para_a_svc_da_lista_do_ambiente_da_pagina(self) -> None:
+        contingencia = _dado()["contingencia"]
+        for e in _linhas_svc():
+            assert e["uf"] in contingencia[e["ambiente"]][e["autorizador"]], e
+            assert e["autorizador"] in {"SVC-AN", "SVC-RS"}
+
+    def test_producao_confere_com_o_mapa_do_projeto(self) -> None:
+        mapa = json.loads((RAIZ / "data" / "contingencia_uf.json").read_text(encoding="utf-8"))
+        em_producao = {e["uf"]: e["autorizador"] for e in _linhas_svc() if e["ambiente"] == "1"}
+        assert em_producao == {
+            **{uf: "SVC-AN" for uf in mapa["svc_an"]},
+            **{uf: "SVC-RS" for uf in mapa["svc_rs"]},
+        }
+
+    def test_pi_muda_de_svc_em_homologacao_e_a_linha_diz_qual(self) -> None:
+        pi = {
+            (e["ambiente"], e["servico"]): e["autorizador"]
+            for e in _linhas_svc()
+            if e["uf"] == "PI"
+        }
+        assert {a for (amb, _), a in pi.items() if amb == "1"} == {"SVC-AN"}
+        assert {a for (amb, _), a in pi.items() if amb == "2"} == {"SVC-RS"}
+
+    def test_url_e_a_da_tabela_da_svc_na_pagina_nao_a_da_uf(self) -> None:
+        tabela = {
+            (s["autorizador"], s["ambiente"], s["servico"]): s["url"]
+            for s in _dado()["servicos"]
+            if s["modelo"] == "55" and s["autorizador"] in {"SVC-AN", "SVC-RS"}
+        }
+        rotulo = {
+            "NFeAutorizacaoSVC": "NFeAutorizacao",
+            "NFeConsultaProtocoloSVC": "NfeConsultaProtocolo",
+            "NFeRecepcaoEventoSVC": "RecepcaoEvento",
+            "NFeStatusServicoSVC": "NfeStatusServico",
+        }
+        for e in _linhas_svc():
+            assert e["url"] == tabela[(e["autorizador"], e["ambiente"], rotulo[e["servico"]])]
+        go_hom = next(
+            e for e in _linhas_svc() if _chave(e) == ("GO", "55", "2", "NFeAutorizacaoSVC")
+        )
+        assert go_hom["autorizador"] == "SVC-RS"
+        assert (
+            go_hom["url"]
+            == "https://nfe-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx"
+        )
+        ac_prod = next(
+            e for e in _linhas_svc() if _chave(e) == ("AC", "55", "1", "NFeConsultaProtocoloSVC")
+        )
+        assert (
+            ac_prod["url"]
+            == "https://www.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx"
+        )
+
+    def test_svc_nao_tem_linha_de_inutilizacao_nem_de_cce(self) -> None:
+        assert not [e for e in _linhas_svc() if "Inutilizacao" in e["servico"]]
+
+    @pytest.mark.parametrize(("posicao", "svc"), [(-2, "SVC-AN"), (-1, "SVC-RS")])
+    def test_tabela_da_svc_sem_servico_do_catalogo_aborta_citando_a_svc(
+        self, posicao: int, svc: str
+    ) -> None:
+        """Ordem das tabelas na página: ..., SVAN, SVRS, SVC-AN, SVC-RS, AN (o AN não tem a consulta)."""
+        pagina = PRODUCAO()
+        celula = list(re.finditer(r"<td[^>]*>\s*NfeConsultaProtocolo\s*</td>", pagina))[posicao]
+        inicio = pagina.rindex("<tr", 0, celula.start())
+        fim = pagina.index("</tr>", celula.end()) + len("</tr>")
+        with pytest.raises(ErroExtracao, match=re.escape(f"{svc} sem ['NfeConsultaProtocolo']")):
+            _extrair(producao=pagina[:inicio] + pagina[fim:])

@@ -8,20 +8,35 @@ from sqlalchemy import select
 
 
 @pytest.mark.parametrize("tipo", ["cte", "mdfe"])
-async def test_rejeicao_persistida_sem_autorizacao(sessao_db, tenant_id, tipo):
+@pytest.mark.parametrize(
+    ("cstat", "gravado"),
+    # Na consulta, a rejeição é do pedido de consulta (252: ambiente), não do documento: o `SEM_CONF` fica. O 217
+    # ("não consta") é gravado como informação.
+    [("252", ("SEM_CONF", "sem resposta")), ("217", ("217", "retorno da consulta"))],
+)
+async def test_consulta_so_grava_o_que_diz_do_documento(sessao_db, tenant_id, tipo, cstat, gravado):
     def callback(*args):
         pytest.fail("rejeição não deve montar ou validar documento autorizado")
 
     documento = FiscalDocument(
-        tenant_id=tenant_id, tipo_documento=tipo, chave="5" * 44, xml_assinado="<signed />"
+        tenant_id=tenant_id,
+        tipo_documento=tipo,
+        chave="5" * 44,
+        xml_assinado="<signed />",
+        codigo_status="SEM_CONF",
+        mensagem_status="sem resposta",
     )
     sessao_db.add(documento)
     await sessao_db.commit()
     documento_id = documento.id
     retorno = SimpleNamespace(
-        chave="5" * 44, cstat="244", motivo="rejeitado", autorizada=False, protocolo=None
+        chave="5" * 44,
+        cstat=cstat,
+        motivo="retorno da consulta",
+        autorizada=False,
+        protocolo=None,
     )
-    await aplicar_retorno(
+    resultado = await aplicar_retorno(
         sessao_db,
         tenant_id=tenant_id,
         tipo_documento=tipo,
@@ -34,7 +49,8 @@ async def test_rejeicao_persistida_sem_autorizacao(sessao_db, tenant_id, tipo):
     salvo = (
         await sessao_db.execute(select(FiscalDocument).where(FiscalDocument.id == documento_id))
     ).scalar_one()
-    assert salvo.codigo_status == "244"
+    assert (resultado.cstat, resultado.autorizada) == (cstat, False)
+    assert (salvo.codigo_status, salvo.mensagem_status) == gravado
     assert salvo.xml_autorizado is None
 
 

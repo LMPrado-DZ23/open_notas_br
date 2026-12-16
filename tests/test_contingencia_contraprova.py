@@ -85,10 +85,11 @@ async def endpoints_nfce(sessao_db):
 async def endpoints(sessao_db):
     from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 
-    for uf, servico, url in (
-        ("GO", ServicoSefaz.NFE_AUTORIZACAO_SVC, URL_SVC),
-        ("GO", ServicoSefaz.NFE_STATUS_SVC, URL_SVC_STATUS),
-        ("AN", ServicoSefaz.NFE_RECEPCAO_EVENTO, URL_AN),
+    # As linhas da SVC dizem qual SVC atende a UF (sem isso o endereço é recusado: `contingencia.svc.url_na_svc`).
+    for uf, servico, url, autorizador in (
+        ("GO", ServicoSefaz.NFE_AUTORIZACAO_SVC, URL_SVC, "SVC-RS"),
+        ("GO", ServicoSefaz.NFE_STATUS_SVC, URL_SVC_STATUS, "SVC-RS"),
+        ("AN", ServicoSefaz.NFE_RECEPCAO_EVENTO, URL_AN, "AN"),
     ):
         sessao_db.add(
             WebserviceSefaz(
@@ -100,6 +101,7 @@ async def endpoints(sessao_db):
                 versao_soap="1.2",
                 versao_layout="4.00",
                 fonte_url="https://www.nfe.fazenda.gov.br/portal/webServices.aspx",
+                autorizador=autorizador,
             )
         )
     await sessao_db.commit()

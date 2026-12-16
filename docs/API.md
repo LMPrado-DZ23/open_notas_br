@@ -797,6 +797,7 @@ Modalidades de contingência do modelo e o que o motor faz em cada uma
 |---|---|---|---|---|
 | `modelo` | path | sim | ModeloV2 |  |
 | `uf` | query | sim | string |  |
+| `ambiente` | query | não | homologacao\|producao | a SVC da NF-e pode mudar de um ambiente para o outro (PI); sem ele, a de produção |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -1807,6 +1808,7 @@ Consulta o recibo do lote assíncrono e aplica o desfecho nos documentos
 | `recibo` | path | sim | string |  |
 | `uf` | query | sim | string |  |
 | `ambiente` | query | não | 1\|2 | tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422 |
+| `modelo` | query | não | 55\|65 | Modelo do lote: 55 (NF-e, padrão) ou 65 (NFC-e emitida com sincrono=false) |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -1915,7 +1917,7 @@ Corpo: `multipart/form-data`: Body_gerar_representacao_v1_representacoes_post
 
 ### `PUT /v1/me/responsavel-tecnico`
 
-Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e/NFC-e do tenant
+Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e, NFC-e, CT-e, CT-e OS e MDF-e do tenant
 
 Corpo: `application/json`: ResponsavelTecnicoIn
 

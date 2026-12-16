@@ -5434,7 +5434,7 @@
         "tags": [
           "responsavel-tecnico"
         ],
-        "summary": "Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e/NFC-e do tenant",
+        "summary": "Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e, NFC-e, CT-e, CT-e OS e MDF-e do tenant",
         "operationId": "gravar_responsavel_v1_me_responsavel_tecnico_put",
         "parameters": [
           {
@@ -9369,6 +9369,22 @@
               "title": "Ambiente"
             },
             "description": "tpAmb consultado: 1 produção, 2 homologação. Omitido, vale o ambiente do documento deste tenant; sem documento, homologação. Produção exige documento deste tenant e chave com escopo `emissao`; valor divergente do documento é 422"
+          },
+          {
+            "name": "modelo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "55",
+                "65"
+              ],
+              "type": "string",
+              "description": "Modelo do lote: 55 (NF-e, padrão) ou 65 (NFC-e emitida com sincrono=false)",
+              "default": "55",
+              "title": "Modelo"
+            },
+            "description": "Modelo do lote: 55 (NF-e, padrão) ou 65 (NFC-e emitida com sincrono=false)"
           },
           {
             "name": "X-API-Key",
@@ -13597,6 +13613,28 @@
               "maxLength": 2,
               "title": "Uf"
             }
+          },
+          {
+            "name": "ambiente",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "homologacao",
+                    "producao"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "a SVC da NF-e pode mudar de um ambiente para o outro (PI); sem ele, a de produção",
+              "title": "Ambiente"
+            },
+            "description": "a SVC da NF-e pode mudar de um ambiente para o outro (PI); sem ele, a de produção"
           },
           {
             "name": "X-API-Key",
@@ -33211,12 +33249,7 @@
             "description": "RecepcaoEPEC ou EPECStatusServico"
           },
           "ambiente": {
-            "type": "string",
-            "enum": [
-              "producao",
-              "homologacao"
-            ],
-            "title": "Ambiente"
+            "$ref": "#/components/schemas/AmbienteFiscal"
           },
           "uf": {
             "type": "string",

@@ -5372,7 +5372,7 @@
       "name": "responsavel-tecnico",
       "item": [
         {
-          "name": "Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e/NFC-e do tenant",
+          "name": "Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e, NFC-e, CT-e, CT-e OS e MDF-e do tenant",
           "request": {
             "method": "PUT",
             "header": [

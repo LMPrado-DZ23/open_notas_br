@@ -31,7 +31,7 @@ from app.api.v1.nfe_eventos import _emitente
 from app.certificates import service as certificados
 from app.contingencia.servico import url_do_servico
 from app.contrato_v2.reconsulta import CSTAT_EVENTO_REGISTRADO
-from app.core import auditoria
+from app.core import auditoria, xml_seguro
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
@@ -92,7 +92,9 @@ class CancelamentoSubstituicaoOut(BaseModel):
 
 
 def _chave_referenciada(evento: NfeEvento) -> str | None:
-    raiz = etree.fromstring((evento.xml_evento or "<x/>").encode("utf-8"))
+    raiz = etree.fromstring(
+        (evento.xml_evento or "<x/>").encode("utf-8"), xml_seguro.parser_endurecido()
+    )
     return raiz.findtext(f".//{{{NS}}}chNFeRef")
 
 

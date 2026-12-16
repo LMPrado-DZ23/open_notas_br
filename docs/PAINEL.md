@@ -12,7 +12,7 @@
 | Migrations | 48 (head `0075`) |
 | Testes aprovados | ver `docs/ESTADO.md` |
 | Municípios no seed | 5571 (IBGE, 27 UFs) |
-| Cobertura fiscal universal V7 | 78.79%; 227 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 156/198, 29 N/A oficiais |
+| Cobertura fiscal universal V7 | 84.02%; 227 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 163/194, 33 N/A oficiais |
 | Postgres de teste | porta 55434, db `notasbr` |
 
 ## Onde está o resto (e por que não está aqui)

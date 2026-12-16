@@ -29,8 +29,12 @@ Código: `app/core/config.py::validar_ambiente_de_execucao` (arranque), `app/api
    criar e listar empresas. Token sem `SUPER_ADMIN` ativo recebe 403 `ESCOPO_INSUFICIENTE`; o `TENANT_ADMIN` também,
    inclusive para ligar a produção da própria empresa.
    - **MFA recente** (ADR-014, `docs/DECISOES.md`): toda rota de plataforma grava ou lê dado de outras empresas, então
-     o token precisa trazer `amr`/`acr` com `auth_time` dentro de `ADMIN_MFA_JANELA_MINUTOS` (padrão 15). Sem isso,
-     403 `ESCOPO_INSUFICIENTE` com "operação crítica exige autenticação forte recente".
+     o token precisa provar dois fatores e trazer `auth_time` dentro de `ADMIN_MFA_JANELA_MINUTOS` (padrão 15). Sem
+     isso, 403 `ESCOPO_INSUFICIENTE` com "operação crítica exige autenticação forte recente".
+   - **O que prova dois fatores:** `amr` com `mfa`, ou com métodos de dois tipos diferentes (RFC 8176: conhecimento,
+     posse ou biometria), como `["pwd","otp"]`. `["pwd"]` é um fator só e é recusado. Provedor que informa MFA por
+     `acr`: cadastre os valores dele em `OIDC_ACR_MFA` (separados por vírgula); sem cadastro, `acr` não vale.
+   - **`iat` não substitui `auth_time`:** token renovado em silêncio teria hora nova com um MFA antigo.
    - Com `ADMIN_HABILITADO=false`, todas as rotas de plataforma respondem 404, também para o `SUPER_ADMIN` e também
      em `/v1/tenants`. O `X-Admin-Token` não abre rota `/v1/admin/...` (404).
 5. Com o `SUPER_ADMIN` funcionando, o `ADMIN_API_TOKEN` pode ser apagado do ambiente: `/v1/tenants` passa a aceitar

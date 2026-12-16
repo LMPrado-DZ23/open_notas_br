@@ -1,0 +1,2290 @@
+
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <title>Portal da Nota Fiscal Eletr&#244;nica - SVRS</title>
+
+    <link rel="icon" href="/Content/img/favicon.ico" type="image/x-icon" />
+
+    <link rel="stylesheet" href="/Content/font-awesome/css/font-awesome.min.css" media="all" />
+    <link rel="stylesheet" href="/Content/css/bootstrap-matriz.min.css" media="all" />
+    <link rel="stylesheet" href="/Content/css/bootstrap-override.css" media="all" />
+    <link rel="stylesheet" href="/Content/css/NFE.css" media="all" />
+    <link rel="stylesheet" href="/Content/css/print.css" media="print" />
+    <link rel="stylesheet" href="/Scripts/summernote/summernote-lite.css" />
+    <link rel="stylesheet" href="/Scripts/datepicker/datepicker.min.css" />
+
+    <link rel="stylesheet" href="/Content/css/owl.carousel.css" media="all" />
+    <link rel="alternate stylesheet" href="/Content/css/contraste.css" title="contraste" media="all" />
+    <script type="text/javascript" src="/Scripts/jquery-3.2.1.min.js"></script>
+    <script type="text/javascript" src="/Scripts/bootstrap.min.js"></script>
+    <script type="text/javascript" src="/Scripts/summernote/summernote-lite.js"></script>
+    <script type="text/javascript" src="/Scripts/datepicker/datepicker.min.js"></script>
+    <script type="text/javascript" src="/Scripts/datepicker/datepicker.pt-BR.js"></script>
+    <script type="text/javascript" src="/Scripts/jquery.browser.min.js"></script>
+    <script type="text/javascript" src="/Scripts/snap.svg-min.js"></script>
+    <script>
+        function download_arquivo_estatico(sistema, tipo, nome) {
+            var iframe = document.createElement('iframe');//se o iframe não existe, cria
+            iframe.id = 'iframe-resource';
+            iframe.style.display = 'none';
+            jQuery('body').append(iframe);
+            jQuery('#iframe-resource').attr({
+                src: '/' + sistema + '/DownloadArquivoEstatico/?sistema=' + sistema + '&tipoArquivo=' + tipo + '&nomeArquivo=' + nome
+            });
+        }
+    </script>
+
+</head>
+<body id="bodyPricipal" class="sistema-NFE">
+
+    <header id="cabecalho" class="cabecalho">
+        <div class="container">
+            <a class="cabecalho__logo logo" href="/NFE" title="Ir para a página inicial"><h1 class="text-hide">NFe</h1></a>
+            <span class="cabecalho__titulo ">Portal da Nota Fiscal Eletr&#244;nica - SVRS</span>
+            <div id="menu-parent" class="cabecalho__menu-parent">
+                    <div style="margin-bottom: 2%">
+                        <i class="fa fa-lock fa-redondo"></i>
+                        <a style="color:white; cursor:pointer" href="/Soe/Login?provider=SoeOidc">Acesso Restrito SEFAZ</a>
+                    </div>
+                <button type="button" class="navbar-toggle" data-toggle="collapse" data-target="#menuPrincipal"> <span class="sr-only">Alterna a navegação</span> <span class="icon-bar"></span> <span class="icon-bar"></span> <span class="icon-bar"></span></button>
+                <button type="button" class="navbar-toggle busca-toggle visible-xs visible-sm" data-toggle="collapse" data-target="#frmBuscaGeral"><span class="sr-only">Abrir a busca</span><span class="glyphicon glyphicon-search"></span></button>
+
+                <form id="frmBuscaGeral" method="get" action="/NFE/Busca" class="collapse" role="search">
+                    <div class="input-group">
+                        <label for="buscageralTextBox" class="sr-only">Buscar</label>
+                        <input type="text" class="form-control" placeholder="Buscar" id="buscageralTextBox" name="palavraschave" required />
+                        <span class="input-group-btn">
+                            <button type="submit" class="btn btn-default"><span class="glyphicon glyphicon-search"></span><span class="sr-only">Buscar</span> </button>
+                        </span>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </header>
+
+    <nav id="menuPrincipal" class="navbar navbar-cor navbar-default collapse" style="height: 1px;">
+        <div class="container">
+            <div class="navbar-collapse" id="menuPrincipalCollapse">
+                <a class="sr-only" id="menuInicio">Início do menu</a>
+                <div class="redes-sociais-xs visible-xs">
+
+                </div>
+                <ul class="nav navbar-nav">
+                    <li class="active"><a title="Inicial - Página inicial do site" href="index.html">Inicial</a></li>
+                    <li><a href="/NFE" title="Home">Home</a></li>
+                    <li><a href="/NFE/Sobre" title="Sobre">Sobre</a></li>
+                    <li><a href="/NFE/Avisos" title="Avisos">Avisos</a></li>
+                    <li><a href="/NFE/Noticias" title="Notícias">Notícias</a></li>
+                        <li><a href="/NFE/Servicos" title="Serviços">Serviços</a></li>
+                    <li><a href="/NFE/Documentos" title="Documentos">Documentos</a></li>
+                        <li><a href="/NFE/Legislacao" title="Legislação">Legislação</a></li>
+                                                                <li><a href="http://moc.sped.fazenda.pr.gov.br/NFe_NFCe/VisaoGeral.html" target="_blank" rel="noopener noreferrer" title="MOC Online">MOC Online</a></li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    
+    <div class="wrapper__corpo">
+        <div class="corpo">
+            <div class="row">
+                <div class="col-sm-offset-1 col-md-8 col-md-offset-0 coluna-principal">
+                    
+
+
+<div class="row">
+
+    <div class="col-sm-offset-1 col-md-11 col-md-offset-0 coluna-principal">
+
+        <div class="row">
+
+            <article class="col-xs-12 artigo artigo__pagina__simples--padrao">
+
+                <ol class="breadcrumb">
+                    <li><a href="/Nfe">Home</a></li>
+                    <li><a href="/Nfe/Documentos">Documentos</a></li>
+                </ol>
+
+                <div class="artigo__ferramentas clearfix">
+                    <div class="btn-group btn-group-sm artigo__ferramentas__botoes pull-left">
+                        <a title="Clique para imprimir esta página" class="btn btn-default" href="javascript: this.print();"><i class="fa fa-print"></i> Imprimir</a>
+                    </div>
+                </div>
+
+
+                    <header class="artigo__cabecalho">
+                        <h1 class="artigo__titulo">Manuais</h1>
+                    </header>
+                    <div class="artigo__texto">
+
+                        <section id="pagedlistItens" class="conteudo-lista matriz-ui-pagedlist-container defaultpagedlist">
+
+                            <input type="hidden" class="matriz-ui-pagedlist-pagesize" value="10" style="display: inline-block;">
+
+                            <div class="matriz-ui-pagedlist-body conteudo-lista__body" style="display: block;">
+
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 16/12/2020">
+                                                16/12/2020
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 1, 'moc7-anexo-i-leiaute-e-rv.pdf');">Manual de Orienta&#231;&#227;o do Contribuinte - vers&#227;o 7.00 - Anexo I Leiaute NF-e </a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Este documento é parte integrante do Manual de Orientação do Contribuinte (MOC) e por objetivo a definição do leiaute e regras de validação da NF-e, modelos 55 e 65.<br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 16/12/2020">
+                                                16/12/2020
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 1, 'moc7-anexo-ii-manual-especificacoes-tecnicas-danfe-codigo-barras.pdf');">Manual de Orienta&#231;&#227;o do Contribuinte - vers&#227;o 7.00 - Anexo II DANFE</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Este documento é parte integrante do Manual de Orientação do Contribuinte (MOC) e por objetivo a definição das especificações e critérios técnicos para impressão do DANFE.<br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 16/12/2020">
+                                                16/12/2020
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 1, 'moc7-anexo-iii-manual-contingencia-nf-e.pdf');">Manual de Orienta&#231;&#227;o do Contribuinte - vers&#227;o 7.00 - Anexo III Manual da Conting&#234;ncia NF-e </a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Este documento é parte integrante do Manual de Orientação do Contribuinte (MOC) e por objetivo a definição das especificações e critérios técnicos para emissão em Contingência da NF-e.<br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 16/12/2020">
+                                                16/12/2020
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 1, 'moc7-visao-geral.pdf');">Manual de Orienta&#231;&#227;o do Contribuinte - vers&#227;o 7.00</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Este documento tem por objetivo a definição das especificações e critérios técnicos necessários para a integração entre os Portais das Secretarias de Fazendas dos Estados e os sistemas de informações das empresas emissoras de Nota Fiscal Eletrônica - NF-e e de Nota Fiscal do Consumidor Eletrônica – NFC-e.<br></p></p>
+
+
+                                    </article>
+
+                            </div>
+
+                        </section>
+
+                    </div>
+                    <header class="artigo__cabecalho">
+                        <h1 class="artigo__titulo">Schemas</h1>
+                    </header>
+                    <div class="artigo__texto">
+
+                        <section id="pagedlistItens" class="conteudo-lista matriz-ui-pagedlist-container defaultpagedlist">
+
+                            <input type="hidden" class="matriz-ui-pagedlist-pagesize" value="10" style="display: inline-block;">
+
+                            <div class="matriz-ui-pagedlist-body conteudo-lista__body" style="display: block;">
+
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 07/12/2026">
+                                                07/12/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'PL_010i_v1.02.zip');">Pacote de schemas n&#186; 010i v1.02 (NT 2025.002 v1.60 e NT 2026.011 v1.00)</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><font color="#1f1f1f"><span style="font-size: 15.3664px;">Esquema XML NF-e/NFC-e - Pacote de Liberação nº 010i v1.02</span></font></p><p><span style="font-size: 15.3664px; color: rgb(31, 31, 31);">(NT 2025.002 v1.60 - RTC e NT 2026.011 - Eventos RTC)&nbsp;</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 23/07/2026">
+                                                23/07/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'Schema_Evento_211110_NT2025.002 v1.40.zip');">Evento 211110 - NT 2025.002 v1.40</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Schema do&nbsp;Evento 211110 (Solicitação de Apropriação de crédito presumido) - NT 2025.002 v1.40</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 20/03/2026">
+                                                20/03/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'PL_010c_NT2022_002v1.30.zip');">Pacote de schemas - NT 2022.002 v1.30</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="font-size: 15.3664px;">Pacote de schemas - NT 2022.002 v1.30</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 07/10/2025">
+                                                07/10/2025
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'PL_010b_NT2025_002_v1.30.zip');">Pacote de schemas - NT 2025.002 v1.30</a>
+                                            </h2>
+                                        </header>
+                                        <p><p style="margin-bottom: 9.70312px; color: rgb(31, 31, 31); font-size: 15.3664px;"><span style="font-size: 15.3664px;">Esquema XML NF-e/NFC-e - Pacote de Liberação nº 010b v1.30</span></p><p style="margin-bottom: 9.70312px; color: rgb(31, 31, 31); font-size: 15.3664px;"><span style="font-size: 15.3664px;">(Novo leiaute da NF-e, NT 2025.002 v.1.30, NT 2024.003 e NT 2025.001) (ZIP)</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 07/10/2025">
+                                                07/10/2025
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'Eventos_RTC.zip');">Pacote de schemas - Eventos da NT 2025.002 v1.30 - RTC </a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Esquema XML NF-e/NFC-e - Schema dos eventos da NT 2025.002 v.1.30 - RTC</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 01/08/2025">
+                                                01/08/2025
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'PL_010b_NT2025_002_v1.20.zip');">Pacote de schemas - NT 2025.002 v.1.20</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="font-size: 15.3664px;">Esquema XML NF-e/NFC-e - Pacote de Liberação nº 010b v1.20</span></p><p><span style="font-size: 15.3664px;">(Novo leiaute da NF-e, NT 2025.002 v.1.20, NT 2024.003 e NT 2025.001) (ZIP)</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 03/07/2025">
+                                                03/07/2025
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'PL_010b_NT2025_002_v1.00.zip');">Pacote de schemas - NT 2025.002 v.1.10</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Esquema XML NF-e/NFC-e - Pacote de Liberação nº 010b&nbsp;</p><p>(Novo leiaute da NF-e, NT 2025.002 v.1.10, NT 2024.003 e NT 2025.001) (ZIP)</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 26/06/2025">
+                                                26/06/2025
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'PL_009q_NT2025_001_v1.00.zip');">Pacote de schemas - NT 2025.001</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="font-size: 15.3664px;">Pacote de schemas - NT 2025.001</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 21/08/2024">
+                                                21/08/2024
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'PL_009o_NT2024_001_v100.zip');">Schemas NT 2024.001 v1.10</a>
+                                            </h2>
+                                        </header>
+                                        <p><header style="color: rgb(31, 31, 31); font-size: 15.3664px;"><span style="font-size: 15.3664px;">Pacote de schemas que acompanha a NT 2024.001</span><br></header></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 29/07/2024">
+                                                29/07/2024
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'Evento_Econf_v1.00.zip');">Pacote de Schemas Econf</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Publicado pacote de schemas do Econf</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 26/04/2024">
+                                                26/04/2024
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'Evento_InsucessoNFe_PL_v1.02.zip');">Schemas NT 2023.005 v1.02</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Pacote de schemas que acompanha a NT 2023.005</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 19/03/2024">
+                                                19/03/2024
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'PL_009n_NT2023_004_v101_e_NT2019_001_v162.zip');">Schemas da NT 2023.004 v1.11 e NT 2019.001 v1.62</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Schemas da NT 2023.004 v1.11 e NT 2019.001 v1.62<br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 11/04/2023">
+                                                11/04/2023
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'PL_009k_NT2023_001_v120.zip');">Schemas PL 9k (NT 2023.001) - Tributa&#231;&#227;o Monof&#225;sica de Combust&#237;veis</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Pacote de Liberação 9k da NFe para acompanhar NT 2023.001</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 22/12/2022">
+                                                22/12/2022
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'PL_009j_NT2022_003_v100a.zip');">Pacote de Schemas PL 009j</a>
+                                            </h2>
+                                        </header>
+                                        <p>Pacote de Schemas que acompanham a NT 2022.003 v1.10</p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 30/05/2022">
+                                                30/05/2022
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'PL_ConsultaGTIN_v1.00.zip');">Schemas NT 2022.001</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="font-size: 14.44px;">Pacote de Schemas da NT 2022.001 - Consulta GTIN via Webservice</span><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 08/03/2022">
+                                                08/03/2022
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'PL_009i_NT2021_004_v100c.zip');">Schemas NF-e 009i da NT 2021.004 </a>
+                                            </h2>
+                                        </header>
+                                        <p><p class="MsoNormal"><span style="color:#1F497D;mso-fareast-language:EN-US">Publicada
+a versão “i” do Pacote de Liberação nº 9 dos esquemas XML da NF-e, que
+incorpora todas as alterações introduzidas pela Notas Técnica a seguir:<u5:p></u5:p></span><o:p></o:p></p><p class="MsoNormal"><span style="color:#1F497D;mso-fareast-language:EN-US">&nbsp;</span><span style="color: rgb(31, 73, 125); font-size: 15.3664px;">- NT
+2021.004</span></p><p class="MsoNormal"><o:p></o:p></p><p class="MsoNormal"><span style="color: rgb(31, 73, 125);">&nbsp;[Versão
+"i"]</span></p><ul><li><span style="color: rgb(31, 73, 125); text-indent: 35.4pt; font-size: 14px;">Alteração no grupo de partilha do ICMS, com a
+inclusão dos campos para o FCPST</span></li><li><span style="font-size: 14px;">Inclusão do grupo de "Observações de Uso
+Livre" para o item.</span></li><li><span style="font-size: 14px;">Alteração do grupo de Processo Referenciado com a inclusão do campo tpAto.</span></li><li><span style="font-size: 14px;">Remoção dos itens de Tipo de Serviço do campo cListServ, com verificação via
+Regra de Validação (U06-10)</span>&nbsp;</li></ul><ul><li><span style="background-color: rgb(255, 239, 198); font-size: 14px; color: rgb(31, 73, 125); text-indent: 47.2px;">Ampliação do tamanho da tag xSolic da NFF para 5000 caracteres</span></li><li><span style="background-color: rgb(255, 239, 198); font-size: 14px; color: rgb(31, 73, 125); text-indent: 47.2px;">Atualização da Expressão regular do QRCode para tratar a NFF</span></li></ul><p class="MsoNormal"><o:p></o:p></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 29/06/2021">
+                                                29/06/2021
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'PL_009g_V4_00_NT_2020_005_v120.zip');">Schemas NF-e 009g da NT 2020.005</a>
+                                            </h2>
+                                        </header>
+                                        <p><p class="MsoNormal">Publicada a
+versão “g” do Pacote de Liberação nº 9 dos esquemas XML da NF-e, que incorpora
+todas as alterações introduzidas pelas seguintes Notas Técnicas:<o:p></o:p></p><p class="MsoNormal" style="margin-left:14.2pt">- NT 2020.005 – Regras de
+Validação e alterações de leiaute<o:p></o:p></p><p class="MsoNormal" style="margin-left:14.2pt">- NT 2020.006 – Intermediador da
+Operação (Marketplace)<o:p></o:p></p><p class="MsoNormal" style="margin-left:14.2pt">- NT 2021.002 – Nota Fiscal Fácil
+(não afeta a emissão das empresas)</p><p class="MsoNormal" style="margin-left:14.2pt"><span style="background-color: rgb(255, 239, 198);">[Versão "g"]</span><br></p><p class="MsoNormal"><b><span style="font-size: 11pt; font-family: Calibri, sans-serif; color: rgb(31, 73, 125); background-color: rgb(255, 239, 198);">&nbsp; &nbsp; &nbsp; - Alteração do novo grupo opcional (N17.2), tornando os campos
+&nbsp;pFCPDif e vFCPDif obrigatórios.<o:p></o:p></span></b></p><p class="MsoNormal"><b><span style="font-size: 11pt; font-family: Calibri, sans-serif; color: rgb(31, 73, 125); background-color: rgb(255, 239, 198);">&nbsp; &nbsp; &nbsp; - Remoção dos valores tPag e tBand.&nbsp;</span></b></p><p class="MsoNormal"><b><span style="font-size: 11pt; font-family: Calibri, sans-serif; color: rgb(31, 73, 125); background-color: rgb(255, 239, 198);">&nbsp; &nbsp; &nbsp; - Novo padrão de
+placa Mercosul no arquivo tiposBasicos.</span></b></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 15/06/2021">
+                                                15/06/2021
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'BT 2019.001 v.1.23- Eventos do Fisco.zip');">Schemas Eventos do Fisco - BT 2019.001 v1.23</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Pacote de schemas dos eventos do Fisco.</p><p>[Atualizado com novo Evento de Registro de Passagem Automático pelo MDFe]</p><p>[Atualizado com o novo Evento de Insucesso na Entrega do CT-e]</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 14/10/2020">
+                                                14/10/2020
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'Evento_AtorInteressado_PL_v1.01.zip');">Schemas NT 2020.07 - Evento do Transportador Interessado v1.01</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Pacote de Schemas do evento do Transportador interessado na NFe</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 14/10/2020">
+                                                14/10/2020
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'PL_009_V4_00_NT_2020_006_v1.00.zip');">Schemas NT 2020.006 - MarketPlace v1.00</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Pacote de Schemas da NT 2020.006 (MarketPlace)</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 20/08/2019">
+                                                20/08/2019
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'PL_009_V4_00_NT_2019_001_v1.20a.zip');">Schemas XML NF-e/NFC-e - Pacote de Libera&#231;&#227;o No. 9 (Novo leiaute da NF-e, NT 2019.001 v.1.20a)</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="font-size: 14.44px;">Schemas&nbsp; XML NF-e/NFC-e - Pacote de Liberação No. 9 (Novo leiaute da NF-e, NT 2019.001 v.1.20a)</span><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 21/12/2018">
+                                                21/12/2018
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'Evento_Canc_PL_v1.01_NT_2018_004.zip');">Schemas XML NF-e / NFC-e - Evento Cancelamento </a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="font-size: 14.44px;">Pacote de Schemas XML NF-e / NFC-e - Evento Cancelamento </span><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 25/10/2016">
+                                                25/10/2016
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'PL_NFeDistDFe_102.zip');">Schemas XML NF-e - Pacote de Libera&#231;&#227;o Distribui&#231;&#227;o de DF-e v1.02</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Schemas XML NF-e - Pacote de Liberação Distribuição de DF-e v1.02<br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 27/11/2015">
+                                                27/11/2015
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'Evento_Prorrog_Indust_1.0.zip');">Schemas XML NF-e - Pacote de Libera&#231;&#227;o Evento Prorrog. Indust. 1.0 </a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Schemas XML NF-e - Pacote de Liberação Evento Prorrog. Indust. 1.0&nbsp;<br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 25/11/2015">
+                                                25/11/2015
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'Evento_SuframaVistoria_PL_v1.01.zip');">Schemas XML NF-e - Pacote de Libera&#231;&#227;o Evento Suframa Vistoria v1.01 </a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Schemas XML NF-e - Pacote de Liberação Evento Suframa Vistoria v1.01&nbsp;<br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 26/01/2015">
+                                                26/01/2015
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'Evento_SuframaInternaliza_PL_v1.01.zip');">Schemas XML NF-e - Pacote de Libera&#231;&#227;o Evento Suframa Internaliza v1.01 </a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Schemas XML NF-e - Pacote de Liberação Evento Suframa Internaliza v1.01&nbsp;<br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 30/05/2014">
+                                                30/05/2014
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'Evento_CCe_PL_v1.01.zip');">Schemas XML NF-e - Pacote de Libera&#231;&#227;o Evento CCe v1.01</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Schemas XML NF-e - Pacote de Liberação Evento CCe v1.01<br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 30/05/2014">
+                                                30/05/2014
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'Evento_EPEC_PL_v1.01.zip');">Schemas XML NF-e - Pacote de Libera&#231;&#227;o Evento EPEC v1.01 </a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Schemas XML NF-e - Pacote de Liberação Evento EPEC v1.01&nbsp;<br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 30/05/2014">
+                                                30/05/2014
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'Evento_Generico_PL_v1.01.zip');">Schemas XML NF-e - Pacote de Libera&#231;&#227;o Evento Generico v1.01 </a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Schemas XML NF-e - Pacote de Liberação Evento Generico v1.01&nbsp;<br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 30/05/2014">
+                                                30/05/2014
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 2, 'Evento_ManifestaDest_PL_v1.01.zip');">Schemas XML NF-e - Pacote de Libera&#231;&#227;o Evento Manifesta Destinat&#225;rio v1.01 </a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Schemas XML NF-e - Pacote de Liberação Evento Manifesta Destinatário v1.01&nbsp;<br></p></p>
+
+
+                                    </article>
+
+                            </div>
+
+                        </section>
+
+                    </div>
+                    <header class="artigo__cabecalho">
+                        <h1 class="artigo__titulo">Notas T&#233;cnicas</h1>
+                    </header>
+                    <div class="artigo__texto">
+
+                        <section id="pagedlistItens" class="conteudo-lista matriz-ui-pagedlist-container defaultpagedlist">
+
+                            <input type="hidden" class="matriz-ui-pagedlist-pagesize" value="10" style="display: inline-block;">
+
+                            <div class="matriz-ui-pagedlist-body conteudo-lista__body" style="display: block;">
+
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 09/12/2026">
+                                                09/12/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2025.002_v1.61_RTC_NF-e_IBS_CBS_IS.pdf');">Nota T&#233;cnica 2025.002 v1.61 - RTC</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Ajustes em Regras de Validação.</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 07/12/2026">
+                                                07/12/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2026.011.v_1_0 _Eventos_RTC.pdf');">Nota T&#233;cnica 2026.011 v1.00 - Eventos RTC</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Divulga os Eventos da Reforma Tributária do Consumo para NF-e/NFC-e.</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 04/12/2026">
+                                                04/12/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2025.002_v1.60_RTC_NF-e_IBS_CBS_IS.pdf');">Nota T&#233;cnica 2025.002 v1.60 - RTC</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>A Secretaria Especial da Receita Federal do Brasil e o Comitê Gestor do IBS informam que, excepcionalmente, em decorrência da urgência da necessidade de divulgação, foi disponibilizada a versão 1.60 da NT 2026.002-RTC, antes da publicação no Diário Oficial da União do Ato Técnico Conjunto No. 14.</p><p>Essa versão 1.60 da NT 2025.002 está dividida em 3 datas de implementação em produção: a primeira em 14/12/26, a segunda em 22/03/27 e a terceira em 26/04/27. A primeira etapa contempla a inclusão de novos campos no schema, a grande maioria opcionais, e alterações em regras de validação que visam corrigir erros, trazer flexibilizações ou alterações que beneficiam o contribuinte.</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 02/12/2026">
+                                                02/12/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2026.005_v1.01_RTC_SimplesNacional.pdf');">Nota T&#233;cnica 2026.005 v1.01 - RTC - Simples Nacional</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><header style="color: rgb(31, 31, 31);">Atualizações para o Simples Nacional.</header></p><p><header style=""><font color="#1f1f1f"><span style="font-size: 15.3664px;">A versão 1.01 altera exclusivamente a data de implantação em Produção.</span></font></header></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 02/12/2026">
+                                                02/12/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2026.006_v1.02_RTC_VinculacaoPagamento.pdf');">Nota T&#233;cnica 2026.006 v1.02 - RTC - Vincula&#231;&#227;o Pagamento</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(31, 31, 31);">Vinculação entre NF-e e transação financeira sujeita ao split payment.</span></p><p><span style="color: rgb(31, 31, 31);">A versão 1.02 altera exclusivamente a data de implantação em Produção.</span><span style="color: rgb(31, 31, 31);"></span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 02/12/2026">
+                                                02/12/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2026.008_v1.02_RTC_ValorLiquido.pdf');">Nota T&#233;cnica 2026.008 v1.02 - Valor L&#237;quido</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(31, 31, 31);">A versão 1.02 altera exclusivamente a data de implantação em Produção.</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 30/10/2026">
+                                                30/10/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2026.005_v1.00_RTC_SimplesNacional.pdf');">Nota T&#233;cnica 2026.005 v1.00 - RTC - Simples Nacional</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Atualizações para o Simples Nacional.</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 30/10/2026">
+                                                30/10/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2025.002_v1.53_RTC_NF-e_IBS_CBS_IS.pdf');">Nota T&#233;cnica 2025.002 v1.53 - RTC</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(31, 31, 31); font-size: 15.3664px;">Nota técnica de adequação dos leiautes da NF-e e da NFC-e para inclusão dos campos e das regras de validação referentes à Reforma Tributária do Consumo - RTC.</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 30/10/2026">
+                                                30/10/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2026.006_v1.01_RTC_VinculacaoPagamento.pdf');">Nota T&#233;cnica 2026.006 v1.01 - RTC - Vincula&#231;&#227;o Pagamento</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><font color="#1f1f1f"><span style="font-size: 15.3664px;">Vinculação entre NF-e e transação financeira sujeita ao split payment.</span></font></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 30/10/2026">
+                                                30/10/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2026.008_v1.01_RTC_ValorLiquido.pdf');">Nota T&#233;cnica 2026.008 v1.01 - Valor L&#237;quido</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(31, 31, 31); font-size: 15.3664px;">Criação de campos para informar o Valor Líquido do Produto.</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 30/10/2026">
+                                                30/10/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2026.007_v1.11 - Emiss&#227;o NF-e sem IE.pdf');">Nota T&#233;cnica 2026.007 v1.11</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Emissão por Contribuinte sem IE e validações utilizando a Lista Centralizada de Contribuintes da RFB (LCC-RFB) e o Cadastro Centralizado de Contribuintes (CCC).</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 26/10/2026">
+                                                26/10/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NFe_NT2023.002_v1.02 (Fim autoriza&#231;&#227;o ass&#237;ncrona e inutiliza&#231;&#227;o).pdf');">Nota T&#233;cnica 2023.002 v1.02</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Esta versão extingue a possibilidade de utilização da emissão assíncrona para a 
+NF-e e NFC-e. <br>Além disso, elimina os serviços de inutilização da NF-e e da NFC-e nos Estado do Acre, 
+Bahia e São Paulo, nos termos dos Ajustes SINIEF nº 38/2026 e nº 40/2026.<br><br><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 01/10/2026">
+                                                01/10/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2025.002_v1.52_RTC_NF-e_IBS_CBS_IS.pdf');">Nota T&#233;cnica 2025.002 v1.52 - RTC</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(31, 31, 31);">Nota técnica de adequação dos leiautes da NF-e e da NFC-e para inclusão dos campos e das regras de validação referentes à Reforma Tributária do Consumo - RTC.</span></p><p><span style="color: rgb(31, 31, 31);">O</span><span style="color: rgb(31, 31, 31);">bs.: as datas poderão ser alteradas em razão da publicação ter ocorrido hoje.</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 01/10/2026">
+                                                01/10/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2026.002_v1.11_DANFE_Simpl_Tp2_Emi_Offline_Autoriz_Alerta.pdf');">Nota T&#233;cnica 2026.002 RTC v1.11</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="font-size: 15.3664px;">DANFE Simplificado Tipo 2.</span></p><p><span style="color: rgb(31, 31, 31);">Obs.: as datas poderão ser alteradas em razão da publicação ter ocorrido hoje.</span></p><p><span style="color: rgb(31, 31, 31);"><br></span><span style="font-size: 15.3664px;"></span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 01/10/2026">
+                                                01/10/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2026.007_v1.10 - Emiss&#227;o NF-e sem IE e RV LCC.pdf');">Nota T&#233;cnica 2026.007 v1.10</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Emissão por Contribuinte sem IE e validações utilizando a LCC-RFB.</p><p><span style="color: rgb(31, 31, 31);">Obs.: as datas poderão ser alteradas em razão da publicação ter ocorrido hoje.</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 01/10/2026">
+                                                01/10/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2026.008_v1.00_RTC_ValorLiquidoProduto.pdf');">Nota T&#233;cnica 2026.008 v1.00</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="font-size: 15.3664px;">Criação de campos para informar o Valor Líquido do Produto.</span></p><p><span style="color: rgb(31, 31, 31);">Obs.: as datas poderão ser alteradas em razão da publicação ter ocorrido hoje.</span><span style="font-size: 15.3664px;"></span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 01/10/2026">
+                                                01/10/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NFe_NT_2026.010_v1_00_DANFE_RTC.pdf');">Nota T&#233;cnica 2026.010 v1.00</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="font-size: 15.3664px;">Alterações no leiaute de impressão do Documento Auxiliar da&nbsp;</span>Nota Fiscal Eletrônica (DANFE), modelo 55, necessárias à representação dos tributos instituídos pela Reforma Tributária do Consumo.</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 25/09/2026">
+                                                25/09/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2021.003_v1_50 - Valida&#231;&#227;o GTIN Grupo V.pdf');">Nota T&#233;cnica 2021.003 v.1.50</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(31, 31, 31); font-size: 14px;">A versão 1.50 da NT basicamente amplia os grupos de NCM (grupo de Mercadorias) que verificam a existência do GTIN no CCG-Cadastro Centralizado de GTIN, referentes às mercadorias do segmento de construção civil. </span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 24/09/2026">
+                                                24/09/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2023.003_v1.40_CFOP_NFCe.pdf');">Nota T&#233;cnica  2023.003 v.1.4</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>A versão 1.40 dessa Nota Técnica divulga alterações de Regras de Validação da NFC-e versão 4.0  
+exclusivas para a UF do AM.&nbsp; &nbsp;</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 09/09/2026">
+                                                09/09/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2026.009_v1.00_Alteracao_RV_CFOP.pdf');">Nota T&#233;cnica 2026.009 v.1.00</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="font-family: Arial; font-size: 14px;">Divulga correção em regra de validação.</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 25/08/2026">
+                                                25/08/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2026.006_v1.00_RTC_VinculacaoPagamento.pdf');">Nota T&#233;cnica 2026.006 RTC - Vincula&#231;&#227;o Pagamento</a>
+                                            </h2>
+                                        </header>
+                                        <p><p style="margin: 0px 0px 13.0417px; color: rgb(31, 31, 31);">A vinculação entre DFe e transação financeira sujeita ao split payment é estritamente necessária para a correta apuração dos débitos do fornecedor e concessão de créditos ao adquirente. No split payment, há duas formas de o contribuinte indicar a vinculação entre o documento fiscal e a transação financeira sujeita ao split payment:</p><ul style="color: rgb(31, 31, 31);"><li>Transmitindo a chave do documento fiscal ao prestador de serviço de pagamento, no início da transação financeira;</li><li>Informando os dados da transação financeira em campos ou evento de DFe.</li></ul><p style="margin: 0px 0px 13.0417px; color: rgb(31, 31, 31);">Esta nota técnica detalha a forma (ii), de vinculação por meio da inserção de dados da transação financeira em campos de documento fiscal ou evento.&nbsp;</p><p style="margin: 0px 0px 13.0417px; color: rgb(31, 31, 31);">[1.00 - Publicada pelo Ato Técnico Conjunto 2/2026]</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 25/08/2026">
+                                                25/08/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2026.002_v1.10a_DANFE_Simpl_Tp2_Emi_Offline_Autoriz_Alerta_v2.pdf');">Nota T&#233;cnica 2026.002 v1.10a - Opera&#231;&#245;es de Vendas Presenciais e N&#227;o Presenciais com Impress&#227;o de DANFE Simplificado Tipo 2</a>
+                                            </h2>
+                                        </header>
+                                        <p><div class="x_elementToProof" data-olk-copy-source="MessageBody" style="border: 0px; font-variant-numeric: inherit; font-variant-east-asian: inherit; font-variant-alternates: inherit; font-variant-position: inherit; font-variant-emoji: inherit; font-stretch: inherit; font-size: 11pt; line-height: inherit; font-family: Aptos, Aptos_EmbeddedFont, Aptos_MSFontService, Calibri, Helvetica, sans-serif; font-optical-sizing: inherit; font-size-adjust: inherit; font-kerning: inherit; font-feature-settings: inherit; font-variation-settings: inherit; font-language-override: inherit; margin: 0px; padding: 0px; vertical-align: baseline;">Publicada a Nota Técnica 2026.002 v.1.0, para o atendimento dos Ajustes SINIEF nº 32/25 e nº 13/26, aprovados pelo Conselho Nacional de Política Fazendária (CONFAZ), promovendo alterações no modelo de emissão de documentos fiscais eletrônicos aplicáveis às operações presenciais e não presenciais com mercadorias.</div><div class="x_elementToProof" style="border: 0px; font-variant-numeric: inherit; font-variant-east-asian: inherit; font-variant-alternates: inherit; font-variant-position: inherit; font-variant-emoji: inherit; font-stretch: inherit; font-size: 11pt; line-height: inherit; font-family: Aptos, Aptos_EmbeddedFont, Aptos_MSFontService, Calibri, Helvetica, sans-serif; font-optical-sizing: inherit; font-size-adjust: inherit; font-kerning: inherit; font-feature-settings: inherit; font-variation-settings: inherit; font-language-override: inherit; margin: 0px; padding: 0px; vertical-align: baseline;"><br></div><div class="x_elementToProof" style="border: 0px; font-variant-numeric: inherit; font-variant-east-asian: inherit; font-variant-alternates: inherit; font-variant-position: inherit; font-variant-emoji: inherit; font-stretch: inherit; font-size: 11pt; line-height: inherit; font-family: Aptos, Aptos_EmbeddedFont, Aptos_MSFontService, Calibri, Helvetica, sans-serif; font-optical-sizing: inherit; font-size-adjust: inherit; font-kerning: inherit; font-feature-settings: inherit; font-variation-settings: inherit; font-language-override: inherit; margin: 0px; padding: 0px; vertical-align: baseline;">Nesse contexto, esta Nota Técnica contempla, entre outros aspectos:</div><ul><li style="border: 0px; font-variant-numeric: inherit; font-variant-east-asian: inherit; font-variant-alternates: inherit; font-variant-position: inherit; font-variant-emoji: inherit; font-stretch: inherit; font-size: 11pt; line-height: inherit; font-family: Aptos, Aptos_EmbeddedFont, Aptos_MSFontService, Calibri, Helvetica, sans-serif; font-optical-sizing: inherit; font-size-adjust: inherit; font-kerning: inherit; font-feature-settings: inherit; font-variation-settings: inherit; font-language-override: inherit; margin: 0px; padding: 0px; vertical-align: baseline;">A possibilidade de utilização da NF-e em operações presenciais e não presenciais, com a utilização do Documento Auxiliar da Nota Fiscal Eletrônica - DANFE Simplificado Tipo 2, em operações que normalmente seriam acobertadas por NFC-e;</li><li style="border: 0px; font-variant-numeric: inherit; font-variant-east-asian: inherit; font-variant-alternates: inherit; font-variant-position: inherit; font-variant-emoji: inherit; font-stretch: inherit; font-size: 11pt; line-height: inherit; font-family: Aptos, Aptos_EmbeddedFont, Aptos_MSFontService, Calibri, Helvetica, sans-serif; font-optical-sizing: inherit; font-size-adjust: inherit; font-kerning: inherit; font-feature-settings: inherit; font-variation-settings: inherit; font-language-override: inherit; margin: 0px; padding: 0px; vertical-align: baseline;">A possibilidade de impressão do DANFE Simplificado Tipo 2 na NF-e, nas condições especificadas no Ajustes SINIEF nº 13/26;</li><li style="border: 0px; font-variant-numeric: inherit; font-variant-east-asian: inherit; font-variant-alternates: inherit; font-variant-position: inherit; font-variant-emoji: inherit; font-stretch: inherit; font-size: 11pt; line-height: inherit; font-family: Aptos, Aptos_EmbeddedFont, Aptos_MSFontService, Calibri, Helvetica, sans-serif; font-optical-sizing: inherit; font-size-adjust: inherit; font-kerning: inherit; font-feature-settings: inherit; font-variation-settings: inherit; font-language-override: inherit; margin: 0px; padding: 0px; vertical-align: baseline;">A previsão de autorização de documentos fiscais eletrônicos com alerta na NFC-e, modelo 65, nos casos em que o destinatário identificado por CNPJ apresente situação irregular no momento da emissão;</li><li style="border: 0px; font-variant-numeric: inherit; font-variant-east-asian: inherit; font-variant-alternates: inherit; font-variant-position: inherit; font-variant-emoji: inherit; font-stretch: inherit; font-size: 11pt; line-height: inherit; font-family: Aptos, Aptos_EmbeddedFont, Aptos_MSFontService, Calibri, Helvetica, sans-serif; font-optical-sizing: inherit; font-size-adjust: inherit; font-kerning: inherit; font-feature-settings: inherit; font-variation-settings: inherit; font-language-override: inherit; margin: 0px; padding: 0px; vertical-align: baseline;">A vedação de emissão de NF-e de saída, que faça referência a uma NFC-e ou a um CF-e, modelo 59, excetuando-se a emissão de NF-e complementar;</li><li style="border: 0px; font-variant-numeric: inherit; font-variant-east-asian: inherit; font-variant-alternates: inherit; font-variant-position: inherit; font-variant-emoji: inherit; font-stretch: inherit; font-size: 11pt; line-height: inherit; font-family: Aptos, Aptos_EmbeddedFont, Aptos_MSFontService, Calibri, Helvetica, sans-serif; font-optical-sizing: inherit; font-size-adjust: inherit; font-kerning: inherit; font-feature-settings: inherit; font-variation-settings: inherit; font-language-override: inherit; margin: 0px; padding: 0px; vertical-align: baseline;">A regulamentação da emissão em contingência off-line, para NF-e com Tipo de Emissão “9=Contingência off-line da NFC-e e da NF-e com DANFE Simplificado Tipo 2”, com posterior transmissão para autorização.</li></ul></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 04/08/2026">
+                                                04/08/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2026.007_v1.00 - Emiss&#227;o de NF-e sem IE e RV LCC (1).pdf');">Nota T&#233;cnica 2026.007 v.1.00</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 12px;">Regras de validação e atualiza regras existentes da NF-e/NFC-e para verificação dos cadastros na Lista Centralizada de Contribuintes da RFB (LCC-RFB) e no Cadastro Centralizado de Contribuintes (CCC).</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 04/08/2026">
+                                                04/08/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2014_001 v1.41 - Evento EPEC.pdf');">Nota T&#233;cnica 2014.001 v.1.41</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 12px;">Divulga especificação técnica para emissão do Evento Prévio de Emissão em Contingência (EPEC)</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 01/08/2026">
+                                                01/08/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2025.002_v1.51_RTC_NF-e_IBS_CBS_IS.pdf');">Nota T&#233;cnica 2025.002 v1.51 - RTC</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Nota técnica de adequação dos leiautes da NF-e e da NFC-e para inclusão dos campos e das regras de validação referentes à Reforma Tributária do Consumo - RTC.</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 29/07/2026">
+                                                29/07/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2026.001_v1.02b - PAA NFe.pdf');">Nota T&#233;cnica 2026.001 - Provedor de Assinatura e Autoriza&#231;&#227;o (PAA) v1.02b</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="font-size: 15.3664px;">Especifica o Provedor de Assinatura e Autorização (PAA) no âmbito da NF-e.</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 27/07/2026">
+                                                27/07/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2026.001_v1.02a - PAA NFe.pdf');">Nota T&#233;cnica 2026.001 - Provedor de Assinatura e Autoriza&#231;&#227;o (PAA) v1.02a</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Este documento tem como objetivo apresentar, de forma clara e objetiva, as diretrizes técnicas 
+relacionadas ao uso de um Provedor de Assinatura e Autorização de Documentos Fiscais 
+Eletrônicos - PAA, em conformidade com as disposições do Ajuste SINIEF 9/22, que instituiu este 
+modelo em âmbito nacional. 
+O Ajuste SINIEF 9/22, celebrado pelo CONFAZ e pela Receita Federal do Brasil, estabelece o 
+arcabouço legal e regulatório para a atuação do PAA, permitindo que a assinatura digital e a 
+solicitação de autorização de documentos fiscais eletrônicos sejam realizadas por meio de um 
+serviço intermediário devidamente habilitado, em nome do emissor do documento. </p><p>A presente 
+Nota Técnica detalha a implementação técnica deste modelo, em consonância com as normas e 
+os prazos definidos pelo Ajuste e suas posteriores alterações (como os Ajustes SINIEF 45/22, 
+55/22, 47/23 e 46/25). 
+A proposta desse modelo é simplificar os processos envolvidos na emissão de documentos fiscais 
+eletrônicos, reduzindo a complexidade técnica para contribuintes e sistemas emissores, ao 
+mesmo tempo em que mantém os requisitos de segurança, integridade e validade jurídica das 
+informações transmitidas. A utilização de provedores especializados, nos termos do Ajuste SINIEF 
+9/22, possibilita maior padronização, confiabilidade e eficiência na comunicação com os 
+ambientes de autorização fiscal, especialmente para públicos como o Microempreendedor 
+Individual (MEI), o produtor rural e os optantes pelo Simples Nacional. </p><p>
+De forma geral, o PAA atua como uma camada de apoio ao emissor, realizando as etapas de 
+assinatura eletrônica e encaminhamento dos documentos para autorização, conforme as regras 
+previamente estabelecidas no Ajuste SINIEF 9/22 e nos manuais técnicos (MOC e MOPAA). Esse 
+modelo contribui para a modernização dos processos fiscais eletrônicos, favorecendo a 
+automação, a escalabilidade das soluções e a melhoria da experiência dos usuários envolvidos. 
+É importante salientar que o uso do Provedor de Assinatura e Autorização de Documentos Fiscais 
+Eletrônicos não altera a responsabilidade legal e tributária do emitente em relação às informações 
+constantes no documento fiscal eletrônico emitido, conforme preconiza o inciso III da cláusula 
+quarta do Ajuste SINIEF 9/22. </p><p>O PAA atua exclusivamente como intermediário técnico, prestando 
+serviços de apoio à assinatura digital e ao encaminhamento do documento para autorização, não 
+assumindo a autoria fiscal nem a responsabilidade pelo conteúdo, veracidade ou adequação 
+tributária das informações declaradas pelo contribuinte.</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 08/06/2026">
+                                                08/06/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2026.004_v1.01_AlteraSchemaNFCeNFeCNPJAlfa.pdf');">Nota T&#233;cnica 2026.004 - Schema CNPJ Alfa v1.01</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(36, 36, 36); font-family: Aptos, sans-serif; font-size: 14.6667px;">Publicada a v.1.01 da Nota Técnica 2026.004 alterando a data de implantação em homologação para 15/06/2026 e inclusão do layout do Web Service NFeInutilizacao</span><br style="color: rgb(36, 36, 36); font-family: Aptos, sans-serif; font-size: 14.6667px;"><br style="color: rgb(36, 36, 36); font-family: Aptos, sans-serif; font-size: 14.6667px;"><span style="color: rgb(36, 36, 36); font-family: Aptos, sans-serif; font-size: 14.6667px;">Assinado por: Coordenação Técnica do ENCAT</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 22/05/2026">
+                                                22/05/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2026.003_v1.00 - DANFE Simplificado Tipo 2.pdf');">Nota T&#233;cnica 2026.003 - Especifica&#231;&#245;es T&#233;cnicas do DANFE Simplificado Tipo 2.</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><!--StartFragment--><span data-olk-copy-source="MessageBody" style="margin: 0px; font-family: Aptos, Aptos_EmbeddedFont, Aptos_MSFontService, Calibri, Helvetica, sans-serif; font-size: 11pt;">Publicada a Nota Técnica 2026.003 v.1.0, contendo as especificações técnicas do DANFE Simplificado Tipo 2, conforme definido na Nota Técnica 2026.002 v1.0, em atendimento ao disposto nos Ajustes SINIEF 32/2025 e 13/2026.</span><!--EndFragment--></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 09/03/2026">
+                                                09/03/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2022.002v1.30 - Equipara&#231;&#227;o Exporta&#231;&#227;o e outras altera&#231;&#245;es (1).pdf');">Nota T&#233;cnica 2022.002 v1.30</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><font color="#1f1f1f"><span style="font-size: 15.3664px;">Equiparação à Exportação e outras alterações.</span></font></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 03/12/2025">
+                                                03/12/2025
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2025.002_v1.34_RTC_NF-e_IBS_CBS_IS.pdf');">Nota T&#233;cnica 2025.002 v1.34 - RTC</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Nota técnica de adequação dos leiautes da NF-e e da NFC-e para inclusão dos campos e das regras de validação referentes à Reforma Tributária do Consumo - RTC.</p><p><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 03/07/2025">
+                                                03/07/2025
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2025.002_v1.10_RTC_NF-e_IBS_CBS_IS.pdf');">NT 2025.002 v1.10</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 12px;">Nota técnica de adequação dos leiautes da NF-e e da NFC-e para inclusão dos campos e das regras de validação referentes à Reforma Tributária do Consumo - RTC.</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 26/06/2025">
+                                                26/06/2025
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2025.001_v1.01 - NFCe_qrCode_3.pdf');">NT 2025.001 v1.01 - NFCe_qrCode_3</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 12px;">Divulga Simplificação Operacional:</span></p><p><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 12px;">     - NFC-e:Leiaute do QR-Code versão 3</span><br style="font-family: Arial; color: rgb(109, 110, 113); font-size: 12px;"><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 12px;">     - NF-e: Resposta Síncrona para lote com somente 1 NF-e</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 07/05/2025">
+                                                07/05/2025
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('DFE', 3, 'DFe NTCJ 2025.001_CNPJ Alfa_v1.00.pdf');">Nota T&#233;cnica DFe Conjunta - CNPJ Alfanum&#233;rico v1.00</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Publica-se a nota técnica conjunta que apresenta as orientações e alterações nos sistemas de autorização dos documentos fiscais eletrônicos: NFe, NFCe, CTe, BPe, MDFe, NF3e e NFCom.</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 24/01/2025">
+                                                24/01/2025
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2021.002 v1.12 Nota Fiscal F&#225;cil.pdf');">Nota T&#233;cnica 2021.002 - Nota Fiscal F&#225;cil (v1.12)</a>
+                                            </h2>
+                                        </header>
+                                        <p><p class="MsoNormal"><span style="font-family: Arial, sans-serif; color: rgb(109, 110, 113); background-image: initial; background-position: initial; background-size: initial; background-repeat: initial; background-attachment: initial; background-origin: initial; background-clip: initial;">Publicada </span><b>Nota Técnica
+2021.002 v. 1.12</b>, <span style="font-family: Arial, sans-serif; color: rgb(109, 110, 113); background-image: initial; background-position: initial; background-size: initial; background-repeat: initial; background-attachment: initial; background-origin: initial; background-clip: initial;">visando a adequação da NF-e aos
+conceitos implementados a partir do Regime Especial da Nota Fiscal Fácil (NFF),
+conforme disposto no Ajuste SINIEF 37/2019 de 13 de dezembro de 2019.&nbsp; A
+NFF foi desenvolvida para simplificar o processo de emissão de DF-e a partir do
+App NFF, que pode ser instalado nos smartphones dos contribuintes autorizados a
+utilizá-lo, sendo que sua implantação gradual iniciou-se com a possibilidade de
+emissão de DF-e de transportes (MDF-e e CT-e) pelo Transportador Autônomo de
+Cargas (TAC). Agora este recurso está sendo ampliado para os Produtores
+Primários de pequeno porte.<o:p></o:p></span></p><p class="MsoNormal"><span style="color: rgb(109, 110, 113); font-family: Arial, sans-serif;">Assim, estamos realizando pequenos
+ajustes na estrutura do leiaute do NF-e para possibilitar a emissão a partir
+desse aplicativo. Importante registrar que </span><u style="color: rgb(109, 110, 113); font-family: Arial, sans-serif;">os sistemas dos contribuintes
+emissores de NF-e não precisam de nenhum tipo de adequação</u><span style="color: rgb(109, 110, 113); font-family: Arial, sans-serif;"> e que esta NT
+visa, apenas, dar publicidade às alterações que serão realizadas nos sistemas
+das </span><u style="color: rgb(109, 110, 113); font-family: Arial, sans-serif;">Sefaz Autorizadoras de NF-e</u><span style="color: rgb(109, 110, 113); font-family: Arial, sans-serif;">.</span></p><p class="MsoNormal"><span style="color: rgb(109, 110, 113); font-family: Arial, sans-serif; background-color: rgb(255, 239, 198);">[v1.10] - Adequações na NT para autorizar uma NFF</span></p><p class="MsoNormal"><span style="color: rgb(109, 110, 113); font-family: Arial, sans-serif; background-color: rgb(255, 239, 198);">[v1.11] - Tamanho do campo xSolic</span></p><p class="MsoNormal"><span style="color: rgb(109, 110, 113); font-family: Arial, sans-serif; background-color: rgb(255, 239, 198);">[v1.12] - Ajuste na numeração de série aceita para NFF do PPR e lei de formação da chave de acesso</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 07/12/2024">
+                                                07/12/2024
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT 2015.001 - v 1.30.pdf');">Nota T&#233;cnica 2015.001 v1.30</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Esta Nota Técnica apresenta a especificação técnica necessária para a implementação do pedido 
+de prorrogação da suspensão do ICMS na remessa para industrialização após decorridos 180 dias.&nbsp;&nbsp;</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 06/12/2024">
+                                                06/12/2024
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2024.002_-_NF-e_v1.10_-_IBS,_CBS_e_Imposto_Seletivo - Final.pdf');">DFe Nota T&#233;cnica 2024.002 v1.10 - NFe e NFCe IBS, CBS e Imposto seletivo</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="font-size: 15.3664px;">Publicada a 2a. NT para inclusão de informações referentes ao IBS, CBS e IS nas NF-e e NFC-e, a partir de janeiro/2026.</span></p><p><span style="font-size: 15.3664px;">[v1.10 - Atualização da NT]</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 18/09/2024">
+                                                18/09/2024
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2024.003- Produtos AGRO NF-e.pdf');">Nota T&#233;cnica 2024.003 - Produtos Agro</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Este documento tem por objetivo detalhar as especificações para fazer constar na NF-e os dados
+relativos ao trânsito de produtos animais vivos, vegetais e florestais.<br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 13/09/2024">
+                                                13/09/2024
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2018 005_v1_40-AlteracaodeleiauteNF-eNFC-e.pdf');">Nota T&#233;cnica 2018.005 - v 1.40</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Alteração de leiaute da NF-e/NFC-e</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 26/04/2024">
+                                                26/04/2024
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2023.005_v1.02 - Evento Insucesso Entrega NF-e.pdf');">Nota T&#233;cnica 2023.005 v1.02</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Esta Nota Técnica disponibiliza os novos eventos de Insucesso na Entrega da NF-e e
+Cancelamento do evento de Insucesso na Entrega da NF-e, conforme disposto no Ajuste SINIEF
+58/2022 de 09 de dezembro de 2022<br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 12/04/2024">
+                                                12/04/2024
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2024.001-CRT-MEI.pdf');">Nota T&#233;cnica 2024.001 - CRT-MEI</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(109, 110, 113); font-family: Arial, sans-serif; font-size: 14px;">Altera campos e regras para permitir a emissão de NF-e/NFC-e com CRT=4 (MEI).</span><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 21/03/2024">
+                                                21/03/2024
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2020.001 v1.50 - Manifesta&#231;&#227;o do destinat&#225;rio.pdf');">NT 2020.001 v1.50 - Manifesta&#231;&#227;o do destinat&#225;rio</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 12px;">Divulga atualização do serviço de manifestação do destinatário</span><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 19/03/2024">
+                                                19/03/2024
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2023.004_v1.11 -Campos e Regras.pdf');">NT 2023.004 v1.11</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>NT 2023.004 v1.11 - Inclusão e alteração de campos e regras de validação</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 19/03/2024">
+                                                19/03/2024
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2019_001_v1_62 - Regras de Valida&#231;&#227;o.pdf');">Nota T&#233;cnica 2019.001 - v 1.62 - Regras de Valida&#231;&#227;o</a>
+                                            </h2>
+                                        </header>
+                                        <p><div><span style="font-size: 15.3664px;">Divulga novas regras de validação e atualiza regras existentes da NF-e/NFC-e versão 4.0, com os seguintes objetivos:</span></div><div><span style="font-size: 15.3664px;"><br></span></div><div><span style="background-color: rgb(255, 239, 198);">v1.62:</span><br></div><ul><li style="font-family: Arial;">&nbsp;Alteração das Regras de Validação que tratam das operações de 
+aquisição ou prestação de Serviços (RV I08-160 e I08-70); e 
+eliminação da RV I08-17, sobre o mesmo assunto.
+</li><li style="font-family: Arial;">Alteração da data de ativação em produção para NFC-e (modelo 
+65), pelo DF, das regras de validação N12-85, N12-86 e N12-94.
+</li><li style="font-family: Arial;">Inclusão da obrigatoriedade de código de benefício fiscal para O 
+Espírito Santo na NF-e (modelo 55)<br></li></ul></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 06/02/2024">
+                                                06/02/2024
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2019_001_v1_61 - Regras de Valida&#231;&#227;o.pdf');">NT 2019.001 v1.61</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>NT 2019.001 v1.61 -&nbsp;&nbsp;Criação e Atualização de Regras de Validação<br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 11/12/2023">
+                                                11/12/2023
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2023.004_v1.00 - ECONF - Campos - e Regras.pdf');">Nota T&#233;cnica 2023.004</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(109, 110, 113); font-family: Arial, sans-serif; font-size: 18px;">Criação de Evento de Conciliação Financeira, além de inclusão e alteração de outros campos e regras de validação</span><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 28/09/2023">
+                                                28/09/2023
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2023.001_v1.51_Tributa&#231;&#227;oMonof&#225;sicaCombust&#237;veis.pdf');">Nota T&#233;cnica 2023.001 v1.51 - Tributa&#231;&#227;o Monof&#225;sica de Combust&#237;vel</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 14px;">Criação e atualização de regras de validação para atender o regime de tributação monofásica do ICMS nas operações com combustíveis</span><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 30/05/2023">
+                                                30/05/2023
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2021.003_v1_21 - Valida&#231;&#227;o GTIN.pdf');">Publicada a vers&#227;o 1.21 da NT 2021.003 da NF-e, que trata da valida&#231;&#227;o do GTIN.</a>
+                                            </h2>
+                                        </header>
+                                        <p><p class="x_MsoNormal" style="margin: 0cm; font-size: 12pt; font-family: " times="" new="" roman",="" serif;="" color:="" rgb(32,="" 31,="" 30);"=""><span style="margin: 0px; padding: 0px; border: 0px; font-style: inherit; font-variant: inherit; font-weight: inherit; font-stretch: inherit; font-size: 18px; line-height: inherit; font-family: Calibri, sans-serif; vertical-align: baseline; color: inherit;">Publicada&nbsp; a versão 1.21 da NT 2021.003, que, em substituição à NT2017.001, trata das regras de validação relacionadas o preenchimento dos campos cEAN e cEANTrib na Nota Fiscal Eletrônica (NF-e) e na Nota Fiscal de Consumidor Eletrônica (NFC-e) quando o produto comercializado possuir código de barras com GTIN.</span></p><p class="x_MsoNormal" style="margin: 0cm; font-size: 12pt; font-family: " times="" new="" roman",="" serif;="" color:="" rgb(32,="" 31,="" 30);"=""><span style="margin: 0px; padding: 0px; border: 0px; font-style: inherit; font-variant: inherit; font-weight: inherit; font-stretch: inherit; font-size: 18px; line-height: inherit; font-family: Calibri, sans-serif; vertical-align: baseline; color: inherit;">&nbsp;</span></p><p class="x_MsoNormal" style="margin: 0cm; font-size: 12pt; font-family: " times="" new="" roman",="" serif;="" color:="" rgb(32,="" 31,="" 30);"=""><span style="margin: 0px; padding: 0px; border: 0px; font-style: inherit; font-variant: inherit; font-weight: inherit; font-stretch: inherit; font-size: 18px; line-height: inherit; font-family: Calibri, sans-serif; vertical-align: baseline; color: inherit;">Assinado por: Coordenação Técnica do ENCAT</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 22/12/2022">
+                                                22/12/2022
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2022.003v1.10-Referenciamento.pdf');">NT2022.003 vers&#227;o 1.10</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 14px;">Implementa novos campos e regras de validação para o atendimento de demanda de contribuintes</span></p><p><span style="background-color: rgb(255, 231, 206);"><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 11px;">[v1.10 - A</span><span style="font-size: 11px;">lteração da descrição da Regra N17c-30, para constar que ela somente se aplica 
+ao estado do Ceará
+Exclusão Rejeição da Regra I08-160
+Correção da documentação da Regra BA02a-90
+Novas Regras para garantir a consistência de NF-e referenciadas]</span></span><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 14px;"><br></span><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 16/12/2022">
+                                                16/12/2022
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2022.005_v1.00 - DIFAL.pdf');">Nota T&#233;cnica 2022.005 v1.00 - DIFAL</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="font-size: 14px;">?</span><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 14px;">Divulga ICMS na Operação Interestadual de Vendas a Consumidor Final.</span><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 16/12/2022">
+                                                16/12/2022
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2022_004_v1_00 - Regras de Valida&#231;&#227;o ISSQN.pdf');">Nota T&#233;cnica 2022.004 v1.0 - Regras de Valida&#231;&#227;o ISSQN</a>
+                                            </h2>
+                                        </header>
+                                        <p><p style="font-family: Arial; padding: 0px; margin-bottom: 15px; color: rgb(109, 110, 113); font-size: 12px;"><span style="font-size: 14px;">Divulga aperfeiçoamento da regra de validação do campo de ISSQN</span><br></p><div><br></div></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 04/08/2022">
+                                                04/08/2022
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2022.002v1.10.pdf');">Nota T&#233;cnica 2022.002 v1.10</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 14px;">Divulga alteração em regras de validação equiparação à exportação</span><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 06/07/2022">
+                                                06/07/2022
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT 2021_001_v1.01_Evento_Comprovante_Entrega_NFe.pdf');">NT 2021.001 - Comprovamente de Entrega da NFe (v1.01)</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 14px;">Divulga a especificação técnica do evento "Comprovante de entrega na NF-e".</span><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 30/05/2022">
+                                                30/05/2022
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2022.001_v1.00 - WS Consulta GTIN.pdf');">Nota T&#233;cnica 2022.001 - Consulta GTIN via Webservice</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="font-family: Calibri, Arial, Helvetica, sans-serif; font-size: 16px;">Publicada NT2022.001 que descreve o Web Service de Consulta do GTIN e o Schema correspondente, para possibilitar a consulta junto ao Cadastro Centralizado de GTINs (CCG), base de dados das Secretarias de Fazenda centralizada na Sefaz Virtual do Rio Grande do Sul (SVRS), utilizada para validação dos GTINs informados na NF-e e NFC-e.</span><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 11/05/2022">
+                                                11/05/2022
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2021.004v1.30 - Nova data para entrada em produ&#231;&#227;o.pdf');">Nota T&#233;cnica 2021.004 v1.30</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>A versão 1.30 dessa Nota Técnica traz novos prazos para implantação de toda NT em produção. <br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 07/04/2022">
+                                                07/04/2022
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2020.006 v1.30 - Intermediador e Marketplace.pdf');">Nota T&#233;cnica 2020.006 - Intermediador e MarketPlace [v1.30]</a>
+                                            </h2>
+                                        </header>
+                                        <p><p class="MsoNormal">Trata do Intermediador da Operação – Marketplace e
+outros, com a inclusão das regras YB01-10, YB01-20 e YB02-10 para modelo 65 e
+alteração nas regras B25c-10, YA02-50 e I08-90.</p><p class="MsoNormal"><o:p><br></o:p></p><p class="MsoNormal"><o:p>Coordenação Técnica do ENCAT</o:p></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 09/07/2021">
+                                                09/07/2021
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2021.003_vPreliminar - GTIN.pdf');">Publicada a vers&#227;o preliminar da NT 2021.003 da NF-e, que trata da valida&#231;&#227;o do GTIN</a>
+                                            </h2>
+                                        </header>
+                                        <p><p class="MsoNormal" style="text-align: justify; "><span style="font-size:11.0pt;font-family:&quot;Calibri&quot;,sans-serif;
+mso-fareast-language:EN-US">Versão preliminar da NT 2021.003, que trata da validação
+do GTIN, e que substitui a NT 2017.001.<o:p></o:p></span></p><p class="MsoNormal" style="text-align: justify; "><span style="font-family: Calibri, sans-serif; font-size: 11pt;">A versão preliminar destina-se somente ao
+conhecimento por parte das empresas e de seus provedores de solução sobre as
+alterações que serão introduzidas por meio desta Nota Técnica, e que somente
+produzirão efeitos após a publicação de sua versão 1.00.</span></p><p class="MsoNormal" style="text-align: justify; "><span style="font-family: Calibri, sans-serif; font-size: 11pt;">Comentários e manifestações serão recebidos pela
+Coordenação Técnica do ENCAT até as 18 horas do dia 30 de julho de 2021 por
+meio do correio eletrônico </span><a href="mailto:consultadent@sefaz.ba.gov.br" style="font-family: Calibri, sans-serif; font-size: 11pt; background-color: rgb(255, 255, 255);">consultadent@sefaz.ba.gov.br</a><span style="font-family: Calibri, sans-serif; font-size: 11pt;">.
+A versão 1.00 será publicada no mês de agosto, após terem sido avaliados os
+eventuais comentários e sugestões recebidos por meio daquele endereço
+eletrônico.</span></p><p class="MsoNormal" style="text-align: justify; "><span style="font-size:11.0pt;font-family:&quot;Calibri&quot;,sans-serif;
+mso-fareast-language:EN-US">&nbsp;</span><span style="font-family: Calibri, sans-serif; font-size: 11pt;">Assinado por: Coordenação Técnica do ENCAT</span></p><p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</p><p class="MsoNormal" style="text-align: justify; "><span style="font-size:11.0pt;font-family:&quot;Calibri&quot;,sans-serif;
+mso-fareast-language:EN-US">&nbsp;<o:p></o:p></span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 28/06/2021">
+                                                28/06/2021
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'Nota T&#233;cnica 2020.005 - v1.20 - Regras de Valida&#231;&#227;o.pdf');">Nota T&#233;cnica 2020.005 [v1.20]</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="font-size:11.0pt;font-family:"Calibri",sans-serif;
+mso-fareast-font-family:Calibri;mso-fareast-theme-font:minor-latin;mso-ansi-language:
+PT-BR;mso-fareast-language:EN-US;mso-bidi-language:AR-SA">Versão 1.20 da NT
+2020.005, que trata da criação e atualização de regras de validação, com
+pequenas correções no documento.</span></p><p><span style="font-size:11.0pt;font-family:"Calibri",sans-serif;
+mso-fareast-font-family:Calibri;mso-fareast-theme-font:minor-latin;mso-ansi-language:
+PT-BR;mso-fareast-language:EN-US;mso-bidi-language:AR-SA">Coordenação Técnica do ENCAT<br></span><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 10/02/2021">
+                                                10/02/2021
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2020.007_v1.10 - Evento_Ator_NFe_Transportador.pdf');">Publicada Nota T&#233;cnica 2020.007 [v1.01]</a>
+                                            </h2>
+                                        </header>
+                                        <p><p class="MsoPlainText">Especifica o novo evento gerado pelo Emitente ou Destinatário
+da NF-e, informando o transportador responsável pelo transporte da carga, para
+que este possa baixar e automatizar a emissão dos seus documentos fiscais de
+transporte, por meio do “WebService de Distribuição de DF-e de Interesse dos
+Atores da NF-e”.<o:p></o:p></p><p class="MsoPlainText"><o:p>&nbsp;</o:p></p><p>
+
+
+
+</p><p class="MsoPlainText">Assinado por: Coordenação Técnica do ENCAT<o:p></o:p></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 31/08/2020">
+                                                31/08/2020
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2014_002_v1.02c_WsNFeDistribuicaoDFe.pdf');">Nota T&#233;cnica 2014.002 (v1.02)  - Distribui&#231;&#227;o Atores</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Web Service de Distribuição de DF-e
+de Interesse dos Atores da NF-e (PF ou PJ)  <br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 01/06/2020">
+                                                01/06/2020
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT 2016_003 v1_70 - Tabela NCM - vig&#234;ncia 01-07-2020.pdf');">Nota T&#233;cnica 2016.003 v1.70</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 14px;">Tabela NCM e UTrib de Comércio Exterior - Vigência a partir de 01/07/2020</span><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 18/05/2020">
+                                                18/05/2020
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'Nota T&#233;cnica 2020_002 v1_00.pdf');">Nota T&#233;cnica 2020.002 v.1.00</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 12px;">Consolida as informações sobre o IPI constantes nas Notas Técnicas 2015.002 e 2016.001 e acrescenta novos códigos na Tabela de Enquadramento de IPI.</span><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 27/02/2020">
+                                                27/02/2020
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT2018.001_v1_10 - Emitente_CPF.pdf');">Nota T&#233;cnica 2018.001 - v 1.10</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 12px;">Alteração de regras de validação e no conceito da chave natural da NFC-e, além de atualização dos eventos de Manifestação do Destinatário.</span><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 06/01/2020">
+                                                06/01/2020
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2020_001.pdf');">Nota T&#233;cnica 2020.001 - v1.00</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 14px;">Unifica as informações referentes à manifestação do destinatário na Nota Fiscal eletrônica (NF-e)&nbsp;</span><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 14px;">e possibilita a utilização por Pessoa Física (CPF).</span><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 05/12/2019">
+                                                05/12/2019
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2014_001 v1_20 - Evento EPEC - final.pdf');">Nota T&#233;cnica 2014.001 [v1.20]</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 14px;">Evento Prévio de Emissão em Contingência (EPEC)</span><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 12px;"><br></span></p><p><span style="background-color: rgb(255, 231, 156);"><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 12px;">[v1.20]&nbsp;</span><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 12px;">Alteração para permitir EPEC para Pessoa Física</span></span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 12/04/2019">
+                                                12/04/2019
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2017_002_v1_20 - Tabela CFOP.pdf');">Nota T&#233;cnica 2017.002 - Implementa nova tabela CFOP (vers&#227;o 1.20)</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>&nbsp;Implementa nova tabela CFOP (versão 1.20)<br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 10/09/2018">
+                                                10/09/2018
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 3, 'NT_2016_002_v1 61.pdf');">Nota T&#233;cnica 2016.002 - v 1.61</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(109, 110, 113); font-family: Arial; font-size: 12px;">Documenta correções de erros implementadas pelas SEFAZ Autorizadoras</span><br></p></p>
+
+
+                                    </article>
+
+                            </div>
+
+                        </section>
+
+                    </div>
+                    <header class="artigo__cabecalho">
+                        <h1 class="artigo__titulo">Tabelas</h1>
+                    </header>
+                    <div class="artigo__texto">
+
+                        <section id="pagedlistItens" class="conteudo-lista matriz-ui-pagedlist-container defaultpagedlist">
+
+                            <input type="hidden" class="matriz-ui-pagedlist-pagesize" value="10" style="display: inline-block;">
+
+                            <div class="matriz-ui-pagedlist-body conteudo-lista__body" style="display: block;">
+
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 30/10/2026">
+                                                30/10/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('DFE', 12, 'Tabela IT 2025.002 v.1.71 - cClassTrib.xlsx');">Tabela de C&#243;digo de Classifica&#231;&#227;o Tribut&#225;ria da RT</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Tabela atualizada de CST e cClassTrib da Reforma Tributária.</p><p>Pode ser visualizada também de forma online na área da Conformidade Fácil: <a href="https://dfe-portal.svrs.rs.gov.br/CFF/ClassificacaoTributaria">https://dfe-portal.svrs.rs.gov.br/CFF/ClassificacaoTributaria</a></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 01/10/2026">
+                                                01/10/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('DFE', 12, 'IT 2025.002 v.1.70 - cCredPres.xlsx');">Tabela de C&#243;digos de Cr&#233;dito Presumido </a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Tabela atualizada que divulga a codificação do crédito presumido e seus indicadores.</p><p>Também pode ser visualizada online na área da Conformidade Fácil em: https://dfe-portal.svrs.rs.gov.br/CFF/TabelaCreditoPresumido</p><p><br></p><p><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 04/03/2026">
+                                                04/03/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('DFE', 12, 'Tabela_de_meios_de_pagamento - 04032026.xlsx');">Tabela de Meios de Pagamento –  Publicada em 04/03/2026</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Publica tabela de meios de pagamento</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 05/12/2024">
+                                                05/12/2024
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 12, 'Tabela de Combust&#237;veis Sujeitos &#224; Tributa&#231;&#227;o Monof&#225;sica-202412.xlsx');">Tabela de Combust&#237;veis Sujeitos a Tributa&#231;&#227;o Monof&#225;sica</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>Tabela associada a NT 2023.001</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 31/01/2020">
+                                                31/01/2020
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 12, 'TABELA cBenef_X_CST 31_01_2020.xlsx');">Tabela cBenef x CST</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="font-size: 15.3664px;">Tabela cBenef x CST atualizada até 31/01/2020</span><br></p></p>
+
+
+                                    </article>
+
+                            </div>
+
+                        </section>
+
+                    </div>
+                    <header class="artigo__cabecalho">
+                        <h1 class="artigo__titulo">Informes T&#233;cnicos</h1>
+                    </header>
+                    <div class="artigo__texto">
+
+                        <section id="pagedlistItens" class="conteudo-lista matriz-ui-pagedlist-container defaultpagedlist">
+
+                            <input type="hidden" class="matriz-ui-pagedlist-pagesize" value="10" style="display: inline-block;">
+
+                            <div class="matriz-ui-pagedlist-body conteudo-lista__body" style="display: block;">
+
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 30/10/2026">
+                                                30/10/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('DFE', 16, 'IT 2025.002 v.1.71 - Tabelas de Classifica&#231;&#227;o do IBS e da CBS.pdf');">IT 2025.002 RT Tabela de Classifica&#231;&#227;o Tribut&#225;ria v1.71</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>De forma geral, o Informe Técnico tem a finalidade de:
+</p><p>• Divulgar orientações e aperfeiçoamentos para os Serviços de Autorização de Uso dos 
+DF-e, que são usados pelas Empresas;
+</p><p>• Divulgar e manter registro da atualização de tabelas de domínio usadas pelo Serviço
+de Autorização, não significando obrigatoriamente a necessidade de alteração no 
+Sistema de Computação das Empresas;
+</p><p>• Divulgar e manter registro de orientações sobre a prestação de informações no leiaute 
+do DF-e, informando sobre o preenchimento de campo e outros;
+</p><p>• Divulgar e manter registro de comunicados e outras necessidades de comunicação 
+com as empresas</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 25/08/2026">
+                                                25/08/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 16, 'IT 2025.004 v.1.20 - Tabela de Ind&#237;ce de Mistura de BioCombust&#237;vel.pdf');">Informe T&#233;cnico 2025.004 v1.20 - Tabela de indice de Mistura de Biocombust&#237;vel</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>De forma geral, o Informe Técnico tem a finalidade de:
+</p><p>• Divulgar orientações e aperfeiçoamentos para os Serviços de Autorização de Uso dos
+DF-e, que são usados pelas Empresas;
+</p><p>• Divulgar e manter registro da atualização de tabelas de domínio usadas pelo Serviço
+de Autorização, não significando obrigatoriamente a necessidade de alteração no
+Sistema de Computação das Empresas;
+</p><p>• Divulgar e manter registro de orientações sobre a prestação de informações no leiaute
+do DF-e, informando sobre o preenchimento de campo e outros;
+</p><p>• Divulgar e manter registro de comunicados e outras necessidades de comunicação
+com as empresas</p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 25/08/2026">
+                                                25/08/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 16, 'IT_2023.002_v2.00_Tabela_CFOP_indExcIBSCBS.pdf');">Informe T&#233;cnico 2023.002 v2.00 - Tabela CFOP</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>O objetivo deste Informe Técnico é divulgar a publicação da nova versão da “Tabela CFOP”,
+disponível no Portal Nacional da NF-e (www.nfe.fazenda.gov.br), na aba “Documentos”, opção
+“Diversos”.
+Os prazos dessa atualização de tabelas estão documentados anteriormente, no item que trata
+de “Controle de Versões”, para a versão mais recente deste Informe Técnico.</p><p><span style="background-color: rgb(255, 255, 0);">[v2.00 - Inclusão da coluna indExcIBSCBS, 
+que identifica os CFOP autorizados 
+na emissão de NF-e (modelo 55) por 
+contribuinte exclusivo do IBS/CBS, 
+previstos na NT 2026.007]</span></p><p><span style="background-color: rgb(255, 255, 0);">Publicada conforme Ato Técnico Conjunto 2/2026</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 25/08/2026">
+                                                25/08/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('DFE', 16, 'IT 2026.001 v.1.01 - Tabelas de Meios de Pagamento para Vincula&#231;&#227;o com o Split.pdf');">Informe T&#233;cnico 2026.001 v1.01 - Tabela de Meios de Pagamento para Vincula&#231;&#227;o com o Split</a>
+                                            </h2>
+                                        </header>
+                                        <p><p>As Notas Técnicas 2026.001 dos documentos fiscais eletrônicos (CTe, CTe OS, BPe, BPeTM, 
+BPeTA, NF3e, NFCom, NFAg e NFGas) introduziram o grupo de informações da vinculação 
+da transação do pagamento nos DFe. </p><p>
+A estrutura de campos, voltada para as informações que serão utilizadas no sistema do Split 
+Payment, possui uma tag para informar o código do Meio de Pagamento utilizado na 
+transação. </p><p>
+Existe uma tabela nacional que estabelece os códigos para os meios de pagamento nos 
+documentos fiscais eletrônicos, utilizada pelo sistema da Nota Fiscal Eletrônica (NFe) e 
+publicada no portal nacional da NFe (https://www.nfe.fazenda.gov.br) e no portal dos DFe da 
+SEFAZ Virtual RS (https://dfe-portal.svrs.rs.gov.br).</p><p>Os campos relacionados ao tipo do meio de pagamento, constantes das NTs2026.001 passam a utilizar um subset da mesma codificação nacional da NFe.</p><p><span style="background-color: rgb(255, 255, 0);">[v1.01 - Publicado conforme Ato Técnico Conjunto 2/2026]</span></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 04/03/2026">
+                                                04/03/2026
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('DFE', 16, 'IT2024.002v1.11 - Atualiza Tabela Meios de Pagamento - 04032026.pdf');">Informe T&#233;cnico 2024.002 - Atualiza Tabela de Meios de Pagamento - v1.11</a>
+                                            </h2>
+                                        </header>
+                                        <p><p><span style="color: rgb(109, 110, 113); font-family: Arial, sans-serif; font-size: 14px;">Divulga atualização da tabela de Meios de Pagamento</span><br></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 05/12/2024">
+                                                05/12/2024
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 16, 'IT_2023.003v1.04 - Tabela de Combust&#237;veis Sujeitos &#224; Tributa&#231;&#227;o Monof&#225;sica.pdf');">Informe T&#233;cnico 2023.003 - Tabela de Combust&#237;veis Sujeitos &#224; Tributa&#231;&#227;o Monof&#225;sica</a>
+                                            </h2>
+                                        </header>
+                                        <p><p class="MsoNormal"><span style="font-size: 11.5pt; line-height: 107%; font-family: Roboto; background-image: initial; background-position: initial; background-size: initial; background-repeat: initial; background-attachment: initial; background-origin: initial; background-clip: initial;">O objetivo deste Informe Técnico é
+divulgar a atualização da Tabela de Combustíveis Sujeitos à Tributação
+Monofásica do ICMS, cujos códigos são utilizados na Nota Técnica 2023.001
+(NT2023.001), visando atender à Lei Complementar nº 192/2022 e alterações legislativas
+decorrentes. </span><o:p></o:p></p></p>
+
+
+                                    </article>
+                                    <article class="conteudo-lista__item clearfix">
+                                        <header>
+                                            <time class="conteudo-lista__item__datahora" datetime=" 28/04/2023">
+                                                28/04/2023
+                                            </time>
+                                            <h2 class="conteudo-lista__item__titulo">
+
+                                                    <a href="#" onclick="download_arquivo_estatico('NFE', 16, 'IT2023.004v1.00 - Atualiza FCP.pdf');">Informe T&#233;cnico 2023.004 – Atualiza Tabela de FCP</a>
+                                            </h2>
+                                        </header>
+                                        <p><p class="MsoNormal" style="margin-left:14.2pt">O objetivo deste Informe Técnico
+é divulgar a alteração da Tabela de FCP para as UF AM, MG, PI e SE, disponível
+no Portal Nacional da NF-e (<a href="http://www.nfe.fazenda.gov.br">www.nfe.fazenda.gov.br</a>),
+na aba “Documentos”, opção “Diversos”.<o:p></o:p></p><p class="MsoNormal" style="margin-left:14.2pt"><span style="font-size: 15.3664px;">Os prazos dessa atualização de
+tabelas estão documentados anteriormente, no item que trata de “Controle de
+Versões”, para a versão mais recente deste Informe Técnico.</span></p><p class="MsoNormal" style="margin-left:14.2pt"><o:p></o:p></p></p>
+
+
+                                    </article>
+
+                            </div>
+
+                        </section>
+
+                    </div>
+
+            </article>
+
+        </div>
+
+    </div>
+
+
+</div>
+                </div>
+                    <div id="divColunaLateral" class="col-sm-offset-1 col-md-4 col-md-offset-0 coluna-lateral">
+                        
+
+
+<div class="coluna-lateral__corpo">
+    <div class="row">
+
+                <div class="col-xs-12">
+                    <a href="/Soe/Login?provider=OpenIdConnect&returnUrl=/Nfe">
+                        <style>
+                            .rounded-button {
+                                background-color: #f5f5f5;
+                                color: #1351b4;
+                                border: none;
+                                padding: 10px 20px;
+                                font-size: 16px;
+                                cursor: pointer;
+                                border-radius: 100em;
+                                transition: background-color 0.3s ease, transform 0.2s ease, box-shadow 0.3s ease;
+                                justify-content: space-between;
+                                align-items: center;
+                                box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.06);
+                            }
+
+                                .rounded-button:hover {
+                                    box-shadow: 0 10px 15px rgba(0, 0, 0, 0.15), 0 4px 6px rgba(0, 0, 0, 0.1);
+                                    transform: translateY(-2px);
+                                }
+
+                            .imagemGovBr {
+                                padding-left: 10px;
+                                height: 30px;
+                            }
+                        </style>
+                        <div class="btn btn-xs block m-b rounded-button">
+                            Entrar com<img class="imagemGovBr" src="https://www.gov.br/++theme++padrao_govbr/img/govbr-colorido-b.png" alt="gov.br" />
+                        </div>
+                    </a>
+                </div>
+                <br />
+                <br />
+                <br />
+                <div class="col-xs-12">
+                    <section class="panel panel-default panel--matriz" style="margin-bottom: 4%">
+                        <div class="panel-heading">
+                            <i class="fa fa-gear fa-redondo" style="margin-right:8px"></i>
+                            <h2 class="panel-title">Janela de Manutenção</h2>
+                        </div>
+                        <div class="panel-body">
+                            <p>
+                                As manutenções programadas do ambiente DFe são sempre efetuadas aos Domingos das 07h00 às 09h00.
+                                Pequenas manutenções sem risco de indisponibilidade (ou de baixo risco) serão programadas
+                                com até 36 horas de antecedência. Demais manutenções, serão comunicadas em tempo hábil.
+                                Ver previsão de manutenção no box abaixo.
+                            </p>
+                                <div class="bg-warning text-justify fa-border"><strong>Não há manutenção prevista para o próximo Domingo</strong></div>
+                        </div>
+                    </section>
+                </div>
+            <div class="col-xs-12">
+                <section class="panel panel-default panel--matriz secretarias" style="margin-bottom: 4%">
+                    <div class="panel-heading">
+                        <i class="fa fa-building fa-redondo" style="margin-right:8px"></i>
+                        <h2 class="panel-title">Secretarias de Fazenda</h2>
+                    </div>
+                    <div class="panel-body">
+                        <form class="form">
+                            <div class="form-group">
+                                <select id="fExemplo" class="form-control" name="fExemplo" required="" aria-required="true" onchange="javascript: window.open(this.value)">
+                                    <option value="http://www.sefaz.ac.gov.br/">Acre</option>
+                                    <option value="http://www.sefaz.al.gov.br/">Alagoas</option>
+                                    <option value="http://www.sefaz.ap.gov.br/">Amapá</option>
+                                    <option value="http://www.sefaz.am.gov.br/">Amazonas</option>
+                                    <option value="http://www.sefaz.ba.gov.br/">Bahia</option>
+                                    <option value="http://www.sefaz.ce.gov.br/">Ceará</option>
+                                    <option value="https://receita.fazenda.df.gov.br/">Distrito Federal</option>
+                                    <option value="http://www.sefaz.es.gov.br/">Espirito Santo</option>
+                                    <option value="http://www.sefaz.go.gov.br/">Goiás</option>
+                                    <option value="http://www.sefaz.ma.gov.br/">Maranhão</option>
+                                    <option value="http://www.sefaz.mt.gov.br/">Mato Grosso</option>
+                                    <option value="http://www.sefaz.ms.gov.br/">Mato Grosso do Sul</option>
+                                    <option value="http://www.fazenda.mg.gov.br/">Minas Gerais</option>
+                                    <option value="http://www.sefa.pa.gov.br/">Pará</option>
+                                    <option value="http://www.receita.pb.gov.br/">Paraíba</option>
+                                    <option value="http://www.fazenda.pr.gov.br/">Paraná</option>
+                                    <option value="http://www.sefaz.pe.gov.br/">Pernambuco</option>
+                                    <option value="http://www.sefaz.pi.gov.br/">Piauí</option>
+                                    <option value="https://atendimentodfe.fazenda.rj.gov.br/ForAtendimentoDFE/contribuinte/formulario">Rio de Janeiro</option>
+                                    <option value="http://www.set.rn.gov.br/">Rio Grande do Norte</option>
+                                    <option value="http://www.sefaz.rs.gov.br/">Rio Grande do Sul</option>
+                                    <option value="http://www.sefin.ro.gov.br/">Rondônia</option>
+                                    <option value="http://www.sefaz.rr.gov.br/">Roraima</option>
+                                    <option value="http://www.sef.sc.gov.br/">Santa Catarina</option>
+                                    <option value="http://www.fazenda.sp.gov.br/">São Paulo</option>
+                                    <option value="http://www.sefaz.se.gov.br/">Sergipe</option>
+                                    <option value="http://www.sefaz.to.gov.br/">Tocantins</option>
+                                </select>
+                            </div>
+                        </form>
+                    </div>
+                </section>
+            </div>
+                <div class="col-xs-12">
+                    <section class="panel panel-default panel--matriz lista-links" style="margin-bottom: 4%">
+                        <div id="qtd-dfes" class="panel-heading" style="cursor:pointer" href="#" onclick="$('#modalResumoQtdDfes').modal('show');">
+                            <i class="fa fa-newspaper-o fa-redondo" style="margin-right:8px"></i>
+                            <h2 class="panel-title">DFe Autorizados na SVRS (30 dias)</h2>
+                        </div>
+
+                    </section>
+                </div>
+                <div id="modalResumoQtdDfes" class="modal fade">
+                    <!--Como chamar um arquivo svg o que é um arquivo svg-->
+                    <div class="modal-dialog" role="document">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <div class="titulo-modal">
+                                    <p>DFe Autorizados na SVRS (30 dias) </p>
+                                </div>
+                            </div>
+                            <div class="modal-body modal--body">
+                                
+                                <div class="form-group">
+                                    <div class="col-lg-12 area-modal-form">
+                                        
+
+                                        <div class="col-lg-12">
+                                            <label id="tipo-de-sistema">Total de DFes:</label>
+                                            <label class="numero-de-dfes" style="font-size: 25px; font-weight: 500;"></label>
+                                        </div>
+
+                                    </div>
+                                    
+<link rel="stylesheet" href="/Content/css/DfesDoBrasil.css" />
+
+
+<!-- aqui vamos colocar o html que foi gerado na index.html-->
+<div class="container svgMapContainer">
+    <svg xmlns:mapsvg="http://mapsvg.com" xmlns:dc="http://purl.org/dc/elements/1.1/"
+         xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+         xmlns:svg="http://www.w3.org/2000/svg"
+         xmlns="http://www.w3.org/2000/svg"
+         id="svgMap"
+         viewBox="-30 -30 700 700"
+         width="100%"
+         height="100%"
+         preserveAspectRatio="xMinYMin meet">
+    </svg>
+</div>
+
+<div class="tooltip-mapa"></div>
+
+<div class="col-md-12 qtd-tabela ">
+    <table class="table">
+        <thead class="titulo-tabela">
+            <tr>
+                <th scope="col">#</th>
+                <th scope="col">UF</th>
+                <th scope="col">DFes Autorizados</th>
+                <th scope="col">Referente ao total</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <th scope="row">1°</th>
+                <td class="codUf26"></td>
+                <td class="qtdDfes26">0000</td>
+                <td class="porcertagemDfes26">0%</td>
+
+            </tr>
+            <tr>
+                <th scope="row">2°</th>
+                <td class="codUf25"></td>
+                <td class="qtdDfes25" >0000</td>
+                <td class="porcertagemDfes25" >0%</td>
+
+            </tr>
+            <tr>
+                <th scope="row">3°</th>
+                <td class="codUf24"></td>
+                <td class="qtdDfes24">0000</td>
+                <td class="porcertagemDfes24" >0%</td>
+
+            </tr>
+        </tbody>
+        <caption style="margin-top: 1%;">UFs que mais autorizaram DFes.</caption>
+    </table>
+</div>
+<script type="text/javascript" src="/Scripts/brasil.js"></script>
+
+<script>
+
+    ResumoSistemasDfes('Nfe');
+    
+
+
+
+</script>
+
+                                </div>
+                                <div class="corpo-modal">
+
+                                </div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-default" data-dismiss="modal" onclick="fecharModal()" style="margin-top: 2%;">Fechar</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            <div class="col-xs-12">
+                <section class="panel panel-default panel--matriz lista-links" style="margin-bottom: 4%">
+                    <div class="panel-heading">
+                        <i class="fa fa-link fa-redondo" style="margin-right:8px"></i>
+                        <h2 class="panel-title">Navegação</h2>
+                    </div>
+                    <div class="panel-body">
+                        <ul style="font-size: 110%">
+                                <li><a href="/Bpe" title="BPe - Portal do Bilhete de Passagem Eletrônico">Portal do BPe</a></li>
+                                                            <li><a href="/Cte" title="CTe - Portal do Conhecimento de Transporte Eletrônico">Portal do CTe</a></li>
+                                                            <li><a href="/Mdfe" title="MDFe - Portal do Manifesto Eletrônico de Documentos Fiscais">Portal do MDFe</a></li>
+                                                            <li><a href="/Nfce" title="NFCe - Portal da Nota Fiscal do Consumidor Eletrônica">Portal da NFCe</a></li>
+                                                            <li><a href="/Nf3e" title="NF3e - Portal da Nota Fiscal da Energia Elétrica Eletrônica">Portal da NF3E</a></li>
+                                                            <li><a href="/Nfcom" title="NFCom - Portal da Nota Fiscal Fatura de Serviço de Comunicação Eletrônica">Portal da NFCom</a></li>
+                                                                                        <li><a href="/Nff" title="NFF - Portal da Nota Fiscal Fácil">Portal da NFF</a></li>
+                                                            <li><a href="/One" title="ONE - Portal do Operador Nacional dos Estados">Portal do ONE</a></li>
+                                                            <li><a href="/Dce" title="DCE - Portal da Declaração de Conteúdo Eletrônica">Portal da DCe</a></li>
+                                                            <li><a href="/Difal" title="DIFAL - Portal da DIFAL">Portal da DIFAL</a></li>
+                                                            <li><a href="/Pes" title="PES - Portal da Plataforma de Emissão Simplificada">Portal da PES</a></li>
+                                                            <li><a href="/Cff" title="CFF - Portal da Conformidade Fácil">Portal da CFF</a></li>
+                                                            <li><a href="/Nfag" title="NFAG - Portal da Nota Fiscal da Água e Saneamento Eletrônica">Portal da NFAG</a></li>
+                                                            <li><a href="/Nfabi" title="NFABI - Portal da Nota Fiscal Eletrônica de Alienação de Bens Imóveis">Portal da NFABI</a></li>
+                                                            <li><a href="/Nfgas" title="NFGAS - Portal da Nota Fiscal Eletrônica do Gás">Portal da NFGAS</a></li>
+                        </ul>
+                    </div>
+                </section>
+            </div>
+            <div class="col-xs-12">
+                <section class="panel panel-default panel--matriz lista-links" style="margin-bottom: 4%">
+                    <div class="panel-heading">
+                        <i class="fa fa-cloud fa-redondo" style="margin-right:8px"></i>
+                        <h2 class="panel-title">Links externos</h2>
+                    </div>
+                    <div class="panel-body">
+                        <ul style="font-size: 110%">
+                            <li><a href="http://www.cte.fazenda.gov.br" target="_blank" title="CTe - Conhecimento de Transporte Eletrônico">CTe</a></li>
+                            <li><a href="http://www.nfe.fazenda.gov.br" target="_blank" title="NFe - Nota Fiscal Eletrônica">NFe</a></li>
+                            <li><a href="http://nfce.encat.org" target="_blank" title="NFCe - Notal Fiscal de Consumidor Eletrônica">NFCe</a></li>
+                            <li><a href="https://www.confaz.fazenda.gov.br/" target="_blank" title="CONFAZ - Conselho Nacional de Política Fazendaria">CONFAZ</a></li>
+                        </ul>
+                    </div>
+                </section>
+            </div>
+                <div class="col-xs-12">
+                    <section class="panel panel-default panel--matriz lista-links" style="margin-bottom: 4%">
+                        <div class="panel-heading">
+                            <i class="fa fa-question fa-redondo" style="margin-right:8px"></i>
+                            <h2 class="panel-title">Dúvidas frequentes</h2>
+                        </div>
+                        <div class="panel-body">
+                            <ul>
+                                <li>
+                                    <a href="/Nfe/Faq" title="Perguntas Mais Frequentes">FAQ</a>
+                                </li>
+                            </ul>
+                        </div>
+                    </section>
+                </div>
+                <div class="col-xs-12">
+                    <section class="panel panel-default panel--matriz lista-links" style="margin-bottom: 4%">
+                        <div class="panel-heading">
+                        </div>
+                        <div class="panel-body">
+                            <ul style="list-style-type:none">
+                                <li>
+                                    <a href="https://www.placsvba.ba.gov.br/">
+                                        <img src="/Content/img/banner-placa-Fate.png" width="200" height="131" border="0" alt="Plac FATe" title="Plac FATe">
+                                    </a>
+                                </li>
+                            </ul>
+                        </div>
+                    </section>
+                </div>
+    </div>
+</div>
+
+                    </div>
+            </div>
+        </div>
+    </div>
+
+    <footer class="rodape">
+    <div class="wrapper-rodape__expediente">
+        <div class="container" style="width: 60%">
+            <div class="row">
+                <div class="col-md-12">
+                    <a class="cabecalho__logo" title="Visite o site da RECEITA ESTADUAL RS" style="background-size:cover; background-position: 50% 50%; background-image:url(../../Content/img/logos/logo_Receita_branco.png)" target="_blank" href="https://receita.fazenda.rs.gov.br/"></a>
+                    <a class="cabecalho__logo" title="Visite o site da PROCERGS" style="min-width:55%; float:right; background-size:auto; background-position: 50% 50%; background-image:url(../../Content/img/logos/logo_Procergs.png)" target="_blank" href="https://www.procergs.rs.gov.br/"></a>
+                </div>
+            </div>
+        </div>
+    </div>
+</footer>
+
+    
+    <script type="text/javascript" src="/Scripts/bootstrap.320.min.js"></script>
+    
+    <script type="text/javascript" src="/Scripts/owl.carousel.js"></script>
+    <script type="text/javascript" src="/Scripts/banner-rotativo.js"></script>
+    <script type="text/javascript" src="/Scripts/master.js"></script>
+
+    <div id="modalLogin" class="modal fade">
+        <div class="modal-dialog" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">Sair</span>
+                    </button>
+                    <br />
+                </div>
+                <div class="modal-body">
+                    <div id="modalBodyResult"></div>
+                </div>
+                <div class="modal-footer"></div>
+            </div>
+        </div>
+    </div>
+
+
+</body>
+</html>
+<!-- SRVPRO964 -->

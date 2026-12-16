@@ -1584,7 +1584,7 @@ cancelamento, carta de correção, manifestação e eventos da RTC respondiam 50
 (Portal Nacional, produção e homologação, e Portal SVRS; `sources/oficiais/webservices-nfe-2026-12-15/`) por
 `scripts/extrair_webservices_nfe.py`. O autorizador de cada UF é o da seção da página (10 UF próprias, MA na SVAN, 16
 na SVRS). Os eventos da RTC usam a linha de `autorizador = 'SVRS'` (um único endereço por ambiente) e o 211122 usa o
-AN. A manifestação do destinatário usa a linha `AN` (`cOrgao` 90), não a UF da chave. NFC-e (65): a página oficial da NFC-e
+AN. A NF-e autorizada na SVC (`tpEmis` 6/7) é consultada e cancelada na SVC (Anexo III §2.1.3.4 c, f); CC-e fica no normal. A manifestação do destinatário usa a linha `AN` (`cOrgao` 90), não a UF da chave. NFC-e (65): a página oficial da NFC-e
 (Portal SVRS) cobre AM, GO, MS, MT, PR, RS e SP, e o evento do 65 sai dela nessas UF; nas outras 20 não há relação UF ->
 autorizador oficial da NFC-e e vale a linha de terceiro (ACBr), sem herdar a do 55 nem a SVRS. Testes: `tests/test_nfe_endpoints_oficiais.py` e
 `tests/test_nfe_eventos_endpoints_rotas.py`.

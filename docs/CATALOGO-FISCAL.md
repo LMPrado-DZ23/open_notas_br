@@ -121,6 +121,17 @@ oficial. Pendências, com o documento que falta: `NfeConsultaCadastro` sem valor
 `NFeStatusServicoSVC` por UF (o dado está no JSON, a carga não); SVC de homologação (`data/contingencia_uf.json` é o mapa
 de produção).
 
+### NF-e na SVC (2026-12-15)
+
+`data/endpoints_nfe_oficial.json` traz também 216 linhas da SVC-AN e da SVC-RS (27 UF × 2 ambientes × 4 serviços:
+`NFeAutorizacaoSVC`, `NFeStatusServicoSVC`, `NFeConsultaProtocoloSVC`, `NFeRecepcaoEventoSVC`), com `autorizador` =
+`SVC-AN`/`SVC-RS`, tiradas das tabelas SVC-AN/SVC-RS das páginas oficiais e da lista de UF de **cada** ambiente. Produção
+confere com `data/contingencia_uf.json`; em homologação o PI está na SVC-RS (a linha diz qual). Sem inutilização nem
+CC-e na SVC (MOC 7.0 Anexo III §2.1.3.4 d, e). Os dois serviços novos do enum não pedem migration (`VARCHAR(32)` sem
+CHECK). Consulta (`GET /v1/nfe/{chave}/situacao`, `POST .../reconciliar`) e cancelamento (`POST .../cancelar`) de chave
+com `tpEmis` 6/7 vão à SVC que a autorizou, com o circuito dela (`app/contingencia/svc.py`); CC-e continua no
+autorizador normal. Pendência: retorno de recibo na SVC (§2.1.3.4 b), sem linha e sem rota (a emissão é síncrona).
+
 ## Ordem recomendada de onboarding
 
 1. **Uma UF em homologação**, começando por `NFeStatusServico` — é a chamada mais barata e

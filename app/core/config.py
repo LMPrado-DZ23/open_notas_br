@@ -91,6 +91,8 @@ class Settings(BaseSettings):
     oidc_tolerancia_s: int = 30
     #: Claim que carrega o tenant. Provedores divergem; o padrão é `tenant`.
     oidc_claim_tenant: str = "tenant"
+    #: Valores de `acr` que o provedor usa para MFA, separados por vírgula. Vazio: só `amr` prova MFA.
+    oidc_acr_mfa: str = ""
     #: Desenvolvimento: libera `/v1/tenants` sem token. **Padrão fechado** — precisa ser escrito no ambiente,
     #: e cada uso avisa no log. Em produção, deixar ligado é criar empresa por qualquer um.
     admin_bootstrap_aberto: bool = False

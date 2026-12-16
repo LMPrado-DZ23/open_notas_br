@@ -32,7 +32,7 @@ from sqlalchemy import delete
 
 from notasbr.chave import montar_chave
 from tests.eventos_rtc_comum import retorno_evento as retorno_evento_rtc
-from tests.nfe_comum import retorno_evento
+from tests.nfe_comum import habilitar_producao, retorno_evento
 from tests.test_nfe_manifestacao_rota import retorno_evento as retorno_manifestacao
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -68,6 +68,12 @@ def _relogio_da_rtc(monkeypatch):
     monkeypatch.setattr(
         eventos_rtc, "_agora", lambda: datetime.fromisoformat("2027-01-18T12:00:00-03:00")
     )
+
+
+@pytest.fixture(autouse=True)
+async def _producao_habilitada(sessao_db, tenant_pronto) -> None:
+    """Os endereços de produção são o assunto daqui; a recusa sem habilitação é de `test_producao_trava`."""
+    await habilitar_producao(sessao_db, tenant_pronto["tenant"]["id"], "nfe")
 
 
 @pytest.fixture

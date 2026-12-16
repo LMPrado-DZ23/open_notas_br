@@ -4324,6 +4324,166 @@ fontes:
       Endereço da consulta por chave (urlChave) das 27 UFs, nos dois ambientes ou separado por ambiente.
     limitacao: >
       Publicada em 2018-03-21; a página não traz data de atualização por UF.
+  - id: F-SVRS-BPE-DOCUMENTOS-20261215
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal SVRS do BP-e — Documentos (Bilhete de Passagem Eletrônico): lista de NTs, informes, manuais e pacotes de schemas"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Bpe/Documentos"
+    arquivo: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-bpe-documentos.html
+    bytes: 70867
+    sha256: 805dfbefe61ffc7915ee8264927443b6d21fdd830dfc3f912fc33742e2e31329
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    conteudo: >
+      Página de índice lida por scripts/detectar_nt.py (V7 §10.8). Os links são montados por JavaScript
+      (download_arquivo_estatico); a URL segue o link "/Bpe/Documentos" da própria página. Hash conferido com o
+      ORIGEM.md da pasta.
+    limitacao: "Página de índice: lista o que foi publicado, não traz o conteúdo normativo dos arquivos."
+  - id: F-SVRS-CTE-DOCUMENTOS-20261215
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal SVRS do CT-e — Documentos (Conhecimento de Transporte Eletrônico): lista de NTs, informes, manuais e pacotes de schemas"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Cte/Documentos"
+    arquivo: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-cte-documentos.html
+    bytes: 79515
+    sha256: 398f9f1f4748a771597448b210a104c64e088a86835b0f5a351b1519f5657c71
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    conteudo: >
+      Página de índice lida por scripts/detectar_nt.py (V7 §10.8). Os links são montados por JavaScript
+      (download_arquivo_estatico); a URL segue o link "/Cte/Documentos" da própria página. Hash conferido com o
+      ORIGEM.md da pasta.
+    limitacao: "Página de índice: lista o que foi publicado, não traz o conteúdo normativo dos arquivos."
+  - id: F-SVRS-DCE-DOCUMENTOS-20261215
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal SVRS do DC-e — Documentos (Declaração de Conteúdo Eletrônica): lista de NTs, informes, manuais e pacotes de schemas"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Dce/Documentos"
+    arquivo: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-dce-documentos.html
+    bytes: 39447
+    sha256: cc801592936a071d5c518a77639a2c342a1e171940dddacb76d6a74a8ebe6a71
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    conteudo: >
+      Página de índice lida por scripts/detectar_nt.py (V7 §10.8). Os links são montados por JavaScript
+      (download_arquivo_estatico); a URL segue o link "/Dce/Documentos" da própria página. Hash conferido com o
+      ORIGEM.md da pasta.
+    limitacao: "Página de índice: lista o que foi publicado, não traz o conteúdo normativo dos arquivos."
+  - id: F-SVRS-MDFE-DOCUMENTOS-20261215
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal SVRS do MDF-e — Documentos (Manifesto Eletrônico de Documentos Fiscais): lista de NTs, informes, manuais e pacotes de schemas"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Mdfe/Documentos"
+    arquivo: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-mdfe-documentos.html
+    bytes: 68437
+    sha256: 0d5d57e72058084a87383283c7529e5a52d8e9e75e241c7c4a7c031093960010
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    conteudo: >
+      Página de índice lida por scripts/detectar_nt.py (V7 §10.8). Os links são montados por JavaScript
+      (download_arquivo_estatico); a URL segue o link "/Mdfe/Documentos" da própria página. Hash conferido com o
+      ORIGEM.md da pasta.
+    limitacao: "Página de índice: lista o que foi publicado, não traz o conteúdo normativo dos arquivos."
+  - id: F-SVRS-NF3E-DOCUMENTOS-20261215
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal SVRS do NF3e — Documentos (Nota Fiscal de Energia Elétrica Eletrônica): lista de NTs, informes, manuais e pacotes de schemas"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Nf3e/Documentos"
+    arquivo: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nf3e-documentos.html
+    bytes: 65072
+    sha256: 68167b6a751f44d5f95d5aab25fb74412867575efd2dabe738dce885fd45cb27
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    conteudo: >
+      Página de índice lida por scripts/detectar_nt.py (V7 §10.8). Os links são montados por JavaScript
+      (download_arquivo_estatico); a URL segue o link "/Nf3e/Documentos" da própria página. Hash conferido com o
+      ORIGEM.md da pasta.
+    limitacao: "Página de índice: lista o que foi publicado, não traz o conteúdo normativo dos arquivos."
+  - id: F-SVRS-NFAG-DOCUMENTOS-20261215
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal SVRS do NFAg — Documentos (Nota Fiscal de Água e Saneamento Eletrônica): lista de NTs, informes, manuais e pacotes de schemas"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Nfag/Documentos"
+    arquivo: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfag-documentos.html
+    bytes: 51984
+    sha256: 82ff1d8b28f415c343611434041b58a8f05f4241fd71df9fef96c90902624872
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    conteudo: >
+      Página de índice lida por scripts/detectar_nt.py (V7 §10.8). Os links são montados por JavaScript
+      (download_arquivo_estatico); a URL segue o link "/Nfag/Documentos" da própria página. Hash conferido com o
+      ORIGEM.md da pasta.
+    limitacao: "Página de índice: lista o que foi publicado, não traz o conteúdo normativo dos arquivos."
+  - id: F-SVRS-NFCE-DOCUMENTOS-20261215
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal SVRS do NFC-e — Documentos (Nota Fiscal de Consumidor Eletrônica): lista de NTs, informes, manuais e pacotes de schemas"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Nfce/Documentos"
+    arquivo: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfce-documentos.html
+    bytes: 84993
+    sha256: a8a39cc3643c7c55442eaf85611939baf43da7c50688dae80dc4274ac86518a0
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    conteudo: >
+      Página de índice lida por scripts/detectar_nt.py (V7 §10.8). Os links são montados por JavaScript
+      (download_arquivo_estatico); a URL segue o link "/Nfce/Documentos" da própria página. Hash conferido com o
+      ORIGEM.md da pasta.
+    limitacao: "Página de índice: lista o que foi publicado, não traz o conteúdo normativo dos arquivos."
+  - id: F-SVRS-NFCOM-DOCUMENTOS-20261215
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal SVRS do NFCom — Documentos (Nota Fiscal Fatura de Serviço de Comunicação Eletrônica): lista de NTs, informes, manuais e pacotes de schemas"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Nfcom/Documentos"
+    arquivo: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfcom-documentos.html
+    bytes: 67954
+    sha256: 594a7b6757757513ca59c10a0491acfaee639edb6dde83616ce6a1738e0c65dd
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    conteudo: >
+      Página de índice lida por scripts/detectar_nt.py (V7 §10.8). Os links são montados por JavaScript
+      (download_arquivo_estatico); a URL segue o link "/Nfcom/Documentos" da própria página. Hash conferido com o
+      ORIGEM.md da pasta. Mesmos bytes de F-NFCOM-DOCUMENTOS-SVRS (cópia de 04/12, que só traz url_arquivo).
+    limitacao: "Página de índice: lista o que foi publicado, não traz o conteúdo normativo dos arquivos."
+  - id: F-SVRS-NFE-DOCUMENTOS-20261215
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal SVRS do NF-e — Documentos (Nota Fiscal Eletrônica): lista de NTs, informes, manuais e pacotes de schemas"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Nfe/Documentos"
+    arquivo: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfe-documentos.html
+    bytes: 172074
+    sha256: 72a73886b4637a3102b82c5e3a70df63925662dfe793f14081272174eeef95e3
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    conteudo: >
+      Página de índice lida por scripts/detectar_nt.py (V7 §10.8). Os links são montados por JavaScript
+      (download_arquivo_estatico); a URL segue o link "/Nfe/Documentos" da própria página. Hash conferido com o
+      ORIGEM.md da pasta.
+    limitacao: "Página de índice: lista o que foi publicado, não traz o conteúdo normativo dos arquivos."
+  - id: F-SVRS-NFGAS-DOCUMENTOS-20261215
+    requisito: [REQ-2]
+    orgao: SVRS
+    titulo: "Portal SVRS do NFGás — Documentos (Nota Fiscal Eletrônica do Gás): lista de NTs, informes, manuais e pacotes de schemas"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/Nfgas/Documentos"
+    arquivo: sources/oficiais/portal-svrs-documentos-2026-12-15/svrs-nfgas-documentos.html
+    bytes: 51075
+    sha256: ae4628a398277d981e41b6e9ffb9135d78bc34178c630a8e95b49cd4c6047d66
+    data_acesso: "2026-12-15"
+    tipo: "HTML, UTF-8, CRLF (bytes como baixados; .gitattributes marca -text)"
+    status_coleta: coletado
+    conteudo: >
+      Página de índice lida por scripts/detectar_nt.py (V7 §10.8). Os links são montados por JavaScript
+      (download_arquivo_estatico); a URL segue o link "/Nfgas/Documentos" da própria página. Hash conferido com o
+      ORIGEM.md da pasta.
+    limitacao: "Página de índice: lista o que foi publicado, não traz o conteúdo normativo dos arquivos."
 
 nao_encontrado:
   - requisito: REQ-1

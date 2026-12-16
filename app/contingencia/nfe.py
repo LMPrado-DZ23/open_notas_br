@@ -73,7 +73,7 @@ async def emitir_sem_autorizacao(
     numero = await numeracao.reservar(sessao, tenant_id, serie=pedido.serie, modelo=int(modelo))
     nota = montar_nota(pedido, numero=numero, serie=pedido.serie, permitir_nfce=eh_nfce)
     nota.ambiente = tp_amb(ambiente)
-    # `infRespTec` também no documento em contingência (V7 §10.10, NT 2018.005): é o mesmo XML que vai depois.
+    # Contingência também leva o `infRespTec` do tenant, com o CSRT da UF (V7 §10.10, NT 2018.005).
     nota.responsavel_tecnico = await responsavel_tecnico_servico.do_tenant(
         sessao, tenant_id, uf=nota.emitente.uf
     )

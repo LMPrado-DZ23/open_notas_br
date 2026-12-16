@@ -20,6 +20,7 @@ from lxml import etree
 from app.contingencia.assinatura import assinar_chave
 from app.core.fiscal import dh_emi
 from app.cte import EMISSAO_OFFLINE, PapelTomador, conferir_dhcont_xjust, qrcode, validar
+from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from notasbr.chave import ChaveAcesso
 from notasbr.erros import ChaveInvalida
 
@@ -89,6 +90,8 @@ class DadosCTe:
     #: `dhCont`/`xJust`: só no off-line, e obrigatórios nele (`conferir_dhcont_xjust`).
     dh_cont: datetime | None = None
     justificativa: str | None = None
+    #: `infRespTec` do tenant (V7 §10.10). `None` = tenant sem os dados: o grupo não sai. Nunca leva CSRT.
+    responsavel_tecnico: ResponsavelTecnico | None = None
 
 
 def _endereco(pai, parte: Parte, tag: str, *, com_cep: bool) -> None:
@@ -237,6 +240,12 @@ def gerar(dados: DadosCTe) -> bytes:
     inf_modal.set("versaoModal", VERSAO)
     rodo = _sub(inf_modal, "rodo")
     _sub(rodo, "RNTRC", dados.rntrc)
+
+    # `infRespTec` fecha o `infCte` (depois de `autXML`); `hashCSRT` sem cálculo definido para o CT-e.
+    if dados.responsavel_tecnico is not None:
+        resp = _sub(inf, "infRespTec")
+        for tag, valor in dados.responsavel_tecnico.campos_sem_csrt().items():
+            _sub(resp, tag, valor)
 
     # Regra H128 (rejeição 850): `infCTeSupl` depois de `infCte` e antes da assinatura (MOC §9.2.1 e §9.4).
     # O `tpAmb` do QR Code é o mesmo valor que vai no `ide`.

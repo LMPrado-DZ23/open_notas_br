@@ -7,13 +7,13 @@ página oficial e se o motor pode usá-lo; quando não pode, as pendências nome
 
 from __future__ import annotations
 
-from typing import Literal
-
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from app.api.deps import tenant_atual
 from app.contingencia import nfce_epec
+from app.core.ambiente import ambiente_fiscal
+from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
 
 router = APIRouter(prefix="/nfce", tags=["nfce"])
@@ -21,7 +21,7 @@ router = APIRouter(prefix="/nfce", tags=["nfce"])
 
 class ServicoEpecOut(BaseModel):
     servico: str = Field(description="RecepcaoEPEC ou EPECStatusServico")
-    ambiente: Literal["producao", "homologacao"]
+    ambiente: AmbienteFiscal
     uf: str = nfce_epec.UF_EPEC
     url_na_fonte: str = Field(description="como está na página de WebServices da NFC-e da SEFAZ-SP")
     utilizavel: bool = Field(description="false: o motor recusa usar o serviço e diz por quê")
@@ -37,9 +37,7 @@ async def servicos_epec_nfce(_tenant: Tenant = Depends(tenant_atual)) -> list[Se
     saida: list[ServicoEpecOut] = []
     for (servico, tp_amb), url in sorted(nfce_epec.ENDERECOS.items()):
         faltas = nfce_epec.pendencias(servico, tp_amb)
-        ambiente: Literal["producao", "homologacao"] = (
-            "producao" if tp_amb == "1" else "homologacao"
-        )
+        ambiente = ambiente_fiscal(tp_amb)
         saida.append(
             ServicoEpecOut(
                 servico=servico,

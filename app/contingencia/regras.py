@@ -36,6 +36,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
+from functools import cache
 from pathlib import Path
 
 from app.core.fiscal import FUSO_BRASILIA
@@ -43,6 +44,9 @@ from app.core.fiscal import FUSO_BRASILIA
 RAIZ = Path(__file__).resolve().parents[2]
 ARQUIVO_SVC_NFE = RAIZ / "data" / "contingencia_uf.json"
 ARQUIVO_SVC_CTE = RAIZ / "data" / "contingencia_cte_uf.json"
+#: Mapa UF -> SVC da NF-e **por ambiente**, gerado por `scripts.extrair_webservices_nfe` das páginas oficiais de produção
+#: e de homologação (chave `contingencia`): as duas listas não são iguais (PI: SVC-AN em produção, SVC-RS em homologação).
+ARQUIVO_SVC_NFE_POR_AMBIENTE = RAIZ / "data" / "nfe_servicos_oficial.json"
 
 #: 168 horas: MDF-e (MOC MDF-e 3.00b §11.1), EPEC da NF-e (MOC 7.0 §3.3.8) e off-line do CT-e/CT-e OS (NT CT-e
 #: 2026.004 v1.02 §6, regra G103/H077: depois disso a autorização sai com cStat 150, fora de prazo).
@@ -240,15 +244,34 @@ def _lista(arquivo: Path, campo: str) -> frozenset[str]:
     return frozenset(dados[campo])
 
 
-def svc_da_uf(modelo: str, uf: str) -> tuple[str, str]:
+@cache
+def _svc_nfe_por_ambiente() -> dict[str, dict[str, frozenset[str]]]:
+    """`{tpAmb: {"SVC-AN": UFs, "SVC-RS": UFs}}` do arquivo gerado pelo extrator."""
+    dados = json.loads(ARQUIVO_SVC_NFE_POR_AMBIENTE.read_text(encoding="utf-8"))["contingencia"]
+    return {
+        amb: {svc: frozenset(ufs) for svc, ufs in listas.items()} for amb, listas in dados.items()
+    }
+
+
+def svc_da_uf(modelo: str, uf: str, ambiente: str | None = None) -> tuple[str, str]:
     """`(nome da SVC, tpEmis)` que atende a UF no modelo, pela página oficial do portal do documento.
 
-    NF-e: `data/contingencia_uf.json` (portal NF-e). CT-e e CT-e OS: `data/contingencia_cte_uf.json` (portal
-    CT-e). UF fora do mapa é recusada: mandar o documento para a SVC errada é rejeição certa (MOC CT-e 4.00, Anexo
-    I, regra G011, rejeição 516).
+    NF-e: com `ambiente` (`tpAmb` "1" ou "2"), a lista da página oficial **daquele ambiente**
+    (`data/nfe_servicos_oficial.json`); sem ele, `data/contingencia_uf.json`, que é a de produção. CT-e e CT-e OS:
+    `data/contingencia_cte_uf.json` (portal CT-e; as páginas de produção e de homologação trazem a mesma lista, e
+    `ambiente` não muda nada). UF fora do mapa é recusada: mandar o documento para a SVC errada é rejeição certa (MOC
+    CT-e 4.00, Anexo I, regra G011, rejeição 516).
     """
     sigla = uf.strip().upper()
-    if modelo == "55":
+    if modelo == "55" and ambiente is not None:
+        listas = _svc_nfe_por_ambiente().get(ambiente)
+        if listas is None:
+            raise ContingenciaInvalida(f"tpAmb {ambiente!r} inválido: use '1' ou '2'")
+        if sigla in listas["SVC-AN"]:
+            return "SVC-AN", "6"
+        if sigla in listas["SVC-RS"]:
+            return "SVC-RS", "7"
+    elif modelo == "55":
         if sigla in _lista(ARQUIVO_SVC_NFE, "svc_an"):
             return "SVC-AN", "6"
         if sigla in _lista(ARQUIVO_SVC_NFE, "svc_rs"):
@@ -261,9 +284,9 @@ def svc_da_uf(modelo: str, uf: str) -> tuple[str, str]:
     raise ContingenciaInvalida(f"UF {uf!r} sem SVC mapeada para o modelo {modelo}")
 
 
-def conferir_svc(modelo: str, uf: str, tp_emis: str) -> str:
-    """Confere que o `tpEmis` pedido é o da SVC que atende a UF e devolve o nome da SVC."""
-    nome, esperado = svc_da_uf(modelo, uf)
+def conferir_svc(modelo: str, uf: str, tp_emis: str, ambiente: str | None = None) -> str:
+    """Confere que o `tpEmis` pedido é o da SVC que atende a UF (no ambiente, na NF-e) e devolve o nome da SVC."""
+    nome, esperado = svc_da_uf(modelo, uf, ambiente)
     if tp_emis != esperado:
         raise ContingenciaInvalida(
             f"a UF {uf.upper()} usa a {nome} (tpEmis {esperado}) no modelo {modelo}; "

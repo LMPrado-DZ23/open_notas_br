@@ -38,6 +38,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contingencia import servico as contingencia
+from app.core import xml_seguro
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import dh_emi
 from app.core.servicos_soap import ServicoSoap
@@ -156,7 +157,7 @@ def montar(assinada: bytes, *, id_lote: str, certificado: object) -> bytes:
     endereço dele; sem endereço, a do emitente, porque a NFC-e é operação interna (MOC 7.0 Anexo IV §4, idDest 1);
     estrangeiro vai com "EX" (NT §03.2, P27).
     """
-    raiz = etree.fromstring(assinada)
+    raiz = etree.fromstring(assinada, xml_seguro.parser_endurecido())
     chave = _extrair_chave(assinada)
     uf = _texto(raiz, "//n:emit/n:enderEmit/n:UF") or ""
     dest_cnpj = _texto(raiz, "//n:dest/n:CNPJ")
@@ -252,7 +253,9 @@ async def registrar(
     url = exigir_transmissivel(linha.ambiente)
     # Inalcançável sem a definição SOAP: `exigir_transmissivel` recusa antes (pendências 2 e 3).
     assert SERVICO_RECEPCAO is not None
-    numero = _texto(etree.fromstring(assinada), "//n:ide/n:nNF") or "1"
+    numero = (
+        _texto(etree.fromstring(assinada, xml_seguro.parser_endurecido()), "//n:ide/n:nNF") or "1"
+    )
     pedido = montar(assinada, id_lote=numero, certificado=certificado)
     resposta = await ClienteSefaz(transporte).chamar(
         url=url, xml_fiscal=pedido, servico=SERVICO_RECEPCAO
