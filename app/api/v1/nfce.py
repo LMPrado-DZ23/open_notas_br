@@ -37,11 +37,12 @@ from app.core import auditoria, servicos_soap
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
-from app.core.config import Settings, get_settings
+from app.core.config import get_settings
 from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorIndisponivel
 from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.simulacao import exigir_simulacao_fiscal_habilitada
 from app.core.transmissao import MODELO_NFCE as SLUG_NFCE
 from app.core.transmissao import (
     exigir_escopo_de_transmissao,
@@ -79,12 +80,6 @@ router = APIRouter(prefix="/nfce", tags=["nfce"])
 MODELO_NFCE = "65"
 #: Contingência off-line da NFC-e (MOC 7.0 Anexo IV §3).
 TPEMIS_OFFLINE = "9"
-
-
-def exigir_simulacao_fiscal_habilitada(settings: Settings = Depends(get_settings)) -> None:
-    """Impede que um retorno sintético seja tratado como operação de produção."""
-    if settings.is_production or not settings.simulacao_fiscal_habilitada:
-        raise ErroDeCliente(CodigoErro.SIMULACAO_FISCAL_DESABILITADA)
 
 
 def _exigir_simulacao_fiscal_habilitada() -> None:
