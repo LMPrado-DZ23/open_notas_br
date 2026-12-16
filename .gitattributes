@@ -74,3 +74,5 @@ sources/oficiais/nfce-epec-sp-2026-12-15/*.html -text
 sources/oficiais/nfce-qrcode-uf-2026-12-15/*.html -text
 # Tabelas oficiais da reforma e do cClass no Portal DF-e SVRS: sha256 dos bytes baixados.
 sources/oficiais/rtc-tabelas-svrs-2026-12-15/*.html -text
+# Gerado por scripts/extrair_tabelas_rtc.py; o --apply grava LF e o teste compara bytes.
+app/tax/data/tabelas_rtc_svrs.json -text
