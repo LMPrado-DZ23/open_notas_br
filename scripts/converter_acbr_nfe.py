@@ -60,6 +60,8 @@ MAPA_CTE = {
     "ctestatusservico_4.00": "CTeStatusServico",
     # Consulta por chave (`CTeConsultaV4`): só a 4.00, a do leiaute implementado.
     "cteconsultaprotocolo_4.00": "CTeConsultaV4",
+    # Recepção do CT-e Simplificado (modelo 57, NT CT-e 2024.002 v1.05 §2, `CTeRecepcaoSimpV4`).
+    "cterecepcaosimp_4.00": "CTeRecepcaoSimp",
 }
 #: CT-e OS (modelo 67): mesmo INI e mesmos blocos por UF do CT-e. A recepção é própria (`CTeRecepcaoOSV4`,
 #: MOC CT-e 4.00 §4.3); status e evento são os mesmos serviços do CT-e, repetidos com `modelo='67'` porque a

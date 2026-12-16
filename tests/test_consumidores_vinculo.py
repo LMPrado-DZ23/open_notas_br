@@ -653,6 +653,8 @@ _OPERACOES = [
     "POST /v1/transportes/mdfe/{chave}/confirmacao-servico",
     "POST /v1/transportes/cte/emitir",
     "POST /v1/transportes/mdfe/emitir",
+    "POST /v1/transportes/cte-simplificado",
+    "POST /v1/transportes/cte-simplificado/emitir",
     "POST /v1/transportes/cte-os",
     "POST /v1/transportes/cte-os/emitir",
     "POST /v1/transportes/cte-os/{chave}/cancelar",

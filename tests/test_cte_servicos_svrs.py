@@ -92,8 +92,9 @@ class TestGerado:
         linhas = json.loads(extrator.DESTINO_ENDPOINTS.read_text(encoding="utf-8"))
         assert {linha["fonte_url"] for linha in linhas} == {extrator.URL_PAGINA}
         assert {linha["modelo"] for linha in linhas} == {"57", "67"}
-        # 6 UFs x 2 ambientes x (recepção 57 + recepção 67 + 3 compartilhados x 2 modelos) = 96
-        assert len(linhas) == 6 * 2 * (1 + 1 + 3 * 2)
+        # 6 UFs x 2 ambientes x (recepção 57 + recepção do simplificado 57 + recepção 67 + 3 compartilhados x 2
+        # modelos) = 108
+        assert len(linhas) == 6 * 2 * (1 + 1 + 1 + 3 * 2)
         servicos = {(linha["modelo"], linha["servico"]) for linha in linhas}
         assert ("57", "CTeConsultaV4") in servicos and ("67", "CTeConsultaV4") in servicos
 

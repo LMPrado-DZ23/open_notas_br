@@ -43,7 +43,7 @@ from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
 from sqlalchemy import func, select
 
 from notasbr.chave import montar_chave
-from tests import cteos_comum
+from tests import cteos_comum, ctesimp_comum
 from tests.nfe_comum import retorno_nfe
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_nfe_emissao_servico import PEDIDO
@@ -75,6 +75,7 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "transportes_transmissao.emitir_cte": ("cte", AQUI),
     "transportes_transmissao.emitir_mdfe": ("mdfe", AQUI),
     "transportes_cteos.emitir_cteos": ("cteos", AQUI),
+    "transportes_ctesimp.emitir_cte_simplificado": ("cte", AQUI),
     "transportes_eventos.cancelar_cte": ("cte", AQUI),
     "transportes_eventos.carta_correcao_cte": ("cte", AQUI),
     "transportes_cteos.cancelar_cteos": ("cteos", AQUI),
@@ -421,6 +422,11 @@ PEDIDOS: dict[str, tuple[str, str, dict[str, Any]]] = {
         "POST",
         "/v1/transportes/mdfe/emitir",
         {**payload_mdfe(), "ambiente": "producao"},
+    ),
+    "transportes_ctesimp.emitir_cte_simplificado": (
+        "POST",
+        "/v1/transportes/cte-simplificado/emitir",
+        ctesimp_comum.pedido(ambiente="producao", chave=_chave("57", 71), numero=71),
     ),
     "transportes_cteos.emitir_cteos": (
         "POST",
@@ -812,6 +818,7 @@ REPETICOES = {
     "transportes_transmissao.emitir_cte": "cte",
     "transportes_transmissao.emitir_mdfe": "mdfe",
     "transportes_cteos.emitir_cteos": "cteos",
+    "transportes_ctesimp.emitir_cte_simplificado": "cte",
     "transportes_eventos.cancelar_cte": "cancelamento",
     "transportes_cteos.cancelar_cteos": "cancelamento",
     "transportes_eventos_mdfe.cancelar_mdfe": "cancelamento",

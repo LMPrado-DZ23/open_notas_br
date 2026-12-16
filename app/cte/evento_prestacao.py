@@ -69,9 +69,18 @@ def _ide(leitura: LeituraCTe, tag: str) -> str:
     return (leitura.raiz.findtext(f"{{{NS}}}infCte/{{{NS}}}ide/{{{NS}}}{tag}") or "").strip()
 
 
+#: NF-e transportadas: no CT-e, `infCTeNorm/infDoc/infNFe/chave`; no CT-e Simplificado (mesmo modelo 57, o mesmo
+#: registro de eventos), as de cada entrega, `det/infNFe/chNFe` (NT CT-e 2024.002 v1.05 §3).
+CAMINHOS_NFE = (
+    f"{{{NS}}}infCte/{{{NS}}}infCTeNorm/{{{NS}}}infDoc/{{{NS}}}infNFe/{{{NS}}}chave",
+    f"{{{NS}}}infCte/{{{NS}}}det/{{{NS}}}infNFe/{{{NS}}}chNFe",
+)
+
+
 def _nfe_do_cte(leitura: LeituraCTe) -> set[str]:
-    caminho = f"{{{NS}}}infCte/{{{NS}}}infCTeNorm/{{{NS}}}infDoc/{{{NS}}}infNFe/{{{NS}}}chave"
-    return {(el.text or "").strip() for el in leitura.raiz.iterfind(caminho)}
+    return {
+        (el.text or "").strip() for caminho in CAMINHOS_NFE for el in leitura.raiz.iterfind(caminho)
+    }
 
 
 def _recusa(detalhe: str) -> ErroDeCliente:

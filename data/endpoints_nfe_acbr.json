@@ -5442,6 +5442,16 @@
   {
     "uf": "AC",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AC",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx",
@@ -5475,6 +5485,16 @@
     "ambiente": "2",
     "servico": "CTeConsultaV4",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AC",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -5522,6 +5542,16 @@
   {
     "uf": "AL",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AL",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx",
@@ -5555,6 +5585,16 @@
     "ambiente": "2",
     "servico": "CTeConsultaV4",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AL",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -5602,6 +5642,16 @@
   {
     "uf": "AM",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AM",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx",
@@ -5635,6 +5685,16 @@
     "ambiente": "2",
     "servico": "CTeConsultaV4",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AM",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -5682,6 +5742,16 @@
   {
     "uf": "AP",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SP"
+  },
+  {
+    "uf": "AP",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSincV4.asmx",
@@ -5720,6 +5790,16 @@
     "autorizador": "SP"
   },
   {
+    "uf": "AP",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SP"
+  },
+  {
     "uf": "BA",
     "modelo": "57",
     "ambiente": "1",
@@ -5762,6 +5842,16 @@
   {
     "uf": "BA",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "BA",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx",
@@ -5795,6 +5885,16 @@
     "ambiente": "2",
     "servico": "CTeConsultaV4",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "BA",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -5842,6 +5942,16 @@
   {
     "uf": "CE",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "CE",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx",
@@ -5880,6 +5990,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "CE",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "DF",
     "modelo": "57",
     "ambiente": "1",
@@ -5915,6 +6035,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "DF",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -5960,6 +6090,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "DF",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "ES",
     "modelo": "57",
     "ambiente": "1",
@@ -5995,6 +6135,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "ES",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6040,6 +6190,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "ES",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "GO",
     "modelo": "57",
     "ambiente": "1",
@@ -6075,6 +6235,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "GO",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6120,6 +6290,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "GO",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "MA",
     "modelo": "57",
     "ambiente": "1",
@@ -6155,6 +6335,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MA",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6200,6 +6390,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "MA",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "PA",
     "modelo": "57",
     "ambiente": "1",
@@ -6235,6 +6435,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PA",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6280,6 +6490,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "PA",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "PB",
     "modelo": "57",
     "ambiente": "1",
@@ -6322,6 +6542,16 @@
   {
     "uf": "PB",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PB",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx",
@@ -6355,6 +6585,16 @@
     "ambiente": "2",
     "servico": "CTeConsultaV4",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PB",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6402,6 +6642,16 @@
   {
     "uf": "PE",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SP"
+  },
+  {
+    "uf": "PE",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSincV4.asmx",
@@ -6440,6 +6690,16 @@
     "autorizador": "SP"
   },
   {
+    "uf": "PE",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SP"
+  },
+  {
     "uf": "PI",
     "modelo": "57",
     "ambiente": "1",
@@ -6475,6 +6735,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PI",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6520,6 +6790,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "PI",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "RJ",
     "modelo": "57",
     "ambiente": "1",
@@ -6555,6 +6835,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6600,6 +6890,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "RJ",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "RN",
     "modelo": "57",
     "ambiente": "1",
@@ -6635,6 +6935,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RN",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6680,6 +6990,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "RN",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "RO",
     "modelo": "57",
     "ambiente": "1",
@@ -6722,6 +7042,16 @@
   {
     "uf": "RO",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RO",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx",
@@ -6755,6 +7085,16 @@
     "ambiente": "2",
     "servico": "CTeConsultaV4",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RO",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6802,6 +7142,16 @@
   {
     "uf": "RR",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SP"
+  },
+  {
+    "uf": "RR",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSincV4.asmx",
@@ -6840,6 +7190,16 @@
     "autorizador": "SP"
   },
   {
+    "uf": "RR",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://homologacao.nfe.fazenda.sp.gov.br/CTeWS/WS/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SP"
+  },
+  {
     "uf": "SC",
     "modelo": "57",
     "ambiente": "1",
@@ -6875,6 +7235,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SC",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -6920,6 +7290,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "SC",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "SE",
     "modelo": "57",
     "ambiente": "1",
@@ -6955,6 +7335,16 @@
     "ambiente": "1",
     "servico": "CTeConsultaV4",
     "url": "https://cte.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SE",
+    "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
@@ -7000,6 +7390,16 @@
     "autorizador": "SVRS"
   },
   {
+    "uf": "SE",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
     "uf": "TO",
     "modelo": "57",
     "ambiente": "1",
@@ -7042,6 +7442,16 @@
   {
     "uf": "TO",
     "modelo": "57",
+    "ambiente": "1",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "TO",
+    "modelo": "57",
     "ambiente": "2",
     "servico": "CTeRecepcaoSinc",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSincV4/CTeRecepcaoSincV4.asmx",
@@ -7075,6 +7485,16 @@
     "ambiente": "2",
     "servico": "CTeConsultaV4",
     "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeConsultaV4/CTeConsultaV4.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "TO",
+    "modelo": "57",
+    "ambiente": "2",
+    "servico": "CTeRecepcaoSimp",
+    "url": "https://cte-homologacao.svrs.rs.gov.br/ws/CTeRecepcaoSimpV4/CTeRecepcaoSimpV4.asmx",
     "versao_soap": "1.2",
     "fonte_url": "https://svn.code.sf.net/p/acbr/code/trunk2/Fontes/ACBrDFe/ACBrCTe/ACBrCTeServicos.ini",
     "autorizador": "SVRS"
