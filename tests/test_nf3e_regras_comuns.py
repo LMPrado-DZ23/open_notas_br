@@ -32,7 +32,7 @@ from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte
 from sqlalchemy import func, select, update
 
 from tests import test_nf3e_contrato_v2 as v2
-from tests.nf3e_comum import pedido, ret_evento, ret_nf3e
+from tests.nf3e_comum import pedido, ret_cons_sit, ret_evento, ret_nf3e
 from tests.test_nf3e_rotas_v1 import (
     JUSTIFICATIVA,
     _autorizada,
@@ -67,6 +67,15 @@ async def _em_producao(chave: str) -> None:
             update(FiscalDocument)
             .where(FiscalDocument.chave == chave)
             .values(ambiente=AmbienteFiscal.PRODUCAO)
+        )
+        await sessao.commit()
+
+
+async def _chave_legada(tenant_id) -> None:
+    """Chave sem lista de escopos: passa pela porta geral da API e só a regra da consulta em produção a recusa."""
+    async with obter_sessionmaker()() as sessao:
+        await sessao.execute(
+            update(Tenant).where(Tenant.id == tenant_id).values(api_key_escopos=None)
         )
         await sessao.commit()
 
@@ -107,11 +116,8 @@ class TestProducao:
     ) -> None:
         chave = await _autorizada(cliente, emissor)
         await _em_producao(chave)
-        leitor = await cliente.post(
-            "/v1/me/rotacionar-chave", json={"escopos": ["leitura"]}, headers=emissor["cabecalho"]
-        )
-        cabecalho = {"X-API-Key": leitor.json()["api_key"]}
-        resposta = await cliente.post(f"/v1/nf3e/{chave}/consultar", headers=cabecalho)
+        await _chave_legada(emissor["tenant_id"])
+        resposta = await cliente.post(f"/v1/nf3e/{chave}/consultar", headers=emissor["cabecalho"])
         assert resposta.status_code == 403
         assert resposta.json()["codigo"] == "ESCOPO_INSUFICIENTE"
         assert autorizador.servicos().count("consulta") == 0
@@ -169,15 +175,12 @@ class TestProducao:
             "/v2/nf3e/documentos/prod-ref/eventos", json=v2._evento(), headers=cabecalho
         )
         assert evento.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO", evento.text
-        leitor = await cliente.post(
-            "/v1/me/rotacionar-chave", json={"escopos": ["leitura"]}, headers=cabecalho
-        )
-        so_leitura = {"X-API-Key": leitor.json()["api_key"]}
+        await _chave_legada(tenant_id)
         for caminho in (
             "/v2/nf3e/documentos/prod-ref/reconsultar",
             "/v2/nf3e/documentos/prod-ref/eventos/ev-1/reconsultar",
         ):
-            resposta = await cliente.post(caminho, headers=so_leitura)
+            resposta = await cliente.post(caminho, headers=cabecalho)
             assert resposta.json()["codigo"] == "ESCOPO_INSUFICIENTE", resposta.text
         assert falso.chamadas == []
 
@@ -491,6 +494,13 @@ class TestEmissaoUnica:
         [
             (ErroTransporte("host.interno"), 504, "sem_confirmacao", StatusFatura.PENDENTE),
             (b"<html/>", 504, "sem_confirmacao", StatusFatura.PENDENTE),
+            (
+                lambda c: ret_nf3e(c).replace(b"<cUF>43</cUF>", b""),
+                504,
+                "sem_confirmacao",
+                StatusFatura.PENDENTE,
+            ),
+            (lambda c: ret_nf3e(c, protocolo=None), 201, "sem_confirmacao", StatusFatura.PENDENTE),
             (ErroSefazDefinitivo("soap:Sender"), 502, "nao_autorizado", StatusFatura.REJEITADA),
             (
                 lambda c: ret_nf3e(c, "228", motivo="Rejeicao: teste", com_protocolo=False),
@@ -499,7 +509,14 @@ class TestEmissaoUnica:
                 StatusFatura.REJEITADA,
             ),
         ],
-        ids=["sem resposta", "fora do leiaute", "fault", "rejeitada"],
+        ids=[
+            "sem resposta",
+            "não é SOAP",
+            "fora do XSD",
+            "100 sem protocolo",
+            "fault",
+            "rejeitada",
+        ],
     )
     async def test_desfecho_sem_nota_e_devolvido_logo_sem_reenviar(
         self, cliente, emissor, autorizador, resposta, status, situacao, fatura
@@ -511,6 +528,30 @@ class TestEmissaoUnica:
         assert (repetida.status_code, repetida.json()["situacao"]) == (200, situacao)
         assert "host.interno" not in primeira.text + repetida.text
         assert autorizador.servicos() == ["recepcao"]
+        assert [f.status for f in await _faturas()] == [fatura]
+
+    @pytest.mark.parametrize(
+        ("consulta", "situacao", "fatura"),
+        [
+            (lambda c: ret_cons_sit(c), "autorizado", StatusFatura.AUTORIZADA),
+            (
+                lambda c: ret_cons_sit(c, "217", com_protocolo=False),
+                "nao_autorizado",
+                StatusFatura.REJEITADA,
+            ),
+        ],
+        ids=["autorizada", "não consta"],
+    )
+    async def test_a_consulta_resolve_o_pedido_incerto(
+        self, cliente, emissor, autorizador, consulta, situacao, fatura
+    ) -> None:
+        autorizador.respostas["recepcao"] = ErroTransporte("queda")
+        await _emitir_com_chave(cliente, emissor)
+        (documento,) = await _documentos()
+        autorizador.respostas["consulta"] = consulta
+        await cliente.post(f"/v1/nf3e/{documento.chave}/consultar", headers=emissor["cabecalho"])
+        repetida = await _emitir_com_chave(cliente, emissor)
+        assert (repetida.status_code, repetida.json()["situacao"]) == (200, situacao)
         assert [f.status for f in await _faturas()] == [fatura]
 
     async def test_outro_corpo_e_409_e_outro_tenant_tem_a_propria_chave(
