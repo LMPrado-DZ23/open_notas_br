@@ -25,7 +25,6 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validato
 from app.contingencia.servico import ContingenciaOut
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.nfe.base import ConteudoPronto, Destinatario, Emitente, ErroDeNFe, Item, NotaFiscal
-from app.nfe.gerador import gerar_nfe
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from app.nfe.validacao import ErroValidacaoNFe, validar_xsd
 
@@ -143,7 +142,14 @@ class PedidoNfceIn(PedidoNfeIn):
     #: `False` monta `indSinc=0`; o envio continua proibido neste ambiente e é
     #: exercitado somente com transporte sintético.
     sincrono: bool = True
-    assinatura_qrcode: str | None = Field(default=None, max_length=10000)
+    #: Obsoleto: aceito para não quebrar cliente, e **ignorado**. O motor assina o QR Code off-line com o A1 do
+    #: cofre (NT 2025.001; DANFE NFC-e v6.0 §4.4.2); assinatura vinda do pedido nunca vai para o documento.
+    assinatura_qrcode: str | None = Field(
+        default=None,
+        max_length=10000,
+        json_schema_extra={"deprecated": True},
+        description="Obsoleto e ignorado: o motor assina o QR Code off-line com o certificado do emitente.",
+    )
 
 
 class _Pronto(BaseModel):
@@ -279,7 +285,6 @@ def montar_nota(
         justificativa_contingencia=(
             pedido.contingencia.justificativa if pedido.contingencia else None
         ),
-        assinatura_qrcode=getattr(pedido, "assinatura_qrcode", None),
         modalidade_frete=pedido.modalidade_frete,
         valor_frete=pedido.frete,
         valor_seguro=pedido.seguro,
@@ -309,9 +314,9 @@ def erro_de_leiaute(exc: ErroValidacaoNFe) -> ErroDeCliente:
 
 def _assinar_no_leiaute(nota: NotaFiscal, certificado: object) -> bytes:
     """Gera, assina e confere no XSD 4.00 antes de o XML sair ou ser gravado."""
-    from app.nfe.assinatura import assinar_nfe
+    from app.nfe.assinatura import gerar_e_assinar_nfe
 
-    assinado = assinar_nfe(gerar_nfe(nota), certificado)  # type: ignore[arg-type]
+    assinado = gerar_e_assinar_nfe(nota, certificado)  # type: ignore[arg-type]
     try:
         validar_xsd(assinado)
     except ErroValidacaoNFe as exc:
@@ -339,6 +344,7 @@ def gerar_nfce_assinado(
     *,
     numero: int = 1,
     serie: int | None = None,
+    responsavel_tecnico: ResponsavelTecnico | None = None,
 ) -> tuple[str, str]:
     """Monta, assina e valida no XSD uma NFC-e para devolução local, sem rede."""
     nota = montar_nota(
@@ -347,6 +353,7 @@ def gerar_nfce_assinado(
         serie=pedido.serie if serie is None else serie,
         permitir_nfce=True,
     )
+    nota.responsavel_tecnico = responsavel_tecnico
     assinado = _assinar_no_leiaute(nota, certificado)
     chave = _extrair_chave(assinado)
     return chave, assinado.decode("utf-8")

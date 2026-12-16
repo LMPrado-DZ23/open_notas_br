@@ -94,7 +94,7 @@ if (nota.autorizada) {
 | `statusNfe(uf, ambiente?)` | `GET /v1/nfe/status` | saber se a SEFAZ está respondendo (`cStat 107` **não** é autorização) |
 | `consultarSituacaoNfe(chave, uf)` | `GET /v1/nfe/{chave}/situacao` | o que a SEFAZ diz sobre a chave (não altera nada) |
 | `reconciliarNfe(chave, uf)` | `POST /v1/nfe/{chave}/reconciliar` | resolver documento em `SEM_CONF` **antes** de reenviar |
-| `consultarReciboNfe(recibo, uf)` | `POST /v1/nfe/recibos/{recibo}` | desfecho do lote assíncrono (`105`) |
+| `consultarReciboNfe(recibo, uf, modelo?)` | `POST /v1/nfe/recibos/{recibo}` | desfecho do lote assíncrono (`105`); `modelo` "65" para a NFC-e |
 | `danfeNfe(chave)` | `GET /v1/nfe/{chave}/danfe` | PDF do DANFE; só documento autorizado |
 
 ## NFS-e: substituição e reconciliação

@@ -336,6 +336,20 @@ async def cenario(cliente, app_teste, sessao_db):
             autorizador="SVRS",
         )
     )
+    # Manifestação do destinatário (cOrgao 90): Ambiente Nacional, não a UF da chave.
+    sessao_db.add(
+        WebserviceSefaz(
+            uf="AN",
+            ambiente="2",
+            modelo="55",
+            servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+            url="https://homologacao.an.invalida/ws",
+            versao_soap="1.2",
+            versao_layout="1.00",
+            fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+            autorizador="AN",
+        )
+    )
     sessao_db.add(
         MunicipioNFSe(
             codigo_ibge="5200258",

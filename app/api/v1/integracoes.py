@@ -26,7 +26,7 @@ from app.certificates.service import ErroDeCertificadoDeTenant
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.idempotencia import travar
-from app.db.models.enums import StatusFatura
+from app.db.models.enums import FATURA_ENCERRADA, StatusFatura
 from app.db.models.invoice import Invoice
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
@@ -96,7 +96,7 @@ async def _processar(
         )
     )
     anterior = existente.scalars().first()
-    if anterior is not None and anterior.status == StatusFatura.AUTORIZADA:
+    if anterior is not None and anterior.status in FATURA_ENCERRADA:
         await db.commit()
         return (
             EventoParceiroOut(

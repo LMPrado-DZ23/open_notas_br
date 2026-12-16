@@ -298,6 +298,26 @@ class TestVarreduraDePii:
         )
         assert achados_de_pii(limpo) == []
 
+    @pytest.mark.parametrize(
+        ("campo", "valor"),
+        [
+            # Os dois saíram no CI: 11 algarismos seguidos, com dígito verificador de CPF válido, por sorteio.
+            ("request_id", "9d4798e16666445791d4b789da3fda4f"),
+            ("request_id", "29663008334c4b11a1635f7c13ab1d0f"),
+            ("span_id", f"a{CPF_SINTETICO}bcde"),
+            ("tenant_id", f"a1114447-4777-4354-8000-a{CPF_SINTETICO}"),
+        ],
+    )
+    def test_identificador_aleatorio_do_log_nao_e_cpf(self, campo: str, valor: str) -> None:
+        linha = f'{{"mensagem": "requisicao", "{campo}": "{valor}", "status": 200}}'
+        assert achados_de_pii(linha) == []
+        assert achados_de_pii(f'{{"mensagem": "{valor}"}}') == ["cpf"], "só o campo do log é isento"
+
+    @pytest.mark.parametrize("campo", ["request_id", "trace_id", "span_id", "tenant_id"])
+    def test_cpf_dentro_do_campo_de_identificador_ainda_e_detectado(self, campo: str) -> None:
+        assert achados_de_pii(f'{{"{campo}": "{CPF_SINTETICO}"}}') == ["cpf"]
+        assert achados_de_pii(f'{{"{campo}": "pedido {CPF_SINTETICO} x"}}') == ["cpf"]
+
 
 @pytest.fixture
 def capturar_log():

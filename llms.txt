@@ -264,7 +264,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 
 ## responsavel-tecnico
 
-- `PUT /v1/me/responsavel-tecnico`: Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e/NFC-e do tenant
+- `PUT /v1/me/responsavel-tecnico`: Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e, NFC-e, CT-e, CT-e OS e MDF-e do tenant
 - `GET /v1/me/responsavel-tecnico`: Responsável técnico do tenant e os CSRT gravados (só metadados)
 - `PUT /v1/me/responsavel-tecnico/csrt`: Grava (ou troca) um CSRT da UF; o CSRT nunca volta
 - `DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}`: Apaga um CSRT (revogado na SEFAZ); idempotente

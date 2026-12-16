@@ -11,7 +11,8 @@ Regras que valem sempre:
 3. **`iss` e `aud` são obrigatórios e conferidos** — token de outro sistema não vale aqui.
 4. **`exp`/`nbf`/`iat`** com tolerância pequena e explícita; token sem `exp` é recusado.
 5. **Tenant vem do token, nunca de header** (`X-Tenant-Id` é ignorado). O claim é `tenant` (ou `tenant_id`).
-6. **Evidência de MFA** vem de `amr`/`acr` — o motor guarda o fato e a hora, não o fator.
+6. **Evidência de MFA** vem de `amr`/`acr` com `auth_time`: dois fatores de tipos diferentes (RFC 8176) ou um `acr`
+   que o operador cadastrou como MFA. Senha sozinha, por mais recente que seja, não é evidência.
 7. **`aud`/`iss` de token de serviço** podem ser diferentes do token humano: serviço não faz MFA interativo.
 
 Nada aqui inventa endpoint de provedor: o JWKS é configurado por ambiente.
@@ -19,8 +20,9 @@ Nada aqui inventa endpoint de provedor: o JWKS é configurado por ambiente.
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import jwt
 
@@ -28,6 +30,13 @@ import jwt
 ALGORITMOS = frozenset({"RS256", "ES256"})
 #: Claims de evidência de autenticação forte, conforme OIDC (`amr`) e o padrão de `acr`.
 CLAIMS_MFA = ("amr", "acr")
+#: Valores de `amr` da RFC 8176 §2 por tipo de fator: conhecimento, posse e biometria. Os demais (`geo`, `rba`, `wia`,
+#: `user`, `mca`) são contexto ou canal, não fator.
+TIPOS_DE_FATOR = (
+    frozenset({"pwd", "pin", "kba"}),
+    frozenset({"hwk", "otp", "sc", "sms", "swk", "tel"}),
+    frozenset({"face", "fpt", "iris", "retina", "vbm"}),
+)
 
 
 class TokenInvalido(Exception):
@@ -69,33 +78,81 @@ class ConfiguracaoProvedor:
     tolerancia_s: int = 30
     #: Claim que carrega o tenant. Exploramos o caminho configurável porque provedores divergem.
     claim_tenant: str = "tenant"
+    #: Valores de `acr` que, neste provedor, significam MFA. Cada provedor tem os seus: vazio não aceita nenhum.
+    acr_mfa: frozenset[str] = frozenset()
+
+
+#: Validade do JWKS em cache, em segundos: passado isso, a próxima validação busca de novo no provedor.
+JWKS_VIDA_S = 300
+#: Intervalo mínimo entre buscas forçadas por `kid` desconhecido. Sem ele, cada token com `kid` inventado custaria
+#: uma requisição ao provedor (o motor viraria amplificador contra o IdP e a validação, alvo de negação de serviço).
+JWKS_INTERVALO_MINIMO_S = 30
+
+_clientes_jwks: dict[str, jwt.PyJWKClient] = {}
+_trava_jwks = threading.Lock()
+
+
+def cliente_jwks(url: str) -> jwt.PyJWKClient:
+    """Um cliente por URL de JWKS, vivo enquanto o processo viver: é ele que guarda o cache entre requisições.
+
+    Criar um `PyJWKClient` por chamada (o que havia antes) jogava o cache fora a cada token: toda validação ia ao
+    provedor. O cliente do PyJWT já serializa as buscas, guarda o JWKS por `JWKS_VIDA_S` e, com `kid`
+    desconhecido, renova **uma** vez e só depois de `JWKS_INTERVALO_MINIMO_S` desde a última busca — a rotação de
+    chave do provedor é absorvida sem abrir a porta para repetição.
+    """
+    with _trava_jwks:
+        cliente = _clientes_jwks.get(url)
+        if cliente is None:
+            cliente = jwt.PyJWKClient(
+                url,
+                cache_jwk_set=True,
+                lifespan=JWKS_VIDA_S,
+                cooldown_duration=JWKS_INTERVALO_MINIMO_S,
+            )
+            _clientes_jwks[url] = cliente
+        return cliente
 
 
 def _chave_de_validacao(config: ConfiguracaoProvedor, token: str) -> object:
     if config.chave_publica:
         return config.chave_publica
     if config.jwks_url:
-        # `PyJWKClient` busca e cacheia o JWKS do provedor configurado.
-        from jwt import PyJWKClient
-
-        return PyJWKClient(config.jwks_url).get_signing_key_from_jwt(token).key
+        try:
+            return cliente_jwks(config.jwks_url).get_signing_key_from_jwt(token).key
+        except jwt.PyJWKClientError as exc:
+            # `kid` desconhecido (depois da renovação permitida) ou provedor inacessível: o token não é conferível.
+            raise TokenInvalido(f"chave do token não encontrada no JWKS: {exc}") from exc
     raise TokenInvalido("provedor sem chave pública nem JWKS configurado")
 
 
-def _extrair_mfa(claims: dict[str, object]) -> tuple[datetime | None, dict[str, str] | None]:
-    """Lê `amr`/`acr` sem interpretar demais: o motor registra a evidência, o provedor é quem autentica."""
-    contexto: dict[str, str] = {}
-    for claim in CLAIMS_MFA:
-        if claim in claims:
-            valor = claims[claim]
-            contexto[claim] = ",".join(valor) if isinstance(valor, list) else str(valor)
-    if not contexto:
-        return None, None
-    # A hora do MFA é a emissão do token (`auth_time` quando existe, senão `iat`).
-    marca = claims.get("auth_time") or claims.get("iat")
-    if isinstance(marca, (int, float)):
+def _dois_fatores(amr: object) -> bool:
+    """`mfa` declarado, ou métodos de dois tipos de fator diferentes (RFC 8176 §2). `["pwd"]` é um fator só."""
+    metodos = {amr} if isinstance(amr, str) else {m for m in _lista(amr) if isinstance(m, str)}
+    return "mfa" in metodos or sum(not metodos.isdisjoint(tipo) for tipo in TIPOS_DE_FATOR) >= 2
+
+
+def _lista(valor: object) -> list[object]:
+    return valor if isinstance(valor, list) else []
+
+
+def _extrair_mfa(
+    claims: dict[str, object], acr_mfa: frozenset[str]
+) -> tuple[datetime | None, dict[str, str] | None]:
+    """Hora do MFA, só quando o token prova dois fatores **e** diz quando a pessoa se autenticou.
+
+    O contexto (`amr`/`acr` como vieram) é registrado sempre, para a trilha. `iat` não serve de hora: é a emissão, e
+    token renovado em silêncio teria hora nova com um MFA antigo.
+    """
+    contexto = {
+        claim: ",".join(map(str, valor)) if isinstance(valor, list) else str(valor)
+        for claim in CLAIMS_MFA
+        if (valor := claims.get(claim)) is not None
+    }
+    marca, acr = claims.get("auth_time"), claims.get("acr")
+    provado = _dois_fatores(claims.get("amr")) or (isinstance(acr, str) and acr in acr_mfa)
+    if provado and isinstance(marca, int | float) and not isinstance(marca, bool):
         return datetime.fromtimestamp(float(marca), tz=UTC), contexto
-    return None, contexto
+    return None, contexto or None
 
 
 def validar_token(
@@ -161,7 +218,7 @@ def validar_token(
 
     sujeito = claims["sub"]
 
-    mfa_em, contexto_mfa = _extrair_mfa(claims)
+    mfa_em, contexto_mfa = _extrair_mfa(claims, config.acr_mfa)
     servico = str(claims.get("token_use") or claims.get("tipo") or "") in {"service", "servico"}
 
     identidade = Identidade(
@@ -183,24 +240,11 @@ def validar_token(
     return identidade
 
 
-def mfa_recente(
-    identidade: Identidade, *, janela_minutos: int, agora: datetime | None = None
-) -> bool:
-    """Evidência de MFA dentro da janela. Serviço não tem MFA interativo (ADR-015)."""
-    if identidade.servico:
-        return True
-    if identidade.mfa_em is None:
-        return False
-    momento = agora or datetime.now(UTC)
-    return momento - identidade.mfa_em <= timedelta(minutes=janela_minutos)
-
-
 __all__ = [
     "ALGORITMOS",
     "CLAIMS_MFA",
     "ConfiguracaoProvedor",
     "Identidade",
     "TokenInvalido",
-    "mfa_recente",
     "validar_token",
 ]

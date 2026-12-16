@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from app.cadastro import credenciamento, municipios
@@ -28,7 +29,7 @@ from sqlalchemy import select, update
 
 from tests.apoio_abrasf204 import URL_FICTICIA
 from tests.consumidor_comum import CORPO_NFSE, preparar_emissao_nfse
-from tests.nfe_comum import tenant_com_escopo
+from tests.nfe_comum import habilitar_producao, tenant_com_escopo
 
 CNPJ = "11222333000181"
 PENDENTES = ("RJ", "SE", "RR", "AL", "AP", "PA", "PB")
@@ -439,6 +440,47 @@ class TestMunicipio:
         await sessao_db.execute(update(MunicipioNFSe).values(exige_credencial_municipal=False))
         await sessao_db.commit()
         assert (await cadastro())["situacao"] == "ok"
+
+    @pytest.mark.parametrize("municipal", [False, True])
+    async def test_producao_da_nfse_segue_a_trava_da_emissao(
+        self, cliente, sessao_db, municipal: bool
+    ) -> None:
+        """Dizia "não tem habilitação por tenant" até para quem a tinha, no modelo da rota que a emissão usa."""
+        dados = await tenant_com_escopo(cliente)
+        cab = dados["cabecalho"]
+        await _empresa(sessao_db, dados["tenant"]["id"])
+
+        async def ambiente() -> dict[str, Any]:
+            corpo = await _preflight(
+                cliente, cab, modelo="nfse", ambiente="producao", municipio=GOIANIA
+            )
+            return _itens(corpo)["ambiente"]
+
+        sem_config = await ambiente()
+        assert sem_config["situacao"] == "falta" and "config-fiscal" in sem_config["detalhe"]
+
+        await cliente.put(
+            "/v1/me/config-fiscal",
+            json={"municipio_ibge": GOIANIA, "ambiente": "producao", "simples_nacional": False},
+            headers=cab,
+        )
+        await sessao_db.execute(
+            update(TenantFiscalConfig)
+            .where(TenantFiscalConfig.tenant_id == uuid.UUID(dados["tenant"]["id"]))
+            .values(
+                aderente_emissor_nacional=not municipal, aderente_confirmado_em=datetime.now(UTC)
+            )
+        )
+        await sessao_db.commit()
+        slugs = ["nfse-nacional", "nfse-municipal"]
+        certo, outro = reversed(slugs) if municipal else slugs
+        await habilitar_producao(sessao_db, dados["tenant"]["id"], outro)
+        recusa = await ambiente()
+        assert recusa["situacao"] == "falta" and certo in recusa["detalhe"]
+        assert recusa["dependencia"] == "AUTORIZACAO_DO_DONO"
+
+        await habilitar_producao(sessao_db, dados["tenant"]["id"], certo)
+        assert (await ambiente())["situacao"] == "ok"
 
     async def test_producao_sem_parametro_confirmado_e_simulacao_da_nfse(
         self, cliente, sessao_db

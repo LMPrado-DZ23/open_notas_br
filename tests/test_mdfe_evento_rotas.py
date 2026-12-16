@@ -29,6 +29,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from lxml import etree
 from sqlalchemy import select
 
+from tests.nfe_comum import habilitar_producao
 from tests.test_mdfe_evento import ret_evento
 from tests.test_mdfe_transmissao import payload, ret_mdfe
 from tests.test_transporte_schemas import CHAVE_DOC, CHAVE_MDFE
@@ -1106,6 +1107,7 @@ class TestEndpointEAmbiente:
         tenant = await _tenant_do_cabecalho(sessao_db, tenant_pronto)
         sessao_db.add(_documento_manual(tenant.id, ambiente="producao"))
         await sessao_db.commit()
+        await habilitar_producao(sessao_db, tenant.id, "mdfe")
 
         retorno = await cliente.post(
             f"{BASE}/cancelar",
@@ -1128,6 +1130,7 @@ class TestEndpointEAmbiente:
         sessao_db.add(_endpoint(ServicoSefaz.MDFE_RECEPCAO_EVENTO, url, ambiente="1"))
         sessao_db.add(_documento_manual(tenant.id, ambiente="producao"))
         await sessao_db.commit()
+        await habilitar_producao(sessao_db, tenant.id, "mdfe")
 
         retorno = await cliente.post(
             f"{BASE}/cancelar",

@@ -285,6 +285,11 @@ export interface NfeEvento {
   /** `true` quando o evento está registrado — inclusive no caso de duplicidade (cStat 573). */
   registrado: boolean;
   ja_estava_registrado: boolean;
+  /**
+   * `true` quando o cancelamento voltou 573 e a consulta de situação não trouxe a prova do evento: a nota ainda
+   * não está marcada como cancelada. Repita o pedido para consultar de novo.
+   */
+  cancelamento_a_confirmar?: boolean;
 }
 
 /** Página da lista de notas emitidas. `proxima_pagina` é cursor opaco. */
@@ -1225,15 +1230,22 @@ export class ClienteNotas {
     );
   }
 
-  /** `POST /v1/nfe/recibos/{recibo}` — desfecho do lote assíncrono (`105`). */
-  consultarReciboNfe(recibo: string, uf: string): Promise<NfeRecibo> {
+  /**
+   * `POST /v1/nfe/recibos/{recibo}` — desfecho do lote assíncrono (`105`).
+   * `modelo` "65" consulta o recibo da NFC-e emitida com `sincrono=false`.
+   */
+  consultarReciboNfe(recibo: string, uf: string, modelo: "55" | "65" = "55"): Promise<NfeRecibo> {
+    const sufixo = modelo === "55" ? "" : `&modelo=${modelo}`;
     return this.pedir<NfeRecibo>(
-      `/v1/nfe/recibos/${encodeURIComponent(recibo)}?uf=${encodeURIComponent(uf)}`,
+      `/v1/nfe/recibos/${encodeURIComponent(recibo)}?uf=${encodeURIComponent(uf)}${sufixo}`,
       { method: "POST" },
     );
   }
 
-  /** `POST /v1/nfe/{chave}/cancelar` — evento 110111. `cStat 573` volta como `ja_estava_registrado`. */
+  /**
+   * `POST /v1/nfe/{chave}/cancelar` — evento 110111. `cStat 573` volta como `ja_estava_registrado`; a nota só está
+   * cancelada com `cancelamento_a_confirmar` falso (a consulta trouxe a prova do evento).
+   */
   cancelarNfe(chave: string, justificativa: string): Promise<NfeEvento> {
     return this.pedir<NfeEvento>(`/v1/nfe/${encodeURIComponent(chave)}/cancelar`, {
       method: "POST",

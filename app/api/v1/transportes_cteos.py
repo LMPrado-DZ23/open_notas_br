@@ -47,6 +47,7 @@ from app.api.v1.transportes import (
     MEDIA_XML,
     _certificado_do_tenant,
     _identidade_documento,
+    com_responsavel_tecnico,
     exigir_certificado_do_emitente,
     recusa_de_leiaute,
 )
@@ -74,6 +75,7 @@ from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nfe.pedido import ContingenciaIn
+from app.nfe.reconciliacao import autorizacao_vigente, cstat_gravado, tem_autorizacao
 from app.nfe.transporte import ErroSefazDefinitivo, TransporteSOAP
 
 logger = logging.getLogger(__name__)
@@ -148,7 +150,10 @@ async def gerar_cteos_assinado(
     # Geração local, sem transmissão: o documento sai e fica em homologação (`tpAmb=2`).
     ambiente = AmbienteFiscal.HOMOLOGACAO
     try:
-        xml = gerar_assinado(payload.para_dominio(ambiente=tp_amb(ambiente)), certificado)
+        dados = await com_responsavel_tecnico(
+            payload.para_dominio(ambiente=tp_amb(ambiente)), sessao=sessao, tenant=tenant
+        )
+        xml = gerar_assinado(dados, certificado)
     except ErroCTeOS as exc:
         # XSD do documento ou do modal recusou: `REGRA_LEIAUTE`, e o número reservado volta com o rollback.
         raise recusa_de_leiaute(exc, regra=REGRA_XSD) from exc
@@ -369,7 +374,7 @@ async def _gravado(db: AsyncSession, *, tenant: Tenant, chave: str) -> FiscalDoc
 def _situacao(documento: FiscalDocument) -> SituacaoCTeOS:
     if documento.cancelado_em is not None:
         return "cancelado"
-    if documento.protocolo and documento.xml_autorizado:
+    if tem_autorizacao(documento):
         return "autorizado"
     if documento.codigo_status is None:
         return "gerado"
@@ -416,10 +421,10 @@ async def obter_cteos(
         serie=documento.serie,
         ambiente=AmbienteFiscal(documento.ambiente).value,
         situacao=_situacao(documento),
-        cstat=documento.codigo_status,
+        cstat=cstat_gravado(documento) or None,
         motivo=documento.mensagem_status,
-        protocolo=documento.protocolo,
-        autorizado=bool(documento.protocolo and documento.xml_autorizado),
+        protocolo=documento.protocolo if tem_autorizacao(documento) else None,
+        autorizado=autorizacao_vigente(documento),
         cancelado_em=documento.cancelado_em,
         eventos=[
             EventoGravadoOut(

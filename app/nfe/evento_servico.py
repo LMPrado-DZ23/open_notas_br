@@ -25,9 +25,12 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.contrato_v2 import reconsulta
 from app.core import servicos_soap
 from app.core.ambiente import tp_amb
 from app.core.idempotencia import travar
+from app.db.documento_travado import fechar_fatura
+from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.nfe.evento import (
     TP_CANCELAMENTO,
@@ -41,10 +44,19 @@ from app.nfe.evento import (
     montar_evento,
     validar_env_evento,
 )
-from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
+from app.nfe.transporte import (
+    ClienteSefaz,
+    ErroSefazDefinitivo,
+    ErroTransporte,
+    RespostaSefaz,
+    TransporteSOAP,
+)
+from app.nfe.validacao import ErroValidacaoNFe
 
 CSTAT_SUCESSO = frozenset({"135"})
 CSTAT_JA_REGISTRADO = frozenset({"573"})
+#: Eventos que cancelam a nota. O 573 deles só cancela com a prova da consulta de situação.
+TIPOS_CANCELAMENTO = frozenset({TP_CANCELAMENTO})
 
 
 class DocumentoNaoEncontrado(Exception):
@@ -74,10 +86,73 @@ class ResultadoRegistro:
     protocolo: str | None
     proc_evento: bytes | None
     ja_estava_registrado: bool
+    #: Cancelamento que o autorizador diz já registrado (573) sem que a consulta traga a prova: a nota não foi
+    #: marcada como cancelada, e repetir o pedido consulta de novo.
+    cancelamento_a_confirmar: bool = False
 
     @property
     def registrado(self) -> bool:
         return self.cstat in CSTAT_SUCESSO
+
+
+async def _cancelar(sessao: AsyncSession, documento: FiscalDocument, *, motivo: str | None) -> None:
+    """A nota deixa de ser "autorizada viva", e a fatura também: documento relido com trava, fatura depois dele."""
+    await sessao.refresh(documento, with_for_update=True)
+    documento.codigo_status = "CANCELADA"
+    documento.mensagem_status = motivo
+    await fechar_fatura(sessao, documento, StatusFatura.CANCELADA)
+
+
+async def _prova_do_cancelamento(
+    transporte: TransporteSOAP, *, url: str | None, chave: str, tipo: str, tp_amb: str
+) -> reconsulta.EventoConsultado | None:
+    """O evento de cancelamento com prova (protocolo e data do registro) na consulta de situação, se houver.
+
+    Consulta sem endpoint, sem resposta, recusada ou com resposta inválida não prova nada: `None`.
+    """
+    if url is None:
+        return None
+    try:
+        situacao = await reconsulta.consultar(transporte, url=url, chave=chave, tp_amb=tp_amb)
+    except (ErroTransporte, ErroSefazDefinitivo, ErroValidacaoNFe, reconsulta.RespostaDeOutraChave):
+        return None
+    return min(
+        (item for item in situacao.eventos if item.tp_evento == tipo and item.com_prova),
+        key=lambda item: item.sequencia,
+        default=None,
+    )
+
+
+async def gravar_prova(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    documento: FiscalDocument,
+    prova: reconsulta.EventoConsultado,
+) -> NfeEvento:
+    """O evento como o autorizador o registrou, na sequência dele: um pedido repetido não cria outra linha, e o
+    573 sem prova gravado nessa sequência recebe a prova."""
+    registro = await sessao.scalar(
+        select(NfeEvento).where(
+            NfeEvento.fiscal_document_id == documento.id,
+            NfeEvento.tipo_evento == prova.tp_evento,
+            NfeEvento.sequencia == prova.sequencia,
+        )
+    )
+    if registro is None:
+        registro = NfeEvento(
+            tenant_id=tenant_id,
+            fiscal_document_id=documento.id,
+            tipo_evento=prova.tp_evento,
+            sequencia=prova.sequencia,
+        )
+        sessao.add(registro)
+    registro.cstat = prova.cstat
+    registro.motivo = prova.motivo
+    registro.protocolo_evento = prova.protocolo
+    registro.xml_evento = prova.xml_evento
+    registro.proc_evento = prova.xml_retorno
+    return registro
 
 
 def _evento(
@@ -124,10 +199,15 @@ async def registrar(
     transporte: TransporteSOAP,
     quando: datetime | None = None,
     tipo_documento: str = "nfe",
+    url_consulta: str | None = None,
 ) -> ResultadoRegistro:
     """Registra o evento no autorizador e persiste a prova.
 
     O envelope sai do registro (`servicos_soap.NFE_RECEPCAO_EVENTO`).
+
+    O 573 de um cancelamento não traz prova própria: a consulta de situação em `url_consulta` busca o evento
+    registrado. Com a prova, a nota é cancelada como no 135; sem ela (ou sem consulta), o 573 fica gravado e o
+    resultado diz `cancelamento_a_confirmar`.
     """
     if tipo not in {TP_CANCELAMENTO, TP_CARTA_CORRECAO}:
         raise ValueError(f"tipo de evento não suportado: {tipo}")
@@ -205,6 +285,25 @@ async def registrar(
     if cstat not in CSTAT_SUCESSO | CSTAT_JA_REGISTRADO:
         raise EventoRecusado(cstat, motivo)
 
+    if tipo in TIPOS_CANCELAMENTO and cstat in CSTAT_JA_REGISTRADO:
+        prova = await _prova_do_cancelamento(
+            transporte, url=url_consulta, chave=chave, tipo=tipo, tp_amb=tp_amb(documento.ambiente)
+        )
+        if prova is not None:
+            await gravar_prova(sessao, tenant_id=tenant_id, documento=documento, prova=prova)
+            await _cancelar(sessao, documento, motivo=prova.motivo)
+            await sessao.commit()
+            return ResultadoRegistro(
+                chave=chave,
+                tipo_evento=tipo,
+                sequencia=prova.sequencia,
+                cstat=cstat,
+                motivo=motivo,
+                protocolo=prova.protocolo,
+                proc_evento=prova.xml_retorno.encode("utf-8"),
+                ja_estava_registrado=True,
+            )
+
     registro = NfeEvento(
         tenant_id=tenant_id,
         fiscal_document_id=documento.id,
@@ -218,10 +317,8 @@ async def registrar(
     )
     sessao.add(registro)
 
-    if cstat in CSTAT_SUCESSO and tipo == TP_CANCELAMENTO:
-        # Cancelamento aceito muda o estado do documento: a nota deixa de ser "autorizada viva".
-        documento.codigo_status = "CANCELADA"
-        documento.mensagem_status = motivo
+    if cstat in CSTAT_SUCESSO and tipo in TIPOS_CANCELAMENTO:
+        await _cancelar(sessao, documento, motivo=motivo)
     await sessao.commit()
 
     return ResultadoRegistro(
@@ -233,15 +330,18 @@ async def registrar(
         protocolo=protocolo,
         proc_evento=desfecho.evento_xml,
         ja_estava_registrado=cstat in CSTAT_JA_REGISTRADO,
+        cancelamento_a_confirmar=tipo in TIPOS_CANCELAMENTO and cstat in CSTAT_JA_REGISTRADO,
     )
 
 
 __all__ = [
     "CSTAT_JA_REGISTRADO",
     "CSTAT_SUCESSO",
+    "TIPOS_CANCELAMENTO",
     "DocumentoNaoAutorizado",
     "DocumentoNaoEncontrado",
     "EventoRecusado",
     "ResultadoRegistro",
+    "gravar_prova",
     "registrar",
 ]
