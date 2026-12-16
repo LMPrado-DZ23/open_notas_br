@@ -1148,6 +1148,8 @@ def test_raiz_sintetica_em_producao_recusa_o_arranque() -> None:
             environment="production",
             nfse_adapter="sefin",
             simulacao_fiscal_habilitada=False,
+            admin_bootstrap_aberto=False,
+            admin_api_key=None,
             certificado_raizes_sinteticas_pem="",
         )
     )
