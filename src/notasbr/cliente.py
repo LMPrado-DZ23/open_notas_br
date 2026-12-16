@@ -646,58 +646,137 @@ class Cliente:
             )
         )
 
-    def gerar_cte(self, pedido: dict[str, Any]) -> bytes:
-        """`POST /v1/transportes/cte` — DACTE em PDF, **sem** transmissão."""
-        resposta = self._pedir("POST", "/v1/transportes/cte", corpo=pedido)
+    @staticmethod
+    def _chave_de_idempotencia(chave: str | None, *, obrigatoria: bool) -> dict[str, str] | None:
+        """Cabeçalho `Idempotency-Key` das rotas de transporte; obrigatório só no CT-e Simplificado (rota nova)."""
+        if not chave:
+            if obrigatoria:
+                raise ValueError(
+                    "idempotency_key é obrigatória: é o que impede documento e número em duplicidade"
+                )
+            return None
+        return {"Idempotency-Key": chave}
+
+    def gerar_cte(self, pedido: dict[str, Any], idempotency_key: str | None = None) -> bytes:
+        """`POST /v1/transportes/cte` — DACTE em PDF, **sem** transmissão.
+
+        `idempotency_key` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número.
+        """
+        resposta = self._pedir(
+            "POST",
+            "/v1/transportes/cte",
+            corpo=pedido,
+            cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
+        )
         if not resposta.corpo.startswith(b"%PDF"):
             raise ErroDeRede("a API respondeu sem PDF")
         return resposta.corpo
 
-    def gerar_mdfe(self, pedido: dict[str, Any]) -> bytes:
-        """`POST /v1/transportes/mdfe` — DAMDFE em PDF, **sem** transmissão."""
-        resposta = self._pedir("POST", "/v1/transportes/mdfe", corpo=pedido)
+    def gerar_mdfe(self, pedido: dict[str, Any], idempotency_key: str | None = None) -> bytes:
+        """`POST /v1/transportes/mdfe` — DAMDFE em PDF, **sem** transmissão. `idempotency_key` é opcional."""
+        resposta = self._pedir(
+            "POST",
+            "/v1/transportes/mdfe",
+            corpo=pedido,
+            cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
+        )
         if not resposta.corpo.startswith(b"%PDF"):
             raise ErroDeRede("a API respondeu sem PDF")
         return resposta.corpo
 
-    def emitir_cte(self, pedido: dict[str, Any]) -> dict[str, Any]:
-        """`POST /v1/transportes/cte/emitir` — transmite o CT-e (`CTeTransmissaoIn`)."""
-        return self._json(self._pedir("POST", "/v1/transportes/cte/emitir", corpo=pedido))
+    def emitir_cte(
+        self, pedido: dict[str, Any], idempotency_key: str | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/emitir` — transmite o CT-e (`CTeTransmissaoIn`).
 
-    def emitir_mdfe(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        `idempotency_key` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo envio;
+        com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                "/v1/transportes/cte/emitir",
+                corpo=pedido,
+                cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
+            )
+        )
+
+    def emitir_mdfe(
+        self, pedido: dict[str, Any], idempotency_key: str | None = None
+    ) -> dict[str, Any]:
         """`POST /v1/transportes/mdfe/emitir` — transmite o MDF-e (`MDFeTransmissaoIn`).
 
         O corpo exige `tipo_emitente` ("1" prestador com `descargas[].chaves_cte`, "2" carga própria ou "3" CT-e
         globalizado com `chaves_nfe`). SOAP Fault do autorizador é 502 `AUTORIZADOR_RECUSOU`, não retentável.
         """
-        return self._json(self._pedir("POST", "/v1/transportes/mdfe/emitir", corpo=pedido))
-
-    def gerar_cte_simplificado(self, pedido: dict[str, Any]) -> bytes:
-        """`POST /v1/transportes/cte-simplificado` — XML do CT-e Simplificado (`CTeSimp`) assinado, **sem** transmissão."""
-        resposta = self._pedir("POST", "/v1/transportes/cte-simplificado", corpo=pedido)
-        if not resposta.corpo.lstrip().startswith(b"<"):
-            raise ErroDeRede("a API respondeu sem XML")
-        return resposta.corpo
-
-    def emitir_cte_simplificado(self, pedido: dict[str, Any]) -> dict[str, Any]:
-        """`POST /v1/transportes/cte-simplificado/emitir` — transmite o CT-e Simplificado (`CTeSimplificadoTransmissaoIn`).
-
-        Depois de emitido é um CT-e (modelo 57): consulta, eventos e DACTE são os métodos do CT-e.
-        """
         return self._json(
-            self._pedir("POST", "/v1/transportes/cte-simplificado/emitir", corpo=pedido)
+            self._pedir(
+                "POST",
+                "/v1/transportes/mdfe/emitir",
+                corpo=pedido,
+                cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
+            )
         )
 
-    def gerar_cteos(self, pedido: dict[str, Any]) -> bytes:
-        """`POST /v1/transportes/cte-os` — XML do CT-e OS (modelo 67) assinado, **sem** transmissão."""
-        resposta = self._pedir("POST", "/v1/transportes/cte-os", corpo=pedido)
+    def gerar_cte_simplificado(self, pedido: dict[str, Any], idempotency_key: str) -> bytes:
+        """`POST /v1/transportes/cte-simplificado` — XML do CT-e Simplificado (`CTeSimp`) assinado, **sem** transmissão.
+
+        `idempotency_key` é obrigatória (rota nova): a mesma chave com o mesmo corpo devolve o mesmo XML.
+        """
+        resposta = self._pedir(
+            "POST",
+            "/v1/transportes/cte-simplificado",
+            corpo=pedido,
+            cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=True),
+        )
         if not resposta.corpo.lstrip().startswith(b"<"):
             raise ErroDeRede("a API respondeu sem XML")
         return resposta.corpo
 
-    def emitir_cteos(self, pedido: dict[str, Any]) -> dict[str, Any]:
-        """`POST /v1/transportes/cte-os/emitir` — transmite o CT-e OS (`CTeOSTransmissaoIn`)."""
-        return self._json(self._pedir("POST", "/v1/transportes/cte-os/emitir", corpo=pedido))
+    def emitir_cte_simplificado(
+        self, pedido: dict[str, Any], idempotency_key: str
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/cte-simplificado/emitir` — transmite o CT-e Simplificado (`CTeSimplificadoTransmissaoIn`).
+
+        `idempotency_key` é obrigatória (rota nova). Depois de emitido é um CT-e (modelo 57): consulta, eventos e
+        DACTE são os métodos do CT-e.
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                "/v1/transportes/cte-simplificado/emitir",
+                corpo=pedido,
+                cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=True),
+            )
+        )
+
+    def gerar_cteos(self, pedido: dict[str, Any], idempotency_key: str | None = None) -> bytes:
+        """`POST /v1/transportes/cte-os` — XML do CT-e OS (modelo 67) assinado, **sem** transmissão.
+
+        `idempotency_key` é opcional.
+        """
+        resposta = self._pedir(
+            "POST",
+            "/v1/transportes/cte-os",
+            corpo=pedido,
+            cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
+        )
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
+        return resposta.corpo
+
+    def emitir_cteos(
+        self, pedido: dict[str, Any], idempotency_key: str | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/cte-os/emitir` — transmite o CT-e OS (`CTeOSTransmissaoIn`). `idempotency_key` é opcional."""
+        return self._json(
+            self._pedir(
+                "POST",
+                "/v1/transportes/cte-os/emitir",
+                corpo=pedido,
+                cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
+            )
+        )
 
     def obter_cteos(self, chave: str) -> dict[str, Any]:
         """`GET /v1/transportes/cte-os/{chave}` — situação do CT-e OS gravado, com os eventos."""

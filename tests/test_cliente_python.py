@@ -613,14 +613,49 @@ class TestNfceETransportes:
     def test_gerar_e_emitir_cte_simplificado(self) -> None:
         transporte = TransporteFalso(corpo=b'<?xml version="1.0"?><CTeSimp/>')
         cliente = _cliente(transporte)
-        assert cliente.gerar_cte_simplificado({"tipo_cte": "5"}).startswith(b"<?xml")
+        assert cliente.gerar_cte_simplificado({"tipo_cte": "5"}, "idem-simp-0001").startswith(
+            b"<?xml"
+        )
         assert transporte.ultima["url"].endswith("/v1/transportes/cte-simplificado")
         transporte.corpo = {"chave": self.CHAVE}
-        cliente.emitir_cte_simplificado({"chave": self.CHAVE})
+        cliente.emitir_cte_simplificado({"chave": self.CHAVE}, "idem-simp-0001")
         assert transporte.ultima["url"].endswith("/v1/transportes/cte-simplificado/emitir")
         transporte.corpo = b"%PDF-1.4"
         with pytest.raises(ErroDeRede, match="sem XML"):
-            cliente.gerar_cte_simplificado({"tipo_cte": "5"})
+            cliente.gerar_cte_simplificado({"tipo_cte": "5"}, "idem-simp-0001")
+
+    @pytest.mark.parametrize(
+        ("metodo", "corpo_ok"),
+        [
+            ("gerar_cte", b"%PDF-1.4"),
+            ("gerar_mdfe", b"%PDF-1.4"),
+            ("gerar_cteos", b"<?xml"),
+            ("emitir_cte", {"chave": "1"}),
+            ("emitir_mdfe", {"chave": "1"}),
+            ("emitir_cteos", {"chave": "1"}),
+        ],
+    )
+    def test_chave_de_idempotencia_opcional_nas_rotas_de_transporte_antigas(
+        self, metodo: str, corpo_ok: dict | bytes
+    ) -> None:
+        transporte = TransporteFalso(corpo=corpo_ok)
+        cliente = _cliente(transporte)
+        getattr(cliente, metodo)({"x": 1})
+        assert "Idempotency-Key" not in transporte.ultima["cabecalhos"]
+        getattr(cliente, metodo)({"x": 1}, idempotency_key="idem-transporte-1")
+        assert transporte.ultima["cabecalhos"]["Idempotency-Key"] == "idem-transporte-1"
+
+    def test_chave_de_idempotencia_e_obrigatoria_no_cte_simplificado(self) -> None:
+        transporte = TransporteFalso(corpo=b"<?xml")
+        cliente = _cliente(transporte)
+        with pytest.raises(ValueError, match="idempotency_key é obrigatória"):
+            cliente.gerar_cte_simplificado({"x": 1}, "")
+        transporte.corpo = {"chave": "1"}
+        with pytest.raises(ValueError, match="idempotency_key é obrigatória"):
+            cliente.emitir_cte_simplificado({"x": 1}, "")
+        assert transporte.chamadas == []
+        cliente.emitir_cte_simplificado({"x": 1}, "idem-simp-0002")
+        assert transporte.ultima["cabecalhos"]["Idempotency-Key"] == "idem-simp-0002"
 
     def test_gerar_cteos_sem_xml_e_erro_de_rede(self) -> None:
         transporte = TransporteFalso(corpo=b"%PDF-1.4")

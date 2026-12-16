@@ -2296,6 +2296,10 @@ Exporta os dados do tenant (portabilidade)
 
 Gera e assina um CT-e (não transmite)
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
+
 Corpo: `application/json`: CTeIn
 
 - `200`: XML do CT-e assinado e validado
@@ -2304,6 +2308,10 @@ Corpo: `application/json`: CTeIn
 ### `POST /v1/transportes/mdfe`
 
 Gera e assina um MDF-e (não transmite)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
 
 Corpo: `application/json`: MDFeIn
 
@@ -2496,6 +2504,10 @@ Corpo: `application/json`: ConfirmacaoServicoMDFeIn
 
 Emite CT-e: gera, assina, valida, transmite e persiste o protocolo
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
+
 Corpo: `application/json`: CTeTransmissaoIn
 
 - `200`: Successful Response
@@ -2504,6 +2516,10 @@ Corpo: `application/json`: CTeTransmissaoIn
 ### `POST /v1/transportes/mdfe/emitir`
 
 Emite MDF-e: gera, assina, valida, transmite e persiste o protocolo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
 
 Corpo: `application/json`: MDFeTransmissaoIn
 
@@ -2514,6 +2530,10 @@ Corpo: `application/json`: MDFeTransmissaoIn
 
 Gera e assina um CT-e OS (modelo 67; não transmite)
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
+
 Corpo: `application/json`: CTeOSIn
 
 - `200`: XML do CT-e OS assinado e validado
@@ -2522,6 +2542,10 @@ Corpo: `application/json`: CTeOSIn
 ### `POST /v1/transportes/cte-os/emitir`
 
 Emite CT-e OS: gera, assina, valida, transmite (CTeRecepcaoOSV4) e persiste o protocolo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | não | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
 
 Corpo: `application/json`: CTeOSTransmissaoIn
 
@@ -2595,6 +2619,10 @@ XML do CT-e OS gravado neste tenant (cteOSProc quando autorizado)
 
 Gera e assina um CT-e Simplificado (modelo 57, tpCTe 5 ou 6; não transmite)
 
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
+
 Corpo: `application/json`: CTeSimplificadoIn
 
 - `200`: XML do CTeSimp assinado e validado
@@ -2603,6 +2631,10 @@ Corpo: `application/json`: CTeSimplificadoIn
 ### `POST /v1/transportes/cte-simplificado/emitir`
 
 Emite CT-e Simplificado: gera, assina, valida, transmite (CTeRecepcaoSimpV4) e persiste o protocolo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string | Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`. |
 
 Corpo: `application/json`: CTeSimplificadoTransmissaoIn
 

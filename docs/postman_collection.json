@@ -32,6 +32,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
               }
             ],
             "url": {
@@ -62,6 +72,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
               }
             ],
             "url": {
@@ -93,6 +113,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
               }
             ],
             "url": {
@@ -133,6 +163,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
               }
             ],
             "url": {
@@ -803,6 +843,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
               }
             ],
             "url": {
@@ -841,6 +891,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
               }
             ],
             "url": {
@@ -880,6 +940,16 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Key",
+                "value": "",
+                "disabled": true
               }
             ],
             "url": {
@@ -2113,6 +2183,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "If-None-Match",
+                "value": "",
+                "disabled": true
               }
             ],
             "url": {
@@ -2143,6 +2218,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "If-None-Match",
+                "value": "",
+                "disabled": true
               }
             ],
             "url": {
@@ -2261,6 +2341,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotency_key}}"
               }
             ],
             "url": {
@@ -2277,14 +2361,25 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"referencia\": \"\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"natOp\": \"VENDA DE MERCADORIA\",\n  \"serie\": 1,\n  \"tpNF\": \"1\",\n  \"idDest\": \"\",\n  \"finNFe\": \"1\",\n  \"indFinal\": \"1\",\n  \"indPres\": \"1\",\n  \"indIntermed\": \"\",\n  \"NFref\": [\n    {}\n  ],\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"total\": {},\n  \"transp\": {},\n  \"pag\": {},\n  \"infIntermed\": {},\n  \"infCpl\": \"\",\n  \"nfce\": {},\n  \"cenario_simulacao\": \"\",\n  \"cobr\": \"\",\n  \"retirada\": \"\",\n  \"entrega\": \"\",\n  \"autXML\": \"\",\n  \"exporta\": \"\",\n  \"compra\": \"\",\n  \"infRespTec\": \"\",\n  \"gCompraGov\": \"\",\n  \"gPagAntecipado\": \"\",\n  \"numero\": 0,\n  \"finalidade_numero\": \"\"\n}",
+              "raw": "{\n  \"referencia\": \"{{idempotency_key}}\",\n  \"substitui_referencia\": \"\",\n  \"ambiente\": \"\",\n  \"calculo\": {},\n  \"dhEmi\": \"\",\n  \"natOp\": \"VENDA DE MERCADORIA\",\n  \"serie\": 1,\n  \"tpNF\": \"1\",\n  \"idDest\": \"\",\n  \"finNFe\": \"1\",\n  \"indFinal\": \"1\",\n  \"indPres\": \"1\",\n  \"indIntermed\": \"\",\n  \"NFref\": [\n    {}\n  ],\n  \"emitente\": {},\n  \"destinatario\": {},\n  \"itens\": [\n    {}\n  ],\n  \"total\": {},\n  \"transp\": {},\n  \"pag\": {},\n  \"infIntermed\": {},\n  \"infCpl\": \"\",\n  \"nfce\": {},\n  \"cenario_simulacao\": \"\",\n  \"cobr\": \"\",\n  \"retirada\": \"\",\n  \"entrega\": \"\",\n  \"autXML\": \"\",\n  \"exporta\": \"\",\n  \"compra\": \"\",\n  \"infRespTec\": \"\",\n  \"gCompraGov\": \"\",\n  \"gPagAntecipado\": \"\",\n  \"numero\": 0,\n  \"finalidade_numero\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             }
-          }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"idempotency_key\", pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\"));"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Estado do documento com prova, sem ir à autoridade",
@@ -2467,6 +2562,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "If-None-Match",
+                "value": "",
+                "disabled": true
               }
             ],
             "url": {
@@ -2761,6 +2861,12 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "Chave idempotente por tenant. Precede o campo do body.",
+                "disabled": true
               }
             ],
             "url": {
@@ -3113,6 +3219,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -3572,6 +3682,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
               }
             ],
             "url": {
@@ -3601,6 +3716,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
               }
             ],
             "url": {
@@ -3630,6 +3750,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
               }
             ],
             "url": {
@@ -4283,6 +4408,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -4970,6 +5099,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               }
             ],
             "url": {
@@ -5143,6 +5276,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
               }
             ],
             "url": {
@@ -5182,6 +5320,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
               }
             ],
             "url": {
@@ -5251,6 +5394,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
               }
             ],
             "url": {
@@ -5350,6 +5498,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
               }
             ],
             "url": {
@@ -5454,6 +5607,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "Chave idempotente por tenant: a mesma chave devolve o lote que já existe, sem reenviar."
               }
             ],
             "url": {
@@ -6292,6 +6450,17 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Token",
+                "value": "",
+                "description": "Token administrativo",
+                "disabled": true
               }
             ],
             "url": {
@@ -6329,6 +6498,17 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "",
+                "disabled": true
+              },
+              {
+                "key": "X-Admin-Token",
+                "value": "",
+                "description": "Token administrativo",
+                "disabled": true
               }
             ],
             "url": {
@@ -6391,6 +6571,12 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.",
+                "disabled": true
               }
             ],
             "url": {
@@ -6429,6 +6615,12 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.",
+                "disabled": true
               }
             ],
             "url": {
@@ -6467,6 +6659,12 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.",
+                "disabled": true
               }
             ],
             "url": {
@@ -6768,6 +6966,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`."
               }
             ],
             "url": {
@@ -6806,6 +7009,11 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`."
               }
             ],
             "url": {
@@ -6845,6 +7053,12 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.",
+                "disabled": true
               }
             ],
             "url": {
@@ -7247,6 +7461,12 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.",
+                "disabled": true
               }
             ],
             "url": {
@@ -7387,6 +7607,12 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}",
+                "description": "Chave de idempotência do pedido (8 a 120 caracteres), por tenant: a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número nem novo envio; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.",
+                "disabled": true
               }
             ],
             "url": {
@@ -8345,6 +8571,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{idempotency_key}}"
               }
             ],
             "url": {
@@ -8360,14 +8590,25 @@
             "description": "",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"referencia\": \"\",\n  \"natureza\": \"\",\n  \"consumidor_final\": false,\n  \"presencial\": false,\n  \"uf_destino\": \"\",\n  \"valor_total_cents\": 0,\n  \"mercadoria\": {},\n  \"nfce\": {},\n  \"servico\": {}\n}",
+              "raw": "{\n  \"referencia\": \"{{idempotency_key}}\",\n  \"natureza\": \"\",\n  \"consumidor_final\": false,\n  \"presencial\": false,\n  \"uf_destino\": \"\",\n  \"valor_total_cents\": 0,\n  \"mercadoria\": {},\n  \"nfce\": {},\n  \"servico\": {}\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             }
-          }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"idempotency_key\", pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\"));"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "A venda, a regra que decidiu e o estado do documento",

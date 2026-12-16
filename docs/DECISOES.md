@@ -952,3 +952,17 @@ grupo G, §3 leiaute), NT CT-e 2026.004 v1.02 (§2 valor líquido e 1054, §6 fo
   envia grava `codigo_status` (o `cStat` ou `SEM_CONF`); o off-line, que não envia, tem a linha de contingência.
 - No CT-e Simplificado o `ide/modal` decide o grupo montado no `infModal` (fonte única); o rodoviário com
   `modal_dados` é recusado, como no CT-e.
+- **`Idempotency-Key` nas rotas de transporte** (`POST /v1/transportes/{cte,cte-os,cte-simplificado,mdfe}` e `/emitir`):
+  mesmo mecanismo da NF-e (`Invoice` com `(tenant_id, idempotency_key)` único, trava de sessão por chave, sem
+  migração; implementação em `app/api/v1/transportes_idempotencia.py`). Antes, `/emitir` já era idempotente pela
+  chave de acesso do corpo (mesma chave, um documento, um envio), mas a mesma chave de acesso com **outro corpo**
+  devolvia em silêncio o primeiro documento, e as rotas de geração sem número reservavam um número novo por
+  chamada. Agora, mesma chave + mesmo corpo devolve o mesmo documento (uma linha, um envio, número não gasto);
+  mesma chave + outro corpo, ou em outra rota, é 409 `IDEMPOTENCIA_CONFLITO`. Cabeçalho **opcional** nas rotas que já
+  existiam no `main` (cte, cte-os, mdfe; contrato só cresce) e **obrigatório** no CT-e Simplificado (rota nova).
+  Tamanho 8 a 120. A chave só fica presa a um documento depois que ele existe: pedido recusado não prende a chave.
+- **Coleção Postman** (`scripts/gerar_postman.py`): lê os `parameters` `in: header` de cada operação do OpenAPI, sem
+  lista de rotas. Obrigatório entra ligado e com valor que funciona (`Idempotency-Key` = `{{$guid}}`, 36
+  caracteres); opcional entra `disabled: true`. Na v2 o cabeçalho tem de ser igual à `referencia` do corpo
+  (`IDEMPOTENCIA_CABECALHO_DIVERGENTE`, 32 caracteres `[A-Za-z0-9]`): os dois usam `{{idempotency_key}}`, gravada
+  por um script de pré-requisição com o GUID sem hífens.

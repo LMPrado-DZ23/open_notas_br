@@ -21,6 +21,8 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
+from app.api.v1 import transportes_idempotencia as idempotencia
+from app.api.v1.transportes_idempotencia import ChaveOpcional
 from app.certificates import service as certificados
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -172,7 +174,20 @@ async def gerar_cte_assinado(
     tenant: Annotated[Tenant, Depends(tenant_atual)],
     sessao: Annotated[AsyncSession, Depends(get_session)],
     conf: Annotated[Settings, Depends(get_settings)],
+    idempotency_key: ChaveOpcional = None,
 ) -> Response:
+    idem = await idempotencia.abrir(
+        sessao,
+        tenant,
+        idempotency_key,
+        tipo=TipoDocumento.CTE,
+        rota="POST /v1/transportes/cte",
+        corpo=payload,
+    )
+    if idem is not None and idem.existente is not None:
+        return Response(
+            content=(idem.existente.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML
+        )
     certificado = await _certificado_do_tenant(sessao, tenant, conf)
     exigir_certificado_do_emitente(certificado, payload.emitente.cnpj)
     payload = await _identidade_documento(
@@ -192,18 +207,19 @@ async def gerar_cte_assinado(
     except ValueError as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
-    sessao.add(
-        FiscalDocument(
-            tenant_id=tenant.id,
-            tipo_documento=TipoDocumento.CTE,
-            ambiente=ambiente,
-            chave=payload.chave,
-            numero=str(payload.numero),
-            serie=str(payload.serie),
-            xml_assinado=xml.decode("utf-8"),
-            emitido_em=datetime.now(UTC),
-        )
+    documento = FiscalDocument(
+        tenant_id=tenant.id,
+        tipo_documento=TipoDocumento.CTE,
+        ambiente=ambiente,
+        chave=payload.chave,
+        numero=str(payload.numero),
+        serie=str(payload.serie),
+        xml_assinado=xml.decode("utf-8"),
+        emitido_em=datetime.now(UTC),
     )
+    sessao.add(documento)
+    if idem is not None:
+        idem.vincular(documento)
     # A rota só gera localmente: sem transmissão, não há protocolo nem status de autorização.
     await sessao.commit()
     logger.info(
@@ -232,7 +248,20 @@ async def gerar_mdfe_assinado(
     tenant: Annotated[Tenant, Depends(tenant_atual)],
     sessao: Annotated[AsyncSession, Depends(get_session)],
     conf: Annotated[Settings, Depends(get_settings)],
+    idempotency_key: ChaveOpcional = None,
 ) -> Response:
+    idem = await idempotencia.abrir(
+        sessao,
+        tenant,
+        idempotency_key,
+        tipo=TipoDocumento.MDFE,
+        rota="POST /v1/transportes/mdfe",
+        corpo=payload,
+    )
+    if idem is not None and idem.existente is not None:
+        return Response(
+            content=(idem.existente.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML
+        )
     certificado = await _certificado_do_tenant(sessao, tenant, conf)
     exigir_certificado_do_emitente(certificado, payload.emitente.cnpj)
     payload = await _identidade_documento(
@@ -252,18 +281,19 @@ async def gerar_mdfe_assinado(
     except ValueError as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
-    sessao.add(
-        FiscalDocument(
-            tenant_id=tenant.id,
-            tipo_documento=TipoDocumento.MDFE,
-            ambiente=ambiente,
-            chave=payload.chave,
-            numero=str(payload.numero),
-            serie=str(payload.serie),
-            xml_assinado=xml.decode("utf-8"),
-            emitido_em=datetime.now(UTC),
-        )
+    documento = FiscalDocument(
+        tenant_id=tenant.id,
+        tipo_documento=TipoDocumento.MDFE,
+        ambiente=ambiente,
+        chave=payload.chave,
+        numero=str(payload.numero),
+        serie=str(payload.serie),
+        xml_assinado=xml.decode("utf-8"),
+        emitido_em=datetime.now(UTC),
     )
+    sessao.add(documento)
+    if idem is not None:
+        idem.vincular(documento)
     # A rota só gera localmente: sem transmissão, não há protocolo nem status de autorização.
     await sessao.commit()
     logger.info(

@@ -49,12 +49,14 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.api.v1 import transportes_idempotencia as idempotencia
 from app.api.v1.nfe_emissao import obter_transporte
 from app.api.v1.transportes import (
     com_responsavel_tecnico,
     exigir_certificado_do_emitente,
     recusa_de_leiaute,
 )
+from app.api.v1.transportes_idempotencia import ChaveOpcional, Idempotencia
 from app.certificates import service as certificados
 from app.contingencia import cte as contingencia_cte
 from app.contingencia import regras
@@ -81,7 +83,7 @@ from app.cte.schemas import CTeIn
 from app.cte.transmissao import enviar as enviar_cte
 from app.db.documento_travado import reler_com_trava
 from app.db.models.contingencia import STATUS_PENDENTE, DocumentoContingencia
-from app.db.models.enums import AmbienteFiscal
+from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -342,6 +344,7 @@ async def _fluxo(
     montar_proc: Callable[[Any, bytes], bytes | None],
     validar_proc: Callable[..., None],
     tp_emis: str = "1",
+    idem: Idempotencia | None = None,
 ) -> DocumentoEmitidoOut:
     exigir_escopo_de_transmissao(tenant)
     tenant_id = tenant.id
@@ -456,6 +459,8 @@ async def _fluxo(
     # A emissão é a do XML que sai (`dhEmi`), não a hora do registro: é por ela que a exportação filtra o período.
     reserva.emitido_em = _emissao(assinado)
     db.add(reserva)
+    if idem is not None:
+        idem.vincular(reserva)
     await db.flush()
     documento_id = reserva.id
     await db.commit()
@@ -754,7 +759,16 @@ async def emitir_cte(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
+    idempotency_key: ChaveOpcional = None,
 ) -> DocumentoEmitidoOut:
+    idem = await idempotencia.abrir(
+        db,
+        tenant,
+        idempotency_key,
+        tipo=TipoDocumento.CTE,
+        rota="POST /v1/transportes/cte/emitir",
+        corpo=pedido,
+    )
     # Um só valor para o `tpAmb` do XML e do QR Code, o endpoint e o ambiente gravado.
     ambiente = _ambiente(pedido.ambiente)
     return await _fluxo(
@@ -777,6 +791,7 @@ async def emitir_cte(
         interpretar=cte_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.procnfe(assinado),
         validar_proc=cte_autorizacao.validar_proc,
+        idem=idem,
     )
 
 
@@ -790,7 +805,16 @@ async def emitir_mdfe(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
+    idempotency_key: ChaveOpcional = None,
 ) -> DocumentoEmitidoOut:
+    idem = await idempotencia.abrir(
+        db,
+        tenant,
+        idempotency_key,
+        tipo=TipoDocumento.MDFE,
+        rota="POST /v1/transportes/mdfe/emitir",
+        corpo=pedido,
+    )
     ambiente = _ambiente(pedido.ambiente)
     return await _fluxo(
         db=db,
@@ -813,6 +837,7 @@ async def emitir_mdfe(
         interpretar=mdfe_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.proc(assinado),
         validar_proc=mdfe_autorizacao.validar_proc,
+        idem=idem,
     )
 
 

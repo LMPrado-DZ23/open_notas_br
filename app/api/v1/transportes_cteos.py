@@ -42,6 +42,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
+from app.api.v1 import transportes_idempotencia as idempotencia
 from app.api.v1.nfe_emissao import obter_transporte
 from app.api.v1.transportes import (
     MEDIA_XML,
@@ -57,6 +58,7 @@ from app.api.v1.transportes_eventos import (
     GTVIn,
     registrar_prestacao,
 )
+from app.api.v1.transportes_idempotencia import ChaveOpcional
 from app.api.v1.transportes_transmissao import (
     DocumentoEmitidoOut,
     _ambiente,
@@ -148,7 +150,20 @@ async def gerar_cteos_assinado(
     tenant: Annotated[Tenant, Depends(tenant_atual)],
     sessao: Annotated[AsyncSession, Depends(get_session)],
     conf: Annotated[Settings, Depends(get_settings)],
+    idempotency_key: ChaveOpcional = None,
 ) -> Response:
+    idem = await idempotencia.abrir(
+        sessao,
+        tenant,
+        idempotency_key,
+        tipo=TipoDocumento.CTE_OS,
+        rota="POST /v1/transportes/cte-os",
+        corpo=payload,
+    )
+    if idem is not None and idem.existente is not None:
+        return Response(
+            content=(idem.existente.xml_assinado or "").encode("utf-8"), media_type=MEDIA_XML
+        )
     certificado = await _certificado_do_tenant(sessao, tenant, conf)
     # Antes de reservar número: assinar com A1 de outro CNPJ queimaria a sequência.
     exigir_certificado_do_emitente(certificado, payload.emitente.cnpj)
@@ -167,18 +182,19 @@ async def gerar_cteos_assinado(
         # Regra local recusou: é erro do pedido, e o número reservado volta com o rollback.
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
-    sessao.add(
-        FiscalDocument(
-            tenant_id=tenant.id,
-            tipo_documento=TipoDocumento.CTE_OS,
-            ambiente=ambiente,
-            chave=payload.chave,
-            numero=str(payload.numero),
-            serie=str(payload.serie),
-            xml_assinado=xml.decode("utf-8"),
-            emitido_em=datetime.now(UTC),
-        )
+    documento = FiscalDocument(
+        tenant_id=tenant.id,
+        tipo_documento=TipoDocumento.CTE_OS,
+        ambiente=ambiente,
+        chave=payload.chave,
+        numero=str(payload.numero),
+        serie=str(payload.serie),
+        xml_assinado=xml.decode("utf-8"),
+        emitido_em=datetime.now(UTC),
     )
+    sessao.add(documento)
+    if idem is not None:
+        idem.vincular(documento)
     # Só gera localmente: sem transmissão não há protocolo nem status de autorização.
     await sessao.commit()
     logger.info(
@@ -198,7 +214,16 @@ async def emitir_cteos(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
+    idempotency_key: ChaveOpcional = None,
 ) -> DocumentoEmitidoOut:
+    idem = await idempotencia.abrir(
+        db,
+        tenant,
+        idempotency_key,
+        tipo=TipoDocumento.CTE_OS,
+        rota="POST /v1/transportes/cte-os/emitir",
+        corpo=pedido,
+    )
     ambiente = _ambiente(pedido.ambiente)
     return await _fluxo(
         db=db,
@@ -220,6 +245,7 @@ async def emitir_cteos(
         interpretar=cteos_autorizacao.interpretar_retorno,
         montar_proc=lambda resultado, assinado: resultado.proc(assinado),
         validar_proc=cteos_autorizacao.validar_proc,
+        idem=idem,
     )
 
 
