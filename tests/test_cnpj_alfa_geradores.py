@@ -11,7 +11,6 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from app.cte.gerador import Parte
 from app.cte.gerador import gerar as gerar_cte
 from app.cteos.gerador import gerar as gerar_cteos
 from app.danfe.a4 import _documento
@@ -107,10 +106,11 @@ class TestNFe:
 
 class TestTransporte:
     def test_cte_com_letras_valida_no_xsd(self) -> None:
+        base = dados_cte()
         dados = dados_cte(
             chave=_chave("57"),
-            emitente=Parte(nome="EMPRESA TESTE", cnpj=EMITENTE, ie="123456789"),
-            destinatario=Parte(nome="DESTINO TESTE", cnpj=DESTINATARIO),
+            emitente=replace(base.emitente, cnpj=EMITENTE),
+            destinatario=replace(base.destinatario, cnpj=DESTINATARIO),
             chaves_documentos=(_chave("55", cnpj=DESTINATARIO),),
         )
         xml = etree.tostring(gerar_cte(dados))
@@ -121,9 +121,10 @@ class TestTransporte:
         assert f'Id="CTe{dados.chave}"'.encode() in xml
 
     def test_cte_antes_da_vigencia_recusa(self) -> None:
+        base = dados_cte()
         dados = dados_cte(
             chave=_chave("57", aamm="2603"),
-            emitente=Parte(nome="EMPRESA TESTE", cnpj=EMITENTE, ie="123456789"),
+            emitente=replace(base.emitente, cnpj=EMITENTE),
             data_emissao=datetime(2026, 3, 30, 12),
         )
         with pytest.raises(ValueError, match="só é aceito em CT-e emitido a partir de 06/04/2026"):

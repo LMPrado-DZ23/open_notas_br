@@ -42,12 +42,13 @@ from tests.apoio_emissao_municipal import (
 from tests.apoio_emissao_municipal import cabecalho as cabecalho_municipal
 from tests.apoio_emissao_municipal import emitir as emitir_municipal
 from tests.contrato_v2_comum import pedido, pedido_nfce
+from tests.cte_comum import pedido as pedido_cte
 from tests.cteos_comum import endpoints_cteos, ret_cons_sit, ret_cteos, ret_evento
 from tests.cteos_comum import pedido as pedido_cteos
 from tests.nfe_comum import tenant_com_escopo
 from tests.operacao_comum import PEDIDO_COM_EMAIL
 from tests.test_fase2_certificado import SENHA, gerar_pfx
-from tests.test_transporte_schemas import TestMDFeIn, cte, parte
+from tests.test_transporte_schemas import TestMDFeIn
 from tests.verificacao_xmldsig import erros_xsd
 
 #: Exemplo da NT 2025.001 (figura da página 6).
@@ -257,6 +258,15 @@ async def _imprimir(cliente, cab, xml: bytes, formato: str) -> None:
     assert pdf.content.startswith(b"%PDF")
 
 
+def _pedido_cte_alfa(**extra) -> dict:
+    """Pedido de CT-e completo (`tests.cte_comum`) com emitente e destinatário de CNPJ alfanumérico, na forma da entrada
+    (máscara e minúscula): o que sai tem de ser a forma canônica."""
+    base = pedido_cte()
+    emitente = {**base["emitente"], "cnpj": EMITENTE_NA_ENTRADA}
+    destinatario = {**base["destinatario"], "cnpj": DESTINATARIO_NA_ENTRADA}
+    return {**base, "emitente": emitente, "destinatario": destinatario, **extra}
+
+
 async def _consultar(
     cliente, app_teste, cab, *, documento: str, chave: str, resposta: bytes
 ) -> None:
@@ -293,12 +303,9 @@ async def test_cte_emitir_consultar_imprimir_baixar_cancelar(
     transporte_falso["resposta"] = _ret_autorizacao_cte("retCTe", chave)
     emitido = await cliente.post(
         "/v1/transportes/cte/emitir",
-        json=cte(
+        json=_pedido_cte_alfa(
             chave=chave.lower(),
-            emitente=parte(cnpj=EMITENTE_NA_ENTRADA),
-            destinatario=parte(cnpj=DESTINATARIO_NA_ENTRADA),
             chaves_documentos=[nfe_do_destinatario.lower()],
-            data_emissao="2026-11-26T12:00:00",
         ),
         headers=cab,
     )
@@ -624,10 +631,9 @@ async def test_distribuicao_do_cte_e_do_mdfe_recusam_interessado_alfanumerico(
 
 
 async def test_manifestacao_recusa_chave_alfanumerica_sem_chamar_o_autorizador(
-    cliente, sessao_db, alfa, transporte_falso
+    cliente, sessao_db, alfa, transporte_falso, endpoint_an_manifestacao
 ) -> None:
-    _endpoint(sessao_db, modelo="55", servico=ServicoSefaz.NFE_RECEPCAO_EVENTO)
-    await sessao_db.commit()
+    # A manifestação (cOrgao 90) vai ao Ambiente Nacional: o endpoint é o do AN, não o da UF da chave.
     chamadas: list[bytes] = []
 
     async def registrar(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
