@@ -991,6 +991,8 @@ export interface NFComOut {
   sem_confirmacao?: boolean;
   /** Emitida off-line (`tipo_emissao` 2, MOC NFCom §11): prazo e situação da transmissão posterior. */
   contingencia?: Contingencia | null;
+  /** `true` na repetição da mesma `Idempotency-Key`: o documento que ela já tinha criado. */
+  ja_existia?: boolean;
 }
 
 /** `NFAgOut` — NFAg gravada (`/v1/nfag`): mesmo contrato da NFCom (`autorizado` só com protocolo de 16 dígitos). */
@@ -1938,15 +1940,15 @@ export class ClienteNotas {
   /**
    * `POST /v1/nfcom/emitir` — NFCom (modelo 62): confere, numera, gera, assina e transmite.
    *
-   * O corpo é o `NFComEmitirIn` do OpenAPI (tags do leiaute com sufixo `_cents`/`_ppm`/`_dec`). Idempotência por
-   * referência e estado com prova ficam em `POST /v2/nfcom/documentos`. Com `tipo_emissao: "2"` e
+   * O corpo é o `NFComEmitirIn` do OpenAPI (tags do leiaute com sufixo `_cents`/`_ppm`/`_dec`). `Idempotency-Key`
+   * obrigatória: repetir a **mesma** chave com o mesmo corpo devolve o mesmo documento (`ja_existia`). Com `tipo_emissao: "2"` e
    * `contingencia: {dh_cont, justificativa}` a NFCom sai off-line (MOC §11), sem transmitir: depois,
    * `transmitirContingencia(chave)` até o fim do primeiro dia útil seguinte.
    */
-  emitirNfcom(pedido: Record<string, unknown>): Promise<NFComOut> {
+  emitirNfcom(pedido: Record<string, unknown>, idempotencyKey: string): Promise<NFComOut> {
     return this.pedir<NFComOut>("/v1/nfcom/emitir", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
       body: JSON.stringify(pedido),
     });
   }
@@ -1991,12 +1993,12 @@ export class ClienteNotas {
 
   /**
    * `POST /v1/nfag/emitir` — NFAg (modelo 75): confere, numera, gera, assina e transmite (ou, com
-   * `tipo_emissao: "2"` e `contingencia`, emite off-line sem transmitir, MOC NFAg §11).
+   * `tipo_emissao: "2"` e `contingencia`, emite off-line sem transmitir, MOC NFAg §11). `Idempotency-Key` obrigatória, como em `emitirNfcom`.
    */
-  emitirNfag(pedido: Record<string, unknown>): Promise<NFAgOut> {
+  emitirNfag(pedido: Record<string, unknown>, idempotencyKey: string): Promise<NFAgOut> {
     return this.pedir<NFAgOut>("/v1/nfag/emitir", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
       body: JSON.stringify(pedido),
     });
   }
@@ -2041,12 +2043,12 @@ export class ClienteNotas {
 
   /**
    * `POST /v1/nfgas/emitir` — NFGás (modelo 76): confere, numera, gera, assina e transmite (ou, com
-   * `tipo_emissao: "2"` e `contingencia`, emite off-line sem transmitir, MOC NFGas §11).
+   * `tipo_emissao: "2"` e `contingencia`, emite off-line sem transmitir, MOC NFGas §11). `Idempotency-Key` obrigatória, como em `emitirNfcom`.
    */
-  emitirNfgas(pedido: Record<string, unknown>): Promise<NFGasOut> {
+  emitirNfgas(pedido: Record<string, unknown>, idempotencyKey: string): Promise<NFGasOut> {
     return this.pedir<NFGasOut>("/v1/nfgas/emitir", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
       body: JSON.stringify(pedido),
     });
   }

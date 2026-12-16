@@ -2154,7 +2154,8 @@ _CELULAS_NFCOM = (
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
             "POST /v1/nfcom/emitir e /v2/nfcom/documentos: SOAP 1.2 com NFComDadosMsg em GZip + Base64 (MOC "
-            "§3.4.1) para a URL do catálogo; documento gravado antes do envio; timeout fica sem confirmação (504, "
+            "§3.4.1) para a URL do catálogo; Idempotency-Key obrigatória na v1 (mesma chave, mesmo documento; outro corpo, 409; "
+            "tests/test_dfe_servicos_idempotencia.py); documento gravado antes do envio; timeout fica sem confirmação (504, "
             "`cstat` nulo e `sem_confirmacao`; o rótulo interno nunca sai como cStat), SOAP Fault "
             "502 AUTORIZADOR_RECUSOU, circuito aberto não envia; produção desligada por padrão (modelo nfcom "
             "habilitado no tenant e escopo producao); resposta atrasada relê o documento e o registro do /v2 com "
@@ -2418,7 +2419,8 @@ _CELULAS_NFAG = (
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
             "POST /v1/nfag/emitir e /v2/nfag/documentos: SOAP 1.2 com nfagDadosMsg em GZip + Base64 (MOC §3.4.1) "
-            "para a URL da página oficial da SVRS; documento gravado antes do envio; timeout sem confirmação (504, "
+            "para a URL da página oficial da SVRS; Idempotency-Key obrigatória na v1 (mesma chave, mesmo documento; outro corpo, 409; "
+            "tests/test_dfe_servicos_idempotencia.py); documento gravado antes do envio; timeout sem confirmação (504, "
             "`cstat` nulo), SOAP Fault 502, circuito aberto não envia; produção desligada por padrão; resposta "
             "atrasada relida com trava (núcleo comum, provado também pela NFCom); dado do consumidor fora de log, "
             "métrica e mensagem de erro; transporte falso, sem SVRS real"
@@ -2644,7 +2646,8 @@ _CELULAS_NFGAS = (
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
             "POST /v1/nfgas/emitir e /v2/nfgas/documentos: SOAP 1.2 com nfgasDadosMsg em GZip + Base64 (MOC "
-            "§3.4.1) para a URL da página oficial da SVRS; documento gravado antes do envio; timeout sem "
+            "§3.4.1) para a URL da página oficial da SVRS; Idempotency-Key obrigatória na v1 (mesma chave, mesmo documento; outro corpo, 409; "
+            "tests/test_dfe_servicos_idempotencia.py); documento gravado antes do envio; timeout sem "
             "confirmação (504, `cstat` nulo), SOAP Fault 502, circuito aberto não envia; produção desligada por "
             "padrão; resposta atrasada relida com trava (núcleo comum, tests/test_nfgas_corrida.py); dado do "
             "consumidor fora de log, métrica e mensagem de erro; transporte falso, sem SVRS real"

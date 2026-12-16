@@ -86,6 +86,20 @@ class TestRotas:
             _cliente(transporte).emitir_nfe({"itens": []}, "")
         assert transporte.chamadas == [], "sem chave não pode nem tocar a rede"
 
+    @pytest.mark.parametrize("documento", ["nfcom", "nfag", "nfgas"])
+    def test_emitir_documento_de_servico_exige_e_envia_a_chave(self, documento: str) -> None:
+        transporte = TransporteFalso(corpo={"autorizado": True, "ja_existia": False})
+        emitir = getattr(_cliente(transporte), f"emitir_{documento}")
+
+        with pytest.raises(ValueError, match="idempotency_key"):
+            emitir({"serie": 1}, "")
+        assert transporte.chamadas == [], "sem chave não pode nem tocar a rede"
+
+        assert emitir({"serie": 1}, "pedido-1")["autorizado"] is True
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith(f"/v1/{documento}/emitir")
+        assert transporte.ultima["cabecalhos"]["Idempotency-Key"] == "pedido-1"
+
     def test_status_situacao_reconciliar_recibo(self) -> None:
         transporte = TransporteFalso(corpo={"cstat": "107"})
         cliente = _cliente(transporte)
