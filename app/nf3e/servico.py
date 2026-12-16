@@ -198,11 +198,10 @@ def numero_reaproveitavel(anterior: FiscalDocument, *, pedido: NF3eIn, tp_amb_em
                 "para este pedido"
             ),
         )
+    # 101/102 (encerrada sem prova): a nota existiu no autorizador, que consumiu o número.
     if (
         anterior.xml_autorizado
-        or encerrada_sem_prova(
-            anterior
-        )  # 101/102: a nota existiu no autorizador, que consumiu o número
+        or encerrada_sem_prova(anterior)
         or anterior.codigo_status in (SEM_CONFIRMACAO, RECUSA_ENVELOPE, CANCELADA)
     ):
         raise ErroDeCliente(
