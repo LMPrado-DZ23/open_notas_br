@@ -498,3 +498,26 @@ async def test_v2_reconsulta_nao_troca_o_cancelado_gravado_por_outra_requisicao(
 def test_descricao_de_evento_do_fisco_fora_da_relacao_nao_quebra(doc) -> None:
     assert doc.perfil.descricao_fisco("240140").startswith("Autorizada")
     assert doc.perfil.descricao_fisco("249999") == "evento do Fisco 249999"
+
+
+async def test_desfecho_sem_prova_de_outra_requisicao_durante_a_rede_vale_e_esta_responde_em_andamento(
+    cliente, sessao_db, transporte_falso, doc
+) -> None:
+    """Outra tentativa gravou a rejeição enquanto esta estava na rede e esta ouviu o 631: nenhuma das duas tem
+    prova, a gravada vale e esta responde `IDEMPOTENCIA_EM_ANDAMENTO`, sem sobrescrever."""
+    tenant = await doc.tenant(cliente, sessao_db)
+    chave = await _autorizada(cliente, tenant, transporte_falso, doc)
+
+    async def outra_rejeita(*, url, corpo, timeout_s):
+        async with obter_sessionmaker()() as outra:
+            await outra.execute(update(NfeEvento).values(cstat="220", motivo="Rejeicao da outra"))
+            await outra.commit()
+        return _retorno(doc, corpo, cstat="631", protocolo=None)
+
+    transporte_falso["impl"] = outra_rejeita
+    resposta = await _pedir(cliente, tenant, doc, chave, "cancelar")
+
+    assert resposta.status_code == 409, resposta.text
+    assert resposta.json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
+    linha = (await _linhas("110111"))[0]
+    assert (linha.cstat, linha.motivo) == ("220", "Rejeicao da outra")

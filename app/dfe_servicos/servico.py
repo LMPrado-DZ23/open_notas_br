@@ -214,11 +214,17 @@ def gravar(
 
 async def reler(perfil: Perfil, db: AsyncSession, documento: FiscalDocument) -> FiscalDocument:
     """O documento travado até o fim da transação, com o que está gravado agora (o mesmo objeto da sessão)."""
-    atual = await reler_com_trava(db, documento.tenant_id, FiscalDocument.id == documento.id)
+    return await _reler_pelo_id(perfil, db, documento.tenant_id, documento.id, documento.chave)
+
+
+async def _reler_pelo_id(
+    perfil: Perfil, db: AsyncSession, tenant_id: Any, documento_id: Any, chave: str | None
+) -> FiscalDocument:
+    atual = await reler_com_trava(db, tenant_id, FiscalDocument.id == documento_id)
     if atual is None:
         raise ErroDeCliente(
             CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
-            detalhe=f"a {perfil.rotulo} {documento.chave} não existe mais",
+            detalhe=f"a {perfil.rotulo} {chave} não existe mais",
         )
     return atual
 
@@ -923,12 +929,7 @@ def retomada(
 
     async def retomar() -> None:
         await travar(db, tenant_id, trava)
-        atual = await reler_com_trava(db, tenant_id, FiscalDocument.id == documento_id)
-        if atual is None:
-            raise ErroDeCliente(
-                CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
-                detalhe=f"a {perfil.rotulo} {chave} não existe mais",
-            )
+        await _reler_pelo_id(perfil, db, tenant_id, documento_id, chave)
         await db.refresh(registro, with_for_update=True)
 
     return retomar
@@ -993,8 +994,7 @@ async def enviar_evento(
         # Outra requisição concluiu a linha durante a rede: só a prova dela encerra este pedido como aceito.
         await retomar()
         await db.refresh(registro)
-        if tenant in db:
-            await db.refresh(tenant)
+        await db.refresh(tenant)
         if registro.proc_evento is None:
             raise
         await db.commit()
