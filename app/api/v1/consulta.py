@@ -4,8 +4,8 @@ Sao as duas consultas que um checkout faz antes de emitir: o CEP preenche o
 endereco (e alimenta o calculo de frete), o CNPJ preenche os dados do cliente e
 traz o codigo IBGE do municipio — que a nota fiscal exige.
 
-Nenhuma das duas grava nada: sao leitura com cache. Por isso aceitam qualquer
-tenant autenticado, sem escopo especial.
+Nenhuma das duas grava nada: sao leitura com cache. Por isso nao pedem credencial,
+e a cota que vale e a do IP.
 """
 
 from __future__ import annotations
