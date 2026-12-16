@@ -16,7 +16,8 @@ pontos: todo teste que transmite passa por eles, sem cada um precisar lembrar.
 
 **O que é grave.** Cabeça da cadeia de auditoria travada pela transação de quem chama (falha o teste). O resto — outra
 trava de linha ou advisory aberta, como o número reservado e a trava de idempotência da operação — é aviso: só falha com
-`REDE_SEM_TRAVA=estrito`, e `REDE_SEM_TRAVA=lista` grava tudo em `.cache/rede-sem-trava.txt` sem falhar (levantamento).
+`REDE_SEM_TRAVA=estrito`, e `REDE_SEM_TRAVA=lista` grava tudo em `.cache/rede-sem-trava.txt` sem falhar (levantamento) e soma o custo (conferências e segundos por teste) em
+`.cache/rede-sem-trava-custo.txt`.
 `REDE_SEM_TRAVA=desligado` apaga o vigia (medição de custo). `REDE_SEM_TRAVA=sensivel` (combina com os outros: `lista,sensivel`) tira o cache
 da conferência ICP: toda abertura do certificado confere de novo e, com a LCR fora do ar (o padrão dos testes), audita a
 revogação indeterminada antes de assinar e transmitir. É o caso que a produção vê quando o cache vence.
@@ -47,6 +48,7 @@ from tests import suporte
 
 RAIZ = Path(__file__).resolve().parents[1]
 ARQUIVO_DA_LISTA = RAIZ / ".cache" / "rede-sem-trava.txt"
+ARQUIVO_DO_CUSTO = RAIZ / ".cache" / "rede-sem-trava-custo.txt"
 
 _TRAVAS_DA_TRANSACAO = """
 SELECT a.pid,
@@ -271,6 +273,11 @@ def rede_sem_trava(monkeypatch: pytest.MonkeyPatch) -> Iterator[Vigia]:
 
 
 def _concluir(vigia: Vigia, modos: set[str]) -> None:
+    if "lista" in modos and vigia.conferencias:
+        ARQUIVO_DO_CUSTO.parent.mkdir(parents=True, exist_ok=True)
+        teste = os.environ.get("PYTEST_CURRENT_TEST", "?").split(" ")[0]
+        with ARQUIVO_DO_CUSTO.open("a", encoding="utf-8") as saida:
+            saida.write(f"{vigia.conferencias}\t{vigia.segundos:.4f}\t{teste}\n")
     achados = {**vigia.graves, **(vigia.avisos if modos & {"estrito", "lista"} else {})}
     if not achados:
         return
