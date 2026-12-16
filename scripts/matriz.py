@@ -2321,7 +2321,8 @@ _ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] 
         Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
         _EVIDENCIA_NF3E_V2,
-        "retNF3e sintético autorizado (100 com nProt de 16), rejeitado e 100 sem protocolo; prova da ONB-031 "
+        "retNF3e sintético autorizado (100 com nProt de 16), rejeitado, 100 sem protocolo e duplicidade (204/539, "
+        "situação incerta até a consulta); prova da ONB-031 "
         "(cStat, nProt 16, chave 66 com DV, tpAmb, dhRecbto); nf3eProc validado; /v2 idempotente por "
         "referência, substituição reaproveita o número; sem SEFAZ real",
     ),
@@ -2332,7 +2333,8 @@ _ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] 
         _EVIDENCIA_NF3E_V1,
         "POST /v1/nf3e/{chave}/consultar e /v2/.../reconsultar: consSitNF3e validado no XSD; SEM_CONF vira "
         "autorizada com nf3eProc, 217 vira não autorizada (erro_envio no v2 depois da janela), 101 grava o "
-        "cancelamento listado (101/102 sem o evento com prova não é autorizada); protocolo de outra chave ou de "
+        "cancelamento listado (101/102 sem o evento com prova não é autorizada), 110 (ajuste homologado, §4.5) só "
+        "autoriza com o protNF3e da autorização; protocolo de outra chave ou de "
         "rejeição recusado sem gravar; prova gravada nunca é trocada, nem por resposta atrasada; em "
         "produção exige o escopo de emissão",
     ),

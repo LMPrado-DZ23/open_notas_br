@@ -38765,7 +38765,7 @@
               "contingencia"
             ],
             "title": "Situacao",
-            "description": "sem_confirmacao (enviada sem desfecho conhecido: reconsulte), autorizado (com protocolo e nf3eProc), nao_autorizado (rejeitada, recusada no envelope ou não consta), cancelado ou contingencia (emitida off-line, pendente de transmissão)"
+            "description": "sem_confirmacao (enviada sem desfecho conhecido, ou duplicidade 204/539: reconsulte), autorizado (com protocolo e nf3eProc), nao_autorizado (rejeitada, recusada no envelope ou não consta), cancelado ou contingencia (emitida off-line, pendente de transmissão)"
           },
           "cstat": {
             "anyOf": [
@@ -38823,6 +38823,18 @@
             },
             "type": "array",
             "title": "Eventos"
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao",
+            "description": "presente em sem_confirmacao: como resolver a incerteza"
           },
           "contingencia": {
             "anyOf": [

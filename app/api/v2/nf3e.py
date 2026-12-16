@@ -160,7 +160,7 @@ def _estado_da_emissao(documento: FiscalDocument, ambiente: str) -> str:
         if not completa or servico.encerrada_sem_prova(documento):
             return "situacao_incerta"
         return "cancelado" if foi_cancelada(documento) else "autorizado"
-    if documento.codigo_status == servico.SEM_CONFIRMACAO:
+    if servico.sem_desfecho(documento):
         return "situacao_incerta"
     return "rejeitado"
 
@@ -438,6 +438,10 @@ async def reconsultar_nf3e(
         # "Não consta" depois que a emissão terminou: nada chegou à autoridade; pode ser substituída.
         registro.estado = "erro_envio"
         registro.rejeicao = {"cStat": situacao.cstat, "xMotivo": situacao.motivo}
+    elif registro.estado == "erro_envio" and servico.sem_desfecho(documento):
+        # SOAP Fault desmentido pela consulta: a nota existe no autorizador, mas a prova ainda não veio.
+        registro.estado = "situacao_incerta"
+        registro.rejeicao = None
     if registro.estado != anterior:
         await _avisar(db, tenant, registro)
     await auditoria.registrar(

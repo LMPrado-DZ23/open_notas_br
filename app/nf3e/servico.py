@@ -89,7 +89,13 @@ from app.nf3e import (
 )
 from app.nf3e import consulta as consulta_nf3e
 from app.nf3e import evento as evento_nf3e
-from app.nf3e.autorizacao import extrair_prova, interpretar_retorno, montar_proc, prova_completa
+from app.nf3e.autorizacao import (
+    CSTAT_INCERTA,
+    extrair_prova,
+    interpretar_retorno,
+    montar_proc,
+    prova_completa,
+)
 from app.nf3e.gerador import Identidade, gerar_assinado
 from app.nf3e.pedido import NF3eIn
 from app.nfe.reconciliacao import foi_cancelada, tem_autorizacao
@@ -129,6 +135,11 @@ async def relido(db: AsyncSession, documento: FiscalDocument) -> FiscalDocument:
             detalhe=f"a NF3e {chave} foi removida enquanto a resposta do autorizador era esperada",
         )
     return atual
+
+
+def sem_desfecho(documento: FiscalDocument) -> bool:
+    """Enviada sem resposta que decida: sem confirmação ou duplicidade (204/539). Nem rejeitada, nem autorizada."""
+    return documento.codigo_status == SEM_CONFIRMACAO or documento.codigo_status in CSTAT_INCERTA
 
 
 def encerrada_sem_prova(documento: FiscalDocument) -> bool:
@@ -232,7 +243,7 @@ async def _fechar_fatura(db: AsyncSession, documento: FiscalDocument) -> None:
         status = StatusFatura.CANCELADA
     elif tem_autorizacao(documento):
         status = StatusFatura.AUTORIZADA
-    elif documento.codigo_status == SEM_CONFIRMACAO:
+    elif sem_desfecho(documento):
         return
     else:
         status = StatusFatura.REJEITADA
@@ -489,24 +500,33 @@ async def reconsultar(
         transporte, url=url, chave=documento.chave or "", tp_amb=tp_amb(documento.ambiente)
     )
     proc = None
+    prova: dict[str, str | None] = {}
     if situacao.protocolo_xml is not None and situacao.cstat in consulta_nf3e.CSTAT_COM_AUTORIZACAO:
         candidato = montar_proc(
             (documento.xml_assinado or "").encode("utf-8"), situacao.protocolo_xml
         )
         # O protocolo tem o próprio cStat: o de uma rejeição não prova autorização, diga o que disser o topo.
-        if prova_completa(
-            extrair_prova(candidato.decode("utf-8")), tp_amb=tp_amb(documento.ambiente)
-        ):
+        prova = extrair_prova(candidato.decode("utf-8"))
+        if prova_completa(prova, tp_amb=tp_amb(documento.ambiente)):
             proc = candidato
     documento = await relido(db, documento)
     if not tem_autorizacao(documento) and proc is not None:
         documento.xml_autorizado = proc.decode("utf-8")
         documento.protocolo = situacao.protocolo
-        documento.codigo_status = situacao.cstat
+        # O da autorização provada: o 110 da consulta (ajuste) seria lido adiante como a denegação da NF-e.
+        documento.codigo_status = prova["cStat"]
         documento.mensagem_status = situacao.motivo
     elif not tem_autorizacao(documento) and situacao.cstat == consulta_nf3e.CSTAT_NAO_CONSTA:
         documento.codigo_status = situacao.cstat
         documento.mensagem_status = situacao.motivo
+    elif not tem_autorizacao(documento) and situacao.cstat in consulta_nf3e.CSTAT_COM_AUTORIZACAO:
+        # O autorizador diz que a nota existe, mas não mandou o protocolo que prova: incerta, seja qual for o desfecho
+        # que estava gravado.
+        documento.codigo_status = SEM_CONFIRMACAO
+        documento.mensagem_status = (
+            f"consulta: cStat {situacao.cstat} ({situacao.motivo}) sem o protocolo de autorização desta NF3e; "
+            "reconsulte"
+        )[:500]
     if tem_autorizacao(documento):
         await _gravar_eventos(db, documento, situacao)
         if situacao.cstat in CSTAT_ENCERRADA and not foi_cancelada(documento):
@@ -784,6 +804,7 @@ __all__ = [
     "reconsultar",
     "registrar_de_pagamento",
     "relido",
+    "sem_desfecho",
     "uf_da_chave",
     "url_do_servico",
 ]

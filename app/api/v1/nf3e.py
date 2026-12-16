@@ -118,7 +118,7 @@ class NF3eOut(BaseModel):
     ambiente: str
     situacao: Situacao = Field(
         description=(
-            "sem_confirmacao (enviada sem desfecho conhecido: reconsulte), autorizado (com protocolo e "
+            "sem_confirmacao (enviada sem desfecho conhecido, ou duplicidade 204/539: reconsulte), autorizado (com protocolo e "
             "nf3eProc), nao_autorizado (rejeitada, recusada no envelope ou não consta), cancelado ou "
             "contingencia (emitida off-line, pendente de transmissão)"
         )
@@ -129,6 +129,9 @@ class NF3eOut(BaseModel):
     autorizado: bool = Field(description="true só com protocolo e nf3eProc validado gravados")
     cancelado_em: datetime | None = None
     eventos: list[EventoNF3eOut] = Field(default_factory=list)
+    proxima_acao: str | None = Field(
+        default=None, description="presente em sem_confirmacao: como resolver a incerteza"
+    )
     contingencia: ContingenciaOut | None = Field(
         default=None, description="presente quando a NF3e foi emitida em contingência off-line"
     )
@@ -144,7 +147,7 @@ def situacao_de(documento: FiscalDocument) -> Situacao:
         return "sem_confirmacao"
     if documento.xml_autorizado:
         return "autorizado"
-    if documento.codigo_status == servico.SEM_CONFIRMACAO:
+    if servico.sem_desfecho(documento):
         return "sem_confirmacao"
     return "nao_autorizado"
 
@@ -165,12 +168,13 @@ async def _saida(db: AsyncSession, documento: FiscalDocument) -> NF3eOut:
         )
     ).all()
     linha = await contingencia.obter(db, tenant_id=documento.tenant_id, chave=documento.chave or "")
+    situacao = situacao_de(documento)
     return NF3eOut(
         chave=documento.chave or "",
         numero=documento.numero,
         serie=documento.serie,
         ambiente=AmbienteFiscal(documento.ambiente).value,
-        situacao=situacao_de(documento),
+        situacao=situacao,
         cstat=cstat_publico(documento),
         motivo=documento.mensagem_status,
         protocolo=documento.protocolo,
@@ -188,6 +192,11 @@ async def _saida(db: AsyncSession, documento: FiscalDocument) -> NF3eOut:
             )
             for evento in eventos
         ],
+        proxima_acao=(
+            f"POST /v1/nf3e/{documento.chave}/consultar antes de reenviar"
+            if situacao == "sem_confirmacao"
+            else None
+        ),
         contingencia=contingencia.para_saida(linha) if linha is not None else None,
     )
 

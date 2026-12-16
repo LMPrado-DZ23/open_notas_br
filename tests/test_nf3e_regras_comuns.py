@@ -766,13 +766,12 @@ def test_so_as_rotas_travadas_transmitem_nf3e() -> None:
     assert "exigir_producao_habilitada(" in fontes["app/contingencia/regularizacao_nfce.py"]
 
 
-@pytest.mark.parametrize("marca", ["101", "102", "204", "218", "224", "539", "CANCELADA"])
+@pytest.mark.parametrize("marca", ["101", "102", "218", "224", "CANCELADA"])
 async def test_numero_de_nota_que_existiu_no_autorizador_nao_e_reaproveitado(
     cliente, tenant_pronto, autorizador, marca
 ) -> None:
-    """101 (cancelada) e 102 (substituída) sem `nf3eProc`, e as rejeições que acusam nota já existente (MOC NF3e 1.00a,
-    Anexo I, G45 a G48: 539, 204, 218 e 224), deixam o registro v2 `rejeitado`, que é substituível: a
-    guarda do número é que impede uma segunda NF3e com ele."""
+    """101 (cancelada) e 102 (substituída) sem `nf3eProc`, 218 e 224 (MOC NF3e 1.00a, Anexo I, G47 e G48) deixam o
+    registro v2 `rejeitado`, que é substituível: a guarda do número é que impede uma segunda NF3e com ele."""
     cstat = marca if marca.isdigit() else "228"
     autorizador.respostas["recepcao"] = lambda c: ret_nf3e(c, cstat, com_protocolo=False)
     anterior = v2._corpo()
@@ -787,6 +786,186 @@ async def test_numero_de_nota_que_existiu_no_autorizador_nao_e_reaproveitado(
     )
     assert nova.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL", nova.text
     assert autorizador.servicos() == ["recepcao"] and len(await _documentos()) == 1
+
+
+class TestDuplicidadeNaEmissao:
+    """204 (G46) e 539 (G45): a nota pode existir no autorizador. Nem rejeitada nem autorizada, até a consulta."""
+
+    @staticmethod
+    def _duplicada(cstat: str):
+        return lambda c: ret_nf3e(
+            c, cstat, motivo="Rejeicao: Duplicidade de NF3e", com_protocolo=False
+        )
+
+    @pytest.mark.parametrize("cstat", ["204", "539"])
+    async def test_v1_fica_incerta_e_a_consulta_resolve(
+        self, cliente, emissor, autorizador, cstat
+    ) -> None:
+        autorizador.respostas["recepcao"] = self._duplicada(cstat)
+        emitida = await _emitir_com_chave(cliente, emissor)
+        saida = emitida.json()
+        assert (saida["situacao"], saida["cstat"], saida["autorizado"]) == (
+            "sem_confirmacao",
+            cstat,
+            False,
+        )
+        assert saida["proxima_acao"].startswith(f"POST /v1/nf3e/{saida['chave']}/consultar")
+        assert [f.status for f in await _faturas()] == [StatusFatura.PENDENTE]
+        assert (await _emitir_com_chave(cliente, emissor)).json() == saida
+        resolvida = await cliente.post(
+            f"/v1/nf3e/{saida['chave']}/consultar", headers=emissor["cabecalho"]
+        )
+        assert resolvida.json()["situacao"] == "autorizado"
+        assert resolvida.json()["proxima_acao"] is None
+        assert autorizador.servicos().count("recepcao") == 1
+
+    @pytest.mark.parametrize("cstat", ["204", "539"])
+    async def test_v2_fica_incerta_sem_rejeicao_e_a_reconsulta_resolve(
+        self, cliente, tenant_pronto, autorizador, cstat
+    ) -> None:
+        autorizador.respostas["recepcao"] = self._duplicada(cstat)
+        corpo = v2._corpo()
+        saida = (await v2._emitir(cliente, tenant_pronto, corpo)).json()
+        assert (saida["estado"], saida["rejeicao"]) == ("situacao_incerta", None)
+        presa = await v2._emitir(
+            cliente, tenant_pronto, v2._corpo(substitui_referencia=corpo["referencia"])
+        )
+        assert presa.json()["codigo"] == "TENTATIVA_ANTERIOR_NAO_FINAL"
+        resolvida = await cliente.post(
+            f"/v2/nf3e/documentos/{corpo['referencia']}/reconsultar",
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resolvida.json()["estado"] == "autorizado"
+        assert autorizador.servicos().count("recepcao") == 1
+
+    @pytest.mark.parametrize("cstat", ["204", "218", "224", "539"])
+    def test_a_guarda_do_numero_continua_no_servico(self, cstat) -> None:
+        """No v2 o estado incerto já barra o 204 e o 539; a guarda do número não depende dele."""
+        from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+        from app.nf3e.pedido import NF3eIn
+        from app.nf3e.servico import numero_reaproveitavel
+
+        conteudo = NF3eIn.model_validate(pedido())
+        anterior = FiscalDocument(
+            chave=f"432612{conteudo.emit.CNPJ}660010000000011012345670",
+            numero="1",
+            serie=str(conteudo.serie),
+            ambiente=AmbienteFiscal.HOMOLOGACAO,
+            codigo_status=cstat,
+        )
+        with pytest.raises(ErroDeCliente) as recusa:
+            numero_reaproveitavel(anterior, pedido=conteudo, tp_amb_emissao="2")
+        assert recusa.value.codigo is CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL
+        anterior.codigo_status = "228"
+        assert numero_reaproveitavel(anterior, pedido=conteudo, tp_amb_emissao="2") == 1
+
+
+AJUSTE = "Ajuste de NF3e homologado"
+
+
+class TestAjusteHomologadoNaConsulta:
+    """110 na consulta (Visão Geral §4.5, p. 42): situação de nota que existe, com o protocolo da autorização dela. Só
+    o `protNF3e` autoriza."""
+
+    @pytest.mark.parametrize("autorizacao", ["100", "150"])
+    async def test_v1_com_a_prova_fica_autorizada(
+        self, cliente, emissor, autorizador, autorizacao
+    ) -> None:
+        from app.exportacao.processamento import _arquivo_emitido
+
+        autorizador.respostas["recepcao"] = ErroTransporte("queda")
+        await _emitir_com_chave(cliente, emissor)
+        (documento,) = await _documentos()
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(c, "110", motivo=AJUSTE).replace(
+            b"<cStat>100</cStat>", f"<cStat>{autorizacao}</cStat>".encode()
+        )
+        resposta = await cliente.post(
+            f"/v1/nf3e/{documento.chave}/consultar", headers=emissor["cabecalho"]
+        )
+        saida = resposta.json()
+        assert (saida["situacao"], saida["cstat"], saida["motivo"]) == (
+            "autorizado",
+            autorizacao,
+            AJUSTE,
+        )
+        (gravado,) = await _documentos()
+        arquivo = _arquivo_emitido(gravado, False)
+        assert arquivo is not None and arquivo.situacao == "autorizado"
+
+    @pytest.mark.parametrize("antes", ["sem resposta", "fault", "rejeitada"])
+    async def test_v1_sem_o_protocolo_fica_incerta_com_a_mensagem(
+        self, cliente, emissor, autorizador, antes
+    ) -> None:
+        autorizador.respostas["recepcao"] = {
+            "sem resposta": ErroTransporte("queda"),
+            "fault": ErroSefazDefinitivo("soap:Sender"),
+            "rejeitada": lambda c: ret_nf3e(c, "228", com_protocolo=False),
+        }[antes]
+        await _emitir_com_chave(cliente, emissor)
+        (documento,) = await _documentos()
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(
+            c, "110", motivo=AJUSTE, com_protocolo=False
+        )
+        resposta = await cliente.post(
+            f"/v1/nf3e/{documento.chave}/consultar", headers=emissor["cabecalho"]
+        )
+        saida = resposta.json()
+        assert (saida["situacao"], saida["autorizado"]) == ("sem_confirmacao", False)
+        assert "cStat 110" in saida["motivo"] and AJUSTE in saida["motivo"]
+        assert "/consultar" in saida["proxima_acao"]
+
+    @pytest.mark.parametrize(
+        "trocar",
+        [
+            lambda r: r.replace(b"<infProt><tpAmb>2", b"<infProt><tpAmb>1"),
+            lambda r: r.replace(b"<cStat>100</cStat>", b"<cStat>228</cStat>"),
+        ],
+        ids=["outro ambiente", "protocolo de rejeição"],
+    )
+    async def test_v1_protocolo_que_nao_prova_nao_autoriza(
+        self, cliente, emissor, autorizador, trocar
+    ) -> None:
+        autorizador.respostas["recepcao"] = ErroTransporte("queda")
+        await _emitir_com_chave(cliente, emissor)
+        (documento,) = await _documentos()
+        autorizador.respostas["consulta"] = lambda c: trocar(ret_cons_sit(c, "110", motivo=AJUSTE))
+        await cliente.post(f"/v1/nf3e/{documento.chave}/consultar", headers=emissor["cabecalho"])
+        situacao = await cliente.get(f"/v1/nf3e/{documento.chave}", headers=emissor["cabecalho"])
+        assert (situacao.json()["situacao"], situacao.json()["protocolo"]) == (
+            "sem_confirmacao",
+            None,
+        )
+
+    async def test_v1_a_ja_autorizada_continua_como_esta(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        chave = await _autorizada(cliente, emissor)
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(
+            c, "110", motivo=AJUSTE, com_protocolo=False
+        )
+        resposta = await cliente.post(f"/v1/nf3e/{chave}/consultar", headers=emissor["cabecalho"])
+        assert (resposta.json()["situacao"], resposta.json()["cstat"]) == ("autorizado", "100")
+
+    @pytest.mark.parametrize(
+        "envio",
+        [ErroTransporte("queda"), ErroSefazDefinitivo("soap:Sender")],
+        ids=["queda", "fault"],
+    )
+    async def test_v2_incerta_sem_prova_e_autorizada_com_ela(
+        self, cliente, tenant_pronto, autorizador, envio
+    ) -> None:
+        autorizador.respostas["recepcao"] = envio
+        corpo = v2._corpo()
+        await v2._emitir(cliente, tenant_pronto, corpo)
+        rota = f"/v2/nf3e/documentos/{corpo['referencia']}/reconsultar"
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(
+            c, "110", motivo=AJUSTE, com_protocolo=False
+        )
+        sem = (await cliente.post(rota, headers=tenant_pronto["cabecalho"])).json()
+        assert (sem["estado"], sem["rejeicao"]) == ("situacao_incerta", None)
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(c, "110", motivo=AJUSTE)
+        com = (await cliente.post(rota, headers=tenant_pronto["cabecalho"])).json()
+        assert (com["estado"], com["prova"]["cStat"]) == ("autorizado", "100")
 
 
 async def test_sem_xml_guardado_o_xml_e_o_pdf_dao_o_mesmo_erro(

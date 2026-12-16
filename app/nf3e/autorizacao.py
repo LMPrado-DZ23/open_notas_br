@@ -24,6 +24,9 @@ from app.nf3e import MODELO, NS, SCHEMA_PROC, VERSAO, ErroNF3e, ler_xml, validar
 from app.nf3e.gerador import dv_chave
 
 CSTAT_AUTORIZADA = frozenset({"100", "150"})
+#: Duplicidade (MOC NF3e 1.00a, Anexo I: 204, G46; 539, G45): a nota pode existir no autorizador. Não é rejeição nem
+#: autorização (ONB-030); a consulta da chave decide.
+CSTAT_INCERTA = frozenset({"204", "539"})
 _PROTOCOLO = re.compile(r"[0-9]{16}")
 _CHAVE = re.compile(r"[0-9]{6}[A-Z0-9]{12}[0-9]{26}")
 #: Campos da prova, na ordem da ONB-032.
@@ -146,6 +149,7 @@ def prova_completa(prova: dict[str, str | None], *, tp_amb: str) -> bool:
 __all__ = [
     "CAMPOS_PROVA",
     "CSTAT_AUTORIZADA",
+    "CSTAT_INCERTA",
     "ResultadoNF3e",
     "chave_valida",
     "extrair_prova",

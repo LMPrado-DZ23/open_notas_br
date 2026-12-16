@@ -1006,6 +1006,8 @@ export interface Nf3e {
   autorizado: boolean;
   cancelado_em?: string | null;
   eventos: EventoNf3e[];
+  /** Presente em `sem_confirmacao`: como resolver a incerteza. */
+  proxima_acao?: string | null;
   contingencia?: Contingencia | null;
 }
 

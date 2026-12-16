@@ -2,7 +2,7 @@
 
 Entrada `consSitNF3e` (DP01 a DP05: `tpAmb`, `xServ`=CONSULTAR, `chNF3e`), validada no XSD antes de sair.
 Retorno `retConsSitNF3e` (DR01 a DR09), validado no XSD ao chegar: `cStat` 100/150 (autorizada), 101
-(cancelamento homologado), 102 (substituição homologada) ou 217 (não consta), com o `protNF3e` e os
+(cancelamento homologado), 102 (substituição homologada), 110 (ajuste homologado) ou 217 (não consta), com o `protNF3e` e os
 `procEventoNF3e` da nota. Consulta é leitura: nunca reenvia nada.
 
 **Eventos.** No `consSitNF3eTiposBasico_v1.00.xsd` cada `procEventoNF3e` do retorno é um invólucro com **um**
@@ -33,8 +33,9 @@ from app.nfe.transporte import ClienteSefaz, TransporteSOAP
 SERVICO = servicos_soap.NF3E_CONSULTA
 CSTAT_NAO_CONSTA = "217"
 #: Situações em que a nota foi autorizada e o `protNF3e` é o da autorização (§4.5, "Final do Processamento"):
-#: 100/150 autorizada, 101 cancelamento homologado, 102 substituição homologada.
-CSTAT_COM_AUTORIZACAO = frozenset({"100", "150", "101", "102"})
+#: 100/150 autorizada, 101 cancelamento homologado, 102 substituição homologada, 110 ajuste homologado (na NF-e o 110 é
+#: denegação; aqui não).
+CSTAT_COM_AUTORIZACAO = frozenset({"100", "150", "101", "102", "110"})
 
 
 @dataclass(frozen=True, slots=True)
