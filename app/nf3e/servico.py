@@ -104,6 +104,10 @@ SEM_RESPOSTA = "sem resposta válida do autorizador: consulte a chave antes de r
 #: A consulta diz que a nota não está mais viva (101 cancelamento, 102 substituição homologados), mas não traz
 #: a prova do evento: a autorização gravada não vale como "autorizada" até a reconsulta trazer o evento.
 CSTAT_ENCERRADA = frozenset({"101", "102"})
+#: Rejeições da autorização em que o autorizador já tem uma NF3e com este número (MOC NF3e 1.00a, Anexo I, Validações
+#: do Banco de Dados, p. 11 e 12): 539 duplicidade com outra chave (G45), 204 duplicidade (G46), 218 já cancelada
+#: (G47) e 224 já substituída (G48).
+CSTAT_NUMERO_PRESO = frozenset({"204", "218", "224", "539"})
 
 
 class RespostaForaDoLeiaute(ErroTransporte):
@@ -202,13 +206,15 @@ def numero_reaproveitavel(anterior: FiscalDocument, *, pedido: NF3eIn, tp_amb_em
     if (
         anterior.xml_autorizado
         or encerrada_sem_prova(anterior)
+        or anterior.codigo_status in CSTAT_NUMERO_PRESO
         or anterior.codigo_status in (SEM_CONFIRMACAO, RECUSA_ENVELOPE, CANCELADA)
     ):
         raise ErroDeCliente(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
             detalhe=(
                 f"sem prova de que o autorizador não guardou a NF3e {anterior.chave} (situação "
-                f"{anterior.codigo_status}): reconsulte; só rejeição ou 217 liberam o número"
+                f"{anterior.codigo_status}): reconsulte, ou emita sem substituir, com número novo; só 217 ou "
+                "rejeição que não acuse nota já existente libera o número"
             ),
         )
     return int(anterior.numero or "")

@@ -766,11 +766,12 @@ def test_so_as_rotas_travadas_transmitem_nf3e() -> None:
     assert "exigir_producao_habilitada(" in fontes["app/contingencia/regularizacao_nfce.py"]
 
 
-@pytest.mark.parametrize("marca", ["101", "102", "CANCELADA"])
+@pytest.mark.parametrize("marca", ["101", "102", "204", "218", "224", "539", "CANCELADA"])
 async def test_numero_de_nota_que_existiu_no_autorizador_nao_e_reaproveitado(
     cliente, tenant_pronto, autorizador, marca
 ) -> None:
-    """101 (cancelada) e 102 (substituída) sem `nf3eProc` deixam o registro v2 `rejeitado`, que é substituível: a
+    """101 (cancelada) e 102 (substituída) sem `nf3eProc`, e as rejeições que acusam nota já existente (MOC NF3e 1.00a,
+    Anexo I, G45 a G48: 539, 204, 218 e 224), deixam o registro v2 `rejeitado`, que é substituível: a
     guarda do número é que impede uma segunda NF3e com ele."""
     cstat = marca if marca.isdigit() else "228"
     autorizador.respostas["recepcao"] = lambda c: ret_nf3e(c, cstat, com_protocolo=False)
