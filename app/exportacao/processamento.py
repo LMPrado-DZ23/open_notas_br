@@ -695,19 +695,16 @@ async def _ainda_fora(
     """
     if not eventos:
         return eventos
-    gravados = set(
-        (
-            await sessao.execute(
-                select(ExportacaoItem.origem, ExportacaoItem.origem_id).where(
-                    ExportacaoItem.exportacao_id == pedido.id,
-                    ExportacaoItem.tipo == "evento",
-                    ExportacaoItem.origem_id.in_([evento.origem_id for evento in eventos]),
-                )
+    gravados = {
+        (origem, origem_id)
+        for origem, origem_id in await sessao.execute(
+            select(ExportacaoItem.origem, ExportacaoItem.origem_id).where(
+                ExportacaoItem.exportacao_id == pedido.id,
+                ExportacaoItem.tipo == "evento",
+                ExportacaoItem.origem_id.in_([evento.origem_id for evento in eventos]),
             )
         )
-        .tuples()
-        .all()
-    )
+    }
     return [evento for evento in eventos if (evento.origem, evento.origem_id) not in gravados]
 
 
