@@ -13,7 +13,6 @@ Inscrição Estadual - NFC-e").
 
 from __future__ import annotations
 
-import re
 import uuid
 from dataclasses import dataclass
 from typing import Final, Literal
@@ -28,7 +27,16 @@ from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.numeracao import NumeracaoNFe
 from app.db.models.produtor_rural import ProdutorRural
-from notasbr.cadastros import cpf_valido
+from notasbr.cadastros import (
+    MENSAGEM_CNPJ_INVALIDO,
+    cpf_valido,
+    forma_cnpj,
+    forma_cnpj_ou_cpf,
+    mesma_raiz,
+    normalizar_cnpj,
+    raiz_cnpj,
+)
+from notasbr.chave import cnpj_da_chave
 
 NS: Final = "http://www.portalfiscal.inf.br/nfe"
 #: Faixa de série que identifica o emitente CPF na chave (NT 2018.001 v1.10, G04e, J02e e BA02-30).
@@ -47,18 +55,19 @@ class Identidade:
 
 
 def tag_do_documento(documento: str, erro: type[Exception], papel: str) -> str:
-    """`CNPJ` (14 dígitos) ou `CPF` (11, DV conferido) para a tag do autor ou interessado; recusa o resto com `erro`.
+    """`CNPJ` (14 posições, letras aceitas) ou `CPF` (11, DV conferido) para a tag do autor ou interessado; recusa o resto com `erro`.
 
     Os leiautes de evento (`leiauteEvento_v1.00.xsd`, P10/P11), de manifestação (`leiauteConfRecebto_v1.00.xsd`) e de
-    distribuição (`distDFeInt_v1.01.xsd`, A05/A06) são escolha entre CNPJ e CPF. A mensagem não leva o valor: CPF com pontuação também tem 14 posições.
+    distribuição (`distDFeInt_v1.01.xsd`, A05/A06) são escolha entre CNPJ e CPF. A mensagem não leva o valor: CPF com pontuação também tem 14
+    posições.
     """
     if len(documento) == 11:
-        if not (documento.isdigit() and cpf_valido(documento)):
+        if not (forma_cnpj_ou_cpf(documento) and cpf_valido(documento)):
             raise erro(f"CPF do {papel} inválido (dígito verificador ou formato)")
         return "CPF"
-    if len(documento) != 14 or not documento.isdigit():
+    if not forma_cnpj(documento):
         raise erro(
-            f"CNPJ do {papel} precisa ter 14 dígitos (recebido com {len(documento)} posições)"
+            f"CNPJ do {papel} inválido: {MENSAGEM_CNPJ_INVALIDO} (recebido com {len(documento)} posições)"
         )
     return "CNPJ"
 
@@ -73,7 +82,7 @@ def da_chave(chave: str) -> Identidade:
     serie = int(chave[22:25])
     if serie in SERIES_CHAVE_CPF:
         return Identidade("CPF", chave[9:20])
-    return Identidade("CNPJ", chave[6:20])
+    return Identidade("CNPJ", cnpj_da_chave(chave))
 
 
 def do_xml(raiz: etree._Element) -> Identidade | None:
@@ -90,7 +99,7 @@ def do_certificado(certificado: object) -> Identidade | None:
     cpf = getattr(certificado, "cpf", None)
     if cpf:
         return Identidade("CPF", cpf)
-    cnpj = re.sub(r"[^0-9A-Z]", "", (getattr(certificado, "cnpj", None) or "").upper())
+    cnpj = normalizar_cnpj(getattr(certificado, "cnpj", None))
     return Identidade("CNPJ", cnpj) if cnpj else None
 
 
@@ -112,14 +121,15 @@ def exigir_certificado_do_emitente(certificado: object, emitente: Identidade) ->
                 ),
             )
         return
-    base = titular.documento[:8] if titular is not None and titular.tipo == "CNPJ" else ""
-    if base != emitente.documento[:8]:
+    do_titular = titular.documento if titular is not None and titular.tipo == "CNPJ" else None
+    if not mesma_raiz(do_titular, emitente.documento):
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
             detalhe=(
                 "o certificado é de pessoa física e o emitente é CNPJ"
                 if titular is not None and titular.tipo == "CPF"
-                else f"CNPJ-base do certificado {base or 'ausente'} ≠ CNPJ-base do emitente {emitente.documento[:8]}"
+                else f"CNPJ-base do certificado {raiz_cnpj(do_titular) or 'ausente'} ≠ CNPJ-base do emitente "
+                f"{raiz_cnpj(emitente.documento)}"
             ),
         )
 

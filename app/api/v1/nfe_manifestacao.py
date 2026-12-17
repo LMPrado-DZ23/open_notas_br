@@ -3,7 +3,9 @@
 Por que é uma rota e não parte da emissão: manifestação é sobre nota **de terceiro**, recebida por DF-e. Ela não
 exige que exista `fiscal_document` nosso — e é exatamente por isso que tem tabela própria.
 
-A URL vem da tabela `webservices_sefaz` (`NFeRecepcaoEvento`), a mesma linha que o cancelamento usa. **Sem linha
+A URL vem da tabela `webservices_sefaz` (`NFeRecepcaoEvento`) e é a do **Ambiente Nacional** (`uf = 'AN'`): o evento
+de manifestação leva `cOrgao` 90, que é o AN, e não a UF da chave (o cancelamento, esse sim, vai à UF do emitente). A
+página oficial "Relação de Serviços Web" lista o `RecepcaoEvento` 4.00 na seção Ambiente Nacional. **Sem linha
 na tabela, a rota recusa** com `TRANSMISSAO_NAO_DISPONIVEL`: melhor dizer que não há endpoint cadastrado do que
 inventar host.
 """
@@ -20,12 +22,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
+from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
-from app.core.ufs import sigla_de
+from app.core.identificadores import chave_da_rota
+from app.core.transmissao import MODELO_NFE as SLUG_NFE
+from app.core.transmissao import exigir_producao_habilitada
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
-from app.nfe.manifestacao import DESCRICOES, ErroManifestacao
+from app.nfe.manifestacao import DESCRICOES, ErroManifestacao, ErroManifestacaoCnpjAlfa
 from app.nfe.manifestacao_servico import (
     ManifestacaoRecusada,
     manifestacoes_da_chave,
@@ -39,6 +44,8 @@ from app.rbac.permissoes import Permissao
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
 MODELO_NFE = "55"
+#: `cOrgao` 90 da manifestação: o endpoint é o da linha `AN` (ver docstring do módulo).
+UF_AMBIENTE_NACIONAL = "AN"
 TipoManifestacao = Literal["210200", "210210", "210220", "210240"]
 
 
@@ -114,11 +121,7 @@ async def _url_evento(db: AsyncSession, *, uf: str, ambiente: str) -> str:
 
 
 def _chave_valida(chave: str) -> str:
-    if len(chave) != 44 or not chave.isdigit():
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO, detalhe="chave de acesso deve ter 44 dígitos"
-        )
-    return chave
+    return chave_da_rota(chave)
 
 
 def _tenant_do_sujeito(sujeito: Sujeito) -> Tenant:
@@ -141,8 +144,9 @@ async def manifestar_chave(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> ManifestacaoOut:
-    _chave_valida(chave)
+    chave = _chave_valida(chave)
     tenant = _tenant_do_sujeito(sujeito)
+    exigir_producao_habilitada(tenant, modelo=SLUG_NFE, ambiente=ambiente_fiscal(pedido.ambiente))
 
     registro_certificado = await certificados.ativo(db, tenant.id)
     if registro_certificado is None:
@@ -158,7 +162,7 @@ async def manifestar_chave(
             detalhe="certificado sem CNPJ no titular: não há destinatário para manifestar",
         )
 
-    url = await _url_evento(db, uf=sigla_de(chave[:2]), ambiente=pedido.ambiente)
+    url = await _url_evento(db, uf=UF_AMBIENTE_NACIONAL, ambiente=pedido.ambiente)
 
     try:
         resultado = await manifestar(
@@ -173,6 +177,8 @@ async def manifestar_chave(
             transporte=transporte,
             justificativa=pedido.justificativa,
         )
+    except ErroManifestacaoCnpjAlfa as exc:
+        raise ErroDeCliente(CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO, detalhe=str(exc)) from exc
     except ErroManifestacao as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
     except ManifestacaoRecusada as exc:
@@ -210,7 +216,7 @@ async def historico(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> HistoricoOut:
-    _chave_valida(chave)
+    chave = _chave_valida(chave)
     registros = await manifestacoes_da_chave(db, tenant.id, chave)
     return HistoricoOut(
         chave=chave,

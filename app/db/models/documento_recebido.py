@@ -26,11 +26,13 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
     Text,
     UniqueConstraint,
     Uuid,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -111,6 +113,51 @@ class DocumentoRecebido(Base, MixinId, MixinTimestamps):
     )
 
 
+class EventoRecebido(Base, MixinId):
+    """Evento de **quem recebeu** o documento: o tomador do CT-e e do CT-e OS (prestação em desacordo, 610110 e 610111)
+    e o contratante do MDF-e (confirmação do serviço, 110117).
+
+    Tabela própria porque `nfe_eventos.fiscal_document_id` é NOT NULL e aponta para documento emitido por nós
+    (como a manifestação da NF-e, que também não cabe ali); aqui o evento pende de `documentos_recebidos`. Mesmas
+    colunas de `nfe_eventos` para o registro comum (`app.cte.evento_registro`): a intenção é gravada antes do
+    envio com `cstat` nulo, e só o desfecho conhecido a resolve.
+    """
+
+    __tablename__ = "eventos_recebido"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    documento_recebido_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("documentos_recebidos.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    #: Código oficial (`610110`, `610111`).
+    tipo_evento: Mapped[str] = mapped_column(String(6), nullable=False)
+    sequencia: Mapped[int] = mapped_column(Integer, nullable=False)
+    cstat: Mapped[str | None] = mapped_column(String(4))
+    motivo: Mapped[str | None] = mapped_column(Text)
+    protocolo_evento: Mapped[str | None] = mapped_column(String(15))
+    xml_evento: Mapped[str | None] = mapped_column(Text)
+    proc_evento: Mapped[str | None] = mapped_column(Text)
+    #: Tentativa em voo: pendente (`cstat` nulo) com reserva vigente não é reenviada (`app.core.retorno_de_evento`).
+    reservado_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()"), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "documento_recebido_id",
+            "tipo_evento",
+            "sequencia",
+            name="uq_eventos_recebido_documento_tipo_sequencia",
+        ),
+        Index("ix_eventos_recebido_tenant_tipo", "tenant_id", "tipo_evento"),
+    )
+
+
 __all__ = [
     "DIRECOES",
     "MANIFESTACOES",
@@ -118,4 +165,5 @@ __all__ = [
     "SITUACOES",
     "TIPOS",
     "DocumentoRecebido",
+    "EventoRecebido",
 ]

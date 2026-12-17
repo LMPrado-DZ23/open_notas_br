@@ -95,6 +95,15 @@ ROTAS_COM_METODO = {
         "/v1/tributario/codigos/${encodeURIComponent(grupo)}",
     ),
     "/v1/tributario/grupos": ("gruposFiscais", "/v1/tributario/grupos"),
+    # NFS-e: substituição e reconciliação (o guia do Brizu usa as duas pelo SDK).
+    "/v1/emissoes/{invoice_id}/substituicao": (
+        "substituirEmissao",
+        "/v1/emissoes/${encodeURIComponent(invoiceId)}/substituicao",
+    ),
+    "/v1/emissoes/{invoice_id}/reconciliar": (
+        "reconciliarEmissao",
+        "/v1/emissoes/${encodeURIComponent(invoiceId)}/reconciliar",
+    ),
     "/v1/nfe/{chave}/cancelar": ("cancelarNfe", "/v1/nfe/${encodeURIComponent(chave)}/cancelar"),
     "/v1/nfe/{chave}/carta-correcao": (
         "cartaCorrecaoNfe",
@@ -114,6 +123,11 @@ ROTAS_COM_METODO = {
     "/v1/nfce/{chave}/cancelamento": (
         "enfileirarCancelamentoNfce",
         "/v1/nfce/${encodeURIComponent(chave)}/cancelamento",
+    ),
+    "/v1/nfce/epec/servicos": ("servicosEpecNfce", "/v1/nfce/epec/servicos"),
+    "/v1/nfce/{chave}/cancelamento-substituicao": (
+        "cancelarNfcePorSubstituicao",
+        "/v1/nfce/${encodeURIComponent(chave)}/cancelamento-substituicao",
     ),
     "/v1/nfce/{chave}/cancelamento/preparar": (
         "prepararCancelamentoNfce",
@@ -142,6 +156,14 @@ ROTAS_COM_METODO = {
     # CT-e (57) e MDF-e (58) — mesma lacuna, famílias diferentes.
     "/v1/transportes/cte/emitir": ("emitirCte", "/v1/transportes/cte/emitir"),
     "/v1/transportes/mdfe/emitir": ("emitirMdfe", "/v1/transportes/mdfe/emitir"),
+    "/v1/transportes/cte-simplificado": (
+        "gerarCteSimplificado",
+        "/v1/transportes/cte-simplificado",
+    ),
+    "/v1/transportes/cte-simplificado/emitir": (
+        "emitirCteSimplificado",
+        "/v1/transportes/cte-simplificado/emitir",
+    ),
     "/v1/transportes/cte-os": ("gerarCteOs", "/v1/transportes/cte-os"),
     "/v1/transportes/cte-os/emitir": ("emitirCteOs", "/v1/transportes/cte-os/emitir"),
     "/v1/transportes/cte-os/{chave}": (
@@ -167,6 +189,58 @@ ROTAS_COM_METODO = {
     "/v1/transportes/cte/{chave}/carta-correcao": (
         "cartaCorrecaoCte",
         "/v1/transportes/cte/${encodeURIComponent(chave)}/carta-correcao",
+    ),
+    "/v1/transportes/cte/{chave}/registro-multimodal": (
+        "registroMultimodalCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/registro-multimodal",
+    ),
+    "/v1/transportes/cte/{chave}/comprovante-entrega": (
+        "comprovanteEntregaCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/comprovante-entrega",
+    ),
+    "/v1/transportes/cte/{chave}/comprovante-entrega/cancelar": (
+        "cancelarComprovanteEntregaCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/comprovante-entrega/cancelar",
+    ),
+    "/v1/transportes/cte/{chave}/insucesso-entrega": (
+        "insucessoEntregaCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/insucesso-entrega",
+    ),
+    "/v1/transportes/cte/{chave}/insucesso-entrega/cancelar": (
+        "cancelarInsucessoEntregaCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/insucesso-entrega/cancelar",
+    ),
+    "/v1/transportes/cte-os/{chave}/gtv": (
+        "gtvCteOs",
+        "/v1/transportes/cte-os/${encodeURIComponent(chave)}/gtv",
+    ),
+    "/v1/transportes/cte/{chave}/desacordo": (
+        "desacordoCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/desacordo",
+    ),
+    "/v1/transportes/cte/{chave}/desacordo/cancelar": (
+        "cancelarDesacordoCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/desacordo/cancelar",
+    ),
+    "/v1/transportes/cte-os/{chave}/desacordo": (
+        "desacordoCteOs",
+        "/v1/transportes/cte-os/${encodeURIComponent(chave)}/desacordo",
+    ),
+    "/v1/transportes/cte-os/{chave}/desacordo/cancelar": (
+        "cancelarDesacordoCteOs",
+        "/v1/transportes/cte-os/${encodeURIComponent(chave)}/desacordo/cancelar",
+    ),
+    "/v1/transportes/mdfe/{chave}/pagamento-operacao": (
+        "pagamentoOperacaoMdfe",
+        "/v1/transportes/mdfe/${encodeURIComponent(chave)}/pagamento-operacao",
+    ),
+    "/v1/transportes/mdfe/{chave}/alteracao-pagamento": (
+        "alteracaoPagamentoMdfe",
+        "/v1/transportes/mdfe/${encodeURIComponent(chave)}/alteracao-pagamento",
+    ),
+    "/v1/transportes/mdfe/{chave}/confirmacao-servico": (
+        "confirmacaoServicoMdfe",
+        "/v1/transportes/mdfe/${encodeURIComponent(chave)}/confirmacao-servico",
     ),
     "/v1/transportes/mdfe/{chave}/cancelar": (
         "cancelarMdfe",
@@ -234,10 +308,19 @@ ROTAS_COM_METODO = {
         "/v2/vendas/${encodeURIComponent(referencia)}/pagamento-confirmado",
     ),
     "/v2/preflight": ("preflight", "/v2/preflight?"),
+    "/v1/exportacoes": ("solicitarExportacao", "/v1/exportacoes"),
+    "/v1/exportacoes/{exportacao_id}": (
+        "exportacao",
+        "/v1/exportacoes/${encodeURIComponent(exportacaoId)}",
+    ),
+    "/v1/exportacoes/{exportacao_id}/arquivo": (
+        "baixarExportacao",
+        "/v1/exportacoes/${encodeURIComponent(exportacaoId)}/arquivo",
+    ),
 }
 
 #: Famílias cujas rotas o cliente tipado precisa cobrir. NF-e era a única verificada.
-FAMILIAS = ("/v1/nfe/", "/v1/nfce/", "/v1/transportes/", "/v2/recebidos")
+FAMILIAS = ("/v1/nfe/", "/v1/nfce/", "/v1/transportes/", "/v2/recebidos", "/v1/exportacoes")
 
 
 class TestRotas:

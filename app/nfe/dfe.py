@@ -31,6 +31,7 @@ from app.core import xml_seguro
 from app.core.ufs import codigo_de
 from app.nfe.identidade import tag_do_documento
 from app.nfe.validacao import ErroValidacaoNFe
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 VERSAO = "1.01"
@@ -111,7 +112,8 @@ def _validar(xml: bytes) -> None:
 
 
 def _base(*, cnpj: str, ambiente: str, uf: str | None) -> etree._Element:
-    # NT 2014.002 v1.40, 3.4.2 e A05/A06: o interessado é o CNPJ da empresa ou o CPF da pessoa física.
+    # NT 2014.002 v1.40, 3.4.2 e A05/A06: o interessado é o CNPJ da empresa ou o CPF da pessoa física. O `TCnpj` do
+    # `tiposDistDFe_v1.01.xsd` (PL_NFeDistDFe_104) é `[0-9A-Z]{12}[0-9]{2}`: CNPJ alfanumérico aceito.
     tag = tag_do_documento(cnpj, ErroValidacaoNFe, "interessado")
     if ambiente not in {"1", "2"}:
         raise ErroValidacaoNFe(f"ambiente precisa ser '1' ou '2': {ambiente!r}")
@@ -162,8 +164,8 @@ def montar_cons_nsu(*, cnpj: str, nsu: str, ambiente: str, uf: str | None = None
 
 def montar_cons_chave(*, cnpj: str, chave: str, ambiente: str, uf: str | None = None) -> bytes:
     """Pedido `consChNFe`: uma NF-e pela chave de acesso."""
-    if len(chave) != 44 or not chave.isdigit():
-        raise ErroValidacaoNFe(f"chave da NF-e precisa ter 44 dígitos: {chave!r}")
+    if not forma_chave(chave):
+        raise ErroValidacaoNFe(f"{MENSAGEM_CHAVE_INVALIDA}: {chave!r}")
     raiz = _base(cnpj=cnpj, ambiente=ambiente, uf=uf)
     grupo = etree.SubElement(raiz, f"{{{NS}}}consChNFe")
     etree.SubElement(grupo, f"{{{NS}}}chNFe").text = chave

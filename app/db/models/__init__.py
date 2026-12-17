@@ -20,7 +20,7 @@ from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.credencial_municipal import CredencialMunicipalTenant
 from app.db.models.distribuicao_dfe import DistribuicaoDfeControle, DistribuicaoDfeDocumento
 from app.db.models.dlq import ItemDLQ
-from app.db.models.documento_recebido import DocumentoRecebido
+from app.db.models.documento_recebido import DocumentoRecebido, EventoRecebido
 from app.db.models.enums import (
     AmbienteFiscal,
     OrigemFatura,
@@ -36,6 +36,7 @@ from app.db.models.enums import (
     StatusWebhook,
     TipoDocumento,
 )
+from app.db.models.exportacao import Exportacao, ExportacaoItem, ExportacaoParte
 from app.db.models.frete import FreteCredencial
 from app.db.models.invoice import (
     FiscalDocument,
@@ -48,6 +49,7 @@ from app.db.models.municipio import MunicipioNFSe
 from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
 from app.db.models.nfce_regularizacao import NfceRegularizacao
+from app.db.models.nfse_lote_municipal import NfseLoteMunicipal, StatusLoteMunicipal
 from app.db.models.numeracao import NumeracaoNFe
 from app.db.models.ops import BatchJob, TaxAssessment, WebhookDelivery
 from app.db.models.procuracao import Procuracao
@@ -83,7 +85,11 @@ __all__ = [
     "DocumentoV2",
     "Empresa",
     "Estabelecimento",
+    "EventoRecebido",
     "EventoV2",
+    "Exportacao",
+    "ExportacaoItem",
+    "ExportacaoParte",
     "FiscalDocument",
     "FreteCredencial",
     "Invoice",
@@ -95,6 +101,7 @@ __all__ = [
     "NfceRegularizacao",
     "NfeEventoRTC",
     "NfeManifestacao",
+    "NfseLoteMunicipal",
     "NumeracaoNFe",
     "OrigemFatura",
     "Papel",
@@ -110,6 +117,7 @@ __all__ = [
     "StatusConsultaReciboNfce",
     "StatusFatura",
     "StatusLote",
+    "StatusLoteMunicipal",
     "StatusRegularizacao",
     "StatusTenant",
     "StatusWebhook",

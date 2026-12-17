@@ -23,10 +23,21 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # pragma: no cover - só tipagem
+    from app.nfe.csc import CscAberto
     from app.nfe.reforma import TributoReforma
     from app.nfe.responsavel_tecnico import ResponsavelTecnico
 
-from notasbr.cadastros import cnpj_valido, cpf_valido
+from notasbr.cadastros import (
+    MENSAGEM_CNPJ_INVALIDO,
+    PADRAO_CPF,
+    CnpjAlfanumericoNaoAceito,
+    cnpj_valido,
+    cpf_valido,
+    exigir_cnpj_alfa_vigente,
+    forma_cnpj,
+    forma_cnpj_ou_cpf,
+)
+from notasbr.chave import dv_modulo11
 
 NS_NFE = "http://www.portalfiscal.inf.br/nfe"
 VERSAO = "4.00"
@@ -161,14 +172,16 @@ class NotaFiscal:
     url_qrcode: str | None = None
     #: URL pública distinta para consulta da NFC-e pela chave de acesso.
     url_consulta: str | None = None
+    #: Versão do QR Code da NFC-e (`app.nfe.qrcode_uf`): "3" sem CSC; "2" só on-line, com o CSC do cofre.
+    versao_qrcode: str = "3"
+    #: CSC aberto do cofre (`app.nfe.csc`), só para o QR Code v2. Fora do `repr`: nunca aparece em log ou erro.
+    csc: CscAberto | None = field(default=None, repr=False)
     #: `tpEmis`: 1=normal; NF-e 4=EPEC, 6=SVC-AN, 7=SVC-RS; NFC-e 9=off-line. Faz parte da chave de acesso.
     tipo_emissao: str = "1"
     #: `dhCont` e `xJust` (B28/B29): obrigatórios fora da emissão normal (MOC 7.0 Anexo III §2.1.3.5 e §2.1.4;
     #: Anexo IV §3: "Nos casos de contingências 4 e 9 o contribuinte deverá preencher, obrigatoriamente").
     dh_contingencia: datetime | None = None
     justificativa_contingencia: str | None = None
-    #: Assinatura já produzida pela camada de cofre para o QR Code offline. Nunca é chave privada.
-    assinatura_qrcode: str | None = None
     #: Presencial=1, internet=2, teleatendimento=3, outros=9.
     modalidade_frete: str = "9"
     cnpj_transportadora: str | None = None
@@ -202,12 +215,13 @@ class NotaFiscal:
             raise ErroDeNFe("NFC-e exige URL pública para o QR Code")
         if self.modelo == "65" and not self.url_consulta:
             raise ErroDeNFe("NFC-e exige URL pública de consulta pela chave")
-        if self.modelo == "65" and self.tipo_emissao not in {"1", "9"}:
-            raise ErroDeNFe("NFC-e aceita tpEmis 1 (normal) ou 9 (contingência offline)")
-        if self.modelo == "65" and self.tipo_emissao == "9" and not self.assinatura_qrcode:
-            raise ErroDeNFe("NFC-e offline exige assinatura do QR Code")
-        if self.modelo == "65" and self.tipo_emissao != "9" and self.assinatura_qrcode:
-            raise ErroDeNFe("assinatura do QR Code só pode ser informada em NFC-e offline")
+        if self.modelo == "65" and self.tipo_emissao not in {"1", "4", "9"}:
+            raise ErroDeNFe(
+                "NFC-e aceita tpEmis 1 (normal), 9 (contingência offline) ou, só em SP, 4 (EPEC)"
+            )
+        if self.modelo == "65" and self.tipo_emissao == "4" and self.emitente.uf.upper() != "SP":
+            # MOC 7.0 Anexo I, B22-60 (714): EPEC da NFC-e "a critério da UF"; só SP o mantém (NT 2016.002 v1.61).
+            raise ErroDeNFe("EPEC da NFC-e (tpEmis 4) só existe em SP")
         if self.modelo == "55" and self.tipo_emissao not in TPEMIS_NFE:
             # Anexo IV §2: a off-line (9) é só da NFC-e; FS/FS-DA (2/5) não são emitidas por este motor.
             raise ErroDeNFe("NF-e aceita tpEmis 1 (normal), 4 (EPEC), 6 (SVC-AN) ou 7 (SVC-RS)")
@@ -224,13 +238,14 @@ class NotaFiscal:
             )
         if self.emitente.cpf is not None:
             self._validar_emitente_cpf()
-        elif not re.fullmatch(r"\d{14}", self.emitente.cnpj):
-            raise ErroDeNFe("CNPJ do emitente deve ter 14 dígitos")
+        elif not forma_cnpj(self.emitente.cnpj):
+            raise ErroDeNFe(f"CNPJ do emitente: {MENSAGEM_CNPJ_INVALIDO}")
         elif self.serie not in SERIES_EMITENTE_CNPJ:
             raise ErroDeNFe(
                 f"série {self.serie} fora da faixa do emitente CNPJ com aplicativo próprio, 000 a 889 (NT 2018.001 "
                 "v1.10, 3.2; B26-10, rejeição 244; C02-30, rejeição 503)"
             )
+        self._validar_vigencia_cnpj_alfa()
         if self.destinatario is None:
             # MOC 7.0, Anexo I, E01-20 (719): a NF-e exige destinatário; a NFC-e aceita consumidor não
             # identificado.
@@ -266,7 +281,7 @@ class NotaFiscal:
             raise ErroDeNFe(
                 "emitente com CPF e CNPJ: informe só um (o leiaute é escolha entre C02 e C02a)"
             )
-        if not re.fullmatch(r"\d{11}", cpf) or not cpf_valido(cpf):
+        if not re.fullmatch(PADRAO_CPF, cpf) or not cpf_valido(cpf):
             raise ErroDeNFe(
                 "CPF do emitente (emitente.cpf) inválido: formato ou dígito verificador (regra C02a-20, rejeição 401)"
             )
@@ -303,12 +318,27 @@ class NotaFiscal:
         if emissao.tzinfo is not None and self.dh_contingencia > emissao:
             raise ErroDeNFe("dhCont (entrada em contingência) não pode ser posterior à emissão")
 
+    def _validar_vigencia_cnpj_alfa(self) -> None:
+        """NT 2025.001, cronograma e Nota aos Autorizadores do §4: antes da implantação no ambiente, a SEFAZ
+        rejeita CNPJ alfanumérico por falha no DV. Recusar aqui evita gastar número com nota que volta rejeitada."""
+        quando = (self.dh_emissao or datetime.now(UTC)).date()
+        documentos = [self.emitente.cnpj]
+        if self.destinatario is not None and self.destinatario.id_estrangeiro is None:
+            documentos.append(self.destinatario.documento)
+        try:
+            for cnpj in documentos:
+                exigir_cnpj_alfa_vigente(
+                    cnpj, ambiente=self.ambiente, quando=quando, documento="NF-e/NFC-e"
+                )
+        except CnpjAlfanumericoNaoAceito as erro:
+            raise ErroDeNFe(str(erro)) from erro
+
     @staticmethod
     def _validar_destinatario(destinatario: Destinatario) -> None:
         if destinatario.id_estrangeiro is not None:
             return  # formato conferido pelo XSD (`idEstrangeiro`)
-        if not re.fullmatch(r"\d{11}|\d{14}", destinatario.documento):
-            raise ErroDeNFe("destinatário deve ser CPF (11) ou CNPJ (14)")
+        if not forma_cnpj_ou_cpf(destinatario.documento):
+            raise ErroDeNFe("destinatário deve ser CPF (11) ou CNPJ (14, alfanumérico aceito)")
         # Formato não basta: CPF/CNPJ com DV errado é rejeição na SEFAZ. A validação já existe na
         # biblioteca (`notasbr.cadastros`) e não era usada aqui — 11 dígitos passavam como CPF válido.
         if len(destinatario.documento) == 11:
@@ -371,11 +401,8 @@ def _codigo_uf(uf: str) -> str:
 
 
 def digito_verificador(chave43: str) -> str:
-    """Módulo 11 da chave de acesso, pesos 2..9 da direita para a esquerda."""
-    pesos = [2, 3, 4, 5, 6, 7, 8, 9]
-    soma = 0
-    for posicao, caractere in enumerate(reversed(chave43)):
-        soma += int(caractere) * pesos[posicao % 8]
-    resto = soma % 11
-    dv = 11 - resto
-    return "0" if dv >= 10 else str(dv)
+    """Módulo 11 da chave de acesso, pesos 2..9 da direita para a esquerda, letra valendo ``ASCII - 48``.
+
+    A regra mora em `notasbr.chave.dv_modulo11` (NT Conjunta 2025.001 §5); este nome fica para quem já o usa.
+    """
+    return dv_modulo11(chave43)

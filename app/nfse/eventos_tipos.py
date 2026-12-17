@@ -26,6 +26,7 @@ from typing import TypedDict
 
 from app.nfse.constants import NS_NFSE, VersaoLeiaute
 from app.nfse.leiaute import perfil
+from notasbr.cadastros import forma_cnpj
 
 
 #: Restrições lidas do schema, por tipo de campo.
@@ -211,10 +212,11 @@ TIPOS_EVENTO: dict[str, TipoEvento] = {
     ),
 }
 
-#: Tipos operados pelo contribuinte (os demais são de ofício/fisco).
+#: Tipos operados pelo contribuinte (os demais são de ofício/fisco). O 105102 não está aqui: quem o registra é o
+#: Sistema Nacional, ao gerar a substituta de uma DPS com `subst` (Anexo II v1.02, aba "TIPO EVENTOS DE NFSe",
+#: autor "MEmis"); a substituição é `POST /v1/emissoes/{id}/substituicao`.
 TIPOS_DO_CONTRIBUINTE = (
     "101101",
-    "105102",
     "202201",
     "203202",
     "204203",
@@ -323,7 +325,7 @@ def construir_evento(
     tipo = obter_tipo(codigo)
     if ambiente not in ("1", "2"):
         raise ErroDeEventoCatalogo("tpAmb deve ser '1' ou '2'")
-    if not re.fullmatch(r"[0-9A-Z]{12}[0-9]{2}", cnpj_autor):
+    if not forma_cnpj(cnpj_autor):
         raise ErroDeEventoCatalogo(f"CNPJAutor inválido: {cnpj_autor!r}")
     regra = perfil(versao)
     if not regra.chave_valida(chave):

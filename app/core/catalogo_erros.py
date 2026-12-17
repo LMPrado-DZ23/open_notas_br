@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from app.core.errors import BASE_URI, OrigemErro, Problema
+from app.core.modelos_producao import MODELOS_HABILITAVEIS
 
 
 class CodigoErro(StrEnum):
@@ -32,6 +33,8 @@ class CodigoErro(StrEnum):
     ESCOPO_INSUFICIENTE = "ESCOPO_INSUFICIENTE"
     #: O tenant não tem certificado A1 ativo — nada que exija assinatura pode seguir.
     CERTIFICADO_AUSENTE = "CERTIFICADO_AUSENTE"
+    #: NFC-e com QR Code v2 sem CSC/`idToken` da UF e do ambiente no cofre (ONB-080): nada foi numerado.
+    CSC_AUSENTE = "CSC_AUSENTE"
     #: O certificado ativo está fora da validade declarada.
     CERTIFICADO_VENCIDO = "CERTIFICADO_VENCIDO"
     #: O A1 não sobe até uma raiz ICP-Brasil confiável, um elo está fora da validade, o uso da chave não serve, o
@@ -117,6 +120,8 @@ class CodigoErro(StrEnum):
     EVENTO_NAO_PERMITIDO_NO_ESTADO = "EVENTO_NAO_PERMITIDO_NO_ESTADO"
     DOCUMENTO_SEM_XML_AUTORIZADO = "DOCUMENTO_SEM_XML_AUTORIZADO"
     CERTIFICADO_CNPJ_BASE_DIVERGENTE = "CERTIFICADO_CNPJ_BASE_DIVERGENTE"
+    #: O leiaute oficial vigente do documento ainda só aceita CNPJ (e chave) numérico.
+    CNPJ_ALFANUMERICO_NAO_ACEITO = "CNPJ_ALFANUMERICO_NAO_ACEITO"
     AMBIENTE_PRODUCAO_NAO_HABILITADO = "AMBIENTE_PRODUCAO_NAO_HABILITADO"
     AUTORIZADOR_TIMEOUT = "AUTORIZADOR_TIMEOUT"
     EVENTO_NAO_ENCONTRADO = "EVENTO_NAO_ENCONTRADO"
@@ -131,6 +136,9 @@ class CodigoErro(StrEnum):
     #: Documento recebido só como resumo (`resNFe`): XML completo e PDF só depois da manifestação e da
     #: distribuição seguinte (NT 2014.002 §2).
     RECEBIDO_SEM_XML_COMPLETO = "RECEBIDO_SEM_XML_COMPLETO"
+    #: O tenant não tem o documento na distribuição DF-e: evento de quem recebeu (tomador, destinatário) não
+    #: nasce de documento que o tenant nunca recebeu.
+    DOCUMENTO_RECEBIDO_NAO_ENCONTRADO = "DOCUMENTO_RECEBIDO_NAO_ENCONTRADO"
     #: O Ambiente Nacional recusou a manifestação do destinatário; `cstat` e `motivo` dele vão no corpo.
     MANIFESTACAO_RECUSADA = "MANIFESTACAO_RECUSADA"
     #: O autorizador respondeu e recusou o pedido no envelope (SOAP Fault, `ErroSefazDefinitivo`): não é queda de
@@ -153,6 +161,16 @@ class CodigoErro(StrEnum):
     VENDA_NAO_ENCONTRADA = "VENDA_NAO_ENCONTRADA"
     #: CSRT (NT 2018.005 §2.2): a UF já tem 5 CSRT gravados; o sexto exige revogar um antes.
     CSRT_LIMITE_DA_UF = "CSRT_LIMITE_DA_UF"
+    #: Exportação em lote (ADR 0025): pedido inexistente, de outro tenant ou de outro solicitante (mesma resposta).
+    EXPORTACAO_NAO_ENCONTRADA = "EXPORTACAO_NAO_ENCONTRADA"
+    #: O tenant já tem o máximo de exportações em andamento.
+    EXPORTACAO_LIMITE = "EXPORTACAO_LIMITE"
+    #: O ZIP ainda não está pronto (ou o pedido falhou ou foi cancelado).
+    EXPORTACAO_NAO_CONCLUIDA = "EXPORTACAO_NAO_CONCLUIDA"
+    #: O ZIP passou do prazo e foi apagado; o XML fiscal continua guardado.
+    EXPORTACAO_EXPIRADA = "EXPORTACAO_EXPIRADA"
+    #: O pedido do acesso delegado sai dos documentos, direções ou período que o tenant concedeu.
+    EXPORTACAO_FORA_DA_DELEGACAO = "EXPORTACAO_FORA_DA_DELEGACAO"
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,6 +202,15 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Certificado digital ausente",
         mensagem="o tenant não tem certificado A1 ativo",
         proxima_acao="envie o A1 em POST /v1/me/certificados e ative com POST /v1/me/certificados/{id}/ativar",
+    ),
+    CodigoErro.CSC_AUSENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="CSC da NFC-e ausente",
+        mensagem="o QR Code v2 da NFC-e exige o CSC da UF e do ambiente, e o cofre não tem nenhum",
+        proxima_acao=(
+            "grave o CSC em PUT /v2/nfce/credenciais/csc, ou emita com versao_qrcode 3, que não usa CSC"
+        ),
     ),
     CodigoErro.CERTIFICADO_AMBIGUO: Definicao(
         origem=OrigemErro.VALIDACAO,
@@ -583,6 +610,19 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="as 8 primeiras posições do CNPJ do certificado diferem das do emitente (MOC 7.0, Anexo I, regra 213)",
         proxima_acao="ative o certificado do CNPJ emitente em POST /v1/me/certificados",
     ),
+    CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Leiaute sem CNPJ alfanumérico",
+        mensagem=(
+            "o leiaute oficial vigente deste documento ainda só aceita CNPJ e chave de acesso numéricos "
+            "(o XSD ainda exige 14 e 44 dígitos)"
+        ),
+        proxima_acao=(
+            "use um estabelecimento com CNPJ numérico para esta operação, ou aguarde o leiaute novo; "
+            "o CNPJ alfanumérico não está errado"
+        ),
+    ),
     CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO: Definicao(
         origem=OrigemErro.VALIDACAO,
         status=403,
@@ -590,7 +630,7 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="o tenant não tem produção habilitada para este modelo",
         proxima_acao=(
             "use `homologacao` (ou `simulacao` no /v2); produção depende de habilitação do dono por modelo "
-            "(nfe, nfce, nfse-nacional, nfse-municipal) e do escopo `producao` na chave"
+            f"({', '.join(MODELOS_HABILITAVEIS)}) e do escopo `producao` na chave"
         ),
     ),
     CodigoErro.AUTORIZADOR_TIMEOUT: Definicao(
@@ -630,6 +670,42 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         mensagem="não há venda com esta referência para este tenant",
         proxima_acao="registre a venda em POST /v2/vendas antes de confirmar o pagamento",
     ),
+    CodigoErro.EXPORTACAO_NAO_ENCONTRADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=404,
+        titulo="Exportação não encontrada",
+        mensagem="não há exportação com este identificador para esta credencial",
+        proxima_acao="liste GET /v1/exportacoes e use o id de um pedido feito por esta credencial",
+    ),
+    CodigoErro.EXPORTACAO_LIMITE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=429,
+        titulo="Limite de exportações em andamento",
+        mensagem="o tenant já tem o máximo de exportações pendentes ou em processamento; nada foi criado",
+        proxima_acao="aguarde uma exportação terminar (GET /v1/exportacoes) ou cancele uma em DELETE /v1/exportacoes/{id}",
+        retryable=True,
+    ),
+    CodigoErro.EXPORTACAO_NAO_CONCLUIDA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Exportação sem arquivo pronto",
+        mensagem="o ZIP desta exportação não está pronto: ela está pendente, em processamento, falhou ou foi cancelada",
+        proxima_acao="acompanhe `estado` e `progresso` em GET /v1/exportacoes/{id}; se falhou, peça de novo",
+    ),
+    CodigoErro.EXPORTACAO_EXPIRADA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=410,
+        titulo="Exportação expirada",
+        mensagem="o ZIP passou do prazo de disponibilidade e foi apagado; o XML fiscal continua guardado",
+        proxima_acao="peça a exportação de novo em POST /v1/exportacoes",
+    ),
+    CodigoErro.EXPORTACAO_FORA_DA_DELEGACAO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=403,
+        titulo="Exportação fora do acesso delegado",
+        mensagem="o pedido inclui documento, direção ou período que o tenant não concedeu a este acesso",
+        proxima_acao="consulte a delegação do vínculo e peça só o que ela cobre; ampliar é ato do tenant",
+    ),
     CodigoErro.CSRT_LIMITE_DA_UF: Definicao(
         origem=OrigemErro.VALIDACAO,
         status=409,
@@ -665,6 +741,16 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "consNSU"
         ),
         retryable=False,
+    ),
+    CodigoErro.DOCUMENTO_RECEBIDO_NAO_ENCONTRADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=404,
+        titulo="Documento recebido não encontrado",
+        mensagem="a chave não consta entre os documentos recebidos (distribuição DF-e) deste tenant",
+        proxima_acao=(
+            "sincronize a distribuição DF-e do CT-e (POST /v2/recebidos/sincronizar) e confira a chave; "
+            "o evento do tomador só existe sobre documento que este tenant recebeu"
+        ),
     ),
     CodigoErro.RECEBIDO_SEM_XML_COMPLETO: Definicao(
         origem=OrigemErro.VALIDACAO,

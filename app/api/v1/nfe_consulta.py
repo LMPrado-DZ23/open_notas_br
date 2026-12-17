@@ -21,13 +21,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
+from app.contingencia import svc
 from app.core import auditoria, servicos_soap
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.identificadores import chave_da_rota
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.transmissao import exigir_escopo_de_transmissao
+from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
@@ -37,11 +39,11 @@ from app.nfe import reconciliacao
 from app.nfe.consulta import SituacaoNFe, interpretar_retorno, montar_consSitNFe, validar_pedido
 from app.nfe.retentativa import RetentativasEsgotadas, com_retentativa
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
+from notasbr.chave import modelo_da_chave
 
 router = APIRouter(prefix="/nfe", tags=["nfe"])
 
 MODELO_NFE = "55"
-CHAVE_TAMANHO = 44
 
 #: `tpAmb` pedido na situação e no recibo. Régua (`ambiente_da_consulta`): documento do tenant gravado → o
 #: ambiente dele, e o pedido só confirma; sem documento → homologação, a consulta pública de sempre; produção
@@ -99,18 +101,24 @@ async def _url_consulta(
     return url
 
 
-def _exigir_escopo_de_producao(tenant: Tenant) -> None:
-    """Consultar produção usa o A1 do tenant contra o autorizador de produção: mesma régua da transmissão —
-    escopo declarado (`exigir_escopo_de_transmissao`) e `emissao` na lista, mesmo numa leitura."""
-    exigir_escopo_de_transmissao(tenant)
-    escopos = tenant.api_key_escopos or []
-    if "emissao" not in escopos:
-        raise ErroDeCliente(
-            CodigoErro.ESCOPO_INSUFICIENTE,
-            detalhe="consulta em produção exige o escopo `emissao`, o mesmo da transmissão",
-            escopo_exigido="emissao",
-            escopos=sorted(escopos),
-        )
+async def _destino_da_chave(
+    db: AsyncSession, *, chave: str, uf: str, ambiente: AmbienteFiscal
+) -> tuple[str, str]:
+    """(URL, circuito) da consulta da NF-e: a SVC que a autorizou (`tpEmis` 6/7 da chave) ou a SEFAZ da UF.
+
+    MOC 7.0 Anexo III §2.1.3.4 f): a SVC atende a consulta das NF-e que ela mesma autorizou, e o ambiente normal
+    (o que está fora do ar quando se usa a SVC) não as conhece. O circuito acompanha o destino.
+    """
+    destino = await svc.destino_da_chave(
+        db,
+        chave=chave,
+        uf=uf,
+        ambiente=tp_amb(ambiente),
+        servico=ServicoSefaz.NFE_CONSULTA_PROTOCOLO,
+    )
+    if destino is not None:
+        return destino.url, destino.svc
+    return await _url_consulta(db, uf=uf, ambiente=ambiente), uf
 
 
 def ambiente_da_consulta(
@@ -140,8 +148,7 @@ def ambiente_da_consulta(
                 CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
                 detalhe="consulta em produção exige documento deste tenant com esta chave ou recibo",
             )
-    if ambiente is AmbienteFiscal.PRODUCAO:
-        _exigir_escopo_de_producao(tenant)
+    exigir_escopo_de_consulta(tenant, ambiente=ambiente)
     return ambiente
 
 
@@ -152,12 +159,8 @@ async def ambiente_gravado(db: AsyncSession, *condicoes) -> AmbienteFiscal | Non
 
 
 def _validar_chave(chave: str, *, modelo: str | None = None, rotulo: str = "NF-e") -> str:
-    if len(chave) != CHAVE_TAMANHO or not chave.isdigit():
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO,
-            detalhe=f"chave de acesso deve ter {CHAVE_TAMANHO} dígitos",
-        )
-    if modelo is not None and chave[20:22] != modelo:
+    chave = chave_da_rota(chave)
+    if modelo is not None and modelo_da_chave(chave) != modelo:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=f"chave de acesso não é {rotulo} modelo {modelo}",
@@ -223,11 +226,11 @@ async def situacao_nfe(
         ),
         pedido=ambiente,
     )
-    url = await _url_consulta(db, uf=uf, ambiente=efetivo)
+    url, circuito = await _destino_da_chave(db, chave=chave, uf=uf, ambiente=efetivo)
     pedido = montar_consSitNFe(chave=chave, ambiente=tp_amb(efetivo))
     validar_pedido(pedido)
     bruto = await _protegido(
-        uf_circuito=uf,
+        uf_circuito=circuito,
         transporte=transporte,
         chamada=lambda: ClienteSefaz(transporte).chamar(
             url=url,
@@ -265,7 +268,7 @@ async def reconciliar_nfe(
         ambiente = await reconciliacao.ambiente_do_documento(
             db, tenant_id=tenant.id, chave=chave, modelo_esperado=MODELO_NFE
         )
-        url = await _url_consulta(db, uf=uf, ambiente=ambiente)
+        url, circuito = await _destino_da_chave(db, chave=chave, uf=uf, ambiente=ambiente)
         # Uma única chamada: quem consulta e grava é o serviço. Consultar aqui antes gastaria duas
         # requisições no autorizador para a mesma pergunta.
         resultado = await reconciliacao.reconciliar(
@@ -287,7 +290,7 @@ async def reconciliar_nfe(
 
     if not resultado.cancelada:
         metricas.registrar_emissao(
-            autorizador=uf.upper(),
+            autorizador=circuito.upper(),
             resultado="autorizada" if resultado.autorizada else "rejeitada",
         )
     await auditoria.registrar(

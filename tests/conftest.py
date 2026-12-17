@@ -17,10 +17,14 @@ import pytest
 from app.api.v1 import nfe_emissao
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 
-from tests import suporte
+from tests import (
+    propriedades,  # noqa: F401 - registra e carrega o perfil do hypothesis
+    suporte,
+)
 from tests.construir import cte, nfe
 from tests.icp_sintetica import PADRAO as ICP_SINTETICA
 from tests.nfe_comum import retorno_nfe, tenant_com_escopo
+from tests.rede_sem_trava import rede_sem_trava  # noqa: F401 - fixture automática: banco travado durante a rede
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 # ---------------------------------------------------------------------------
@@ -226,6 +230,23 @@ async def tenant_pronto(cliente, sessao_db, transporte_falso):
         )
     await sessao_db.commit()
     return {"tenant": tenant, "cabecalho": cabecalho}
+
+
+@pytest.fixture
+async def endpoint_an_manifestacao(sessao_db):
+    """Linha do Ambiente Nacional de homologação: a manifestação (`cOrgao` 90) vai a ela, não à UF da chave."""
+    sessao_db.add(
+        WebserviceSefaz(
+            uf="AN",
+            ambiente="2",
+            servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+            url="https://homologacao.an.invalida/nfe/evento",
+            versao_soap="1.2",
+            versao_layout="1.00",
+            fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+        )
+    )
+    await sessao_db.commit()
 
 
 @pytest.fixture

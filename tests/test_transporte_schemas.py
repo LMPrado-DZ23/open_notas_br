@@ -12,23 +12,17 @@ from decimal import Decimal
 
 import pytest
 from app.cte import PapelTomador
-from app.cte.schemas import CTeIn, ParteIn
+from app.cte.schemas import CTeIn, PessoaIn
 from app.mdfe.schemas import MDFeIn
 from pydantic import ValidationError
 
 from notasbr.chave import montar_chave
+from tests.cte_comum import CHAVE as CHAVE_CTE
+from tests.cte_comum import pedido as pedido_cte
+from tests.cte_comum import pessoa
 from tests.mdfe_comum import modal_minimo
 
-CHAVE = montar_chave(
-    c_uf="52",
-    aamm="2611",
-    cnpj="11222333000181",
-    modelo="57",
-    serie="1",
-    numero="1",
-    tp_emis="1",
-    c_nf="12345678",
-)
+CHAVE = CHAVE_CTE
 CHAVE_MDFE = montar_chave(
     c_uf="52",
     aamm="2611",
@@ -42,36 +36,9 @@ CHAVE_MDFE = montar_chave(
 CHAVE_DOC = "52" + "1" * 42
 
 
-def parte(**extra) -> dict:
-    base = {
-        "nome": "EMPRESA TESTE",
-        "cnpj": "11222333000181",
-        "ie": "123456789",
-        "municipio_ibge": "5208707",
-        "municipio": "GOIANIA",
-        "uf": "GO",
-    }
-    base.update(extra)
-    return base
-
-
 def cte(**extra) -> dict:
-    base = {
-        "numero": 1,
-        "serie": 1,
-        "chave": CHAVE,
-        "emitente": parte(),
-        "destinatario": parte(),
-        "papel_tomador": "3",
-        "valor_total": "100.00",
-        "peso": "10.00",
-        "produto": "CARGA",
-        "data_emissao": "2026-11-26T12:00:00",
-        "rntrc": "12345678",
-        "chaves_documentos": [CHAVE_DOC],
-    }
-    base.update(extra)
-    return base
+    """Pedido completo do CT-e (`tests.cte_comum.pedido`); mantido aqui porque as rotas o importam deste módulo."""
+    return pedido_cte(**extra)
 
 
 class TestCTeIn:
@@ -80,46 +47,66 @@ class TestCTeIn:
         assert dados.chave == CHAVE
         assert dados.papel_tomador is PapelTomador.DESTINATARIO
         assert dados.emitente.cnpj == "11222333000181"
+        assert dados.cfop == "6353"
+        assert dados.carga.valor == Decimal("5000.00")
 
     def test_nao_aceita_tenant_no_corpo(self) -> None:
         # Regra dura do projeto: tenant vem da API key. O schema não tem o campo — provar isso
         # evita que alguém o adicione "para facilitar" no futuro.
         assert "tenant_id" not in CTeIn.model_fields
+        with pytest.raises(ValidationError, match="Extra inputs"):
+            CTeIn(**cte(tenant_id="x"))
 
-    def test_cnpj_com_letra_recusa(self) -> None:
-        with pytest.raises(ValidationError, match="apenas dígitos"):
-            CTeIn(**cte(emitente=parte(cnpj="1122233300018X")))
+    def test_cnpj_com_letra_no_dv_recusa(self) -> None:
+        # NT 2025.001 §4: letra só nas 12 primeiras posições; o DV continua numérico.
+        with pytest.raises(ValidationError, match="CNPJ deve ter 14 posições"):
+            CTeIn(**cte(remetente=pessoa("R", cnpj="1122233300018X")))
+
+    def test_cnpj_alfanumerico_aceito_e_normalizado(self) -> None:
+        emitente = {**cte()["emitente"], "cnpj": "12abc34501de35"}
+        dados = CTeIn(**cte(emitente=emitente)).para_dominio(ambiente="2")
+        assert dados.emitente.cnpj == "12ABC34501DE35"
 
     def test_chave_curta_recusa(self) -> None:
         with pytest.raises(ValidationError):
             CTeIn(**cte(chave="123"))
 
+    def test_chave_de_outro_modelo_recusa(self) -> None:
+        from tests.cte_comum import CHAVE_NFE
+
+        with pytest.raises(ValidationError, match="modelo diferente de 57"):
+            CTeIn(**cte(chave=CHAVE_NFE))
+
+    def test_chave_com_dv_errado_recusa(self) -> None:
+        with pytest.raises(ValidationError, match="dígito verificador"):
+            CTeIn(**cte(chave=CHAVE[:-1] + ("0" if CHAVE[-1] != "0" else "1")))
+
     def test_chave_de_documento_invalida_recusa(self) -> None:
-        with pytest.raises(ValidationError, match="44 dígitos"):
+        with pytest.raises(ValidationError, match="pattern"):
             CTeIn(**cte(chaves_documentos=["curta"]))
 
     def test_valor_zero_recusa(self) -> None:
         with pytest.raises(ValidationError):
             CTeIn(**cte(valor_total="0"))
 
-    def test_sem_chave_de_documento_recusa(self) -> None:
-        with pytest.raises(ValidationError):
-            CTeIn(**cte(chaves_documentos=[]))
-
     def test_papel_tomador_invalido_recusa(self) -> None:
         with pytest.raises(ValidationError):
             CTeIn(**cte(papel_tomador="9"))
 
-    def test_parte_sem_documento_vira_none(self) -> None:
-        # `ParteIn` não exige documento; quem exige é o leiaute, conforme o papel do tomador.
-        # O gerador recusa depois. Aqui só garantimos que a borda não inventa valor.
-        modelo = ParteIn(**parte(cnpj=None))
-        assert modelo.cnpj is None
+    def test_pessoa_exige_um_documento(self) -> None:
+        with pytest.raises(ValidationError, match="exatamente um documento"):
+            PessoaIn(**pessoa("SEM DOCUMENTO", cnpj=None))
+        with pytest.raises(ValidationError, match="exatamente um documento"):
+            PessoaIn(**pessoa("DOIS", cpf="11144477735"))
 
     def test_numero_e_chave_podem_ser_omitidos_para_numeracao_do_motor(self) -> None:
         modelo = CTeIn(**cte(numero=None, chave=None))
         with pytest.raises(ValueError, match="preenchidos"):
             modelo.para_dominio(ambiente="2")
+
+    def test_autorizado_ao_xml_so_cnpj_ou_cpf(self) -> None:
+        with pytest.raises(ValidationError, match="autorizado ao XML"):
+            CTeIn(**cte(autorizados_xml=["123"]))
 
 
 class TestMDFeIn:

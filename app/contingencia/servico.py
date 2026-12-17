@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contingencia import regras
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.identificadores import ChaveDeAcesso
 from app.db.models.contingencia import (
     STATUS_AUTORIZADA,
     STATUS_EPEC_RECUSADO,
@@ -30,7 +31,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 class ContingenciaOut(BaseModel):
     """Estado da contingência de um documento. `status=autorizada` só existe com protocolo no documento."""
 
-    chave: str = Field(min_length=44, max_length=44, pattern=r"^[0-9]{44}$")
+    chave: ChaveDeAcesso
     modelo: str
     tp_emis: str = Field(description="tpEmis do XML (faz parte da chave de acesso)")
     modalidade: str = Field(description="SVC-AN, SVC-RS, SVC-SP, EPEC, FS-DA ou off-line")
@@ -280,11 +281,31 @@ def anotar_epec(
     linha.status = STATUS_PENDENTE
 
 
+def anotar_epec_a_confirmar(
+    linha: DocumentoContingencia, *, cstat: str | None, motivo: str | None, falta: str
+) -> None:
+    """Retorno de sucesso ou duplicidade que não identifica este EPEC: nada é afirmado, a consulta decide.
+
+    A linha fica pendente, sem protocolo novo (o que já estava gravado fica) e sem virar recusa.
+    """
+    anotar_epec(
+        linha,
+        aceito=True,
+        cstat=cstat,
+        motivo=(
+            f"retorno {cstat or ''} sem identificar este EPEC ({falta}); a confirmar pela consulta da situação "
+            f"({motivo or 'sem motivo'})"
+        ),
+        protocolo=None,
+    )
+
+
 __all__ = [
     "ContingenciaOut",
     "anotar_autorizada_por_consulta",
     "anotar_duplicidade",
     "anotar_epec",
+    "anotar_epec_a_confirmar",
     "anotar_sem_confirmacao",
     "anotar_tentativa",
     "epec_registro",

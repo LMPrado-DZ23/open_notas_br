@@ -29,8 +29,8 @@ from app.core.ufs import UfDesconhecida, codigo_de
 from app.db.models.produtor_rural import ProdutorRural
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
-from app.nfe.identidade import serie_usada, travar_serie_do_produtor
-from notasbr.cadastros import cpf_valido
+from app.nfe.identidade import mascarar, serie_usada, travar_serie_do_produtor
+from notasbr.cadastros import apenas_digitos, cpf_valido
 
 router = APIRouter(tags=["produtores-rurais"])
 
@@ -61,10 +61,6 @@ class ProdutorRuralOut(BaseModel):
     ie: str
     criado_em: datetime
     atualizado_em: datetime
-
-
-def mascarar(cpf: str) -> str:
-    return f"***.{cpf[3:6]}.{cpf[6:9]}-**"
 
 
 def _saida(registro: ProdutorRural) -> ProdutorRuralOut:
@@ -110,7 +106,7 @@ async def gravar_produtor(
 ) -> ProdutorRuralOut:
     cpf = dados.cpf.get_secret_value()
     erros = []
-    if not (len(cpf) == 11 and cpf.isdigit() and cpf_valido(cpf)):
+    if not (apenas_digitos(cpf) == cpf and cpf_valido(cpf)):
         erros.append(
             {"campo": "cpf", "esperado": "11 dígitos com dígito verificador válido (regra C02a-20)"}
         )

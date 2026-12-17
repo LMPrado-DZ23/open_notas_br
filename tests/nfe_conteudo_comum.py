@@ -19,8 +19,8 @@ from tests.contrato_v2_comum import DESTINATARIO, EMITENTE
 
 CNPJ_FORNECEDOR = "11444777000161"
 DH_EMISSAO = "2026-12-10T10:00:00-03:00"
-URL_QRCODE = "https://nfce.example.invalid/qrcode"
-URL_CONSULTA = "https://nfce.example.invalid/consulta"
+URL_QRCODE = "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe"
+URL_CONSULTA = "www.sefaz.go.gov.br/nfce/consulta"
 
 
 def chave(cnpj: str, numero: int, modelo: str = "55", uf: str = "52") -> str:

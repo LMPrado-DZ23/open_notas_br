@@ -326,6 +326,7 @@ _EVIDENCIA_INTEGRACAO_NFSE = "tests/test_integracao_nfse_nacional.py"
 _EVIDENCIA_INTEGRACAO_NFE = "tests/test_integracao_nfe_nfce.py"
 _EVIDENCIA_INTEGRACAO_TRANSPORTES = "tests/test_integracao_transportes.py"
 _EVIDENCIA_CONTINGENCIA_CTE = "tests/test_contingencia_cte.py"
+_EVIDENCIA_SUBSTITUICAO_NFSE = "tests/test_nfse_substituicao_nacional.py"
 
 _CELULAS_NFSE_NACIONAL = (
     _c(
@@ -339,7 +340,8 @@ _CELULAS_NFSE_NACIONAL = (
             "configuração fiscal, passa no DPS_v1.01.xsd e na verificação independente da assinatura. Leiaute "
             "1.02 (produção desde 08/12/2026, ADR 0017): emissão em produção sai 1.02, valida no "
             "DPS_v1.02.xsd e registra a leitura da NFS-e (tests/test_nfse_leiaute_102_servico.py); grupos da "
-            "NT 009 (vAjusteBC, atvEvento/cMun, imovel, bensMoveis, condominios) só na biblioteca"
+            "NT 009 (vAjusteBC, atvEvento, imovel, bensMoveis, condominios) recebidos em /v1/emissoes, conferidos "
+            "antes da reserva de número e validados no XSD (tests/test_emissoes_grupos_nt009.py)"
         ),
     ),
     _c(
@@ -416,6 +418,25 @@ _CELULAS_NFSE_NACIONAL = (
     ),
     _c(
         "NFS-e nacional",
+        "cancelamento",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.AUTORIZACAO_DO_DONO,
+        evidencia=_EVIDENCIA_SUBSTITUICAO_NFSE,
+        nota=(
+            "POST /v1/emissoes/{id}/substituicao: DPS com subst (chSubstda, cMotivo, xMotivo) e a competência da "
+            "substituída, validada no DPS_v1.01.xsd; o 105102 é do Sistema Nacional (Anexo II v1.02, autor "
+            "MEmis) e o motor nunca o envia. Regras locais do Anexo I v1.02 (E0042, E0046, E0050 com teto de 2 "
+            "anos, E0059 a E0064, E0070/E0072, E0078); substituta gravada antes da rede, antiga cancelada só "
+            "com a substituta autorizada trazendo a chave dela, nenhuma trava durante a rede, uma substituta por "
+            "vez; prova do 105102 guardada; webhooks nfse.autorizada (com substitui) e nfse.substituida; DANFSe "
+            "da substituta com a chave substituída; as duas pontas em GET /v1/emissoes/{id}. Só com o dublê da "
+            "SEFIN: nenhuma substituição real em Produção Restrita"
+        ),
+        escopo=Escopo(operacao="substituição"),
+    ),
+    _c(
+        "NFS-e nacional",
         "carta de correção",
         Implementacao.NOT_APPLICABLE,
         fonte="Manual NFS-e nacional: correção é por substituição, não por CC-e",
@@ -435,16 +456,30 @@ _CELULAS_NFSE_NACIONAL = (
     _c(
         "NFS-e nacional",
         "distribuição DF-e",
-        Implementacao.IMPLEMENTED,
+        Implementacao.IN_PROGRESS,
         Validacao.TESTED_LOCAL,
-        evidencia="tests/test_nfse_roteamento.py",
-        nota="ADN implementado; sem chamada real; 1.02 usa /v2 no lugar de /contribuintes (inferido)",
+        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        evidencia="tests/test_adapter_descodificacao.py",
+        nota=(
+            "só o cliente do ADN (GET /contribuintes/DFe/{NSU}?lote=true, cnpjConsulta) com o corpo da "
+            "implementação de referência; sem rota, sem controle de NSU nem visão em /v2/recebidos (que "
+            "responde 501 MODELO_SEM_MOTOR). Bloqueado pela D31 (docs/DEPENDENCIAS-DO-DONO.md): o Manual dos "
+            "Contribuintes da API do ADN v1.1 não traz o corpo da resposta e o Swagger exige certificado "
+            "ICP-Brasil; pesquisa no REQ-19 do manifesto. Rebaixado de IMPLEMENTED: a capacidade nos outros "
+            "documentos inclui o controle de NSU, que aqui não existe"
+        ),
     ),
     _c(
         "NFS-e nacional",
         "contingência",
-        Implementacao.NOT_STARTED,
-        nota="padrão nacional não define contingência; falta decisão/fonte",
+        Implementacao.NOT_APPLICABLE,
+        evidencia="tests/test_nfse_contingencia_nao_aplicavel.py",
+        fonte=(
+            "XSD oficial da NFS-e nacional 1.01 e 1.02 (sources/oficiais, pacotes do manifesto): TSTipoEmissao "
+            "só tem '1 - Emissão normal no modelo da NFS-e Nacional' e '2 - Emissão original em leiaute próprio "
+            "do município com transcrição', e o TCInfDPS não tem tpEmis, dhCont nem xJust; FAQ NFS-e v1.5, "
+            "18.5: na falha de transmissão, 'simplesmente tente uma nova transmissão'"
+        ),
     ),
     _c(
         "NFS-e nacional",
@@ -498,7 +533,8 @@ _CELULAS_NFSE_NACIONAL_102 = (
         nota=(
             "emissão em produção a partir de 08/12/2026 sai 1.02 (NFSE_VERSAO_LEIAUTE_PRODUCAO, 1.01 só como "
             "escolha explícita); evento autorizada registra versão, série na chave e emitRepres. Grupos da "
-            "NT 009 montados e validados no XSD só na biblioteca; /v1/emissoes ainda não os recebe"
+            "NT 009 montados e validados no XSD e recebidos em /v1/emissoes (ajuste_bc, atividade_evento, imovel, "
+            "bens_moveis, condominios)"
         ),
         escopo=_ESCOPO_NFSE_102,
     ),
@@ -545,6 +581,20 @@ _CELULAS_NFSE_NACIONAL_102 = (
     ),
     _c(
         "NFS-e nacional",
+        "cancelamento",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.AUTORIZACAO_DO_DONO,
+        evidencia="tests/test_nfse_substituicao_102.py",
+        nota=(
+            "substituta em produção sai 1.02 e valida no DPS_v1.02.xsd, para nota 1.02 e para nota 1.01 (a chave "
+            "do 1.01 cabe no TSChaveNFSe do 1.02); nota 1.02 com DPS 1.01 é recusada antes do envio; trava de "
+            "produção antes de tudo. Só com o dublê da SEFIN"
+        ),
+        escopo=Escopo(versao="1.02", operacao="substituição"),
+    ),
+    _c(
+        "NFS-e nacional",
         "geração",
         Implementacao.NOT_STARTED,
         dependencia=Dependencia.FONTE_OFICIAL_INDISPONIVEL,
@@ -562,6 +612,16 @@ _CELULAS_NFSE_NACIONAL_102 = (
 #: leiaute oficial, validados na errata do XSD 2.04) e do transporte mTLS do tenant contra servidor local.
 _EVIDENCIA_ABRASF_FLUXO = "tests/test_nfse_emissao_municipal.py"
 _EVIDENCIA_ABRASF_MTLS = "tests/test_abrasf204_transporte_tenant.py"
+_EVIDENCIA_ABRASF_LOTE = "tests/test_nfse_lote_municipal.py"
+#: Prova de que o padrão 2.04 não traz a operação: lê o WSDL e o XSD oficiais versionados.
+_EVIDENCIA_ABRASF_ESCOPO = "tests/test_abrasf204_escopo_wsdl.py"
+_FONTE_ABRASF_WSDL = (
+    "WSDL oficial ABRASF 2.04 (sources/oficiais/abrasf-nfse-2.04/ABRASF-NFSe-2.04-wsdl.zip, nfse.wsdl): "
+    "o portType tem só GerarNfse, RecepcionarLoteRps, RecepcionarLoteRpsSincrono, CancelarNfse, "
+    "SubstituirNfse, ConsultarLoteRps, ConsultarNfsePorRps, ConsultarNfseServicoPrestado, "
+    "ConsultarNfseServicoTomado e ConsultarNfsePorFaixa; o manual 2.04 lista as mesmas funcionalidades "
+    "(7.2.1 a 7.2.10)"
+)
 _NOTA_SEM_ENDPOINT = (
     "cadastro versionado (data/nfse-municipios-abrasf.json) sem endpoint municipal confirmado: nenhuma "
     "prefeitura exercitada"
@@ -618,23 +678,30 @@ _CELULAS_NFSE_MUNICIPAL = (
     _c(
         "NFS-e municipal (ABRASF)",
         "autorização assíncrona",
-        Implementacao.IN_PROGRESS,
-        Validacao.TESTED_LOCAL,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CONTRATO_MUNICIPAL,
-        evidencia="tests/test_abrasf204_driver.py",
+        evidencia=_EVIDENCIA_ABRASF_LOTE,
         nota=(
-            "RecepcionarLoteRps[Sincrono] no driver, fora do fluxo: o lote ABRASF é tudo-ou-nada e o "
-            "/v1/lotes é linha a linha com falha parcial (cada linha vai por GerarNfse)"
+            "POST /v1/nfse/lotes-rps: RecepcionarLoteRps com RPS e lote assinados e validados no XSD "
+            "antes de sair (um erro rejeita o lote inteiro, manual 5.2), protocolo persistido "
+            "(nfse_lotes_municipais) e desfecho ambíguo consultado por RPS antes de qualquer conclusão, "
+            "sem reenvio. O lote síncrono tem célula própria. " + _NOTA_SEM_ENDPOINT
         ),
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "consulta de recibo",
-        Implementacao.IN_PROGRESS,
-        Validacao.TESTED_LOCAL,
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CONTRATO_MUNICIPAL,
-        evidencia="tests/test_abrasf204_driver.py",
-        nota="ConsultarLoteRps no driver, fora do fluxo: depende do lote assíncrono, que não é ligado",
+        evidencia=_EVIDENCIA_ABRASF_LOTE,
+        nota=(
+            "POST /v1/nfse/lotes-rps/{id}/consultar: ConsultarLoteRps pelo protocolo, uma consulta por "
+            "chamada até a situação 3 ou 4 (1 e 2 mantêm o lote enviado); as NFS-e são conferidas contra "
+            "os RPS enviados. O 2.04 não tem ConsultarSituacaoLoteRps: a situação vem na própria "
+            "ConsultarLoteRpsResposta. " + _NOTA_SEM_ENDPOINT
+        ),
     ),
     _c(
         "NFS-e municipal (ABRASF)",
@@ -663,30 +730,34 @@ _CELULAS_NFSE_MUNICIPAL = (
     _c(
         "NFS-e municipal (ABRASF)",
         "carta de correção",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CONTRATO_MUNICIPAL,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_ABRASF_ESCOPO,
+        fonte=_FONTE_ABRASF_WSDL
+        + "; o padrão não tem carta de correção: a NFS-e gerada não é alterada, só cancelada ou substituída (manual 5.1; SubstituirNfse, 7.2.5)",
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "inutilização",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CONTRATO_MUNICIPAL,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_ABRASF_ESCOPO,
+        fonte=_FONTE_ABRASF_WSDL
+        + "; o padrão não tem inutilização: a numeração do RPS é do contribuinte (manual 5.2) e não é reservada junto à administração",
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "manifestação do destinatário",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CONTRATO_MUNICIPAL,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_ABRASF_ESCOPO,
+        fonte=_FONTE_ABRASF_WSDL
+        + "; o padrão não tem manifestação do destinatário: o tomador só aparece nas consultas de serviços tomados (manual 7.2.9)",
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "distribuição DF-e",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CONTRATO_MUNICIPAL,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_ABRASF_ESCOPO,
+        fonte=_FONTE_ABRASF_WSDL
+        + "; o padrão não tem distribuição por NSU: só consultas por filtro (ConsultarNfseServicoPrestado, ServicoTomado e PorFaixa, manual 7.2.8 a 7.2.10), que não distribuem documentos e ficam nas células de consulta (serviços prestados, tomados e faixa)",
     ),
     _c(
         "NFS-e municipal (ABRASF)",
@@ -694,15 +765,26 @@ _CELULAS_NFSE_MUNICIPAL = (
         Implementacao.NOT_STARTED,
         Validacao.NONE,
         Dependencia.CONTRATO_MUNICIPAL,
+        evidencia=_EVIDENCIA_ABRASF_ESCOPO,
+        nota=(
+            "o manual 2.04 (capítulo 4) prevê o RPS como contingência, a critério de cada administração "
+            "municipal, com conversão em NFS-e no prazo da legislação municipal: o prazo e a circulação "
+            "do RPS são do município e não estão em fonte versionada. A conversão (lote de RPS) existe em "
+            "POST /v1/nfse/lotes-rps; emitir RPS com o webservice fora do ar não está implementado"
+        ),
     ),
     _c(
         "NFS-e municipal (ABRASF)",
         "representação (PDF)",
         Implementacao.NOT_STARTED,
+        Validacao.NONE,
+        Dependencia.CONTRATO_MUNICIPAL,
         evidencia=_EVIDENCIA_ABRASF_FLUXO,
         nota=(
-            "DANFSe nacional recusado (422) para a nota ABRASF: com o XML 2.04 sairia em branco; não há "
-            "leiaute oficial de representação municipal no repositório"
+            'o manual 2.04 define só o XML (a nota fica "disponível para consulta e visualização", '
+            "6.1.1 e 6.1.7) e nenhum leiaute de impressão: cada prefeitura tem o seu, e nenhum está em fonte "
+            "versionada, então nenhum é inventado. DANFSe nacional recusado (422) para a nota ABRASF: com "
+            "o XML 2.04 sairia em branco"
         ),
     ),
     _c(
@@ -879,7 +961,8 @@ _CELULAS_NFE = (
             "itens, desconto, totais). Grupos IBS/CBS por item com CST/cClassTrib em tests/test_nfe_reforma.py; "
             "NT 2025.002-RTC v1.61 (etapa 1 da v1.60, vItem/vNFTot, nDPI, gRedBC; etapas 2 e 3 pela data de "
             "emissão) em tests/test_nfe_rtc_v161.py; eventos RTC da NT 2026.011 v1.00 (112110-112150, 211122, "
-            "211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py"
+            "211134) em tests/test_nfe_eventos_rtc.py e tests/test_nfe_eventos_rtc_nt2026011.py; endereço dos eventos "
+            "RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py"
         ),
     ),
     *_celulas_emitente_cpf("NF-e (55)", "NT 2018.001 v1.10"),
@@ -953,7 +1036,8 @@ _CELULAS_NFE = (
         Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
         evidencia="tests/test_nfe_consulta.py",
-        nota="GET /v1/nfe/{chave}/situacao e POST .../reconciliar com consSitNFe validado no XSD oficial "
+        nota="GET /v1/nfe/{chave}/situacao e POST .../reconciliar (chave com tpEmis 6/7 vai à SVC que a autorizou, "
+        "Anexo III §2.1.3.4 f: tests/test_nfe_svc_rotas.py) com consSitNFe validado no XSD oficial "
         "(PL 010d, REFERENCIAS §17); 217 marca NAO_CONSTA e não autoriza; status do serviço é outra coisa",
     ),
     _c(
@@ -964,7 +1048,11 @@ _CELULAS_NFE = (
         Dependencia.CREDENCIAMENTO,
         evidencia="tests/test_nfe_eventos_transmissao.py",
         nota=(
-            "evento 110111 com campos da MOC 7.0 §4.9.1, envelope validado no XSD oficial; "
+            "evento 110111 com campos da MOC 7.0 §4.9.1, envelope validado no XSD oficial; endereço do "
+            "NFeRecepcaoEvento por UF do emitente e ambiente do documento (27 UF x 2) da página oficial "
+            "Relação de Serviços Web, nas rotas reais (tests/test_nfe_eventos_endpoints_rotas.py); NF-e autorizada "
+            "na SVC (tpEmis 6/7) é cancelada na SVC-AN/SVC-RS que a autorizou, com o circuito dela (Anexo III "
+            "§2.1.3.4 c; tests/test_nfe_svc_rotas.py); "
             "HOMOLOGATED depende de credenciamento (D2)"
         ),
     ),
@@ -976,8 +1064,9 @@ _CELULAS_NFE = (
         Dependencia.CREDENCIAMENTO,
         evidencia="tests/test_nfe_eventos_transmissao.py",
         nota=(
-            "evento 110110 com xCorrecao e xCondUso literal (§4.10.1); sequência por tipo; "
-            "HOMOLOGATED depende de credenciamento (D2)"
+            "evento 110110 com xCorrecao e xCondUso literal (§4.10.1); sequência por tipo; mesmo endereço "
+            "oficial por UF e ambiente do cancelamento, também para a NF-e da SVC (a SVC não atende CC-e, "
+            "§2.1.3.4 d); HOMOLOGATED depende de credenciamento (D2)"
         ),
     ),
     _c(
@@ -996,24 +1085,34 @@ _CELULAS_NFE = (
         "NF-e (55)",
         "manifestação do destinatário",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.AUTORIZACAO_DO_DONO,
-        evidencia="tests/test_nfe_manifestacao_rota.py",
+        evidencia="tests/test_nfe_recebidos_integracao.py",
         nota=(
-            "4 eventos (210200/210210/210220/210240) com o mapa do XSD oficial, assinatura por evento, rota e "
-            "persistência; falta A1 ICP-Brasil para transmitir. Endpoint do AN confirmado na página oficial"
+            "POST /v2/recebidos/{chave}/manifestacao nos 4 eventos (210200/210210/210220/210240): envEvento que "
+            "sai validado no envConfRecebto_v1.00.xsd, assinatura conferida sem signxml contra o A1 de teste do "
+            "tenant (byte adulterado e outro certificado invalidam), retEnvEvento do XSD, registro relido depois "
+            "de descartar o pool e outro tenant 404; repetição, recusa e queda em tests/test_recebidos_rotas.py "
+            "e a rota v1 em tests/test_nfe_manifestacao_rota.py. Transporte falso; falta A1 ICP-Brasil para "
+            "transmitir. Endpoint do AN (cOrgao 90) confirmado nas páginas oficiais de produção e de "
+            "homologação (hom1.nfe.fazenda.gov.br); a rota usa a linha AN, não a UF da chave"
         ),
     ),
     _c(
         "NF-e (55)",
         "distribuição DF-e",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.AUTORIZACAO_DO_DONO,
-        evidencia="tests/test_nfe_dfe_servico.py",
+        evidencia="tests/test_nfe_recebidos_integracao.py",
         nota=(
-            "distNSU/consNSU/consChNFe, docZip com teto de descompressão, dedup por NSU e controle de NSU; "
-            "namespace/SOAPAction por referências de terceiro corroboradas (D27-A aberto); WSDL oficial 403"
+            "POST /v2/recebidos/sincronizar com PostgreSQL real e retDistDFeInt do XSD 1.01: distNSU parte do "
+            "ultNSU gravado (0 → 2 → 4) e não volta com o 137 zerado; queda no meio do lote não deixa nada e o "
+            "mesmo pedido grava tudo; 137 e 656 gravam uma hora e barram distNSU e consNSU sem tocar o "
+            "transporte (o ultNSU do 656 não é adotado); duas instâncias da aplicação ao mesmo tempo, a segunda "
+            "parada na trava (evento observado, sem relógio), sem NSU em dobro nem regresso. consChNFe e o "
+            "docZip com teto em tests/test_nfe_dfe_servico.py. Namespace/SOAPAction por referências de terceiro "
+            "corroboradas (D27-A aberto; WSDL oficial 403); transporte falso, sem AN real"
         ),
     ),
     _c(
@@ -1075,7 +1174,16 @@ _CELULAS_NFCE = (
         evidencia=_EVIDENCIA_INTEGRACAO_NFE,
         nota=(
             "POST /v1/nfce/gerar: mod=65 conferido campo a campo contra o pedido, número reservado na chave, "
-            "QR Code v3 (?p=chave|3|tpAmb) e urlChave; sem transmissão"
+            "QR Code v3 (?p=chave|3|tpAmb) e urlChave; sem transmissão. QR Code por registry UF -> versão e URL "
+            "(app/nfe/qrcode_uf.py: v3 em todas as UF pela NT 2025.001 v1.03, v2 sem data de fim e recusado para "
+            "pessoa física; URL oficial só de SP), v2 com o CSC lido do cofre e CSC_AUSENTE antes de numerar, "
+            "hash e modelos conferidos contra os exemplos do Manual DANFE NFC-e v6.0 §4.3.6.1, §4.4.1 e §4.4.2 "
+            "(tests/test_nfce_qrcode_registry.py, tests/test_nfce_qrcode_csc_rota.py); infRespTec também na "
+            "off-line. URL do QR Code e urlChave das 27 UF pelo Portal Nacional da NFC-e "
+            "(data/nfce_qrcode_uf.json, scripts.extrair_qrcode_nfce --check), com a vigência da página (GO, MG, PB, "
+            "RJ, RN) e SP pela página da SEFAZ-SP (QR concorda; urlChave de produção diverge e vale a da SEFAZ-SP); "
+            "preenchidas pelo motor quando o pedido não as traz e conferidas antes de numerar. AM e MA: linha da "
+            "página não utilizável (sem esquema, espaço, parâmetro de exemplo), vale a URL do pedido"
         ),
     ),
     *_celulas_emitente_cpf("NFC-e (65)", "NT 2023.002 v1.00 da NFC-e"),
@@ -1135,12 +1243,18 @@ _CELULAS_NFCE = (
         "NFC-e (65)",
         "consulta de recibo",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CERTIFICADO_A1,
-        evidencia="tests/test_nfce_consulta_recibo.py",
+        evidencia="tests/test_nfce_recibo_integracao.py",
         nota=(
-            "fila idempotente por tenant/chave, estados locais e simulação de 103/104/100/106; "
-            "consReciNFe real e homologação continuam fora do escopo"
+            "POST /v1/nfe/recibos/{recibo}?uf=..&modelo=65: consReciNFe validado no XSD para o "
+            "NFeRetAutorizacao do modelo 65 da tabela (não o do 55); 104 com protNFe 100 grava protocolo e "
+            "procNFe (procNFe_v4.00.xsd, digVal igual ao DigestValue e assinatura conferida contra o A1 do "
+            "tenant), relidos depois de descartar o pool; 105 não muda nada, 225 não vira autorização, "
+            "resposta tardia não rebaixa a autorizada; sem modelo a rota segue a da NF-e e não toca a NFC-e, "
+            "e outro tenant com o mesmo recibo não alcança a nota. A fila local com desfecho simulado "
+            "continua em tests/test_nfce_consulta_recibo.py. Transporte falso; endpoints do modelo 65 da "
+            "tabela por UF (fonte de terceiro, nfephp)"
         ),
     ),
     _c(
@@ -1167,8 +1281,35 @@ _CELULAS_NFCE = (
             "transmitido pelo contrato v2 (POST /v2/nfce/documentos/{referencia}/eventos): evento 110111 "
             "assinado, envEvento validado no XSD oficial, retEvento com protocolo e procEventoNFe servido "
             "por rota (ONB-111). Contra SEFAZ simulada e dublê de transporte; sem homologação real. "
-            "A rota v1 de intenção local continua em tests/test_nfce_cancelamento.py"
+            "Endereço do evento do modelo 65 pela página oficial da NFC-e (SVRS) em AM, GO, MS, MT, PR, RS e SP, "
+            "produção e homologação, e nunca o do 55 (tests/test_nfce_eventos_endpoints_rotas.py); as outras 20 UF "
+            "seguem com a linha de terceiro (ACBr) até a relação UF -> autorizador da NFC-e entrar como fonte oficial. "
+            "O cancelamento por substituição (110112) tem linha própria. "
+            "POST /v1/nfce/{chave}/cancelamento transmite pelo mesmo registro de evento (prova, 573 com consulta, "
+            "repetição sem rede, 409 se cancelada por 110112, trava de produção, outro tenant 404; "
+            "tests/test_nfce_cancelamento_v1.py); 110111 e 110112 dividem a trava evento:{chave}:cancelamento "
+            "(tests/test_evento_sequencia_corrida.py)"
         ),
+    ),
+    _c(
+        "NFC-e (65)",
+        "cancelamento",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CERTIFICADO_A1,
+        evidencia="tests/test_nfce_cancelamento_substituicao.py",
+        nota=(
+            "evento 110112 da NT 2018.004 por POST /v1/nfce/{chave}/cancelamento-substituicao e por "
+            "POST /v2/nfce/documentos/{referencia}/eventos (tipo=cancelamento_substituicao, "
+            "tests/test_contrato_v2_cancelamento_substituicao.py): regras da NT §2.7 conferidas antes de assinar "
+            "(tpEmis 1 e 9, 168 h da autorização, emissão até 2 h, vNF, vICMS, destinatário e itens, substituta "
+            "autorizada do mesmo tenant e emitente; tests/test_nfce_substituicao_regras.py), envelope no XSD "
+            "genérico e no envEventoCancSubst_v1.00 do pacote oficial, endereço de evento do modelo 65, nota "
+            "relida com trava depois da rede; sucesso, rejeição, queda, resposta atrasada (reconsulta), repetição "
+            "e dois pedidos simultâneos; a nota vira cancelada, a substituta não muda, a fatura dela fecha e sai "
+            "o webhook. Transporte falso; sem homologação"
+        ),
+        escopo=Escopo(operacao="cancelamento por substituição (110112)"),
     ),
     _c(
         "NFC-e (65)",
@@ -1180,12 +1321,16 @@ _CELULAS_NFCE = (
         "NFC-e (65)",
         "inutilização",
         Implementacao.IMPLEMENTED,
-        Validacao.TESTED_LOCAL,
+        Validacao.TESTED_INTEGRATION,
         Dependencia.CREDENCIAMENTO,
-        evidencia="tests/test_nfe_inutilizacao_rota.py",
+        evidencia="tests/test_nfce_inutilizacao_integracao.py",
         nota=(
-            "POST /v1/nfe/inutilizacao seleciona o endpoint de modelo 65 e envia mod=65 com transporte "
-            "e resposta sintéticos; sem transmissão oficial. HOMOLOGATED depende de credenciamento (D2)"
+            "POST /v1/nfe/inutilizacao com modelo 65: inutNFe no endpoint do modelo 65, validado no "
+            "inutNFe_v4.00.xsd, mod=65, CNPJ do certificado e assinatura conferida contra o A1 do tenant; 102 "
+            "grava protocolo e retInutNFe (XSD), relidos depois de descartar o pool; faixa por modelo e por "
+            "tenant, repetida é 422 sem transmitir. Defeito corrigido: um 102 de outra faixa (modelo, série ou "
+            "números) era gravado como prova; agora nada é gravado e a rota responde 504 retentável. "
+            "Transporte falso; HOMOLOGATED depende de credenciamento (D2)"
         ),
     ),
     _c(
@@ -1199,7 +1344,15 @@ _CELULAS_NFCE = (
         "distribuição DF-e",
         Implementacao.NOT_STARTED,
         Validacao.NONE,
-        Dependencia.CSC,
+        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        nota=(
+            "pesquisa: o MOC 7.0 §5.7 e a NT 2014.002 v1.40 descrevem o NFeDistribuicaoDFe para os 'atores da "
+            "NF-e', e o MOC avisa (§2, p. 16) que o acrônimo NF-e vale para os modelos 55 e 65; a única regra "
+            "que separa o modelo é a H122 (618, 'modelo diferente de 55'), só no consChNFe. Nenhum trecho diz "
+            "se o distNSU/consNSU entrega NFC-e, então nem N/A nem implementação. Falta: NT ou FAQ do Portal "
+            "Nacional da NF-e que diga se o Ambiente Nacional distribui a NFC-e (modelo 65). A dependência "
+            "antiga (CSC) não tinha relação com a distribuição"
+        ),
     ),
     _c(
         "NFC-e (65)",
@@ -1213,9 +1366,40 @@ _CELULAS_NFCE = (
             "obrigatórios, prazo até o fim do 1º dia útil seguinte (MOC 7.0 Anexo IV §2-§4); DANFE NFC-e com "
             "'EMITIDA EM CONTINGÊNCIA' e 2ª via 'Via do Estabelecimento'; POST /v1/contingencia/{chave}/transmitir "
             "com o mesmo XML e a mesma chave (rejeição, queda e SOAP Fault cobertos); a nº pendente de retorno é "
-            "consultada e inutilizada (§5). Dia útil sem feriados (sem tabela oficial: antecipa o prazo). Fora: "
-            "EPEC da NFC-e (tpEmis 4)"
+            "consultada e inutilizada (§5). Dia útil sem feriados (sem tabela oficial: antecipa o prazo). O EPEC da "
+            "NFC-e (tpEmis 4) tem linha própria. Regularização pelo worker (app/contingencia/regularizacao_nfce.py): "
+            "fila com reserva por prazo e SKIP LOCKED, nada travado durante a rede, espera crescente, consulta da "
+            "chave antes de reenviar o que ficou sem desfecho, aviso contingencia.prazo_vencido, trava de produção "
+            "e escopo; dois workers com banco real sem dupla transmissão e worker que cai devolve o item "
+            "(tests/test_nfce_regularizacao_worker.py); POST /v1/nfce/{chave}/regularizacao dá o mesmo passo do "
+            "worker para a chave. Contrato do PDV em docs/integrations/pdv-nfce.md"
         ),
+    ),
+    _c(
+        "NFC-e (65)",
+        "contingência",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_LOCAL,
+        Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        evidencia="tests/test_nfce_epec_sp.py",
+        nota=(
+            "só SP (NT 2016.002 v1.61; demais UFs recusadas com a regra B22-60, tests/test_nfce_epec_fora.py), pela "
+            "NT 2014.003 v1.01 da SEFAZ-SP: POST /v1/nfce/emitir com tipo_emissao 4 gera a NFC-e (número novo, "
+            "dhCont/xJust), monta o evento 110140 no eventoEPEC_v0.01.xsd oficial (assinado), registra no "
+            "RecepcaoEPEC (sucesso só 136; 485 sem inventar protocolo; 142 com chNFePend), prazo de 24 h (MOC 7.0 "
+            "Anexo I B09-50), bloqueio local de novo EPEC com EPEC vencido (§04.2), DANFE NFC-e com a frase da NT "
+            "e o protocolo/motivo/hora (§03.1a D), regularização com a mesma chave por POST "
+            "/v1/contingencia/{chave}/transmitir, dois pedidos sem reenvio; GET /v1/nfce/epec/servicos mostra os "
+            "endereços e pendências. A transmissão real é recusada (501) até a fonte dar o que falta; os testes "
+            "usam dublê da definição SOAP e transporte simulado"
+        ),
+        fonte=(
+            "pendente: endereços do RecepcaoEPEC (homologação e produção) e do EPECStatusServico de produção "
+            "terminam em '.asm' na página da SEFAZ-SP; namespace e action do Web Service (sem WSDL); se o "
+            "nfeCabecMsg da NT 2014.003 §03.7 ainda é exigido; leiaute da consulta de status (NfeStatusServico2); "
+            "prazo legal da SEFAZ-SP para o bloqueio (NT §04)"
+        ),
+        escopo=Escopo(operacao="EPEC (tpEmis 4)"),
     ),
     _c(
         "NFC-e (65)",
@@ -1278,6 +1462,312 @@ _FONTE_SINCRONO_CTE = (
 )
 _EVIDENCIA_NAO_APLICAVEL_CTE = "tests/test_cte_nao_aplicavel.py"
 
+_EVIDENCIA_CONTEUDO_CTE = "tests/test_cte_conteudo.py"
+_EVIDENCIA_EMISSAO_CTE = "tests/test_cte_emissao_integracao.py"
+_NOTA_EMISSAO_CTE = (
+    "emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave "
+    "enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, "
+    "consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
+)
+#: Uma célula por tipo de CT-e e por modal: a falta aparece na matriz em vez de sumir no agregado.
+_CELULAS_CTE_TIPOS_E_MODAIS = (
+    _c(
+        "CT-e (57)",
+        "geração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_EMISSAO_CTE,
+        nota=(
+            "tpCTe 0 com infCTeNorm completo do pedido, validado no XSD do documento e do modal; "
+            + _NOTA_EMISSAO_CTE
+        ),
+        escopo=Escopo(operacao="tipo normal (tpCTe 0)"),
+    ),
+    _c(
+        "CT-e (57)",
+        "geração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_EMISSAO_CTE,
+        nota=(
+            "tpCTe 1: infCteComp com 1 a 10 chaves, sem infCTeNorm; regras 459, 849, 907, 269 e 517 locais; "
+            "800 a 812, 267, 491, 655, 657 e 520 dependem do CT-e complementado no autorizador; "
+            + _NOTA_EMISSAO_CTE
+        ),
+        escopo=Escopo(operacao="tipo complementar (tpCTe 1)"),
+    ),
+    _c(
+        "CT-e (57)",
+        "geração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_EMISSAO_CTE,
+        nota=(
+            "tpCTe 3: infCteSub (chCte, indAlteraToma) no infCTeNorm; regras 505, 503, 847 e 510 locais; "
+            "568 a 571, 659, 739, 511 a 563, 834 e 738 a 742 dependem do CT-e substituído no autorizador; "
+            + _NOTA_EMISSAO_CTE
+        ),
+        escopo=Escopo(operacao="tipo substituição (tpCTe 3)"),
+    ),
+    _c(
+        "CT-e (57)",
+        "geração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_ctesimp_rotas.py",
+        nota=(
+            "CT-e Simplificado (tpCTe 5 e 6, documento CTeSimp, NT CT-e 2024.002 v1.05 com NT 2026.004 §2, §6 e §8): "
+            "POST /v1/transportes/cte-simplificado (gera) e /cte-simplificado/emitir (CTeRecepcaoSimpV4, "
+            "cteSimpProc no procCTeSimp_v4.00.xsd); entregas em det com NF-e ou CT-e anteriores, IBS/CBS por item e "
+            "IBSCBSTot pela soma; regras locais do grupo G com o código; SVC só tpCTe 5 (940), off-line, consulta, "
+            "eventos e DACTE pelas rotas do CT-e; transporte falso. Ficam com o autorizador as regras de base e "
+            "cadastro (lista em app/ctesimp/gerador.py)"
+        ),
+        escopo=Escopo(operacao="CT-e Simplificado (tpCTe 5/6)"),
+    ),
+    _c(
+        "CT-e (57)",
+        "geração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_EMISSAO_CTE,
+        nota=(
+            "rodo com RNTRC validado em cteModalRodoviario_v4.00.xsd; ordens de coleta (occ) não expostas; "
+            + _NOTA_EMISSAO_CTE
+        ),
+        escopo=Escopo(operacao="modal rodoviário (01)"),
+    ),
+    *(
+        _c(
+            "CT-e (57)",
+            "geração",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            evidencia=_EVIDENCIA_EMISSAO_CTE,
+            nota=(
+                f"infModal/{tag} montado por app/cte/modais.py na ordem do XSD ({xsd}), validado nele e no do "
+                f"documento (580); Anexo I item {item}; recusas locais: {regras}; DACTE com os dados do modal e "
+                "golden (tests/test_cte_modais_golden.py); " + _NOTA_EMISSAO_CTE
+            ),
+            escopo=Escopo(operacao=f"modal {modal}"),
+        )
+        for modal, tag, xsd, item, regras in (
+            (
+                "aéreo (02)",
+                "aereo",
+                "cteModalAereo_v4.00.xsd",
+                "3.2",
+                "581 (vCarga); sem regra de negócio local além do XSD",
+            ),
+            (
+                "aquaviário (03)",
+                "aquav",
+                "cteModalAquaviario_v4.00.xsd",
+                "3.4",
+                "581, 526 (containers só no redespacho intermediário e no vinculado, e obrigatórios neles)",
+            ),
+            (
+                "ferroviário (04)",
+                "ferrov",
+                "cteModalFerroviario_v4.00.xsd",
+                "3.3",
+                "581, 582, 583, 584, 842; 709/710/711 (CT-e da ferrovia de origem) dependem do autorizador",
+            ),
+            (
+                "dutoviário (05)",
+                "duto",
+                "cteModalDutoviario_v4.00.xsd",
+                "3.5",
+                "vCarga dispensado (581 só para os outros modais)",
+            ),
+            (
+                "multimodal (06)",
+                "multimodal",
+                "cteMultiModal_v4.00.xsd",
+                "3.6",
+                "581; CNPJ da seguradora é obrigatório só no seguro do responsável pela contratação do "
+                "transporte (Anexo I 3.6), o que o pedido não distingue: o XSD aceita o elemento vazio e a "
+                "regra fica sem conferência local",
+            ),
+        )
+    ),
+)
+
+_EVIDENCIA_EVENTOS_CTE = "tests/test_cte_eventos_prestacao.py"
+_EVIDENCIA_ROTAS_EVENTOS_CTE = "tests/test_cte_eventos_prestacao_rotas.py"
+_NOTA_EVENTO_COM_ROTA = (
+    "{rota}: eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em "
+    "{xsd}; registro comum (app/cte/evento_registro.py): intenção gravada antes do envio, procEventoCTe no XSD só "
+    "com ambiente, chave, tipo e sequência conferidos, pedido repetido sem retransmitir, retomada depois de queda "
+    "(504 com a tentativa pendente; 631 só vale para tentativa pendente nossa), SOAP Fault 502; recusas locais do "
+    "MOC antes do envio ({regras}); protocolo do CT-e e CNPJ do emitente vêm do documento gravado; exige o escopo "
+    "de emissão e a trava de produção; falta credenciamento para homologar (D2)"
+)
+_NOTA_DESACORDO = (
+    "{rota}: evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, "
+    "DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em "
+    "eventoCTe_v4.00.xsd e em {xsd}; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; "
+    "pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave "
+    "(§3.7.1 p. 28: 'SVRS' está na coluna do meio, 'SEFAZ Autoriz.' na do local, lidos por coordenadas); registro "
+    "comum (intenção antes do envio, procEventoCTe no XSD, repetição sem reenviar, queda, 631, SOAP Fault); "
+    "recusas locais antes do envio ({regras}); exige escopo de emissão e produção habilitada; falta credenciamento "
+    "para homologar (D2)"
+)
+#: Uma célula por evento da prestação (item 6 do lote do conteúdo do CT-e).
+_CELULAS_EVENTOS_CTE = (
+    tuple(
+        _c(
+            documento,
+            "transmissão",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CREDENCIAMENTO,
+            evidencia=_EVIDENCIA_ROTAS_EVENTOS_CTE,
+            nota=_NOTA_EVENTO_COM_ROTA.format(rota=rota, xsd=xsd, regras=regras),
+            escopo=Escopo(operacao=f"evento {codigo} ({nome})"),
+        )
+        for documento, codigo, nome, rota, xsd, regras in (
+            (
+                "CT-e (57)",
+                "110160",
+                "registro do multimodal",
+                "POST /v1/transportes/cte/{chave}/registro-multimodal",
+                "evRegMultimodal_v4.00.xsd",
+                "679 CT-e multimodal; sequência até 20 (636)",
+            ),
+            (
+                "CT-e (57)",
+                "110180",
+                "comprovante de entrega",
+                "POST /v1/transportes/cte/{chave}/comprovante-entrega",
+                "evCECTe_v4.00.xsd",
+                "636 até 999, 872, 873, 869, 870, 865, 871, 864, 860, 861",
+            ),
+            (
+                "CT-e (57)",
+                "110181",
+                "cancelamento do comprovante",
+                "POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar",
+                "evCancCECTe_v4.00.xsd",
+                "636 até 999, 866 protocolo de comprovante ativo",
+            ),
+            (
+                "CT-e (57)",
+                "110190",
+                "insucesso na entrega",
+                "POST /v1/transportes/cte/{chave}/insucesso-entrega",
+                "evIECTe_v4.00.xsd",
+                "636 até 999, 918, 919, 869, 920, 921, 922, 864, 923, 924, 926",
+            ),
+            (
+                "CT-e (57)",
+                "110191",
+                "cancelamento do insucesso",
+                "POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar",
+                "evCancIECTe_v4.00.xsd",
+                "636 até 999, 866 protocolo de insucesso ativo",
+            ),
+            (
+                "CT-e OS (67)",
+                "110170",
+                "informações da GTV",
+                "POST /v1/transportes/cte-os/{chave}/gtv",
+                "evGTV_v4.00.xsd",
+                "636 até 99, 889 transporte de valores, 415, 416, 208, 237, GTV repetida",
+            ),
+        )
+    )
+    + tuple(
+        _c(
+            documento,
+            "transmissão",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CREDENCIAMENTO,
+            evidencia="tests/test_cte_evento_tomador.py",
+            nota=_NOTA_DESACORDO.format(rota=rota, xsd=xsd, regras=regras),
+            escopo=Escopo(operacao=f"evento {codigo} ({nome})"),
+        )
+        for documento, rota_base in (
+            ("CT-e (57)", "/v1/transportes/cte/{chave}/desacordo"),
+            ("CT-e OS (67)", "/v1/transportes/cte-os/{chave}/desacordo"),
+        )
+        for codigo, nome, xsd, rota, regras in (
+            (
+                "610110",
+                "prestação em desacordo",
+                "evPrestDesacordo_v4.00.xsd",
+                f"POST {rota_base}",
+                "636 até 20, 787 (45 dias da autorização), 205, 218 e 755 (autor é o tomador)",
+            ),
+            (
+                "610111",
+                "cancelamento do desacordo",
+                "evCancPrestDesacordo_v4.00.xsd",
+                f"POST {rota_base}/cancelar",
+                "636 até 20, 866 (protocolo de desacordo ativo), 218 e 755",
+            ),
+        )
+    )
+) + tuple(
+    _c(
+        "MDF-e (58)",
+        "transmissão",
+        implementacao,
+        validacao,
+        dependencia,
+        evidencia=evidencia,
+        nota=nota,
+        escopo=Escopo(operacao=f"evento {codigo} ({nome})"),
+    )
+    for codigo, nome, implementacao, validacao, dependencia, evidencia, nota in (
+        (
+            "110116",
+            "pagamento da operação",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CREDENCIAMENTO,
+            "tests/test_mdfe_evento_rotas.py",
+            "ONB-171, POST /v1/transportes/mdfe/{chave}/pagamento-operacao: autor é o emitente (MOC MDF-e 3.00b "
+            "§6.5); eventoMDFe validado em eventoMDFe_v3.00.xsd e evPagtoOperMDFe_v3.00.xsd; nSeqEvento 1 (636); "
+            "recusas locais 722 (modal rodoviário), 723 (proprietário TAC agregado) e K07 a K16 do infPag (724, "
+            "727, 728, 729, 735 a 739, 746); intenção antes do envio, procEventoMDFe no XSD, repetição sem "
+            "reenviar, 631, queda, SOAP Fault; exige escopo de emissão e produção habilitada; falta "
+            "credenciamento para homologar (D2)",
+        ),
+        (
+            "110117",
+            "confirmação do serviço",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CREDENCIAMENTO,
+            "tests/test_mdfe_evento_rotas.py",
+            "ONB-171, POST /v1/transportes/mdfe/{chave}/confirmacao-servico: autor é o contratante (MOC MDF-e "
+            "3.00b §6.6) sobre o MDF-e recebido pela distribuição DF-e (eventos_recebido, migration 0070); "
+            "evConfirmaServMDFe_v3.00.xsd; 636 (1 a 99), 747 (modal rodoviário), 748 (autor é um dos "
+            "contratantes), 218 e 222; registro com prova, repetição, 631, queda e SOAP Fault; exige escopo de "
+            "emissão e produção habilitada. O 110117 deste MOC é a confirmação, não a alteração do pagamento "
+            "(essa é o 110118, abaixo)",
+        ),
+        (
+            "110118",
+            "alteração do pagamento do serviço",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CREDENCIAMENTO,
+            "tests/test_mdfe_evento_rotas.py",
+            "ONB-171, POST /v1/transportes/mdfe/{chave}/alteracao-pagamento: autor é o emitente (MOC MDF-e "
+            "3.00b §6.7, como o 110116, mas sem TAC agregado, sem infViagens e sem indAltoDesemp, e com a "
+            "sequência de 1 a 99, K01/636); evAlteracaoPagtoServMDFe_v3.00.xsd; recusas locais 749 (modal "
+            "rodoviário), 724/729 (prazo), 727, 728, 746 e 735 a 738 (e 739, regra F63 da emissão aplicada por analogia: não consta do §6.7.1); o MOC não exige o 110116 antes; o mesmo "
+            "infPag repetido devolve o gravado, conteúdo novo sai na sequência seguinte; registro com prova, "
+            "631, queda e SOAP Fault; exige escopo de emissão e produção habilitada; falta credenciamento "
+            "para homologar (D2)",
+        ),
+    )
+)
+
 _CELULAS_CTE = (
     _c(
         "CT-e (57)",
@@ -1285,7 +1775,16 @@ _CELULAS_CTE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia=_EVIDENCIA_INTEGRACAO_TRANSPORTES,
-        nota=_NOTA_GERACAO_TRANSPORTE.format(rota="POST /v1/transportes/cte"),
+        nota=(
+            _NOTA_GERACAO_TRANSPORTE.format(rota="POST /v1/transportes/cte")
+            + "; nenhum valor fiscal presumido (ADR-023): CFOP, natureza, tpServ, início/fim, retira, indIEToma, "
+            "papéis (rem/exped/receb/dest/toma4), componentes, ICMS de todos os grupos do TImp com desoneração, "
+            "ICMSUFFim, IBS/CBS (gIBSCBS, gTribRegular, gTribSN, estorno) e vTotDFe, carga com valor próprio, "
+            "NF-e/outros/DC-e, docAnt, multimodal, observações e autXML vêm do pedido e são conferidos pelas "
+            "regras locais do Anexo I 2.1, da NT 2025.001 v1.14b §5 e da NT 2026.005 SN v1.01 "
+            "(tests/test_cte_conteudo.py); pedido reduzido do contrato anterior recebe 422 com a lista do que "
+            "informar"
+        ),
     ),
     _c(
         "CT-e (57)",
@@ -1428,7 +1927,7 @@ _CELULAS_CTE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do DACTE conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência off-line, sem protocolo, o DACTE sai com 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC CT-e 4.00 §11.3.2, FS-DA; a NT 2026.004 v1.02 §6, G008/G009 e H004/H005, troca FS-DA por OffLine) sem 'SEM VALOR FISCAL', e o quadro do dhCont/xJust que o XML traz, titulado pelo tpEmis lido do XML; pendente só a confirmação por um Anexo II atualizado em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários",
+        nota="golden do DACTE montado pelo gerador de produção (tests/golden_documentos.py, cte_dacte) e conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador com IE, endereço e indicador, quantidades, RNTRC, outros documentos, documentos anteriores, desoneração, partilha com a UF de término, IBS/CBS, vTotDFe e observações (tests/test_cte_conteudo.py), tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência off-line, sem protocolo, o DACTE sai com 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC CT-e 4.00 §11.3.2, FS-DA; a NT 2026.004 v1.02 §6, G008/G009 e H004/H005, troca FS-DA por OffLine) sem 'SEM VALOR FISCAL', e o quadro do dhCont/xJust que o XML traz, titulado pelo tpEmis lido do XML; pendente só a confirmação por um Anexo II atualizado em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários",
     ),
     _c(
         "CT-e (57)",
@@ -1534,6 +2033,15 @@ _CELULAS_CONTINGENCIA_CTE = (
     ),
 )
 
+#: Serviços que o MDF-e não tem; o teste citado em `evidencia` lê os bytes oficiais (SHA-256 do manifesto) e
+#: confere cada frase citada.
+_FONTE_ASSINCRONO_MDFE = (
+    "NT MDF-e 2024.001 v1.02, 'Desativação do Serviço Assíncrono' (p. 5): 'Data de Desativação dos Serviços "
+    "MDFeRecepcao e MDFeRetornoRecepcao: 30/06/2024'; o MOC MDF-e 3.00b §3.1 e §3.3 só documenta a recepção "
+    "síncrona (MDFeRecepcaoSinc), a única que a página de serviços da SVRS publica"
+)
+_EVIDENCIA_NAO_APLICAVEL_MDFE = "tests/test_mdfe_nao_aplicavel.py"
+
 _CELULAS_MDFE = (
     _c(
         "MDF-e (58)",
@@ -1604,16 +2112,17 @@ _CELULAS_MDFE = (
     _c(
         "MDF-e (58)",
         "autorização assíncrona",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CREDENCIAMENTO,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_NAO_APLICAVEL_MDFE,
+        fonte=_FONTE_ASSINCRONO_MDFE,
     ),
     _c(
         "MDF-e (58)",
         "consulta de recibo",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CREDENCIAMENTO,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_NAO_APLICAVEL_MDFE,
+        fonte=_FONTE_ASSINCRONO_MDFE
+        + "; o recibo só existia no lote assíncrono (MDFeRetornoRecepcao, desativado na mesma data)",
     ),
     _c(
         "MDF-e (58)",
@@ -1655,9 +2164,14 @@ _CELULAS_MDFE = (
     _c(
         "MDF-e (58)",
         "inutilização",
-        Implementacao.NOT_STARTED,
-        Validacao.NONE,
-        Dependencia.CREDENCIAMENTO,
+        Implementacao.NOT_APPLICABLE,
+        evidencia=_EVIDENCIA_NAO_APLICAVEL_MDFE,
+        fonte=(
+            "Ajuste SINIEF 21/2010, cláusula décima quarta: o Pedido de Inutilização de Número do MDF-e é a "
+            "'Redação original, efeitos até 30.11.12'; desde 01.12.12 a cláusula trata do encerramento. O MOC "
+            "MDF-e 3.00b §3.1 (Modelo Conceitual) lista os serviços sem inutilização, o PL 3.00b não tem "
+            "inutMDFe e a página de serviços da SVRS não o publica"
+        ),
     ),
     _c(
         "MDF-e (58)",
@@ -1828,8 +2342,10 @@ _ESTADO_CTE_OS: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]
         "tests/test_recebidos_cte_rotas.py",
         "o cteOSProc que vier no CTeDistribuicaoDFe é lido (procCTeOS_v4.00.xsd), gravado como modelo=cte e "
         "sai em DACTE OS em GET /v2/recebidos/{chave}/pdf (rota HTTP, PostgreSQL e transporte falso); a NT "
-        "CT-e 2015.002 v1.00a (2015/2016, anterior ao modelo 67) não cita o CT-e OS: falta fonte oficial de "
-        "que o Ambiente Nacional o distribui",
+        "CT-e 2015.002 v1.00a (2015/2016, anterior ao modelo 67) não cita o CT-e OS. Pesquisa conferida em "
+        "15/12/2026: nem o PL_CTeDistDFe_100, nem o MOC CT-e 4.00, nem a Relação de Serviços Web do Portal "
+        "CT-e (que lista o CTeDistribuicaoDFe 1.00 do AN sem modelo) dizem se o modelo 67 entra. Falta: NT de "
+        "distribuição do CT-e posterior à 2015.002, ou FAQ do Portal CT-e, que inclua (ou exclua) o modelo 67",
     ),
     "contingência": (
         Implementacao.IMPLEMENTED,
@@ -2247,7 +2763,45 @@ _ABRASF_204_NO_FLUXO = {
     "emissão": "GerarNfse por POST /v1/emissoes e por linha do /v1/lotes",
     "consulta": "ConsultarNfsePorRps no ambíguo, na reconciliação e no varredor",
     "cancelamento": "CancelarNfse por POST /v1/emissoes/{id}/cancelamento",
+    "substituição": (
+        "SubstituirNfse por POST /v1/emissoes/{id}/substituicao: pedido e RPS assinados, XSD antes de "
+        "sair, trava da fatura (uma substituição por vez), desfecho ambíguo consultado por RPS antes de qualquer "
+        "reenvio e antiga cancelada só depois da consulta dela, laudo e métrica como a emissão"
+    ),
+    "lote síncrono": (
+        "RecepcionarLoteRpsSincrono por POST /v1/nfse/lotes-rps com sincrono=true: as notas voltam na "
+        "chamada, conferidas contra os RPS enviados"
+    ),
+    "serviços prestados": "ConsultarNfseServicoPrestado por GET /v1/nfse/municipal/prestadas (leitura)",
+    "serviços tomados": "ConsultarNfseServicoTomado por GET /v1/nfse/municipal/tomadas (leitura)",
+    "faixa de NFS-e": "ConsultarNfsePorFaixa por GET /v1/nfse/municipal/faixa (leitura)",
 }
+
+#: Operações do WSDL 2.04 além de emissão, consulta por RPS e cancelamento, com a capacidade universal em
+#: que cada uma conta. Só o padrão ABRASF as tem: um driver municipal específico não nasce com elas.
+_ABRASF_204_OUTRAS_OPERACOES = (
+    ("substituição", CAPACIDADES_UNIVERSAIS[0]),
+    ("lote síncrono", CAPACIDADES_UNIVERSAIS[0]),
+    ("serviços prestados", CAPACIDADES_UNIVERSAIS[1]),
+    ("serviços tomados", CAPACIDADES_UNIVERSAIS[1]),
+    ("faixa de NFS-e", CAPACIDADES_UNIVERSAIS[1]),
+)
+
+
+#: Teste de cada operação que não é de emissão, consulta por RPS ou cancelamento.
+_EVIDENCIA_ABRASF_OPERACOES = {
+    "substituição": "tests/test_nfse_substituicao_municipal.py",
+    "lote síncrono": _EVIDENCIA_ABRASF_LOTE,
+    "serviços prestados": "tests/test_nfse_consultas_municipais.py",
+    "serviços tomados": "tests/test_nfse_consultas_municipais.py",
+    "faixa de NFS-e": "tests/test_nfse_consultas_municipais.py",
+}
+
+_NOTA_DRIVER_ESPECIFICO = (
+    "sem padrão documentado e sem município indicado pelo dono não há driver a escrever (D4 e D12 em "
+    "docs/DEPENDENCIAS-DO-DONO.md); Goiânia é aderente ao Emissor Nacional e não ganha driver ABRASF "
+    "sem confirmação (missão V7, E13)"
+)
 
 
 def _celulas_universais() -> tuple[Celula, ...]:
@@ -2262,6 +2816,7 @@ def _celulas_universais() -> tuple[Celula, ...]:
             ("emissão", CAPACIDADES_UNIVERSAIS[0]),
             ("consulta", CAPACIDADES_UNIVERSAIS[1]),
             ("cancelamento", CAPACIDADES_UNIVERSAIS[2]),
+            *(_ABRASF_204_OUTRAS_OPERACOES if padrao == "ABRASF" else ()),
         ):
             ligada = _ABRASF_204_NO_FLUXO.get(operacao) if padrao == "ABRASF" else None
             celulas.append(
@@ -2269,6 +2824,10 @@ def _celulas_universais() -> tuple[Celula, ...]:
                     documento,
                     capacidade,
                     Implementacao.NOT_STARTED,
+                    Validacao.NONE,
+                    Dependencia.CONTRATO_MUNICIPAL,
+                    evidencia="docs/DEPENDENCIAS-DO-DONO.md",
+                    nota=_NOTA_DRIVER_ESPECIFICO,
                     escopo=Escopo(padrao=padrao, versao=versao, operacao=operacao),
                 )
                 if ligada is None
@@ -2278,7 +2837,7 @@ def _celulas_universais() -> tuple[Celula, ...]:
                     Implementacao.IMPLEMENTED,
                     Validacao.TESTED_INTEGRATION,
                     Dependencia.CONTRATO_MUNICIPAL,
-                    evidencia=_EVIDENCIA_ABRASF_FLUXO,
+                    evidencia=_EVIDENCIA_ABRASF_OPERACOES.get(operacao, _EVIDENCIA_ABRASF_FLUXO),
                     nota=f"{ligada}; " + _NOTA_SEM_ENDPOINT,
                     escopo=Escopo(padrao=padrao, versao=versao, operacao=operacao),
                 )
@@ -2333,13 +2892,18 @@ def _celulas_universais() -> tuple[Celula, ...]:
         CAPACIDADES_UNIVERSAIS[7]: (
             Implementacao.IN_PROGRESS,
             Validacao.TESTED_INTEGRATION,
-            Dependencia.NONE,
-            "tests/test_recebidos_mdfe.py",
+            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+            "tests/test_nfe_recebidos_integracao.py",
             "NF-e, MDF-e e CT-e (v2, regra comum em app.recebidos.distribuicao): NSU por tenant + interessado + "
             "ambiente, só para frente, lacunas por consNSU (docZip ilegível ou fora do XSD vira lacuna, sem "
             "travar o lote), espera de 1 h gravada (137 ou ultNSU=maxNSU; 656 na NF-e e no CT-e, 678 no MDF-e) "
-            "que sobrevive a reinício e barra sem tocar o transporte, duas sincronizações concorrentes sem "
-            "duplicata (tests/test_recebidos_cte.py para o CT-e); falta a NFS-e via ADN",
+            "que sobrevive a reinício e barra sem tocar o transporte. Na NF-e, pela rota POST "
+            "/v2/recebidos/sincronizar: NSU 0 → 2 → 4 sem voltar, retomada após queda no meio do lote sem "
+            "deixar nada, 137 e 656 barrando sem transporte e duas instâncias da aplicação ao mesmo tempo sem "
+            "duplicata nem regresso; MDF-e e CT-e no serviço (tests/test_recebidos_mdfe.py, "
+            "tests/test_recebidos_cte.py). Falta a NFS-e tomada via ADN, bloqueada pela D31 "
+            "(docs/DEPENDENCIAS-DO-DONO.md): sem o corpo oficial de GET /contribuintes/DFe/{NSU} não há regra "
+            "de NSU nem de espera para a NFS-e",
         ),
         CAPACIDADES_UNIVERSAIS[8]: (
             Implementacao.IMPLEMENTED,
@@ -2354,11 +2918,24 @@ def _celulas_universais() -> tuple[Celula, ...]:
         CAPACIDADES_UNIVERSAIS[9]: (
             Implementacao.IN_PROGRESS,
             Validacao.TESTED_INTEGRATION,
-            Dependencia.NONE,
+            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
             "tests/test_recebidos_rotas.py",
             "NF-e, MDF-e e CT-e: GET /v2/recebidos por cursor com filtros (período, emitente, situação, "
             "manifestação), detalhe com eventos, XML com ETag e DANFE/DAMDFE/DACTE/DACTE OS do recebido completo; "
-            "resumo é 409 RECEBIDO_SEM_XML_COMPLETO; falta a NFS-e tomada",
+            "resumo é 409 RECEBIDO_SEM_XML_COMPLETO. Falta a NFS-e tomada (modelo=nfse-nacional responde 501 "
+            "MODELO_SEM_MOTOR), bloqueada pela D31 (docs/DEPENDENCIAS-DO-DONO.md): corpo oficial da distribuição "
+            "do ADN",
+        ),
+        CAPACIDADES_UNIVERSAIS[6]: (
+            Implementacao.NOT_STARTED,
+            Validacao.NONE,
+            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+            "tests/test_recebidos_rotas.py",
+            "D31 (docs/DEPENDENCIAS-DO-DONO.md), do dono: Swagger oficial da API de contribuintes do ADN (o /docs "
+            "exige certificado ICP-Brasil) ou documento oficial com o corpo de GET /contribuintes/DFe/{NSU}; o "
+            "Manual dos Contribuintes v1.1 (sources/oficiais) só descreve parâmetros. Até lá /v2/recebidos "
+            "responde 501 MODELO_SEM_MOTOR para modelo=nfse-nacional em toda rota (testes citados) e o cliente "
+            "do ADN fica só no adapter. Pesquisa no REQ-19 do manifesto",
         ),
     }
     celulas.extend(
@@ -2632,26 +3209,50 @@ def _celulas_universais() -> tuple[Celula, ...]:
         ),
         CAPACIDADES_UNIVERSAIS[32]: (
             Implementacao.IMPLEMENTED,
-            Validacao.TESTED_LOCAL,
+            Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
             "tests/test_detectar_nt.py",
-            "scripts/detectar_nt.py lê a página salva do portal (SVRS CT-e, em sources/oficiais), separa as NTs "
-            "cujo identificador nenhuma fonte do manifesto cita para o mesmo documento e registra em "
-            "docs/BACKLOG-NT.yaml o arquivo publicado, a página e o SHA-256 dela, ABERTO e regra_ativada "
-            "falso; nunca altera manifesto, data/ nem app/ (teste de impressão digital da árvore). Limites: só "
-            "há página salva do CT-e (o parser vale para os grupos do portal SVRS); NT conhecida em versão "
-            "nova não é apontada; sem agendamento nem rede, a execução é por comando",
+            'scripts/detectar_nt.py lê as páginas "Documentos" salvas do portal SVRS dos dez documentos (NF-e, '
+            "NFC-e, CT-e, MDF-e, BP-e, NF3e, NFCom, NFAg, NFGás e DC-e, registradas no manifesto com SHA-256) e "
+            "separa NT, Informe Técnico e pacote de schemas que o manifesto não tem: identificador nunca citado "
+            "(NOVA) ou versão maior que a conhecida para o mesmo documento e categoria (VERSAO_NOVA, com as "
+            "versões do repositório). Registra em docs/BACKLOG-NT.yaml arquivo, versão, página, URL e SHA-256 "
+            "dela, ABERTO e regra_ativada falso; nunca altera manifesto, data/ nem app/ (impressão digital da "
+            "árvore). Fluxo inteiro sobre as dez páginas reais: idempotente, página malformada recusada com "
+            "saída 1 sem apagar o resto, backlog versionado em dia. Limites: manuais, tabelas e apresentações "
+            "em PDF ficam de fora; sem agendamento nem rede, a execução é por comando sobre página baixada",
+        ),
+        CAPACIDADES_UNIVERSAIS[33]: (
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.NONE,
+            "tests/test_exportacao_delegacao.py",
+            "Acesso delegado do contador = vínculo de consumidor com delegacao (documentos, direções, janela) e "
+            "expira_em (ADR 0025): só leitura e exportacao (API e CHECK no banco), só as rotas /v1/exportacoes "
+            "(varredura de todas as rotas com chave de tenant dá 403), revogação e prazo cortam na hora, inclusive "
+            "a exportação em curso; concessão, uso e revogação na trilha. POST /v1/exportacoes por período, "
+            "documento, direção (emitidos e recebidos) e situação, processado pela fila do worker com trava com "
+            "dono, progresso, repetição idempotente (também concorrente), coleta retomável e limite por tenant; "
+            "ZIP em fluxo (pico de memória de 240 XML no nível do de 60) guardado em partes no PostgreSQL, nomes "
+            "seguros, manifesto.json com SHA-256 de cada XML, contagem conferível e situação (autorizado, "
+            "cancelado, denegado, rejeitado, pendente) com eventos; XML byte a byte; download em fluxo, sem "
+            "endereço adivinhável, expiração com 410. Isolamento entre tenants e delegados em leitura, download, "
+            "fila, armazenamento e log. Limite: a montagem do ZIP recomeça do zero se o worker cair no meio",
         ),
         CAPACIDADES_UNIVERSAIS[34]: (
-            Implementacao.IN_PROGRESS,
+            Implementacao.IMPLEMENTED,
             Validacao.TESTED_INTEGRATION,
             Dependencia.CSRT,
             "tests/test_responsavel_tecnico.py",
-            "infRespTec (PUT /v1/me/responsavel-tecnico, só o dono) em toda NF-e/NFC-e emitida (v1 e v2) e no "
-            "/v1/nfe/gerar; CSRT por UF no cofre (AES-256-GCM, AAD tenant+UF+idCSRT), até 5 por UF também sob "
-            "concorrência, nunca devolvido nem logado; hashCSRT = base64(SHA-1(CSRT+chave)) conferido no exemplo "
-            "do §2.4 da NT 2018.005 v1.52. Falta: NFC-e do /v1/nfce/gerar (offline), CT-e, CT-e OS e MDF-e. "
-            "Dados reais do dono: D23 (contato), D24 (CSRT do PR), D25/D26 (SC/PA)",
+            "infRespTec (PUT /v1/me/responsavel-tecnico, só o dono) em todo documento do tenant que configurou: "
+            "NF-e/NFC-e (v1, v2, /v1/nfe/gerar, /v1/nfce/gerar e contingência off-line e EPEC), CT-e, CT-e OS e "
+            "MDF-e (geração, transmissão, SVC e off-line), validado no XSD com e sem o grupo. CSRT por UF no cofre "
+            "(AES-256-GCM, AAD tenant+UF+idCSRT), até 5 por UF também sob concorrência, nunca devolvido nem "
+            "logado; hashCSRT = base64(SHA-1(CSRT+chave)) na NF-e/NFC-e, conferido no exemplo do §2.4 da NT "
+            "2018.005 v1.52. CT-e e MDF-e levam só CNPJ, contato, e-mail e telefone e não abrem o cofre: o XSD "
+            'deles diz do hashCSRT "(Implementação em futura NT)" (tests/test_responsavel_tecnico_transportes.py '
+            "trava o trecho). Contrato v2 de CT-e e MDF-e sem motor (501). Dados reais do dono: D23 (contato), D24 "
+            "(CSRT do PR), D25/D26 (SC/PA)",
         ),
     }
     celulas.extend(
@@ -2724,13 +3325,16 @@ _CELULAS_OPERACAO: tuple[Celula, ...] = tuple(
         ),
         CAPACIDADES_OPERACAO[5]: (
             Implementacao.IMPLEMENTED,
-            Validacao.TESTED_LOCAL,
+            Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
             "tests/test_smoke_imagem.py",
-            "scripts/smoke_imagem.py: build e execução de linux/amd64 e linux/arm64 (QEMU) sem publicar; banco "
-            "vazio migrado dentro da imagem, alembic check, /health 200 com banco e Redis, /version, /metrics e "
-            "dados de runtime. Testes provam a decisão do smoke e o workflow; o build roda no CI (TESTED_LOCAL "
-            "até o CI do SHA ficar verde)",
+            "scripts/smoke_imagem.py no job 'Imagem Docker' do CI: build de linux/amd64 e linux/arm64 (QEMU) sem "
+            "publicar, teto de tamanho, banco PostgreSQL vazio migrado dentro da imagem, alembic check, /health "
+            "200 com banco e Redis reais do runner, /version, /metrics e dados de runtime como o usuário sem "
+            "privilégio. Verde nas duas arquiteturas no run 49531567581 (main 5e2a6e4, 15/12/2026: build, "
+            "tamanho e smoke 'success' nos dois jobs); Dockerfile, smoke e workflow iguais desde então, só a "
+            "migration 0047 é posterior e passa pelo CI do próprio PR. Os testes locais provam a decisão do "
+            "smoke e o workflow",
         ),
         CAPACIDADES_OPERACAO[6]: (
             Implementacao.IMPLEMENTED,
@@ -2764,6 +3368,8 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_NFE,
     *_CELULAS_NFCE,
     *_CELULAS_CTE,
+    *_CELULAS_CTE_TIPOS_E_MODAIS,
+    *_CELULAS_EVENTOS_CTE,
     *_CELULAS_CTE_OS,
     *_CELULAS_CONTINGENCIA_CTE,
     *_CELULAS_MDFE,

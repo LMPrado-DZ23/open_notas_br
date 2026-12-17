@@ -4,6 +4,8 @@
 - **Data**: 2026-11-26
 - **Contexto**: item 5 do documento v10.0 pede `POST /v1/admin/dlq/{id}/replay`.
 - **Decisão pendente de**: proprietário do projeto.
+- **Atualização (E9)**: em produção a chave estática deixou o caminho: a aplicação não sobe com `ADMIN_API_KEY` e a
+  administração passa pelo RBAC (`SUPER_ADMIN`). Ver `docs/SEGURANCA/admin-producao.md`.
 
 ## Problema
 

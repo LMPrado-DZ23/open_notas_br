@@ -17,9 +17,12 @@ from __future__ import annotations
 
 import base64
 import gzip
+from collections.abc import Iterator
 from datetime import datetime, timedelta
 
 import pytest
+from app.api.v1 import nfe_emissao
+from app.api.v1.transportes_consulta import obter_transporte_consulta
 from app.contingencia.cte import AUTORIZADOR_DA_SVC
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.resiliencia import registro_padrao
@@ -29,6 +32,7 @@ from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.invoice import FiscalDocument
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from app.nfe.transporte import ErroTransporte
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding
@@ -52,6 +56,10 @@ URL_SVSP = "https://homologacao.svsp.invalido/CTeWS/WS/"
 URL_SVC_RECEPCAO = URL_SVSP + "CTeRecepcaoSincV4.asmx"
 URL_SVC_OS = URL_SVSP + "CTeRecepcaoOSV4.asmx"
 URL_SVC_STATUS = URL_SVSP + "CTeStatusServicoV4.asmx"
+URL_SVC_CONSULTA = URL_SVSP + "CTeConsultaV4.asmx"
+URL_SVC_EVENTO = URL_SVSP + "CTeRecepcaoEventoV4.asmx"
+URL_CONSULTA_NORMAL = "https://cte-homologacao.go.invalido/ws/CTeConsultaV4"
+URL_EVENTO_NORMAL = "https://cte-homologacao.go.invalido/ws/CTeRecepcaoEventoV4"
 
 
 def chave(tp_emis: str, *, modelo: str = "57", numero: int = 1, emissao: datetime = EMISSAO) -> str:
@@ -89,10 +97,13 @@ def _circuitos_limpos():
 
 
 @pytest.fixture
-def roteador(transporte_falso) -> Roteador:
+def roteador(transporte_falso, app_teste) -> Iterator[Roteador]:
     rota = Roteador()
     transporte_falso["impl"] = rota
-    return rota
+    emissao = app_teste.dependency_overrides[nfe_emissao.obter_transporte]
+    app_teste.dependency_overrides[obter_transporte_consulta] = emissao
+    yield rota
+    del app_teste.dependency_overrides[obter_transporte_consulta]
 
 
 def _linha_ws(modelo: str, uf: str, servico: ServicoSefaz, url: str, autorizador: str):
@@ -120,6 +131,16 @@ async def endpoints(sessao_db):
             _linha_ws("57", "SP", ServicoSefaz.CTE_STATUS, URL_SVC_STATUS, "SVSP"),
             _linha_ws("67", "SP", ServicoSefaz.CTE_RECEPCAO_OS, URL_SVC_OS, "SVSP"),
             _linha_ws("67", "SP", ServicoSefaz.CTE_STATUS, URL_SVC_STATUS, "SVSP"),
+            *(
+                _linha_ws(modelo, uf, servico, url, autorizador)
+                for modelo in ("57", "67")
+                for uf, servico, url, autorizador in (
+                    ("GO", ServicoSefaz.CTE_CONSULTA_PROTOCOLO, URL_CONSULTA_NORMAL, "SVRS"),
+                    ("GO", ServicoSefaz.CTE_RECEPCAO_EVENTO, URL_EVENTO_NORMAL, "SVRS"),
+                    ("SP", ServicoSefaz.CTE_CONSULTA_PROTOCOLO, URL_SVC_CONSULTA, "SVSP"),
+                    ("SP", ServicoSefaz.CTE_RECEPCAO_EVENTO, URL_SVC_EVENTO, "SVSP"),
+                )
+            ),
         ]
     )
     await sessao_db.commit()
@@ -536,6 +557,75 @@ async def test_cteos_na_svc_autoriza_e_imprime_o_dacte_os(
     assert dacte.status_code == 200 and dacte.content.startswith(b"%PDF")
 
 
+@pytest.mark.parametrize(
+    ("documento", "rota", "chave_acesso", "url_recepcao"),
+    [
+        ("cte", "cte", CHAVE_SVC, URL_SVC_RECEPCAO),
+        ("cteos", "cte-os", CHAVE_SVC_OS, URL_SVC_OS),
+    ],
+)
+async def test_documento_da_svc_e_consultado_e_cancelado_na_svc(
+    cliente,
+    tenant_pronto,
+    endpoints,
+    roteador: Roteador,
+    documento,
+    rota,
+    chave_acesso,
+    url_recepcao,
+) -> None:
+    """Com a SEFAZ de origem fora do ar, quem conhece o documento é a SVC (MOC CT-e 4.00 §4.5.6 e §6.2.1)."""
+    pedido = (
+        cte(chave=CHAVE_SVC, tipo_emissao="8", data_emissao=EMISSAO.isoformat())
+        if documento == "cte"
+        else cteos_comum.pedido(chave=CHAVE_SVC_OS, tipo_emissao="8")
+    )
+    roteador.respostas[URL_SVC_STATUS] = ret_status("113")
+    roteador.respostas[url_recepcao] = ErroTransporte("sem resposta")
+    caiu = await _emitir(cliente, tenant_pronto, pedido, f"/v1/transportes/{rota}/emitir")
+    assert caiu.status_code == 504, caiu.text
+
+    roteador.respostas[URL_SVC_CONSULTA] = cteos_comum.ret_cons_sit(chave=chave_acesso)
+    consulta = await cliente.get(
+        "/v1/transportes/consulta",
+        params={"documento": documento, "chave": chave_acesso, "uf": "GO", "ambiente": "2"},
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert consulta.status_code == 200 and consulta.json()["autorizada"] is True, consulta.text
+
+    roteador.respostas[URL_SVC_EVENTO] = cteos_comum.ret_evento(chave=chave_acesso)
+    cancelado = await cliente.post(
+        f"/v1/transportes/{rota}/{chave_acesso}/cancelar",
+        json={"justificativa": JUSTIFICATIVA},
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert cancelado.status_code in {200, 201} and cancelado.json()["cstat"] == "135", (
+        cancelado.text
+    )
+    assert roteador.urls()[2:] == [URL_SVC_CONSULTA, URL_SVC_EVENTO]
+
+
+async def test_carta_de_correcao_de_documento_da_svc_vai_ao_autorizador_normal(
+    cliente, tenant_pronto, endpoints, roteador: Roteador
+) -> None:
+    """A SVC só registra EPEC e cancelamento (MOC CT-e 4.00, regra N09, rejeição 530)."""
+    roteador.respostas[URL_SVC_STATUS] = ret_status("113")
+    roteador.respostas[URL_SVC_RECEPCAO] = ret_cte(CHAVE_SVC)
+    await _emitir(
+        cliente,
+        tenant_pronto,
+        cte(chave=CHAVE_SVC, tipo_emissao="8", data_emissao=EMISSAO.isoformat()),
+    )
+    roteador.respostas[URL_EVENTO_NORMAL] = cteos_comum.ret_evento(chave=CHAVE_SVC, tipo="110110")
+    corrigido = await cliente.post(
+        f"/v1/transportes/cte/{CHAVE_SVC}/carta-correcao",
+        json={"correcoes": [{"grupo": "ide", "campo": "natOp", "valor": "PRESTACAO DE SERVICO"}]},
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert corrigido.json()["cstat"] == "135", corrigido.text
+    assert roteador.urls()[-1] == URL_EVENTO_NORMAL
+
+
 async def test_svc_de_outra_uf_e_recusada_antes_da_rede(
     cliente, tenant_pronto, endpoints, roteador: Roteador, sessao_db
 ) -> None:
@@ -629,16 +719,28 @@ async def test_svc_queda_e_rejeicao_ficam_na_linha(
 async def test_autorizacao_com_protocolo_de_outra_chave_nao_vale(
     cliente, tenant_pronto, endpoints, roteador: Roteador, sessao_db
 ) -> None:
-    """Protocolo amarrado à chave (A5): `100` com o `protCTe` de outra chave não autoriza nada."""
+    """Protocolo amarrado à chave (A5): `100` com o `protCTe` de outra chave não autoriza nada.
+
+    Desde que a reserva é gravada antes da rede (CT-e Simplificado, 2026-12-15), o documento enviado fica como
+    `SEM_CONF`, sem protocolo nem `proc`: o autorizador recebeu o documento e o desfecho dele só a consulta diz. A
+    repetição não retransmite (antes, sem linha nenhuma, ela reenviaria às cegas).
+    """
     roteador.respostas[URL_SVC_STATUS] = ret_status("113")
     roteador.respostas[URL_SVC_RECEPCAO] = ret_cte(chave("8", numero=9))
-    resposta = await _emitir(
-        cliente,
-        tenant_pronto,
-        cte(chave=CHAVE_SVC, tipo_emissao="8", data_emissao=EMISSAO.isoformat()),
-    )
+    pedido = cte(chave=CHAVE_SVC, tipo_emissao="8", data_emissao=EMISSAO.isoformat())
+    resposta = await _emitir(cliente, tenant_pronto, pedido)
     assert resposta.status_code == 504 and "desta chave" in resposta.json()["detail"]
-    assert await sessao_db.scalar(select(FiscalDocument)) is None
+    documento = await sessao_db.scalar(select(FiscalDocument))
+    assert documento is not None
+    assert (documento.codigo_status, documento.protocolo, documento.xml_autorizado) == (
+        "SEM_CONF",
+        None,
+        None,
+    )
+    enviados = len(roteador.enviados)
+    repetida = await _emitir(cliente, tenant_pronto, pedido)
+    assert repetida.status_code == 504 and "consulte a chave" in repetida.json()["proxima_acao"]
+    assert len(roteador.enviados) == enviados
 
 
 # --------------------------------------------------------------------------------------- /v2 (ONB-043)

@@ -23,8 +23,9 @@ from lxml import etree
 
 from app.core import xml_seguro
 from app.nfe.assinatura import assinar_nfe
+from app.nfe.identidade import tag_do_documento
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
-from notasbr.cadastros import cpf_valido
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 
 NS: Final = "http://www.portalfiscal.inf.br/nfe"
 VERSAO_EVENTO: Final = "1.00"
@@ -32,6 +33,16 @@ VERSAO_ENV: Final = "1.00"
 
 TP_CANCELAMENTO: Final = "110111"
 TP_CARTA_CORRECAO: Final = "110110"
+#: Cancelamento por substituição da NFC-e (NT 2018.004 §2; no MDF-e o 110112 é outro evento, o encerramento).
+TP_CANCELAMENTO_SUBSTITUICAO: Final = "110112"
+#: Literal do `descEvento` no `e110112_v1.00.xsd` (enumeration, sem acento).
+DESC_CANCELAMENTO_SUBSTITUICAO: Final = "Cancelamento por substituicao"
+#: `tpAutor` 1 = Empresa Emitente: único valor do `e110112_v1.00.xsd` (NT 2018.004 §2.1, P21).
+AUTOR_EMITENTE: Final = "1"
+#: `verAplic` do autor (P22, `TVerAplic`, 1 a 20 caracteres), o mesmo literal do EPEC da NF-e.
+VERSAO_APLICATIVO: Final = "open_notas_br"
+#: Pacote oficial "Evento NFC-e cancelamento por substituição" (Evento_CancSubst_v1.01), instalado sem alteração.
+PASTA_CANCSUBST: Final = "cancsubst-1.00"
 
 #: Texto literal exigido pela MOC §4.10.1 (variante com acentuação, que é a usada pela maioria das UFs).
 X_COND_USO: Final = (
@@ -82,15 +93,10 @@ class Evento:
 
 
 def _validar_comum(chave: str, cnpj: str, sequencia: int, tp_amb: str) -> None:
-    if len(chave) != 44 or not chave.isdigit():
-        raise ErroValidacaoNFe(f"chave da NF-e inválida: {chave!r}")
-    if len(cnpj) == 11:
-        # Emitente pessoa física: o autor do evento é o CPF (leiauteEvento_v1.00: CNPJ ou CPF; NT 2018.001 v1.10,
-        # 10.1 e 11.1). O valor não entra na mensagem.
-        if not cpf_valido(cnpj):
-            raise ErroValidacaoNFe("CPF do autor do evento inválido")
-    elif len(cnpj) != 14 or not cnpj.isdigit():
-        raise ErroValidacaoNFe(f"CNPJ do autor do evento inválido: {cnpj!r}")
+    if not forma_chave(chave):
+        raise ErroValidacaoNFe(f"chave da NF-e inválida ({MENSAGEM_CHAVE_INVALIDA}): {chave!r}")
+    # `leiauteEvento_v1.00.xsd`: o autor é CNPJ ou CPF (emitente pessoa física, NT 2018.001 v1.10, 10.1 e 11.1).
+    tag_do_documento(cnpj, ErroValidacaoNFe, "autor do evento")
     if not 1 <= sequencia <= MAX_SEQUENCIA:
         raise ErroValidacaoNFe(f"sequência do evento fora de 1..{MAX_SEQUENCIA}: {sequencia}")
     if tp_amb not in {"1", "2"}:
@@ -127,6 +133,52 @@ def cancelamento(
         tp_evento=TP_CANCELAMENTO,
         descricao="Cancelamento",
         detalhe={"nProt": protocolo, "xJust": texto},
+        sequencia=sequencia,
+        quando=quando,
+    )
+
+
+def cancelamento_substituicao(
+    *,
+    chave: str,
+    cnpj: str,
+    protocolo: str,
+    justificativa: str,
+    chave_substituta: str,
+    tp_amb: str,
+    sequencia: int = 1,
+    quando: datetime | None = None,
+) -> Evento:
+    """Evento 110112 — NT 2018.004 §2.1: `cOrgaoAutor`, `tpAutor`, `verAplic`, `nProt`, `xJust`, `chNFeRef`.
+
+    A ordem do dicionário é a ordem do `e110112_v1.00.xsd`. `cOrgaoAutor` é a UF da chave (regra P20-10, 455).
+    """
+    _validar_comum(chave, cnpj, sequencia, tp_amb)
+    evento = cancelamento(
+        chave=chave,
+        cnpj=cnpj,
+        protocolo=protocolo,
+        justificativa=justificativa,
+        tp_amb=tp_amb,
+        sequencia=sequencia,
+        quando=quando,
+    )
+    if not forma_chave(chave_substituta):
+        raise ErroValidacaoNFe(f"chave da NFC-e substituta inválida: {chave_substituta!r}")
+    return Evento(
+        chave=chave,
+        cnpj=cnpj,
+        tp_amb=tp_amb,
+        tp_evento=TP_CANCELAMENTO_SUBSTITUICAO,
+        descricao=DESC_CANCELAMENTO_SUBSTITUICAO,
+        detalhe={
+            "cOrgaoAutor": chave[:2],
+            "tpAutor": AUTOR_EMITENTE,
+            "verAplic": VERSAO_APLICATIVO,
+            "nProt": evento.detalhe["nProt"],
+            "xJust": evento.detalhe["xJust"],
+            "chNFeRef": chave_substituta,
+        },
         sequencia=sequencia,
         quando=quando,
     )
@@ -231,6 +283,20 @@ def validar_env_evento(xml: bytes, *, schemas_dir=None) -> None:
     )
 
 
+def validar_env_evento_substituicao(xml: bytes, *, schemas_dir=None) -> None:
+    """Valida o envelope do 110112 no schema próprio (`envEventoCancSubst_v1.00.xsd`).
+
+    Diferente do envelope genérico, este schema fecha o `detEvento`: campo a mais, fora de ordem ou
+    `descEvento` com acento é recusado aqui, antes de sair.
+    """
+    validar_xml(
+        xml,
+        arquivo="envEventoCancSubst_v1.00.xsd",
+        schemas_dir=schemas_dir,
+        versao=PASTA_CANCSUBST,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class ResultadoEvento:
     """Desfecho de um evento no retorno do lote."""
@@ -331,6 +397,7 @@ __all__ = [
     "MIN_CORRECAO",
     "MIN_JUSTIFICATIVA",
     "TP_CANCELAMENTO",
+    "TP_CANCELAMENTO_SUBSTITUICAO",
     "TP_CARTA_CORRECAO",
     "VERSAO_EVENTO",
     "X_COND_USO",
@@ -338,9 +405,11 @@ __all__ = [
     "ResultadoEvento",
     "ResultadoLoteEventos",
     "cancelamento",
+    "cancelamento_substituicao",
     "carta_correcao",
     "interpretar_retorno",
     "montar_env_evento",
     "montar_evento",
     "validar_env_evento",
+    "validar_env_evento_substituicao",
 ]

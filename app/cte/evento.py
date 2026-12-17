@@ -33,6 +33,8 @@ from lxml import etree
 from app.core import servicos_soap
 from app.core.schemas import raiz_schemas
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz
+from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, forma_cnpj
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 
 NS_CTE = "http://www.portalfiscal.inf.br/cte"
 #: Envelope, action e retorno do serviço: entrada do registro único (`app.core.servicos_soap`).
@@ -76,6 +78,20 @@ SCHEMA_EVENTO = DIR_SCHEMAS / "eventoCTe_v4.00.xsd"
 SCHEMA_DO_DETALHE = {
     "evCancCTe": DIR_SCHEMAS / "evCancCTe_v4.00.xsd",
     "evCCeCTe": DIR_SCHEMAS / "evCCeCTe_v4.00.xsd",
+    # Eventos da prestação (`app.cte.eventos_prestacao`): desacordo, multimodal, GTV, comprovante e insucesso.
+    **{
+        nome: DIR_SCHEMAS / f"{nome}_v4.00.xsd"
+        for nome in (
+            "evPrestDesacordo",
+            "evCancPrestDesacordo",
+            "evRegMultimodal",
+            "evGTV",
+            "evCECTe",
+            "evCancCECTe",
+            "evIECTe",
+            "evCancIECTe",
+        )
+    },
 }
 #: `detalhes[].regra` da recusa de leiaute (`REGRA_LEIAUTE`) nas rotas.
 REGRA_XSD = (
@@ -146,11 +162,11 @@ def _agora() -> str:
 def _cabecalho_evento(
     *, chave: str, tipo: str, cnpj: str, n_seq: int, ambiente: str, dh_evento: str | None
 ) -> tuple[etree._Element, etree._Element]:
-    if len(chave) != 44 or not chave.isdigit():
-        raise ErroEventoCTe(f"chave do CT-e precisa ter 44 dígitos: {chave!r}")
-    if len(cnpj) != 14 or not cnpj.isdigit():
+    if not forma_chave(chave):
+        raise ErroEventoCTe(f"chave do CT-e: {MENSAGEM_CHAVE_INVALIDA}: {chave!r}")
+    if not forma_cnpj(cnpj):
         # O CNPJ é do tenant, nunca literal: hardcodar aqui emitiria evento em nome de outra empresa.
-        raise ErroEventoCTe(f"CNPJ precisa ter 14 dígitos: {cnpj!r}")
+        raise ErroEventoCTe(f"{MENSAGEM_CNPJ_INVALIDO}: {cnpj!r}")
     if not 1 <= n_seq <= 999:
         # `nSeqEvento` é `[0-9]{1,3}` no schema; o Id usa 3 dígitos (ver comentário abaixo).
         raise ErroEventoCTe(f"sequência do evento vai de 1 a 999: {n_seq}")

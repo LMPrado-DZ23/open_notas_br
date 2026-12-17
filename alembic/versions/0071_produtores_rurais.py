@@ -1,7 +1,7 @@
 """emitente pessoa física (produtor rural) por série no tenant
 
 Revision ID: 0071
-Revises: 0064
+Revises: 0070
 Create Date: 2026-12-15
 
 Cria `produtores_rurais`: CPF, UF e IE do emitente pessoa física, uma linha por série 920-969 do tenant (NT 2018.001
@@ -19,7 +19,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0071"
-down_revision: str | None = "0064"
+down_revision: str | None = "0070"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

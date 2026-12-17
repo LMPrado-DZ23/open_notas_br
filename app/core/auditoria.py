@@ -61,6 +61,21 @@ CHAVES_PERMITIDAS = frozenset(
         "tp_emis",
         "autorizador",
         "fora_do_prazo",
+        # Cancelamento por substituição da NFC-e (110112): chave de acesso da substituta (`chNFeRef`), identificador
+        # público do documento como a própria `chave`.
+        "chave_substituta",
+        # Acesso delegado e exportação em lote (ADR 0025): o que foi concedido (escopos, documentos, direções,
+        # janela e prazo) e o que saiu (quantidade de itens, tamanho e SHA-256 do ZIP). Parâmetros do pedido, não
+        # dado de cliente: nenhuma chave de acesso nem conteúdo de XML entra aqui.
+        "escopos",
+        "documentos",
+        "direcoes",
+        "periodo_inicio",
+        "periodo_fim",
+        "expira_em",
+        "itens",
+        "bytes",
+        "sha256",
     }
 )
 
@@ -113,4 +128,21 @@ async def registrar(
     return evento
 
 
-__all__ = ["CHAVES_PERMITIDAS", "DetalheInvalido", "registrar"]
+async def registrar_a_parte(sessao: AsyncSession, **campos: Any) -> AuditoriaEvento:
+    """Grava e **confirma** o evento numa transação própria, em outra conexão do mesmo banco.
+
+    Para quem precisa deixar um fato na trilha e em seguida chama a rede (autorizador, prefeitura, SEFIN, LCR) com a
+    transação da operação ainda aberta: `registrar` trava a cabeça da cadeia do tenant até o commit de quem chamou, e uma
+    trava segura durante a espera pára toda operação do tenant que audita (e, se a operação abrir outra sessão do mesmo
+    tenant no meio do caminho, a espera é dela mesma). Aqui a trava dura só o tempo do commit.
+
+    Só serve a fato que **aconteceu** e vale mesmo que a operação desfaça (a conferência da revogação, por exemplo). Evento
+    que descreve o desfecho da operação fica na transação dela, depois da rede: `registrar`. Aceita os mesmos campos.
+    """
+    async with AsyncSession(bind=sessao.bind, expire_on_commit=False) as propria:
+        evento = await registrar(propria, **campos)
+        await propria.commit()
+    return evento
+
+
+__all__ = ["CHAVES_PERMITIDAS", "DetalheInvalido", "registrar", "registrar_a_parte"]

@@ -19,7 +19,7 @@ import pytest
 
 from tests.test_migration_roundtrip import RAIZ, _alembic, _rodar, _url_banco_dedicado
 
-ANTERIOR = "0047"
+ANTERIOR = "0075"
 
 
 async def _sql(comando: str, *args: object) -> object:
@@ -95,7 +95,7 @@ def test_migration_0064_marca_o_legado_sem_reescrever_e_recusa_descer_com_prova(
         with pytest.raises(asyncpg.RestrictViolationError, match="sem elo"):
             _legado(1)
 
-        # Só legado: desce (as linhas antigas cabem no esquema da 0047) e sobe de novo.
+        # Só legado: desce (as linhas antigas cabem no esquema anterior) e sobe de novo.
         assert _alembic("downgrade", ANTERIOR).returncode == 0
         assert _rodar(_sql("select to_regclass('auditoria_cadeias')")) is None
         assert _alembic("upgrade", "0064").returncode == 0

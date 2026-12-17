@@ -22,6 +22,7 @@ from app.core.catalogo_erros import CodigoErro
 from app.nfe.base import digito_verificador
 from app.nfe.totais import caminho, grupo_unico
 from notasbr.cadastros import cnpj_valido, cpf_valido
+from notasbr.chave import cnpj_da_chave
 
 Arvore = Mapping[str, object]
 MOC = "MOC 7.0, Anexo I"
@@ -63,8 +64,9 @@ class Contexto:
     transp: Arvore
     pag: Arvore | None
     inf_intermed: bool
-    #: `vNF` já somado pelo motor (`app.nfe.totais`).
-    v_nf: Decimal
+    #: Total que os pagamentos têm de fechar: `vNFTot` quando ele vai no XML, senão `vNF` (YA03 e YA09, NT 2025.002-RTC
+    #: v1.61, em produção desde 14/12/2026). Os dois já somados pelo motor (`app.nfe.totais`).
+    total_a_pagar: Decimal
 
 
 Registrar = Callable[..., None]
@@ -468,12 +470,12 @@ def _finalidade(ctx: Contexto, registrar: Registrar) -> None:
             _regra(registrar, f"{MOC}, B25 ({texto})", tag="NFref", recebido=len(refs), esperado=1)
         for ref in refs:
             chave = _texto(ref.get("refNFe"))
-            if chave and chave[6:20] != ctx.cnpj_emitente:
+            if chave and cnpj_da_chave(chave) != ctx.cnpj_emitente:
                 _regra(
                     registrar,
                     f"{MOC}, B25 (269): emitente da NF complementar difere do emitente da NF referenciada",
                     tag="NFref/refNFe",
-                    recebido=chave[6:20],
+                    recebido=cnpj_da_chave(chave),
                     esperado=ctx.cnpj_emitente,
                 )
     if (
@@ -854,30 +856,32 @@ def _pagamento(ctx: Contexto, registrar: Registrar) -> None:
                 tag=f"{onde}/CNPJPag",
                 recebido=cnpj_pag,
             )
-    dispensado = ctx.ide["finNFe"] in {"3", "4"} or sem_pagamento
-    if not dispensado and total < ctx.v_nf:
+    # YA03-10, exceção 2: sem pagamento (90) ou pagamento posterior (91).
+    posterior = any(p.get("tPag") == "91" for p in pagamentos)
+    dispensado = ctx.ide["finNFe"] in {"3", "4"} or sem_pagamento or posterior
+    if not dispensado and total < ctx.total_a_pagar:
         _regra(
             registrar,
             f"{MOC}, YA03-10 (865): total dos pagamentos menor que o total da nota",
             tag="pag/detPag/vPag",
             recebido=_texto(total),
-            esperado=f">= {ctx.v_nf}",
+            esperado=f">= {ctx.total_a_pagar}",
         )
-    if total > ctx.v_nf and troco is None:
+    if total > ctx.total_a_pagar and troco is None:
         _regra(
             registrar,
             f"{MOC}, YA03-20 (866): pagamentos maiores que o total da nota sem vTroco",
             tag="pag/vTroco",
             recebido=None,
-            esperado=_texto(total - ctx.v_nf),
+            esperado=_texto(total - ctx.total_a_pagar),
         )
-    if isinstance(troco, Decimal) and troco != total - ctx.v_nf:
+    if isinstance(troco, Decimal) and troco != total - ctx.total_a_pagar:
         _regra(
             registrar,
-            f"{MOC}, YA09-10 (869): valor do troco difere de vPag - vNF",
+            f"{MOC}, YA09-10 (869): valor do troco difere de vPag - total da nota",
             tag="pag/vTroco",
             recebido=_texto(troco),
-            esperado=_texto(total - ctx.v_nf),
+            esperado=_texto(total - ctx.total_a_pagar),
         )
 
 

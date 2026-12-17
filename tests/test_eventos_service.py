@@ -23,7 +23,7 @@ from app.nfse.eventos_tipos import ErroDeEventoCatalogo
 
 TENANT = SimpleNamespace(id=uuid.uuid4())
 CONF = SimpleNamespace(sefin_base_url="", sefin_permitir_host_nao_oficial=False)
-CODIGO_CONTRIBUINTE = "105102"
+CODIGO_CONTRIBUINTE = "202201"
 CODIGO_OFICIO = "101103"
 
 
@@ -105,6 +105,12 @@ class TestValidarTipo:
 
     def test_evento_do_contribuinte_passa(self) -> None:
         servico.validar_tipo(CODIGO_CONTRIBUINTE)
+
+    def test_cancelamento_por_substituicao_e_do_sistema_nacional(self) -> None:
+        # Anexo II v1.02, aba "TIPO EVENTOS DE NFSe": o autor do 105102 é o município emissor ("MEmis").
+        with pytest.raises(servico.TipoReservado, match="substituicao"):
+            servico.validar_tipo("105102", permitir_oficio=True)
+        assert "105102" not in servico.tipos_disponiveis(incluir_oficio=True)
 
 
 class TestDocumento:

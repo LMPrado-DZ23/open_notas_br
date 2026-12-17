@@ -9,7 +9,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Final
 
-CHAVE = {"type": "string", "pattern": "^[0-9]{44}$", "description": "chave de acesso de 44 dígitos"}
+from app.core.identificadores import REGEX_CHAVE, REGEX_CNPJ, REGEX_CNPJ_OU_CPF
+
+CHAVE = {
+    "type": "string",
+    "pattern": REGEX_CHAVE,
+    "description": "chave de acesso de 44 posições (CNPJ alfanumérico aceito)",
+}
 MODELO_RECEBIDO = {
     "type": "string",
     "enum": ["nfe", "cte", "mdfe"],
@@ -17,7 +23,7 @@ MODELO_RECEBIDO = {
 }
 MODELO_REJEICAO = {"type": "string", "enum": ["55", "65", "57", "67", "58", "nfse-nacional"]}
 AMBIENTE = {"type": "string", "enum": ["homologacao", "producao"]}
-CNPJ = {"type": "string", "pattern": "^([0-9]{14}|[0-9A-Z]{12}[0-9]{2})$"}
+CNPJ = {"type": "string", "pattern": REGEX_CNPJ}
 #: O máximo de cada ferramenta é o da rota que ela chama (`le` do `limite`); `tests/test_mcp.py` confere.
 LIMITE_CATALOGO = {"type": "integer", "minimum": 1, "maximum": 500}
 LIMITE_RECEBIDOS = {"type": "integer", "minimum": 1, "maximum": 100}
@@ -110,7 +116,7 @@ FERRAMENTAS: Final = (
             "ambiente": AMBIENTE,
             "cursor": {"type": "string", "maxLength": 200},
             "limite": LIMITE_RECEBIDOS,
-            "emitente": {"type": "string", "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$"},
+            "emitente": {"type": "string", "pattern": REGEX_CNPJ_OU_CPF},
         },
     ),
     Ferramenta(

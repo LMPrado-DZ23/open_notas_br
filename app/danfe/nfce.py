@@ -32,10 +32,12 @@ from app.danfe.comum import (
     data_hora_completa,
     desenhar_avisos,
     em_contingencia_offline,
+    epec_registrado,
     protocolo_com_data,
     qr_para_imagem,
 )
 from app.danfe.deterministico import novo_canvas
+from notasbr.cadastros import formatar_documento
 from notasbr.xml_util import local, parse_seguro, texto
 
 LARGURA_BOBINA = 80 * mm
@@ -64,6 +66,10 @@ class DadosCupom:
     data_autorizacao: str = ""
     ambiente: str = ""
     tipo_emissao: str = ""
+    #: `dhCont` e `xJust`: o DANFE do EPEC imprime o motivo e a hora da entrada em contingência (NT 2014.003
+    #: §03.1a D); no off-line eles não são impressos (MOC 7.0 Anexo IV §3).
+    contingencia_inicio: str = ""
+    contingencia_motivo: str = ""
     emitente_nome: str = ""
     emitente_documento: str = ""
     #: "CNPJ" ou "CPF": o emitente pessoa física da NFC-e (NT 2023.002 v1.00 da NFC-e) não é CNPJ.
@@ -145,12 +151,7 @@ def _data(valor: str) -> str:
 
 
 def _documento(valor: str) -> str:
-    digitos = re.sub(r"\D", "", valor)
-    if len(digitos) == 14:
-        return f"{digitos[:2]}.{digitos[2:5]}.{digitos[5:8]}/{digitos[8:12]}-{digitos[12:]}"
-    if len(digitos) == 11:
-        return f"{digitos[:3]}.{digitos[3:6]}.{digitos[6:9]}-{digitos[9:]}"
-    return valor
+    return formatar_documento(valor)
 
 
 def _procurar_qr_code(raiz) -> str:
@@ -238,6 +239,8 @@ def extrair_cupom(xml: bytes | str) -> DadosCupom:
         data_autorizacao=data_hora_completa(_procurar(raiz, "protNFe/infProt/dhRecbto")),
         ambiente=_procurar(raiz, "NFe/infNFe/ide/tpAmb"),
         tipo_emissao=_procurar(raiz, "NFe/infNFe/ide/tpEmis"),
+        contingencia_inicio=data_hora_completa(_procurar(raiz, "NFe/infNFe/ide/dhCont")),
+        contingencia_motivo=_procurar(raiz, "NFe/infNFe/ide/xJust"),
         emitente_nome=_procurar(raiz, "NFe/infNFe/emit/xNome"),
         emitente_documento=_documento(
             _procurar(raiz, "NFe/infNFe/emit/CNPJ") or _procurar(raiz, "NFe/infNFe/emit/CPF")
@@ -433,6 +436,12 @@ def _desenhar_cupom(pdf: canvas.Canvas, dados: DadosCupom, altura: float) -> flo
     if contingencia:
         # Em contingência a mensagem se repete abaixo da identificação e o protocolo some.
         avisar(avisos[-2:])
+    if epec_registrado("nfce", dados.tipo_emissao, dados.protocolo):
+        # NT 2014.003 §03.1a D: protocolo do EPEC, motivo e hora da entrada em contingência.
+        epec = contingencia_atual()
+        linha(f"Protocolo do EPEC: {epec.epec_protocolo} {epec.epec_data}")
+        linha(f"Entrada em contingência: {dados.contingencia_inicio or '—'}")
+        linha(f"Motivo: {dados.contingencia_motivo or '—'}")
     if dados.protocolo:
         linha(
             "Protocolo de autorização: "

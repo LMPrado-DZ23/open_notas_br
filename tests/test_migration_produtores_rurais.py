@@ -16,7 +16,7 @@ import pytest
 from tests.test_migration_auditoria_cadeia import _executar, _sql
 from tests.test_migration_roundtrip import RAIZ, _alembic, _rodar
 
-ANTERIOR = "0064"
+ANTERIOR = "0070"
 
 
 def _tenant() -> str:

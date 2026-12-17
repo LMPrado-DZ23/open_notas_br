@@ -129,6 +129,8 @@ class Motor:
     ler: Callable[[bytes], Conteudo]
     cstat_consumo_indevido: str
     espera_consumo_indevido: timedelta
+    #: Nome do leiaute quando o `TCnpj` do pedido ainda é só numérico (`None`: CNPJ alfanumérico aceito).
+    leiaute_cnpj_numerico: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

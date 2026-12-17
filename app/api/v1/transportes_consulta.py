@@ -27,8 +27,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
+from app.contingencia import cte as contingencia_cte
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
+from app.core.identificadores import ChaveDeAcesso
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.cte import autorizacao as cte_autorizacao
 from app.cte import consulta_situacao as cte_consulta
@@ -99,17 +101,25 @@ async def consultar_por_chave(
     sessao: Annotated[AsyncSession, Depends(get_session)],
     transporte: Annotated[TransporteSOAP, Depends(obter_transporte_consulta)],
     documento: Annotated[Literal["cte", "cteos", "mdfe"], Query(description="Documento")],
-    chave: Annotated[str, Query(min_length=44, max_length=44, pattern=r"^[0-9]{44}$")],
+    chave: Annotated[ChaveDeAcesso, Query()],
     uf: Annotated[str, Query(min_length=2, max_length=2)],
     ambiente: Annotated[Literal["1", "2"], Query(description="1 produção, 2 homologação")] = "2",
 ) -> TransporteConsultaOut:
     modelo, servico, modulo, autorizacao = _PERFIS[documento]
-    url = await sessao.scalar(
-        select(WebserviceSefaz.url).where(
-            WebserviceSefaz.modelo == modelo,
-            WebserviceSefaz.uf == uf.upper(),
-            WebserviceSefaz.ambiente == ambiente,
-            WebserviceSefaz.servico == servico,
+    # Documento da SVC é consultado na SVC: o autorizador normal pode estar fora do ar ou ainda não o conhecer.
+    svc = contingencia_cte.svc_da_chave(chave)
+    url = (
+        await contingencia_cte.url_da_svc(
+            sessao, svc=svc, modelo=modelo, ambiente=ambiente, servico=servico
+        )
+        if svc
+        else await sessao.scalar(
+            select(WebserviceSefaz.url).where(
+                WebserviceSefaz.modelo == modelo,
+                WebserviceSefaz.uf == uf.upper(),
+                WebserviceSefaz.ambiente == ambiente,
+                WebserviceSefaz.servico == servico,
+            )
         )
     )
     if url is None:
@@ -126,7 +136,7 @@ async def consultar_por_chave(
     try:
         resposta = await executar(
             registro_padrao,
-            chave_sefaz(uf.upper(), "consulta_situacao"),
+            chave_sefaz(svc or uf.upper(), "consulta_situacao"),
             chamada,
             erros_transitorios=(ErroTransporte,),
         )

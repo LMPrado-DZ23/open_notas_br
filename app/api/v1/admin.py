@@ -15,14 +15,14 @@ fila morta.
 from __future__ import annotations
 
 import uuid
-from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.admin_auth import exigir_chave_admin
+from app.api.admin_operador import exigir_operador_da_plataforma
 from app.core import auditoria, auditoria_cadeia
+from app.core.modelos_producao import MODELOS_HABILITAVEIS, ModeloHabilitavel
 from app.db.session import get_session
 from app.webhooks import service as webhook_service
 from app.worker import dlq as dlq_service
@@ -30,7 +30,7 @@ from app.worker import dlq as dlq_service
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
-exigir_admin = exigir_chave_admin
+exigir_admin = exigir_operador_da_plataforma
 
 
 @router.post("/dlq/{item_id}/replay", dependencies=[Depends(exigir_admin)])
@@ -158,12 +158,14 @@ async def revogar_chave_do_tenant(
 class ProducaoIn(BaseModel):
     """Modelos com produção habilitada (ONB-070). Lista vazia desliga a produção.
 
-    `nfe`/`nfce` valem para o contrato v2; `nfse-nacional`/`nfse-municipal` para toda transmissão de NFS-e em
-    produção (`/v1/emissoes`, integrações, lotes, cancelamento e eventos). Sem o modelo aqui, a produção dele
-    é recusada com `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de qualquer envio.
+    Vale para toda transmissão com efeito fiscal em produção, no `/v1` e no `/v2`: emissão, eventos,
+    cancelamento, inutilização, contingência (EPEC, transmissão posterior) e manifestação. `nfe`, `nfce`,
+    `cte`, `cteos` e `mdfe` para os documentos da SEFAZ; `nfse-nacional`/`nfse-municipal` para a NFS-e
+    (`/v1/emissoes`, integrações, lotes, cancelamento e eventos). Sem o modelo aqui, a produção dele é recusada
+    com `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de reservar número, abrir o certificado ou conectar.
     """
 
-    modelos: list[Literal["nfe", "nfce", "nfse-nacional", "nfse-municipal"]] = Field(max_length=4)
+    modelos: list[ModeloHabilitavel] = Field(max_length=len(MODELOS_HABILITAVEIS))
 
 
 @router.put(

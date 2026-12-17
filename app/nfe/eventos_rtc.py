@@ -44,6 +44,7 @@ from app.core.ufs import codigo_de
 from app.db.models.enums import AmbienteFiscal
 from app.nfe.evento_servico import CSTAT_JA_REGISTRADO, CSTAT_SUCESSO
 from app.nfe.identidade import tag_do_documento
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 VERSAO = "1.00"
@@ -245,8 +246,8 @@ def montar_evento(
             f"tipo {tipo!r} não é gerado por este módulo"
             + (f": {pendente}" if pendente else " (tipo desconhecido)")
         )
-    if len(chave) != 44 or not chave.isdigit():
-        raise ErroEventoRTC(f"chave da NF-e precisa ter 44 dígitos: {chave!r}")
+    if not forma_chave(chave):
+        raise ErroEventoRTC(f"{MENSAGEM_CHAVE_INVALIDA}: {chave!r}")
     # NT 2026.011 v1.00: P10/P11 da parte genérica (CNPJ ou CPF do autor) e, nos 7 eventos gerados aqui (2.3, 2.4, 2.6,
     # 2.7, 2.8, 2.13 e 2.17), a regra "CNPJ/CPF do Autor diverge do CNPJ/CPF do Emitente/Destinatário": todos aceitam CPF.
     tag_autor = tag_do_documento(cnpj, ErroEventoRTC, "autor")

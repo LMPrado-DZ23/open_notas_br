@@ -32,6 +32,11 @@ class ServicoSefaz(enum.StrEnum):
     #: UF + modelo + ambiente + serviço. Sem migration: coluna `VARCHAR(32)` sem CHECK de valores.
     NFE_AUTORIZACAO_SVC = "NFeAutorizacaoSVC"
     NFE_STATUS_SVC = "NFeStatusServicoSVC"
+    #: Consulta da situação e registro do evento de cancelamento **na SVC**, só para a NF-e que a própria SVC
+    #: autorizou (MOC 7.0 Anexo III §2.1.3.4 c e f). Mesma convenção: linha na UF do emitente, `autorizador`
+    #: `SVC-AN`/`SVC-RS`. Sem migration: `VARCHAR(32)` sem CHECK de valores.
+    NFE_CONSULTA_PROTOCOLO_SVC = "NFeConsultaProtocoloSVC"
+    NFE_RECEPCAO_EVENTO_SVC = "NFeRecepcaoEventoSVC"
     CTE_RECEPCAO_SINC = "CTeRecepcaoSinc"
     CTE_RECEPCAO_EVENTO = "CTeRecepcaoEvento"
     CTE_STATUS = "CTeStatusServico"
@@ -39,6 +44,9 @@ class ServicoSefaz(enum.StrEnum):
     #: Recepção do CT-e OS (modelo 67), MOC 4.00 item 4.3 (`CTeRecepcaoOSV4`). Linhas com `modelo='67'`
     #: (CHECK ampliado na migration 0035).
     CTE_RECEPCAO_OS = "CTeRecepcaoOS"
+    #: Recepção do CT-e Simplificado (modelo 57, `CTeSimp`), NT CT-e 2024.002 v1.05 §2 (`CTeRecepcaoSimpV4`). Linhas
+    #: com `modelo='57'`; sem migration: a coluna é `VARCHAR(32)` sem CHECK de valores.
+    CTE_RECEPCAO_SIMP = "CTeRecepcaoSimp"
     #: Distribuição de DF-e de interesse dos atores do CT-e (NT CT-e 2015.002 v1.00a, `CTeDistribuicaoDFe`), no
     #: Ambiente Nacional (`uf='AN'`, `modelo='57'`). Sem migration: a coluna não tem CHECK de valores.
     CTE_DISTRIBUICAO = "CTeDistribuicaoDFe"
