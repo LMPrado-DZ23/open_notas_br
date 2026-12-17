@@ -1017,7 +1017,9 @@ class TestUso:
             ativo=True,
         )
         sessao.add(registro)
-        await sessao.flush()
+        # Confirmado: o uso audita a conferência indeterminada em transação própria (`registrar_a_parte`), que enxerga
+        # o tenant só depois do commit (como numa requisição, em que o tenant já existe).
+        await sessao.commit()
         return registro
 
     async def _usos(self, sessao, registro) -> list[tuple[bool, str | None]]:

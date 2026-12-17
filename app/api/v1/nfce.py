@@ -41,12 +41,13 @@ from app.core import auditoria, servicos_soap
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
-from app.core.config import Settings, get_settings
+from app.core.config import get_settings
 from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorIndisponivel
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.simulacao import exigir_simulacao_fiscal_habilitada
 from app.core.transmissao import MODELO_NFCE as SLUG_NFCE
 from app.core.transmissao import (
     exigir_escopo_de_transmissao,
@@ -93,12 +94,6 @@ MODELO_NFCE = "65"
 TPEMIS_OFFLINE = "9"
 #: EPEC da NFC-e, só em SP (NT 2014.003 v1.01 da SEFAZ-SP; `app.contingencia.nfce_epec`).
 TPEMIS_EPEC = "4"
-
-
-def exigir_simulacao_fiscal_habilitada(settings: Settings = Depends(get_settings)) -> None:
-    """Impede que um retorno sintético seja tratado como operação de produção."""
-    if settings.is_production or not settings.simulacao_fiscal_habilitada:
-        raise ErroDeCliente(CodigoErro.SIMULACAO_FISCAL_DESABILITADA)
 
 
 def _exigir_simulacao_fiscal_habilitada() -> None:
@@ -996,6 +991,7 @@ async def cancelar_nfce(
         )
     # Produção (E9): depois da repetição (que não transmite) e antes de gravar a intenção e de qualquer rede.
     exigir_producao_habilitada(tenant, modelo=SLUG_NFCE, ambiente=documento.ambiente)
+    documento_id = documento.id  # o registro concorrente desfaz a transação e expira `documento`
     try:
         linha = await cancelamento_nfce_offline.enfileirar(
             db,
@@ -1027,7 +1023,7 @@ async def cancelar_nfce(
     linha.simulada = False
     # O aviso segue a nota gravada (relida com trava), não o cStat: cancelada agora, pelo 135 ou pela prova do 573.
     # Repetição concorrente (o outro pedido cancelou e avisou) devolve o 135 gravado com `ja_estava_registrado`.
-    gravada = await reler_com_trava(db, tenant.id, FiscalDocument.id == documento.id)
+    gravada = await reler_com_trava(db, tenant.id, FiscalDocument.id == documento_id)
     assert (
         gravada is not None
     )  # o `NfeEvento` gravado tem chave estrangeira com CASCADE para a nota
