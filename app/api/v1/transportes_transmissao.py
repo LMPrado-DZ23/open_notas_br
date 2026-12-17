@@ -431,6 +431,7 @@ async def _fluxo(
             tp_emis=tp_emis,
             assinado=assinado,
             gerado=gerado,
+            idem=idem,
         )
 
     if svc is None:
@@ -690,6 +691,7 @@ async def _gravar_em_contingencia(
     tp_emis: str,
     assinado: bytes,
     gerado: FiscalDocument | None,
+    idem: Idempotencia | None = None,
 ) -> DocumentoEmitidoOut:
     """Documento emitido sem autorização prévia: grava o assinado e o prazo, e não transmite.
 
@@ -710,6 +712,9 @@ async def _gravar_em_contingencia(
     documento.emitido_em = emissao
     documento.mensagem_status = f"emitido em contingência (tpEmis {tp_emis}), sem autorização"
     db.add(documento)
+    if idem is not None:
+        # Antes do commit: a chave fica presa ao documento, e outro corpo com ela é conflito.
+        idem.vincular(documento)
     await db.flush()
     linha = contingencia.registrar(
         db,

@@ -170,11 +170,16 @@ class Cliente:
             corpo=problema,
         )
 
-    def _json(self, resposta: Resposta) -> dict[str, Any]:
+    @staticmethod
+    def _decodificar(resposta: Resposta) -> Any:
+        """JSON da resposta; corpo que não é JSON é `ErroDeRede`, nunca `JSONDecodeError` solto."""
         try:
-            dados = json.loads(resposta.corpo.decode("utf-8"))
+            return json.loads(resposta.corpo.decode("utf-8"))
         except (ValueError, UnicodeDecodeError) as exc:
             raise ErroDeRede(f"resposta não é JSON: {exc}") from exc
+
+    def _json(self, resposta: Resposta) -> dict[str, Any]:
+        dados = self._decodificar(resposta)
         if not isinstance(dados, dict):
             raise ErroDeRede("resposta JSON não é um objeto")
         return dados
@@ -187,7 +192,7 @@ class Cliente:
         `origem` filtra por SEFAZ, MUNICIPIO, VALIDACAO ou INTERNO.
         """
         sufixo = f"?origem={origem}" if origem else ""
-        dados = json.loads(self._pedir("GET", f"/v1/erros{sufixo}").corpo.decode("utf-8"))
+        dados = self._decodificar(self._pedir("GET", f"/v1/erros{sufixo}"))
         if not isinstance(dados, list):
             raise ErroDeRede("a API respondeu sem lista de erros")
         return [dict(item) for item in dados]
@@ -211,7 +216,7 @@ class Cliente:
 
     def ufs_credenciamento(self) -> list[dict[str, Any]]:
         """`GET /v1/cadastro/credenciamento` — UFs com roteiro próprio e estado de cada uma."""
-        dados = json.loads(self._pedir("GET", "/v1/cadastro/credenciamento").corpo.decode("utf-8"))
+        dados = self._decodificar(self._pedir("GET", "/v1/cadastro/credenciamento"))
         if not isinstance(dados, list):
             raise ErroDeRede("a API respondeu sem lista de UFs")
         return [dict(item) for item in dados]
@@ -222,10 +227,8 @@ class Cliente:
 
     def municipios_nfse(self, uf: str, limite: int = 50) -> list[dict[str, Any]]:
         """`GET /v1/cadastro/nfse/municipios` — municípios da UF, priorizados por adesão e população."""
-        dados = json.loads(
-            self._pedir(
-                "GET", f"/v1/cadastro/nfse/municipios?uf={uf}&limite={limite}"
-            ).corpo.decode("utf-8")
+        dados = self._decodificar(
+            self._pedir("GET", f"/v1/cadastro/nfse/municipios?uf={uf}&limite={limite}")
         )
         if not isinstance(dados, list):
             raise ErroDeRede("a API respondeu sem lista de municípios")
@@ -385,7 +388,7 @@ class Cliente:
         A rota devolve **lista**, não objeto: por isso não passa por `_json` (que exige dicionário).
         """
         resposta = self._pedir("GET", f"/v1/tributario/grupos?tag={tag}")
-        dados = json.loads(resposta.corpo.decode("utf-8"))
+        dados = self._decodificar(resposta)
         if not isinstance(dados, list):
             raise ErroDeRede("a API respondeu sem lista de grupos")
         return [str(item) for item in dados]
@@ -560,7 +563,7 @@ class Cliente:
 
         Não consulta a SEFAZ: diz se o motor pode usar cada serviço e, se não, por quê.
         """
-        dados = json.loads(self._pedir("GET", "/v1/nfce/epec/servicos").corpo.decode("utf-8"))
+        dados = self._decodificar(self._pedir("GET", "/v1/nfce/epec/servicos"))
         if not isinstance(dados, list):
             raise ErroDeRede("a API respondeu sem a lista de serviços do EPEC")
         return [dict(item) for item in dados]
@@ -658,7 +661,7 @@ class Cliente:
         return {"Idempotency-Key": chave}
 
     def gerar_cte(self, pedido: dict[str, Any], idempotency_key: str | None = None) -> bytes:
-        """`POST /v1/transportes/cte` — DACTE em PDF, **sem** transmissão.
+        """`POST /v1/transportes/cte` — XML do CT-e assinado (`application/xml`), **sem** transmissão.
 
         `idempotency_key` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número.
         """
@@ -668,20 +671,20 @@ class Cliente:
             corpo=pedido,
             cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
         )
-        if not resposta.corpo.startswith(b"%PDF"):
-            raise ErroDeRede("a API respondeu sem PDF")
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
         return resposta.corpo
 
     def gerar_mdfe(self, pedido: dict[str, Any], idempotency_key: str | None = None) -> bytes:
-        """`POST /v1/transportes/mdfe` — DAMDFE em PDF, **sem** transmissão. `idempotency_key` é opcional."""
+        """`POST /v1/transportes/mdfe` — XML do MDF-e assinado (`application/xml`), **sem** transmissão. `idempotency_key` é opcional."""
         resposta = self._pedir(
             "POST",
             "/v1/transportes/mdfe",
             corpo=pedido,
             cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
         )
-        if not resposta.corpo.startswith(b"%PDF"):
-            raise ErroDeRede("a API respondeu sem PDF")
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
         return resposta.corpo
 
     def emitir_cte(
@@ -1067,9 +1070,7 @@ class Cliente:
 
     def exportacoes(self, *, limite: int = 50) -> list[dict[str, Any]]:
         """`GET /v1/exportacoes` — pedidos que esta credencial alcança, do mais novo para o mais antigo."""
-        dados = json.loads(
-            self._pedir("GET", f"/v1/exportacoes?limite={limite}").corpo.decode("utf-8")
-        )
+        dados = self._decodificar(self._pedir("GET", f"/v1/exportacoes?limite={limite}"))
         if not isinstance(dados, list):
             raise ErroDeRede("a API respondeu sem lista de exportações")
         return [dict(item) for item in dados]

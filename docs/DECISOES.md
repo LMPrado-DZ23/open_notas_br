@@ -973,3 +973,16 @@ grupo G, §3 leiaute), NT CT-e 2026.004 v1.02 (§2 valor líquido e 1054, §6 fo
   mas a marca fica em `rejeicao` (a reconsulta só a troca quando não prende o número: `manter_marca_do_numero`) e o
   número não volta, nem pela substituta nem pela cadeia (`documentos_descartados_da_cadeia` não conta a tentativa
   marcada). O 204 (mesma chave) seguido de 217 continua liberando. Sem coluna nova.
+- **Clientes e o tipo da resposta** (defeito antigo do main): `gerar_cte`/`gerar_mdfe` (Python) e `gerarCte`/`gerarMdfe`
+  (TypeScript) exigiam/liam PDF, mas `POST /v1/transportes/cte` e `/mdfe` devolvem XML assinado (`application/xml`):
+  falhavam sempre, e os testes passavam porque o dublê respondia PDF. Agora devolvem o XML (mesma checagem de
+  `gerar_cteos`) e aceitam `idempotency_key` opcional. Guarda sem lista de rotas: `tests/test_cliente_python_tipo_de_resposta.py`
+  chama cada método público do cliente Python com um dublê que responde o tipo que o `openapi.json` declara para a rota
+  que ele pediu (sucesso) e os outros entre JSON, XML e PDF (`ErroDeRede`); `tests/test_cliente_typescript_tipo_de_resposta.py`
+  lê o `.ts` e confere o leitor de cada método (`.json()`, `.text()`, `.arrayBuffer()`) contra o tipo 2xx. Achado
+  além: seis métodos Python de lista (`catalogo_erros`, `exportacoes`, `grupos_fiscais`, `municipios_nfse`,
+  `servicos_epec_nfce`, `ufs_credenciamento`) deixavam `JSONDecodeError` escapar com corpo que não é JSON; passam por
+  `Cliente._decodificar` e levantam `ErroDeRede`.
+- **Contingência off-line e `Idempotency-Key`**: `_gravar_em_contingencia` também vincula o documento (novo ou já
+  gerado) à fatura da chave antes do commit; antes, a repetição com outro corpo e a mesma chave era aceita e trocava o
+  hash.

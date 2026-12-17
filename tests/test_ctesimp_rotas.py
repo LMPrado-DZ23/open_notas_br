@@ -1082,3 +1082,20 @@ async def test_cte_normal_gerado_e_depois_emitido(
     assert resposta.status_code == 200, resposta.text
     assert resposta.json()["autorizado"] is True
     assert await _contar() == 1
+
+
+async def test_offline_com_idempotency_key_prende_o_documento_a_chave(
+    cliente, tenant_pronto, endpoints, roteador, sessao_db
+) -> None:
+    from tests.test_transportes_idempotencia import conferir_idempotencia_offline
+
+    corpo = pedido(
+        chave=chave_cte(tp_emis="2"),
+        tipo_emissao="2",
+        contingencia={
+            "dh_cont": "2026-11-26T11:00:00-03:00",
+            "justificativa": "AUTORIZADOR FORA DO AR NO MOMENTO",
+        },
+    )
+    await conferir_idempotencia_offline(cliente, tenant_pronto, sessao_db, EMITIR, corpo)
+    assert roteador.enviados == []

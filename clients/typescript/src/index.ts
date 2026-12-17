@@ -2368,14 +2368,21 @@ export class ClienteNotas {
   }
 
   /**
-   * `POST /v1/transportes/cte` — gera o CT-e (DACTE) em PDF, sem transmitir.
+   * `POST /v1/transportes/cte` — XML do CT-e assinado (`application/xml`), sem transmitir.
    *
    * O corpo é o `CTeIn` do OpenAPI.
+   *
+   * `idempotencyKey` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número; com
+   * outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  async gerarCte(pedido: Record<string, unknown>): Promise<ArrayBuffer> {
+  async gerarCte(pedido: Record<string, unknown>, idempotencyKey?: string): Promise<string> {
     const resposta = await this.http(`${this.baseUrl}/v1/transportes/cte`, {
       method: "POST",
-      headers: { ...this.cabecalhos(), "Content-Type": "application/json" },
+      headers: {
+        ...this.cabecalhos(),
+        "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+      },
       body: JSON.stringify(pedido),
     });
     if (!resposta.ok) {
@@ -2387,14 +2394,18 @@ export class ClienteNotas {
       }))) as Problema;
       throw new ErroApi(problema);
     }
-    return resposta.arrayBuffer();
+    return resposta.text();
   }
 
-  /** `POST /v1/transportes/mdfe` — gera o MDF-e (DAMDFE) em PDF, sem transmitir. */
-  async gerarMdfe(pedido: Record<string, unknown>): Promise<ArrayBuffer> {
+  /** `POST /v1/transportes/mdfe` — XML do MDF-e assinado (`application/xml`), sem transmitir. `idempotencyKey` é opcional. */
+  async gerarMdfe(pedido: Record<string, unknown>, idempotencyKey?: string): Promise<string> {
     const resposta = await this.http(`${this.baseUrl}/v1/transportes/mdfe`, {
       method: "POST",
-      headers: { ...this.cabecalhos(), "Content-Type": "application/json" },
+      headers: {
+        ...this.cabecalhos(),
+        "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+      },
       body: JSON.stringify(pedido),
     });
     if (!resposta.ok) {
@@ -2406,7 +2417,7 @@ export class ClienteNotas {
       }))) as Problema;
       throw new ErroApi(problema);
     }
-    return resposta.arrayBuffer();
+    return resposta.text();
   }
 
   /** `GET /v1/contingencia` — documentos em contingência, com prazo e situação. */

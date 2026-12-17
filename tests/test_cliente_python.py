@@ -584,18 +584,18 @@ class TestNfceETransportes:
         assert transporte.ultima["url"].endswith("/regularizacao/simular")
 
     def test_gerar_e_emitir_cte(self) -> None:
-        transporte = TransporteFalso(corpo=b"%PDF-1.4 dacte")
+        transporte = TransporteFalso(corpo=b"<?xml version='1.0'?><CTe/>")
         cliente = _cliente(transporte)
-        assert cliente.gerar_cte({"emitente": {"uf": "SP"}}).startswith(b"%PDF")
+        assert cliente.gerar_cte({"emitente": {"uf": "SP"}}).startswith(b"<?xml")
         assert transporte.ultima["url"].endswith("/v1/transportes/cte")
         transporte.corpo = {"chave": self.CHAVE}
         cliente.emitir_cte({"chave": self.CHAVE})
         assert transporte.ultima["url"].endswith("/v1/transportes/cte/emitir")
 
     def test_gerar_e_emitir_mdfe(self) -> None:
-        transporte = TransporteFalso(corpo=b"%PDF-1.4 damdfe")
+        transporte = TransporteFalso(corpo=b"<?xml version='1.0'?><MDFe/>")
         cliente = _cliente(transporte)
-        assert cliente.gerar_mdfe({"emitente": {"uf": "SP"}}).startswith(b"%PDF")
+        assert cliente.gerar_mdfe({"emitente": {"uf": "SP"}}).startswith(b"<?xml")
         assert transporte.ultima["url"].endswith("/v1/transportes/mdfe")
         transporte.corpo = {"chave": self.CHAVE}
         cliente.emitir_mdfe({"chave": self.CHAVE})
@@ -627,8 +627,8 @@ class TestNfceETransportes:
     @pytest.mark.parametrize(
         ("metodo", "corpo_ok"),
         [
-            ("gerar_cte", b"%PDF-1.4"),
-            ("gerar_mdfe", b"%PDF-1.4"),
+            ("gerar_cte", b"<?xml"),
+            ("gerar_mdfe", b"<?xml"),
             ("gerar_cteos", b"<?xml"),
             ("emitir_cte", {"chave": "1"}),
             ("emitir_mdfe", {"chave": "1"}),
@@ -792,7 +792,7 @@ class TestNfceETransportes:
         with pytest.raises(ValueError, match="idempotency_key"):
             _cliente(transporte).emitir_nfce({"itens": []}, "")
 
-    def test_pdf_ausente_vira_erro_de_rede(self) -> None:
+    def test_xml_ausente_vira_erro_de_rede_na_geracao_de_cte_e_mdfe(self) -> None:
         transporte = TransporteFalso(corpo={"chave": self.CHAVE})
         cliente = _cliente(transporte)
         with pytest.raises(ErroDeRede):

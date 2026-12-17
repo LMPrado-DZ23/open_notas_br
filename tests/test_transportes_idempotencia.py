@@ -428,3 +428,32 @@ def test_impressao_depende_da_rota_e_do_corpo_e_ignora_campos_nulos() -> None:
     assert base == impressao("POST /x", Corpo(a=1, b=None))
     assert base != impressao("POST /y", Corpo(a=1))
     assert base != impressao("POST /x", Corpo(a=2))
+
+
+async def conferir_idempotencia_offline(
+    cliente, tenant_pronto, sessao_db, rota: str, corpo: dict
+) -> None:
+    """Emissão em contingência off-line (grava e não transmite): a chave também prende o documento.
+
+    Mesma chave e mesmo corpo devolvem o mesmo documento (uma linha); outro corpo é `IDEMPOTENCIA_CONFLITO`, e o
+    pedido recusado não troca o que a chave guarda.
+    """
+    cab = _cab(tenant_pronto)
+    primeira = await cliente.post(rota, json=corpo, headers=cab)
+    assert primeira.status_code == 200, primeira.text
+    assert primeira.json()["contingencia"]["status"] == "pendente"
+    segunda = await cliente.post(rota, json=corpo, headers=cab)
+    # A repetição responde pelo gravado (o texto do `motivo` é o da consulta): o mesmo documento, ainda pendente.
+    assert segunda.status_code == 200, segunda.text
+    assert segunda.json()["chave"] == primeira.json()["chave"]
+    assert segunda.json()["contingencia"]["status"] == "pendente"
+
+    outro = await cliente.post(rota, json=_outro(corpo), headers=cab)
+    assert outro.status_code == 409, outro.text
+    assert outro.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
+    de_novo = await cliente.post(rota, json=corpo, headers=cab)
+    assert de_novo.json()["chave"] == primeira.json()["chave"]  # a chave não trocou de corpo
+    assert (await _linhas(sessao_db), await _faturas(sessao_db)) == (1, 1)
+    documento = await sessao_db.scalar(select(FiscalDocument))
+    fatura = await sessao_db.scalar(select(Invoice))
+    assert documento.invoice_id == fatura.id and fatura.payload["chave"] == documento.chave
