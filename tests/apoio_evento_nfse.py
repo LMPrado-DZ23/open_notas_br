@@ -74,6 +74,9 @@ def sem_prova(chave: str, codigo: str, grupo: str = "") -> dict[str, bytes]:
         "ilegivel": certo[:-20],
         "vazio": b"",
         "com-dtd": certo.replace(b"<evento ", b"<!DOCTYPE evento><evento ", 1),
+        "em-latin-1": certo.replace(b"UTF-8", b"ISO-8859-1").replace(
+            b"descricao", "descrição".encode("latin-1")
+        ),
         "fora-de-utf8": certo.replace(b"descricao", b"descri\xe7\xe3o\x00"),
     }
 
