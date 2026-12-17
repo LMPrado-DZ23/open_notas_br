@@ -3208,7 +3208,7 @@ _CELULAS_DCE = (
         dependencia=Dependencia.CREDENCIAMENTO,
         nota=(
             "POST /v1/dce/emitir e /v2/dce/documentos: SOAP 1.2 com a DC-e em XML puro no dceDadosMsg (Visão Geral "
-            "§4.2.2 e §5.1.1) e o CDATA preservado no envelope; Idempotency-Key obrigatória no /v1; documento gravado em "
+            "§4.2.2 e §5.1.1) e o CDATA preservado no envelope; Idempotency-Key obrigatória e cota de emissão (429/503) no /v1; documento gravado em "
             "voo antes da rede, sem trava durante ela; timeout fica sem confirmação (504, cstat nulo), SOAP Fault 502, "
             "circuito aberto não envia; produção travada por modelo antes de certificado, número e rede, na emissão, "
             "no evento e na contingência (tests/test_dce_regras_comuns.py); resposta atrasada relê o documento e o "

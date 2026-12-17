@@ -14680,8 +14680,14 @@
           "409": {
             "description": "Produção não habilitada, emissor fora desta entrega, ou `Idempotency-Key` em transmissão ou usada com outro corpo"
           },
+          "429": {
+            "description": "Cota de emissão excedida; a repetição da mesma chave não gasta cota"
+          },
           "502": {
             "description": "O autorizador recusou o envelope (SOAP Fault)"
+          },
+          "503": {
+            "description": "Cota de emissão sem contagem (limitador fora do ar): nada foi emitido"
           },
           "504": {
             "description": "Autorizador sem resposta: consulte a chave antes de reenviar"

@@ -1131,7 +1131,9 @@ Corpo: `application/json`: DCeEmitirIn
 
 - `200`: Successful Response
 - `409`: Produção não habilitada, emissor fora desta entrega, ou `Idempotency-Key` em transmissão ou usada com outro corpo
+- `429`: Cota de emissão excedida; a repetição da mesma chave não gasta cota
 - `502`: O autorizador recusou o envelope (SOAP Fault)
+- `503`: Cota de emissão sem contagem (limitador fora do ar): nada foi emitido
 - `504`: Autorizador sem resposta: consulte a chave antes de reenviar
 - `422`: Validation Error
 

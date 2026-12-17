@@ -32,13 +32,14 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
-from app.api.v1.nfe_emissao import obter_transporte
+from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.contrato_v2.grupos import Estrito
 from app.contrato_v2.pedido import hash_canonico
 from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorIndisponivel
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
@@ -267,6 +268,24 @@ async def _ja_emitida(
     return documento
 
 
+async def _verificar_cota(cota: EmissaoCota, tenant: Tenant) -> None:
+    try:
+        await cota.verificar(str(tenant.id))
+    except CotaDeEmissaoExcedida as exc:
+        raise ErroDeCliente(
+            CodigoErro.COTA_EXCEDIDA,
+            detalhe=f"cota de emissão excedida; tente de novo em {exc.retry_after_s}s",
+        ) from exc
+    except LimitadorIndisponivel as exc:
+        raise ErroDeCliente(
+            CodigoErro.LIMITADOR_INDISPONIVEL,
+            detalhe=(
+                "não foi possível contar a cota de emissão e a política é falhar fechada: "
+                f"repita em {exc.retry_after_s}s"
+            ),
+        ) from exc
+
+
 async def _abrir_fatura(
     db: AsyncSession,
     tenant: Tenant,
@@ -324,7 +343,11 @@ async def gerar_dce(
                 "outro corpo"
             )
         },
+        429: {"description": "Cota de emissão excedida; a repetição da mesma chave não gasta cota"},
         502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
+        503: {
+            "description": "Cota de emissão sem contagem (limitador fora do ar): nada foi emitido"
+        },
         504: {"description": "Autorizador sem resposta: consulte a chave antes de reenviar"},
     },
 )
@@ -334,6 +357,7 @@ async def emitir_dce(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
+    cota: EmissaoCota = Depends(obter_cota),
 ) -> DCeOut:
     exigir_escopo_de_transmissao(tenant)
     hash_pedido = hash_canonico(pedido.model_dump(mode="json"))
@@ -342,6 +366,9 @@ async def emitir_dce(
     existente = await _ja_emitida(db, tenant, idempotency_key, hash_pedido)
     if existente is not None:
         return _saida(existente)
+    # Depois da repetição, que só devolve o gravado (não gasta cota nem é barrada por ela, como no /v2), e antes da
+    # trava de produção, do certificado e do número, como na NF-e.
+    await _verificar_cota(cota, tenant)
     ambiente = AmbienteFiscal(pedido.ambiente)
     exigir_producao_habilitada(tenant, modelo=servico.SLUG, ambiente=ambiente)
     invoice_id = await _abrir_fatura(db, tenant, idempotency_key, hash_pedido, ambiente)

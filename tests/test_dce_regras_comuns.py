@@ -16,6 +16,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from app.api.v1 import nfe_emissao
+from app.core.cota_emissao import EmissaoCota
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.dce import NumeracaoDCe
@@ -339,6 +341,99 @@ class TestIdempotenciaEEnvioUnico:
         atual = (await cliente.get(f"/v1/dce/{chave}", headers=tenant["cabecalho"])).json()
         assert (atual["cstat"], atual["autorizado"], atual["cancelado"]) == (None, False, True)
         assert atual["motivo"] == "Evento 135"
+
+    async def test_repeticao_do_que_nunca_saiu_confere_a_producao_de_novo(
+        self, cliente, tenant, monkeypatch, sem_efeito
+    ) -> None:
+        """Circuito aberto: nada saiu nem ficou gravado. Com a produção desligada depois, a mesma chave é recusada."""
+        await mudar(
+            Tenant, producao_modelos=["dce"], api_key_escopos=["leitura", "emissao", "producao"]
+        )
+        with monkeypatch.context() as remendo:
+            _circuito_aberto(remendo)
+            aberta = await emitir(cliente, tenant, "idem-dce-prod", ambiente="producao")
+        assert aberta.json()["pode_ter_sido_processada"] is False, aberta.text
+        await mudar(Tenant, producao_modelos=[])
+        sem_efeito()
+        repetida = await emitir(cliente, tenant, "idem-dce-prod", ambiente="producao")
+        assert repetida.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO", repetida.text
+        assert await todos(NumeracaoDCe) == [] and await todos(FiscalDocument) == []
+
+    async def test_cancelamento_que_nunca_saiu_confere_a_producao_de_novo(
+        self, cliente, tenant, transporte_falso, monkeypatch, sem_efeito
+    ) -> None:
+        chave = await autorizada(cliente, tenant, transporte_falso)
+        await _em_producao(producao_modelos=["dce"])
+        rota = f"/v1/dce/{chave}/cancelar"
+        with monkeypatch.context() as remendo:
+            _circuito_aberto(remendo)
+            aberto = await post(cliente, tenant, rota, JUSTIFICATIVA)
+        assert aberto.json()["pode_ter_sido_processada"] is False, aberto.text
+        await mudar(Tenant, producao_modelos=[])
+        sem_efeito()
+        repetido = await post(cliente, tenant, rota, JUSTIFICATIVA)
+        assert repetido.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO", repetido.text
+
+
+@pytest.fixture
+def usar_cota(app_teste):
+    """Troca a cota da rota pela dada; desfeito no fim do teste."""
+
+    def trocar(cota: EmissaoCota) -> None:
+        app_teste.dependency_overrides[nfe_emissao.obter_cota] = lambda: cota
+
+    yield trocar
+    app_teste.dependency_overrides.pop(nfe_emissao.obter_cota, None)
+
+
+class TestCota:
+    """A mesma cota da NF-e v1 e do /v2: por tenant e consumidor, com o limitador falhando fechado."""
+
+    async def test_excedida_recusa_antes_de_certificado_numero_e_rede(
+        self, cliente, tenant, usar_cota, transporte_falso, sem_efeito
+    ) -> None:
+        cota = EmissaoCota.padrao(limite=1)
+        usar_cota(cota)
+        await autorizada(cliente, tenant, transporte_falso)
+        sem_efeito()
+        for extra in ({}, {"contingencia_offline": True}):
+            excedida = await emitir(cliente, tenant, **extra)
+            assert excedida.status_code == 429, excedida.text
+            assert excedida.json()["codigo"] == "COTA_EXCEDIDA"
+        assert (await unico(NumeracaoDCe)).proximo_numero == 2
+        assert len(await todos(Invoice)) == 1
+
+    async def test_limitador_fora_do_ar_falha_fechado(
+        self, cliente, tenant, usar_cota, sem_efeito
+    ) -> None:
+        class SemStorage:
+            async def incrementar(self, *_args, **_kwargs):
+                raise ConnectionError(SEGREDO)
+
+        cota = EmissaoCota.padrao(armazenamento=SemStorage())
+        usar_cota(cota)
+        sem_efeito()
+        resposta = await emitir(cliente, tenant)
+        assert resposta.status_code == 503, resposta.text
+        assert resposta.json()["codigo"] == "LIMITADOR_INDISPONIVEL"
+        assert "host-interno" not in resposta.text
+        assert await todos(NumeracaoDCe) == []
+
+    async def test_repeticao_nao_gasta_nem_e_barrada(
+        self, cliente, tenant, usar_cota, transporte_falso
+    ) -> None:
+        cota = EmissaoCota.padrao(limite=2)
+        usar_cota(cota)
+        responder(transporte_falso, lambda e: c.ret_dce(c.chave_do_envio(e)))
+        primeira = await emitir(cliente, tenant, "idem-dce-cota")
+        # Três repetições não gastam: a segunda emissão ainda cabe, e a terceira não.
+        for _ in range(3):
+            assert (await emitir(cliente, tenant, "idem-dce-cota")).json() == primeira.json()
+        assert (await emitir(cliente, tenant)).status_code == 200
+        assert (await emitir(cliente, tenant)).status_code == 429
+        # Com a cota esgotada, a repetição continua devolvendo o gravado.
+        repetida = await emitir(cliente, tenant, "idem-dce-cota")
+        assert repetida.status_code == 200 and repetida.json() == primeira.json()
 
 
 async def _travas_de_aplicacao() -> int:
