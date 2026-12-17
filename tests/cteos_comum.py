@@ -34,6 +34,25 @@ def chave_os(*, numero: int = 1, serie: int = 1, c_uf: str = "52", tp_emis: str 
 CHAVE = chave_os()
 
 
+def chave_bpe(**mudar: str) -> str:
+    """Chave de BP-e (modelo 63) com DV certo, para `infDocRef/chBPe`."""
+    partes = {
+        "c_uf": "52",
+        "aamm": "2611",
+        "cnpj": CNPJ,
+        "modelo": "63",
+        "serie": "1",
+        "numero": "7",
+        "tp_emis": "1",
+        "c_nf": "12345678",
+        **mudar,
+    }
+    return montar_chave(**partes)
+
+
+CHAVE_BPE = chave_bpe()
+
+
 def endereco(**extra: Any) -> dict[str, Any]:
     base = {
         "logradouro": "RUA A",

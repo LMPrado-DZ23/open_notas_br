@@ -71,9 +71,9 @@ from app.core.config import Settings, get_settings
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as evento_cte
 from app.cte import evento_prestacao, ibscbs_pedido
-from app.cteos import MODELO, REGRA_XSD, ErroCTeOS, evento_servico
+from app.cteos import MODELO, REGRA_XSD, ErroCTeOS, evento_servico, grupo_h
 from app.cteos import autorizacao as cteos_autorizacao
-from app.cteos.gerador import REGRA_FIM_DA_PRESTACAO, falta_fim_da_prestacao, gerar_assinado
+from app.cteos.gerador import gerar_assinado
 from app.cteos.schemas import CTeOSIn
 from app.cteos.transmissao import enviar
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
@@ -130,18 +130,34 @@ class CTeOSTransmissaoIn(CTeOSIn):
 
 
 def _conferir_pedido(pedido: CTeOSIn, ambiente: AmbienteFiscal) -> None:
-    """O que se recusa antes do certificado, do número e da rede: o fim da prestação no transporte de valores (H020a) e
-    CST, `cClassTrib` e alíquotas pelas tabelas oficiais, com a coluna do CT-e OS (`app.cte.ibscbs_pedido`)."""
-    if falta_fim_da_prestacao(
-        pedido.tipo_servico,
-        tem_fim=pedido.fim is not None,
-        emissao=pedido.data_emissao,
-        homologacao=ambiente is AmbienteFiscal.HOMOLOGACAO,
-    ):
+    """O que se recusa antes do certificado, do número e da rede: as regras do grupo H que só dependem do pedido
+    (`app.cteos.grupo_h`) e CST, `cClassTrib` e alíquotas pelas tabelas oficiais (`app.cte.ibscbs_pedido`)."""
+    tomador = pedido.tomador
+    detalhes = grupo_h.recusas(
+        grupo_h.PedidoH(
+            tipo_servico=pedido.tipo_servico,
+            emissao=pedido.data_emissao,
+            homologacao=ambiente is AmbienteFiscal.HOMOLOGACAO,
+            cfop=pedido.cfop,
+            ind_ie_tomador=pedido.ind_ie_tomador,
+            emitente=pedido.emitente.endereco.para_dominio(),
+            tomador=(
+                grupo_h.TomadorH(
+                    tomador.endereco.para_dominio(), tomador.cnpj, tomador.cpf, tomador.ie
+                )
+                if tomador is not None
+                else None
+            ),
+            inicio=pedido.inicio.para_dominio() if pedido.inicio is not None else None,
+            fim=pedido.fim.para_dominio() if pedido.fim is not None else None,
+            chaves_bpe=[d.chave_bpe for d in pedido.documentos_referenciados if d.chave_bpe],
+        )
+    )
+    if detalhes:
         raise ErroDeCliente(
             CodigoErro.REGRA_LEIAUTE,
-            detalhe="transporte de valores sem UF e município de fim da prestação (`fim`)",
-            detalhes=[{"campo": "fim", "regra": REGRA_FIM_DA_PRESTACAO, "esperado": "informado"}],
+            detalhe=f"{len(detalhes)} regra(s) do grupo H do CT-e OS; veja `detalhes`",
+            detalhes=detalhes,
         )
     ibscbs_pedido.conferir(
         [(None, pedido.ibscbs)],

@@ -43,7 +43,7 @@ from app.cteos.gerador import (
 )
 from lxml import etree
 
-from tests.cteos_comum import CNPJ, EMISSAO, NS, chave_os, dados, endereco
+from tests.cteos_comum import CHAVE_BPE, CNPJ, EMISSAO, NS, chave_os, dados, endereco
 
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
 
@@ -87,7 +87,7 @@ def _bagagem() -> dict:
         "fim": None,
         "tributos_federais": None,
         "modal": ModalRodoviarioOS(nro_reg_estadual="1" * 25),
-        "documentos_referenciados": (DocumentoReferenciado(chave_bpe="5" * 44),),
+        "documentos_referenciados": (DocumentoReferenciado(chave_bpe=CHAVE_BPE),),
     }
 
 
@@ -127,7 +127,7 @@ class TestGeracaoValidaNoXSD:
         raiz = etree.fromstring(gerar_assinado(dados(**_bagagem()), certificado))
         assert _texto(raiz, "cte:infCte/cte:ide/cte:tpServ") == "8"
         assert raiz.find(f"{{{NS}}}infCte/{{{NS}}}toma") is None
-        assert _texto(raiz, "cte:infCte/cte:infCTeNorm/cte:infDocRef/cte:chBPe") == "5" * 44
+        assert _texto(raiz, "cte:infCte/cte:infCTeNorm/cte:infDocRef/cte:chBPe") == CHAVE_BPE
         assert (
             _texto(raiz, "cte:infCte/cte:infCTeNorm/cte:infModal/cte:rodoOS/cte:NroRegEstadual")
             == "1" * 25
@@ -153,6 +153,7 @@ class TestGeracaoValidaNoXSD:
                 email="passageiro@exemplo.com.br",
                 endereco=Endereco(**endereco()),
             ),
+            ind_ie_tomador="9",
             percurso=("MG",),
             fim=Local("3106200", "BELO HORIZONTE", "MG"),
             observacoes="VIAGEM DE TESTE",
@@ -425,7 +426,7 @@ class TestRegrasPorTipoDeServico:
 
     def test_pessoas_com_tomador_pf_dispensa_inss(self) -> None:
         tomador = Tomador(nome="PASSAGEIRO", cpf="12345678909", endereco=Endereco(**endereco()))
-        assert gerar(dados(tomador=tomador, tributos_federais=None)) is not None
+        assert gerar(dados(tomador=tomador, tributos_federais=None, ind_ie_tomador="9")) is not None
 
     def test_bagagem_sem_documento_referenciado_recusa(self) -> None:
         with pytest.raises(ValueError, match="excesso de bagagem"):
@@ -446,7 +447,7 @@ class TestRegrasPorTipoDeServico:
         ("documento", "mensagem"),
         [
             (DocumentoReferenciado(), "chave do BP-e ou número"),
-            (DocumentoReferenciado(chave_bpe="5" * 44, numero="1"), "chave do BP-e ou número"),
+            (DocumentoReferenciado(chave_bpe=CHAVE_BPE, numero="1"), "chave do BP-e ou número"),
             (DocumentoReferenciado(numero="1"), "número e data"),
             (DocumentoReferenciado(data_emissao=date(2026, 11, 25)), "número e data"),
         ],

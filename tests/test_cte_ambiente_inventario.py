@@ -80,6 +80,11 @@ SUBMODELOS_SEM_AMBIENTE = {
     ("app/mdfe/schemas.py", "m"),
     # Conferência do IBS/CBS antes do certificado: só o grupo; o ambiente vai à parte, por nome.
     ("app/cte/ibscbs_pedido.py", "grupo"),
+    # Grupo H do CT-e OS antes do certificado: só endereços e locais; o ambiente vai à parte, por nome.
+    ("app/api/v1/transportes_cteos.py", "pedido.emitente.endereco"),
+    ("app/api/v1/transportes_cteos.py", "tomador.endereco"),
+    ("app/api/v1/transportes_cteos.py", "pedido.inicio"),
+    ("app/api/v1/transportes_cteos.py", "pedido.fim"),
     ("app/mdfe/schemas.py", "d"),
     # Modal rodoviário do MDF-e: submodelos sem ambiente (o `tpAmb` é do `ide`, não do modal).
     ("app/mdfe/schemas.py", "self.modal_rodoviario"),

@@ -16,7 +16,7 @@ from app.db.models.numeracao import NumeracaoNFe
 from sqlalchemy import func, select
 
 from notasbr.chave import montar_chave
-from tests.cteos_comum import CNPJ, pedido
+from tests.cteos_comum import CHAVE_BPE, CNPJ, pedido
 from tests.nfe_comum import habilitar_producao, tenant_com_escopo
 
 ROTA = "/v1/transportes/cte-os"
@@ -119,6 +119,6 @@ def test_excesso_de_bagagem_nao_exige_o_fim_da_prestacao() -> None:
         fim=None,
         tributos_federais=None,
         modal={"nro_reg_estadual": "1" * 25},
-        documentos_referenciados=[{"chave_bpe": "5" * 44}],
+        documentos_referenciados=[{"chave_bpe": CHAVE_BPE}],
     )
     validar_regras(CTeOSIn(**corpo).para_dominio(ambiente="1"))

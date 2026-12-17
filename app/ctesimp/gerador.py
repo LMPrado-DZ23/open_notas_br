@@ -45,7 +45,6 @@ from app.cte import ibscbs as reforma
 from app.cte.comum import (
     LIMITE_VALOR_PRESTACAO,
     SERIES_RESERVADAS,
-    UF_EXTERIOR,
     Componente,
     Icms,
     IcmsUFFim,
@@ -53,7 +52,10 @@ from app.cte.comum import (
     conferir_cfop,
     conferir_chave,
     conferir_chaves,
+    conferir_documento_do_tomador,
+    conferir_ie_do_tomador,
     conferir_municipio,
+    conferir_municipio_existe,
     decimal_formatado,
     dinheiro,
     dinheiro_opcional,
@@ -65,10 +67,9 @@ from app.cte.comum import (
 )
 from app.cte.gerador import Carga, DocumentoNFe, Emitente, Observacao, Pessoa, Substituicao
 from app.ctesimp import VERSAO, validar
-from app.danfse.localidades import municipio as municipio_ibge
 from app.db.models.enums import AmbienteFiscal
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
-from notasbr.cadastros import cnpj_valido, cpf_valido
+from notasbr.cadastros import cnpj_valido
 from notasbr.chave import ChaveAcesso
 
 NT = "NT CT-e 2024.002 v1.05"
@@ -92,7 +93,6 @@ NOME_HOMOLOGACAO = "CTE EMITIDO EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL"
 UFS_SEM_TOMADOR_ISENTO = frozenset(
     {"AM", "BA", "CE", "GO", "MG", "MS", "MT", "PE", "RN", "SE", "SP"}
 )
-ISENTO = "ISENTO"
 #: G092 (251): UFs da SUFRAMA e, no Amapá, só Macapá e Santana.
 UFS_SUFRAMA = frozenset({"AC", "AM", "RO", "RR"})
 MUNICIPIOS_SUFRAMA_AP = frozenset({"1600303", "1600600"})
@@ -201,14 +201,6 @@ def _item(numero: int) -> str:
     return f"[nItem: {numero}]"
 
 
-def _conferir_existe(codigo: str, uf: str, *, regra: str, papel: str) -> None:
-    """Município na Tabela de Municípios do IBGE (`data/ibge_municipios.json`): 713, 536, 537, 541, 542."""
-    if uf != UF_EXTERIOR and municipio_ibge(codigo) is None:
-        raise ValueError(
-            f"rejeição {regra}: município {codigo} inexistente na tabela do IBGE ({papel})"
-        )
-
-
 def _meses(chave: str) -> int:
     """Ano e mês (`AAMM`, posições 3 a 6) da chave em meses corridos."""
     return (2000 + int(chave[2:4])) * 12 + int(chave[4:6])
@@ -267,28 +259,19 @@ def _validar_tomador(dados: DadosCTeSimp) -> None:
         )
     if (tomador.cnpj is None) == (tomador.cpf is None):
         raise ValueError("tomador exige exatamente um documento: CNPJ ou CPF")
-    if tomador.cnpj is not None and not cnpj_valido(tomador.cnpj):
-        raise ValueError(f"{NT}, rejeição 444: CNPJ do tomador inválido")
-    if tomador.cpf is not None and not cpf_valido(tomador.cpf):
-        raise ValueError(f"{NT}, rejeição 445: CPF do tomador inválido")
+    conferir_documento_do_tomador(tomador.cnpj, tomador.cpf, nota=f"{NT}, ")
     if tomador.nome_fantasia is not None:
         raise ValueError("o tomador do CT-e Simplificado não tem nome fantasia (xFant) no leiaute")
     endereco = tomador.endereco
     conferir_municipio(endereco.municipio_ibge, endereco.uf, regra="447", papel="tomador")
-    _conferir_existe(endereco.municipio_ibge, endereco.uf, regra="536", papel="tomador")
-    if dados.ind_ie_tomador == "1" and (not tomador.ie or tomador.ie == ISENTO):
-        raise ValueError(
-            f"{NT}, rejeição 481: IE deve ser informada para tomador contribuinte (indIEToma 1)"
-        )
-    if dados.ind_ie_tomador == "2":
-        if tomador.ie != ISENTO:
-            raise ValueError(
-                f"{NT}, rejeição 482: IE do tomador isento de inscrição (indIEToma 2) deve ser ISENTO"
-            )
-        if endereco.uf in UFS_SEM_TOMADOR_ISENTO:
-            raise ValueError(
-                f"{NT}, rejeição 617: UF do tomador ({endereco.uf}) não aceita contribuinte isento de inscrição"
-            )
+    conferir_municipio_existe(endereco.municipio_ibge, endereco.uf, regra="536", papel="tomador")
+    conferir_ie_do_tomador(
+        tomador.ie,
+        uf=endereco.uf,
+        indicador=dados.ind_ie_tomador,
+        ufs_sem_isento=UFS_SEM_TOMADOR_ISENTO,
+        nota=f"{NT}, ",
+    )
     if tomador.inscricao_suframa is not None and not (
         endereco.uf in UFS_SUFRAMA
         or (endereco.uf == "AP" and endereco.municipio_ibge in MUNICIPIOS_SUFRAMA_AP)
@@ -371,7 +354,7 @@ def _validar_municipios(dados: DadosCTeSimp) -> None:
     """Emitente (712, 713) e início e término de cada entrega na UF do `ide` (456, 541, 414, 542)."""
     endereco = dados.emitente.endereco
     conferir_municipio(endereco.municipio_ibge, endereco.uf, regra="712", papel="emitente")
-    _conferir_existe(endereco.municipio_ibge, endereco.uf, regra="713", papel="emitente")
+    conferir_municipio_existe(endereco.municipio_ibge, endereco.uf, regra="713", papel="emitente")
     for numero, entrega in enumerate(dados.entregas, start=1):
         for local, uf, regra_uf, regra_existe, papel in (
             (entrega.inicio, dados.uf_inicio, "456", "541", "início"),
@@ -379,7 +362,7 @@ def _validar_municipios(dados: DadosCTeSimp) -> None:
         ):
             rotulo = f"{papel} da prestação {_item(numero)}"
             conferir_municipio(local.municipio_ibge, uf, regra=regra_uf, papel=rotulo)
-            _conferir_existe(local.municipio_ibge, uf, regra=regra_existe, papel=rotulo)
+            conferir_municipio_existe(local.municipio_ibge, uf, regra=regra_existe, papel=rotulo)
 
 
 def _validar_modal(dados: DadosCTeSimp) -> None:

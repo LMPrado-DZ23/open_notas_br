@@ -55,6 +55,7 @@ from app.cte.comum import (
     FORMAS_DE_EMISSAO,
     LIMITE_VALOR_PRESTACAO,
     SERIES_RESERVADAS,
+    UFS_SEM_TOMADOR_ISENTO,
     Componente,
     Endereco,
     Icms,
@@ -64,6 +65,7 @@ from app.cte.comum import (
     conferir_cfop,
     conferir_chave,
     conferir_chaves,
+    conferir_ie_do_tomador,
     conferir_municipio,
     decimal_formatado,
     dinheiro,
@@ -102,16 +104,10 @@ SERVICOS_COM_DOCUMENTO_ANTERIOR = ("1", "2", "3")
 #: Serviço vinculado a multimodal (651/814).
 SERVICO_VINCULADO_MULTIMODAL = "4"
 
-#: UFs que não aceitam tomador isento de inscrição (indIEToma=2): NT CT-e 2025.001 v1.14b §15, regra 617.
-UFS_SEM_TOMADOR_ISENTO = frozenset(
-    {"AM", "BA", "CE", "GO", "MG", "MS", "MT", "PE", "RN", "SE", "SP", "PI", "PA", "RJ"}
-)
 #: Regra 601: limite de documentos transportados.
 LIMITE_DOCUMENTOS = 2000
 #: `tpDoc` aceitos em `infOutros` na operação interestadual (regra 813): NC-e SAT (59) e NFC-e (65).
 OUTROS_INTERESTADUAIS = frozenset({"59", "65"})
-#: `IE` do tomador isento (regra 482).
-ISENTO = "ISENTO"
 
 
 # ---------------------------------------------------------------------------
@@ -405,20 +401,12 @@ def _tomador(dados: DadosCTe) -> Pessoa:
 
 def _validar_tomador(dados: DadosCTe) -> Pessoa:
     tomador = _tomador(dados)
-    ie = tomador.ie
-    if dados.ind_ie_tomador == "1" and (not ie or ie == ISENTO):
-        raise ValueError(
-            "rejeição 481: IE deve ser informada para tomador contribuinte (indIEToma 1)"
-        )
-    if dados.ind_ie_tomador == "2":
-        if ie != ISENTO:
-            raise ValueError(
-                "rejeição 482: IE do tomador isento de inscrição (indIEToma 2) deve ser ISENTO"
-            )
-        if tomador.endereco.uf in UFS_SEM_TOMADOR_ISENTO:
-            raise ValueError(
-                f"rejeição 617: UF do tomador ({tomador.endereco.uf}) não aceita contribuinte isento de inscrição"
-            )
+    conferir_ie_do_tomador(
+        tomador.ie,
+        uf=tomador.endereco.uf,
+        indicador=dados.ind_ie_tomador,
+        ufs_sem_isento=UFS_SEM_TOMADOR_ISENTO,
+    )
     if dados.tomador is not None:
         for atributo, _nome, *_ in PAPEIS[:4]:
             outra: Pessoa | None = getattr(dados, atributo)

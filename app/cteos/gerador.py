@@ -6,9 +6,9 @@ indicador de IE do tomador, componentes, ICMS e tributos federais vêm do chamad
 módulo não calcula tributo nem aplica alíquota.
 
 As regras de `validar_regras` são as do MOC 4.00, Anexo I, item 2.2 (validação do CT-e OS) que dá para
-conferir **sem** consultar a base da SEFAZ. Cada mensagem cita o código de rejeição. Regras que dependem de
-cadastro, de outro documento autorizado ou de tabela que o repositório não tem (ordem de percurso por divisa,
-lista de CFOP de transporte, QR Code) ficam com o autorizador.
+conferir **sem** consultar a base da SEFAZ. Cada mensagem cita o código de rejeição. As de município, CFOP, tomador,
+fim da prestação e BP-e referenciado estão em `app.cteos.grupo_h`. Regras que dependem de cadastro, de outro documento
+autorizado ou de tabela que o repositório não tem (ordem de percurso por divisa, 753) ficam com o autorizador.
 
 Escopo deliberado: CT-e OS **normal** (`tpCTe=0`), modal **rodoviário**, emissão normal (`tpEmis=1`), contingência
 off-line (`tpEmis` 2, com `dhCont`/`xJust` e `sign` no QR Code; NT CT-e 2026.004 v1.02 §6, H004/H005 e H131/H133)
@@ -60,7 +60,7 @@ from app.cte.comum import (
 )
 from app.cte.comum import IcmsOS as Icms
 from app.cte.comum import decimal_formatado as _decimal
-from app.cteos import MODELO, NS, VERSAO, TipoServicoOS, validar
+from app.cteos import MODELO, NS, VERSAO, TipoServicoOS, grupo_h, validar
 from app.db.models.enums import AmbienteFiscal
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from notasbr.chave import ChaveAcesso, codigo_uf
@@ -286,25 +286,6 @@ def _validar_pessoas(dados: DadosCTeOS, modal: ModalRodoviarioOS) -> None:
             )
 
 
-#: H020a (rejeição 380), NT CT-e 2025.001 v1.14b §14, p. 20.
-REGRA_FIM_DA_PRESTACAO = "NT CT-e 2025.001 v1.14b, H020a, rejeição 380"
-#: "Esta regra será aplicada em produção somente a partir de 05/01/2026" (observação da própria regra).
-H020A_EM_PRODUCAO = date(2026, 1, 5)
-
-
-def falta_fim_da_prestacao(
-    tipo_servico: TipoServicoOS, *, tem_fim: bool, emissao: datetime, homologacao: bool
-) -> bool:
-    """H020a: UF e município de fim da prestação no transporte de valores, pela data de emissão em Brasília.
-
-    A NT só dá data para a produção. Em homologação a regra vale sem data: o cronograma (p. 3 e 4) a traz na versão 1.00,
-    já implantada.
-    """
-    if tipo_servico is not TipoServicoOS.VALORES or tem_fim:
-        return False
-    return homologacao or em_brasilia(emissao).date() >= H020A_EM_PRODUCAO
-
-
 def validar_regras(dados: DadosCTeOS) -> ChaveAcesso:
     """Aplica as regras locais e devolve a chave interpretada. Levanta `ValueError` com a rejeição."""
     if dados.ambiente not in ("1", "2"):
@@ -346,15 +327,6 @@ def validar_regras(dados: DadosCTeOS) -> ChaveAcesso:
         if servico is TipoServicoOS.PESSOAS:
             _validar_pessoas(dados, modal)
 
-    if falta_fim_da_prestacao(
-        servico,
-        tem_fim=dados.fim is not None,
-        emissao=dados.data_emissao,
-        homologacao=ambiente_fiscal(dados.ambiente) is AmbienteFiscal.HOMOLOGACAO,
-    ):
-        raise ValueError(
-            f"{REGRA_FIM_DA_PRESTACAO}: UF e município de fim da prestação são obrigatórios no transporte de valores"
-        )
     if servico is TipoServicoOS.EXCESSO_BAGAGEM and not dados.documentos_referenciados:
         raise ValueError("os documentos referenciados devem ser informados para excesso de bagagem")
     for documento in dados.documentos_referenciados:
@@ -367,10 +339,31 @@ def validar_regras(dados: DadosCTeOS) -> ChaveAcesso:
             documento.numero is None or documento.data_emissao is None
         ):
             raise ValueError("documento referenciado não eletrônico exige número e data de emissão")
+    homologacao = ambiente_fiscal(dados.ambiente) is AmbienteFiscal.HOMOLOGACAO
+    recusas = grupo_h.recusas(
+        grupo_h.PedidoH(
+            tipo_servico=servico,
+            emissao=dados.data_emissao,
+            homologacao=homologacao,
+            cfop=dados.cfop,
+            ind_ie_tomador=dados.ind_ie_tomador,
+            emitente=dados.emitente.endereco,
+            tomador=(
+                grupo_h.TomadorH(tomador.endereco, tomador.cnpj, tomador.cpf, tomador.ie)
+                if tomador is not None
+                else None
+            ),
+            inicio=dados.inicio,
+            fim=dados.fim,
+            chaves_bpe=[d.chave_bpe for d in dados.documentos_referenciados if d.chave_bpe],
+        )
+    )
+    if recusas:
+        raise ValueError("; ".join(str(recusa["regra"]) for recusa in recusas))
     reforma.conferir_documento(
         dados.ibscbs,
         emissao=em_brasilia(dados.data_emissao).date(),
-        homologacao=ambiente_fiscal(dados.ambiente) is AmbienteFiscal.HOMOLOGACAO,
+        homologacao=homologacao,
         crt=dados.emitente.crt,
         regime=dados.emitente.regime_ibscbs,
         uf_emitente=dados.emitente.endereco.uf,
@@ -567,7 +560,6 @@ def gerar_assinado(dados: DadosCTeOS, certificado) -> bytes:
 
 
 __all__ = [
-    "REGRA_FIM_DA_PRESTACAO",
     "Componente",
     "DadosCTeOS",
     "Desoneracao",
@@ -587,7 +579,6 @@ __all__ = [
     "Tomador",
     "TributosFederais",
     "Veiculo",
-    "falta_fim_da_prestacao",
     "gerar",
     "gerar_assinado",
     "validar_regras",
