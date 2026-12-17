@@ -16,7 +16,10 @@ from __future__ import annotations
 import logging
 
 import pytest
+from app.core.catalogo_erros import ErroDeCliente
 from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.db.models.tenant import Tenant
+from app.dce import servico
 from lxml import etree
 from sqlalchemy import select
 
@@ -549,7 +552,31 @@ class TestCancelamento:
             json={"justificativa": "desistencia do envio "},
             headers=tenant["cabecalho"],
         )
-        assert resposta.status_code == 422 and resposta.json()["codigo"] == "REGRA_LEIAUTE"
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["errors"][0]["loc"] == ["body", "justificativa"]
+        assert (await sessao_db.scalars(select(NfeEvento))).all() == []
+
+    async def test_servico_recusa_o_que_o_xsd_do_evento_recusa(
+        self, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        """A rota já confere a forma; quem chama o serviço direto tem a mesma recusa, pelo XSD, sem nada gravado."""
+        chave = await _autorizada(cliente, tenant, transporte_falso)
+        documento = (
+            await sessao_db.scalars(select(FiscalDocument).where(FiscalDocument.chave == chave))
+        ).one()
+        dono = await sessao_db.get(Tenant, documento.tenant_id)
+        assert dono is not None
+        with pytest.raises(ErroDeCliente) as recusa:
+            await servico.cancelar(
+                sessao_db,
+                tenant=dono,
+                documento=documento,
+                justificativa="desistencia do envio ",
+                transporte=None,  # a recusa vem antes da rede
+                url="",
+            )
+        await sessao_db.rollback()
+        assert recusa.value.codigo == "REGRA_LEIAUTE"
         assert (await sessao_db.scalars(select(NfeEvento))).all() == []
 
 
