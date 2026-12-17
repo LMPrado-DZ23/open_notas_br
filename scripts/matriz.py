@@ -3147,45 +3147,49 @@ _ATE_2026 = "até 12/2026"
 _DE_2027 = "de 01/2027 em diante"
 _R140 = "sources/oficiais/motor-tributario-2-2026-12-13/resolucao-cgsn-140-2018-vigente.json, "
 _LC214 = "sources/oficiais/insumos-2026-12-03/lc-214-2025.htm, art. 517: LC 123/2006, "
-_PR = "sources/oficiais/simples-completo-2026-12-17/perguntas-e-respostas-simples-nacional.pdf, "
 _MANUAL = "sources/oficiais/simples-completo-2026-12-17/manual-pgdas-d-2018-2026-v20261113.pdf, "
-_FALTA_190 = (
-    "Pesquisa de 2026-12-17: a redação de 2027 está na Resolução CGSN 190/2026, que a consolidada só anuncia "
-    "(segmento agendado, sem texto); recusa com essa fonte faltante"
+_R190 = (
+    "sources/oficiais/simples-completo-2026-12-17/resolucao-cgsn-190-2026-vigente.json (art. 1º: Resolução CGSN "
+    "140/2018), "
+)
+_LC227 = "sources/oficiais/simples-completo-2026-12-17/lcp227-2026.htm, "
+_SEM_REDISTRIBUICAO = (
+    "Pesquisa de 2026-12-17: nem a LC 123/2006 nem a Resolução CGSN 140/2018, com as alterações da 190 e da 196/2026, "
+    "dizem como o excedente do ISS do Anexo III se reparte entre os tributos do Anexo II; recusa com essa fonte faltante"
 )
 
-#: Regra x vigência: (fonte até 2026, fonte de 2027 em diante, nota). Fonte `None`: falta o texto oficial, com a
-#: pesquisa no lugar dela. `tests/test_simples_apuracao_rota.py` prova cada célula pela rota.
-_REGRAS_DO_SIMPLES: dict[str, tuple[str, str | None, str]] = {
+#: Regra x vigência: (fonte até 2026, fonte de 2027 em diante, nota). Fonte `None`: falta regra oficial, com a
+#: pesquisa no lugar dela; `NA:` é não aplicável, com o ato. `tests/test_simples_apuracao_rota.py` prova cada célula pela rota.
+_REGRAS_DO_SIMPLES: dict[str, tuple[str | None, str | None, str]] = {
     "anexo por atividade e soma da segregação": (
         _R140 + "art. 25, §1º",
-        _LC214 + "art. 18, §§4º e 5º",
+        _R190 + "art. 25, §1º, I a II",
         "a soma das parcelas fecha com a receita do mês por mercado, ou recusa; de 2027 em diante a indústria vai ao "
         "Anexo I, salvo IPI mantido",
     ),
     "Fator R": (
         _R140 + "art. 26",
-        _LC214 + "art. 18, §§5º-K e 24",
+        _R190 + "art. 26, §§1º a 5º",
         "folha e receita na mesma janela, corte de 0,28 exato; sem folha, pendente com motivo",
     ),
     "Fator R no início de atividade": (
         _R140 + "art. 26, §6º",
-        None,
-        "folha e receita do próprio mês",
+        _R190 + "art. 26, §6º",
+        "até 2026, folha e receita do próprio mês; de 2027 em diante, 0,28 nos dois primeiros meses",
     ),
     "receita acumulada e início de atividade": (
         _R140 + "arts. 21 a 23",
-        _PR + "itens 5.3.2 e 5.4.2",
+        _R190 + "arts. 21, II, a, e 22, §§2º e 4º",
         "RBT12, RBA e RBAA, interno e externo em separado; média proporcional no início de atividade",
     ),
     "exportação": (
         _R140 + "art. 25, §3º",
-        _LC214 + "art. 18, §§14 e 14-A",
+        _R190 + "art. 25, §§3º e 4º-B",
         "base própria e tributos imunes fora do DAS",
     ),
     "substituição tributária, antecipação e monofásica": (
         _R140 + "art. 25, §§6º a 8º",
-        _LC214 + "art. 18, §4º-A, I",
+        _R190 + "art. 25, §§6º a 8º",
         "sai só o tributo já recolhido; de 2027 em diante alcança IBS e CBS",
     ),
     "ISS retido, de outro município e em valor fixo": (
@@ -3198,45 +3202,48 @@ _REGRAS_DO_SIMPLES: dict[str, tuple[str, str | None, str]] = {
         _R140 + "arts. 30 a 35 (sem alteração agendada)",
         "só o tributo alcançado; piso de 2% do ISS fora dos subitens 7.02, 7.05 e 16.01",
     ),
-    "cesta básica": (_R140 + "art. 36", None, "isenção e redução do ICMS específicas do Simples"),
+    "cesta básica": (
+        _R140 + "art. 36",
+        _R190 + "art. 36",
+        "isenção e redução do ICMS específicas do Simples",
+    ),
     "IPI e ISS simultâneos": (
         _R140 + "art. 25, §1º, VII",
-        None,
-        "Anexo II sem o ICMS, com o ISS do Anexo III",
+        _LC227 + "art. 181, IV, d (o art. 18, §4º, VI, da LC 123/2006 só acaba em 2033)",
+        "Anexo II sem o ICMS, com o ISS do Anexo III; recusada de 2033 em diante",
+    ),
+    "IPI e ISS com ISS acima do teto": (None, None, _SEM_REDISTRIBUICAO),
+    "atividades só com IBS e CBS": (
+        "NA:" + _LC227 + "arts. 169 e 182, I, b (efeitos em 01/01/2027)",
+        _LC227 + "art. 169; Resolução CGSN 190/2026, art. 25, §1º, I-A e X",
+        "bem material sem ICMS no Anexo I e serviço ou bem imaterial sem ISS no Anexo III",
     ),
     "sublimite por UF e ano": (
         _R140 + "arts. 9º a 12 e 24",
-        _LC214 + "arts. 13-A e 18, §§17 a 17-C",
+        _R190 + "arts. 9º, 12 e 24",
         "valor proporcional no início, trecho acima do sublimite, impedimento com a data do efeito",
     ),
     "RBT12 na 6ª faixa sem sublimite excedido": (
         _R140 + "art. 21, III, b, e art. 22, §5º",
-        None,
-        "ICMS e ISS pela fórmula da 5ª faixa",
+        _R190 + "art. 21, IV, e art. 22, §5º",
+        "ICMS, ISS e, de 2027 em diante, IBS pela fórmula da 5ª faixa; acima do teto, a última faixa com a receita real",
     ),
     "limite anual e exclusão": (
         _R140 + "arts. 2º, 3º e 24",
-        _LC214 + "art. 18, §§16 e 16-A",
+        _R190 + "art. 24, II",
         "limite adicional de exportação, excesso até 20% e acima, com a data do efeito; excluída não tem DAS",
     ),
     "ISS acima do teto na partilha": (
         _R140 + "art. 21, III, a; nota (*) dos Anexos III e IV da LC 123/2006",
-        _LC214 + "art. 18, §1º-B, I; nota (*) dos Anexos XX e XXI",
+        _LC214
+        + "art. 18, §1º-B, I; nota (*) dos Anexos XX e XXI; Resolução CGSN 196/2026, art. 21, III",
         "excedente repartido pela tabela da lei, conferida número a número com o texto",
     ),
     "regime de caixa": (
         _R140 + "arts. 16, 19 e 144-C",
-        "não aplicável",
+        "NA:" + _R190 + "art. 16 (receita auferida) e revogação dos arts. 19 e 20",
         "a receita recebida só vale para a base do mês; 12/2026 integra o que falta receber",
     ),
-}
-
-#: De 2027 em diante, onde a norma que falta não é a Resolução CGSN 190/2026.
-_FALTA_EM_2027 = {
-    "IPI e ISS simultâneos": (
-        "Pesquisa de 2026-12-17: a LC 227/2026 altera o art. 18, §4º, VI, da LC 123/2006 e não está versionada; "
-        "recusa com essa fonte faltante"
-    )
 }
 
 
@@ -3248,23 +3255,23 @@ def _celula_do_simples(regra: str, vigencia: str) -> Celula:
         Validacao.TESTED_INTEGRATION,
         Dependencia.NONE,
     )
-    if fonte == "não aplicável":
-        estado = (Implementacao.NOT_APPLICABLE, Validacao.NONE, Dependencia.NONE)
-        fonte = _LC214 + "art. 18, §3º (a opção pela receita recebida deixa de existir)"
-        nota = "pedido com regime de caixa é recusado com SIMPLES_CAIXA_EXTINTO"
-    elif fonte is None:
+    if fonte is None:
         estado = (
             Implementacao.IMPLEMENTATION_PENDING,
             Validacao.NONE,
             Dependencia.FONTE_OFICIAL_INDISPONIVEL,
         )
-        nota, fonte = _FALTA_EM_2027.get(regra, _FALTA_190), ""
+        fonte = ""
+    elif fonte.startswith("NA:"):
+        estado = (Implementacao.NOT_APPLICABLE, Validacao.NONE, Dependencia.NONE)
+        fonte = fonte.removeprefix("NA:")
+        nota = f"não existe {vigencia}: o pedido é recusado com o motivo"
     elif regra == "sublimite por UF e ano" and vigencia == _ATE_2026:
         estado = (*estado[:2], Dependencia.FONTE_OFICIAL_INDISPONIVEL)
-        fonte = f"{fonte}; {_MANUAL}p. 79 (2018); noticia-sublimite-2026.html (2026)"
+        fonte = f"{fonte}; {_MANUAL}p. 79 (2018); noticia-sublimite-2025.html e noticia-sublimite-2026.html"
         nota += (
-            ". Pesquisa de 2026-12-17: 2018 no manual e 2026 na notícia da Portaria CGSN 54/2025; 2019 e 2020 (Anexo "
-            "XII da resolução) e 2021 a 2025 (portarias) não estão versionados e são recusados"
+            ". Pesquisa de 2026-12-17: 2018 no manual, 2025 e 2026 nas notícias das Portarias CGSN 49/2024 e "
+            "54/2025; 2019 e 2020 (Anexo XII da resolução, só o nome do PDF no JSON) e 2021 a 2024 (portarias) não estão versionados e são recusados"
         )
     return _c(
         _SIMPLES_COMPLETO,

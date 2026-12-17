@@ -19109,7 +19109,9 @@
           "escritorio_contabil_iss_fixo",
           "transporte_intermunicipal",
           "comunicacao",
-          "ipi_e_iss"
+          "ipi_e_iss",
+          "bens_sem_icms",
+          "servico_sem_iss"
         ],
         "title": "AtividadeSimples",
         "description": "Grupos de receita do art. 25, §1º, da Res. CGSN 140/2018, como o PGDAS-D os pede."
@@ -38836,6 +38838,27 @@
             "title": "Exportacao",
             "default": false
           },
+          "exportacao_exceto": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "IRPJ",
+                "CSLL",
+                "Cofins",
+                "PIS/Pasep",
+                "CPP",
+                "IPI",
+                "ICMS",
+                "ISS",
+                "CBS",
+                "IBS"
+              ]
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Exportacao Exceto",
+            "description": "exportação de serviço, de 2027 em diante: tributos cuja lei não a reconhece, que continuam devidos (Res. CGSN 140/2018, art. 25, §4º-B)"
+          },
           "qualificacoes": {
             "items": {
               "$ref": "#/components/schemas/QualificacaoSimplesIn"
@@ -39754,25 +39777,13 @@
           "estabelecimento": {
             "type": "string",
             "title": "Estabelecimento"
-          },
-          "fonte_faltante": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fonte Faltante"
           }
         },
         "type": "object",
         "required": [
           "codigo",
           "motivo",
-          "estabelecimento",
-          "fonte_faltante"
+          "estabelecimento"
         ],
         "title": "PendenciaSimplesOut"
       },

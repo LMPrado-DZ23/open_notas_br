@@ -97,9 +97,10 @@ def test_sublimite_exato_e_um_centavo_acima(ano: str, trechos: int) -> None:
 
 
 def test_2027_impedida_e_nao_impedida_na_sexta_faixa() -> None:
-    with pytest.raises(NaoSuportado) as erro:
-        _com_ano("4000000", "1000", "1000000", quando="2027-05")
-    assert "190/2026" in (erro.value.fonte_faltante or "")
+    """9,45% dos federais mais (33,5% + 0,17%) de 12,1175%: 13,52996225%."""
+    dentro = _com_ano("4000000", "100000", "1000000", quando="2027-05")
+    assert dentro.valor_devido == D("13529.96")
+    assert set(_partes(dentro)) == {"IRPJ", "CSLL", "CBS", "CPP", "ICMS", "IBS"}
     impedida = _com_ano("4000000", "1000", "4500000", quando="2027-05")
     assert set(_partes(impedida)) == {"IRPJ", "CSLL", "CBS", "CPP"}
 

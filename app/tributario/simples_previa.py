@@ -37,8 +37,8 @@ Aqui há um anexo e uma receita. Vários tipos de receita, exportação, início
 `simples_apuracao`, que também arredonda por tributo, como o PGDAS-D.
 
 Recusa com erro estável (nunca resultado silencioso nem zero no lugar de ausência): anexo inexistente, competência
-fora da vigência carregada, RBT12 na 6ª faixa ou acima do teto sem a receita acumulada no ano, sublimite sem ela,
-ST ou monofásica em anexo de serviço, e o que de 2027 em diante depende de texto não versionado.
+fora da vigência carregada, RBT12 na 6ª faixa ou acima do teto sem a receita acumulada no ano, sublimite sem ela e
+ST ou monofásica em anexo de serviço.
 """
 
 from __future__ import annotations
@@ -694,7 +694,6 @@ def calcular_previa(
         numero = faixa_de(identificador, receita, janela.faixas[identificador]).numero
         percentuais_da_faixa(identificador, numero, janela.partilhas[identificador])
         excesso = _Excesso()
-    colunas = [nome for nome in janela.partilhas[identificador].colunas if nome not in fora]
     trechos = [
         (
             razao,
@@ -705,7 +704,6 @@ def calcular_previa(
                 trecho=trecho,
                 sublimite=excesso.sublimite,
                 impedido=excesso.impedido,
-                exigidos=colunas,
             ),
         )
         for trecho, razao in excesso.trechos

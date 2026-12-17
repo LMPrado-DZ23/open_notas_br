@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
@@ -23,11 +23,18 @@ from fractions import Fraction
 from typing import Final
 
 from app.core.ufs import UfDesconhecida, sigla_de, siglas
-from app.tributario.simples import NaoSuportado, SimplesInvalido, arredondar, arredondar_centavo
+from app.tributario.simples import (
+    CENTAVO,
+    NaoSuportado,
+    SimplesInvalido,
+    arredondar,
+    arredondar_centavo,
+)
 from app.tributario.simples_previa import Fonte, TabelaSimples, competencia_de, tabela_vigente
 from app.tributario.simples_receita import (
-    CESTA_BASICA,
+    ATIVIDADES_DE_2027,
     COM_ICMS_DO_ANEXO_I,
+    DE_BENS,
     FUNDAMENTO_ATIVIDADE,
     LC123,
     QUALIFICACOES,
@@ -47,7 +54,6 @@ from app.tributario.simples_receita import (
     dinheiro,
 )
 from app.tributario.simples_regras import (
-    FONTE_RES_190,
     LIMITE_ANUAL,
     LOCAIS,
     REFORMA,
@@ -57,6 +63,7 @@ from app.tributario.simples_regras import (
     Trecho,
     anualizar,
     fator_r,
+    fator_r_do_inicio,
     janela_da_receita,
     percentuais_efetivos,
     situacao_do_teto,
@@ -71,7 +78,8 @@ REDUCAO_MAXIMA_ISS: Final = Decimal("60")
 LIMITE_VALOR_FIXO: Final = Decimal("360000.00")
 REGRA_ARREDONDAMENTO: Final = (
     "percentual efetivo de cada tributo em fração exata; valor do tributo arredondado ao centavo (ROUND_HALF_UP) por "
-    "trecho da parcela; total é a soma dos tributos (manual do PGDAS-D de 13/11/2026, cap. 12)"
+    "trecho da parcela; total é a soma dos tributos (manual do PGDAS-D de 13/11/2026, cap. 12; de 2027 em diante, Res. "
+    "CGSN 140/2018, art. 45-A, que fixa em R$ 0,01 o tributo maior que zero que arredondaria a zero)"
 )
 _T = TipoQualificacao
 _DA_EXPORTACAO: Final = {
@@ -96,13 +104,27 @@ FONTES_DAS_REGRAS: Final = (
         "1786a9badcd6676567b8a2ce27c6f11466b3abaf1ea1330a27eef31ec013119f",
     ),
 )
-FONTE_SUBLIMITE_2026: Final = Fonte(
-    "Notícia do Portal do Simples Nacional: sublimite para 2026 (Portaria CGSN 54/2025)",
-    "R$ 3.600.000,00 em todos os Estados e no Distrito Federal",
-    "sources/oficiais/simples-completo-2026-12-17/noticia-sublimite-2026.html",
-    "57f5d04490b934017f0191a6ccea0001b7dc0dc49fa11984dd4fddb58e5c8444",
-)
+FONTES_DO_SUBLIMITE: Final = {
+    2025: Fonte(
+        "Notícia do Portal do Simples Nacional: sublimite para 2025 (Portaria CGSN 49/2024)",
+        "R$ 3.600.000,00 em todos os Estados e no Distrito Federal",
+        "sources/oficiais/simples-completo-2026-12-17/noticia-sublimite-2025.html",
+        "5e9a7aab46e7a702f86f7a0c8fefef755720c62edcd0fc597b33e065560a636a",
+    ),
+    2026: Fonte(
+        "Notícia do Portal do Simples Nacional: sublimite para 2026 (Portaria CGSN 54/2025)",
+        "R$ 3.600.000,00 em todos os Estados e no Distrito Federal",
+        "sources/oficiais/simples-completo-2026-12-17/noticia-sublimite-2026.html",
+        "57f5d04490b934017f0191a6ccea0001b7dc0dc49fa11984dd4fddb58e5c8444",
+    ),
+}
 FONTES_DE_2027: Final = (
+    Fonte(
+        "Resolução CGSN 190/2026",
+        "art. 1º (efeitos em 01/01/2027): arts. 9º, 12, 16, 21 a 26, 36 e 45-A da Resolução CGSN 140/2018",
+        "sources/oficiais/simples-completo-2026-12-17/resolucao-cgsn-190-2026-vigente.json",
+        "edef1d8b544426c98d8f7859e5fde66fa6cc746dbc6373e002bb026a3977aeee",
+    ),
     Fonte(
         "Resolução CGSN 196/2026",
         "art. 2º (efeitos em 01/01/2027): art. 21, III, e art. 25-A da Resolução CGSN 140/2018",
@@ -110,10 +132,10 @@ FONTES_DE_2027: Final = (
         "b6e06ae2661e0e61004021c25c3aa4c76c7afd9d7df5c7e1f4141b3ae2c098f0",
     ),
     Fonte(
-        "Perguntas e Respostas do Simples Nacional",
-        "itens 5.3.2 e 5.4.2 (regra a partir de 2027)",
-        "sources/oficiais/simples-completo-2026-12-17/perguntas-e-respostas-simples-nacional.pdf",
-        "08667b6c34527f12bce5db5391b377e3ed84f8dff6ba37b142427bb05a50d73f",
+        "LC 227/2026",
+        "art. 169 (art. 18, §4º, VIII e IX, da LC 123/2006) e art. 181, IV, d (fim do inciso VI em 2033)",
+        "sources/oficiais/simples-completo-2026-12-17/lcp227-2026.htm",
+        "25cb77d5ef243b67c25c9e54d57791b9295ddf75c16877c46f06aa39d4937c77",
     ),
 )
 
@@ -138,6 +160,8 @@ class TributoDaParcela:
     percentual_efetivo: Decimal | None
     valor: Decimal | None
     fundamento: str
+    #: Antes de arredondar: decide onde entra o centavo mínimo do art. 45-A, §2º.
+    valor_exato: Fraction = Fraction(0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -206,7 +230,6 @@ class Pendencia:
     codigo: str
     motivo: str
     estabelecimento: str
-    fonte_faltante: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -491,12 +514,7 @@ def _sublimites(mes: _Mes) -> dict[str, _SublimiteUf]:
 def _fator_r(mes: _Mes) -> FatorR | Pendencia:
     """Fator R do mês, ou a pendência que impede o cálculo."""
     if not mes.janela:
-        return Pendencia(
-            "SIMPLES_FATOR_R_SEM_REGRA_NO_INICIO",
-            "de 2027 em diante falta a regra do Fator R nos dois primeiros meses de atividade",
-            "",
-            FONTE_RES_190.format(artigo="art. 26, §§4º e 6º,"),
-        )
+        return fator_r_do_inicio()
     folhas = {
         quando: mes.entrada.folha_do_mes if quando == mes.pa else mes.historico[quando].folha
         for quando in mes.janela
@@ -515,8 +533,8 @@ def _fator_r(mes: _Mes) -> FatorR | Pendencia:
 
 def _anexo(mes: _Mes, parcela: ParcelaReceita, fator: FatorR | None) -> str:
     atividade = parcela.atividade
-    if atividade is AtividadeSimples.INDUSTRIA:
-        # LC 123/2006, art. 18, §§4º, I e II, e 5º: de 2027 em diante, Anexo I, salvo IPI mantido.
+    if atividade in (AtividadeSimples.INDUSTRIA, AtividadeSimples.BENS_SEM_ICMS):
+        # art. 25, §1º, I, I-A e II: de 2027 em diante, Anexo I, salvo IPI mantido.
         return "I" if mes.reforma and not parcela.ipi_mantido else "II"
     if atividade is AtividadeSimples.SERVICO_FATOR_R and fator is not None:
         return fator.anexo
@@ -535,6 +553,8 @@ def _tributos_da_atividade(mes: _Mes, atividade: AtividadeSimples, anexo: str) -
     colunas = list(mes.tabela.partilhas[anexo].colunas)
     if atividade is AtividadeSimples.IPI_E_ISS:
         return [nome for nome in colunas if nome != "ICMS"] + ["ISS"]
+    if atividade is AtividadeSimples.BENS_SEM_ICMS:
+        return [nome for nome in colunas if nome != "ICMS"]
     if atividade in SEM_ISS:
         colunas = [nome for nome in colunas if nome != "ISS"]
     if atividade in COM_ICMS_DO_ANEXO_I and "ICMS" in mes.tabela.partilhas["I"].colunas:
@@ -553,7 +573,7 @@ def _compor(
     """Percentuais do trecho, com a troca entre ICMS e ISS de outro anexo (art. 25, §1º, VII e IX)."""
     rbt12 = mes.rbt12(parcela.exportacao)
 
-    def do_anexo(qual: str, precisa: Sequence[str]) -> Percentuais:
+    def do_anexo(qual: str) -> Percentuais:
         return percentuais_efetivos(
             mes.tabela,
             qual,
@@ -562,24 +582,24 @@ def _compor(
             trecho=trecho,
             sublimite=sublimite.anual,
             impedido=sublimite.impedido,
-            exigidos=precisa,
         )
 
+    principal = do_anexo(anexo)
     if parcela.atividade is AtividadeSimples.IPI_E_ISS:
         outro, entra = "III", "ISS"
     elif parcela.atividade in COM_ICMS_DO_ANEXO_I:
         outro, entra = "I", "ICMS"
     else:
-        return do_anexo(anexo, exigidos)
-    principal = do_anexo(anexo, [nome for nome in exigidos if nome != entra])
+        return principal
     if entra not in exigidos:
         return principal
-    complemento = do_anexo(outro, [entra])
+    complemento = do_anexo(outro)
     if entra == "ISS" and complemento.iss_excedente:
         raise _sem_fonte(
             "SIMPLES_ISS_EXCEDENTE_IPI_E_ISS",
             "ISS acima de 5% em atividade com IPI e ISS",
-            "regra de redistribuição do excedente entre os tributos do Anexo II, que a Res. CGSN 140/2018 não traz",
+            "regra de redistribuição do excedente entre os tributos do Anexo II: nem a LC 123/2006 nem a Res. CGSN 140/2018, "
+            "com as alterações da 190 e da 196/2026, dizem como repartir",
         )
     principal.tributos[entra] = complemento.tributos[entra]
     return Percentuais(
@@ -603,12 +623,6 @@ def _conferir_qualificacao(
         raise _recusa(
             "SIMPLES_QUALIFICACAO_INCOMPATIVEL",
             f"{tipo} não se aplica a {tributo} em {parcela.atividade} nesta competência ({fundamento})",
-        )
-    if tipo in CESTA_BASICA and mes.reforma:
-        raise _sem_fonte(
-            "SIMPLES_CESTA_BASICA_2027",
-            "cesta básica de 2027 em diante",
-            FONTE_RES_190.format(artigo="art. 36"),
         )
     com_piso = tributo == "ISS" and parcela.subitem_lc116 not in SUBITENS_SEM_PISO
     if com_piso and tipo is _T.ISENCAO:
@@ -636,7 +650,13 @@ def _fora_do_das(
     fora: dict[str, str] = {}
     if parcela.exportacao:
         saem, fundamento = _DA_EXPORTACAO[mes.reforma]
-        fora.update({nome: f"exportação ({fundamento})" for nome in tributos if nome in saem})
+        fora.update(
+            {
+                nome: f"exportação ({fundamento})"
+                for nome in tributos
+                if nome in saem and nome not in parcela.exportacao_exceto
+            }
+        )
     if mes.entrada.ibs_cbs_regime_regular:
         regular = f"apurado pelo regime regular ({LC123}, art. 13, §9º)"
         fora.update({nome: regular for nome in tributos if nome in ("IBS", "CBS")})
@@ -678,16 +698,31 @@ def _fundamento(mes: _Mes, anexo: str, qualificacao: Qualificacao | None) -> str
 
 
 def _conferir_atividade(mes: _Mes, parcela: ParcelaReceita) -> None:
-    if mes.reforma and parcela.atividade is AtividadeSimples.IPI_E_ISS:
-        raise _sem_fonte(
-            "SIMPLES_IPI_E_ISS_2027",
-            "atividade com IPI e ISS de 2027 em diante",
-            "LC 227/2026 (altera o art. 18, §4º, VI, da LC 123/2006): texto não versionado",
+    atividade = parcela.atividade
+    if mes.pa.year >= 2033 and atividade is AtividadeSimples.IPI_E_ISS:
+        raise _recusa(
+            "SIMPLES_ATIVIDADE_EXTINTA",
+            "a atividade com IPI e ISS simultâneos acaba em 01/01/2033 (LC 227/2026, art. 181, IV, d)",
         )
-    if not mes.reforma and (parcela.ipi_mantido or parcela.contratante_publico):
+    if not mes.reforma and (
+        parcela.ipi_mantido
+        or parcela.contratante_publico
+        or parcela.exportacao_exceto
+        or atividade in ATIVIDADES_DE_2027
+    ):
         raise _recusa(
             "SIMPLES_CAMPO_DE_2027",
-            "ipi_mantido e contratante_publico só existem de 2027 em diante",
+            "ipi_mantido, contratante_publico, exportacao_exceto, bens_sem_icms e servico_sem_iss só existem de 2027 "
+            "em diante",
+        )
+    if parcela.exportacao_exceto and (
+        not parcela.exportacao
+        or atividade in DE_BENS
+        or not set(parcela.exportacao_exceto) <= _DA_EXPORTACAO[True][0]
+    ):
+        raise _recusa(
+            "SIMPLES_EXPORTACAO_EXCETO_INVALIDO",
+            f"exportacao_exceto é de exportação de serviço e lista IPI, ICMS, ISS, IBS ou CBS ({R140}, art. 25, §4º-B)",
         )
 
 
@@ -749,6 +784,7 @@ def _apurar_parcela(
                 percentual_efetivo=arredondar(exatos[nome], 6),
                 valor=valores[nome],
                 fundamento=_fundamento(mes, anexo, qualificacao),
+                valor_exato=Fraction(parcela.receita) * exatos[nome] / 100,
             )
         )
     do_primeiro = trechos[0][2]
@@ -855,9 +891,35 @@ def _receitas_acumuladas(mes: _Mes) -> tuple[ReceitaAcumulada, ...]:
 
 def _fontes(mes: _Mes) -> tuple[Fonte, ...]:
     extras: tuple[Fonte, ...] = FONTES_DE_2027 if mes.reforma else ()
-    if mes.pa.year == 2026:
-        extras = (FONTE_SUBLIMITE_2026,)
+    if mes.pa.year in FONTES_DO_SUBLIMITE:
+        extras = (FONTES_DO_SUBLIMITE[mes.pa.year],)
     return mes.tabela.fontes + FONTES_DAS_REGRAS + extras
+
+
+def _centavo_minimo(parcelas: list[ParcelaApurada]) -> None:
+    """Tributo devido no mês que arredondou a zero vale R$ 0,01, na parcela que mais deve (art. 45-A, §2º)."""
+    por_tributo: dict[str, list[tuple[int, TributoDaParcela]]] = defaultdict(list)
+    for indice, parcela in enumerate(parcelas):
+        for linha in parcela.tributos:
+            if linha.situacao is SituacaoTributo.DEVIDO:
+                por_tributo[linha.tributo].append((indice, linha))
+    for linhas in por_tributo.values():
+        indice, maior = max(linhas, key=lambda par: par[1].valor_exato)
+        if maior.valor_exato == 0 or any(linha.valor for _, linha in linhas):
+            continue
+        alvo = parcelas[indice]
+        parcelas[indice] = replace(
+            alvo,
+            valor=(alvo.valor or ZERO) + CENTAVO,
+            tributos=tuple(
+                replace(linha, valor=CENTAVO) if linha is maior else linha
+                for linha in alvo.tributos
+            ),
+            passos=(
+                *alvo.passos,
+                f"{maior.tributo}: menos de um centavo no mês, vale 0.01 (art. 45-A, §2º)",
+            ),
+        )
 
 
 def apurar(entrada: Apuracao) -> ResultadoApuracao:
@@ -889,31 +951,29 @@ def apurar(entrada: Apuracao) -> ResultadoApuracao:
             destinos[destino] += valor
 
     for estabelecimento, parcela in segregadas:
-        identificador = estabelecimento.identificador
-        if isinstance(fator, Pendencia):
-            if parcela.atividade is AtividadeSimples.SERVICO_FATOR_R:
-                pendencias.append(
-                    Pendencia(fator.codigo, fator.motivo, identificador, fator.fonte_faltante)
+        if isinstance(fator, Pendencia) and parcela.atividade is AtividadeSimples.SERVICO_FATOR_R:
+            pendencias.append(replace(fator, estabelecimento=estabelecimento.identificador))
+            parcelas.append(
+                ParcelaApurada(
+                    estabelecimento=estabelecimento.identificador,
+                    uf=estabelecimento.uf,
+                    atividade=parcela.atividade,
+                    exportacao=parcela.exportacao,
+                    receita=parcela.receita,
+                    contratante_publico=parcela.contratante_publico,
+                    passos=(fator.motivo,),
                 )
-                parcelas.append(
-                    ParcelaApurada(
-                        estabelecimento=identificador,
-                        uf=estabelecimento.uf,
-                        atividade=parcela.atividade,
-                        exportacao=parcela.exportacao,
-                        receita=parcela.receita,
-                        contratante_publico=parcela.contratante_publico,
-                        passos=(fator.motivo,),
-                    )
-                )
-                continue
-            resolvido = None
-        else:
-            resolvido = fator
-        apurada = _apurar_parcela(
-            mes, estabelecimento, parcela, sublimites[estabelecimento.uf], resolvido
+            )
+            continue
+        resolvido = None if isinstance(fator, Pendencia) else fator
+        parcelas.append(
+            _apurar_parcela(
+                mes, estabelecimento, parcela, sublimites[estabelecimento.uf], resolvido
+            )
         )
-        parcelas.append(apurada)
+    if mes.reforma and not pendencias:
+        _centavo_minimo(parcelas)
+    for (estabelecimento, parcela), apurada in zip(segregadas, parcelas, strict=True):
         for linha in apurada.tributos:
             if linha.valor is None:
                 continue

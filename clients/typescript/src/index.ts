@@ -189,7 +189,6 @@ export interface ApuracaoSimples {
     codigo: string;
     motivo: string;
     estabelecimento: string;
-    fonte_faltante: string | null;
   }[];
   avisos: string[];
   versao_regra: string;

@@ -721,49 +721,123 @@ def test_2027_impedida_tira_tambem_o_ibs() -> None:
     assert list(valores(r.parcelas[0])) == ["IRPJ", "CSLL", "CBS", "CPP"]
 
 
-def test_2027_na_sexta_faixa_so_calcula_o_que_nao_depende_do_texto_que_falta() -> None:
-    """RBT12 de exportação em 3,7 milhões: na exportação não há ICMS nem IBS a calcular."""
-    historico = serie("2027-01", [0] * 13, ["3700000.00"] + [0] * 12)
-    externa = apuracao(
-        "2027-02", historico, estabelecimento(parcela("revenda", 100, exportacao=True))
+def test_2027_na_sexta_faixa_com_o_ano_dentro_do_sublimite() -> None:
+    """Janela de junho de 2026 a maio de 2027: 6 x 500 mil + 5 x 350 mil = 4.750.000.
+
+    ICMS pela 5ª faixa: (4.750.000 x 14,3% - 87.300) / 4.750.000 x 33,5% = 4,1748053%."""
+    historico = serie("2027-06", [0] * 6 + [500_000] * 6 + [350_000] * 6)
+    r = apurar(apuracao("2027-07", historico, estabelecimento(parcela("revenda", 100_000))))
+    assert str(r.receitas[0].rbt12) == "4750000.00"
+    assert r.parcelas[0].faixa == 6
+    assert valores(r.parcelas[0])["ICMS"] == "4174.81"
+    assert r.situacao == "calculada"
+
+
+def test_2027_receita_acima_do_limite_e_tributada_junto() -> None:
+    """Art. 24, II: sem trecho próprio; a exclusão vem em 2028 (até 20%)."""
+    historico = serie("2027-01", [25_000] * 12 + ["4000000.00"])
+    r = apurar(apuracao("2027-02", historico, estabelecimento(parcela("revenda", "800000.01"))))
+    linha = next(x for x in r.limites if (x.teto, x.mercado) == ("limite", "interno"))
+    assert (linha.excesso_no_mes, linha.inicio_efeito) == (d("0.01"), date(2028, 1, 1))
+    assert sum(passo.startswith("trecho") for passo in r.parcelas[0].passos) == 1
+    assert str(r.valor_devido) == "42560.00"  # 800.000,01 x 5,32%
+
+
+def test_cesta_basica_de_2027_so_alcanca_o_icms() -> None:
+    isenta = apurar(em_2027(parcela("revenda", 1_000, q("ICMS", "isencao_cesta_basica"))))
+    assert list(valores(isenta.parcelas[0])) == ["IRPJ", "CSLL", "CBS", "CPP", "IBS"]
+    recusa(
+        em_2027(parcela("revenda", 1, q("CBS", "isencao_cesta_basica"))),
+        "SIMPLES_QUALIFICACAO_INCOMPATIVEL",
     )
-    # a receita de 2026 passou do sublimite: o impedimento vale desde janeiro
-    assert list(valores(apurar(externa).parcelas[0])) == ["IRPJ", "CSLL", "CPP"]
-    interna = serie("2027-06", [0] * 6 + [500_000] * 6 + [350_000] * 6)
-    pedido = apuracao("2027-07", interna, estabelecimento(parcela("revenda", 100)))
-    erro = recusa(pedido, "SIMPLES_FAIXA_SEM_PERCENTUAL", NaoSuportado)
-    assert "190/2026" in (getattr(erro, "fonte_faltante") or "")  # noqa: B009
+
+
+def test_ipi_e_iss_de_2027_a_2032_e_fim_em_2033() -> None:
+    """Anexo II de 2027 (5,82%) sem 32% de ICMS, mais o ISS do Anexo III: 8,08% x 32%."""
+    r = apurar(em_2027(parcela("ipi_e_iss", 100_000)))
+    v = valores(r.parcelas[0])
+    assert list(v) == ["IRPJ", "CSLL", "CBS", "CPP", "IPI", "IBS", "ISS"]
+    assert (v["ISS"], v["IPI"]) == ("2585.60", "436.50")
+    for ano, acaba in ((2032, False), (2033, True)):
+        pedido = apuracao(
+            f"{ano}-02", serie(f"{ano}-01", [25_000] * 13), estabelecimento(parcela("ipi_e_iss", 1))
+        )
+        if acaba:
+            recusa(pedido, "SIMPLES_ATIVIDADE_EXTINTA")
+        else:
+            assert "ISS" in valores(apurar(pedido).parcelas[0])
 
 
 @pytest.mark.parametrize(
-    ("ruim", "codigo", "falta"),
+    ("atividade", "anexo", "sem"),
+    [("bens_sem_icms", "I", "ICMS"), ("servico_sem_iss", "III", "ISS")],
+)
+def test_operacao_so_com_ibs_e_cbs(atividade: str, anexo: str, sem: str) -> None:
+    """LC 227/2026, art. 169: Anexo I sem o ICMS e Anexo III sem o ISS."""
+    r = apurar(em_2027(parcela(atividade, 1_000)))
+    assert r.parcelas[0].anexo == anexo
+    assert sem not in {t.tributo for t in r.parcelas[0].tributos}
+    assert {"IBS", "CBS"} <= set(valores(r.parcelas[0]))
+    recusa(em_2026(parcela(atividade, 1)), "SIMPLES_CAMPO_DE_2027")
+
+
+def test_bens_sem_icms_com_ipi_mantido_vai_ao_anexo_ii() -> None:
+    r = apurar(em_2027(parcela("bens_sem_icms", 1_000, ipi_mantido=True)))
+    assert r.parcelas[0].anexo == "II"
+    assert "ICMS" not in valores(r.parcelas[0])
+
+
+def test_exportacao_de_servico_que_um_tributo_nao_reconhece() -> None:
+    """Art. 25, §4º-B: conta como exportação no limite, e o ISS segue devido."""
+    r = apurar(
+        em_2027(parcela("servico_anexo_iii", 1_000, exportacao=True, exportacao_exceto=("ISS",)))
+    )
+    assert list(valores(r.parcelas[0])) == ["IRPJ", "CSLL", "CPP", "ISS"]
+    assert (r.receitas[0].rba, r.receitas[1].rba) == (d(25_000), d(1_000))
+
+
+@pytest.mark.parametrize(
+    "ruim",
     [
-        (parcela("ipi_e_iss", 1), "SIMPLES_IPI_E_ISS_2027", "LC 227/2026"),
-        (
-            parcela("revenda", 1, q("ICMS", "isencao_cesta_basica")),
-            "SIMPLES_CESTA_BASICA_2027",
-            "Resolução CGSN 190/2026",
-        ),
+        parcela("servico_anexo_iii", 1, exportacao_exceto=("ISS",)),
+        parcela("revenda", 1, exportacao=True, exportacao_exceto=("ICMS",)),
+        parcela("servico_anexo_iii", 1, exportacao=True, exportacao_exceto=("CPP",)),
     ],
 )
-def test_o_que_falta_de_fonte_em_2027(ruim: ParcelaReceita, codigo: str, falta: str) -> None:
-    erro = recusa(em_2027(ruim), codigo, NaoSuportado)
-    assert falta in (getattr(erro, "fonte_faltante") or "")  # noqa: B009
+def test_exportacao_exceto_fora_da_regra(ruim: ParcelaReceita) -> None:
+    recusa(em_2027(ruim), "SIMPLES_EXPORTACAO_EXCETO_INVALIDO")
+    recusa(em_2026(replace(ruim, exportacao=True)), "SIMPLES_CAMPO_DE_2027")
 
 
-def test_fator_r_nos_dois_primeiros_meses_de_2027_fica_pendente_com_a_fonte() -> None:
+def test_tributo_abaixo_de_um_centavo_no_mes_vale_um_centavo() -> None:
+    """Art. 45-A, §2º, de 2027: IBS de 0,17% x 5,32% = 0,0000904 da receita; 50,00 dão 0,0045."""
+    um, dois = parcela("revenda", "20.00"), parcela("revenda", "30.00")
+    r = apurar(em_2027(um, dois))
+    assert [valores(p)["IBS"] for p in r.parcelas] == ["0.00", "0.01"]
+    assert totais(r)["IBS"] == "0.01"
+    assert sum((p.valor for p in r.parcelas if p.valor is not None), d(0)) == r.valor_devido
+    assert "vale 0.01 (art. 45-A, §2º)" in r.parcelas[1].passos[-1]
+    # uma parcela que já deu centavo basta: o mês não arredondou a zero
+    grande = apurar(em_2027(um, parcela("revenda", 1_000)))
+    assert [valores(p)["IBS"] for p in grande.parcelas] == ["0.00", "0.09"]
+    # sem receita não há montante, e até 2026 a regra não existe
+    assert totais(apurar(em_2027(parcela("revenda", 0))))["IBS"] == "0.00"
+    antes = apurar(em_2026(parcela("revenda", "0.01")))
+    assert antes.valor_devido == d("0.00")
+
+
+def test_fator_r_nos_dois_primeiros_meses_de_2027_e_028_sem_folha() -> None:
     inicio = date(2027, 1, 4)
-    primeiro = apuracao(
-        "2027-01",
-        (),
-        estabelecimento(parcela("servico_fator_r", 100)),
-        inicio=inicio,
-        folha_do_mes=folha(50),
-    )
-    r = apurar(primeiro)
-    assert r.pendencias[0].codigo == "SIMPLES_FATOR_R_SEM_REGRA_NO_INICIO"
-    assert "190/2026" in (r.pendencias[0].fonte_faltante or "")
-    assert r.valor_devido is None
+    for competencia, historico in (("2027-01", ()), ("2027-02", serie("2027-01", [100]))):
+        r = apurar(
+            apuracao(
+                competencia,
+                historico,
+                estabelecimento(parcela("servico_fator_r", 100)),
+                inicio=inicio,
+            )
+        )
+        assert (r.situacao, r.parcelas[0].anexo, r.valor_devido) == ("calculada", "III", d("6.00"))
     terceiro = apuracao(
         "2027-03",
         serie("2027-02", [100, 100], folhas=[28, 0]),
@@ -771,6 +845,8 @@ def test_fator_r_nos_dois_primeiros_meses_de_2027_fica_pendente_com_a_fonte() ->
         inicio=inicio,
     )
     assert apurar(terceiro).parcelas[0].anexo == "III"  # só janeiro conta: 28 / 100
+    sem_folha = replace(terceiro, historico=serie("2027-02", [100, 100]))
+    assert apurar(sem_folha).pendencias[0].codigo == "SIMPLES_FOLHA_AUSENTE"
 
 
 def test_2033_sem_icms_e_iss() -> None:
@@ -788,11 +864,20 @@ def test_2033_sem_icms_e_iss() -> None:
 # -------------------------------------------------------------------------------------------- memória
 
 
+def test_2025_calcula_com_o_sublimite_da_noticia_oficial() -> None:
+    historico = serie("2025-01", [10_000] * 12 + ["3500000.00"])
+    r = apurar(apuracao("2025-02", historico, estabelecimento(parcela("revenda", "100000.01"))))
+    linha = next(x for x in r.limites if (x.teto, x.mercado) == ("sublimite", "interno"))
+    assert (linha.valor_teto, linha.excesso_no_mes) == (d("3600000.00"), d("0.01"))
+    assert any("noticia-sublimite-2025" in fonte.arquivo for fonte in r.fontes)
+
+
 def test_fontes_da_memoria_por_vigencia() -> None:
     def arquivos(pedido: Apuracao) -> str:
         return " ".join(fonte.arquivo for fonte in apurar(pedido).fontes)
 
     assert "noticia-sublimite-2026" in arquivos(em_2026())
+    assert "cgsn-190" in arquivos(em_2027()) and "lcp227" in arquivos(em_2027())
     assert "cgsn-196" in arquivos(em_2027()) and "noticia" not in arquivos(em_2027())
     antigo = apuracao("2018-01", serie("2017-12", [0] * 12), estabelecimento())
     assert "noticia" not in arquivos(antigo)
@@ -835,7 +920,7 @@ def _parcelas(draw: st.DrawFn) -> ParcelaReceita:
     parcelas=st.lists(_parcelas(), min_size=1, max_size=5),
     mensal=st.integers(min_value=0, max_value=35_000_000),
     externa=st.integers(min_value=0, max_value=35_000_000),
-    quando=st.sampled_from(["2026-02", "2026-11", "2018-07"]),
+    quando=st.sampled_from(["2026-02", "2026-11", "2018-07", "2027-02", "2029-11", "2033-02"]),
     uf=st.sampled_from(["SP", "AC"]),
 )
 def test_propriedade_somas_fecham_e_nada_e_negativo(

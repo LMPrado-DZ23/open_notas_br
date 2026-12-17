@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import html
+import json
 import re
 from datetime import date
 from decimal import Decimal
@@ -27,6 +28,7 @@ from app.tributario.simples_regras import (
     anexo_do_fator,
     anualizar,
     fator_r,
+    fator_r_do_inicio,
     janela_da_receita,
     percentuais_efetivos,
     redistribuicao_do_iss,
@@ -109,15 +111,23 @@ def test_sublimites_de_2018_no_manual_e_de_2026_na_noticia() -> None:
         in limpo
     )
 
+    anterior = (PASTA / "noticia-sublimite-2025.html").read_text(encoding="utf-8")
+    limpo = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", anterior)).split())
+    assert "para o ano-calendário de 2025, o sublimite" in limpo
+    assert (
+        "R$ 3.600.000,00 \N{EN DASH} para estabelecimentos localizados em todos os Estados" in limpo
+    )
+
     facultativas = {uf for uf in siglas() if sublimite_da_uf(uf, 2018) == SUBLIMITE_FACULTATIVO}
     assert facultativas == {"AC", "AP", "RR"}
+    assert {sublimite_da_uf(uf, 2025) for uf in siglas()} == {SUBLIMITE_OBRIGATORIO}
     assert {sublimite_da_uf(uf, 2026) for uf in siglas()} == {SUBLIMITE_OBRIGATORIO}
     assert {sublimite_da_uf(uf, 2027) for uf in siglas()} == {SUBLIMITE_OBRIGATORIO}
 
 
 @pytest.mark.parametrize(
     ("ano", "falta"),
-    [(2019, "Anexo XII"), (2020, "Anexo XII"), (2021, "Portaria CGSN"), (2025, "de 2025")],
+    [(2019, "Anexo XII"), (2020, "Anexo XII"), (2021, "Portaria CGSN"), (2024, "de 2024")],
 )
 def test_sublimite_sem_fonte_e_recusa_com_o_documento(ano: int, falta: str) -> None:
     with pytest.raises(NaoSuportado) as erro:
@@ -176,6 +186,10 @@ def test_anualizar_com_a_janela_cheia_e_a_propria_soma() -> None:
 def test_fator_r_nos_dois_lados_do_corte_e_com_zero(folha: str, receita: str, anexo: str) -> None:
     resultado = fator_r(D(folha), D(receita))
     assert resultado.anexo == anexo == anexo_do_fator(resultado.fator)
+
+
+def test_fator_r_dos_dois_primeiros_meses_de_2027_e_028() -> None:
+    assert (fator_r_do_inicio().fator, fator_r_do_inicio().anexo) == (Fraction(28, 100), "III")
 
 
 def test_valores_fixados_do_fator_r_com_zero() -> None:
@@ -287,15 +301,56 @@ def test_rbt12_zero_vale_um_real() -> None:
     assert percentuais_efetivos(tabela, "I", Fraction(0)).aliquota_efetiva == 4
 
 
-@pytest.mark.parametrize(
-    ("rbt12", "codigo"),
-    [(3_600_001, "SIMPLES_FAIXA_SEM_PERCENTUAL"), (4_800_001, "SIMPLES_ACIMA_DO_TETO")],
-)
-def test_2027_na_sexta_faixa_falta_a_resolucao_190(rbt12: int, codigo: str) -> None:
-    with pytest.raises(NaoSuportado) as erro:
-        percentuais_efetivos(tabela_vigente(date(2027, 1, 1)), "I", Fraction(rbt12))
-    assert erro.value.codigo == codigo
-    assert "Resolução CGSN 190/2026" in (erro.value.fonte_faltante or "")
+def _segmento(resolucao: str, numero: int) -> str:
+    dados = json.loads(
+        (PASTA / f"resolucao-cgsn-{resolucao}-2026-vigente.json").read_text(encoding="utf-8")
+    )
+    achado = next(s for s in dados["outrosSegmentos"] if s["idSegmento"] == numero)
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", "", achado["textoIntegra"])).split())
+
+
+def test_texto_das_regras_de_2027_na_resolucao() -> None:
+    """As frases de que o cálculo de 2027 depende, no segmento citado no ADR 0044."""
+    for resolucao, numero, trecho in (
+        ("190", 2723457, "nos doze meses antecedentes ao mês anterior ao do período de apuração"),
+        ("190", 2723461, "do ICMS, do ISS e do IBS será calculado mediante aplicação da fórmula"),
+        ("190", 2723465, "as alíquotas previstas na primeira faixa dos anexos I a V"),
+        ("190", 2723466, "do 3º (terceiro) mês até o 13º (décimo-terceiro) mês de atividade"),
+        ("190", 2723479, "será tributada conjuntamente com a parcela que não o exceder"),
+        ("190", 2723518, "será considerado 0,28 (vinte e oito centésimos)"),
+        ("190", 2723525, "serão desconsiderados os percentuais do ICMS"),
+        ("190", 2723561, "o valor será fixado em R$ 0,01"),
+        ("196", 2750306, "de forma proporcional, entre os tributos federais e o IBS"),
+        ("198", 2751130, "R$ 110.000,00"),
+    ):
+        assert trecho in _segmento(resolucao, numero), numero
+
+
+def test_2027_na_sexta_faixa_icms_e_ibs_pela_quinta() -> None:
+    """Art. 21, IV: RBT12 4.000.000, (4.000.000 x 14,3% - 87.300) / 4.000.000 = 12,1175%."""
+    p = percentuais_efetivos(tabela_vigente(date(2027, 1, 1)), "I", Fraction(4_000_000))
+    assert p.aliquota_efetiva == Fraction("9.45")
+    assert p.tributos["ICMS"] == Fraction("12.1175") * Fraction("33.5") / 100
+    assert p.tributos["IBS"] == Fraction("12.1175") * Fraction("0.17") / 100
+    assert p.tributos["CBS"] == Fraction("9.45") * Fraction("34.02") / 100
+
+
+def test_2027_acima_do_teto_usa_a_ultima_faixa_com_a_receita_real() -> None:
+    """Art. 22, §5º: (6.000.000 x 18,9% - 378.000) / 6.000.000 = 12,6%."""
+    p = percentuais_efetivos(tabela_vigente(date(2027, 1, 1)), "I", Fraction(6_000_000))
+    assert (p.faixa.numero, p.aliquota_efetiva) == (6, Fraction("12.6"))
+
+
+def test_2027_excedente_do_iss_sem_nota_vai_tambem_ao_ibs() -> None:
+    """Anexo V, RBT12 4.800.000: ISS de 5,1009%; o IBS (0,19 de 76,50 na 5ª faixa) recebe a parte dele."""
+    p = percentuais_efetivos(tabela_vigente(date(2027, 1, 1)), "V", Fraction(4_800_000))
+    da_quinta = (Fraction(4_800_000) * 23 - 6_210_000) / 4_800_000
+    excedente = da_quinta * Fraction("23.5") / 100 - 5
+    assert excedente > 0
+    assert p.tributos["IBS"] == (
+        da_quinta * Fraction("0.19") / 100 + excedente * Fraction("0.19") / Fraction("76.5")
+    )
+    assert sum(p.tributos.values()) == p.aliquota_efetiva + da_quinta * Fraction("23.69") / 100
 
 
 def test_2027_na_sexta_faixa_impedida_recolhe_so_os_federais() -> None:
@@ -304,14 +359,6 @@ def test_2027_na_sexta_faixa_impedida_recolhe_so_os_federais() -> None:
     )
     assert set(p.tributos) == {"IRPJ", "CSLL", "CBS", "CPP"}
     assert sum(p.tributos.values()) == p.aliquota_efetiva
-
-
-def test_2027_na_sexta_faixa_sem_tributo_local_exigido_calcula() -> None:
-    """Exportação ou ST: nenhum ICMS, ISS ou IBS a recolher no DAS, e nada depende do texto que falta."""
-    p = percentuais_efetivos(
-        tabela_vigente(date(2027, 1, 1)), "I", Fraction(4_000_000), exigidos=()
-    )
-    assert set(p.tributos) == {"IRPJ", "CSLL", "CBS", "CPP"}
 
 
 VIGENCIAS = [date(ano, 1, 1) for ano in (2026, 2027, 2029, 2030, 2031, 2032, 2033)]

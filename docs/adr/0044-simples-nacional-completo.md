@@ -13,17 +13,20 @@
 | Sigla | Documento | Arquivo |
 |---|---|---|
 | R140 | Resolução CGSN 140/2018 consolidada (alterações até a 198/2026) | `sources/oficiais/motor-tributario-2-2026-12-13/resolucao-cgsn-140-2018-vigente.json` |
-| R196 | Resolução CGSN 196/2026 | `sources/oficiais/simples-completo-2026-12-17/resolucao-cgsn-196-2026-vigente.json` |
+| R190 | Resolução CGSN 190/2026, que dá à R140 a redação de 2027 | `sources/oficiais/simples-completo-2026-12-17/resolucao-cgsn-190-2026-vigente.json` |
+| R196 | Resolução CGSN 196/2026, que altera a R140 e a R190 | `.../resolucao-cgsn-196-2026-vigente.json` |
+| R191, R195, R198 | Resoluções CGSN 191, 195 e 198/2026 | `.../resolucao-cgsn-19x-2026-vigente.json` |
+| LC 227 | Lei Complementar 227/2026 | `.../lcp227-2026.htm` |
 | MAN | Manual do PGDAS-D de 13/11/2026, válido até o PA 12/2026 | `.../manual-pgdas-d-2018-2026-v20261113.pdf` |
 | P&R | Perguntas e Respostas do Simples Nacional | `.../perguntas-e-respostas-simples-nacional.pdf` |
-| NOT | Notícia do sublimite de 2026 (Portaria CGSN 54/2025) | `.../noticia-sublimite-2026.html` |
+| NOT | Notícias do sublimite de 2025 (Portaria CGSN 49/2024) e de 2026 (Portaria CGSN 54/2025) | `.../noticia-sublimite-2025.html` e `.../noticia-sublimite-2026.html` |
 | LC 123 | Texto compilado do Planalto | `sources/oficiais/lc123/lcp123.htm` |
 | LC 214 | Texto compilado, com a LC 227/2026; arts. 517 a 519, 542 a 544 | `sources/oficiais/insumos-2026-12-03/lc-214-2025.htm` |
 
-O número depois de `#` é o `idSegmento` da R140. Segmento com `agendado: true` avisa que a redação muda em
-01/01/2027, mas **vem sem texto**: o conteúdo novo está na Resolução CGSN 190/2026, que não está versionada. Para
-2027 vale então o texto da lei (LC 123 na redação dos arts. 517 a 519 da LC 214), o da R196 e, onde os dois não
-bastam, a P&R. O que nenhum deles fecha é recusado citando a Resolução CGSN 190/2026.
+O número depois de `#` é o `idSegmento`. Segmento da R140 com `agendado: true` avisa que a redação muda em
+01/01/2027, mas vem sem texto: o texto está na R190, lida com a R196, que revoga parte dela (entre outros, o inciso III
+do art. 21) e traz a redação final desses pontos. Os anexos I a V das duas resoluções são PDF que o JSON só nomeia; a
+tabela usada é a da lei (Anexos XVIII a XXII da LC 214).
 
 ## Regras até 12/2026
 
@@ -57,25 +60,53 @@ bastam, a P&R. O que nenhum deles fecha é recusado citando a Resolução CGSN 1
 | Regime de caixa só na base do mês; limites e alíquota pela competência | R140, arts. 16, 19 e 20; MAN ex. 7 | #1892127, #1892144; p. 113-114 |
 | PA 12/2026 no regime de caixa integra o que falta receber | R140, art. 144-C (R196) | #2750689 a #2750691 |
 
-Sublimites por ano: 2018, R$ 1,8 milhão no Acre, Amapá e Roraima e R$ 3,6 milhões nos demais (MAN, p. 79); 2026,
-R$ 3,6 milhões em todas as UFs (NOT). De 2019 a 2025 não há fonte no repositório.
+Sublimites por ano: 2018, R$ 1,8 milhão no Acre, Amapá e Roraima e R$ 3,6 milhões nos demais (MAN, p. 79); 2025 e
+2026, R$ 3,6 milhões em todas as UFs (NOT). De 2019 a 2024 não há fonte no repositório.
 
 ## Regras de 2027 em diante
 
-| Regra | Fonte |
-|---|---|
-| Anexos novos por vigência, com CBS e IBS | LC 214, art. 519 (já no ADR-019) |
-| RBT12 e FS12: 12 meses antecedentes ao mês anterior ao PA (PA 01/2027 = 12/2025 a 11/2026) | LC 123, art. 18, §§1º, 1º-A, 5º-K e 24; P&R 5.3.2 |
-| Início de atividade: meses 1 e 2 na 1ª faixa; meses 3 a 13 pela média dos meses da janela x 12 | P&R 5.4.2 (p. 55-56) |
-| Fim do regime de caixa | LC 123, art. 18, §3º; P&R 5.7 |
-| Indústria no Anexo I; no II só o produto com IPI mantido (ADCT, art. 126, III, a) | LC 123, art. 18, §§4º, I e II, e 5º |
-| Sublimite único de R$ 3,6 milhões para ICMS, ISS e IBS; em 2033, só IBS | LC 123, art. 13-A; LC 214, arts. 518 e 542, XXXVI, e (revoga os arts. 19 e 20) |
-| Excesso até o mês dos efeitos: tributado junto, pela mesma alíquota efetiva | LC 123, art. 18, §§16 a 17-C |
-| Exportação: saem ICMS, ISS, IPI, IBS e CBS | LC 123, art. 18, §§14 e 14-A |
-| Monofásica e ST também para IBS e CBS | LC 123, art. 18, §4º-A, I |
-| IBS e CBS pelo regime regular: fora do DAS | LC 123, art. 13, §9º |
-| Teto do ISS por ano (5%; 4,5%; 4%; 3,5%; 3%), com a diferença nos federais e no IBS | LC 123, art. 18, §1º-B, I; nota (*) dos Anexos XX e XXI; R196, art. 21, III |
-| Contratação pela administração pública: receita identificada à parte, sem mudar o valor | R196, art. 25-A |
+| Regra | Fonte | Segmento |
+|---|---|---|
+| Anexos novos por vigência, com CBS e IBS | LC 214, art. 519 (já no ADR-019) | |
+| RBT12 e FS12: 12 meses antecedentes ao mês anterior ao PA (PA 01/2027 = 12/2025 a 11/2026) | R190: arts. 21, II, a, e 26, I e II; LC 123, art. 18, §§1º, 1º-A, 5º-K e 24 | #2723457, #2723509, #2723510 |
+| Início de atividade: meses 1 e 2 na 1ª faixa; do 3º ao 13º, média dos meses da janela x 12; do 14º em diante, regra geral | R190: art. 22, §§2º e 4º | #2723464 a #2723470 |
+| Fator R de 0,28 (Anexo III) nos dois primeiros meses, sem olhar a folha | R190: art. 26, §6º | #2723518 |
+| RBT12 na 6ª faixa: ICMS, ISS e IBS pela 5ª | R190: art. 21, IV | #2723461 |
+| RBT12 acima de R$ 4,8 milhões: última faixa, com a RBT12 real | R140: art. 22, §5º; R190: inciso I | #1892171, #2723472 |
+| Fim do regime de caixa | R190: art. 16 e revogação dos arts. 19 e 20; LC 123, art. 18, §3º | #2723447, #2723714 |
+| Revenda e indústria no Anexo I; no II só o produto com IPI mantido | R190: art. 25, §1º, I e II | #2723485, #2723487 |
+| Bem material com IBS e CBS e sem ICMS: Anexo I sem o ICMS. Serviço ou bem imaterial sem ISS nem ICMS: Anexo III sem o ISS | LC 227, art. 169; R190: art. 25, §1º, I-A e X | #2723486, #2723493 |
+| IPI e ISS simultâneos: regra mantida até 2032; o inciso VI do art. 18, §4º, acaba em 01/01/2033 | LC 227, art. 181, IV, d | |
+| Sublimite único de R$ 3,6 milhões para ICMS, ISS e IBS, em todos os estabelecimentos; em 2033, só IBS | R190: arts. 9º e 12; LC 123, art. 13-A; LC 214, arts. 518 e 542, XXXVI, e | #2723432 a #2723446 |
+| Excesso do sublimite e do limite: tributado junto, pela mesma alíquota efetiva | R190: art. 24 | #2723475 a #2723482 |
+| Exportação: saem ICMS, ISS, IPI, IBS e CBS, conforme o caso | R190: art. 25, §3º | #2723495 |
+| Serviço que só um tributo trata como exportação conta no limite de exportação; nos outros, vale a regra de cada um (`exportacao_exceto`) | R190: art. 25, §4º-B | #2723496 |
+| ST, antecipação e monofásica também para IBS e CBS | R190: art. 25, §§6º a 8º | #2723498 a #2723505 |
+| Imunidade também para IBS e CBS | R190: art. 25, §10-A | #2723507 |
+| Cesta básica: isenção ou redução só do ICMS | R190: art. 36 | #2723524 a #2723526 |
+| IBS e CBS pelo regime regular: fora do DAS e fora da receita bruta | R190: arts. 22-A, 40-C e 2º, §5º, VIII | #2723473, #2723546, #2723391 |
+| Teto do ISS por ano (5%; 4,5%; 4%; 3,5%; 3%), com a diferença nos federais e no IBS | R196: art. 21, III; LC 123, nota (*) dos Anexos III e IV | #2750306 |
+| Contratação pela administração pública: receita identificada à parte, sem mudar o valor | R196: art. 25-A | #2750308 |
+| Arredondamento: meio centavo para cima; tributo maior que zero que arredonda a zero vale R$ 0,01 | R190: art. 45-A | #2723557 a #2723561 |
+
+### Conferência do que já estava decidido para 2027
+
+O lote nasceu sem a R190, só com a lei e a P&R. Com o texto em mãos:
+
+- **confirmado**: janela, início de atividade, anexos, sublimite, excesso em trecho único, exportação, monofásica,
+  regime regular, fim do caixa;
+- **corrigido**: o excedente do ISS sem nota na tabela (Anexo V) agora vai também ao IBS;
+- **passou de recusa a cálculo**: RBT12 na 6ª faixa e acima do teto, Fator R nos dois primeiros meses, cesta básica e
+  IPI com ISS;
+- **acrescentado**: as duas atividades só com IBS e CBS, a exportação parcial de serviço e o centavo mínimo.
+
+A R191 (NFS-e nacional obrigatória) e a R195 (DASN-Simei como documento do MEI) não mudam a apuração.
+
+### MEI
+
+A R198 eleva o limite anual do MEI de R$ 81.000,00 para R$ 110.000,00 (art. 100; R$ 9.166,67 por mês no início de
+atividade), com efeitos em 01/01/2027 (art. 2º; transição no art. 144-G). Nenhum ponto do motor usa nem afirma esse
+limite: o MEI paga valor fixo e não passa por esta apuração. Nenhuma regra nova foi criada.
 
 ## Decisões de interpretação
 
@@ -84,7 +115,7 @@ R$ 3,6 milhões em todas as UFs (NOT). De 2019 a 2025 não há fonte no reposit�
    acima do sublimite). A prévia de um anexo mantém o contrato dela: total arredondado e maior resto.
 2. **Redistribuição do ISS.** Na 5ª faixa vale a tabela da nota (*): (alíquota efetiva - teto) x percentual. Fora
    dela, o excedente do ISS x o mesmo percentual, como no exemplo 8. O Anexo V não tem nota: vale a proporção exata
-   dos federais da 5ª faixa. Tabela que não soma 100,00 (2029 e 2031 no IV, 2030 no III) tem a diferença centesimal
+   dos federais da 5ª faixa e, de 2027 em diante, também do IBS (R196, art. 21, III). Tabela que não soma 100,00 (2029 e 2031 no IV, 2030 no III) tem a diferença centesimal
    levada ao maior percentual dela (LC 123, art. 18, §1º-B, II).
 3. **Excedente do ISS quando o ISS não é pago no DAS** (retido, locação, exportação). O art. 21, III, define o
    percentual de cada tributo, já com a transferência; o art. 25 manda desconsiderar só o do ISS. O excedente
@@ -104,14 +135,13 @@ R$ 3,6 milhões em todas as UFs (NOT). De 2019 a 2025 não há fonte no reposit�
 
 | Caso | Falta |
 |---|---|
-| ICMS ou ISS com sublimite de 2019 e 2020 | Anexo XII da R140 (anexo em PDF, fora do JSON) |
-| Sublimite de 2021 a 2025 | Portarias CGSN anuais |
-| 2027+: RBT12 na 6ª faixa com ICMS, ISS ou IBS ainda no DAS; RBT12 acima de R$ 4,8 milhões | Resolução CGSN 190/2026 (arts. 21, 22 e 24) |
-| 2027+: Fator R nos dois primeiros meses de atividade | Resolução CGSN 190/2026 (art. 26, §§4º e 6º) |
-| 2027+: cesta básica | Resolução CGSN 190/2026 (art. 36) |
-| 2027+: atividade com IPI e ISS simultâneos | LC 227/2026 (altera o art. 18, §4º, VI, da LC 123) |
-| IPI e ISS simultâneos com ISS acima de 5% | regra da redistribuição entre os tributos do Anexo II |
+| Sublimite de 2019 e 2020 | Anexo XII da R140: o JSON traz só o nome do PDF |
+| Sublimite de 2021 a 2024 | Portarias CGSN anuais |
+| IPI e ISS simultâneos com ISS acima de 5% | regra de como o excedente do ISS do Anexo III se reparte entre os tributos do Anexo II; nem a LC 123, nem a R140 com a R190 e a R196 dizem |
 | Empresa excluída pelo limite | não há DAS: é recusa com a data da exclusão, não falta de fonte |
+
+O centavo mínimo do art. 45-A, §2º, olha o tributo no mês inteiro: se a soma dele deu zero e havia montante, o centavo
+entra na parcela que mais deve. A prévia não o aplica, porque não é o valor do DAS.
 
 Folha ausente não é recusa do mês: a parcela sujeita ao Fator R fica `pendente`, com motivo, e os totais ficam nulos.
 

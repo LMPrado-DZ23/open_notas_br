@@ -33,6 +33,10 @@ class AtividadeSimples(StrEnum):
     TRANSPORTE_INTERMUNICIPAL = "transporte_intermunicipal"
     COMUNICACAO = "comunicacao"
     IPI_E_ISS = "ipi_e_iss"
+    #: Bem material com IBS e CBS e sem ICMS; serviço ou bem imaterial com IBS e CBS e sem ISS nem ICMS (de 2027
+    #: em diante; art. 25, §1º, I-A e X, da Res. CGSN 190/2026 e LC 227/2026, art. 169).
+    BENS_SEM_ICMS = "bens_sem_icms"
+    SERVICO_SEM_ISS = "servico_sem_iss"
 
 
 FUNDAMENTO_ATIVIDADE: Final[dict[AtividadeSimples, str]] = {
@@ -48,13 +52,27 @@ FUNDAMENTO_ATIVIDADE: Final[dict[AtividadeSimples, str]] = {
     AtividadeSimples.TRANSPORTE_INTERMUNICIPAL: "art. 25, §1º, IX: Anexo III sem o ISS, com o ICMS do Anexo I",
     AtividadeSimples.COMUNICACAO: "art. 25, §1º, IX: Anexo III sem o ISS, com o ICMS do Anexo I",
     AtividadeSimples.IPI_E_ISS: "art. 25, §1º, VII: Anexo II sem o ICMS, com o ISS do Anexo III",
+    AtividadeSimples.BENS_SEM_ICMS: "art. 25, §1º, I-A: Anexo I sem o ICMS",
+    AtividadeSimples.SERVICO_SEM_ISS: "art. 25, §1º, X: Anexo III sem o ISS",
 }
+ATIVIDADES_DE_2027: Final = frozenset(
+    {AtividadeSimples.BENS_SEM_ICMS, AtividadeSimples.SERVICO_SEM_ISS}
+)
+#: Venda de mercadoria ou bem material: a exportação não se reparte por tributo (art. 25, §4º-B, é de serviço).
+DE_BENS: Final = frozenset(
+    {
+        AtividadeSimples.REVENDA,
+        AtividadeSimples.INDUSTRIA,
+        AtividadeSimples.BENS_SEM_ICMS,
+    }
+)
 COM_ICMS_DO_ANEXO_I: Final = frozenset(
     {AtividadeSimples.TRANSPORTE_INTERMUNICIPAL, AtividadeSimples.COMUNICACAO}
 )
 SEM_ISS: Final = COM_ICMS_DO_ANEXO_I | {
     AtividadeSimples.LOCACAO_BENS_MOVEIS,
     AtividadeSimples.ESCRITORIO_CONTABIL_ISS_FIXO,
+    AtividadeSimples.SERVICO_SEM_ISS,
 }
 
 
@@ -100,7 +118,6 @@ QUALIFICACOES: Final[dict[TipoQualificacao, tuple[frozenset[str] | None, str]]] 
     _T.LANCAMENTO_OFICIO: (None, "manual do PGDAS-D, item 6.6.7"),
 }
 REDUCOES: Final = frozenset({_T.REDUCAO, _T.REDUCAO_CESTA_BASICA})
-CESTA_BASICA: Final = frozenset({_T.ISENCAO_CESTA_BASICA, _T.REDUCAO_CESTA_BASICA})
 #: Serviços em que a lei admite ISS abaixo de 2% (LC 116/2003, art. 8º-A, §1º).
 SUBITENS_SEM_PISO: Final = frozenset({"7.02", "7.05", "16.01"})
 
@@ -120,11 +137,16 @@ class Qualificacao:
 
 @dataclass(frozen=True, slots=True)
 class ParcelaReceita:
-    """Receita de uma atividade com a mesma qualificação, já líquida de cancelamento, devolução e desconto."""
+    """Receita de uma atividade com a mesma qualificação, já líquida de cancelamento, devolução e desconto.
+
+    De 2027 em diante também sem o IBS e a CBS do regime regular (Res. CGSN 140/2018, art. 2º, §5º, VIII).
+    """
 
     atividade: AtividadeSimples
     receita: Decimal
     exportacao: bool = False
+    #: Exportação de serviço que a lei de um tributo não reconhece: ele continua devido (art. 25, §4º-B, 2027).
+    exportacao_exceto: tuple[str, ...] = ()
     qualificacoes: tuple[Qualificacao, ...] = ()
     #: Município (IBGE) a que o ISS é devido; padrão, o do estabelecimento.
     municipio_iss: str | None = None

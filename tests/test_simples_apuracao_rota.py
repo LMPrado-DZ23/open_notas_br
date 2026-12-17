@@ -149,7 +149,7 @@ async def test_folha_do_mes_no_inicio_de_atividade(cliente, tenant_pronto) -> No
             "SIMPLES_COMPETENCIA_SEM_TABELA",
         ),
         (
-            {"competencia": "2025-11", "historico": _meses(2024, 22, "25000.00", "7000.00")},
+            {"competencia": "2024-11", "historico": _meses(2023, 22, "25000.00", "7000.00")},
             "SIMPLES_NAO_SUPORTADO",
             "SIMPLES_SUBLIMITE_SEM_FONTE",
         ),
@@ -252,6 +252,14 @@ CALCULADAS: dict[tuple[str, int], tuple[dict[str, Any], Callable[[dict[str, Any]
         _mes(ANTES, _p("servico_fator_r"), **INICIO_2026, **FOLHA_DO_MES),
         lambda c: c["fator_r"]["anexo"] == "III",
     ),
+    ("Fator R no início de atividade", 1): (
+        _mes(DEPOIS, _p("servico_fator_r"), **INICIO_2027),
+        lambda c: (c["fator_r"]["fator"], c["valor_devido"]) == ("0.280000", "60.00"),
+    ),
+    ("atividades só com IBS e CBS", 1): (
+        _mes(DEPOIS, _p("bens_sem_icms"), _p("servico_sem_iss")),
+        lambda c: "ICMS" not in _tributos(c) and "ISS" not in _tributos(c, 1),
+    ),
     ("receita acumulada e início de atividade", 0): (
         _mes(ANTES, _p("revenda"), **INICIO_2026),
         lambda c: c["receitas"][0]["rbt12"] == "12000.00",
@@ -301,14 +309,20 @@ CALCULADAS: dict[tuple[str, int], tuple[dict[str, Any], Callable[[dict[str, Any]
         )
         for i, quando in enumerate((ANTES, DEPOIS))
     },
-    ("cesta básica", 0): (
-        _mes(ANTES, _p("revenda", ("ICMS", "isencao_cesta_basica"))),
-        lambda c: "ICMS" not in _tributos(c),
-    ),
-    ("IPI e ISS simultâneos", 0): (
-        _mes(ANTES, _p("ipi_e_iss")),
-        lambda c: {"IPI", "ISS"} <= set(_tributos(c)) and "ICMS" not in _tributos(c),
-    ),
+    **{
+        ("cesta básica", i): (
+            _mes(quando, _p("revenda", ("ICMS", "isencao_cesta_basica"))),
+            lambda c: "ICMS" not in _tributos(c),
+        )
+        for i, quando in enumerate((ANTES, DEPOIS))
+    },
+    **{
+        ("IPI e ISS simultâneos", i): (
+            _mes(quando, _p("ipi_e_iss")),
+            lambda c: {"IPI", "ISS"} <= set(_tributos(c)) and "ICMS" not in _tributos(c),
+        )
+        for i, quando in enumerate((ANTES, DEPOIS))
+    },
     ("sublimite por UF e ano", 0): (
         _mes(ANTES, _p("revenda", receita="3350000.01")),
         lambda c: _limite(c, "sublimite")["excesso_no_mes"] == "0.01",
@@ -320,6 +334,10 @@ CALCULADAS: dict[tuple[str, int], tuple[dict[str, Any], Callable[[dict[str, Any]
     ("RBT12 na 6ª faixa sem sublimite excedido", 0): (
         _mes("2026-02", _p("revenda"), mensal="300000.00", historico=None),
         lambda c: c["parcelas"][0]["faixa"] == 6 and "ICMS" in _tributos(c),
+    ),
+    ("RBT12 na 6ª faixa sem sublimite excedido", 1): (
+        _mes("2027-07", _p("revenda"), historico=None),
+        lambda c: c["parcelas"][0]["faixa"] == 6 and {"ICMS", "IBS"} <= set(_tributos(c)),
     ),
     ("limite anual e exclusão", 0): (
         _mes(ANTES, _p("revenda", receita="4550000.01")),
@@ -351,35 +369,29 @@ _sexta["historico"] = [
     for m in _meses(2025, 13, "0", None)
 ]
 
-#: O que não calcula: motivo da recusa (ou da pendência) e trecho da fonte que falta.
-NAO_CALCULADAS: dict[tuple[str, int], tuple[dict[str, Any], str, str]] = {
-    ("Fator R no início de atividade", 1): (
-        _mes(DEPOIS, _p("servico_fator_r"), **INICIO_2027, **FOLHA_DO_MES),
-        "SIMPLES_FATOR_R_SEM_REGRA_NO_INICIO",
-        "190/2026",
-    ),
-    ("cesta básica", 1): (
-        _mes(DEPOIS, _p("revenda", ("ICMS", "isencao_cesta_basica"))),
-        "SIMPLES_CESTA_BASICA_2027",
-        "190/2026",
-    ),
-    ("IPI e ISS simultâneos", 1): (
-        _mes(DEPOIS, _p("ipi_e_iss")),
-        "SIMPLES_IPI_E_ISS_2027",
-        "227/2026",
-    ),
-    ("RBT12 na 6ª faixa sem sublimite excedido", 1): (
-        _mes("2027-07", _p("revenda"), historico=None),
-        "SIMPLES_FAIXA_SEM_PERCENTUAL",
-        "190/2026",
-    ),
-    ("regime de caixa", 1): (_mes(DEPOIS, _p("revenda"), **CAIXA), "SIMPLES_CAIXA_EXTINTO", ""),
-}
-# 2026 com 3,0 milhões no segundo semestre e 2,1 milhões em 2027: RBT12 de 4,25 milhões, ninguém acima do sublimite.
-NAO_CALCULADAS[("RBT12 na 6ª faixa sem sublimite excedido", 1)][0]["historico"] = [
+# 2026 com 500 mil por mês no segundo semestre e 350 mil em 2027: RBT12 na 6ª faixa, ano dentro do sublimite.
+CALCULADAS[("RBT12 na 6ª faixa sem sublimite excedido", 1)][0]["historico"] = [
     {**m, "receita_interna": "0" if i < 6 else "500000.00" if i < 12 else "350000.00"}
     for i, m in enumerate(_meses(2026, 18, "0", None))
 ]
+
+#: O que não calcula: motivo da recusa e trecho da fonte que falta (vazio quando a lei é que não admite).
+NAO_CALCULADAS: dict[tuple[str, int], tuple[dict[str, Any], str, str]] = {
+    **{
+        ("IPI e ISS com ISS acima do teto", i): (
+            _mes(quando, _p("ipi_e_iss"), **ISS_EXCEDENTE),
+            "SIMPLES_ISS_EXCEDENTE_IPI_E_ISS",
+            "regra de redistribuição",
+        )
+        for i, quando in enumerate((ANTES, DEPOIS))
+    },
+    ("atividades só com IBS e CBS", 0): (
+        _mes(ANTES, _p("bens_sem_icms")),
+        "SIMPLES_CAMPO_DE_2027",
+        "",
+    ),
+    ("regime de caixa", 1): (_mes(DEPOIS, _p("revenda"), **CAIXA), "SIMPLES_CAIXA_EXTINTO", ""),
+}
 
 
 @pytest.mark.parametrize("celula", CALCULADAS, ids=str)
@@ -398,10 +410,8 @@ async def test_regra_calculada_pela_rota(cliente, tenant_pronto, celula: tuple[s
 async def test_regra_sem_fonte_pela_rota(cliente, tenant_pronto, celula: tuple[str, int]) -> None:
     pedido, motivo, falta = NAO_CALCULADAS[celula]
     resposta = await cliente.post(ROTA, json=pedido, headers=tenant_pronto["cabecalho"])
+    assert resposta.status_code == 422, resposta.text
     corpo = resposta.json()
-    if resposta.status_code == 200:
-        assert (corpo["situacao"], corpo["valor_devido"]) == ("pendente", None)
-        corpo = {**corpo["pendencias"][0], "motivo": corpo["pendencias"][0]["codigo"]}
     assert corpo["motivo"] == motivo
     assert falta in (corpo.get("fonte_faltante") or "")
 

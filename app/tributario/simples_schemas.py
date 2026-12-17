@@ -58,6 +58,12 @@ class ParcelaReceitaIn(_Entrada):
     atividade: AtividadeSimples = Field(description="grupo do art. 25, §1º, da Res. CGSN 140/2018")
     receita: Reais = Field(description="já sem cancelamento, devolução e desconto incondicional")
     exportacao: bool = False
+    exportacao_exceto: list[NomeTributo] = Field(
+        default_factory=list,
+        max_length=5,
+        description="exportação de serviço, de 2027 em diante: tributos cuja lei não a reconhece, que continuam "
+        "devidos (Res. CGSN 140/2018, art. 25, §4º-B)",
+    )
     qualificacoes: list[QualificacaoSimplesIn] = Field(
         default_factory=list, max_length=10, description="no máximo uma por tributo"
     )
@@ -166,7 +172,8 @@ def _estabelecimento(local: EstabelecimentoSimplesIn) -> Estabelecimento:
         municipio=local.municipio,
         parcelas=tuple(
             ParcelaReceita(
-                **parcela.model_dump(exclude={"qualificacoes"}),
+                **parcela.model_dump(exclude={"qualificacoes", "exportacao_exceto"}),
+                exportacao_exceto=tuple(parcela.exportacao_exceto),
                 qualificacoes=tuple(Qualificacao(**q.model_dump()) for q in parcela.qualificacoes),
             )
             for parcela in local.parcelas
@@ -250,7 +257,6 @@ class PendenciaSimplesOut(_Saida):
     codigo: str
     motivo: str
     estabelecimento: str
-    fonte_faltante: str | None
 
 
 class FonteSimplesOut(_Saida):

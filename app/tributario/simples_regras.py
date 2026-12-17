@@ -9,7 +9,7 @@ Tudo é fração exata. Arredondar é de quem soma dinheiro.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -36,17 +36,16 @@ LIMITE_ANUAL: Final = Decimal("4800000.00")
 SUBLIMITE_OBRIGATORIO: Final = Decimal("3600000.00")
 SUBLIMITE_FACULTATIVO: Final = Decimal("1800000.00")
 #: UFs com o sublimite facultativo, por ano com fonte no repositório: manual do PGDAS-D, p. 79 (2018), e a
-#: notícia oficial da Portaria CGSN 54/2025 (2026: nenhuma).
+#: notícias oficiais das Portarias CGSN 49/2024 (2025) e 54/2025 (2026): nenhuma nos dois.
 UFS_COM_SUBLIMITE_FACULTATIVO: Final[dict[int, frozenset[str]]] = {
     2018: frozenset({"AC", "AP", "RR"}),
+    2025: frozenset(),
     2026: frozenset(),
 }
 #: Tributos que o sublimite tira do DAS.
 LOCAIS: Final = frozenset({"ICMS", "ISS", "IBS"})
 CORTE_FATOR_R: Final = Fraction(28, 100)
 TETO_ISS: Final = Decimal("5")
-
-FONTE_RES_190: Final = "Resolução CGSN 190/2026 (nova redação, de 2027 em diante, do {artigo} da Resolução CGSN 140/2018): texto não versionado"
 
 #: Nota (*) dos Anexos III e IV: percentuais que recebem (alíquota efetiva - teto do ISS) na 5ª faixa, pelo ano em
 #: que a tabela começa. `tests/test_simples_regras.py` confere cada número contra o texto versionado da lei.
@@ -118,8 +117,9 @@ def janela_da_receita(competencia: date, inicio: date) -> tuple[date, ...]:
     """Meses que formam a RBT12 e a FS12.
 
     Até 2026 são os 12 anteriores ao PA, e o mês de início usa a si mesmo (Res. CGSN 140/2018, art. 22, §§1º a
-    4º). De 2027 em diante são os 12 que antecedem o mês anterior ao PA (LC 123/2006, art. 18, §1º, na redação da
-    LC 214/2025); nos dois primeiros meses não há janela (Perguntas e Respostas 5.4.2) e volta vazia.
+    4º). De 2027 em diante são os 12 que antecedem o mês anterior ao PA, com a média do 3º ao 13º mês (arts. 21, II,
+    a, e 22, §§2º e 4º, na redação da Res. CGSN 190/2026); nos dois primeiros meses vale a 1ª faixa, sem RBT12: volta
+    vazia.
     """
     primeiro = inicio.replace(day=1)
     reforma = competencia >= REFORMA
@@ -166,6 +166,17 @@ def fator_r(folha: Decimal, receita: Decimal) -> FatorR:
             "folha / receita (art. 26, §6º, III, e §7º, III)",
         )
     return FatorR(folha, receita, fator, anexo_do_fator(fator), regra)
+
+
+def fator_r_do_inicio() -> FatorR:
+    """Dois primeiros meses de atividade de 2027 em diante: 0,28, sem olhar a folha (art. 26, §6º)."""
+    return FatorR(
+        Decimal("0.00"),
+        Decimal("0.00"),
+        CORTE_FATOR_R,
+        anexo_do_fator(CORTE_FATOR_R),
+        "dois primeiros meses de atividade: fator 0,28 (art. 26, §6º, na redação da Res. CGSN 190/2026)",
+    )
 
 
 def sublimite_da_uf(uf: str, ano: int) -> Decimal:
@@ -304,17 +315,18 @@ def redistribuicao_do_iss(anexo: str, inicio: date, partilha: AnexoPartilha) -> 
     """Fração do excedente do ISS que cada tributo recebe; soma 1.
 
     Tabela da nota (*) quando a lei a traz; a diferença centesimal vai ao maior percentual (LC 123/2006, art. 18,
-    §1º-B, II). Sem nota (Anexo V), proporção exata dos federais da 5ª faixa.
+    §1º-B, II). Sem nota (Anexo V), proporção exata dos federais da 5ª faixa e, de 2027 em diante, também do IBS
+    (art. 21, III, na redação da Res. CGSN 196/2026).
     """
     tabela = REDISTRIBUICAO_ISS.get((anexo, inicio.year))
     if tabela is None:
-        federais = {
+        recebem = {
             nome: Fraction(valor)
             for nome, valor in partilha.faixas[5]
-            if valor is not None and nome not in LOCAIS
+            if valor is not None and nome not in ("ICMS", "ISS")
         }
-        total = sum(federais.values(), Fraction(0))
-        return {nome: valor / total for nome, valor in federais.items()}
+        total = sum(recebem.values(), Fraction(0))
+        return {nome: valor / total for nome, valor in recebem.items()}
     fracoes = {nome: Fraction(valor) / 100 for nome, valor in tabela.items()}
     maior = max(tabela, key=lambda nome: tabela[nome])
     fracoes[maior] += 1 - sum(fracoes.values(), Fraction(0))
@@ -329,24 +341,16 @@ def percentuais_efetivos(
     trecho: Trecho = Trecho.NORMAL,
     sublimite: Decimal = SUBLIMITE_OBRIGATORIO,
     impedido: bool = False,
-    exigidos: Collection[str] = LOCAIS,
 ) -> Percentuais:
-    """Percentual efetivo de cada tributo do anexo (Res. CGSN 140/2018, arts. 21 e 24).
+    """Percentual efetivo de cada tributo do anexo (Res. CGSN 140/2018, arts. 21, 22, §5º, e 24).
 
     `rbt12` zero vale R$ 1,00 (art. 21, parágrafo único). `impedido`: ICMS, ISS e IBS fora do DAS pelo sublimite.
-    `exigidos`: tributos que a atividade recolhe no DAS; só eles fazem a falta de percentual virar recusa.
+    RBT12 acima do teto do anexo usa a última faixa com a receita real. Na 6ª faixa, sem impedimento, ICMS, ISS e
+    (de 2027 em diante) IBS saem da 5ª faixa: art. 21, III, b, até 2026 e art. 21, IV, depois.
     """
     faixas = tabela.faixas[anexo]
     partilha = tabela.partilhas[anexo]
-    reforma = tabela.inicio >= REFORMA
     base = rbt12 or Fraction(1)
-    if reforma and base > faixas[-1].ate:
-        falta = FONTE_RES_190.format(artigo="art. 22, §5º,")
-        raise NaoSuportado(
-            f"não suportado: RBT12 acima de {faixas[-1].ate} em competência de 2027 em diante ({falta})",
-            codigo="SIMPLES_ACIMA_DO_TETO",
-            fonte_faltante=falta,
-        )
     faixa = next((f for f in faixas if base <= f.ate), faixas[-1])
     efetiva = aliquota_efetiva_fracao(faixa, base)
     passos = [
@@ -368,18 +372,6 @@ def percentuais_efetivos(
     ultima = faixa is faixas[-1]
     if impedido and (ultima or trecho is Trecho.ACIMA_DO_LIMITE):
         return Percentuais(faixa, efetiva, tributos, tuple(passos))
-    if ultima and reforma:
-        faltam = [nome for nome in locais if nome in exigidos]
-        if faltam:
-            falta = FONTE_RES_190.format(artigo="art. 21, III, e do art. 24")
-            raise NaoSuportado(
-                f"não suportado: Anexo {anexo}, faixa 6 não tem percentual para {faltam} (traço na lei), e o "
-                f"sublimite não foi excedido; falta fonte do cálculo ({falta})",
-                codigo="SIMPLES_FAIXA_SEM_PERCENTUAL",
-                fonte_faltante=falta,
-            )
-        return Percentuais(faixa, efetiva, tributos, tuple(passos))
-
     if trecho is Trecho.NORMAL:
         referencia, receita = (faixas[4] if ultima else faixa), base
     else:
