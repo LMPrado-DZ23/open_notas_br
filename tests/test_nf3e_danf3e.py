@@ -100,6 +100,28 @@ def test_divisoes_obrigatorias_do_anexo_ii(certificado) -> None:
         assert esperado in texto, esperado
 
 
+ROTULO_TOTAL_DFE = "Total do documento com IBS e CBS"
+
+
+def test_total_com_ibs_e_cbs_por_fora_sai_ao_lado_do_total_a_pagar(certificado) -> None:
+    """NT 2026.004 §4: de 2027 em diante `vTotDFe` = vNF + IBS + CBS. O Anexo II manda `vNF` no "Total a Pagar" e
+    nenhuma nota trata do DANF3E: os dois saem, cada um com o seu nome."""
+    _, proc = _proc(certificado, dhEmi="2027-01-10T10:00:00-03:00")
+    assert b"<vTotDFe>121.20</vTotDFe>" in proc
+    texto = _texto(gerar_danf3e(proc))
+    assert "Total a pagar R$ 120,00" in texto
+    assert f"{ROTULO_TOTAL_DFE} R$ 121,20 (IBS R$ 0,12 | CBS R$ 1,08)" in texto
+
+
+def test_sem_diferenca_ou_sem_o_campo_nao_ha_segundo_total(certificado) -> None:
+    """Em 2026 `vTotDFe` = vNF; e o campo é opcional no leiaute."""
+    _, proc = _proc(certificado)
+    assert b"<vTotDFe>120.00</vTotDFe>" in proc
+    assert ROTULO_TOTAL_DFE not in _texto(gerar_danf3e(proc))
+    sem = proc.replace(b"<vTotDFe>120.00</vTotDFe>", b"")
+    assert ROTULO_TOTAL_DFE not in _texto(gerar_danf3e(sem))
+
+
 def test_producao_autorizada_sem_marca(certificado) -> None:
     _, proc = _proc(certificado, tp_amb="1")
     texto = _texto(gerar_danf3e(proc))

@@ -80,6 +80,25 @@ async def test_integracao_mesmo_evento_com_outro_conteudo_e_conflito(
     assert await _faturas() == 1
 
 
+async def test_integracao_com_outro_texto_que_vale_o_mesmo_numero_e_conflito(
+    cliente, pronto
+) -> None:
+    """A descrição "001" não é a descrição "1": o mesmo evento com outro texto é outro pedido."""
+    rota = PARCEIROS["dz23"][0]
+    payload = {"evento_id": "texto-numerico", "valor": 33.333, "descricao": "1"}
+    primeira = await cliente.post(rota, json=payload, headers=cabecalho(pronto))
+    assert primeira.status_code == 201, primeira.text
+
+    outro = await cliente.post(
+        rota, json={**payload, "descricao": "001"}, headers=cabecalho(pronto)
+    )
+    igual = await cliente.post(rota, json=payload, headers=cabecalho(pronto))
+
+    assert outro.status_code == 409 and outro.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
+    assert igual.status_code == 200 and igual.json()["ja_existia"] is True
+    assert await _faturas() == 1
+
+
 async def test_integracao_evento_de_chave_de_outro_tipo_e_conflito(
     cliente, pronto, sessao_db
 ) -> None:

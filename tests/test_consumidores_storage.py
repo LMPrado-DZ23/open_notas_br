@@ -51,6 +51,22 @@ DOWNLOADS = frozenset(
         "GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
         "GET /v2/recebidos/{chave}/xml",
         "GET /v2/recebidos/{chave}/pdf",
+        # NFCom, NFAg e NFGás (núcleo comum): XML e documento auxiliar guardados.
+        "GET /v1/nfcom/{chave}/danfecom",
+        "GET /v1/nfcom/{chave}/xml",
+        "GET /v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v2/nfcom/documentos/{referencia}/pdf",
+        "GET /v2/nfcom/documentos/{referencia}/xml",
+        "GET /v1/nfag/{chave}/danfag",
+        "GET /v1/nfag/{chave}/xml",
+        "GET /v2/nfag/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v2/nfag/documentos/{referencia}/pdf",
+        "GET /v2/nfag/documentos/{referencia}/xml",
+        "GET /v1/nfgas/{chave}/danfgas",
+        "GET /v1/nfgas/{chave}/xml",
+        "GET /v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v2/nfgas/documentos/{referencia}/pdf",
+        "GET /v2/nfgas/documentos/{referencia}/xml",
     }
 )
 _GERACAO = frozenset(
@@ -60,6 +76,9 @@ _GERACAO = frozenset(
         "POST /v1/transportes/cte-os",
         "POST /v1/transportes/cte-simplificado",
         "POST /v1/transportes/mdfe",
+        "POST /v1/nfcom",
+        "POST /v1/nfag",
+        "POST /v1/nfgas",
     }
 )
 #: ZIP da exportação em lote (ADR 0025): isolado **por solicitante**, não só por tenant — o vinculado enxerga só o

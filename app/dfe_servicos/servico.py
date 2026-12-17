@@ -1047,7 +1047,10 @@ async def enviar_evento(
 def proc_do_evento(
     perfil: Perfil, assinado: bytes, retorno: etree._Element, resultado: evento.ResultadoEvento
 ) -> str | None:
-    """`procEvento*` do registro com prova; o que não monta um processado válido no XSD não é aceite (504)."""
+    """`procEvento*` do registro com prova; o que não monta um processado válido no XSD não é aceite (504).
+
+    A mensagem não repete a do validador: ela cita o valor recebido, que pode ser chave ou CNPJ de outro documento.
+    """
     if not resultado.registrado:
         return None
     try:
@@ -1055,7 +1058,10 @@ def proc_do_evento(
     except ErroLeiaute as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"{exc}; o desfecho não foi gravado. Repita o mesmo pedido",
+            detalhe=(
+                f"o retorno do evento não forma um {perfil.proc_evento} válido no XSD oficial; o desfecho não foi "
+                "gravado. Repita o mesmo pedido"
+            ),
         ) from exc
 
 
