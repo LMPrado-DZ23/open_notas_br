@@ -228,8 +228,8 @@ async def _processar_linha(
         if fatura_anterior is not None:
             # A linha com a chave de uma fatura que é de outro pedido (ou de outro tipo de documento) é conflito:
             # "já existia" só vale para a mesma linha reprocessada.
-            campos = {
-                "valor_servico": str(linha.valor),
+            campos: dict[str, Any] = {
+                "valor_servico": linha.valor,
                 "descricao_servico": linha.descricao,
                 "tomador_nome": linha.tomador_nome,
                 "tomador_documento": linha.tomador_documento,
