@@ -73,7 +73,7 @@ from app.core.transmissao import (
     exigir_producao_habilitada,
     modelo_do_codigo,
 )
-from app.cte import EMISSAO_OFFLINE, ErroCTe
+from app.cte import EMISSAO_OFFLINE, ErroCTe, ibscbs_pedido
 from app.cte import REGRA_XSD as REGRA_XSD_CTE
 from app.cte import autorizacao as cte_autorizacao
 from app.cte.gerador import gerar_assinado as gerar_cte
@@ -342,6 +342,7 @@ async def _fluxo(
     montar_proc: Callable[[Any, bytes], bytes | None],
     validar_proc: Callable[..., None],
     tp_emis: str = "1",
+    conferir: Callable[[], None] | None = None,
 ) -> DocumentoEmitidoOut:
     exigir_escopo_de_transmissao(tenant)
     tenant_id = tenant.id
@@ -392,6 +393,10 @@ async def _fluxo(
     exigir_producao_habilitada(tenant, modelo=modelo_do_codigo(perfil.modelo), ambiente=ambiente)
     regra = regras.modalidade(perfil.modelo, tp_emis) if tp_emis != "1" else None
     svc = _svc_da_uf(perfil, uf=uf, tp_emis=tp_emis, regra=regra)
+
+    # Regras do pedido que não precisam do XML: depois da repetição (que só devolve o gravado) e antes do certificado.
+    if conferir is not None:
+        conferir()
 
     registro_cert = await certificados.ativo(db, tenant_id)
     if registro_cert is None:
@@ -769,6 +774,12 @@ async def emitir_cte(
         uf=pedido.emitente.uf,
         ambiente=ambiente,
         assinar=gerar_cte,
+        conferir=lambda: ibscbs_pedido.conferir(
+            [(None, pedido.ibscbs)],
+            emitente=pedido.emitente,
+            data_emissao=pedido.data_emissao,
+            ambiente=ambiente,
+        ),
         para_dominio=com_contingencia(
             pedido.para_dominio(ambiente=tp_amb(ambiente)), pedido.tipo_emissao, pedido.contingencia
         ),

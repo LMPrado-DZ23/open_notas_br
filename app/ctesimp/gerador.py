@@ -39,7 +39,7 @@ from lxml import etree
 
 from app.contingencia.assinatura import assinar_chave
 from app.core.ambiente import tp_amb
-from app.core.fiscal import FUSO_BRASILIA, dh_emi
+from app.core.fiscal import dh_emi, em_brasilia
 from app.cte import EMISSAO_OFFLINE, NS, PapelTomador, conferir_dhcont_xjust, modais, qrcode
 from app.cte import ibscbs as reforma
 from app.cte.comum import (
@@ -226,8 +226,7 @@ def _conferir_antiga(chave: str, emissao: datetime, *, regra: str, item: int) ->
 
 def _emissao(dados: DadosCTeSimp) -> datetime:
     """Emissão com fuso: sem fuso é a hora de Brasília, como o `dhEmi` (`app.core.fiscal.dh_emi`)."""
-    emissao = dados.data_emissao
-    return emissao if emissao.tzinfo is not None else emissao.replace(tzinfo=FUSO_BRASILIA)
+    return em_brasilia(dados.data_emissao)
 
 
 def _validar_tipo(dados: DadosCTeSimp) -> None:
@@ -446,6 +445,9 @@ def _validar_valores(dados: DadosCTeSimp, emissao: datetime) -> None:
                 tributos,
                 emissao=emissao.date(),
                 homologacao=dados.ambiente == tp_amb(AmbienteFiscal.HOMOLOGACAO),
+                crt=emitente.crt,
+                regime=emitente.regime_ibscbs,
+                uf_emitente=emitente.endereco.uf,
             )
         except ValueError as exc:
             raise ValueError(f"{exc} {_item(numero)}") from exc

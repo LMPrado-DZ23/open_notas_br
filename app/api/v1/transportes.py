@@ -26,7 +26,7 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.cte import REGRA_XSD as REGRA_XSD_CTE
-from app.cte import ErroCTe
+from app.cte import ErroCTe, ibscbs_pedido
 from app.cte.gerador import DadosCTe
 from app.cte.gerador import gerar_assinado as gerar_cte
 from app.cte.schemas import CTeIn
@@ -173,14 +173,20 @@ async def gerar_cte_assinado(
     sessao: Annotated[AsyncSession, Depends(get_session)],
     conf: Annotated[Settings, Depends(get_settings)],
 ) -> Response:
+    # Geração local, sem transmissão (a rota que transmite é `/cte/emitir`): o documento sai e fica em
+    # homologação, e o `tpAmb` declarado vem do mesmo valor que é gravado.
+    ambiente = AmbienteFiscal.HOMOLOGACAO
+    ibscbs_pedido.conferir(
+        [(None, payload.ibscbs)],
+        emitente=payload.emitente,
+        data_emissao=payload.data_emissao,
+        ambiente=ambiente,
+    )
     certificado = await _certificado_do_tenant(sessao, tenant, conf)
     exigir_certificado_do_emitente(certificado, payload.emitente.cnpj)
     payload = await _identidade_documento(
         payload, tenant=tenant, sessao=sessao, modelo=numeracao.MODELO_CTE
     )
-    # Geração local, sem transmissão (a rota que transmite é `/cte/emitir`): o documento sai e fica em
-    # homologação, e o `tpAmb` declarado vem do mesmo valor que é gravado.
-    ambiente = AmbienteFiscal.HOMOLOGACAO
     try:
         dados = await com_responsavel_tecnico(
             payload.para_dominio(ambiente=tp_amb(ambiente)), sessao=sessao, tenant=tenant

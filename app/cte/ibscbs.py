@@ -16,14 +16,32 @@ Fontes: NT CT-e 2025.001 v1.14b (`sources/oficiais/insumos-2026-12-03/cte/notas-
 | 318, 323, 327 | valor = `vBC` x alíquota/100 - `vDif` - `vDevTrib` |
 | 317 | `vIBS` = `vIBSUF` + `vIBSMun` |
 | 333, 334, 335 | tributação regular: valor = `vBC` x alíquota efetiva regular/100 |
-| 316, 321, 326 | alíquota do ano da emissão pelo motor (LC 214/25, arts. 343, 344 e 346), ou zero |
 
-"Alíquota" é a efetiva (`pAliqEfet`) quando há `gRed` (Observação 2 das regras). Na 316/321/326 o zero é aceito
-porque as exceções que o permitem (indicador de tributação regular do `cClassTrib`, ZFM/ALC) dependem de tabela que
-o repositório não versiona; ano sem alíquota fixada em lei (CBS de 2027 em diante, IBS de 2029 em diante) não é
-conferido. Ficam com o autorizador as regras que dependem da tabela de CST/`cClassTrib` (311 a 315, 319, 324, 328,
-366 a 369, 381 a 391, 393, 303, 304, 330, 322, 1056, 1057). Compras governamentais (`gCompraGov`,
-`gTribCompraGov`) e o grupo `gALCZFMCBS` não são montados por este motor.
+"Alíquota" é a efetiva (`pAliqEfet`) quando há `gRed` (Observação 2 das regras).
+
+**Pelas tabelas oficiais** (`app.rtc`, vigentes na data de emissão), com os rótulos de `ROTULOS`:
+
+| Regra (cStat) | Conferência |
+|---|---|
+| 002, 003, 004, 004-a (311, 312, 313, 388) | CST e `cClassTrib` existem, são par e cabem no modelo (coluna CT-e ou CT-e OS) |
+| 005 (314); NT 2026.005 §6, 01 (315) | `gIBSCBS` vedado ou exigido pelo CST; a exigência só para o CRT 3 |
+| 009, 017, 024 (366, 369, 383) e 010, 018, 025 (367, 381, 384) | `gRed` exigido e vedado pelo CST |
+| 009-a, 017-a, 024-a (389, 391, 393) | `pRedAliq` do `cClassTrib` |
+| 011, 019, 026 (319, 324, 328) e 012, 020, 027 (368, 382, 385) | `gDif` exigido e vedado pelo CST |
+| 030, 030-a, 031, 032 (330, 322, 331, 332) | tributação regular exigida, vedada e com códigos que existem |
+| 052, 053 (303, 304) | estorno de crédito vedado e exigido |
+| NT 2026.004 §3 (1056, 1057) | `indDoacao` vedado e exigido |
+| NT 2026.004 §3 (316, 321, 326) | alíquota do ano e do ambiente (LC 214/25, arts. 343, 344 e 346); zero na tributação regular |
+
+Na 326, a CBS zero de 2026 também é aceita nas exceções da norma: CRT 2 sem `tpRegimeIBSCBS` (NT 2026.005 §6, 05; desde
+2027 ela é obrigatória, 06) e área incentivada. As duas NT descrevem a área de formas diferentes (a 2025.001 por estado,
+a 2026.004 por município) e as duas pedem o emitente dentro dela: a CBS zero só é recusada quando a UF do emitente não
+tem área nenhuma (`UFS_COM_AREA_INCENTIVADA`); o resto fica com o autorizador. Ano sem alíquota fixada em lei (CBS de
+2027 em diante, IBS de 2029 em diante) não é conferido. Também ficam com o autorizador a compatibilidade entre o CST e o
+`cClassTrib` da tributação regular (a 004 fala só do par do `IBSCBS`) e o `cClassTrib` em que as duas tabelas oficiais
+divergem (`app.rtc.tabelas.existe_classificacao`). Compras governamentais (`gCompraGov`, `gTribCompraGov`) e o grupo
+`gALCZFMCBS` não são montados por este motor. O CT-e OS não monta o grupo `IBSCBS` (`app.cteos.gerador`); `conferir_tabelas`
+já recebe `modelo="cteos"`, a coluna dele na tabela.
 
 Simples Nacional: NT CT-e 2026.005 SN v1.01 (`sources/oficiais/cte-nts-2026-12-15/`, implantada em 14/12/2026), §4
 (regras 1090 a 1092 do `tpRegimeIBSCBS`) e §6 (regras 1100 a 1107: quais grupos, `gIBSCBS` e `gTribSN`, cada combinação
@@ -37,13 +55,67 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from types import SimpleNamespace
 
 from lxml import etree
 
+from app.core.catalogo_erros import CodigoErro
 from app.cte.comum import TOLERANCIA, sub
-from app.tributario.reforma import AliquotaNaoFixadaEmLei, aliquota_cbs, ibs_por_ente
+from app.rtc import regras
 
 NT = "NT CT-e 2025.001 v1.14b"
+NT_VL = "NT CT-e 2026.004 v1.02"
+NT_SN = "NT CT-e 2026.005 SN v1.01"
+
+
+def _cita(nt: str, regra: str, rejeicao: str) -> str:
+    return f"{nt}, {regra}, rejeição {rejeicao}"
+
+
+#: Regras de CST, `cClassTrib` e alíquota: NT 2025.001 v1.14b §5, NT 2026.004 v1.02 §3 e NT 2026.005 SN v1.01 §6.
+ROTULOS = regras.Rotulos(
+    regra={
+        "cst": _cita(NT, "regra 002", "311"),
+        "classificacao": _cita(NT, "regra 003", "312"),
+        "classificacao_cst": _cita(NT, "regra 004", "313"),
+        "classificacao_modelo": _cita(NT, "regra 004-a", "388"),
+        "cst_regular": _cita(NT, "regra 031", "331"),
+        "classificacao_regular": _cita(NT, "regra 032", "332"),
+        "cst_veda_gibscbs": _cita(NT, "regra 005", "314"),
+        "cst_exige_gibscbs": _cita(NT_SN, "§6 regra 01", "315"),
+        "reducao_compra_gov.UF": _cita(NT, "regra 009", "366"),
+        "reducao_compra_gov.Mun": _cita(NT, "regra 017", "369"),
+        "reducao_compra_gov.CBS": _cita(NT, "regra 024", "383"),
+        "reducao_do_cclasstrib.UF": _cita(NT, "regra 009-a", "389"),
+        "reducao_do_cclasstrib.Mun": _cita(NT, "regra 017-a", "391"),
+        "reducao_do_cclasstrib.CBS": _cita(NT, "regra 024-a", "393"),
+        "cst_veda_reducao.UF": _cita(NT, "regra 010", "367"),
+        "cst_veda_reducao.Mun": _cita(NT, "regra 018", "381"),
+        "cst_veda_reducao.CBS": _cita(NT, "regra 025", "384"),
+        "cst_exige_diferimento.UF": _cita(NT, "regra 011", "319"),
+        "cst_exige_diferimento.Mun": _cita(NT, "regra 019", "324"),
+        "cst_exige_diferimento.CBS": _cita(NT, "regra 026", "328"),
+        "cst_veda_diferimento.UF": _cita(NT, "regra 012", "368"),
+        "cst_veda_diferimento.Mun": _cita(NT, "regra 020", "382"),
+        "cst_veda_diferimento.CBS": _cita(NT, "regra 027", "385"),
+        "regular_exigido": _cita(NT, "regra 030", "330"),
+        "regular_vedado": _cita(NT, "regra 030-a", "322"),
+        "estorno_vedado": _cita(NT, "regra 052", "303"),
+        "estorno_exigido": _cita(NT, "regra 053", "304"),
+        "doacao_vedada": _cita(NT_VL, "§3", "1056"),
+        "doacao_exigida": _cita(NT_VL, "§3", "1057"),
+        "aliquota.UF": _cita(NT_VL, "§3", "316"),
+        "aliquota.Mun": _cita(NT_VL, "§3", "321"),
+        "aliquota.CBS": _cita(NT_VL, "§3", "326"),
+    },
+    reducao_vedada_sem_aliquota=False,
+    reducao_compra_gov_so_com_aliquota=False,
+    compra_gov_uf=True,
+    sem_regra=frozenset({"classificacao_cst_regular"}),
+)
+#: Estados com município da ZFM ou de ALC nas duas descrições da área incentivada (NT 2025.001 §5, regra 023; NT
+#: 2026.004 §3).
+UFS_COM_AREA_INCENTIVADA = frozenset({"AC", "AM", "AP", "RO", "RR"})
 #: Precisão de `TDec_0302_04RTC` (alíquotas e percentuais do IBS/CBS): até 4 casas.
 CASAS_PERCENTUAL = 4
 PRECISAO_ALIQUOTA = Decimal("0.0001")
@@ -297,53 +369,128 @@ def _conferir_parcela(
         )
 
 
-def _aliquotas_do_ano(emissao: date, *, homologacao: bool) -> dict[str, set[Decimal]] | None:
-    """Alíquotas aceitas na regra 316/321/326 para o ano; `None` quando a lei não fixa número."""
-    anos = [emissao.year]
-    # NT 2026.004 §3: em 2026, a homologação aceita também as alíquotas de 2027.
-    if homologacao and emissao.year == 2026:
-        anos.append(2027)
-    aceitas: dict[str, set[Decimal]] = {
-        "uf": {Decimal(0)},
-        "mun": {Decimal(0)},
-        "cbs": {Decimal(0)},
-    }
-    for ano in anos:
-        try:
-            partes = ibs_por_ente(ano)
-        except AliquotaNaoFixadaEmLei:
-            return None
-        aceitas["uf"].add(partes["estadual"])
-        aceitas["mun"].add(partes["municipal"])
-    try:
-        aceitas["cbs"].add(aliquota_cbs(emissao.year).valor)
-    except AliquotaNaoFixadaEmLei:
-        return None
-    return aceitas
+def _ppm(percentual: Decimal) -> int:
+    return int(percentual * 10_000)
 
 
-def _conferir_aliquotas(valores: ValoresIbsCbs, *, emissao: date, homologacao: bool) -> None:
-    aceitas = _aliquotas_do_ano(emissao, homologacao=homologacao)
-    if aceitas is None:
-        return
-    for chave, regra, nome, aliquota in (
-        ("uf", "316", "IBS da UF", valores.ibs_uf.aliquota),
-        ("mun", "321", "IBS do município", valores.ibs_mun.aliquota),
-        ("cbs", "326", "CBS", valores.cbs.aliquota),
-    ):
-        if not any(aliquota == valida for valida in aceitas[chave]):
-            raise ValueError(
-                f"{NT}, rejeição {regra}: alíquota de {nome} ({aliquota}) não é a da LC 214/2025 para "
-                f"{emissao.year} ({', '.join(str(v) for v in sorted(aceitas[chave]))})"
-            )
+def _grupo(ibscbs: IbsCbs) -> SimpleNamespace:
+    """O `IBSCBS` com os nomes que `app.rtc.regras` lê (`app.rtc.grupos`); os valores não entram nestas regras."""
 
+    def parcela(tag: str, p: Parcela) -> SimpleNamespace:
+        return SimpleNamespace(
+            **{f"p{tag}_ppm": _ppm(p.aliquota), f"v{tag}_cents": None},
+            gDif=p.diferimento,
+            gRed=(
+                SimpleNamespace(pRedAliq_ppm=_ppm(p.reducao.percentual))
+                if p.reducao is not None
+                else None
+            ),
+        )
 
-def validar(ibscbs: IbsCbs, *, emissao: date, homologacao: bool) -> None:
-    """Confere o grupo; levanta `ValueError` com a regra e o cStat da NT."""
     valores = ibscbs.valores
-    if valores is None:
-        return
-    _conferir_aliquotas(valores, emissao=emissao, homologacao=homologacao)
+    grupo = None
+    if valores is not None:
+        regular = valores.tributacao_regular
+        grupo = SimpleNamespace(
+            gIBSUF=parcela("IBSUF", valores.ibs_uf),
+            gIBSMun=parcela("IBSMun", valores.ibs_mun),
+            gCBS=parcela("CBS", valores.cbs),
+            gTribRegular=(
+                SimpleNamespace(CSTReg=regular.cst, cClassTribReg=regular.c_class_trib)
+                if regular is not None
+                else None
+            ),
+        )
+    return SimpleNamespace(
+        CST=ibscbs.cst,
+        cClassTrib=ibscbs.c_class_trib,
+        indDoacao="1" if ibscbs.doacao else None,
+        gIBSCBS=grupo,
+        gEstornoCred=ibscbs.estorno,
+    )
+
+
+class RecusaPelasTabelas(ValueError):
+    """CST, `cClassTrib`, indicadores ou alíquota recusados: `detalhes` traz cada regra com o cStat."""
+
+    def __init__(self, detalhes: list[dict[str, object]]) -> None:
+        self.detalhes = detalhes
+        super().__init__("; ".join(f"{d['regra']}: {d['campo']}" + _valores(d) for d in detalhes))
+
+
+def _valores(detalhe: dict[str, object]) -> str:
+    partes = [f"{nome} {detalhe[nome]}" for nome in ("recebido", "esperado") if nome in detalhe]
+    return f" ({', '.join(partes)})" if partes else ""
+
+
+def conferir_tabelas(
+    ibscbs: IbsCbs,
+    *,
+    emissao: date,
+    homologacao: bool,
+    crt: str,
+    regime: str | None,
+    uf_emitente: str,
+    modelo: str = "cte",
+) -> None:
+    """CST, `cClassTrib`, indicadores e alíquota do ano; `RecusaPelasTabelas` com todas as regras e os cStat.
+
+    `modelo`: coluna da tabela de cClassTrib, "cte" (modelo 57, inclusive o Simplificado) ou "cteos" (67).
+    """
+    recusas: list[dict[str, object]] = []
+
+    def registrar(_codigo: CodigoErro, *, item: int, grupo: str, **detalhe: object) -> None:
+        campo = grupo.replace(".", "/").removesuffix("_ppm")
+        recusas.append({"campo": f"IBSCBS/{campo}", **detalhe})
+
+    sem_regime_regular = crt == "2" and regime is None
+    regras.conferir_pelas_tabelas(
+        registrar,
+        1,
+        _grupo(ibscbs),
+        regras.Contexto(
+            emissao=emissao,
+            homologacao=homologacao,
+            cmun_fg="",
+            cmun_emit="",
+            isuf_emit=None,
+            cnpj_emit="",
+            cnpj_dest=None,
+            modelo=modelo,
+        ),
+        ROTULOS,
+        exige_gibscbs=crt == "3",
+        # NT 2026.005 §6, 06, exceção 3: a mesma alíquota zero obrigatória desde 2027 que o `gALCZFMCBS` dá.
+        alczfm=sem_regime_regular,
+        cbs_zero=sem_regime_regular or uf_emitente in UFS_COM_AREA_INCENTIVADA,
+    )
+    if recusas:
+        raise RecusaPelasTabelas(recusas)
+
+
+def validar(
+    ibscbs: IbsCbs,
+    *,
+    emissao: date,
+    homologacao: bool,
+    crt: str,
+    regime: str | None,
+    uf_emitente: str,
+) -> None:
+    """Confere as contas do grupo e depois as tabelas; levanta `ValueError` com a regra e o cStat da NT."""
+    if ibscbs.valores is not None:
+        _conferir_contas(ibscbs.valores)
+    conferir_tabelas(
+        ibscbs,
+        emissao=emissao,
+        homologacao=homologacao,
+        crt=crt,
+        regime=regime,
+        uf_emitente=uf_emitente,
+    )
+
+
+def _conferir_contas(valores: ValoresIbsCbs) -> None:
     _conferir_parcela(
         valores.base,
         valores.ibs_uf,
@@ -380,9 +527,6 @@ def validar(ibscbs: IbsCbs, *, emissao: date, homologacao: bool) -> None:
             raise ValueError(
                 f"{NT}, rejeição {regra}: tributação regular de {nome} ({valor}) difere do calculado ({esperado})"
             )
-
-
-NT_SN = "NT CT-e 2026.005 SN v1.01"
 
 
 def validar_regime(ibscbs: IbsCbs | None, *, crt: str, regime: str | None) -> None:
@@ -523,17 +667,20 @@ def xml(imp: etree._Element, ibscbs: IbsCbs) -> None:
 
 __all__ = [
     "NT",
+    "ROTULOS",
     "Devolucao",
     "Diferimento",
     "EstornoCredito",
     "IbsCbs",
     "Parcela",
+    "RecusaPelasTabelas",
     "ReducaoAliquota",
     "SimplesNacional",
     "TotaisIbsCbs",
     "TotalParcela",
     "TributacaoRegular",
     "ValoresIbsCbs",
+    "conferir_tabelas",
     "percentual_rtc",
     "validar",
     "validar_regime",

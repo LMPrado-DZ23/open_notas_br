@@ -39,7 +39,7 @@ from lxml import etree
 
 from app.contingencia.assinatura import assinar_chave
 from app.core.ambiente import ambiente_fiscal
-from app.core.fiscal import FUSO_BRASILIA, dh_emi
+from app.core.fiscal import dh_emi, em_brasilia
 from app.cte import (
     EMISSAO_OFFLINE,
     NS,
@@ -320,8 +320,7 @@ class DadosCTe:
 
 def _emissao(dados: DadosCTe) -> datetime:
     """Emissão com fuso: sem fuso é a hora de Brasília, como `app.core.fiscal.dh_emi` faz no `dhEmi`."""
-    emissao = dados.data_emissao
-    return emissao if emissao.tzinfo is not None else emissao.replace(tzinfo=FUSO_BRASILIA)
+    return em_brasilia(dados.data_emissao)
 
 
 def _validar_chave(dados: DadosCTe) -> ChaveAcesso:
@@ -561,6 +560,9 @@ def _validar_valores(dados: DadosCTe, tomador: Pessoa) -> None:
             tributos,
             emissao=emissao.date(),
             homologacao=ambiente_fiscal(dados.ambiente) is AmbienteFiscal.HOMOLOGACAO,
+            crt=dados.emitente.crt,
+            regime=dados.emitente.regime_ibscbs,
+            uf_emitente=dados.emitente.endereco.uf,
         )
         if tributos.doacao and dados.emitente.cnpj == tomador.documento:
             raise ValueError(

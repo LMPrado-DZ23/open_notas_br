@@ -34,7 +34,7 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, Field, model_validator
 
 from app.contrato_v2.grupos import Centavos, Estrito, Ppm
-from app.contrato_v2.pedido import arredonda_par
+from app.contrato_v2.tipos import arredonda_par
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.ufs import UfDesconhecida, codigo_de, sigla_de
 from app.danfse.localidades import municipio

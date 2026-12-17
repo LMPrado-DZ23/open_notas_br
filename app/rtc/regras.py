@@ -4,7 +4,7 @@ Cada documento chama estas funções com os **rótulos** das regras dele (númer
 rejeição lido na linha da regra): a conta é uma só. Os grupos chegam com os nomes de tag do pedido (`app.rtc.grupos`,
 `pIBSUF_ppm`, `gDif.vDif_cents`, ...), então o mesmo código serve a quem tiver esses atributos.
 
-Arredondamento: o do contrato (ABNT NBR 5891, `nbr5891-half-even-v1`, `app.contrato_v2.pedido.arredonda_par`) sobre a
+Arredondamento: o do contrato (ABNT NBR 5891, `nbr5891-half-even-v1`, `app.contrato_v2.tipos.arredonda_par`) sobre a
 conta inteira em centavos. Os Anexos I aceitam R$ 0,01 de diferença; o contrato exige o valor exato da conta, como já
 fazia no `gIBSCBS` simples. A alíquota efetiva (`pAliqEfet`) tem quatro casas no leiaute (`TDec_0302_04RTC`, 1 ppm): a
 conta `p x (1 - pRedAliq/100) x (1 - pRedutor/100)` é aceita com até 1 ppm de diferença, a precisão do campo.
@@ -37,7 +37,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from app.contrato_v2.pedido import arredonda_par
+from app.contrato_v2.tipos import arredonda_par
 from app.core.catalogo_erros import CodigoErro
 from app.rtc import tabelas
 from app.tributario.reforma import AliquotaNaoFixadaEmLei, aliquota_cbs, ibs_por_ente
@@ -73,12 +73,15 @@ class Rotulos:
     não condiciona o `gRed` da compra governamental à alíquota positiva (`reducao_compra_gov_so_com_aliquota`).
     `compra_gov_uf`: a exceção da compra governamental no `pIBSUF` (NT 2026.004 §3) só tem texto próprio na NFAg; na
     NFGás o parágrafo repete o do `pIBSMun`, e o `pIBSUF` da compra governamental em 2027 e 2028 fica com o autorizador.
+    `sem_regra`: chaves de regra que a norma do documento não tem (a conferência não é feita). A chave que falta em
+    `regra` e não está aqui continua sendo erro de programação (`KeyError`), não regra pulada em silêncio.
     """
 
     regra: Mapping[str, str]
     reducao_vedada_sem_aliquota: bool
     reducao_compra_gov_so_com_aliquota: bool
     compra_gov_uf: bool
+    sem_regra: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -287,17 +290,28 @@ def conferir_aliquotas(
     regular: bool,
     alczfm: bool,
     cbs_zero_cclass: bool | None,
+    cbs_zero: bool | None = None,
+    fora: frozenset[str] = frozenset(),
 ) -> None:
     """Alíquotas do IBS e da CBS aceitas no ano e no ambiente (LC 214/25; NT 2026.004 v1.02 §3).
 
     `regular`: tributação regular (alíquota zero). `alczfm`: `gALCZFMCBS` informado (CBS zero desde 2027). Vão como
-    argumento porque a NFCom confere as alíquotas sem montar esses dois grupos.
+    argumento porque a NFCom confere as alíquotas sem montar esses dois grupos. `cbs_zero`: se a CBS zero é aceita além
+    da alíquota do ano, quando o documento tem condição própria (`None`: a da NT 2026.002, município do fato gerador e
+    do emitente na mesma área e cClass que permite). `fora`: entes ("UF", "Mun", "CBS") que a norma do documento
+    dispensa da regra de alíquota no caso.
     """
     r = rotulos.regra
     compra = contexto.compra_gov
     ano = contexto.emissao.year
     zerados = _zerados_na_compra_gov(compra, ano)
+    if cbs_zero is None:
+        cbs_zero = cbs_zero_cclass is not False and mesma_area_incentivada(
+            contexto.cmun_fg, contexto.cmun_emit
+        )
     for ente, _grupo, aliquota, _valor in _parcelas(g):
+        if ente in fora:
+            continue
         if ente in zerados:
             # Só a regra do zero: a alíquota do ano não vale para o ente que a compra governamental zerou.
             if aliquota != 0:
@@ -321,11 +335,7 @@ def conferir_aliquotas(
         if ente == "CBS" and not regular:
             if alczfm and ano >= 2027:
                 aceitas = frozenset({0})  # NT 2026.002, regra 002 da CBS, exceção 2
-            elif (
-                aceitas is not None
-                and cbs_zero_cclass is not False
-                and mesma_area_incentivada(contexto.cmun_fg, contexto.cmun_emit)
-            ):
+            elif aceitas is not None and cbs_zero:
                 aceitas = aceitas | {0}  # NT 2026.002, regra 001 da CBS, exceção 2
         if aceitas is not None and aliquota not in aceitas:
             _registrar(
@@ -339,7 +349,7 @@ def conferir_aliquotas(
             )
 
 
-def _conferir_grupos(
+def _conferir_reducao_exigida(
     registrar: Registrar,
     item: int,
     g: Any,
@@ -347,9 +357,8 @@ def _conferir_grupos(
     rotulos: Rotulos,
     *,
     cst: tabelas.Cst | None,
-    cbs_zero_cclass: bool | None,
 ) -> None:
-    """Presença e vedação dos grupos: pela compra governamental e, com a tabela, pelos indicadores do CST."""
+    """`gRed` exigido pela compra governamental e pelo indicador do CST (e vedado sem alíquota, na NFGás)."""
     r = rotulos.regra
     compra = contexto.compra_gov
     reducao_do_cst = cst is not None and cst.reducao_aliquota
@@ -366,6 +375,22 @@ def _conferir_grupos(
             _registrar(
                 registrar, CodigoErro.REGRA_LEIAUTE, item, nome, r[f"reducao_compra_gov.{ente}"]
             )
+
+
+def _conferir_grupos(
+    registrar: Registrar,
+    item: int,
+    g: Any,
+    contexto: Contexto,
+    rotulos: Rotulos,
+    *,
+    cst: tabelas.Cst | None,
+    cbs_zero_cclass: bool | None,
+) -> None:
+    """Presença e vedação dos grupos: pela compra governamental e, com a tabela, pelos indicadores do CST."""
+    r = rotulos.regra
+    compra = contexto.compra_gov
+    _conferir_reducao_exigida(registrar, item, g, contexto, rotulos, cst=cst)
     if compra is not None and g.gTribCompraGov is None:
         _registrar(
             registrar, CodigoErro.REGRA_LEIAUTE, item, "gTribCompraGov", r["compra_gov_grupo"]
@@ -505,7 +530,8 @@ def conferir_classificacao(
 ) -> None:
     """CST e cClassTrib nas tabelas vigentes na emissão (`app.rtc.tabelas`), CST = três primeiros dígitos do cClassTrib
     ("os três primeiros dígitos são idênticos ao CST-IBS/CBS", IT 2025.002 v1.71, p. 5) e o cClassTrib permitido no
-    documento (`modelo`). Existência do cClassTrib só recusada quando a SVRS e a calculadora da Receita concordam.
+    documento (`modelo`). Existência do CST e do cClassTrib só recusada quando a SVRS e a calculadora da Receita
+    concordam.
     """
     r = rotulos.regra
     pares: list[tuple[str, str, str, str, str]] = [
@@ -522,7 +548,7 @@ def conferir_classificacao(
             )
         )
     for campo, cst_do_grupo, codigo, existe, cst_existe in pares:
-        if tabelas.cst(cst_do_grupo, emissao) is None:
+        if tabelas.existe_cst(cst_do_grupo, emissao) is False:
             _registrar(
                 registrar,
                 CodigoErro.REGRA_LEIAUTE,
@@ -541,6 +567,8 @@ def conferir_classificacao(
                 recebido=codigo,
                 tabela="app/tax/data/tabelas_rtc_svrs.json e classificacoes_ibscbs.json (vigência na emissão)",
             )
+    if "classificacao_cst_regular" in rotulos.sem_regra:
+        pares = pares[:1]
     for campo, cst_do_grupo, codigo, _existe, _cst_existe in pares:
         if codigo[:3] != cst_do_grupo:
             _registrar(
@@ -628,15 +656,83 @@ def conferir_indicadores(
         _registrar(registrar, CodigoErro.REGRA_LEIAUTE, item, "gTribRegular", r["regular_exigido"])
     if g is not None and not classe.trib_regular and g.gTribRegular is not None:
         _registrar(registrar, CodigoErro.REGRA_LEIAUTE, item, "gTribRegular", r["regular_vedado"])
-    if classe.estorno_cred and ibscbs.gEstornoCred is None:
+    if (
+        classe.estorno_cred
+        and ibscbs.gEstornoCred is None
+        and "estorno_exigido" not in rotulos.sem_regra
+    ):
         _registrar(registrar, CodigoErro.REGRA_LEIAUTE, item, "gEstornoCred", r["estorno_exigido"])
     if not classe.estorno_cred and ibscbs.gEstornoCred is not None:
         _registrar(registrar, CodigoErro.REGRA_LEIAUTE, item, "gEstornoCred", r["estorno_vedado"])
+    if "doacao" in rotulos.sem_regra:
+        return
     doacao = ibscbs.indDoacao is not None
     if classe.tipo_doacao == 0 and doacao:
         _registrar(registrar, CodigoErro.REGRA_LEIAUTE, item, "indDoacao", r["doacao_vedada"])
     if classe.tipo_doacao == 1 and not doacao:
         _registrar(registrar, CodigoErro.REGRA_LEIAUTE, item, "indDoacao", r["doacao_exigida"])
+
+
+def conferir_pelas_tabelas(
+    registrar: Registrar,
+    item: int,
+    ibscbs: Any,
+    contexto: Contexto,
+    rotulos: Rotulos,
+    *,
+    exige_gibscbs: bool,
+    alczfm: bool = False,
+    cbs_zero: bool | None = None,
+    fora: frozenset[str] = frozenset(),
+) -> None:
+    """Só o que sai das tabelas e do calendário, sem as contas do `gIBSCBS`: existência, par CST/cClassTrib, documento
+    (`contexto.modelo`), indicadores, `gRed` exigido e alíquota do ano.
+
+    Serve ao documento que já tem as próprias contas (NF-e, NFC-e, CT-e) e a qualquer modelo com coluna na tabela de
+    cClassTrib (NF3e "nf3e", BP-e "bpe", "bpeta" e "bpetm"): basta o grupo com os nomes de `app.rtc.grupos` e os
+    rótulos da norma dele. `exige_gibscbs`: o CRT do emitente sujeita o documento ao grupo `gIBSCBS` exigido pelo CST.
+    `alczfm`, `cbs_zero` e `fora`: ver `conferir_aliquotas`. Com o cClassTrib fora da tabela da SVRS na data não se sabe
+    se a tributação é a regular: a alíquota não é conferida.
+    """
+    g = ibscbs.gIBSCBS
+    conferir_classificacao(
+        registrar,
+        item,
+        cst=ibscbs.CST,
+        c_class_trib=ibscbs.cClassTrib,
+        regular=g.gTribRegular if g is not None else None,
+        emissao=contexto.emissao,
+        rotulos=rotulos,
+        modelo=contexto.modelo,
+    )
+    conferir_indicadores(registrar, item, ibscbs, contexto, rotulos)
+    cst = tabelas.cst(ibscbs.CST, contexto.emissao)
+    if g is None:
+        if exige_gibscbs and cst is not None and cst.exige_gibscbs:
+            _registrar(
+                registrar,
+                CodigoErro.REGRA_LEIAUTE,
+                item,
+                "gIBSCBS",
+                rotulos.regra["cst_exige_gibscbs"],
+            )
+        return
+    _conferir_reducao_exigida(registrar, item, g, contexto, rotulos, cst=cst)
+    classe = tabelas.classificacao(ibscbs.cClassTrib, contexto.emissao)
+    if classe is None:
+        return
+    conferir_aliquotas(
+        registrar,
+        item,
+        g,
+        contexto,
+        rotulos,
+        regular=classe.trib_regular,
+        alczfm=alczfm,
+        cbs_zero_cclass=None,
+        cbs_zero=cbs_zero,
+        fora=fora,
+    )
 
 
 def conferir_gibscbs(
@@ -708,6 +804,7 @@ __all__ = [
     "conferir_documento",
     "conferir_gibscbs",
     "conferir_indicadores",
+    "conferir_pelas_tabelas",
     "mesma_area_incentivada",
     "valor_da_conta",
 ]

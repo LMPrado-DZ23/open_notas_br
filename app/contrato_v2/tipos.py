@@ -2,11 +2,13 @@
 
 `_cents` = centavos (inteiro), `_ppm` = partes por milhão (1 % = 10 000), `_dec` = texto decimal. `Estrito` recusa campo
 desconhecido. Ficam aqui, fora de `app.contrato_v2.grupos`, para que os grupos comuns do IBS/CBS (`app.rtc.grupos`)
-os usem sem importar a NF-e; `app.contrato_v2.grupos` continua a reexportá-los com os mesmos nomes.
+os usem sem importar a NF-e; `app.contrato_v2.grupos` continua a reexportá-los com os mesmos nomes. O arredondamento do
+contrato (`arredonda_par`) mora aqui pelo mesmo motivo: o pedido da NF-e usa as regras de `app.rtc`.
 """
 
 from __future__ import annotations
 
+from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -26,4 +28,19 @@ class Estrito(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-__all__ = ["MILHAO", "Centavos", "Codigo", "Decimal_", "Estrito", "Ppm", "PpmMva", "Texto"]
+def arredonda_par(valor: Decimal) -> int:
+    """ABNT NBR 5891: arredondamento para o inteiro mais próximo, empate para o par."""
+    return int(valor.quantize(Decimal(1), rounding=ROUND_HALF_EVEN))
+
+
+__all__ = [
+    "MILHAO",
+    "Centavos",
+    "Codigo",
+    "Decimal_",
+    "Estrito",
+    "Ppm",
+    "PpmMva",
+    "Texto",
+    "arredonda_par",
+]

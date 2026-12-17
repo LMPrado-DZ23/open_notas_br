@@ -1,0 +1,306 @@
+"""CST, cClassTrib e alíquota do IBS/CBS pelas tabelas oficiais: CT-e regra a regra e as rotas de todos os documentos.
+
+Fontes: NT CT-e 2025.001 v1.14b §5, NT CT-e 2026.004 v1.02 §3 e NT CT-e 2026.005 SN v1.01 §6; tabela da SVRS
+(`sources/oficiais/rtc-tabelas-svrs-2026-12-15`). Pelas rotas, com PostgreSQL real e transporte falso, a recusa vem antes
+do certificado (o tenant não tem nenhum), do número e da rede. NF-e regra a regra: `tests/test_rtc_documentos.py`.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date
+from decimal import Decimal as D
+from typing import Any
+
+import pytest
+from app.cte import ibscbs as cte
+from app.db.models.invoice import FiscalDocument
+from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
+from sqlalchemy import func, select
+
+from tests import ctesimp_comum
+from tests import nfe_conteudo_comum as c
+from tests.contrato_v2_comum import cabecalho
+from tests.cte_comum import ibscbs_2026
+from tests.cte_comum import pedido as pedido_cte
+from tests.nfe_comum import tenant_com_escopo
+
+DIA = date(2026, 12, 14)
+EM_2027 = {"emissao": date(2027, 1, 4)}
+VENDA = "000001"
+
+
+def _parcela(aliquota: str, **extra: Any) -> cte.Parcela:
+    return cte.Parcela(aliquota=D(aliquota), valor=D(0), **extra)
+
+
+def _valores(uf="0.10", mun="0", cbs="0.90", regular=None, **extra: Any) -> cte.ValoresIbsCbs:
+    return cte.ValoresIbsCbs(
+        base=D(100),
+        ibs_uf=_parcela(uf, **extra),
+        ibs_mun=_parcela(mun, **extra),
+        valor_ibs=D(0),
+        cbs=_parcela(cbs, **extra),
+        tributacao_regular=regular,
+    )
+
+
+def _tributo(codigo: str, valores: cte.ValoresIbsCbs | None = None, **extra: Any) -> cte.IbsCbs:
+    return cte.IbsCbs(**{"cst": codigo[:3], "c_class_trib": codigo, "valores": valores, **extra})
+
+
+def _cte(tributo: cte.IbsCbs, **ctx: Any) -> list[str]:
+    """Os cStat recusados, na ordem."""
+    contexto = {
+        "emissao": DIA,
+        "homologacao": False,
+        "crt": "3",
+        "regime": None,
+        "uf_emitente": "GO",
+        **ctx,
+    }
+    try:
+        cte.conferir_tabelas(tributo, **contexto)
+    except cte.RecusaPelasTabelas as exc:
+        assert all(str(d["campo"]).startswith("IBSCBS/") for d in exc.detalhes)
+        return [str(d["regra"]).rsplit("rejeição ", 1)[1] for d in exc.detalhes]
+    return []
+
+
+def _red(percentual: str) -> dict[str, Any]:
+    return {"reducao": cte.ReducaoAliquota(D(percentual), D(0))}
+
+
+def _regular(cst="000", classe="000001") -> cte.TributacaoRegular:
+    return cte.TributacaoRegular(cst, classe, D(0), D(0), D(0), D(0), D(0), D(0))
+
+
+DIFERIDO = {"diferimento": cte.Diferimento(D(100), D(0))}
+ESTORNO = cte.EstornoCredito(D(1), D(1))
+OS = {"modelo": "cteos"}
+SUBLIMITE = {"crt": "2"}
+
+
+@pytest.mark.parametrize(
+    ("tributo", "ctx"),
+    [
+        pytest.param(_tributo(VENDA, _valores()), {}, id="tributado"),
+        pytest.param(_tributo(VENDA, _valores()), OS, id="tributado-os"),
+        pytest.param(_tributo(VENDA, _valores(), doacao=True), {}, id="doacao-permitida"),
+        pytest.param(_tributo("200050", _valores(**_red("40"))), OS, id="reducao-40"),
+        pytest.param(_tributo("410001"), {}, id="imune"),
+        pytest.param(_tributo("410026", doacao=True, estorno=ESTORNO), {}, id="estorno"),
+        pytest.param(_tributo(VENDA), {"crt": "1"}, id="simples-sem-gibscbs"),
+        pytest.param(_tributo(VENDA), SUBLIMITE, id="sublimite-sem-gibscbs"),
+        pytest.param(_tributo(VENDA, _valores("0.05", "0.05")), EM_2027, id="ibs-de-2027"),
+        pytest.param(_tributo(VENDA, _valores("0.05", "0.05")), {"homologacao": True}, id="homol"),
+        pytest.param(_tributo(VENDA, _valores(cbs="0")), {"uf_emitente": "AM"}, id="area"),
+        pytest.param(_tributo(VENDA, _valores(cbs="0")), SUBLIMITE, id="sublimite-cbs-zero"),
+        pytest.param(_tributo(VENDA, _valores()), SUBLIMITE, id="sublimite-cbs-do-ano"),
+        pytest.param(
+            _tributo(VENDA, _valores("0.05", "0.05", "0")), {**SUBLIMITE, **EM_2027}, id="sub-2027"
+        ),
+        pytest.param(
+            _tributo(VENDA, _valores("9", "9", "9")), {"emissao": date(2029, 1, 2)}, id="2029"
+        ),
+        pytest.param(_tributo("000007", _valores("9")), EM_2027, id="so-na-calculadora"),
+    ],
+)
+def test_cte_aceita_o_que_a_norma_aceita(tributo, ctx) -> None:
+    assert _cte(tributo, **ctx) == []
+
+
+@pytest.mark.parametrize(
+    ("tributo", "ctx", "cstats"),
+    [
+        (_tributo("999999", _valores()), {}, ["311", "312"]),
+        (_tributo("410001", cst="400"), {}, ["313"]),
+        (_tributo("410015"), OS, ["388"]),
+        (_tributo("400002"), {}, ["388"]),
+        (_tributo("410001", _valores()), {}, ["314"]),
+        (_tributo(VENDA), {}, ["315"]),
+        (_tributo("200050", _valores()), {}, ["366", "369", "383"]),
+        (_tributo(VENDA, _valores(**_red("0"))), {}, ["367", "381", "384"]),
+        (_tributo("200050", _valores(**_red("60"))), {}, ["389", "391", "393"]),
+        (_tributo("510001", _valores()), {}, ["388", "319", "324", "328"]),
+        (_tributo(VENDA, _valores(**DIFERIDO)), {}, ["368", "382", "385"]),
+        (_tributo("550001", _valores("0", "0", "0")), {}, ["388", "330"]),
+        (_tributo(VENDA, _valores(regular=_regular())), {}, ["322"]),
+        (
+            _tributo("550001", _valores("0", "0", "0", _regular("999", "999999"))),
+            {},
+            ["331", "332", "388"],
+        ),
+        (_tributo("550001", _valores(regular=_regular())), {}, ["388", "316", "326"]),
+        (_tributo(VENDA, _valores(), estorno=ESTORNO), {}, ["303"]),
+        (_tributo("410026", doacao=True), {}, ["304"]),
+        (_tributo("410001", doacao=True), {}, ["1056"]),
+        (_tributo("410003"), {}, ["1057"]),
+        # alíquota zero do IBS: só na tributação regular, que nenhum cClassTrib do CT-e tem
+        (_tributo(VENDA, _valores("0")), {}, ["316"]),
+        (_tributo(VENDA, _valores("0.05", "0.05")), {}, ["316", "321"]),
+        (_tributo(VENDA, _valores(cbs="0")), {}, ["326"]),
+        (_tributo(VENDA, _valores(cbs="0")), {**SUBLIMITE, "regime": "1"}, ["326"]),
+        (_tributo(VENDA, _valores(cbs="0.80")), {"uf_emitente": "AM"}, ["326"]),
+        (_tributo(VENDA, _valores("0.05", "0.05")), {**SUBLIMITE, **EM_2027}, ["326"]),
+    ],
+)
+def test_cte_recusa_com_a_rejeicao(tributo, ctx, cstats) -> None:
+    assert _cte(tributo, **ctx) == cstats
+
+
+def test_mensagem_do_cte_cita_norma_regra_rejeicao_e_valores() -> None:
+    with pytest.raises(cte.RecusaPelasTabelas) as exc:
+        cte.conferir_tabelas(
+            _tributo("410004", _valores(cbs="0.8")),
+            emissao=DIA,
+            homologacao=False,
+            crt="3",
+            regime=None,
+            uf_emitente="GO",
+        )
+    assert str(exc.value) == (
+        "NT CT-e 2025.001 v1.14b, regra 005, rejeição 314: IBSCBS/gIBSCBS; "
+        "NT CT-e 2026.004 v1.02, §3, rejeição 326: IBSCBS/gCBS/pCBS (recebido 8000, esperado [9000])"
+    )
+
+
+# ------------------------------------------------------------------ rotas
+
+
+def _nfe_v2(modelo: str, *, codigo: str | None = None, ambiente: str = "homologacao") -> dict:
+    corpo = c.com_ibs_cbs()
+    corpo["referencia"] = uuid.uuid4().hex
+    corpo["ambiente"] = ambiente
+    if modelo == "nfce":
+        corpo["nfce"] = {"url_qrcode": c.URL_QRCODE, "url_consulta": c.URL_CONSULTA}
+        corpo.update(indPres="1", indFinal="1")
+    if codigo is not None:
+        corpo["itens"][0]["IBSCBS"].update(CST=codigo[:3], cClassTrib=codigo)
+    return corpo
+
+
+async def _emitir_v2(cliente, cab, modelo: str, corpo: dict):
+    return await cliente.post(f"/v2/{modelo}/documentos", json=corpo, headers=cabecalho(cab, corpo))
+
+
+@pytest.fixture
+async def sem_certificado(cliente, transporte_falso) -> dict:
+    """Tenant com escopo de transmissão e **sem** certificado: só o que é conferido antes dele responde 422. Qualquer
+    chamada ao autorizador derruba o teste."""
+
+    async def rede(**_chamada: object) -> bytes:
+        raise AssertionError("o pedido recusado chegou ao transporte")
+
+    transporte_falso["impl"] = rede
+    return (await tenant_com_escopo(cliente))["cabecalho"]
+
+
+async def _nada_gravado(sessao_db) -> None:
+    """Sem documento e sem número reservado em nenhuma sequência."""
+    for tabela in (FiscalDocument, NumeracaoNFe, NumeracaoIdentidade):
+        assert await sessao_db.scalar(select(func.count()).select_from(tabela)) == 0
+
+
+@pytest.mark.parametrize(
+    ("modelo", "codigo", "regra"),
+    [
+        ("nfe", "000999", "UB14-10 (rejeição 1023)"),
+        ("nfe", "200001", "UB14-25 (rejeição 1025)"),
+        ("nfce", "000005", "UB14-25 (rejeição 1025)"),
+        ("nfce", "200047", "UB26-20 (rejeição 1033)"),
+    ],
+)
+async def test_rota_v2_recusa_antes_do_certificado_do_numero_e_da_rede(
+    cliente, sem_certificado, sessao_db, modelo, codigo, regra
+) -> None:
+    resposta = await _emitir_v2(cliente, sem_certificado, modelo, _nfe_v2(modelo, codigo=codigo))
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "REGRA_LEIAUTE"
+    detalhes = resposta.json()["detalhes"]
+    assert any(d["regra"].endswith(regra) and d["item"] == 1 for d in detalhes), detalhes
+    await _nada_gravado(sessao_db)
+    # O mesmo pedido, com o código certo, passa da conferência: o que falta é o certificado.
+    resposta = await _emitir_v2(cliente, sem_certificado, modelo, _nfe_v2(modelo))
+    assert "certificado" in resposta.text.lower() and "UB" not in resposta.text
+
+
+async def test_rota_v2_vale_a_data_da_emissao_e_nao_a_do_servidor(cliente, tenant_pronto) -> None:
+    """A mesma nota, com o IBS de 2026, é aceita com `dhEmi` de 2026 e recusada com `dhEmi` de 2027."""
+    cab = tenant_pronto["cabecalho"]
+    resposta = await _emitir_v2(cliente, cab, "nfe", _nfe_v2("nfe", ambiente="simulacao"))
+    assert resposta.status_code == 201, resposta.text
+    corpo = _nfe_v2("nfe", ambiente="simulacao")
+    corpo["dhEmi"] = "2027-01-04T10:00:00-03:00"
+    resposta = await _emitir_v2(cliente, cab, "nfe", corpo)
+    assert resposta.status_code == 422, resposta.text
+    assert {d["tag"] for d in resposta.json()["detalhes"]} == {
+        "IBSCBS/gIBSCBS/gIBSUF/pIBSUF",
+        "IBSCBS/gIBSCBS/gIBSMun/pIBSMun",
+    }
+
+
+ERRADO = {"cst": "410", "c_class_trib": "410004"}
+
+
+def _corpo_cte(ibscbs: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    return pedido_cte(ibscbs=ibscbs, valor_total_dfe="100.00", **extra)
+
+
+@pytest.mark.parametrize("sufixo", ["", "/emitir"])
+async def test_rota_do_cte_recusa_antes_do_certificado_do_numero_e_da_rede(
+    cliente, sem_certificado, sessao_db, sufixo
+) -> None:
+    rota = f"/v1/transportes/cte{sufixo}"
+    resposta = await cliente.post(
+        rota, json=_corpo_cte(ibscbs_2026(**ERRADO)), headers=sem_certificado
+    )
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "REGRA_LEIAUTE"
+    assert resposta.json()["detalhes"] == [
+        {
+            "campo": "IBSCBS/gIBSCBS",
+            "regra": "NT CT-e 2025.001 v1.14b, regra 005, rejeição 314",
+        }
+    ]
+    await _nada_gravado(sessao_db)
+    for valido in (_corpo_cte(ibscbs_2026()), pedido_cte()):
+        resposta = await cliente.post(rota, json=valido, headers=sem_certificado)
+        assert "certificado" in resposta.text.lower() and "rejeição" not in resposta.text
+
+
+@pytest.mark.parametrize("sufixo", ["", "/emitir"])
+async def test_rota_do_simplificado_junta_as_recusas_de_todas_as_entregas(
+    cliente, sem_certificado, sessao_db, sufixo
+) -> None:
+    rota = f"/v1/transportes/cte-simplificado{sufixo}"
+    item = ctesimp_comum.ibscbs_item
+    corpo = ctesimp_comum.pedido(
+        entregas=[
+            ctesimp_comum.entrega(n, ibscbs=grupo)
+            for n, grupo in enumerate((item(c_class_trib="000999"), item(), item(**ERRADO)), 1)
+        ]
+    )
+    resposta = await cliente.post(rota, json=corpo, headers=sem_certificado)
+    assert resposta.status_code == 422, resposta.text
+    assert [(d["item"], d["regra"].rsplit(" ", 1)[1]) for d in resposta.json()["detalhes"]] == [
+        (1, "312"),
+        (3, "314"),
+    ]
+    await _nada_gravado(sessao_db)
+    resposta = await cliente.post(rota, json=ctesimp_comum.pedido(), headers=sem_certificado)
+    assert "certificado" in resposta.text.lower() and "rejeição" not in resposta.text
+
+
+@pytest.mark.parametrize(
+    ("emissao", "recusada"),
+    [("2027-01-01T01:00:00+00:00", False), ("2027-01-01T03:00:00+00:00", True)],
+)
+async def test_rota_do_cte_usa_a_data_de_emissao_em_brasilia(
+    cliente, sem_certificado, emissao, recusada
+) -> None:
+    """01h UTC de 01/01/2027 ainda é 2026 em Brasília, que é a data do `dhEmi` do XML."""
+    corpo = _corpo_cte(ibscbs_2026(), data_emissao=emissao)
+    resposta = await cliente.post("/v1/transportes/cte", json=corpo, headers=sem_certificado)
+    assert ("rejeição 316" in resposta.text) is recusada, resposta.text
+    assert (resposta.json().get("codigo") == "REGRA_LEIAUTE") is recusada

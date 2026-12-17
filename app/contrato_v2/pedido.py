@@ -13,7 +13,8 @@ Conferências, cada uma com código próprio, todas juntas antes de recusar:
 1. esquema (Pydantic, `extra="forbid"`: campo desconhecido é recusado, nunca ignorado);
 2. `CAPACIDADE_INDISPONIVEL` — grupo do leiaute que o motor ainda não monta (lista em `INDISPONIVEIS`);
 3. `REGRA_LEIAUTE` — estrutura do XSD (grupo por CST, obrigatórios, escolhas, enumerações, formatos;
-   `app.nfe.leiaute`) e regras do MOC conferíveis sem a autoridade (`app.contrato_v2.regras`);
+   `app.nfe.leiaute`), regras do MOC conferíveis sem a autoridade (`app.contrato_v2.regras`) e CST, cClassTrib e
+   alíquota do IBS/CBS pelas tabelas oficiais na data da emissão (`app.rtc.nfe`);
 4. `TRIBUTO_INCONSISTENTE` — `v == arredonda_par(base x alíquota)` onde o leiaute define essa fórmula
    (ABNT NBR 5891, empate para o par, identificador `nbr5891-half-even-v1`);
 5. `TOTAL_DIVERGENTE` — cada total informado é a soma calculada pelo motor; total aplicável não informado
@@ -29,7 +30,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import ROUND_HALF_EVEN, Decimal
+from decimal import Decimal
 from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
@@ -58,13 +59,17 @@ from app.contrato_v2.grupos import (
     PisStIn,
     TranspIn,
 )
+from app.contrato_v2.tipos import arredonda_par
+from app.core.ambiente import ambiente_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import FUSO_BRASILIA
+from app.db.models.enums import AmbienteFiscal
 from app.nfe import leiaute
 from app.nfe.base import ConteudoPronto, Destinatario
 from app.nfe.gerador import dados_destinatario
 from app.nfe.pedido import EmitenteIn, ItemIn, PedidoNfceProntoIn, PedidoNfeIn, PedidoNfeProntoIn
 from app.nfe.totais import calcular, valor_item
+from app.rtc import nfe as rtc_nfe
 
 REFERENCIA = r"^[A-Za-z0-9]{32}$"
 FORMATO_DEC = re.compile(r"\d{1,15}(\.\d{1,10})?")
@@ -106,6 +111,17 @@ FINALIDADES_INDISPONIVEIS = {
     "5": "nota de débito (tpNFDebito)",
     "6": "nota de crédito (tpNFCredito)",
 }
+#: Grupos do `IBSCBS` que o pedido monta, mas cujo cClassTrib só existe em nota de débito ou de crédito (UB14-60,
+#: 1202): sem as finalidades 5 e 6, o pedido que os traz é recusado com `422 REGRA_LEIAUTE` (`app.rtc.nfe`).
+_MOTIVO_UB14_60 = (
+    "só na nota de débito ou de crédito (finNFe 5 e 6), ainda não montada: cClassTrib {} (NT 2025.002-RTC v1.61, "
+    "UB14-60, 1202)"
+)
+SO_EM_DEBITO_OU_CREDITO = {
+    "gTransfCred": _MOTIVO_UB14_60.format("800001 e 800002"),
+    "gAjusteCompet": _MOTIVO_UB14_60.format("811001 a 811003"),
+    "gCredPresIBSZFM": _MOTIVO_UB14_60.format("810001"),
+}
 
 CAPACIDADES = {
     "grupos": [
@@ -116,8 +132,8 @@ CAPACIDADES = {
         "ISSQN e ISSQNtot",
         "PIS e COFINS (Aliq, Qtde, NT, Outr) e PISST/COFINSST",
         "IS e ISTot",
-        "IBSCBS (gIBSCBS com gRedBC e indTransicao408, gIBSCBSMono, gTransfCred com competApur, gAjusteCompet, "
-        "gTribSN, gEstornoCred com dPerda, gCredPresOper com xDecPag, gCredPresIBSZFM) e IBSCBSTot",
+        "IBSCBS (gIBSCBS com gRedBC e indTransicao408, gIBSCBSMono, gTribSN, gEstornoCred com dPerda, gCredPresOper "
+        "com xDecPag) e IBSCBSTot, com CST, cClassTrib e alíquota conferidos nas tabelas oficiais",
         "vItem por item e vNFTot (NT 2025.002-RTC v1.61: obrigatórios com IBS/CBS a partir de 26/04/2027)",
         "nDPI e indBemMovelUsado 1 a 3 no produto (NT 2025.002-RTC v1.61)",
         "impostoDevol",
@@ -131,7 +147,11 @@ CAPACIDADES = {
     "indisponiveis": [
         *(
             {"capacidade": nome, "motivo": motivo}
-            for nome, motivo in {**INDISPONIVEIS_DOCUMENTO, **INDISPONIVEIS_ITEM}.items()
+            for nome, motivo in {
+                **INDISPONIVEIS_DOCUMENTO,
+                **INDISPONIVEIS_ITEM,
+                **SO_EM_DEBITO_OU_CREDITO,
+            }.items()
         ),
         *(
             {"capacidade": f"finNFe={codigo}", "motivo": motivo}
@@ -393,11 +413,6 @@ def hash_canonico(dados: dict[str, object]) -> str:
     """sha256 do JSON canônico (chaves ordenadas, sem espaço). Mesmo pedido, mesmo hash."""
     texto = json.dumps(dados, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()
-
-
-def arredonda_par(valor: Decimal) -> int:
-    """ABNT NBR 5891: arredondamento para o inteiro mais próximo, empate para o par."""
-    return int(valor.quantize(Decimal(1), rounding=ROUND_HALF_EVEN))
 
 
 class _Coletor:
@@ -939,18 +954,38 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         ),
         erros.add,
     )
+    emissao = _data_emissao(pedido)
     regras_rtc.conferir(
         regras_rtc.ContextoRtc(
             modelo=modelo_codigo,
             crt=pedido.emitente.crt,
             fin_nfe=pedido.finNFe,
             det=det,
-            data_emissao=_data_emissao(pedido),
+            data_emissao=emissao,
             ambiente=pedido.ambiente,
             vnftot_informado=pedido.total.vNFTot_cents is not None,
         ),
         erros.add,
     )
+    contexto_rtc = rtc_nfe.ContextoNfe(
+        modelo=modelo_codigo,
+        crt=pedido.emitente.crt,
+        fin_nfe=pedido.finNFe,
+        emissao=emissao,
+        homologacao=ambiente_do_contrato_v2(pedido.ambiente) is AmbienteFiscal.HOMOLOGACAO,
+        cmun_emit=pedido.emitente.codigo_municipio,
+        cmun_dest=(destinatario.codigo_municipio or None) if destinatario is not None else None,
+    )
+    for n, item in enumerate(pedido.itens, start=1):
+        if item.IBSCBS is not None:
+            rtc_nfe.conferir_item(
+                erros.add,
+                n,
+                item.IBSCBS,
+                contexto_rtc,
+                ncm=item.NCM,
+                bem_usado=item.indBemMovelUsado,
+            )
     erros.levantar()
 
     itens = [

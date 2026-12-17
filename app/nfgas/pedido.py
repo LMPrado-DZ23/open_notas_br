@@ -23,7 +23,7 @@ from typing import Annotated, Literal
 from pydantic import Discriminator, Field, Tag, model_validator
 
 from app.contrato_v2.grupos import Centavos, Estrito, Ppm
-from app.contrato_v2.pedido import arredonda_par
+from app.contrato_v2.tipos import arredonda_par
 from app.core.ambiente import tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro
 from app.core.ufs import UfDesconhecida, codigo_de

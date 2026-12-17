@@ -49,6 +49,7 @@ from app.api.v1.transportes_transmissao import (
 from app.core.ambiente import tp_amb
 from app.core.config import Settings, get_settings
 from app.cte import autorizacao as cte_autorizacao
+from app.cte import ibscbs_pedido
 from app.ctesimp import MODELO, REGRA_XSD, ErroCTeSimp
 from app.ctesimp.gerador import gerar_assinado
 from app.ctesimp.schemas import CTeSimplificadoIn
@@ -109,6 +110,16 @@ class CTeSimplificadoTransmissaoIn(CTeSimplificadoIn):
         return self
 
 
+def _conferir_ibscbs(pedido: CTeSimplificadoIn, ambiente: AmbienteFiscal) -> None:
+    """CST, `cClassTrib` e alíquotas de cada entrega pelas tabelas oficiais (`app.cte.ibscbs_pedido`)."""
+    ibscbs_pedido.conferir(
+        [(n, entrega.ibscbs) for n, entrega in enumerate(pedido.entregas, start=1)],
+        emitente=pedido.emitente,
+        data_emissao=pedido.data_emissao,
+        ambiente=ambiente,
+    )
+
+
 @router.post(
     "/cte-simplificado",
     summary="Gera e assina um CT-e Simplificado (modelo 57, tpCTe 5 ou 6; não transmite)",
@@ -129,14 +140,15 @@ async def gerar_cte_simplificado(
     sessao: Annotated[AsyncSession, Depends(get_session)],
     conf: Annotated[Settings, Depends(get_settings)],
 ) -> Response:
+    # Geração local, sem transmissão: o documento sai e fica em homologação (`tpAmb=2`).
+    ambiente = AmbienteFiscal.HOMOLOGACAO
+    _conferir_ibscbs(payload, ambiente)
     certificado = await _certificado_do_tenant(sessao, tenant, conf)
     # Antes de reservar número: assinar com A1 de outro CNPJ queimaria a sequência.
     exigir_certificado_do_emitente(certificado, payload.emitente.cnpj)
     payload = await _identidade_documento(
         payload, tenant=tenant, sessao=sessao, modelo=numeracao.MODELO_CTE
     )
-    # Geração local, sem transmissão: o documento sai e fica em homologação (`tpAmb=2`).
-    ambiente = AmbienteFiscal.HOMOLOGACAO
     try:
         dados = await com_responsavel_tecnico(
             payload.para_dominio(ambiente=tp_amb(ambiente)), sessao=sessao, tenant=tenant
@@ -196,6 +208,7 @@ async def emitir_cte_simplificado(
         uf=pedido.emitente.uf,
         ambiente=ambiente,
         assinar=gerar_assinado,
+        conferir=lambda: _conferir_ibscbs(pedido, ambiente),
         para_dominio=com_contingencia(dados, pedido.tipo_emissao, pedido.contingencia),
         tp_emis=pedido.tipo_emissao,
         transmitir=lambda assinado, url: enviar(transporte, url=url, ctesimp_assinado=assinado),
