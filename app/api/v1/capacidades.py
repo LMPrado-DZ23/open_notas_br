@@ -73,9 +73,14 @@ class CapacidadesOut(BaseModel):
     documentos: list[DocumentoCapacidadesOut]
 
 
+#: O TM e o TA são variantes do BP-e: o autorizador, os serviços e o roteiro de credenciamento são os do modelo 63.
+_MODELO_DA_VARIANTE = {"bpe-tm": "63", "bpe-ta": "63"}
+
+
 async def _servicos(
     sessao: AsyncSession, modelo: str, uf: str | None, ambiente: str | None
 ) -> list[str] | None:
+    modelo = _MODELO_DA_VARIANTE.get(modelo, modelo)
     if uf is None or ambiente is None or modelo not in capacidades.MODELOS_SEFAZ:
         return None
     linhas = await sessao.execute(
@@ -92,7 +97,7 @@ def _credenciamento(modelo: str, uf: str | None) -> CredenciamentoOut | None:
     if uf is None:
         return None
     try:
-        dados = roteiro(uf, modelo)
+        dados = roteiro(uf, _MODELO_DA_VARIANTE.get(modelo, modelo))
     except UfSemRoteiro:
         return None
     return CredenciamentoOut(status=dados.status, conferido=dados.conferido)
@@ -107,7 +112,9 @@ def _credenciamento(modelo: str, uf: str | None) -> CredenciamentoOut | None:
 async def listar_capacidades(
     modelo: Annotated[
         str | None,
-        Query(description="55, 65, 57, 67, 58, 62, 66, 75, 76, 99, nfse-nacional, nfse-municipal"),
+        Query(
+            description="55, 65, 57, 67, 58, 62, 63, 66, 75, 76, 99, bpe-tm, bpe-ta, nfse-nacional, nfse-municipal"
+        ),
     ] = None,
     uf: Annotated[str | None, Query(min_length=2, max_length=2, description="sigla da UF")] = None,
     ambiente: Annotated[Literal["homologacao", "producao"] | None, Query()] = None,

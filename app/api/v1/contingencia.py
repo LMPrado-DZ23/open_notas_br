@@ -187,7 +187,7 @@ def _ja_autorizada(
 )
 async def listar(
     status: StatusContingencia | None = None,
-    modelo: Literal["55", "57", "58", "62", "65", "66", "67", "75", "76", "99"] | None = None,
+    modelo: Literal["55", "57", "58", "62", "63", "65", "66", "67", "75", "76", "99"] | None = None,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> list[contingencia.ContingenciaOut]:

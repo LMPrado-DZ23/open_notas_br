@@ -21,7 +21,10 @@ MODELO_RECEBIDO = {
     "enum": ["nfe", "cte", "mdfe"],
     "description": "documento recebido",
 }
-MODELO_REJEICAO = {"type": "string", "enum": ["55", "65", "57", "67", "58", "nfse-nacional"]}
+MODELO_REJEICAO = {
+    "type": "string",
+    "enum": ["55", "65", "57", "67", "58", "62", "63", "75", "76", "99", "nfse-nacional"],
+}
 AMBIENTE = {"type": "string", "enum": ["homologacao", "producao"]}
 CNPJ = {"type": "string", "pattern": REGEX_CNPJ}
 #: O máximo de cada ferramenta é o da rota que ela chama (`le` do `limite`); `tests/test_mcp.py` confere.
@@ -68,14 +71,14 @@ class Ferramenta:
 FERRAMENTAS: Final = (
     Ferramenta(
         "consultar_capacidades",
-        "Lista o que o motor oferece por documento (55, 65, 57, 67, 58, 62, 66, 75, 76, 99, NFS-e), com o estado de cada "
+        "Lista o que o motor oferece por documento (55, 65, 57, 67, 58, 62, 63, 66, 75, 76, 99, BP-e TM e TA, NFS-e), com o estado de cada "
         "operação; com uf e ambiente, os serviços do autorizador cadastrados.",
         "GET",
         "/v1/capacidades",
         {
             "modelo": {
                 "type": "string",
-                "description": "55, 65, 57, 67, 58, 62, 66, 75, 76, 99, nfse-nacional, nfse-municipal",
+                "description": "55, 65, 57, 67, 58, 62, 63, 66, 75, 76, 99, bpe-tm, bpe-ta, nfse-nacional, nfse-municipal",
             },
             "uf": {"type": "string", "pattern": "^[A-Za-z]{2}$"},
             "ambiente": {"type": "string", "enum": ["producao", "homologacao"]},

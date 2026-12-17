@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Response
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime, Field, create_model
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -44,6 +44,7 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
+from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -81,28 +82,44 @@ def montar_router(
     router = APIRouter(prefix=f"/{variante.slug}", tags=[variante.slug])
     nome = variante.nome
 
-    # Em tempo de execução o corpo tem o leiaute da variante; para o mypy, o envelope comum.
+    # Em tempo de execução o corpo tem o leiaute da variante; para o mypy, o envelope comum. Os esquemas levam o nome da
+    # variante (`PedidoBpeTmIn`, `EmitirBpeTmIn`...): classe criada dentro da função sairia no OpenAPI com o nome interno.
+    camel = "".join(parte.capitalize() for parte in variante.slug.split("-"))
+    descricao_ambiente = (
+        f"produção: modelo {variante.slug} habilitado no tenant e escopo `producao`"
+    )
+    descricao_contingencia = (
+        "contingência off-line (tpEmis 2): o documento é gerado com dhCont e xJust e NÃO é transmitido; "
+        "a transmissão é a posterior, por POST /v1/contingencia/{chave}/transmitir"
+    )
     if TYPE_CHECKING:
 
         class PedidoIn(PedidoBase):
             pass
 
+        class EmitirIn(PedidoIn):
+            ambiente: Literal["homologacao", "producao"] = Field(default="homologacao")
+            contingencia: ContingenciaBPeIn | None = None
+
     else:
-
-        class PedidoIn(PedidoBase):
-            emitente: emitente_in
-            documento: documento_in
-
-    class EmitirIn(PedidoIn):
-        ambiente: Literal["homologacao", "producao"] = Field(
-            default="homologacao",
-            description=f"produção: modelo {variante.slug} habilitado no tenant e escopo `producao`",
+        PedidoIn = create_model(
+            f"Pedido{camel}In",
+            __base__=PedidoBase,
+            __module__=__name__,
+            emitente=(emitente_in, ...),
+            documento=(documento_in, ...),
         )
-        contingencia: ContingenciaBPeIn | None = Field(
-            default=None,
-            description=(
-                "contingência off-line (tpEmis 2): o documento é gerado com dhCont e xJust e NÃO é transmitido; "
-                "a transmissão é a posterior, por POST /v1/contingencia/{chave}/transmitir"
+        EmitirIn = create_model(
+            f"Emitir{camel}In",
+            __base__=PedidoIn,
+            __module__=__name__,
+            ambiente=(
+                Literal["homologacao", "producao"],
+                Field(default="homologacao", description=descricao_ambiente),
+            ),
+            contingencia=(
+                ContingenciaBPeIn | None,
+                Field(default=None, description=descricao_contingencia),
             ),
         )
 
@@ -301,9 +318,15 @@ def montar_router(
             db: AsyncSession = Depends(get_session),
         ) -> Response:
             documento = await buscar_documento(db, tenant, chave, variante)
-            pdf = gerar_representacao(
-                "bpe", servico.xml_da_representacao(documento), formato="dabpe"
-            )
+            try:
+                pdf = gerar_representacao(
+                    "bpe", servico.xml_da_representacao(documento), formato="dabpe"
+                )
+            except ErroRepresentacao as exc:
+                raise ErroDeCliente(
+                    CodigoErro.REPRESENTACAO_BLOQUEADA,
+                    detalhe=f"não foi possível gerar o PDF: {exc}",
+                ) from exc
             return Response(content=pdf, media_type="application/pdf")
 
     @router.post(

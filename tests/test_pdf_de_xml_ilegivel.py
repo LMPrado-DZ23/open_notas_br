@@ -1,4 +1,4 @@
-"""XML guardado que não dá para representar responde `REPRESENTACAO_BLOQUEADA`, nunca 500 (DC-e, NFCom, NFAg, NFGás, NF3e).
+"""XML guardado que não dá para representar responde `REPRESENTACAO_BLOQUEADA`, nunca 500 (DC-e, NFCom, NFAg, NFGás, NF3e, BP-e, TM e TA).
 
 Cenário e rotas da varredura de arquivos por consumidor (`tests/test_consumidores_storage.py`).
 """
@@ -14,11 +14,9 @@ from tests.seguranca_rotas import CASOS, _chamar
 from tests.test_consumidores_storage import PDF_DE_XML_REAL
 
 cenario = seguranca_rotas.cenario
-#: As do BP-e, do TM e do TA seguem no lote deles.
-ROTAS = sorted(rota for rota in PDF_DE_XML_REAL if "/bpe" not in rota)
 
 
-@pytest.mark.parametrize("rota", ROTAS)
+@pytest.mark.parametrize("rota", sorted(PDF_DE_XML_REAL))
 async def test_xml_ilegivel_e_representacao_bloqueada(
     cliente, sessao_db, cenario, rota: str
 ) -> None:
@@ -26,6 +24,13 @@ async def test_xml_ilegivel_e_representacao_bloqueada(
         update(FiscalDocument)
         .where(FiscalDocument.tenant_id == cenario["tenant_a"])
         .values(xml_assinado="<outro/>", xml_autorizado="<outro/>")
+    )
+    # O TA é reconhecido pela raiz do XML gravado (raiz ilegível é BP-e normal): o dele mantém a raiz e perde o conteúdo.
+    ta = "<BPeTA xmlns='http://www.portalfiscal.inf.br/bpe'/>"
+    await sessao_db.execute(
+        update(FiscalDocument)
+        .where(FiscalDocument.chave == cenario["ids"]["bpe_ta"][0])
+        .values(xml_assinado=ta, xml_autorizado=ta)
     )
     await sessao_db.commit()
     caso = CASOS[rota]

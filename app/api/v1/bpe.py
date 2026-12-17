@@ -43,6 +43,7 @@ from app.core.transmissao import (
     exigir_producao_habilitada,
 )
 from app.core.ufs import UfDesconhecida, codigo_de
+from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
@@ -669,7 +670,12 @@ async def dabpe(
     chave: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
 ) -> Response:
     documento = await buscar_documento(db, tenant, chave)
-    pdf = gerar_representacao("bpe", servico.xml_da_representacao(documento), formato="dabpe")
+    try:
+        pdf = gerar_representacao("bpe", servico.xml_da_representacao(documento), formato="dabpe")
+    except ErroRepresentacao as exc:
+        raise ErroDeCliente(
+            CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
+        ) from exc
     return Response(content=pdf, media_type="application/pdf")
 
 
