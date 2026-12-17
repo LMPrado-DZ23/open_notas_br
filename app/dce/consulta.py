@@ -7,7 +7,8 @@ o `protDCe` e os eventos com protocolo (`procEventoDCe`, 0-N).
 
 **Eventos.** No `consSitDCeTiposBasico_v1.00.xsd` cada `procEventoDCe` do retorno é um invólucro com **um** `xs:any`
 ("Retornar procEventoDCe da versão correspondente do evento DCe autorizado"): lê-se o `procEventoDCe` (`TProcEvento`)
-dentro dele; outro conteúdo não é prova e é ignorado. Sem retorno real versionado, esta leitura não foi conferida
+dentro dele. Cada um é lido à parte e conferido por quem grava: o que está fora do leiaute ou não prova é ignorado, com
+rastro, e a consulta segue com o resto. Sem retorno real versionado, esta leitura não foi conferida
 contra o autorizador.
 
 Status: `consStatServDCe` (tpAmb, cUF, xServ "STATUS"); §5.3.5: 107 em operação, 108 e 109 paralisado.
@@ -15,7 +16,8 @@ Status: `consStatServDCe` (tpAmb, cUF, xServ "STATUS"); §5.3.5: 107 em operaç�
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import copy
+from dataclasses import dataclass
 
 from lxml import etree
 
@@ -30,19 +32,7 @@ CSTAT_CANCELADA = "101"
 CSTAT_NAO_CONSTA = "217"
 CSTAT_EM_OPERACAO = "107"
 _NS = {"d": NS}
-_PEDIDO = "d:eventoDCe/d:infEvento"
-_RETORNO = "d:retEventoDCe/d:infEvento"
-
-
-@dataclass(frozen=True, slots=True)
-class EventoConsultado:
-    tipo: str
-    sequencia: int
-    cstat: str
-    protocolo: str | None
-    #: O `procEventoDCe` inteiro e, dentro dele, o `eventoDCe` assinado.
-    xml: bytes
-    evento: bytes
+_EVENTO = "d:procEventoDCe"
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,7 +40,8 @@ class Situacao:
     cstat: str
     motivo: str | None
     autorizacao: ResultadoDCe
-    eventos: tuple[EventoConsultado, ...] = field(default_factory=tuple)
+    #: Cada evento listado, como documento à parte e sem conferência: prova é com `app.dce.evento.prova_listada`.
+    eventos: tuple[bytes, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,24 +83,22 @@ def _texto(raiz: etree._Element, caminho: str) -> str | None:
     return (raiz.findtext(caminho, namespaces=_NS) or "").strip() or None
 
 
+def _eventos(raiz: etree._Element) -> tuple[bytes, ...]:
+    """O que vem em cada invólucro (ou ele próprio, se o evento vier sem invólucro), um documento por evento: o `Id` é
+    `xs:ID`, e dois iguais no mesmo documento fariam o segundo ser recusado."""
+    return tuple(
+        etree.tostring(proc, with_tail=False)
+        for item in raiz.iterfind(_EVENTO, _NS)
+        for proc in item.findall(_EVENTO, _NS) or [item]
+    )
+
+
 def interpretar(raiz: etree._Element) -> Situacao:
-    eventos = [
-        EventoConsultado(
-            tipo=_texto(proc, f"{_PEDIDO}/d:tpEvento") or "",
-            sequencia=int(_texto(proc, f"{_PEDIDO}/d:nSeqEvento") or "0"),
-            cstat=_texto(proc, f"{_RETORNO}/d:cStat") or "",
-            protocolo=_texto(proc, f"{_RETORNO}/d:nProt"),
-            xml=etree.tostring(proc),
-            evento=etree.tostring(pedido),
-        )
-        for proc in raiz.iterfind("d:procEventoDCe/d:procEventoDCe", _NS)
-        for pedido in proc.iterfind("d:eventoDCe", _NS)
-    ]
     return Situacao(
         cstat=_texto(raiz, "d:cStat") or "",
         motivo=_texto(raiz, "d:xMotivo"),
         autorizacao=interpretar_retorno(raiz),
-        eventos=tuple(eventos),
+        eventos=_eventos(raiz),
     )
 
 
@@ -136,7 +125,12 @@ async def consultar(transporte: TransporteSOAP, *, url: str, chave: str, tp_amb:
     resposta: RespostaSefaz = await ClienteSefaz(transporte).chamar(
         url=url, xml_fiscal=montar(chave=chave, tp_amb=tp_amb), servico=SERVICO
     )
-    raiz = _conferido(resposta.elemento, "retConsSitDCe_v1.00.xsd")
+    raiz = resposta.elemento
+    # Os eventos são conferidos um a um (`prova_listada`): um fora do leiaute não derruba a resposta.
+    sem_eventos = copy.deepcopy(raiz)
+    for item in sem_eventos.findall(_EVENTO, _NS):
+        sem_eventos.remove(item)
+    _conferido(sem_eventos, "retConsSitDCe_v1.00.xsd")
     if _texto(raiz, "d:tpAmb") != tp_amb or _texto(raiz, "d:chDCe") != chave:
         raise RespostaForaDoLeiaute("a resposta da consulta é de outra DC-e ou de outro ambiente")
     return interpretar(raiz)
@@ -155,7 +149,6 @@ __all__ = [
     "CSTAT_NAO_CONSTA",
     "SERVICO",
     "SERVICO_STATUS",
-    "EventoConsultado",
     "Situacao",
     "StatusServico",
     "consultar",

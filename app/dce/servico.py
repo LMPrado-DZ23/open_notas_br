@@ -36,6 +36,7 @@ Produção fica **desligada por padrão**, por tenant: exige o modelo `dce` habi
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -84,6 +85,8 @@ from app.nfe.reconciliacao import foi_cancelada, tem_autorizacao
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from notasbr.cadastros import mesma_raiz, mesmo_cnpj, raiz_cnpj
 from notasbr.chave import cnpj_da_chave
+
+logger = logging.getLogger(__name__)
 
 #: Valor do modelo em `tenants.producao_modelos` (o mesmo slug do `/v2`).
 SLUG = "dce"
@@ -435,13 +438,19 @@ async def _prova_do_cancelamento(
     if registro is not None and registro.proc_evento is not None:
         return
     for item in situacao.eventos:
-        resultado = evento.prova_listada(
-            item.xml,
-            chave=documento.chave or "",
-            ambiente=_ambiente(documento),
-            protocolo=documento.protocolo,
-        )
-        if resultado is None:
+        try:
+            resultado, pedido = evento.prova_listada(
+                item,
+                chave=documento.chave or "",
+                ambiente=_ambiente(documento),
+                protocolo=documento.protocolo,
+            )
+        except evento.EventoSemProva as exc:
+            # Para o diagnóstico: o id interno e o campo, sem o valor (a chave embute o CNPJ).
+            logger.warning(
+                "dce_evento_da_consulta_sem_prova",
+                extra={"documento_id": str(documento.id), "campo": exc.campo},
+            )
             continue
         if registro is None:
             registro = _novo_cancelamento(documento)
@@ -449,8 +458,8 @@ async def _prova_do_cancelamento(
         registro.cstat = resultado.cstat
         registro.motivo = resultado.motivo
         registro.protocolo_evento = resultado.protocolo
-        registro.xml_evento = item.evento.decode("utf-8")
-        registro.proc_evento = item.xml.decode("utf-8")
+        registro.xml_evento = pedido.decode("utf-8")
+        registro.proc_evento = item.decode("utf-8")
         _marcar_cancelada(documento, resultado.motivo)
         return
 
@@ -647,10 +656,9 @@ def _desfecho_do_evento(
     """Resultado do `retEventoDCe` (válido no XSD) e o `procEventoDCe`, que só existe com a prova do registro."""
     xsd.validar(retorno, "retEventoDCe_v1.00.xsd")
     resultado = evento.interpretar_retorno(retorno)
-    if resultado.alheio(chave=chave, ambiente=ambiente) or (
-        resultado.registrado and not resultado.prova(chave=chave, ambiente=ambiente)
-    ):
-        raise ErroDCe("ambiente, chave, tipo ou sequência ausente ou divergente")
+    campo = resultado.divergente(chave=chave, ambiente=ambiente)
+    if campo is not None:
+        raise ErroDCe(f"{campo} ausente ou diferente do enviado")
     return resultado, evento.montar_proc(assinado, retorno) if resultado.registrado else None
 
 

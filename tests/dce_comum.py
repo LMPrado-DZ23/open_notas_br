@@ -169,9 +169,10 @@ def ret_cons_sit(
     cstat: str = "100",
     com_protocolo: bool = True,
     eventos: str = "",
+    crus: str = "",
     tp_amb_protocolo: str = "2",
 ) -> bytes:
-    """`retConsSitDCe` (Visão Geral §5.2.2) com o protocolo e os `procEventoDCe` dados."""
+    """`retConsSitDCe` (Visão Geral §5.2.2) com o protocolo e os `procEventoDCe` dados; `crus` vão como estão, antes deles."""
     grupo = prot_dce(chave, tp_amb=tp_amb_protocolo) if com_protocolo else ""
     # Cada evento vem no invólucro `procEventoDCe` do `consSitDCeTiposBasico_v1.00.xsd` (um `xs:any`).
     eventos = "".join(
@@ -181,7 +182,7 @@ def ret_cons_sit(
     return envelope(
         f'<retConsSitDCe xmlns="{NS}" versao="1.00"><tpAmb>2</tpAmb><verAplic>PR</verAplic>'
         f"<cStat>{cstat}</cStat><xMotivo>Situacao {cstat}</xMotivo><cUF>41</cUF>"
-        f"<dhRecbto>{DH_RECEBIMENTO}</dhRecbto><chDCe>{chave}</chDCe>{grupo}{eventos}"
+        f"<dhRecbto>{DH_RECEBIMENTO}</dhRecbto><chDCe>{chave}</chDCe>{grupo}{crus}{eventos}"
         "</retConsSitDCe>",
         "DCeConsulta",
     )

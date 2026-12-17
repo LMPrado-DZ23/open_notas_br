@@ -8,10 +8,13 @@ comprovante íntegro, no fim do mesmo caminho, cancela.
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from app.db.models.contrato_v2 import EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
 
 from tests import dce_comum as c
@@ -131,3 +134,98 @@ async def test_comprovante_adulterado_nao_cancela_por_nenhum_caminho(
     assert corpo.get("cancelado") is True or corpo["estado"] in ("cancelado", "registrado"), corpo
     assert (await r.unico(FiscalDocument)).cancelado_em is not None
     assert (await r.unico(NfeEvento)).protocolo_evento == c.PROTOCOLO_EVENTO
+
+
+def _involucro(conteudo: str, atributos: str = 'versao="1.00"') -> str:
+    return f"<procEventoDCe {atributos}>{conteudo}</procEventoDCe>"
+
+
+#: Eventos fora do leiaute, no retorno da consulta: cada um é ignorado, com rastro, sem derrubar a resposta.
+FORA_DO_LEIAUTE: dict[str, Callable[[str], str]] = {
+    "sequência que não é número": lambda proc: _involucro(
+        _no_retorno("nSeqEvento", "x")(_no_pedido("nSeqEvento", "x")(proc))
+    ),
+    "outro conteúdo no invólucro": lambda _proc: _involucro("<outro>x</outro>"),
+    "invólucro vazio": lambda _proc: _involucro(""),
+    "invólucro sem versão": lambda proc: _involucro(_sem_o_cancelamento(proc), ""),
+    "dois eventos no invólucro": lambda proc: _involucro(_sem_o_cancelamento(proc) * 2),
+    "mesmo Id, com o retorno de outra DC-e": lambda proc: _involucro(
+        _no_retorno("chDCe", OUTRA_CHAVE)(proc)
+    ),
+}
+
+
+@pytest.mark.parametrize("adulterar", FORA_DO_LEIAUTE.values(), ids=FORA_DO_LEIAUTE)
+async def test_evento_fora_do_leiaute_nao_derruba_a_consulta_nem_esconde_o_valido(
+    cliente, tenant, transporte_falso, caplog, adulterar: Callable[[str], str]
+) -> None:
+    chave = await r.autorizada(cliente, tenant, transporte_falso)
+    integro = c.proc_cancelamento(await r.unico(FiscalDocument))
+    ruim = adulterar(integro)
+    rota = f"/v1/dce/{chave}/consultar"
+
+    r.responder(transporte_falso, lambda _c: c.ret_cons_sit(chave, crus=ruim))
+    with caplog.at_level(logging.WARNING, logger="app.dce.servico"):
+        so_o_ruim = await r.post(cliente, tenant, rota)
+    assert so_o_ruim.status_code == 200, so_o_ruim.text
+    assert so_o_ruim.json()["autorizado"] is True
+    rastros = [x for x in caplog.records if x.message == "dce_evento_da_consulta_sem_prova"]
+    assert rastros and all(x.campo for x in rastros)
+    assert all(OUTRA_CHAVE not in str(x.__dict__) and chave not in x.campo for x in rastros)
+
+    r.responder(
+        transporte_falso, lambda _c: c.ret_cons_sit(chave, cstat="101", crus=ruim, eventos=integro)
+    )
+    com_o_valido = await r.post(cliente, tenant, rota)
+    assert com_o_valido.json()["cancelado"] is True, com_o_valido.text
+    assert (await r.unico(NfeEvento)).protocolo_evento == c.PROTOCOLO_EVENTO
+
+
+async def test_evento_sem_o_involucro_tambem_e_lido(cliente, tenant, transporte_falso) -> None:
+    chave = await r.autorizada(cliente, tenant, transporte_falso)
+    solto = c.proc_cancelamento(await r.unico(FiscalDocument))
+    r.responder(transporte_falso, lambda _c: c.ret_cons_sit(chave, cstat="101", crus=solto))
+    consulta = await r.post(cliente, tenant, f"/v1/dce/{chave}/consultar")
+    assert consulta.json()["cancelado"] is True, consulta.text
+
+
+@pytest.mark.parametrize(
+    "adulterar",
+    [_no_retorno("nProt", None), _de_outra_dce, _sem_o_cancelamento],
+    ids=["sem-protocolo", "de-outra-dce", "fora-do-leiaute"],
+)
+async def test_v2_evento_listado_sem_prova_nao_libera_o_reenvio(
+    cliente, tenant, transporte_falso, adulterar: Callable[[str], str]
+) -> None:
+    """Listado sem prova não é ausente. Só a consulta que não lista evento nenhum dá `nao_registrado`."""
+    rota = await _v2_evento(cliente, tenant, transporte_falso)
+    documento = await r.unico(FiscalDocument)
+    proc = adulterar(c.proc_cancelamento(documento))
+    await r.mudar(EventoV2, created_at=datetime.now(UTC) - timedelta(minutes=11))
+
+    r.responder(transporte_falso, lambda _c: c.ret_cons_sit(documento.chave, eventos=proc))
+    assert (await r.post(cliente, tenant, rota)).json()["estado"] == "situacao_incerta"
+
+    r.responder(transporte_falso, lambda _c: c.ret_cons_sit(documento.chave))
+    assert (await r.post(cliente, tenant, rota)).json()["estado"] == "nao_registrado"
+
+
+@pytest.mark.parametrize(
+    ("retorno", "campo"),
+    [
+        ({"chDCe": OUTRA_CHAVE}, "chDCe"),
+        ({"tp_amb": "1"}, "tpAmb"),
+        ({"tpEvento": "110112"}, "tpEvento"),
+        ({"nSeqEvento": None}, "nSeqEvento"),
+    ],
+)
+async def test_recusa_da_resposta_direta_diz_o_campo_sem_o_valor(
+    cliente, tenant, transporte_falso, caplog, retorno: dict, campo: str
+) -> None:
+    """A chave de outra DC-e embute o CNPJ de outro emitente."""
+    chave = await r.autorizada(cliente, tenant, transporte_falso)
+    r.responder(transporte_falso, lambda _c: c.ret_evento(chave, **retorno))
+    resposta = await r.post(cliente, tenant, f"/v1/dce/{chave}/cancelar", r.JUSTIFICATIVA)
+    assert resposta.status_code == 504 and campo in resposta.text, resposta.text
+    for texto in (resposta.text, caplog.text):
+        assert OUTRA_CHAVE not in texto and "110112" not in texto

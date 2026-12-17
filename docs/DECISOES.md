@@ -1014,6 +1014,9 @@ grupo G, §3 leiaute), NT CT-e 2026.004 v1.02 (§2 valor líquido e 1054, §6 fo
   confere o mesmo e mais: pedido e retorno com a chave, o tipo, a sequência e o ambiente desta DC-e, o autor da chave e o
   protocolo da autorização gravada no `evCancDCe`. Antes, só o retorno era conferido, e um pedido de outra DC-e dentro do
   `xs:any` da consulta bastava para cancelar.
+- **Evento listado que não prova nada** é ignorado com rastro (id interno e o campo, sem o valor), e a consulta segue:
+  cada evento é lido como documento à parte, e um fora do leiaute não derruba a resposta nem esconde o válido. No `/v2`,
+  listado sem prova não é ausente: o evento continua incerto, e só a consulta sem evento nenhum dá `nao_registrado`.
 - **Mesma declaração refeita em contingência:** `contingencia_offline` fica fora da impressão da `Idempotency-Key`, e a
   repetição devolve a DC-e gravada. Com circuito aberto nada fica gravado no `/v1`, e a mesma chave emite off-line. O
   SOAP Fault não libera outra emissão (decisão da revisão do lote: não prova que a DC-e ficou de fora); a consulta decide.

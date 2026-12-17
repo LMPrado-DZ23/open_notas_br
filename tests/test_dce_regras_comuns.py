@@ -187,6 +187,9 @@ class TestProducao:
         assert resposta.json()["autorizado"] is True, resposta.text
         assert urls == [servicos.url(servicos.AUTORIZACAO, tp_amb="1")]
         assert "homologacao" not in urls[0]
+        contador = await unico(NumeracaoIdentidade)
+        identidade = (contador.modelo, contador.cnpj_emitente, contador.serie, contador.ambiente)
+        assert identidade == (99, c.CNPJ, 1, "1"), "produção não divide a sequência da homologação"
 
     async def test_cancelamento_travado_na_v1_e_na_v2(
         self, cliente, tenant, transporte_falso, sem_efeito

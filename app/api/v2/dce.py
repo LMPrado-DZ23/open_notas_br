@@ -801,7 +801,7 @@ async def reconsultar_evento(
     db: AsyncSession = Depends(get_session),
     transporte_real: TransporteSOAP = Depends(nfe_emissao.obter_transporte),
 ) -> EventoV2Out:
-    """ONB-040: a consulta lista o cancelamento com prova → `registrado`; a DC-e consta autorizada, sem o evento, e a
+    """ONB-040: a consulta lista o cancelamento com prova → `registrado`; a DC-e consta autorizada, sem evento listado, e a
     transmissão original já terminou → `nao_registrado` (a mesma `idempotencia` pode ir de novo); qualquer outra
     resposta mantém `situacao_incerta`."""
     registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
@@ -848,6 +848,8 @@ async def reconsultar_evento(
         await _marcar_registrado(db, tenant, registro, item, gravado)
     elif (
         situacao.cstat in CSTAT_AUTORIZADA
+        # Listado sem prova não é ausente (o cancelamento é o único evento da DC-e): a mesma `idempotencia` não vai de novo.
+        and not situacao.eventos
         and datetime.now(UTC) - item.created_at >= EVENTO_ATIVO_MAXIMO
     ):
         item.estado = "nao_registrado"

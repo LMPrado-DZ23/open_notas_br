@@ -49,6 +49,14 @@ TAG_USUARIO = {"CNPJ": "CNPJUsEmit", "CPF": "CPFUsEmit", "idOutros": "IdOutrosUs
 _NS = {"d": NS}
 
 
+class EventoSemProva(ErroDCe):
+    """O evento listado não prova o cancelamento desta DC-e. `campo` diz o que não bate, sem o valor."""
+
+    def __init__(self, campo: str) -> None:
+        super().__init__(f"evento sem prova: {campo}")
+        self.campo = campo
+
+
 @dataclass(frozen=True, slots=True)
 class ResultadoEvento:
     cstat: str
@@ -67,24 +75,23 @@ class ResultadoEvento:
             self.protocolo and re.fullmatch(r"[0-9]{16}", self.protocolo)
         )
 
-    def alheio(self, *, chave: str, ambiente: str) -> bool:
-        """O retorno fala de outro ambiente, DC-e, tipo ou sequência: nada diz deste cancelamento."""
-        return (
-            self.ambiente != ambiente
-            or self.chave not in (None, chave)
-            or self.tipo not in (None, TIPO_CANCELAMENTO)
-            or self.sequencia not in (None, str(SEQUENCIA_CANCELAMENTO))
-        )
-
-    def prova(self, *, chave: str, ambiente: str) -> bool:
-        """Registro **deste** cancelamento: protocolo, ambiente, chave, tipo e sequência têm de vir e bater.
+    def divergente(self, *, chave: str, ambiente: str) -> str | None:
+        """O primeiro campo que não é o deste cancelamento (só o nome: a chave de outra DC-e embute o CNPJ de outro).
 
         O `TRetEvento` deixa `chDCe`, `tpEvento` e `nSeqEvento` opcionais (0-1): o retorno sem eles é válido no XSD,
-        mas não diz de qual DC-e nem de qual evento fala. Faltando um, o desfecho sai da consulta, que traz o
-        `procEventoDCe` completo.
+        mas não diz de qual DC-e nem de qual evento fala. O registro tem de trazê-los (faltando um, o desfecho sai da
+        consulta, que traz o `procEventoDCe` completo); a rejeição pode vir sem eles.
         """
-        completo = None not in (self.chave, self.tipo, self.sequencia)
-        return self.registrado and completo and not self.alheio(chave=chave, ambiente=ambiente)
+        for tag, recebido, enviado in (
+            ("tpAmb", self.ambiente, ambiente),
+            ("chDCe", self.chave, chave),
+            ("tpEvento", self.tipo, TIPO_CANCELAMENTO),
+            ("nSeqEvento", self.sequencia, str(SEQUENCIA_CANCELAMENTO)),
+        ):
+            dispensado = recebido is None and tag != "tpAmb" and not self.registrado
+            if recebido != enviado and not dispensado:
+                return tag
+        return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,8 +183,9 @@ def interpretar_retorno(raiz: etree._Element) -> ResultadoEvento:
 
 def prova_listada(
     proc_evento: bytes, *, chave: str, ambiente: str, protocolo: str | None
-) -> ResultadoEvento | None:
-    """O `procEventoDCe` que a consulta lista prova o cancelamento **desta** DC-e? O retorno, ou `None`.
+) -> tuple[ResultadoEvento, bytes]:
+    """O retorno e o `eventoDCe` do `procEventoDCe` que a consulta lista, se ele prova o cancelamento **desta** DC-e;
+    senão, `EventoSemProva` com o campo.
 
     A mesma conferência da resposta direta: lá o pedido é o assinado aqui; na consulta ele vem junto, então também é
     conferido. Válido no XSD, com o pedido **e** o retorno desta chave, deste ambiente, deste tipo e desta sequência,
@@ -193,10 +201,10 @@ def prova_listada(
         assert inf is not None  # obrigatório no `procEventoDCe`, validado acima
         cancelamento = inf.find("d:detEvento/d:evCancDCe", _NS)
         if cancelamento is None:
-            return None
+            raise ErroDCe("sem evCancDCe")
         xsd.validar(etree.tostring(cancelamento), "evCancDCe_v1.00.xsd")
-    except ErroDCe:
-        return None
+    except ErroDCe as exc:
+        raise EventoSemProva("leiaute") from exc
     esperado = {
         "tpAmb": ambiente,
         "CNPJAutor": cnpj_da_chave(chave),
@@ -204,13 +212,22 @@ def prova_listada(
         "tpEvento": TIPO_CANCELAMENTO,
         "nSeqEvento": str(SEQUENCIA_CANCELAMENTO),
     }
-    do_pedido = {tag: inf.findtext(f"d:{tag}", namespaces=_NS) for tag in esperado}
-    if do_pedido != esperado or cancelamento.findtext("d:nProt", namespaces=_NS) != protocolo:
-        return None
+    for tag, valor in esperado.items():
+        if inf.findtext(f"d:{tag}", namespaces=_NS) != valor:
+            raise EventoSemProva(f"eventoDCe/{tag}")
+    if cancelamento.findtext("d:nProt", namespaces=_NS) != protocolo:
+        raise EventoSemProva("evCancDCe/nProt")
     retorno = proc.find("d:retEventoDCe", _NS)
     assert retorno is not None  # idem
     resultado = interpretar_retorno(retorno)
-    return resultado if resultado.prova(chave=chave, ambiente=ambiente) else None
+    if not resultado.registrado:
+        raise EventoSemProva("retEventoDCe/nProt")
+    campo = resultado.divergente(chave=chave, ambiente=ambiente)
+    if campo is not None:
+        raise EventoSemProva(f"retEventoDCe/{campo}")
+    pedido = inf.getparent()
+    assert pedido is not None  # idem
+    return resultado, etree.tostring(pedido, with_tail=False)
 
 
 def montar_proc(evento_assinado: bytes, retorno: etree._Element) -> bytes:
@@ -238,6 +255,7 @@ __all__ = [
     "SERVICO",
     "TIPO_CANCELAMENTO",
     "Autor",
+    "EventoSemProva",
     "ResultadoEvento",
     "assinar",
     "autor_da_dce",
