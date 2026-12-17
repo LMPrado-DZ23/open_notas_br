@@ -538,3 +538,20 @@ async def test_orig_fica_no_imposto_antes_do_grupo_de_icms_e_nao_dentro_dele(
     imposto.remove(orig)
     imposto.find(f"{NS}ICMS00").insert(0, orig)
     assert erros_xsd(etree.tostring(raiz), "nfgas-1.00/nfgas_v1.00.xsd") != []
+
+
+@pytest.mark.parametrize("caso", ["icms10", "icms70"])
+async def test_mva_acima_de_cem_por_cento_e_aceita(cliente, tenant, caso: str) -> None:
+    """`pMVAST` é `TDec_0302a04Opc` (três inteiros): 120% é MVA comum, e não alíquota (revisão do PR #232)."""
+    imposto, totais, _ = copy.deepcopy(CASOS[caso])
+    imposto[caso.upper()]["pMVAST_ppm"] = 1_200_000
+
+    resposta = await cliente.post(
+        "/v1/nfgas",
+        json=_pedido(documento=_icms(c.documento(), imposto, **totais)),
+        headers=tenant["cabecalho"],
+    )
+
+    assert resposta.status_code == 200, resposta.text
+    assert erros_xsd(resposta.content, "nfgas-1.00/nfgas_v1.00.xsd") == []
+    assert etree.fromstring(resposta.content).find(f".//{NS}pMVAST").text == "120.00"
