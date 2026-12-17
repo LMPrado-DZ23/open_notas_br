@@ -1032,10 +1032,34 @@ CT-e 2026.005 SN v1.01 (§3, §4 e §6); NT 2025.002-RTC v1.61 (C22, UB66a a UB6
 ## 2026-12-17 — CT-e OS de transporte de valores exige o fim da prestação (H020a, rejeição 380)
 
 Fonte: NT CT-e 2025.001 v1.14b, §14, p. 20: "UF de fim e Município de Fim da prestação devem estar preenchidos". Código:
-`app/cteos/gerador.py` (`falta_fim_da_prestacao`) e `app/api/v1/transportes_cteos.py`.
+`app/cteos/grupo_h.py` (`falta_fim_da_prestacao`) e `app/api/v1/transportes_cteos.py`.
 
 - **Vigência**: "Esta regra será aplicada em produção somente a partir de 05/01/2026". Vale a data de emissão em
   Brasília: a emissão de 04/01/2026 ainda passa em produção. Para homologação a NT não dá data; o cronograma (p. 3 e 4)
   traz a mudança na versão 1.00, já implantada, e a regra vale sempre. A rota que só gera é sempre homologação.
 - O campo `fim` já existia no pedido e continua opcional no esquema, porque o excesso de bagagem não o exige.
 - A recusa é `422 REGRA_LEIAUTE`, antes do certificado, do número e da rede; o gerador repete a conferência.
+
+## 2026-12-17 — Regras do grupo H do CT-e OS conferidas com o pedido
+
+Fontes: MOC CT-e 4.00, Anexo I, item 2.2; NT CT-e 2025.001 v1.14b, §15, p. 20 (UFs da 617); MOC CT-e 4.00, Visão Geral,
+item 12 (CFOP); tabela de municípios do IBGE (`data/ibge_municipios.json`). Código: `app/cteos/grupo_h.py`.
+
+| Assunto | Regras | Rejeições |
+|---|---|---|
+| município do emitente, do tomador, do início e do fim: na UF e na tabela do IBGE | H085, H086, H089, H090, H117 a H120 | 712, 713, 447, 536, 456, 541, 414, 542 |
+| CNPJ e CPF do tomador | H087, H088 | 444, 445 |
+| IE do tomador pelo `indIEToma` | H091, H092, H093 | 481, 482, 617 |
+| CFOP de transporte | H058 | 676 |
+| chave do BP-e referenciado | H029 | 891 |
+
+- **Recusa** `422 REGRA_LEIAUTE`, com o campo do pedido e a regra, todas juntas, antes do certificado, do número e da rede.
+  O gerador repete as conferências.
+- **Uma implementação só**: município, documento e IE do tomador e CFOP estão em `app/cte/comum.py`, usados pelo CT-e 57,
+  pelo Simplificado e pelo CT-e OS. As mensagens e as regras dos dois primeiros não mudaram; a lista de UF da 617 do
+  Simplificado continua a da NT 2024.002.
+- **Só a 676 do CFOP**: a 519 e a 524 (CFOP pela UF de início e fim) não existem no grupo H, então não se aplicam.
+- **Fica com o autorizador a 753 (H021, percurso)**: a regra "será aplicada considerando as divisas possíveis", e não há
+  tabela oficial de divisas entre UF versionada. Também a 209 e a 448, dígito da IE por UF.
+- Sem tomador (só o excesso de bagagem o dispensa), as regras do tomador não são aplicadas.
+- O ano da chave do BP-e vai até o maior entre o de hoje e o da emissão: a regra compara com o da autorização.
