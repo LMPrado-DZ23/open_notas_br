@@ -178,6 +178,7 @@ CRITICOS: dict[str, tuple[str, ...]] = {
     "app.certificates.cofre": (
         "tests/test_fase2_certificado.py",
         "tests/test_cofre_geradores_ramos.py",
+        "tests/test_cofre_envelope.py",
         "tests/test_transporte_mtls.py",
         "tests/test_cofre_icp_brasil.py",
     ),
@@ -185,7 +186,11 @@ CRITICOS: dict[str, tuple[str, ...]] = {
     "app.certificates.icp_brasil": ("tests/test_cofre_icp_brasil.py",),
     "app.certificates.revogacao": ("tests/test_cofre_icp_brasil.py",),
     "app.certificates.titular": ("tests/test_cofre_icp_brasil.py",),
-    "app.core.auditoria": ("tests/test_auditoria.py", "tests/test_auditoria_cadeia.py"),
+    "app.core.auditoria": (
+        "tests/test_auditoria.py",
+        "tests/test_auditoria_cadeia.py",
+        "tests/test_trilha_nao_trava_a_rede.py",
+    ),
     "app.core.auditoria_cadeia": ("tests/test_auditoria_cadeia.py",),
 }
 

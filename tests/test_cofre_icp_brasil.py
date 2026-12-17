@@ -27,6 +27,7 @@ from app.db.models.auditoria import AuditoriaEvento
 from app.db.models.certificado_uso import CertificadoUso
 from app.db.models.tenant import TenantCertificate
 from cryptography import x509
+from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import (
     BestAvailableEncryption,
     Encoding,
@@ -95,6 +96,21 @@ def _ac_com_lcr() -> x509.Certificate:
         uso=uso_de_ac(),
         lcr=(URL_LCR_RAIZ,),
     )
+
+
+def _titular_de_ac_curta() -> tuple[x509.Certificate, rsa.RSAPrivateKey, x509.Certificate]:
+    """Titular emitido por uma AC que vence antes da raiz: o fim da cadeia é o dela."""
+    chave_ac, chave = chave_rsa(), chave_rsa()
+    ac = certificado_de_ac(
+        sujeito=nome("AC Curta"),
+        chave=chave_ac,
+        emissor=PADRAO.nome_raiz,
+        chave_emissor=PADRAO.chave_raiz,
+        fim=AGORA + timedelta(days=30),
+        basicas=x509.BasicConstraints(ca=True, path_length=0),
+        uso=uso_de_ac(),
+    )
+    return PADRAO.titular(chave, emissor=nome("AC Curta"), chave_emissor=chave_ac), chave, ac
 
 
 def _lcrs_boas(transporte: TransporteFalso) -> x509.Certificate:
@@ -211,6 +227,14 @@ class TestRepositorio:
             )
         )
         assert confianca.raizes == (conferida.raiz,)
+
+    def test_caminho_relativo_parte_do_projeto_e_nao_da_pasta_do_processo(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        """O worker pode subir de outra pasta: o pacote oficial continua sendo o do projeto."""
+        monkeypatch.chdir(tmp_path)
+        icp_brasil._montar.cache_clear()
+        assert len(icp_brasil.repositorio(_conf()).intermediarias) > 100
 
     def test_pacote_sem_raiz_utilizavel(self, tmp_path: Path) -> None:
         caminho, sha = self._pacote(tmp_path, PADRAO.ac.public_bytes(Encoding.DER))
@@ -408,6 +432,15 @@ class TestTitular:
         certificado = PADRAO.titular(chave, inicio=datetime.now(UTC) + timedelta(days=2))
         with pytest.raises(ErroCadeia, match="ainda não é válido"):
             _conferir(certificado, chave)
+
+    def test_validade_vale_no_primeiro_instante_e_a_da_ac_acaba_no_ultimo(self) -> None:
+        """RFC 5280: `notBefore` entra; para a AC, o instante do vencimento já é recusado."""
+        certificado, chave, ac = _titular_de_ac_curta()
+        assert _conferir(certificado, chave, extras=(ac,), agora=certificado.not_valid_before_utc)
+        fim = ac.not_valid_after_utc
+        assert _conferir(certificado, chave, extras=(ac,), agora=fim - timedelta(seconds=1))
+        with pytest.raises(ErroCadeia, match="está vencida"):
+            _conferir(certificado, chave, extras=(ac,), agora=fim)
 
     def test_titular_vencido_passa_na_cadeia(self) -> None:
         """Vencido segue a regra de sempre: entra sinalizado e é recusado no uso, com código próprio."""
@@ -874,6 +907,18 @@ class TestConferencia:
             a1, conf=conf, agora=AGORA + timedelta(seconds=12), usar_cache=False
         )
         assert executada
+
+    async def test_cache_nunca_passa_do_vencimento_da_ac(self) -> None:
+        """Conferência guardada perto do fim da AC vale só até ele, mesmo com o prazo do cache mais longo."""
+        certificado, chave, ac = _titular_de_ac_curta()
+        a1 = _a1(certificado, chave, (ac,))
+        fim = ac.not_valid_after_utc
+        guardada, _ = await conferencia.conferir(
+            a1, conf=_conf(certificado_revogacao_cache_falha_s=60), agora=fim - timedelta(seconds=5)
+        )
+        assert guardada.valido_ate == fim
+        with pytest.raises(ErroCadeia, match="está vencida"):
+            await conferencia.conferir(a1, conf=_conf(), agora=fim)
 
     async def test_revogado_levanta_com_codigo(self, transporte) -> None:
         chave = chave_rsa()
