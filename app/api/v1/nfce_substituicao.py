@@ -47,7 +47,7 @@ from app.nfe import cancelamento_substituicao as substituicao
 from app.nfe import evento_servico
 from app.nfe.evento import NS, TP_CANCELAMENTO_SUBSTITUICAO
 from app.nfe.reconciliacao import foi_cancelada
-from app.nfe.transporte import ErroTransporte, TransporteSOAP
+from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 from app.webhooks import service as webhooks
 
@@ -266,6 +266,13 @@ async def cancelar_por_substituicao(
             proxima_acao=(
                 "repita o mesmo pedido: se o primeiro envio chegou, o autorizador responde 573 (duplicidade)"
             ),
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault: o autorizador recusou o envelope, e o evento não existe lá.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou o evento ({exc}); nada foi registrado",
+            motivo=str(exc),
         ) from exc
     except evento_servico.EventoRecusado as exc:
         await auditoria.registrar(
