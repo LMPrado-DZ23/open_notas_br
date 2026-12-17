@@ -11,6 +11,12 @@ from typing import Any
 
 import pytest
 from app.certificates.cofre import ErroCertificado
+from app.contingencia import nfe as contingencia_nfe
+from app.core.catalogo_erros import ErroDeCliente
+from app.db.models.contingencia import DocumentoContingencia
+from app.db.models.invoice import FiscalDocument
+from app.db.session import obter_sessionmaker
+from sqlalchemy import select
 
 from tests.apoio_emissao_municipal import QuedaDoProcesso, derrubada
 from tests.nfe_comum import retorno_evento
@@ -147,6 +153,7 @@ async def test_sem_resposta_a_linha_volta_ao_que_era(
     falha, status, cliente, tenant_pronto, chave, roteador
 ) -> None:
     antes = await _linha(chave)
+    assert antes.epec_motivo is None
     roteador.respostas[URL_AN] = _durante(falha, lambda: asyncio.sleep(0))
     assert (await _epec(cliente, tenant_pronto, chave)).status_code == status
     depois = await _linha(chave)
@@ -187,3 +194,22 @@ async def test_recusa_do_epec_grava_e_libera(cliente, tenant_pronto, chave, rote
     assert (await _epec(cliente, tenant_pronto, chave)).json()["status"] == "epec_recusado"
     roteador.respostas[URL_AN] = epec_136()
     assert (await _epec(cliente, tenant_pronto, chave)).json()["status"] == "pendente"
+
+
+async def test_o_servico_confere_a_marca_mesmo_sem_a_rota(chave, roteador) -> None:
+    """A emissão com tpEmis 4 chama o serviço depois do commit dela: outro pedido pode ter marcado a linha antes."""
+    await _gravar(chave, epec_motivo=EPEC_EM_VOO, proxima_tentativa=OUTRO)
+    async with obter_sessionmaker()() as sessao:
+        linha = (await sessao.scalars(select(DocumentoContingencia))).one()
+        documento = await sessao.get(FiscalDocument, linha.fiscal_document_id)
+        with pytest.raises(ErroDeCliente, match="nada foi reenviado"):
+            await contingencia_nfe.registrar_epec_da_nfe(
+                sessao,
+                tenant_id=linha.tenant_id,
+                ator="teste",
+                linha=linha,
+                documento=documento,
+                certificado=object(),
+                transporte=object(),  # type: ignore[arg-type]
+            )
+    assert roteador.enviados == []

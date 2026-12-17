@@ -463,6 +463,25 @@ async def test_nota_cancelada_por_outro_evento_enquanto_esperava(
     assert resposta.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
 
 
+async def test_mesmo_evento_registrado_por_outro_pedido_antes_do_envio(
+    cliente, tenant_pronto, endpoints, sefaz, monkeypatch
+) -> None:
+    """Outro pedido registra entre a conferência da rota e a do serviço: o mesmo evento volta, e nada sai de novo."""
+    chave, substituta = await _par(cliente, tenant_pronto)
+    original = evento_servico.registrar
+
+    async def outro_antes(*args, **kwargs):
+        monkeypatch.setattr(evento_servico, "registrar", original)
+        outro = await _cancelar(cliente, tenant_pronto, chave, substituta)
+        assert outro.status_code == 201, outro.text
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(evento_servico, "registrar", outro_antes)
+    resposta = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert resposta.status_code == 200, resposta.text
+    assert resposta.json()["ja_estava_registrado"] is True and len(sefaz.eventos) == 1
+
+
 def test_matriz_tem_linha_propria_do_cancelamento_por_substituicao() -> None:
     """A célula genérica de cancelamento não mostra o 110112; a linha própria some só se alguém a apagar."""
     from scripts.matriz import CELULAS, Implementacao, Validacao

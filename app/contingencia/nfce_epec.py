@@ -252,13 +252,12 @@ async def registrar(
     certificado: object,
     transporte: TransporteSOAP,
     antes_de_anotar: AntesDeAnotar = sem_preparo,
-) -> epec.ResultadoEPEC | None:
-    """Envia o EPEC ao RecepcaoEPEC da SEFAZ-SP e anota. Com EPEC já registrado na linha, nada sai (`None`).
+) -> epec.ResultadoEPEC:
+    """Envia o EPEC ao RecepcaoEPEC da SEFAZ-SP e anota.
 
-    Repetir depois do registro não reenvia (e o segundo de dois pedidos ao mesmo tempo recebe 409 da rota): a SEFAZ responderia 485, que não traz o protocolo e não pode apagar o que está gravado.
+    Quem chama (`app.contingencia.nfe.registrar_epec_da_nfe`) não reenvia EPEC já registrado: a SEFAZ responderia 485,
+    que não traz o protocolo e não pode apagar o que está gravado.
     """
-    if contingencia.epec_registro(linha) is not None:
-        return None
     url = exigir_transmissivel(linha.ambiente)
     # Inalcançável sem a definição SOAP: `exigir_transmissivel` recusa antes (pendências 2 e 3).
     assert SERVICO_RECEPCAO is not None

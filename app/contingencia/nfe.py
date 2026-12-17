@@ -276,7 +276,8 @@ async def registrar_epec_da_nfe(
     linha = await reler()
     contingencia.exigir_sem_envio_vigente(linha)
     if linha.modelo == "65" and contingencia.epec_registro(linha) is not None:
-        return  # `nfce_epec.registrar` não reenvia EPEC registrado: nada a marcar nem a anotar
+        # A SEFAZ-SP responderia 485, sem o protocolo: EPEC registrado não sai de novo, e nada muda na linha.
+        return
     reservado = contingencia.reservar_epec(
         linha, ate=retorno_de_evento.agora() + contingencia.RESERVA_DO_ENVIO
     )

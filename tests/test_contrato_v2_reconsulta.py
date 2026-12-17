@@ -165,3 +165,550 @@ async def test_evento_incerto_com_prova_na_consulta_vira_registrado_e_cancela(
     assert documento["estado"] == "cancelado"
     xml = await cliente.get(f"/v2/nfe/documentos/{ref}/eventos/cancelamento/1/xml", headers=cab)
     assert xml.status_code == 200 and b"135260000000077" in xml.content
+    avisos = (
+        await sessao_db.scalars(select(WebhookDelivery).order_by(WebhookDelivery.created_at))
+    ).all()
+    assert [a.tipo_evento for a in avisos][-2:] == [
+        "evento.registrado",
+        "documento.estado_alterado",
+    ]
+
+    # Idempotente: com o veredito gravado, a reconsulta não vai mais à autoridade.
+    transporte_falso["impl"] = _proibido()
+    de_novo = await cliente.post(rota, headers=cab)
+    assert de_novo.json()["estado"] == "registrado" and de_novo.json()["ja_existia"] is True
+    gravados = (
+        await sessao_db.scalars(select(NfeEvento).where(NfeEvento.tipo_evento == "110111"))
+    ).all()
+    assert len(gravados) == 1
+
+
+async def test_evento_listado_sem_protocolo_nao_vira_registrado(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    """Nunca `registrado` sem prova: o `retEvento` sem `nProt` deixa o evento incerto."""
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    pedido_evento, evento_xml = await _evento_incerto(cliente, tenant_pronto, transporte_falso, ref)
+    digest = await _digest(sessao_db, chave)
+    _responder(
+        transporte_falso,
+        situacao(
+            chave,
+            protocolo=prot_nfe(chave, digest),
+            eventos=(evento_xml + ret_evento(chave, nprot=None),),
+        ),
+    )
+    cab = tenant_pronto["cabecalho"]
+    rota = f"/v2/nfe/documentos/{ref}/eventos/{pedido_evento['idempotencia']}/reconsultar"
+    await _envelhecer(sessao_db, pedido_evento["idempotencia"])
+
+    resposta = (await cliente.post(rota, headers=cab)).json()
+
+    assert resposta["estado"] == "situacao_incerta" and resposta["prova_evento"]["nProt"] is None
+    assert (await cliente.get(f"/v2/nfe/documentos/{ref}", headers=cab)).json()["estado"] == (
+        "autorizado"
+    )
+
+
+async def test_evento_que_o_autorizador_nao_tem_volta_a_poder_ser_tentado(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    pedido_evento, _ = await _evento_incerto(cliente, tenant_pronto, transporte_falso, ref)
+    digest = await _digest(sessao_db, chave)
+    cab = tenant_pronto["cabecalho"]
+    rota = f"/v2/nfe/documentos/{ref}/eventos/{pedido_evento['idempotencia']}/reconsultar"
+    sem_evento = situacao(chave, protocolo=prot_nfe(chave, digest))
+
+    # Transmissão recém-feita: a ausência na lista ainda não prova nada.
+    _responder(transporte_falso, sem_evento)
+    assert (await cliente.post(rota, headers=cab)).json()["estado"] == "situacao_incerta"
+
+    await _envelhecer(sessao_db, pedido_evento["idempotencia"])
+    _responder(transporte_falso, sem_evento)
+    veredito = (await cliente.post(rota, headers=cab)).json()
+    assert veredito["estado"] == "nao_registrado"
+
+    # A mesma idempotência transmite de novo, agora com registro.
+    async def registra(*, url, corpo, timeout_s):
+        return retorno_evento(chave=chave, protocolo="135260000000088")
+
+    transporte_falso["impl"] = registra
+    repetido = await cliente.post(
+        f"/v2/nfe/documentos/{ref}/eventos", json=pedido_evento, headers=cab
+    )
+    assert repetido.status_code == 201, repetido.text
+    assert repetido.json()["estado"] == "registrado"
+    assert (await cliente.get(f"/v2/nfe/documentos/{ref}", headers=cab)).json()["estado"] == (
+        "cancelado"
+    )
+    # Corpo diferente com a mesma idempotência continua sendo conflito.
+    outro = {**pedido_evento, "dados": {"justificativa": JUSTIFICATIVA + " de novo"}}
+    conflito = await cliente.post(f"/v2/nfe/documentos/{ref}/eventos", json=outro, headers=cab)
+    assert conflito.status_code == 409
+
+
+async def test_nfe_desconhecida_na_consulta_nao_conclui_nada(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref = corpo["referencia"]
+    pedido_evento, _ = await _evento_incerto(cliente, tenant_pronto, transporte_falso, ref)
+    await _envelhecer(sessao_db, pedido_evento["idempotencia"])
+    _responder(transporte_falso, situacao(doc["chave"], cstat="217"))
+    rota = f"/v2/nfe/documentos/{ref}/eventos/{pedido_evento['idempotencia']}/reconsultar"
+
+    resposta = await cliente.post(rota, headers=tenant_pronto["cabecalho"])
+
+    assert resposta.json()["estado"] == "situacao_incerta"
+
+
+async def test_evento_de_outra_sequencia_ja_gravada_nao_e_confundido(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    """Só conta evento que este serviço ainda não tem gravado: a CC-e 1 já registrada não resolve a 2."""
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    cab = tenant_pronto["cabecalho"]
+
+    async def registra(*, url, corpo, timeout_s):
+        return retorno_evento(chave=chave, tipo="110110", protocolo="135260000000011")
+
+    transporte_falso["impl"] = registra
+    carta = {"correcao": "Corrigir o endereco de entrega para Rua B, 200"}
+    primeira = await cliente.post(
+        f"/v2/nfe/documentos/{ref}/eventos",
+        json={"tipo": "carta_correcao", "idempotencia": referencia(), "dados": carta},
+        headers=cab,
+    )
+    assert primeira.json()["estado"] == "registrado"
+    gravada = await sessao_db.scalar(select(NfeEvento).where(NfeEvento.tipo_evento == "110110"))
+    # O XML gravado tem a declaração; dentro do `procEventoNFe` da consulta ele vem sem ela.
+    primeira_xml = etree.tostring(etree.fromstring(gravada.xml_evento.encode()), encoding="unicode")
+    enviados: dict[str, str] = {}
+
+    async def cai(*, url, corpo, timeout_s):
+        enviados["evento"] = evento_enviado(corpo)
+        raise TimeoutError("sem resposta")
+
+    transporte_falso["impl"] = cai
+    segunda = {"tipo": "carta_correcao", "idempotencia": referencia(), "dados": carta}
+    assert (
+        await cliente.post(f"/v2/nfe/documentos/{ref}/eventos", json=segunda, headers=cab)
+    ).status_code == 504
+    digest = await _digest(sessao_db, chave)
+    # A consulta lista só a sequência 1 (já nossa): a 2 não está lá.
+    _responder(
+        transporte_falso,
+        situacao(
+            chave,
+            protocolo=prot_nfe(chave, digest),
+            eventos=(
+                primeira_xml
+                + ret_evento(chave, tipo="110110", sequencia=1, nprot="135260000000011"),
+            ),
+        ),
+    )
+    rota = f"/v2/nfe/documentos/{ref}/eventos/{segunda['idempotencia']}/reconsultar"
+    so_a_primeira = await cliente.post(rota, headers=cab)
+    assert so_a_primeira.status_code == 200, so_a_primeira.text
+    assert so_a_primeira.json()["estado"] == "situacao_incerta"
+
+    _responder(
+        transporte_falso,
+        situacao(
+            chave,
+            protocolo=prot_nfe(chave, digest),
+            eventos=(
+                primeira_xml
+                + ret_evento(chave, tipo="110110", sequencia=1, nprot="135260000000011"),
+                enviados["evento"]
+                + ret_evento(chave, tipo="110110", sequencia=2, nprot="135260000000012"),
+            ),
+        ),
+    )
+    resolvida = (await cliente.post(rota, headers=cab)).json()
+    assert resolvida["estado"] == "registrado" and resolvida["sequencia"] == 2
+    # Carta de correção não muda o estado do documento.
+    assert (await cliente.get(f"/v2/nfe/documentos/{ref}", headers=cab)).json()["estado"] == (
+        "autorizado"
+    )
+
+
+async def test_reconsulta_de_evento_sem_resposta_e_504_e_nada_muda(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    await _consulta_cadastrada(sessao_db)
+    corpo, _ = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref = corpo["referencia"]
+    pedido_evento, _ = await _evento_incerto(cliente, tenant_pronto, transporte_falso, ref)
+    rota = f"/v2/nfe/documentos/{ref}/eventos/{pedido_evento['idempotencia']}/reconsultar"
+
+    async def cai(*, url, corpo, timeout_s):
+        raise TimeoutError("sem resposta")
+
+    transporte_falso["impl"] = cai
+    resposta = await cliente.post(rota, headers=tenant_pronto["cabecalho"])
+
+    assert resposta.status_code == 504
+    assert resposta.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+    assert resposta.json()["pode_ter_sido_processada"] is True
+
+
+async def test_resposta_sobre_outra_chave_e_recusada_sem_gravar(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref = corpo["referencia"]
+    pedido_evento, _ = await _evento_incerto(cliente, tenant_pronto, transporte_falso, ref)
+    outra = doc["chave"][:-1] + ("0" if doc["chave"][-1] != "0" else "1")
+    _responder(transporte_falso, situacao(outra, cstat="217"))
+    rota = f"/v2/nfe/documentos/{ref}/eventos/{pedido_evento['idempotencia']}/reconsultar"
+
+    resposta = await cliente.post(rota, headers=tenant_pronto["cabecalho"])
+
+    assert resposta.status_code == 504 and resposta.json()["pode_ter_sido_processada"] is True
+    evento = await sessao_db.scalar(
+        select(EventoV2).where(EventoV2.idempotencia == pedido_evento["idempotencia"])
+    )
+    assert evento.estado == "situacao_incerta"
+
+
+async def test_reconsulta_de_evento_inexistente_e_404(cliente, tenant_pronto, transporte_falso):
+    corpo, _ = await _emitido(cliente, tenant_pronto, transporte_falso)
+    resposta = await cliente.post(
+        f"/v2/nfe/documentos/{corpo['referencia']}/eventos/{referencia()}/reconsultar",
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert resposta.status_code == 404
+    assert resposta.json()["codigo"] == "EVENTO_NAO_ENCONTRADO"
+
+
+def test_evento_de_outra_chave_na_consulta_e_ignorado():
+    chave = "52261211222333000181550010000000011000000011"
+    outra = "52261211222333000181550010000000021000000021"
+    evento = (
+        f'<evento xmlns="{NS}" versao="1.00"><infEvento Id="ID1101115226">'
+        f"<chNFe>{outra}</chNFe><tpEvento>110111</tpEvento><nSeqEvento>1</nSeqEvento>"
+        "</infEvento></evento>"
+    )
+    raiz = etree.fromstring(
+        f'<retConsSitNFe xmlns="{NS}"><procEventoNFe versao="1.00">{evento}'
+        f"{ret_evento(outra, nprot='135260000000001')}</procEventoNFe></retConsSitNFe>".encode()
+    )
+    assert reconsulta._eventos(raiz, chave) == ()
+    assert len(reconsulta._eventos(raiz, outra)) == 1
+
+
+# ------------------------------------------------------------------ prova incompleta já com protocolo (ONB-031)
+
+
+async def _incerto_com_protocolo(cliente, tenant_pronto, transporte_falso) -> tuple[dict, dict]:
+    """`protNFe` com 100 mas sem `tpAmb`/`dhRecbto`: protocolo gravado, prova incompleta."""
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso, impl=autorizar_enviado)
+    assert doc["estado"] == "situacao_incerta" and doc["prova"]["nProt"] == "135260000000001"
+    return corpo, doc
+
+
+async def test_reconsulta_completa_a_prova_incompleta(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _incerto_com_protocolo(cliente, tenant_pronto, transporte_falso)
+    chave = doc["chave"]
+    _responder(
+        transporte_falso,
+        situacao(
+            chave,
+            protocolo=prot_nfe(chave, await _digest(sessao_db, chave), nprot="152260000000003"),
+        ),
+    )
+
+    resposta = await cliente.post(
+        f"/v2/nfe/documentos/{corpo['referencia']}/reconsultar", headers=tenant_pronto["cabecalho"]
+    )
+
+    assert resposta.status_code == 200, resposta.text
+    resolvido = resposta.json()
+    assert resolvido["estado"] == "autorizado"
+    assert resolvido["prova"]["nProt"] == "152260000000003"
+    assert resolvido["prova"]["tpAmb"] == "2" and resolvido["prova"]["dhRecbto"]
+    xml = await cliente.get(
+        f"/v2/nfe/documentos/{corpo['referencia']}/xml", headers=tenant_pronto["cabecalho"]
+    )
+    assert xml.status_code == 200 and b"152260000000003" in xml.content
+
+
+@pytest.mark.parametrize(
+    "resposta_consulta",
+    [
+        pytest.param(lambda chave, digest: situacao(chave, cstat="217"), id="nao_consta"),
+        pytest.param(
+            lambda chave, digest: situacao(
+                chave, protocolo=prot_nfe(chave, digest, completo=False)
+            ),
+            id="protocolo_de_outro_ambiente",
+        ),
+        pytest.param(
+            lambda chave, digest: situacao(chave, protocolo=prot_nfe(chave, digest, nprot="")),
+            id="protocolo_sem_nprot",
+        ),
+    ],
+)
+async def test_resposta_sem_prova_completa_nao_mexe_na_prova_gravada(
+    cliente, tenant_pronto, transporte_falso, sessao_db, resposta_consulta
+):
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _incerto_com_protocolo(cliente, tenant_pronto, transporte_falso)
+    chave = doc["chave"]
+    antes = await sessao_db.scalar(
+        select(FiscalDocument.xml_autorizado).where(FiscalDocument.chave == chave)
+    )
+    _responder(transporte_falso, resposta_consulta(chave, await _digest(sessao_db, chave)))
+
+    resposta = await cliente.post(
+        f"/v2/nfe/documentos/{corpo['referencia']}/reconsultar", headers=tenant_pronto["cabecalho"]
+    )
+
+    assert resposta.json()["estado"] == "situacao_incerta"
+    assert resposta.json()["prova"]["nProt"] == "135260000000001"
+    sessao_db.expire_all()
+    depois = await sessao_db.scalar(
+        select(FiscalDocument.xml_autorizado).where(FiscalDocument.chave == chave)
+    )
+    assert depois == antes
+
+
+async def test_prova_completa_gravada_nunca_e_sobrescrita(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    """Outro lado: com a prova já completa, a reconsulta não pergunta nada e não troca o XML."""
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    await sessao_db.execute(
+        update(DocumentoV2)
+        .where(DocumentoV2.referencia == corpo["referencia"])
+        .values(estado="situacao_incerta")
+    )
+    await sessao_db.commit()
+    antes = await sessao_db.scalar(
+        select(FiscalDocument.xml_autorizado).where(FiscalDocument.chave == doc["chave"])
+    )
+    transporte_falso["impl"] = _proibido()
+
+    resposta = await cliente.post(
+        f"/v2/nfe/documentos/{corpo['referencia']}/reconsultar", headers=tenant_pronto["cabecalho"]
+    )
+
+    assert resposta.json()["estado"] == "autorizado"
+    sessao_db.expire_all()
+    depois = await sessao_db.scalar(
+        select(FiscalDocument.xml_autorizado).where(FiscalDocument.chave == doc["chave"])
+    )
+    assert depois == antes
+
+
+# ------------------------------------------------------------------ achado P1 da revisão do PR #182
+
+
+class _Queda(RuntimeError):
+    """O processo cai depois de `registrar` commitar o `NfeEvento` e antes do vínculo com o `EventoV2`."""
+
+
+async def _evento_com_queda_depois_do_registro(
+    cliente, tenant_pronto, transporte_falso, monkeypatch, ref, chave, *, tipo, dados, cstat="135"
+) -> dict:
+    from app.api.v2 import documentos
+
+    real = documentos.evento_servico.registrar
+
+    async def registra_e_cai(*args, **kwargs):
+        await real(*args, **kwargs)
+        raise _Queda("queda entre os dois commits")
+
+    async def autoridade(*, url, corpo, timeout_s):
+        codigo = "110111" if tipo == "cancelamento" else "110110"
+        return retorno_evento(chave=chave, tipo=codigo, cstat=cstat, protocolo="135260000000055")
+
+    transporte_falso["impl"] = autoridade
+    monkeypatch.setattr(documentos.evento_servico, "registrar", registra_e_cai)
+    corpo = {"tipo": tipo, "idempotencia": referencia(), "dados": dados}
+    with pytest.raises(_Queda):
+        await cliente.post(
+            f"/v2/nfe/documentos/{ref}/eventos", json=corpo, headers=tenant_pronto["cabecalho"]
+        )
+    monkeypatch.setattr(documentos.evento_servico, "registrar", real)
+    return corpo
+
+
+async def test_queda_entre_registro_local_e_vinculo_recupera_o_registro_orfao(
+    cliente, tenant_pronto, transporte_falso, sessao_db, monkeypatch
+):
+    """Codex P1: com o `NfeEvento` local órfão, a reconsulta liga o registro em vez de concluir ausência."""
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    pedido_evento = await _evento_com_queda_depois_do_registro(
+        cliente,
+        tenant_pronto,
+        transporte_falso,
+        monkeypatch,
+        ref,
+        chave,
+        tipo="cancelamento",
+        dados={"justificativa": JUSTIFICATIVA},
+    )
+    await _envelhecer(sessao_db, pedido_evento["idempotencia"])
+    transporte_falso["impl"] = _proibido()
+    cab = tenant_pronto["cabecalho"]
+
+    resolvido = await cliente.post(
+        f"/v2/nfe/documentos/{ref}/eventos/{pedido_evento['idempotencia']}/reconsultar", headers=cab
+    )
+
+    assert resolvido.status_code == 200, resolvido.text
+    assert resolvido.json()["estado"] == "registrado"
+    assert resolvido.json()["prova_evento"]["nProt"] == "135260000000055"
+    assert (await cliente.get(f"/v2/nfe/documentos/{ref}", headers=cab)).json()["estado"] == (
+        "cancelado"
+    )
+    gravados = (
+        await sessao_db.scalars(select(NfeEvento).where(NfeEvento.tipo_evento == "110111"))
+    ).all()
+    assert len(gravados) == 1
+
+
+async def test_carta_ja_registrada_localmente_nao_e_transmitida_de_novo(
+    cliente, tenant_pronto, transporte_falso, sessao_db, monkeypatch
+):
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    carta = {"correcao": "Corrigir o endereco de entrega para Rua B, 200"}
+    pedido_evento = await _evento_com_queda_depois_do_registro(
+        cliente, tenant_pronto, transporte_falso, monkeypatch, ref, chave,
+        tipo="carta_correcao", dados=carta,
+    )  # fmt: skip
+    await _envelhecer(sessao_db, pedido_evento["idempotencia"])
+    transporte_falso["impl"] = _proibido()
+    cab = tenant_pronto["cabecalho"]
+    rota = f"/v2/nfe/documentos/{ref}/eventos/{pedido_evento['idempotencia']}/reconsultar"
+
+    assert (await cliente.post(rota, headers=cab)).json()["estado"] == "registrado"
+    repetido = await cliente.post(
+        f"/v2/nfe/documentos/{ref}/eventos", json=pedido_evento, headers=cab
+    )
+    assert repetido.status_code == 200 and repetido.json()["ja_existia"] is True
+
+
+async def test_registro_local_orfao_sem_prova_nunca_vira_nao_registrado(
+    cliente, tenant_pronto, transporte_falso, sessao_db, monkeypatch
+):
+    """573 (duplicidade) não traz prova própria: o evento fica incerto, nunca `nao_registrado`."""
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    pedido_evento = await _evento_com_queda_depois_do_registro(
+        cliente, tenant_pronto, transporte_falso, monkeypatch, ref, chave,
+        tipo="cancelamento", dados={"justificativa": JUSTIFICATIVA}, cstat="573",
+    )  # fmt: skip
+    await _envelhecer(sessao_db, pedido_evento["idempotencia"])
+    digest = await _digest(sessao_db, chave)
+    _responder(transporte_falso, situacao(chave, protocolo=prot_nfe(chave, digest)))
+
+    resposta = await cliente.post(
+        f"/v2/nfe/documentos/{ref}/eventos/{pedido_evento['idempotencia']}/reconsultar",
+        headers=tenant_pronto["cabecalho"],
+    )
+
+    assert resposta.json()["estado"] == "situacao_incerta"
+
+
+async def test_registro_local_de_outro_texto_nao_e_tomado_por_este_pedido(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    """Órfão com outro texto (outra carta) não conta: a ausência na autoridade ainda conclui `nao_registrado`."""
+    await _consulta_cadastrada(sessao_db)
+    corpo, doc = await _emitido(cliente, tenant_pronto, transporte_falso)
+    ref, chave = corpo["referencia"], doc["chave"]
+    cab = tenant_pronto["cabecalho"]
+
+    async def registra(*, url, corpo, timeout_s):
+        return retorno_evento(chave=chave, tipo="110110", protocolo="135260000000011")
+
+    transporte_falso["impl"] = registra
+    primeira = {
+        "tipo": "carta_correcao",
+        "idempotencia": referencia(),
+        "dados": {"correcao": "Corrigir o endereco de entrega para Rua B, 200"},
+    }
+    await cliente.post(f"/v2/nfe/documentos/{ref}/eventos", json=primeira, headers=cab)
+    # Desfaz o vínculo da primeira: o `NfeEvento` dela fica órfão, com o texto dela.
+    await sessao_db.execute(
+        update(EventoV2)
+        .where(EventoV2.idempotencia == primeira["idempotencia"])
+        .values(nfe_evento_id=None)
+    )
+    await sessao_db.commit()
+
+    async def cai(*, url, corpo, timeout_s):
+        raise TimeoutError("sem resposta")
+
+    transporte_falso["impl"] = cai
+    segunda = {
+        "tipo": "carta_correcao",
+        "idempotencia": referencia(),
+        "dados": {"correcao": "Corrigir o numero do endereco para 300"},
+    }
+    await cliente.post(f"/v2/nfe/documentos/{ref}/eventos", json=segunda, headers=cab)
+    await _envelhecer(sessao_db, segunda["idempotencia"])
+    digest = await _digest(sessao_db, chave)
+    _responder(transporte_falso, situacao(chave, protocolo=prot_nfe(chave, digest)))
+
+    resposta = await cliente.post(
+        f"/v2/nfe/documentos/{ref}/eventos/{segunda['idempotencia']}/reconsultar", headers=cab
+    )
+
+    assert resposta.json()["estado"] == "nao_registrado"
+
+
+@pytest.mark.parametrize("caso", ["prova_incompleta", "sem_resposta"])
+async def test_duas_reconsultas_do_documento_ao_mesmo_tempo(
+    caso, cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    """A segunda chega com a primeira na rede: as duas perguntam, nenhuma espera a outra, e o desfecho é um só."""
+    await _consulta_cadastrada(sessao_db)
+    if caso == "prova_incompleta":
+        corpo, _ = await _incerto_com_protocolo(cliente, tenant_pronto, transporte_falso)
+    else:
+
+        async def cai(*, url, corpo, timeout_s):
+            raise TimeoutError("sem resposta")
+
+        transporte_falso["impl"] = cai
+        corpo = pedido(ambiente="homologacao")
+        emitido = await cliente.post(
+            "/v2/nfe/documentos", json=corpo, headers=cabecalho(tenant_pronto["cabecalho"], corpo)
+        )
+        assert emitido.status_code == 504, emitido.text
+    chave = await sessao_db.scalar(select(FiscalDocument.chave))
+    resposta_boa = situacao(chave, protocolo=prot_nfe(chave, await _digest(sessao_db, chave)))
+    rota = f"/v2/nfe/documentos/{corpo['referencia']}/reconsultar"
+    no_meio = []
+
+    async def responder(*, url, corpo, timeout_s):
+        if not no_meio:
+            no_meio.append(None)
+            no_meio[0] = await cliente.post(rota, headers=tenant_pronto["cabecalho"])
+        return resposta_boa
+
+    transporte_falso["impl"] = responder
+    primeira = await cliente.post(rota, headers=tenant_pronto["cabecalho"])
+    assert primeira.status_code == no_meio[0].status_code == 200, primeira.text
+    assert primeira.json()["estado"] == no_meio[0].json()["estado"] == "autorizado"

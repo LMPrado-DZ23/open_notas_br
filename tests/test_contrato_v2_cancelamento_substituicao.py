@@ -18,6 +18,7 @@ from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.ops import WebhookDelivery
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from app.nfe import evento_servico
 from app.nfe.base import digito_verificador
 from app.nfe.validacao import validar_xml
 from lxml import etree
@@ -326,4 +327,25 @@ async def test_dois_pedidos_com_idempotencias_diferentes_enviam_um_so(
     assert no_meio[0].status_code == 409, no_meio[0].text
     assert no_meio[0].json()["codigo"] == "IDEMPOTENCIA_EM_ANDAMENTO"
     assert len(sefaz.eventos) == len(no_meio) == 1
+    assert len((await sessao_db.scalars(select(EventoV2))).all()) == 1
+
+
+async def test_cancelada_por_outro_pedido_antes_do_envio_nao_prende_a_idempotencia(
+    cliente, tenant_pronto, endpoints_65, sefaz, sessao_db, monkeypatch
+) -> None:
+    ref, chave = await _emitida(cliente, tenant_pronto)
+    substituta = await _gravar_substituta(sessao_db, chave)
+    original = evento_servico.registrar
+
+    async def outro_antes(*args, **kwargs):
+        monkeypatch.setattr(evento_servico, "registrar", original)
+        outro = await _pedir(cliente, tenant_pronto, ref, _pedido(substituta))
+        assert outro.status_code == 201, outro.text
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(evento_servico, "registrar", outro_antes)
+    recusada = await _pedir(cliente, tenant_pronto, ref, _pedido(substituta))
+    assert recusada.status_code == 409, recusada.text
+    assert recusada.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
+    assert len(sefaz.eventos) == 1
     assert len((await sessao_db.scalars(select(EventoV2))).all()) == 1

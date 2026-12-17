@@ -205,6 +205,7 @@ async def test_queda_depois_de_registrado_a_repeticao_manda_o_mesmo_e_grava_a_pr
     sefaz.resposta = None
     assert (await PEDIDOS[pedido](cliente, tenant_pronto)).status_code == 409
     await _vencer()
+    await asyncio.sleep(1.1)  # outro `dhEvento`: um evento assinado de novo seria outro XML
     resposta = await PEDIDOS[pedido](cliente, tenant_pronto)
     assert resposta.status_code == 200, resposta.text
     corpo = resposta.json()
@@ -299,6 +300,8 @@ async def test_retorno_sem_o_evento(lote, cliente, tenant_pronto, sefaz) -> None
 async def test_155_fica_pendente_e_a_repeticao_busca_a_prova(cliente, tenant_pronto, sefaz) -> None:
     sefaz.resposta = retorno_evento(chave=CHAVE, cstat="155", motivo="Homologado fora de prazo")
     assert (await _cancelar(cliente, tenant_pronto)).status_code == 422
+    [pendente] = await _eventos()
+    assert (pendente.cstat, pendente.reservado_ate) == (None, None)
     sefaz.resposta = None
     assert (await _cancelar(cliente, tenant_pronto)).json()["registrado"] is True
     assert await _status() == "CANCELADA"
@@ -468,14 +471,17 @@ def test_conteudo_de_xml_ilegivel_ou_sem_os_campos() -> None:
 # ---------------------------------------------------------------- v2
 
 
+@pytest.mark.parametrize("com_linha", [True, False])
 async def test_v2_evento_que_nao_chegou_libera_a_sequencia_na_reconsulta(
-    cliente, tenant_pronto, transporte_falso, sessao_db
+    com_linha, cliente, tenant_pronto, transporte_falso, sessao_db
 ) -> None:
     """A linha pendente é intenção, não registro: não pode prender o evento v2 em `situacao_incerta` para sempre."""
     await _consulta_cadastrada(sessao_db)
     corpo, documento = await _emitido(cliente, tenant_pronto, transporte_falso)
     pedido, _ = await _evento_incerto(cliente, tenant_pronto, transporte_falso, corpo["referencia"])
     assert [e.cstat for e in await _eventos()] == [None]
+    if not com_linha:  # evento v2 de antes desta versão: nenhuma intenção gravada
+        await _executar(delete(NfeEvento))
     await _envelhecer(sessao_db, pedido["idempotencia"])
     chave = documento["chave"]
     digest = await _digest(sessao_db, chave)
@@ -499,7 +505,10 @@ async def test_v2_reconsultas_simultaneas_nao_travam_a_rede(
     pedido, evento = await _evento_incerto(
         cliente, tenant_pronto, transporte_falso, corpo["referencia"]
     )
+    # Evento antigo e nota conhecida: sem reler o evento, a resposta atrasada o daria por não registrado.
+    await _envelhecer(sessao_db, pedido["idempotencia"])
     chave, perguntas = documento["chave"], 0
+    protocolo = prot_nfe(chave, await _digest(sessao_db, chave))
     rota = f"/v2/nfe/documentos/{corpo['referencia']}/eventos/{pedido['idempotencia']}/reconsultar"
 
     async def responder(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
@@ -508,7 +517,8 @@ async def test_v2_reconsultas_simultaneas_nao_travam_a_rede(
         if perguntas == 1:
             no_meio = await cliente.post(rota, headers=tenant_pronto["cabecalho"])
             assert no_meio.json()["estado"] == "registrado", no_meio.text
-        return situacao(chave, eventos=(evento + ret_evento(chave, nprot=PROTOCOLO),))
+        prova = evento + ret_evento(chave, nprot=PROTOCOLO)
+        return situacao(chave, protocolo=protocolo, eventos=(prova,))
 
     transporte_falso["impl"] = responder
     resposta = await cliente.post(rota, headers=tenant_pronto["cabecalho"])
