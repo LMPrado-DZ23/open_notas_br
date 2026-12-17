@@ -1,8 +1,8 @@
 import pytest
 from app.api.v1 import nfce
-from app.api.v1.nfce import exigir_simulacao_fiscal_habilitada
 from app.core.catalogo_erros import ErroDeCliente
 from app.core.config import Settings, validar_ambiente_de_execucao
+from app.core.simulacao import exigir_simulacao_fiscal_habilitada
 
 
 def test_boot_recusa_simulacao_fiscal_em_producao():

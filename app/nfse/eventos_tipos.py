@@ -212,10 +212,11 @@ TIPOS_EVENTO: dict[str, TipoEvento] = {
     ),
 }
 
-#: Tipos operados pelo contribuinte (os demais são de ofício/fisco).
+#: Tipos operados pelo contribuinte (os demais são de ofício/fisco). O 105102 não está aqui: quem o registra é o
+#: Sistema Nacional, ao gerar a substituta de uma DPS com `subst` (Anexo II v1.02, aba "TIPO EVENTOS DE NFSe",
+#: autor "MEmis"); a substituição é `POST /v1/emissoes/{id}/substituicao`.
 TIPOS_DO_CONTRIBUINTE = (
     "101101",
-    "105102",
     "202201",
     "203202",
     "204203",

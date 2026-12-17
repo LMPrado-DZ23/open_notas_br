@@ -19,6 +19,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
+from lxml import etree
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +28,7 @@ from app.core.idempotencia import travar
 from app.db.models.invoice import NfeInutilizacao
 from app.nfe.inutilizacao import (
     CSTAT_HOMOLOGADA,
+    NS,
     Inutilizacao,
     assinar_inutilizacao,
     interpretar_retorno,
@@ -35,6 +37,7 @@ from app.nfe.inutilizacao import (
     validar_inut_nfe,
 )
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
+from app.nfe.validacao import ErroValidacaoNFe
 
 #: 256 = "número já inutilizado": não é erro fatal, é o mesmo fato já registrado.
 CSTAT_JA_INUTILIZADO = "256"
@@ -76,6 +79,60 @@ class InutilizacaoRecusada(Exception):
         super().__init__(f"inutilização recusada: {cstat} {motivo or ''}".strip())
         self.cstat = cstat
         self.motivo = motivo
+
+
+class RetornoDeOutraFaixa(ErroValidacaoNFe):
+    """O `retInutNFe` não descreve a faixa pedida (outro modelo, série, ano, CNPJ, números ou ambiente).
+
+    Resposta trocada ou atrasada: gravá-la seria registrar como inutilizada uma faixa que o autorizador não
+    confirmou. Nada é gravado e o pedido pode ser repetido (o autorizador responde 256 se já tiver feito).
+    É `ErroValidacaoNFe` de resposta, não de pedido: o `/v2` já trata assim (incerto, repetir é seguro).
+    """
+
+
+#: Campos do `infInut` do retorno que identificam a faixa (MOC 7.0 §5.3, `retInutNFe`), e o do pedido.
+_CAMPOS_DA_FAIXA = (
+    ("tpAmb", "tp_amb", False),
+    ("cUF", "cuf", False),
+    ("ano", "ano", False),
+    ("CNPJ", "cnpj", False),
+    ("mod", "modelo", False),
+    ("serie", "serie", True),
+    ("nNFIni", "numero_inicial", True),
+    ("nNFFin", "numero_final", True),
+)
+
+
+def _conferir_faixa(elemento: etree._Element, pedido: Inutilizacao, *, homologada: bool) -> None:
+    """Todo campo de faixa que o retorno traz tem de ser o do pedido, e na homologação (102) todos têm de vir.
+
+    No XSD esses campos e o `nProt` são opcionais (`minOccurs=0`), mas 102 sem a faixa ou sem o protocolo não prova a
+    inutilização. O 256 (já inutilizada) pode vir sem eles.
+    O `infInut` existe: quem chama só chega aqui com cStat 102/256, e `interpretar_retorno` lê esse cStat
+    de `retInutNFe/infInut/cStat` do mesmo `retInutNFe` (o próprio elemento, ou o primeiro descendente)
+    que o caminho abaixo escolhe.
+    """
+    inf = elemento.xpath(
+        "(descendant-or-self::nfe:retInutNFe)[1]/nfe:infInut", namespaces={"nfe": NS}
+    )[0]
+    if homologada and not (inf.findtext(f"{{{NS}}}nProt") or "").strip():
+        raise RetornoDeOutraFaixa("homologação sem nProt: não há protocolo que a prove")
+    for campo, atributo, numerico in _CAMPOS_DA_FAIXA:
+        valor = inf.findtext(f"{{{NS}}}{campo}")
+        if valor is None:
+            if homologada:
+                raise RetornoDeOutraFaixa(f"homologação sem {campo}: não identifica a faixa")
+            continue
+        valor = valor.strip()
+        esperado = getattr(pedido, atributo)
+        if numerico and not (valor.isascii() and valor.isdigit()):
+            # Vazio ou não numérico: a resposta não se lê como faixa; depois da transmissão não é 500.
+            raise RetornoDeOutraFaixa(f"retorno com {campo} ilegível: {valor!r}")
+        igual = int(valor) == int(esperado) if numerico else valor == esperado
+        if not igual:
+            raise RetornoDeOutraFaixa(
+                f"retorno de outra faixa: {campo} {valor} no lugar de {esperado}"
+            )
 
 
 def _chave_da_faixa(
@@ -161,6 +218,8 @@ async def inutilizar(
         servico=servicos_soap.NFE_INUTILIZACAO,
     )
     resultado = interpretar_retorno(resposta.elemento)
+    if resultado.cstat in {CSTAT_HOMOLOGADA, CSTAT_JA_INUTILIZADO}:
+        _conferir_faixa(resposta.elemento, pedido, homologada=resultado.cstat == CSTAT_HOMOLOGADA)
 
     registro = NfeInutilizacao(
         tenant_id=tenant_id,
@@ -204,5 +263,6 @@ __all__ = [
     "FaixaJaInutilizada",
     "InutilizacaoRecusada",
     "ResultadoInutilizacaoRegistrada",
+    "RetornoDeOutraFaixa",
     "inutilizar",
 ]

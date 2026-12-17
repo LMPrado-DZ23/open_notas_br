@@ -314,13 +314,14 @@ class TestItem05Sequencia:
 
 
 class TestItem06ReconciliacaoConcorrente:
-    """Procede: duas reconciliações da mesma fatura passam em fila (linha travada) e só uma grava documento.
+    """Procede: duas reconciliações da mesma fatura gravam um só documento.
 
-    Determinístico, sem relógio: a primeira para dentro do transporte até o teste liberar; a segunda só é
-    liberada depois que o Postgres mostra a espera pelo lock.
+    A garantia mudou de forma em 90cda88 (trava não atravessa a rede, como a nacional em 3c86c9d): a segunda não
+    espera mais a primeira; as duas perguntam ao município e só a que relê a fatura travada ainda `PROCESSANDO`
+    grava. Determinístico, sem relógio: a primeira para dentro do transporte até a segunda terminar.
     """
 
-    async def test_segunda_espera_e_encontra_a_fatura_concluida(
+    async def test_a_resposta_atrasada_encontra_a_fatura_concluida_e_nao_grava(
         self, cliente, sessao_db, prestador, transporte
     ) -> None:
         from app.db.session import obter_sessionmaker
@@ -371,20 +372,17 @@ class TestItem06ReconciliacaoConcorrente:
 
         primeira = asyncio.create_task(reconciliar(primeira_transporte))
         await dentro.wait()
-        segunda = asyncio.create_task(reconciliar(segunda_transporte))
-        while not segunda.done() and not await _alguem_esperando_lock(sessao_db):
-            await asyncio.sleep(0.01)
-        esperou = not segunda.done()
+        # Com a primeira parada no meio da consulta, a segunda vai até o fim: nenhuma trava a segura.
+        assert not await _alguem_esperando_lock(sessao_db)
+        assert await reconciliar(segunda_transporte) is None
+        assert segunda_transporte.chamadas == 1
         liberar.set()
-        resultados = await asyncio.gather(primeira, segunda, return_exceptions=True)
+        assert await primeira is None
 
-        assert esperou, f"a segunda reconciliação não esperou a primeira: {resultados}"
-        assert resultados[0] is None
-        erro = resultados[1]
-        assert isinstance(erro, emissao_service.ReconciliacaoInvalida)
-        assert segunda_transporte.chamadas == 0
         documentos = (await sessao_db.execute(select(FiscalDocument))).scalars().all()
         assert len(documentos) == 1
+        sessao_db.expire_all()
+        assert (await sessao_db.get(Invoice, invoice_id)).status is StatusFatura.AUTORIZADA
 
 
 async def _alguem_esperando_lock(sessao) -> bool:

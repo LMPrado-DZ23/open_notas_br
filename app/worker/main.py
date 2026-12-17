@@ -12,7 +12,12 @@ Jobs:
   provar que o worker **processa**, não apenas que o processo está de pé.
 - `entregar_webhooks` — retenta as entregas vencidas. O backoff real está no
   registro (`proxima_tentativa`); o cron só define a granularidade.
+- `regularizar_nfce_offline` — transmite as NFC-e emitidas em contingência off-line, com reserva por prazo e espera
+  crescente (`app.contingencia.regularizacao_nfce`); consulta a chave antes de reenviar o que ficou sem desfecho.
 - `processar_lote` — processa um lote já criado.
+- `processar_exportacoes` — exportação de XML em lote (ADR 0025): pega da fila no banco os pedidos livres, com
+  trava com dono; a coleta retoma do cursor e a montagem recomeça se o worker cair.
+- `expirar_exportacoes` — apaga a cópia (ZIP e manifesto) das exportações vencidas; o XML fiscal fica.
 - `avisar_certificados_vencendo` — uma vez por dia, aviso `certificado.vencendo` nos limiares de 30, 15, 7
   e 1 dia (ONB-072); o limiar já avisado não se repete.
 """
@@ -63,6 +68,17 @@ async def entregar_webhooks(ctx: dict[str, Any]) -> dict[str, int]:
     async with obter_sessionmaker_worker()() as sessao:
         contagem = await processar_pendentes(sessao)
     logger.info("job_webhooks", extra={"contagem": contagem})
+    return contagem
+
+
+async def regularizar_nfce_offline(ctx: dict[str, Any]) -> dict[str, int]:
+    """Transmite as NFC-e off-line pendentes (MOC 7.0 Anexo IV §2 e §3: até o fim do 1º dia útil seguinte)."""
+    from app.contingencia.regularizacao_nfce import processar_pendentes
+    from app.db.session import obter_sessionmaker_worker
+
+    async with obter_sessionmaker_worker()() as sessao:
+        contagem = await processar_pendentes(sessao)
+    logger.info("job_regularizacao_nfce", extra={"contagem": contagem})
     return contagem
 
 
@@ -150,6 +166,27 @@ async def processar_lote(ctx: dict[str, Any], lote_id: str) -> str:
     return f"lote {lote_id}: {sucesso} sucesso, {falhas} falha(s)"
 
 
+async def processar_exportacoes(ctx: dict[str, Any]) -> dict[str, int]:
+    """Processa os pedidos de exportação livres na fila (um por vez, até 10 por execução)."""
+    from app.db.session import obter_sessionmaker_worker
+    from app.exportacao.processamento import processar_fila
+
+    resultados = await processar_fila(obter_sessionmaker_worker(), get_settings())
+    logger.info("job_exportacoes", extra={"processadas": len(resultados)})
+    return {"processadas": len(resultados)}
+
+
+async def expirar_exportacoes(ctx: dict[str, Any]) -> dict[str, int]:
+    """Apaga a cópia das exportações com prazo vencido."""
+    from app.db.session import obter_sessionmaker_worker
+    from app.exportacao.processamento import expirar_vencidas
+
+    async with obter_sessionmaker_worker()() as sessao:
+        expiradas = await expirar_vencidas(sessao)
+    logger.info("job_exportacoes_expiradas", extra={"expiradas": expiradas})
+    return {"expiradas": expiradas}
+
+
 async def ao_iniciar(ctx: dict[str, Any]) -> None:
     settings = get_settings()
     configurar_logging(settings.log_level, json_output=settings.log_json)
@@ -168,9 +205,12 @@ class WorkerSettings:
     functions: ClassVar[list[Any]] = [
         ping,
         entregar_webhooks,
+        regularizar_nfce_offline,
         processar_lote,
         reconciliar_emissao_pendentes,
         avisar_certificados_vencendo,
+        processar_exportacoes,
+        expirar_exportacoes,
     ]
     cron_jobs: ClassVar[list[Any]] = [
         # A cada 30 segundos: comprova processamento, não só processo vivo.
@@ -178,11 +218,18 @@ class WorkerSettings:
         # Webhook vencida é retentada a cada 15 s. O backoff real está no registro
         # (`proxima_tentativa`); esta frequência só define a granularidade.
         cron(entregar_webhooks, second=set(range(0, 60, 15)), run_at_startup=True),
+        # NFC-e off-line: a cada minuto. A espera real (1, 5, 15, 60 min) e a reserva estão na linha.
+        cron(regularizar_nfce_offline, second={20}, run_at_startup=True),
         # A cada 5 minutos: fatura em `PROCESSANDO` acima de 15 min é interrogada na SEFAZ pelo
         # `id_dps` gravado. Antes disso a DPS pode ainda estar em processamento do outro lado.
         cron(reconciliar_emissao_pendentes, minute=set(range(0, 60, 5))),
         # Uma vez por dia (08:00 UTC): o limiar é em dias, e a chave do fato impede aviso repetido.
         cron(avisar_certificados_vencendo, hour={8}, minute={0}, run_at_startup=True),
+        # A cada 10 s: pedidos de exportação. O teto do job é maior que o padrão porque a montagem de um ZIP grande
+        # não é retomada no meio (ADR 0025); o limite de documentos por pedido limita a duração.
+        cron(processar_exportacoes, second={0, 10, 20, 30, 40, 50}, timeout=3600, unique=True),
+        # De hora em hora: cópias vencidas apagadas (o download também recusa na hora, sem esperar o cron).
+        cron(expirar_exportacoes, minute={5}),
     ]
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
     on_startup = ao_iniciar

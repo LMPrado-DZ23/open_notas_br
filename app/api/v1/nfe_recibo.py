@@ -9,7 +9,9 @@ Consulta é idempotente: circuito + retentativa. Autorização continua sem retr
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,7 +30,7 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.metrics import registro as metricas
 from app.core.transmissao import exigir_escopo_de_transmissao
-from app.db.models.enums import AmbienteFiscal, TipoDocumento
+from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -59,10 +61,12 @@ class ResultadoReciboOut(BaseModel):
     chaves: list[str] = Field(default_factory=list)
 
 
-async def _url_recibo(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) -> str:
+async def _url_recibo(
+    db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal, modelo: str = MODELO_NFE
+) -> str:
     url = await db.scalar(
         select(WebserviceSefaz.url).where(
-            WebserviceSefaz.modelo == MODELO_NFE,
+            WebserviceSefaz.modelo == modelo,
             WebserviceSefaz.uf == uf.upper(),
             WebserviceSefaz.ambiente == tp_amb(ambiente),
             WebserviceSefaz.servico == ServicoSefaz.NFE_RET_AUTORIZACAO,
@@ -71,7 +75,10 @@ async def _url_recibo(db: AsyncSession, *, uf: str, ambiente: AmbienteFiscal) ->
     if url is None:
         raise ErroDeCliente(
             CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
-            detalhe=f"sem endpoint de consulta de recibo para {uf.upper()} no ambiente {ambiente}",
+            detalhe=(
+                f"sem endpoint de consulta de recibo do modelo {modelo} para {uf.upper()} no ambiente "
+                f"{ambiente}"
+            ),
         )
     return url
 
@@ -88,6 +95,10 @@ async def consultar_recibo(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
     ambiente: TpAmbConsulta | None = AMBIENTE_CONSULTA,
+    modelo: Literal["55", "65"] = Query(
+        MODELO_NFE,
+        description="Modelo do lote: 55 (NF-e, padrão) ou 65 (NFC-e emitida com sincrono=false)",
+    ),
 ) -> ResultadoReciboOut:
     exigir_escopo_de_transmissao(tenant)
     if not (recibo.isascii() and recibo.isdigit()) or not (1 <= len(recibo) <= 15):
@@ -102,11 +113,11 @@ async def consultar_recibo(
             db,
             FiscalDocument.tenant_id == tenant.id,
             FiscalDocument.recibo == recibo,
-            FiscalDocument.tipo_documento == TipoDocumento.NFE,
+            FiscalDocument.tipo_documento == reconciliacao.TIPO_DO_MODELO[modelo],
         ),
         pedido=ambiente,
     )
-    url = await _url_recibo(db, uf=uf, ambiente=efetivo)
+    url = await _url_recibo(db, uf=uf, ambiente=efetivo, modelo=modelo)
 
     pedido = montar_consReciNFe(recibo=recibo, ambiente=tp_amb(efetivo))
     validar_pedido(pedido)
@@ -135,7 +146,7 @@ async def consultar_recibo(
     atualizados: list = []
     if resultado.processado and resultado.resultados:
         atualizados = await reconciliacao.aplicar_recibo(
-            db, tenant_id=tenant.id, resultado=resultado
+            db, tenant_id=tenant.id, resultado=resultado, modelo=modelo
         )
         # Só conta autorização depois que o procNFe passou por XSD/XMLDSig e foi
         # persistido; o cStat do retorno, isoladamente, não é prova suficiente.
@@ -153,7 +164,7 @@ async def consultar_recibo(
         tenant_id=tenant.id,
         recurso_id=recibo,
         resultado="autorizada" if autorizadas else resultado.cstat,
-        detalhe={"cstat": resultado.cstat, "uf": uf.upper()},
+        detalhe={"cstat": resultado.cstat, "uf": uf.upper(), "modelo": modelo},
     )
     await db.commit()
 

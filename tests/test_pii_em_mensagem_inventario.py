@@ -39,6 +39,10 @@ _CNPJ_JA_VALIDADO = "CNPJ já aceito (normalizado e com dígito verificador) ant
 _GUARDADO = (
     "CNPJ do emitente só vai ao relatório quando não é CPF (`e_cpf` troca por `(CPF omitido)`)"
 )
+_CNPJ_DO_XML = "CNPJ lido do campo `CNPJ` do XML autorizado (empresa); o CPF do mesmo papel nunca entra no texto"
+_REGRA = (
+    "número da regra do MOC ou papel no leiaute (remetente, tomador...), não o documento da pessoa"
+)
 _STATUS = "status e protocolo gravados da própria nota (`documento` é a linha FiscalDocument), não dado de pessoa"
 
 #: (arquivo, trecho da expressão) -> motivo. Não acrescente aqui CPF, e-mail, telefone ou documento de pessoa.
@@ -92,6 +96,23 @@ EXCECOES: dict[tuple[str, str], str] = {
         "app/nfe/eventos_rtc.py",
         "autor",
     ): "`autor` é o código tpAutor (1 ou 2) do evento, não uma pessoa",
+    ("app/api/v1/nfce.py", "documento.codigo_status or 'SEM_CONF'"): _STATUS,
+    ("app/api/v1/nfce.py", "documento.chave"): _STATUS,
+    (
+        "app/cte/evento_tomador.py",
+        "'pessoa física (CPF)' if cpf else 'desconhecido neste XML'",
+    ): "diz que o tomador é pessoa física; o CPF não entra",
+    ("app/cte/evento_tomador.py", "do_certificado or 'sem CNPJ'"): _CNPJ_DO_CERTIFICADO,
+    ("app/cte/evento_tomador.py", "cnpj_tomador"): _CNPJ_DO_XML,
+    ("app/cte/gerador.py", "regra_cnpj"): _REGRA,
+    ("app/cte/gerador.py", "regra_cpf"): _REGRA,
+    ("app/cte/gerador.py", "tomador.endereco.uf"): "UF do tomador, não identifica pessoa",
+    (
+        "app/ctesimp/gerador.py",
+        "documento.chave",
+    ): "chave de acesso da NF-e transportada (identificador do documento, não de pessoa)",
+    ("app/mdfe/evento_contratante.py", "do_certificado or 'sem CNPJ'"): _CNPJ_DO_CERTIFICADO,
+    ("app/mdfe/evento_contratante.py", "', '.join(contratantes) or 'nenhum'"): _CNPJ_DO_XML,
     ("src/notasbr/regras/chave_regras.py", "documento if not e_cpf else _OMITIDO"): _GUARDADO,
     (
         "src/notasbr/regras/chave_regras.py",

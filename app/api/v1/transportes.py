@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import re
 import secrets
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -27,16 +28,20 @@ from app.core.config import Settings, get_settings
 from app.core.erro_seguro import cnpj_recebido
 from app.cte import REGRA_XSD as REGRA_XSD_CTE
 from app.cte import ErroCTe
+from app.cte.gerador import DadosCTe
 from app.cte.gerador import gerar_assinado as gerar_cte
 from app.cte.schemas import CTeIn
+from app.cteos.gerador import DadosCTeOS
+from app.ctesimp.gerador import DadosCTeSimp
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
 from app.mdfe import REGRA_XSD as REGRA_XSD_MDFE
 from app.mdfe import ErroMDFe
+from app.mdfe.gerador import DadosMDFe
 from app.mdfe.gerador import gerar_assinado as gerar_mdfe
 from app.mdfe.schemas import MDFeIn
-from app.nfe import numeracao
+from app.nfe import numeracao, responsavel_tecnico_servico
 from notasbr.chave import ChaveAcesso, codigo_uf, montar_chave
 
 logger = logging.getLogger(__name__)
@@ -81,6 +86,18 @@ async def _identidade_documento(payload, *, tenant: Tenant, sessao: AsyncSession
             c_nf=f"{secrets.randbelow(100_000_000):08d}",
         )
     return payload.model_copy(update={"numero": numero, "chave": chave})
+
+
+async def com_responsavel_tecnico[D: (DadosCTe, DadosCTeOS, DadosCTeSimp, DadosMDFe)](
+    dados: D, *, sessao: AsyncSession, tenant: Tenant
+) -> D:
+    """`infRespTec` do tenant no CT-e, CT-e OS, CT-e Simplificado e MDF-e (V7 §10.10): CNPJ, contato, e-mail e telefone, sem CSRT.
+
+    Tenant sem os dados (D23) segue sem o grupo. O cofre não é aberto: o XSD desses documentos não define o
+    cálculo do `hashCSRT` (`app.nfe.responsavel_tecnico`).
+    """
+    responsavel = await responsavel_tecnico_servico.sem_csrt(sessao, tenant.id)
+    return replace(dados, responsavel_tecnico=responsavel)
 
 
 def recusa_de_leiaute(exc: Exception, *, regra: str) -> ErroDeCliente:
@@ -166,7 +183,10 @@ async def gerar_cte_assinado(
     # homologação, e o `tpAmb` declarado vem do mesmo valor que é gravado.
     ambiente = AmbienteFiscal.HOMOLOGACAO
     try:
-        xml = gerar_cte(payload.para_dominio(ambiente=tp_amb(ambiente)), certificado)
+        dados = await com_responsavel_tecnico(
+            payload.para_dominio(ambiente=tp_amb(ambiente)), sessao=sessao, tenant=tenant
+        )
+        xml = gerar_cte(dados, certificado)
     except ErroCTe as exc:
         # O schema (documento ou modal) recusou: é erro do cliente (dados), não do servidor.
         raise recusa_de_leiaute(exc, regra=REGRA_XSD_CTE) from exc
@@ -223,7 +243,10 @@ async def gerar_mdfe_assinado(
     # homologação, e o `tpAmb` declarado vem do mesmo valor que é gravado.
     ambiente = AmbienteFiscal.HOMOLOGACAO
     try:
-        xml = gerar_mdfe(payload.para_dominio(ambiente=tp_amb(ambiente)), certificado)
+        dados = await com_responsavel_tecnico(
+            payload.para_dominio(ambiente=tp_amb(ambiente)), sessao=sessao, tenant=tenant
+        )
+        xml = gerar_mdfe(dados, certificado)
     except ErroMDFe as exc:
         # XSD do documento, XSD do modal ou regra do MOC: nada é gravado e o número volta com o rollback.
         raise recusa_de_leiaute(exc, regra=REGRA_XSD_MDFE) from exc

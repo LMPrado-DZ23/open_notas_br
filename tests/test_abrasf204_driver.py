@@ -295,6 +295,30 @@ class TestConsultas:
         assert resultado.sucesso is True
         assert resultado.mensagem is None
 
+    @pytest.mark.parametrize(
+        ("rps_enviados", "sucesso"),
+        [((1,), True), ((1, 2), False), ((2,), False)],
+        ids=["confere", "falta-nota-de-um-rps", "nota-de-outro-rps"],
+    )
+    async def test_lote_processado_confere_o_conjunto_de_rps(
+        self, rps_enviados: tuple[int, ...], sucesso: bool
+    ) -> None:
+        transporte = TransporteFalso(
+            envelope_soap(
+                Operacao.CONSULTAR_LOTE_RPS,
+                resposta(
+                    "ConsultarLoteRpsResposta",
+                    f"<Situacao>4</Situacao><ListaNfse>{comp_nfse(rps=1)}</ListaNfse>",
+                ),
+            )
+        )
+        resultado = await _driver(transporte).consultar_lote(
+            "P9", prestador(), rps=[IdentificacaoRps(numero=n, serie="A1") for n in rps_enviados]
+        )
+        assert resultado.sucesso is sucesso
+        if not sucesso:
+            assert resultado.codigo == "RETORNO_NAO_CORRESPONDE"
+
     async def test_protocolo_invalido_nao_sai(self) -> None:
         transporte = TransporteFalso(b"")
         resultado = await _driver(transporte).consultar_lote("P" * 51, prestador())

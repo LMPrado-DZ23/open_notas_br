@@ -311,8 +311,18 @@ class TotalV2In(Estrito):
 class NfceV2In(Estrito):
     """Dados próprios da NFC-e: URLs públicas da UF para o QR Code v3 e a consulta pela chave."""
 
-    url_qrcode: str = Field(min_length=1, max_length=1000)
-    url_consulta: str = Field(min_length=21, max_length=85)
+    url_qrcode: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=1000,
+        description="omitida, o motor usa a da fonte oficial vigente da UF (app/nfe/qrcode_uf.py)",
+    )
+    url_consulta: str | None = Field(
+        default=None,
+        min_length=21,
+        max_length=85,
+        description="urlChave; omitida, sai a da fonte oficial, como a página mostra",
+    )
 
 
 class PedidoV2In(Estrito):

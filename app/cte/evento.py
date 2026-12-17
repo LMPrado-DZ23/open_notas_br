@@ -77,6 +77,20 @@ SCHEMA_EVENTO = DIR_SCHEMAS / "eventoCTe_v4.00.xsd"
 SCHEMA_DO_DETALHE = {
     "evCancCTe": DIR_SCHEMAS / "evCancCTe_v4.00.xsd",
     "evCCeCTe": DIR_SCHEMAS / "evCCeCTe_v4.00.xsd",
+    # Eventos da prestação (`app.cte.eventos_prestacao`): desacordo, multimodal, GTV, comprovante e insucesso.
+    **{
+        nome: DIR_SCHEMAS / f"{nome}_v4.00.xsd"
+        for nome in (
+            "evPrestDesacordo",
+            "evCancPrestDesacordo",
+            "evRegMultimodal",
+            "evGTV",
+            "evCECTe",
+            "evCancCECTe",
+            "evIECTe",
+            "evCancIECTe",
+        )
+    },
 }
 #: `detalhes[].regra` da recusa de leiaute (`REGRA_LEIAUTE`) nas rotas.
 REGRA_XSD = (

@@ -40,7 +40,7 @@ def _p(valor: object) -> str:
 
 
 class Rotas:
-    """211 rotas públicas do contrato, uma por método."""
+    """240 rotas públicas do contrato, uma por método."""
 
     def __init__(self, chamar: Chamar) -> None:
         self._chamar = chamar
@@ -140,7 +140,7 @@ class Rotas:
         *,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`POST /v1/apuracoes/{apuracao_id}/guia` — Gera a guia da apuração com o provedor configurado"""
+        """`POST /v1/apuracoes/{apuracao_id}/guia` — Gera a guia **simulada** da apuração (recusada em produção)"""
         return self._chamar(
             "POST",
             f"/v1/apuracoes/{_p(apuracao_id)}/guia",
@@ -783,6 +783,23 @@ class Rotas:
             cabecalhos=cabecalhos,
         )
 
+    def post_v1_emissoes_por_invoice_id_substituicao(
+        self,
+        invoice_id: str | int,
+        *,
+        corpo: Any = None,
+        idempotency_key: str | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/emissoes/{invoice_id}/substituicao` — Substitui a NFS-e por outra (DPS com `subst` no nacional, SubstituirNfse no municipal), idempotente por Idempotency-Key"""
+        return self._chamar(
+            "POST",
+            f"/v1/emissoes/{_p(invoice_id)}/substituicao",
+            corpo=corpo,
+            idempotency_key=idempotency_key,
+            cabecalhos=cabecalhos,
+        )
+
     def get_v1_erros(
         self,
         *,
@@ -819,6 +836,73 @@ class Rotas:
         return self._chamar(
             "GET",
             "/v1/eu",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_exportacoes(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/exportacoes` — Exportações que esta credencial alcança"""
+        return self._chamar(
+            "GET",
+            "/v1/exportacoes",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_exportacoes(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/exportacoes` — Pede a exportação de XML em lote (processada pelo worker)"""
+        return self._chamar(
+            "POST",
+            "/v1/exportacoes",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_exportacoes_por_exportacao_id(
+        self,
+        exportacao_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/exportacoes/{exportacao_id}` — Estado, progresso, contagem e arquivo da exportação"""
+        return self._chamar(
+            "GET",
+            f"/v1/exportacoes/{_p(exportacao_id)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def delete_v1_exportacoes_por_exportacao_id(
+        self,
+        exportacao_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`DELETE /v1/exportacoes/{exportacao_id}` — Cancela a exportação e apaga a cópia gerada (o XML fiscal não é tocado)"""
+        return self._chamar(
+            "DELETE",
+            f"/v1/exportacoes/{_p(exportacao_id)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_exportacoes_por_exportacao_id_arquivo(
+        self,
+        exportacao_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/exportacoes/{exportacao_id}/arquivo` — Baixa o ZIP da exportação (XML byte a byte e manifesto.json com SHA-256 de cada um)"""
+        return self._chamar(
+            "GET",
+            f"/v1/exportacoes/{_p(exportacao_id)}/arquivo",
             cabecalhos=cabecalhos,
         )
 
@@ -1195,7 +1279,7 @@ class Rotas:
         corpo: Any = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`PUT /v1/me/responsavel-tecnico` — Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e/NFC-e do tenant"""
+        """`PUT /v1/me/responsavel-tecnico` — Grava os dados do responsável técnico (grupo infRespTec) que vão em toda NF-e, NFC-e, CT-e, CT-e OS e MDF-e do tenant"""
         return self._chamar(
             "PUT",
             "/v1/me/responsavel-tecnico",
@@ -1379,6 +1463,18 @@ class Rotas:
             cabecalhos=cabecalhos,
         )
 
+    def get_v1_nfce_epec_servicos(
+        self,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/nfce/epec/servicos` — Serviços do EPEC da NFC-e (SEFAZ-SP): endereço da fonte e pendências (não consulta a SEFAZ)"""
+        return self._chamar(
+            "GET",
+            "/v1/nfce/epec/servicos",
+            cabecalhos=cabecalhos,
+        )
+
     def post_v1_nfce_gerar(
         self,
         *,
@@ -1399,7 +1495,7 @@ class Rotas:
         *,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v1/nfce/{chave}/cancelamento` — Consulta a intenção local de cancelamento NFC-e"""
+        """`GET /v1/nfce/{chave}/cancelamento` — Cancelamento da NFC-e: o pedido e a situação real do evento 110111 (prova gravada)"""
         return self._chamar(
             "GET",
             f"/v1/nfce/{_p(chave)}/cancelamento",
@@ -1413,10 +1509,25 @@ class Rotas:
         corpo: Any = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`POST /v1/nfce/{chave}/cancelamento` — Enfileira intenção local de cancelamento NFC-e, sem transmissão"""
+        """`POST /v1/nfce/{chave}/cancelamento` — Cancela a NFC-e (evento 110111) — transmite ao autorizador, com a prova gravada"""
         return self._chamar(
             "POST",
             f"/v1/nfce/{_p(chave)}/cancelamento",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfce_por_chave_cancelamento_substituicao(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfce/{chave}/cancelamento-substituicao` — Cancela a NFC-e por substituição (evento 110112, NT 2018.004) — transmite ao autorizador"""
+        return self._chamar(
+            "POST",
+            f"/v1/nfce/{_p(chave)}/cancelamento-substituicao",
             corpo=corpo,
             cabecalhos=cabecalhos,
         )
@@ -1513,7 +1624,7 @@ class Rotas:
         *,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`GET /v1/nfce/{chave}/regularizacao` — Consulta o estado local da regularização NFC-e"""
+        """`GET /v1/nfce/{chave}/regularizacao` — Estado da regularização da NFC-e off-line (a linha que o worker e a rota de transmissão atualizam)"""
         return self._chamar(
             "GET",
             f"/v1/nfce/{_p(chave)}/regularizacao",
@@ -1527,7 +1638,7 @@ class Rotas:
         consulta: Mapping[str, Any] | None = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`POST /v1/nfce/{chave}/regularizacao` — Enfileira NFC-e offline para regularização local, sem transmissão"""
+        """`POST /v1/nfce/{chave}/regularizacao` — Regulariza agora a NFC-e off-line, pelo mesmo caminho do worker (transmite com a mesma chave)"""
         return self._chamar(
             "POST",
             f"/v1/nfce/{_p(chave)}/regularizacao",
@@ -1817,6 +1928,90 @@ class Rotas:
         return self._chamar(
             "GET",
             f"/v1/nfe/{_p(chave)}/situacao",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfse_lotes_rps(
+        self,
+        *,
+        corpo: Any = None,
+        idempotency_key: str | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfse/lotes-rps` — Envia um lote de RPS ao município (RecepcionarLoteRps, assíncrono)"""
+        return self._chamar(
+            "POST",
+            "/v1/nfse/lotes-rps",
+            corpo=corpo,
+            idempotency_key=idempotency_key,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_nfse_lotes_rps_por_lote_id(
+        self,
+        lote_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/nfse/lotes-rps/{lote_id}` — Situação do lote de RPS e de cada item, sem consultar o município"""
+        return self._chamar(
+            "GET",
+            f"/v1/nfse/lotes-rps/{_p(lote_id)}",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_nfse_lotes_rps_por_lote_id_consultar(
+        self,
+        lote_id: str | int,
+        *,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/nfse/lotes-rps/{lote_id}/consultar` — Consulta o município (ConsultarLoteRps) e conclui as notas do lote já processado"""
+        return self._chamar(
+            "POST",
+            f"/v1/nfse/lotes-rps/{_p(lote_id)}/consultar",
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_nfse_municipal_faixa(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/nfse/municipal/faixa` — NFS-e do tenant entre dois números (ConsultarNfsePorFaixa)"""
+        return self._chamar(
+            "GET",
+            "/v1/nfse/municipal/faixa",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_nfse_municipal_prestadas(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/nfse/municipal/prestadas` — NFS-e prestadas pelo tenant no município (ConsultarNfseServicoPrestado)"""
+        return self._chamar(
+            "GET",
+            "/v1/nfse/municipal/prestadas",
+            consulta=consulta,
+            cabecalhos=cabecalhos,
+        )
+
+    def get_v1_nfse_municipal_tomadas(
+        self,
+        *,
+        consulta: Mapping[str, Any] | None = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`GET /v1/nfse/municipal/tomadas` — NFS-e em que o tenant é tomador ou intermediário (ConsultarNfseServicoTomado)"""
+        return self._chamar(
+            "GET",
+            "/v1/nfse/municipal/tomadas",
             consulta=consulta,
             cabecalhos=cabecalhos,
         )
@@ -2207,6 +2402,51 @@ class Rotas:
             cabecalhos=cabecalhos,
         )
 
+    def post_v1_transportes_cte_os_por_chave_desacordo(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte-os/{chave}/desacordo` — Tomador declara a prestação do CT-e OS recebido em desacordo (evento 610110)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/cte-os/{_p(chave)}/desacordo",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_cte_os_por_chave_desacordo_cancelar(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte-os/{chave}/desacordo/cancelar` — Tomador cancela o desacordo do CT-e OS recebido (evento 610111)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/cte-os/{_p(chave)}/desacordo/cancelar",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_cte_os_por_chave_gtv(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte-os/{chave}/gtv` — Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/cte-os/{_p(chave)}/gtv",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
     def get_v1_transportes_cte_os_por_chave_xml(
         self,
         chave: str | int,
@@ -2217,6 +2457,34 @@ class Rotas:
         return self._chamar(
             "GET",
             f"/v1/transportes/cte-os/{_p(chave)}/xml",
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_cte_simplificado(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte-simplificado` — Gera e assina um CT-e Simplificado (modelo 57, tpCTe 5 ou 6; não transmite)"""
+        return self._chamar(
+            "POST",
+            "/v1/transportes/cte-simplificado",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_cte_simplificado_emitir(
+        self,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte-simplificado/emitir` — Emite CT-e Simplificado: gera, assina, valida, transmite (CTeRecepcaoSimpV4) e persiste o protocolo"""
+        return self._chamar(
+            "POST",
+            "/v1/transportes/cte-simplificado/emitir",
+            corpo=corpo,
             cabecalhos=cabecalhos,
         )
 
@@ -2260,6 +2528,111 @@ class Rotas:
         return self._chamar(
             "POST",
             f"/v1/transportes/cte/{_p(chave)}/carta-correcao",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_cte_por_chave_comprovante_entrega(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte/{chave}/comprovante-entrega` — Registra o comprovante de entrega de um CT-e autorizado (evento 110180)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/cte/{_p(chave)}/comprovante-entrega",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_cte_por_chave_comprovante_entrega_cancelar(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar` — Cancela o comprovante de entrega de um CT-e (evento 110181)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/cte/{_p(chave)}/comprovante-entrega/cancelar",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_cte_por_chave_desacordo(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte/{chave}/desacordo` — Tomador declara a prestação do CT-e recebido em desacordo (evento 610110)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/cte/{_p(chave)}/desacordo",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_cte_por_chave_desacordo_cancelar(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte/{chave}/desacordo/cancelar` — Tomador cancela o desacordo do CT-e recebido (evento 610111)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/cte/{_p(chave)}/desacordo/cancelar",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_cte_por_chave_insucesso_entrega(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte/{chave}/insucesso-entrega` — Registra o insucesso na entrega de um CT-e autorizado (evento 110190)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/cte/{_p(chave)}/insucesso-entrega",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_cte_por_chave_insucesso_entrega_cancelar(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar` — Cancela o insucesso na entrega de um CT-e (evento 110191)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/cte/{_p(chave)}/insucesso-entrega/cancelar",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_cte_por_chave_registro_multimodal(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/cte/{chave}/registro-multimodal` — Registra informações do multimodal num CT-e multimodal autorizado (evento 110160)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/cte/{_p(chave)}/registro-multimodal",
             corpo=corpo,
             cabecalhos=cabecalhos,
         )
@@ -2348,6 +2721,21 @@ class Rotas:
             cabecalhos=cabecalhos,
         )
 
+    def post_v1_transportes_mdfe_por_chave_alteracao_pagamento(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/mdfe/{chave}/alteracao-pagamento` — Altera o pagamento do serviço de um MDF-e autorizado (evento 110118)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/mdfe/{_p(chave)}/alteracao-pagamento",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
     def post_v1_transportes_mdfe_por_chave_cancelar(
         self,
         chave: str | int,
@@ -2378,6 +2766,21 @@ class Rotas:
             cabecalhos=cabecalhos,
         )
 
+    def post_v1_transportes_mdfe_por_chave_confirmacao_servico(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/mdfe/{chave}/confirmacao-servico` — Contratante confirma o serviço de um MDF-e recebido (evento 110117)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/mdfe/{_p(chave)}/confirmacao-servico",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
     def post_v1_transportes_mdfe_por_chave_dfe(
         self,
         chave: str | int,
@@ -2404,6 +2807,21 @@ class Rotas:
         return self._chamar(
             "POST",
             f"/v1/transportes/mdfe/{_p(chave)}/encerrar",
+            corpo=corpo,
+            cabecalhos=cabecalhos,
+        )
+
+    def post_v1_transportes_mdfe_por_chave_pagamento_operacao(
+        self,
+        chave: str | int,
+        *,
+        corpo: Any = None,
+        cabecalhos: Mapping[str, str] | None = None,
+    ) -> Any:
+        """`POST /v1/transportes/mdfe/{chave}/pagamento-operacao` — Informa o pagamento da operação de um MDF-e autorizado (evento 110116)"""
+        return self._chamar(
+            "POST",
+            f"/v1/transportes/mdfe/{_p(chave)}/pagamento-operacao",
             corpo=corpo,
             cabecalhos=cabecalhos,
         )
@@ -2810,7 +3228,7 @@ class Rotas:
         corpo: Any = None,
         cabecalhos: Mapping[str, str] | None = None,
     ) -> Any:
-        """`POST /v2/{modelo}/documentos/{referencia}/eventos` — Pede um evento (cancelamento, carta de correção) com prova"""
+        """`POST /v2/{modelo}/documentos/{referencia}/eventos` — Pede um evento (cancelamento, cancelamento por substituição, carta de correção) com prova"""
         return self._chamar(
             "POST",
             f"/v2/{_p(modelo)}/documentos/{_p(referencia)}/eventos",

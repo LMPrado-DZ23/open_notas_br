@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import base64
 from datetime import datetime
-from decimal import Decimal
 
 import pytest
 from app.certificates.cofre import CertificadoA1
 from app.core.fiscal import FUSO_BRASILIA
 from app.cte import ErroCTe, PapelTomador
-from app.cte.gerador import DadosCTe, Parte, gerar, gerar_assinado
+from app.cte.gerador import DadosCTe, Pessoa, gerar, gerar_assinado
 from app.danfe.comum import (
     TEXTO_CTE_CONTINGENCIA,
     avisos_sem_valor_fiscal,
@@ -23,6 +22,8 @@ from cryptography.hazmat.primitives.asymmetric import padding
 from lxml import etree
 
 from notasbr.chave import montar_chave
+from tests.cte_comum import CPF, endereco
+from tests.cte_comum import dados as dados_cte
 from tests.golden_pdf import colapsar, texto_normalizado
 
 NS = "http://www.portalfiscal.inf.br/cte"
@@ -37,33 +38,8 @@ def certificado() -> CertificadoA1:
 
 
 def dados(**extra) -> DadosCTe:
-    chave = montar_chave(
-        c_uf="52",
-        aamm="2611",
-        cnpj="11222333000181",
-        modelo="57",
-        serie="1",
-        numero="1",
-        tp_emis="1",
-        c_nf="12345678",
-    )
-    base = {
-        "numero": 1,
-        "serie": 1,
-        "chave": chave,
-        "emitente": Parte(nome="EMPRESA TESTE", cnpj="11222333000181", ie="123456789"),
-        "destinatario": Parte(nome="DESTINO TESTE", cnpj="11222333000181"),
-        "papel_tomador": PapelTomador.DESTINATARIO,
-        "valor_total": Decimal("100.00"),
-        "peso": Decimal("10.00"),
-        "produto": "CARGA",
-        "data_emissao": datetime(2026, 11, 26, 12, 0),
-        "rntrc": "12345678",
-        "chaves_documentos": ("52" + "1" * 42,),
-        "ambiente": "2",
-    }
-    base.update(extra)
-    return DadosCTe(**base)
+    """O caso completo de `tests.cte_comum` (GO -> DF, ICMS00, tomador destinatário), com `extra` por cima."""
+    return dados_cte(**extra)
 
 
 class TestGeracao:
@@ -96,16 +72,23 @@ class TestVariantesDeTomador:
         assert toma3.find(f"{{{NS}}}toma").text == "3"
 
     def test_outros_usa_toma4_com_documento(self, certificado) -> None:
-        xml = gerar_assinado(dados(papel_tomador=PapelTomador.OUTROS), certificado)
+        from app.cte.comum import Endereco
+
+        tomador = Pessoa(nome="TOMADOR TERCEIRO", cpf=CPF, endereco=Endereco(**endereco()))
+        xml = gerar_assinado(
+            dados(papel_tomador=PapelTomador.OUTROS, tomador=tomador, ind_ie_tomador="9"),
+            certificado,
+        )
         raiz = etree.fromstring(xml)
         toma4 = raiz.find(f".//{{{NS}}}ide/{{{NS}}}toma4")
         assert toma4 is not None
-        assert toma4.find(f"{{{NS}}}CNPJ") is not None
+        assert toma4.findtext(f"{{{NS}}}CPF") == CPF
+        assert toma4.findtext(f"{{{NS}}}xNome") == "TOMADOR TERCEIRO"
 
 
 class TestRecusas:
     def test_sem_chave_de_documento_recusa(self, certificado) -> None:
-        with pytest.raises(ValueError, match="documento de carga"):
+        with pytest.raises(ValueError, match="rejeição 693"):
             gerar_assinado(dados(chaves_documentos=()), certificado)
 
     def test_sem_rntrc_recusa(self, certificado) -> None:
@@ -145,7 +128,7 @@ class TestRecusas:
             gerar_assinado(dados(chave=chave_outro_numero), certificado)
 
     def test_chave_de_documento_invalida_recusa(self, certificado) -> None:
-        with pytest.raises(ValueError, match="documento inválida"):
+        with pytest.raises(ValueError, match="rejeição 843"):
             gerar_assinado(dados(chaves_documentos=("curta",)), certificado)
 
     def test_chave_com_digito_verificador_invalido_recusa(self, certificado) -> None:
@@ -154,11 +137,11 @@ class TestRecusas:
             gerar_assinado(dados(chave=chave_invalida), certificado)
 
     def test_cnpj_divergente_da_chave_recusa(self, certificado) -> None:
-        with pytest.raises(ValueError, match="CNPJ"):
-            gerar_assinado(
-                dados(emitente=Parte(nome="EMPRESA TESTE", cnpj="11444777000161", ie="123456789")),
-                certificado,
-            )
+        from dataclasses import replace
+
+        emitente = replace(dados().emitente, cnpj="11444777000161")
+        with pytest.raises(ValueError, match="CNPJ do emitente diverge"):
+            gerar_assinado(dados(emitente=emitente), certificado)
 
 
 def _chave(tp_emis: str) -> str:

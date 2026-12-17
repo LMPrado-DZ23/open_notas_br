@@ -4,7 +4,7 @@
 > citação de id inexistente e esta página desatualizada.
 
 81 requisitos: 22 atendidos, 33 parciais, 21 faltando, 4 em construção e 1 externos.
-35 ids citados por algum teste.
+37 ids citados por algum teste.
 
 ## Mapa
 
@@ -24,7 +24,7 @@
 | ONB-022 | atendido | `tests/test_contrato_v2_numeracao.py`<br>`tests/test_contrato_v2_operacoes.py` | NF-e e NFC-e |
 | ONB-023 | atendido | `tests/test_contrato_v2_numeracao.py` | NF-e e NFC-e |
 | ONB-030 | parcial | — | `em_contingencia`, `cancelamento_pendente` e `encerrado` nunca são gravados |
-| ONB-031 | atendido | `tests/test_contrato_v2.py::test_protocolo_sem_tpamb_nao_vira_autorizado`<br>`tests/test_contrato_v2_pedido.py`<br>`tests/test_contrato_v2_reconsulta.py` | modelos 55 e 65 |
+| ONB-031 | atendido | `tests/test_contrato_v2.py::test_protocolo_sem_tpamb_nao_vira_autorizado`<br>`tests/test_contrato_v2_pedido.py`<br>`tests/test_contrato_v2_reconsulta.py`<br>`tests/test_respostas_repeticao.py` | modelos 55 e 65 |
 | ONB-032 | atendido | `tests/test_contrato_v2.py::test_emissao_em_simulacao_autoriza_com_prova_completa` | modelos 55 e 65 |
 | ONB-033 | atendido | `tests/test_contrato_v2.py::test_rejeicao_e_denegacao_sao_estado_nao_erro_http` | modelos 55 e 65 |
 | ONB-040 | parcial | `tests/test_contrato_v2.py`<br>`tests/test_contrato_v2_reconsulta.py` | sem estado `processando` no evento |
@@ -38,9 +38,9 @@
 | ONB-070 | parcial | `tests/test_contrato_v2.py`<br>`tests/test_seguranca_bola.py` | produção no `/v2` responde 409 `CAPACIDADE_INDISPONIVEL` |
 | ONB-071 | atendido | `tests/test_seguranca_bola.py::TestAtaque::test_outro_tenant_recebe_o_mesmo_que_recurso_inexistente` | — |
 | ONB-072 | atendido | `tests/test_contrato_v2.py::test_cnpj_base_do_certificado_diferente_do_emitente` | — |
-| ONB-073 | parcial | `tests/test_contrato_v2_credenciais.py`<br>`tests/test_redacao_de_segredo.py` | o CSC nunca é usado; não há RNTRC no cofre |
+| ONB-073 | parcial | `tests/test_contrato_v2_credenciais.py`<br>`tests/test_nfce_qrcode_csc_rota.py`<br>`tests/test_redacao_de_segredo.py` | o CSC nunca é usado; não há RNTRC no cofre |
 | ONB-074 | atendido | `tests/test_contrato_v2_credenciais.py` | — |
-| ONB-080 | parcial | — | faltam `LEIAUTE_INDISPONIVEL_NA_DATA`, `CSC_AUSENTE`, `RNTRC_AUSENTE`, `MUNICIPIO_SEM_DRIVER` |
+| ONB-080 | parcial | `tests/test_nfce_qrcode_csc_rota.py` | faltam `LEIAUTE_INDISPONIVEL_NA_DATA`, `CSC_AUSENTE`, `RNTRC_AUSENTE`, `MUNICIPIO_SEM_DRIVER` |
 | ONB-090 | parcial | — | não há `?data=` |
 | ONB-091 | parcial | — | o pacote declarado é `PL_010h` |
 | ONB-100 | parcial | `tests/test_contrato_v2_conteudo_rota.py` | goldens do conteúdo pronto; falta remessa |
@@ -49,7 +49,7 @@
 | ONB-103 | parcial | — | goldens do conteúdo pronto; falta remessa |
 | ONB-104 | parcial | — | EPEC e SVC pelo `/v2` faltam |
 | ONB-105 | falta | — | CNPJ alfanumérico em emitente, destinatário, chave, DV e certificado |
-| ONB-106 | externo | `tests/test_producao_trava.py`<br>`tests/test_producao_trava.py::test_v2_so_aceita_producao_com_trava_nos_eventos` | D2 |
+| ONB-106 | externo | `tests/test_nfce_eventos_endpoints_rotas.py`<br>`tests/test_producao_trava.py`<br>`tests/test_producao_trava.py::test_v2_so_aceita_producao_com_trava_nos_eventos` | D2 |
 | ONB-110 | parcial | `tests/test_contrato_v2_conteudo_rota.py` | — |
 | ONB-111 | atendido | `tests/test_contrato_v2.py::test_cancelamento_de_nfce` | — |
 | ONB-112 | falta | — | contingência da NFC-e pelo `/v2` |
@@ -75,7 +75,7 @@
 | ONB-151 | falta | — | GTV 110170 |
 | ONB-160 | falta | — | CT-e Simplificado |
 | ONB-170 | parcial | — | só no `/v1` |
-| ONB-171 | parcial | — | falta o 110116 |
+| ONB-171 | parcial | `tests/test_mdfe_evento_rotas.py` | falta o 110116 |
 | ONB-172 | parcial | — | só no `/v1` |
 | ONB-173 | parcial | — | falta o MDF-e com CT-e Simplificado |
 | ONB-174 | parcial | — | só no `/v1` |

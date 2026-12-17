@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, ConfigDict, Field
@@ -10,6 +11,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
+from app.api.v1 import nfe_eventos
 from app.api.v1.nfe_consulta import (
     AMBIENTE_CONSULTA,
     ReconciliacaoOut,
@@ -25,6 +27,7 @@ from app.api.v1.nfe_consulta import (
 from app.api.v1.nfe_emissao import (
     NfeEmitidaOut,
     _ambiente_do_pedido,
+    _emitir_com_epec,
     desfecho_da_emissao,
     obter_cota,
     obter_transporte,
@@ -32,27 +35,32 @@ from app.api.v1.nfe_emissao import (
 )
 from app.certificates import service as certificados
 from app.contingencia import nfe as contingencia_nfe
+from app.contingencia import regularizacao_nfce
 from app.contingencia import servico as contingencia
 from app.core import auditoria, servicos_soap
-from app.core.ambiente import tp_amb
+from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
-from app.core.config import Settings, get_settings
+from app.core.config import get_settings
 from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorIndisponivel
+from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
+from app.core.simulacao import exigir_simulacao_fiscal_habilitada
 from app.core.transmissao import MODELO_NFCE as SLUG_NFCE
 from app.core.transmissao import (
     exigir_escopo_de_transmissao,
     exigir_producao_habilitada,
 )
+from app.db.documento_travado import reler_com_trava
+from app.db.models import contingencia as contingencia_modelo
+from app.db.models.contingencia import STATUS_AUTORIZADA, STATUS_PENDENTE
 from app.db.models.enums import (
     AmbienteFiscal,
     StatusCancelamentoNfce,
     StatusConsultaReciboNfce,
     StatusFatura,
-    StatusRegularizacao,
     TipoDocumento,
 )
 from app.db.models.invoice import FiscalDocument, Invoice
@@ -62,27 +70,30 @@ from app.db.session import get_session
 from app.nfe import (
     cancelamento_nfce_offline,
     consulta_recibo_nfce_offline,
+    evento_servico,
     numeracao,
+    qrcode_uf,
     reconciliacao,
     regularizacao_offline,
+    responsavel_tecnico_servico,
 )
+from app.nfe import csc as csc_nfce
 from app.nfe import servico as emissao
 from app.nfe.consulta import montar_consSitNFe, validar_pedido
+from app.nfe.csc import CscAberto
+from app.nfe.evento import TP_CANCELAMENTO
 from app.nfe.pedido import NfeGeradaOut, PedidoNfceIn, erro_de_leiaute, gerar_nfce_assinado
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
+from app.webhooks import service as webhooks
 
 router = APIRouter(prefix="/nfce", tags=["nfce"])
 
 MODELO_NFCE = "65"
 #: Contingência off-line da NFC-e (MOC 7.0 Anexo IV §3).
 TPEMIS_OFFLINE = "9"
-
-
-def exigir_simulacao_fiscal_habilitada(settings: Settings = Depends(get_settings)) -> None:
-    """Impede que um retorno sintético seja tratado como operação de produção."""
-    if settings.is_production or not settings.simulacao_fiscal_habilitada:
-        raise ErroDeCliente(CodigoErro.SIMULACAO_FISCAL_DESABILITADA)
+#: EPEC da NFC-e, só em SP (NT 2014.003 v1.01 da SEFAZ-SP; `app.contingencia.nfce_epec`).
+TPEMIS_EPEC = "4"
 
 
 def _exigir_simulacao_fiscal_habilitada() -> None:
@@ -91,10 +102,17 @@ def _exigir_simulacao_fiscal_habilitada() -> None:
 
 
 class RegularizacaoOut(BaseModel):
-    """Estado operacional; nunca afirma autorização fiscal."""
+    """Estado da regularização da NFC-e off-line; `autorizada` só com o protocolo gravado no documento."""
 
     chave: str = Field(min_length=44, max_length=44)
-    status: StatusRegularizacao
+    status: Literal[
+        "pending", "processing", "simulated", "not_found", "rejected", "error", "authorized"
+    ] = Field(
+        description=(
+            "pending: na fila; processing: enviada sem desfecho (o worker consulta antes de reenviar); rejected; "
+            "authorized: autorizada com prova; simulated/not_found/error: só no retorno sintético (/simular)"
+        )
+    )
     cstat: str = ""
     motivo: str | None = None
     tentativas: int = Field(ge=0)
@@ -117,12 +135,12 @@ class CancelamentoNfceIn(BaseModel):
     justificativa: str = Field(
         min_length=15,
         max_length=255,
-        description="15 a 255 caracteres (MOC 7.0 §4.9.1); apenas intenção local",
+        description="15 a 255 caracteres (MOC 7.0 §4.9.1); vai inteira no xJust do evento 110111",
     )
 
 
 class CancelamentoNfceOut(BaseModel):
-    """Estado local; nunca afirma cancelamento aceito pela SEFAZ."""
+    """Cancelamento da NFC-e. `autorizada` e `registrado` só com o evento registrado e a prova gravada."""
 
     chave: str = Field(min_length=44, max_length=44)
     justificativa: str
@@ -137,6 +155,25 @@ class CancelamentoNfceOut(BaseModel):
     protocolo: str | None = None
     evento_preparado: bool = False
     evento_preparado_em: datetime | None = None
+    tipo_evento: str | None = Field(
+        default=None, description="110111 quando o evento foi transmitido"
+    )
+    sequencia: int | None = Field(default=None, description="nSeqEvento do evento transmitido")
+    registrado: bool = Field(
+        default=False,
+        description="true quando o cancelamento está registrado no autorizador, com prova",
+    )
+    ja_estava_registrado: bool = Field(
+        default=False,
+        description="true quando nada foi enviado agora (repetição) ou o autorizador respondeu 573 com a prova",
+    )
+    cancelamento_a_confirmar: bool = Field(
+        default=False,
+        description=(
+            "true quando o autorizador respondeu 573 e a consulta não trouxe a prova: a nota não foi marcada como "
+            "cancelada. Repita o pedido para consultar de novo"
+        ),
+    )
 
 
 class CancelamentoNfceSimuladaIn(BaseModel):
@@ -200,6 +237,37 @@ def _cancelamento_out(linha: cancelamento_nfce_offline.NfceCancelamento) -> Canc
     )
 
 
+def _cancelamento_transmitido(
+    linha: cancelamento_nfce_offline.NfceCancelamento | None,
+    *,
+    chave: str,
+    justificativa: str,
+    solicitado_por: str,
+    evento: nfe_eventos.EventoOut,
+) -> CancelamentoNfceOut:
+    """Contrato antigo do cancelamento (campos da intenção local) com o desfecho do evento transmitido."""
+    return CancelamentoNfceOut(
+        chave=chave,
+        justificativa=linha.justificativa if linha is not None else justificativa,
+        solicitado_por=linha.solicitado_por if linha is not None else solicitado_por,
+        origem=linha.origem if linha is not None else "api_key",
+        status=linha.status if linha is not None else StatusCancelamentoNfce.PENDENTE,
+        cstat=evento.cstat,
+        motivo=evento.motivo,
+        simulada=False,
+        # Cancelamento aceito só com prova (`registrado` já exclui o 573 sem ela).
+        autorizada=evento.registrado,
+        protocolo=evento.protocolo,
+        evento_preparado=linha is not None and linha.xml_evento_preparado is not None,
+        evento_preparado_em=linha.evento_preparado_em if linha is not None else None,
+        tipo_evento=evento.tipo_evento,
+        sequencia=evento.sequencia,
+        registrado=evento.registrado,
+        ja_estava_registrado=evento.ja_estava_registrado,
+        cancelamento_a_confirmar=evento.cancelamento_a_confirmar,
+    )
+
+
 def _consulta_recibo_out(
     linha: consulta_recibo_nfce_offline.NfceConsultaRecibo,
 ) -> ConsultaReciboNfceOut:
@@ -236,19 +304,72 @@ async def _url_do_autorizador_nfce(db: AsyncSession, *, uf: str, ambiente: Ambie
 
 
 async def _resposta_nfce_existente(db: AsyncSession, documento: FiscalDocument) -> NfeEmitidaOut:
-    """Converte um documento já associado à chave de idempotência em resposta estável."""
+    """Converte um documento já associado à chave de idempotência em resposta estável.
+
+    Só com desfecho conhecido: autorizada (ou cancelada), veredito do autorizador ou off-line à espera da
+    transmissão. Sem ele, a nota pode existir no autorizador, e a resposta manda consultar, como na NF-e.
+    """
     linha = await contingencia.obter(db, tenant_id=documento.tenant_id, chave=documento.chave or "")
+    pendente = linha is not None and linha.status == STATUS_PENDENTE
+    if not (
+        reconciliacao.tem_autorizacao(documento)
+        or pendente
+        or reconciliacao.veredito_gravado(documento)
+    ):
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                "o desfecho da tentativa anterior desta NFC-e não está confirmado "
+                f"(status gravado: {documento.codigo_status or 'SEM_CONF'}); reemitir pode duplicar"
+            ),
+            proxima_acao=f"consulte /v1/nfce/{documento.chave}/situacao antes de repetir",
+        )
+    vigente = reconciliacao.autorizacao_vigente(documento)
     return NfeEmitidaOut(
         chave=documento.chave or "",
         numero=int(documento.numero or 0),
         serie=int(documento.serie or 1),
-        cstat=documento.codigo_status or "",
-        autorizada=bool(documento.protocolo),
+        cstat=reconciliacao.cstat_gravado(documento),
+        autorizada=vigente,
         protocolo=documento.protocolo,
-        xml_autorizado=documento.xml_autorizado,
+        # Sem autorização, o motivo é o que diz a situação (cancelada, rejeitada, sem confirmação).
+        motivo=None if vigente else reconciliacao.motivo_gravado(documento),
+        xml_autorizado=documento.xml_autorizado if vigente else None,
         ja_existia=True,
         contingencia=contingencia.para_saida(linha) if linha is not None else None,
     )
+
+
+async def _qrcode_do_pedido(
+    db: AsyncSession, tenant: Tenant, pedido: PedidoNfceIn, ambiente: AmbienteFiscal
+) -> tuple[PedidoNfceIn, CscAberto | None]:
+    """Versão e URLs do QR Code conferidas no registry da UF (e preenchidas pela fonte quando o pedido não as traz) e,
+    no v2, o CSC aberto do cofre.
+
+    Antes de reservar número: recusa (422 `PEDIDO_INVALIDO`, com a fonte) ou `CSC_AUSENTE` não queimam a sequência.
+    """
+    codigo = tp_amb(ambiente)
+    try:
+        urls = qrcode_uf.resolver(
+            uf=pedido.emitente.uf,
+            tp_amb=codigo,
+            versao=pedido.versao_qrcode,
+            url_qrcode=pedido.url_qrcode,
+            url_consulta=pedido.url_consulta,
+            tp_emis=pedido.tipo_emissao,
+            # O emitente da NFC-e é CNPJ (`EmitenteIn.cnpj`); o CPF do produtor rural ainda não entra (ONB-113).
+            pessoa_fisica=False,
+            hoje=datetime.now(FUSO_BRASILIA).date(),
+        )
+    except qrcode_uf.QrCodeRecusado as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    pedido = pedido.model_copy(
+        update={"url_qrcode": urls.url_qrcode, "url_consulta": urls.url_consulta}
+    )
+    if pedido.versao_qrcode != "2":
+        return pedido, None
+    csc = await csc_nfce.do_cofre(db, tenant_id=tenant.id, uf=pedido.emitente.uf, tp_amb=codigo)
+    return pedido, csc
 
 
 @router.post(
@@ -306,6 +427,7 @@ async def emitir_nfce(
     exigir_producao_habilitada(
         tenant, modelo=SLUG_NFCE, ambiente=_ambiente_do_pedido(pedido.ambiente)
     )
+    pedido, csc = await _qrcode_do_pedido(db, tenant, pedido, _ambiente_do_pedido(pedido.ambiente))
     try:
         await cota.verificar(str(tenant.id))
     except CotaDeEmissaoExcedida as exc:
@@ -330,6 +452,30 @@ async def emitir_nfce(
         )
 
     ambiente = _ambiente_do_pedido(pedido.ambiente)
+    if pedido.tipo_emissao == TPEMIS_EPEC:
+        # Mesmo caminho do EPEC da NF-e: recusa sem serviço antes do número, grava, registra o evento.
+        if fatura_existente is None:
+            fatura = Invoice(
+                tenant_id=tenant.id,
+                idempotency_key=idempotency_key,
+                status=StatusFatura.PENDENTE,
+                tipo_documento=TipoDocumento.NFCE,
+                ambiente=ambiente,
+                valor_servico="0",
+                descricao_servico="NFC-e emitida em contingência EPEC por /v1/nfce/emitir",
+                competencia=None,
+            )
+            db.add(fatura)
+            await db.flush()
+        return await _emitir_com_epec(
+            db,
+            tenant=tenant,
+            pedido=pedido,
+            certificado=await certificados.abrir_para_uso(db, registro, operacao="assinatura"),
+            transporte=transporte,
+            ambiente=ambiente,
+            fatura=fatura,
+        )
     if pedido.tipo_emissao == TPEMIS_OFFLINE:
         return await _emitir_offline(
             db,
@@ -372,6 +518,7 @@ async def emitir_nfce(
                 url=url,
                 ambiente=ambiente,
                 serie=pedido.serie,
+                ajustar_nota=lambda nota: setattr(nota, "csc", csc),
             ),
             erros_transitorios=(ErroTransporte,),
         )
@@ -563,8 +710,15 @@ async def gerar_nfce_assinada(
     """Devolve o XML NFC-e assinado; não há chamada a autorizador."""
     # Antes de reservar número: ambiente fora do leiaute é 422, sem queimar a sequência.
     ambiente = _ambiente_do_pedido(pedido.ambiente)
+    if pedido.tipo_emissao == TPEMIS_EPEC:
+        # O DANFE do EPEC só existe com o protocolo do evento (NT 2014.003 §03.1a D): gerar sem registrar não serve.
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe="NFC-e em EPEC (tipo_emissao 4) exige o registro do evento: use POST /v1/nfce/emitir",
+        )
     # Gera documento de produção (número reservado; off-line já tem efeito fiscal): mesma trava da emissão.
     exigir_producao_habilitada(tenant, modelo=SLUG_NFCE, ambiente=ambiente)
+    pedido, csc = await _qrcode_do_pedido(db, tenant, pedido, ambiente)
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
         raise ErroDeCliente(
@@ -595,7 +749,15 @@ async def gerar_nfce_assinada(
             contingencia=contingencia.para_saida(emitido.linha),
         )
     numero = await numeracao.reservar(db, tenant.id, serie=pedido.serie, modelo=65)
-    chave, xml = gerar_nfce_assinado(pedido, certificado, numero=numero, serie=pedido.serie)
+    responsavel = await responsavel_tecnico_servico.do_tenant(db, tenant.id, uf=pedido.emitente.uf)
+    chave, xml = gerar_nfce_assinado(
+        pedido,
+        certificado,
+        numero=numero,
+        serie=pedido.serie,
+        responsavel_tecnico=responsavel,
+        csc=csc,
+    )
     documento = FiscalDocument(
         tenant_id=tenant.id,
         tipo_documento=TipoDocumento.NFCE,
@@ -613,36 +775,101 @@ async def gerar_nfce_assinada(
     return NfeGeradaOut(chave=chave, xml=xml, assinado=True, transmitido=False)
 
 
+#: Situação da linha de contingência -> `status` do contrato da regularização (`StatusRegularizacao` mais o
+#: `authorized`, que a fila local não tinha porque não transmitia).
+_STATUS_DA_LINHA = {
+    "pendente": "pending",
+    "sem_confirmacao": "processing",
+    "rejeitada": "rejected",
+    "autorizada": "authorized",
+}
+
+
+async def _regularizacao_da_linha(
+    db: AsyncSession, linha: contingencia_modelo.DocumentoContingencia
+) -> RegularizacaoOut:
+    documento = await db.scalar(
+        select(FiscalDocument).where(
+            FiscalDocument.tenant_id == linha.tenant_id,
+            FiscalDocument.id == linha.fiscal_document_id,
+        )
+    )
+    # Inalcançável sem documento: a linha tem chave estrangeira composta com CASCADE para ele.
+    assert documento is not None
+    autorizada = linha.status == STATUS_AUTORIZADA and reconciliacao.tem_autorizacao(documento)
+    return RegularizacaoOut(
+        chave=linha.chave,
+        status=_STATUS_DA_LINHA[linha.status],
+        cstat=linha.ultimo_cstat or "",
+        motivo=linha.ultimo_motivo,
+        tentativas=linha.tentativas,
+        simulada=False,
+        autorizada=autorizada,
+        protocolo=documento.protocolo if autorizada else None,
+    )
+
+
+async def _linha_offline(
+    db: AsyncSession, tenant: Tenant, chave: str
+) -> contingencia_modelo.DocumentoContingencia:
+    linha = await contingencia.obter(db, tenant_id=tenant.id, chave=chave)
+    if linha is None or linha.modelo != MODELO_NFCE or linha.tp_emis != TPEMIS_OFFLINE:
+        raise ErroDeCliente(
+            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
+            detalhe="não há NFC-e emitida em contingência off-line com esta chave para o tenant",
+        )
+    return linha
+
+
 @router.post(
     "/{chave}/regularizacao",
     response_model=RegularizacaoOut,
-    summary="Enfileira NFC-e offline para regularização local, sem transmissão",
+    summary="Regulariza agora a NFC-e off-line, pelo mesmo caminho do worker (transmite com a mesma chave)",
+    responses={
+        403: {"description": "Produção não habilitada para o tenant"},
+        404: {"description": "Não há NFC-e off-line com esta chave para o tenant"},
+    },
 )
-async def enfileirar_regularizacao_nfce(
+async def regularizar_nfce(
     chave: str,
     uf: str,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> RegularizacaoOut:
-    """Registra a intenção de regularização, sem abrir transporte ou certificado."""
+    """Uma operação só com o worker (`app.contingencia.regularizacao_nfce.regularizar_agora`).
+
+    Até 15/12/2026 esta rota gravava uma intenção local, sem transmitir, ao lado do worker. Agora ela dá o passo do
+    worker para esta chave: reserva por prazo (item com outro worker ou na espera não sai de novo), consulta antes de
+    reenviar o que ficou sem desfecho, trava de produção e escopo. A resposta mantém o contrato: `status` `pending`,
+    `processing` (enviada sem desfecho), `rejected` ou `authorized`; `autorizada` e `protocolo` só com a prova gravada.
+    """
     exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
-    try:
-        linha = await regularizacao_offline.enfileirar(db, tenant_id=tenant.id, chave=chave, uf=uf)
-    except regularizacao_offline.DocumentoNaoElegivel as exc:
+    linha = await _linha_offline(db, tenant, chave)
+    if uf.upper() != linha.uf:
         raise ErroDeCliente(
-            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
-            detalhe=str(exc),
-        ) from exc
-    except regularizacao_offline.RegularizacaoInvalida as exc:
-        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    return _regularizacao_out(linha)
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"a NFC-e {chave} é da UF {linha.uf}, não de {uf.upper()}",
+        )
+    if linha.status not in (STATUS_AUTORIZADA, "rejeitada"):
+        # Repetição de quem já tem desfecho não transmite; o resto passa pela trava antes da rede.
+        exigir_producao_habilitada(
+            tenant, modelo=SLUG_NFCE, ambiente=ambiente_fiscal(linha.ambiente)
+        )
+        atual = await regularizacao_nfce.regularizar_agora(
+            db, tenant_id=tenant.id, chave=chave, transporte=transporte
+        )
+        # Inalcançável: a linha acabou de ser lida para este tenant e só sai em cascata com o documento.
+        assert atual is not None
+        linha = atual
+    return await _regularizacao_da_linha(db, linha)
 
 
 @router.get(
     "/{chave}/regularizacao",
     response_model=RegularizacaoOut,
-    summary="Consulta o estado local da regularização NFC-e",
+    summary="Estado da regularização da NFC-e off-line (a linha que o worker e a rota de transmissão atualizam)",
 )
 async def consultar_regularizacao_nfce(
     chave: str,
@@ -650,13 +877,7 @@ async def consultar_regularizacao_nfce(
     db: AsyncSession = Depends(get_session),
 ) -> RegularizacaoOut:
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
-    linha = await regularizacao_offline.obter(db, tenant_id=tenant.id, chave=chave)
-    if linha is None:
-        raise ErroDeCliente(
-            CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
-            detalhe="não existe regularização desta NFC-e para o tenant",
-        )
-    return _regularizacao_out(linha)
+    return await _regularizacao_da_linha(db, await _linha_offline(db, tenant, chave))
 
 
 @router.post(
@@ -675,7 +896,12 @@ async def simular_regularizacao_nfce(
     _exigir_simulacao_fiscal_habilitada()
     exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
+    linha_offline = await _linha_offline(db, tenant, chave)
     try:
+        # A intenção local (sandbox) só existe aqui: a rota de regularização transmite pelo worker.
+        await regularizacao_offline.enfileirar(
+            db, tenant_id=tenant.id, chave=chave, uf=linha_offline.uf
+        )
         await regularizacao_offline.simular_retorno(
             db,
             tenant_id=tenant.id,
@@ -696,17 +922,76 @@ async def simular_regularizacao_nfce(
 @router.post(
     "/{chave}/cancelamento",
     response_model=CancelamentoNfceOut,
-    summary="Enfileira intenção local de cancelamento NFC-e, sem transmissão",
+    summary="Cancela a NFC-e (evento 110111) — transmite ao autorizador, com a prova gravada",
+    responses={
+        404: {"description": "NFC-e inexistente para este tenant"},
+        409: {
+            "description": "Outra justificativa já pedida, ou NFC-e cancelada por outro evento (110112)"
+        },
+        422: {
+            "description": "NFC-e sem autorização, ou evento recusado pela autoridade (cStat literal)"
+        },
+        504: {"description": "Autorizador inacessível; repetir o mesmo pedido é seguro"},
+    },
 )
-async def enfileirar_cancelamento_nfce(
+async def cancelar_nfce(
     chave: str,
     pedido: CancelamentoNfceIn,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> CancelamentoNfceOut:
-    """Registra a intenção sobre uma NFC-e já autorizada, sem abrir transporte."""
+    """Mesmo serviço do `/v1/nfe/{chave}/cancelar` e do `/v2` (`app.nfe.evento_servico.registrar`).
+
+    Até 15/12/2026 esta rota só gravava a intenção local, sem transmitir. Agora ela grava a intenção (quem pediu,
+    com que justificativa) e transmite o 110111 com o endereço de evento do modelo 65 da UF do emitente:
+
+    - 135: `registrado` e `autorizada` true, `cstat` e `protocolo` do evento, a nota fica cancelada e o webhook
+      `nfce.cancelada` sai;
+    - 573: a consulta de situação busca a prova; sem ela, `cancelamento_a_confirmar` e a nota não muda;
+    - rejeição: 422 com o `cStat` literal; queda: 504, e repetir o mesmo pedido é seguro;
+    - repetição depois do cancelamento: o evento gravado volta (`ja_estava_registrado`), nada é enviado;
+    - NFC-e cancelada por substituição (110112): 409, nada é enviado.
+    """
     exigir_escopo_de_transmissao(tenant)
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
+    documento = await db.scalar(
+        select(FiscalDocument).where(
+            FiscalDocument.tenant_id == tenant.id,
+            FiscalDocument.chave == chave,
+            FiscalDocument.tipo_documento == TipoDocumento.NFCE,
+        )
+    )
+    if documento is None:
+        raise ErroDeCliente(CodigoErro.DOCUMENTO_NAO_ENCONTRADO, detalhe=f"NFC-e {chave}")
+    if reconciliacao.foi_cancelada(documento):
+        # Repetição: devolve o 110111 gravado com prova, antes da trava de produção e sem rede.
+        gravado = await evento_servico.cancelamento_com_prova(db, documento.id, TP_CANCELAMENTO)
+        if gravado is None:
+            raise ErroDeCliente(
+                CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
+                detalhe=f"a NFC-e {chave} já foi cancelada por outro evento; nada foi enviado",
+            )
+        linha = await cancelamento_nfce_offline.obter(db, tenant_id=tenant.id, chave=chave)
+        return _cancelamento_transmitido(
+            linha,
+            chave=chave,
+            justificativa=pedido.justificativa,
+            solicitado_por=tenant.api_key_prefix,
+            evento=nfe_eventos.EventoOut(
+                chave=chave,
+                tipo_evento=TP_CANCELAMENTO,
+                sequencia=gravado.sequencia,
+                cstat=gravado.cstat or "",
+                motivo=gravado.motivo,
+                protocolo=gravado.protocolo_evento,
+                registrado=True,
+                ja_estava_registrado=True,
+            ),
+        )
+    # Produção (E9): depois da repetição (que não transmite) e antes de gravar a intenção e de qualquer rede.
+    exigir_producao_habilitada(tenant, modelo=SLUG_NFCE, ambiente=documento.ambiente)
+    documento_id = documento.id  # o registro concorrente desfaz a transação e expira `documento`
     try:
         linha = await cancelamento_nfce_offline.enfileirar(
             db,
@@ -716,35 +1001,101 @@ async def enfileirar_cancelamento_nfce(
             solicitado_por=tenant.api_key_prefix,
             origem="api_key",
         )
-    except cancelamento_nfce_offline.DocumentoNaoEncontrado as exc:
-        raise ErroDeCliente(CodigoErro.DOCUMENTO_NAO_ENCONTRADO, detalhe=str(exc)) from exc
     except cancelamento_nfce_offline.DocumentoNaoCancelavel as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
     except cancelamento_nfce_offline.ConflitoCancelamento as exc:
         raise ErroDeCliente(CodigoErro.CANCELAMENTO_NFCE_CONFLITO) from exc
     except cancelamento_nfce_offline.CancelamentoNfceInvalido as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
-    return _cancelamento_out(linha)
+    evento = await nfe_eventos._registrar(
+        chave=chave,
+        tipo=TP_CANCELAMENTO,
+        texto=linha.justificativa,
+        tenant=tenant,
+        db=db,
+        transporte=transporte,
+        modelo=MODELO_NFCE,
+    )
+    linha = await cancelamento_nfce_offline.obter(db, tenant_id=tenant.id, chave=chave)
+    assert linha is not None  # gravada por `enfileirar` acima, na mesma credencial
+    linha.ultimo_cstat = evento.cstat[:4]
+    linha.ultimo_motivo = (evento.motivo or "")[:500] or None
+    linha.simulada = False
+    # O aviso segue a nota gravada (relida com trava), não o cStat: cancelada agora, pelo 135 ou pela prova do 573.
+    # Repetição concorrente (o outro pedido cancelou e avisou) devolve o 135 gravado com `ja_estava_registrado`.
+    gravada = await reler_com_trava(db, tenant.id, FiscalDocument.id == documento_id)
+    assert (
+        gravada is not None
+    )  # o `NfeEvento` gravado tem chave estrangeira com CASCADE para a nota
+    if reconciliacao.foi_cancelada(gravada) and (
+        not evento.ja_estava_registrado or evento.cstat in evento_servico.CSTAT_JA_REGISTRADO
+    ):
+        await webhooks.enfileirar(
+            db,
+            tenant,
+            tipo_evento="nfce.cancelada",
+            payload={
+                "chave": chave,
+                "tipo_evento": TP_CANCELAMENTO,
+                "protocolo": evento.protocolo,
+                "cstat": evento.cstat,
+            },
+        )
+    await db.commit()
+    return _cancelamento_transmitido(
+        linha,
+        chave=chave,
+        justificativa=linha.justificativa,
+        solicitado_por=linha.solicitado_por,
+        evento=evento,
+    )
 
 
 @router.get(
     "/{chave}/cancelamento",
     response_model=CancelamentoNfceOut,
-    summary="Consulta a intenção local de cancelamento NFC-e",
+    summary="Cancelamento da NFC-e: o pedido e a situação real do evento 110111 (prova gravada)",
 )
 async def consultar_cancelamento_nfce(
     chave: str,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> CancelamentoNfceOut:
+    """Os mesmos campos do `POST`, pela situação gravada: `registrado` e `autorizada` só com o 110111 registrado com
+    prova; `cancelamento_a_confirmar` quando o último retorno foi 573 e a prova ainda não veio."""
     chave = _validar_chave(chave, modelo=MODELO_NFCE, rotulo="NFC-e")
     linha = await cancelamento_nfce_offline.obter(db, tenant_id=tenant.id, chave=chave)
     if linha is None:
         raise ErroDeCliente(
             CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
-            detalhe="não existe intenção de cancelamento desta NFC-e para o tenant",
+            detalhe="não existe pedido de cancelamento desta NFC-e para o tenant",
         )
-    return _cancelamento_out(linha)
+    saida = _cancelamento_out(linha)
+    if linha.simulada:
+        # Retorno sintético (/simular): nunca afirma registro.
+        return saida
+    gravado = await evento_servico.cancelamento_com_prova(
+        db, linha.fiscal_document_id, TP_CANCELAMENTO
+    )
+    if gravado is None:
+        return saida.model_copy(
+            update={
+                "tipo_evento": TP_CANCELAMENTO if linha.ultimo_cstat else None,
+                "cancelamento_a_confirmar": linha.ultimo_cstat
+                in evento_servico.CSTAT_JA_REGISTRADO,
+            }
+        )
+    return saida.model_copy(
+        update={
+            "cstat": gravado.cstat or "",
+            "motivo": gravado.motivo,
+            "protocolo": gravado.protocolo_evento,
+            "autorizada": True,
+            "registrado": True,
+            "tipo_evento": TP_CANCELAMENTO,
+            "sequencia": gravado.sequencia,
+        }
+    )
 
 
 @router.post(
