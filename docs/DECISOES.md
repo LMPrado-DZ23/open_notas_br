@@ -966,3 +966,10 @@ grupo G, §3 leiaute), NT CT-e 2026.004 v1.02 (§2 valor líquido e 1054, §6 fo
   caracteres); opcional entra `disabled: true`. Na v2 o cabeçalho tem de ser igual à `referencia` do corpo
   (`IDEMPOTENCIA_CABECALHO_DIVERGENTE`, 32 caracteres `[A-Za-z0-9]`): os dois usam `{{idempotency_key}}`, gravada
   por um script de pré-requisição com o GUID sem hífens.
+- **Número preso na v2 (NF-e e NFC-e)**: `CSTAT_NUMERO_PRESO` (`app/contrato_v2/numeracao.py`) passa de 205/206 para
+  205/206/**218**/**539**. 218 ("NF-e já está cancelada na base de dados da SEFAZ") diz que o autorizador guardou o
+  número. 539 ("Duplicidade de NF-e com diferença na Chave de Acesso", `data/rejeicoes.json`, fonte `nfe`) diz que o
+  número é de **outra** nota: a reconsulta da nossa chave responde 217, a tentativa vai a `erro_envio` (substituível),
+  mas a marca fica em `rejeicao` (a reconsulta só a troca quando não prende o número: `manter_marca_do_numero`) e o
+  número não volta, nem pela substituta nem pela cadeia (`documentos_descartados_da_cadeia` não conta a tentativa
+  marcada). O 204 (mesma chave) seguido de 217 continua liberando. Sem coluna nova.
