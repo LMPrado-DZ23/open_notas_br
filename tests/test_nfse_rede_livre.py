@@ -21,7 +21,8 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from app.core.catalogo_erros import ErroDeCliente
+from app.certificates.cofre import CertificadoA1, ErroCertificado
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.ops import BatchJob
@@ -39,7 +40,14 @@ from app.nfse.resiliencia import registro_padrao
 from app.worker import main as worker
 from sqlalchemy import func, null, select, text, update
 
-from tests.apoio_abrasf204 import envelope_soap, lista_erros, resposta
+from tests.apoio_abrasf204 import (
+    IBGE_FICTICIO,
+    URL_FICTICIA,
+    envelope_soap,
+    lista_erros,
+    resposta,
+    rps_exemplo,
+)
 from tests.apoio_emissao_municipal import (
     CHAVE as CHAVE_MUNICIPAL,
 )
@@ -53,6 +61,7 @@ from tests.apoio_emissao_municipal import (
     gerar_ok,
     gerar_recusado,
 )
+from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_integracoes import PEDIDO, pronto, tenant
 from tests.test_lotes import csv_de
 from tests.test_nfse_emissao_municipal import prestador, sem_nacional, transporte
@@ -344,10 +353,11 @@ class TestNacional:
     @pytest.mark.parametrize(
         "erro",
         [
-            ErroSefin(TipoErroFiscal.INDISPONIVEL, "erro interno", http_status=504),
+            ErroSefin(TipoErroFiscal.INDISPONIVEL, "gateway", http_status=503),
+            ErroSefin(TipoErroFiscal.INDISPONIVEL, "gateway", http_status=504),
             ErroSefin(TipoErroFiscal.RESPOSTA_INVALIDA, "sem o XML"),
         ],
-        ids=["504", "sem-xml"],
+        ids=["503", "504", "sem-xml"],
     )
     @pytest.mark.parametrize("processa", [True, False])
     async def test_resposta_que_nao_diz_o_que_houve_e_consultada(
@@ -363,8 +373,8 @@ class TestNacional:
         assert "pode_ter_sido_processada" in resposta.text
         assert (await _fatura()).status is StatusFatura.PROCESSANDO
 
-    async def test_recusa_por_sobrecarga_nao_e_duvida(self, cliente, pronto, sefin) -> None:
-        sefin.erro = ErroSefin(TipoErroFiscal.INDISPONIVEL, "sobrecarga", http_status=503)
+    async def test_recusa_por_limite_nao_e_duvida(self, cliente, pronto, sefin) -> None:
+        sefin.erro = ErroSefin(TipoErroFiscal.INDISPONIVEL, "limite", http_status=429)
         assert (await emitir(cliente, pronto, "sobrecarga-1")).status_code == 502
         assert sefin.consultas == 0 and (await _fatura()).status is StatusFatura.ERRO
 
@@ -809,6 +819,72 @@ class TestMunicipal:
         resposta = await emitir(cliente, prestador, "mun-recusa-1")
         assert resposta.status_code == status_http, resposta.text
         assert (await _fatura()).status is fatura
+
+    async def test_ja_informado_depois_de_outro_erro_tambem_e_duvida(
+        self, cliente, prestador, transporte
+    ) -> None:
+        await self._cair(cliente, prestador, transporte, "mun-e10-segundo")
+        transporte.respostas["GerarNfse"] = [gerar_recusado("E160", "E10")]
+        transporte.respostas["ConsultarNfsePorRps"] = [_consulta("E4"), consulta_sem_nota()]
+        resposta = await emitir(cliente, prestador, "mun-e10-segundo")
+        assert resposta.status_code == 200, resposta.text
+        assert (await _fatura()).status is StatusFatura.PROCESSANDO
+
+    @pytest.mark.parametrize(
+        "falha",
+        [
+            ErroDeCliente(CodigoErro.CERTIFICADO_AUSENTE, detalhe="sem A1 ativo"),
+            ErroCertificado("o A1 não carregou no TLS"),
+        ],
+        ids=["ausente", "tls"],
+    )
+    async def test_a1_que_nao_abre_no_mtls_e_erro_conhecido(
+        self, falha, cliente, prestador, transporte
+    ) -> None:
+        """Nada saiu: `ERRO` com o motivo, sem consulta ao município e sem prender a repetição."""
+        transporte.respostas["GerarNfse"] = [falha]
+        resposta = await emitir(cliente, prestador, "mun-a1-1")
+        assert 400 <= resposta.status_code < 500, resposta.text
+        assert transporte.operacoes() == ["GerarNfse"]
+        fatura = await _fatura()
+        assert (fatura.status, fatura.erro) == (StatusFatura.ERRO, str(falha))
+        assert await _trilha() == ["envio_iniciado", "erro_local"]
+        repetida = await emitir(cliente, prestador, "mun-a1-1")
+        assert repetida.status_code == 200 and repetida.json()["erro"] == str(falha)
+        assert transporte.operacoes() == ["GerarNfse"]
+
+    async def test_a1_que_nao_abre_nao_mexe_na_tentativa_de_outra(
+        self, cliente, prestador, transporte
+    ) -> None:
+        transporte.segurar("GerarNfse", _outra_tentativa)
+        transporte.respostas["GerarNfse"] = [ErroCertificado("não carregou")]
+        await emitir(cliente, prestador, "mun-a1-outra")
+        assert (await _fatura()).status is StatusFatura.PROCESSANDO
+
+    async def test_transmitir_nao_tem_falha_local_do_driver(
+        self, prestador, transporte, monkeypatch
+    ) -> None:
+        """Leiaute e assinatura falham em `preparar_geracao`, antes do commit. Depois dele, `transmitir` só serializa e
+        envia: sem montar nem assinar, não há como devolver `VALIDACAO` ou `INTERNO`."""
+        certificado = CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())
+        driver = driver_abrasf.DriverAbrasf204(
+            configuracao=driver_abrasf.ConfiguracaoAbrasf204(
+                codigo_ibge=IBGE_FICTICIO, url=URL_FICTICIA
+            ),
+            transporte=transporte,
+            certificado=certificado,
+        )
+        preparado = driver.preparar_geracao(rps_exemplo())
+
+        def proibido(*_a: Any, **_k: Any) -> Any:
+            raise AssertionError("transmitir não monta nem assina")
+
+        for nome in ("montar_rps", "montar_gerar_nfse"):
+            monkeypatch.setattr(driver_abrasf, nome, proibido)
+        monkeypatch.setattr(driver_abrasf.assinatura, "assinar", proibido)
+        for resposta_ in (gerar_ok(), gerar_recusado("E160"), b"lixo", ErroTransporteAbrasf("x")):
+            transporte.respostas["GerarNfse"] = [resposta_]
+            assert not emissao_municipal._local(await driver.transmitir(preparado))
 
     async def test_reconciliada_durante_o_envio(self, cliente, prestador, transporte) -> None:
         transporte.respostas["ConsultarNfsePorRps"] = [consulta_ok()]

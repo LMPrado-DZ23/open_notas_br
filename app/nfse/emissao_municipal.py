@@ -47,8 +47,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
-from app.certificates.cofre import CertificadoA1
+from app.certificates.cofre import CertificadoA1, ErroCertificado
 from app.core.ambiente import tp_amb
+from app.core.catalogo_erros import ErroDeCliente
 from app.core.config import Settings
 from app.core.vault import obter_cofre
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
@@ -130,16 +131,26 @@ MOTIVOS_CANCELAMENTO_MUNICIPAL: dict[str, str] = {
 }
 
 
-async def chamar_sem_excecao(chamada: Awaitable[ResultadoDriver]) -> ResultadoDriver:
+#: O A1 do tenant não abriu (ausente, vencido, ilegível para o TLS): levantadas antes de qualquer conexão.
+FALHAS_DO_A1 = (ErroDeCliente, ErroCertificado)
+
+
+async def chamar_sem_excecao(
+    chamada: Awaitable[ResultadoDriver], *, locais: tuple[type[Exception], ...] = ()
+) -> ResultadoDriver:
     """Chamada ao driver em que qualquer exceção do transporte vira desfecho **ambíguo**, nunca erro 500.
 
     O driver só trata `ErroTransporteAbrasf`. Uma exceção de outro tipo depois da decisão de enviar não diz
     se o município recebeu o pedido: deixá-la subir desfaria a transação (fatura, número do RPS, protocolo) e
     um reenvio poderia duplicar a nota. Vira resultado do município sem código, que os fluxos já tratam
     consultando o RPS antes de concluir. Só o nome do tipo vai à mensagem: a exceção pode citar segredo.
+
+    `locais` são as exceções que provam que nada saiu: sobem como estão, para quem sabe registrá-las.
     """
     try:
         return await chamada
+    except locais:
+        raise
     except Exception as exc:
         logger.warning("abrasf204_excecao_no_envio", extra={"tipo": type(exc).__name__})
         return ResultadoDriver(
@@ -610,6 +621,22 @@ async def reenviar(
     )
 
 
+async def _encerrar_sem_envio(
+    sessao: AsyncSession, tenant: Tenant, invoice_id: uuid.UUID, evento_id: uuid.UUID, mensagem: str
+) -> None:
+    """Nada saiu: a fatura vai a `ERRO` com o motivo, e a tentativa deixa de reservar a repetição.
+
+    Confirma aqui: a tentativa já está no banco, e o `rollback` posterior de quem trata recusa local (venda, lote, integração) a
+    deixaria em voo. Fatura que outra requisição concluiu ou retomou não é tocada.
+    """
+    invoice, gravado, dona = await depois_da_rede(sessao, tenant, invoice_id, evento_id)
+    if dona and gravado is None:
+        await _registrar_evento(sessao, invoice, "erro_local", mensagem=mensagem)
+        invoice.status = StatusFatura.ERRO
+        invoice.erro = mensagem
+    await sessao.commit()
+
+
 async def _transmitir(
     sessao: AsyncSession,
     tenant: Tenant,
@@ -628,7 +655,13 @@ async def _transmitir(
     também é conferida, porque o mesmo RPS já pode ter chegado antes.
     """
     invoice_id = invoice.id
-    resultado = await chamar_sem_excecao(driver.transmitir(preparado))
+    try:
+        resultado = await chamar_sem_excecao(driver.transmitir(preparado), locais=FALHAS_DO_A1)
+    except FALHAS_DO_A1 as exc:
+        # O A1 não abriu para o mTLS: nenhuma conexão foi feita, e o desfecho é conhecido. É a única falha local que
+        # sobra aqui: o RPS já saiu de `preparar_geracao` assinado e validado no XSD, e `transmitir` não monta nada.
+        await _encerrar_sem_envio(sessao, tenant, invoice_id, evento_id, str(exc))
+        raise
     origem = resultado
     nfse = _nota_do_rps(resultado)
     if nfse is None and (reenvio or not _rejeitado(resultado)):
@@ -662,7 +695,12 @@ async def _transmitir(
         )
     if not dona:
         raise tentativa.concluida_por_outra()
-    ja_informado = reenvio and resultado.codigo == CODIGO_RPS_JA_INFORMADO
+    # Em qualquer posição: o município pode listar outros erros antes do "RPS já informado".
+    ja_informado = (
+        reenvio
+        and _rejeitado(resultado)
+        and any(erro.codigo == CODIGO_RPS_JA_INFORMADO for erro in _retorno(resultado).erros)
+    )
     if _rejeitado(resultado) and not ja_informado:
         erro = _rejeicao(resultado, "o município recusou o RPS", invoice.ambiente.value)
         await _registrar_falha(sessao, invoice, erro)

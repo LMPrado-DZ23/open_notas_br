@@ -984,10 +984,14 @@ dela, a trava volta e a linha é relida. Sem migration: os campos existentes bas
 - Repetição com a tentativa em voo: 409 `IDEMPOTENCIA_EM_ANDAMENTO`. Vencida: consulta (DPS ou RPS); achou, conclui; o
   autorizador afirma que não conhece, reenvia o **mesmo** XML; qualquer outra resposta, a fatura segue `processing`.
   "Não conhece" é o 404 da DPS ou, no ABRASF 2.04, só os códigos E4, E89, E91 e E212 de "Erros e Alertas". O E92 ("RPS
-  ainda não convertido em NFS-e") não é. A recusa de um reenvio também é conferida por consulta.
-- **Mudança de comportamento:** HTTP 500, 502 e 504 e resposta sem o XML na emissão nacional passam a ser desfecho
-  desconhecido (consulta; sem a nota, `processing`). Antes viravam `error`, e a nota podia existir. 429 e 503 continuam
-  falha sem dúvida.
+  ainda não convertido em NFS-e") não é. A recusa de um reenvio também é conferida por consulta, e
+  o E10 ("RPS já informado") vale como dúvida em qualquer posição da lista de erros.
+- Na rota municipal, o A1 que não abre para o mTLS é desfecho conhecido: a fatura vai a `error` com o motivo, sem
+  consulta e sem prender a repetição. É a única falha local possível depois do commit: leiaute e assinatura falham em
+  `preparar_geracao`, antes dele.
+- **Mudança de comportamento:** HTTP 500, 502, 503 e 504 e resposta sem o XML na emissão nacional passam a ser desfecho
+  desconhecido (consulta; sem a nota, `processing`). Antes viravam `error`, e a nota podia existir. Só o 429
+  continua falha sem dúvida: o 503 pode vir de um gateway que já repassou o pedido, e nenhuma fonte diz o contrário.
 - **Mudança de comportamento:** na integração e no `/v1/lotes`, recusa ou dúvida da SEFIN fica gravada (antes o rollback
   apagava a fatura e devolvia o número, e o reenvio do parceiro emitia às cegas). Recusada, o mesmo evento emite de novo
   com outro número.

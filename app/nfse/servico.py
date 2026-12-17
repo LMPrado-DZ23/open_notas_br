@@ -692,9 +692,10 @@ async def documento_autorizado(sessao: AsyncSession, invoice: Invoice) -> Fiscal
     return resultado.scalars().first()
 
 
-#: HTTP em que o pedido chegou ao outro lado e a resposta não diz o que aconteceu com ele (erro interno, gateway).
-#: 429 e 503 são recusa por sobrecarga: o pedido não foi processado.
-_HTTP_SEM_VEREDITO = frozenset({500, 502, 504})
+#: HTTP em que o pedido chegou ao outro lado e a resposta não diz o que aconteceu com ele (erro interno, gateway). O 503
+#: entra porque um gateway pode responder isso depois de repassar o pedido, e nenhuma fonte oficial garante o contrário.
+#: Só o 429 é recusa por limite, antes do processamento.
+_HTTP_SEM_VEREDITO = frozenset({500, 502, 503, 504})
 
 
 def _sem_veredito(erro: ErroSefin) -> bool:
