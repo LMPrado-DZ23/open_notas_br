@@ -147,7 +147,8 @@ CRITICOS: dict[str, tuple[str, ...]] = {
     "app.nfe.servico": (
         "tests/test_nfe_emissao_servico.py",
         "tests/test_nfe_protocolo_resposta.py",
-        "tests/test_nfe_emitir_rota.py",
+        "tests/test_nfce_emissao_servico.py",
+        "tests/test_reconciliacao_corrida.py",
     ),
     "app.nfe.reconciliacao": (
         "tests/test_nfe_consulta.py",

@@ -29,6 +29,7 @@ from app.nfe.recibo import (
     validar_pedido,
 )
 from app.nfe.validacao import ErroValidacaoNFe
+from lxml import etree
 from sqlalchemy import select
 
 RECIBO = "123456789012345"
@@ -662,3 +663,15 @@ class TestRota:
         assert resposta.status_code == 200
         assert resposta.json()["processado"] is True
         assert resposta.json()["autorizadas"] == 0
+
+
+@pytest.mark.parametrize("recibo", ["7", "1" * 15])
+def test_recibo_nos_limites_do_leiaute_e_aceito(recibo: str) -> None:
+    """`TRec`: de 1 a 15 dígitos, os dois extremos inclusive."""
+    raiz = etree.fromstring(montar_consReciNFe(recibo=recibo, ambiente="2"))
+    assert raiz.findtext("{*}nRec") == recibo
+
+
+def test_recibo_de_16_digitos_e_recusado_antes_da_rede() -> None:
+    with pytest.raises(ErroValidacaoNFe, match="1 a 15"):
+        montar_consReciNFe(recibo="1" * 16, ambiente="2")
