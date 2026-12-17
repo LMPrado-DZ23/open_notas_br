@@ -42,7 +42,6 @@ valendo.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -92,6 +91,7 @@ from app.nfe.transporte import (
     TransporteSOAP,
 )
 from app.nfe.validacao import ErroValidacaoNFe
+from notasbr.cadastros import mesma_raiz, normalizar_cnpj
 
 #: Linha de evento gravada: do documento emitido (`nfe_eventos`) ou do recebido (`eventos_recebido`), com as
 #: mesmas colunas do registro.
@@ -325,8 +325,8 @@ def _cnpj_do_documento(raiz: etree._Element, *, perfil: PerfilEvento) -> str:
 def _exigir_certificado_do_emitente(
     certificado, cnpj_emitente: str, *, perfil: PerfilEvento
 ) -> None:
-    do_certificado = re.sub(r"[^0-9A-Z]", "", (getattr(certificado, "cnpj", None) or "").upper())
-    if do_certificado[:8] != cnpj_emitente[:8]:
+    do_certificado = normalizar_cnpj(getattr(certificado, "cnpj", None))
+    if not mesma_raiz(do_certificado, cnpj_emitente):
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
             detalhe=(

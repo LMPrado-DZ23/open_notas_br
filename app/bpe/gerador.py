@@ -35,6 +35,7 @@ from app.bpe.pedido import (
 )
 from app.core.fiscal import FUSO_BRASILIA, dh_emi
 from app.danfse.localidades import municipio
+from notasbr.cadastros import PADRAO_CNPJ
 from notasbr.chave import montar_chave as chave_44
 
 VERSAO_PROCESSO = "open-notas-br"
@@ -78,7 +79,7 @@ def montar_chave(
     """Chave do §2.1; campo fora da largura (número além de 999.999.999, série além de 999) é recusado."""
     if not (
         re.fullmatch(r"[0-9]{2}", cuf)
-        and re.fullmatch(r"[0-9]{14}", cnpj)
+        and re.fullmatch(PADRAO_CNPJ, cnpj)
         and 0 <= serie <= SERIE_MAXIMA
         and 1 <= numero <= NUMERO_MAXIMO
         and re.fullmatch(r"[0-9]{8}", cbp)

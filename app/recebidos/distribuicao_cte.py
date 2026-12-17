@@ -43,6 +43,7 @@ from app.nfe.validacao import ErroValidacaoNFe
 from app.recebidos import leitura_cte
 from app.recebidos.conteudo import schema
 from app.recebidos.distribuicao import Motor
+from notasbr.cadastros import CnpjAlfanumericoNaoAceito, exigir_cnpj_numerico
 
 DOCUMENTO = "cte"
 NS = leitura_cte.NS
@@ -50,6 +51,9 @@ VERSAO = "1.00"
 PASTA_SCHEMAS = "cte-distdfe-1.00"
 SCHEMA_PEDIDO = "distDFeInt_v1.00.xsd"
 SCHEMA_RETORNO = "retDistDFeInt_v1.00.xsd"
+#: `TCnpj` do `tiposDistDFe_v1.00.xsd` (PL_CTeDistDFe_100, `sources/oficiais/cte-distdfe-2026-12-13/`) ainda só
+#: aceita dígitos: CNPJ alfanumérico não consulta a distribuição do CT-e até sair leiaute novo.
+LEIAUTE = "da distribuição DF-e do CT-e (PL_CTeDistDFe_100, distDFeInt v1.00)"
 #: NT CT-e 2015.002 §2.11 e §3: "656 Rejeição: Consumo Indevido".
 CSTAT_CONSUMO_INDEVIDO = "656"
 #: NT CT-e 2015.002 §2.11 não fixa prazo para o 656: piso operacional de uma hora, o mesmo da §2.5.
@@ -73,6 +77,10 @@ def _montar(*, cnpj: str, ambiente: str, uf: str | None, grupo: str, campo: str,
         raise PedidoForaDoLeiaute(
             "o distDFeInt do CT-e exige cUFAutor: informe a UF do autor (motor de `com_uf`)"
         )
+    try:
+        cnpj = exigir_cnpj_numerico(cnpj, leiaute=LEIAUTE)
+    except CnpjAlfanumericoNaoAceito as erro:
+        raise PedidoForaDoLeiaute(str(erro)) from erro
     raiz = etree.Element(f"{{{NS}}}distDFeInt", nsmap={None: NS}, versao=VERSAO)
     etree.SubElement(raiz, f"{{{NS}}}tpAmb").text = ambiente
     etree.SubElement(raiz, f"{{{NS}}}cUFAutor").text = codigo_de(uf)
@@ -136,6 +144,7 @@ MOTOR = Motor(
     ler=leitura_cte.ler,
     cstat_consumo_indevido=CSTAT_CONSUMO_INDEVIDO,
     espera_consumo_indevido=ESPERA_CONSUMO_INDEVIDO,
+    leiaute_cnpj_numerico=LEIAUTE,
 )
 
 

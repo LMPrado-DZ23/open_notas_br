@@ -1,0 +1,122 @@
+{
+  "fonte": {
+    "url": "https://dfe-portal.svrs.rs.gov.br/NFCOM/Servicos",
+    "arquivo": "sources/oficiais/nfcom-2026-12-13/nfcom-servicos.html",
+    "sha256": "f4a24242a7a572cf4ffb842d52ce9d66a48c3074291e3892442d09b6ac4ebe21",
+    "data_acesso": "2026-12-13"
+  },
+  "regra_servico": "o último segmento do caminho da URL (sem .asmx) identifica o serviço; divergência com o rótulo da linha vai para 'anomalias' e vale a URL",
+  "autorizadores": {
+    "MG": {
+      "nome": "SEFAZ Minas Gerais",
+      "ufs": [
+        "MG"
+      ],
+      "ambientes": {
+        "1": {
+          "qrcode": "https://portalnfcom.fazenda.mg.gov.br/qrcode",
+          "servicos": {
+            "NFComConsulta": "https://nfcom.fazenda.mg.gov.br/nfcom/services/NFComConsulta",
+            "NFComRecepcao": "https://nfcom.fazenda.mg.gov.br/nfcom/services/NFComRecepcao",
+            "NFComRecepcaoEvento": "https://nfcom.fazenda.mg.gov.br/nfcom/services/NFComRecepcaoEvento",
+            "NFComStatusServico": "https://nfcom.fazenda.mg.gov.br/nfcom/services/NFComStatusServico"
+          }
+        },
+        "2": {
+          "qrcode": null,
+          "servicos": {
+            "NFComConsulta": "https://hnfcom.fazenda.mg.gov.br/nfcom/services/NFComConsulta",
+            "NFComRecepcao": "https://hnfcom.fazenda.mg.gov.br/nfcom/services/NFComRecepcao",
+            "NFComRecepcaoEvento": "https://hnfcom.fazenda.mg.gov.br/nfcom/services/NFComRecepcaoEvento",
+            "NFComStatusServico": "https://hnfcom.fazenda.mg.gov.br/nfcom/services/NFComStatusServico"
+          }
+        }
+      }
+    },
+    "MS": {
+      "nome": "SEFAZ Mato Grosso do Sul",
+      "ufs": [
+        "MS"
+      ],
+      "ambientes": {
+        "1": {
+          "qrcode": "https://www.dfe.ms.gov.br/nfcom/qrcode",
+          "servicos": {
+            "NFComConsulta": "https://nfcom.sefaz.ms.gov.br/ws/NFComConsulta",
+            "NFComRecepcao": "https://nfcom.sefaz.ms.gov.br/ws/NFComRecepcao",
+            "NFComRecepcaoEvento": "https://nfcom.sefaz.ms.gov.br/ws/NFComRecepcaoEvento",
+            "NFComStatusServico": "https://nfcom.sefaz.ms.gov.br/ws/NFComStatusServico"
+          }
+        },
+        "2": {
+          "qrcode": "https://www.dfe.ms.gov.br/nfcom/qrcode",
+          "servicos": {
+            "NFComConsulta": "https://hom.nfcom.sefaz.ms.gov.br/ws/NFComConsulta",
+            "NFComRecepcao": "https://hom.nfcom.sefaz.ms.gov.br/ws/NFComRecepcao",
+            "NFComRecepcaoEvento": "https://hom.nfcom.sefaz.ms.gov.br/ws/NFComRecepcaoEvento",
+            "NFComStatusServico": "https://hom.nfcom.sefaz.ms.gov.br/ws/NFComStatusServico"
+          }
+        }
+      }
+    },
+    "MT": {
+      "nome": "SEFAZ Mato Grosso",
+      "ufs": [
+        "MT"
+      ],
+      "ambientes": {
+        "1": {
+          "qrcode": "https://www.sefaz.mt.gov.br/nfcom-ext-fe/qrcode",
+          "servicos": {
+            "NFComConsulta": "https://www.sefaz.mt.gov.br/nfcom/services/NFComConsulta",
+            "NFComRecepcao": "https://www.sefaz.mt.gov.br/nfcom/services/NFComRecepcao",
+            "NFComRecepcaoEvento": "https://www.sefaz.mt.gov.br/nfcom/services/NFComRecepcaoEvento",
+            "NFComStatusServico": "https://www.sefaz.mt.gov.br/nfcom/services/NFComStatusServico"
+          }
+        },
+        "2": {
+          "qrcode": "https://homologacao.sefaz.mt.gov.br/nfcom-ext-fe/qrcode",
+          "servicos": {
+            "NFComConsulta": "https://homologacao.sefaz.mt.gov.br/nfcom/services/NFComConsulta",
+            "NFComRecepcao": "https://homologacao.sefaz.mt.gov.br/nfcom/services/NFComRecepcao",
+            "NFComRecepcaoEvento": "https://homologacao.sefaz.mt.gov.br/nfcom/services/NFComRecepcaoEvento",
+            "NFComStatusServico": "https://homologacao.sefaz.mt.gov.br/nfcom/services/NFComStatusServico"
+          }
+        }
+      }
+    },
+    "SVRS": {
+      "nome": "SEFAZ Rio Grande do Sul / SEFAZ Virtual Rio Grande do Sul",
+      "ufs": [
+        "RS"
+      ],
+      "ambientes": {
+        "1": {
+          "qrcode": "https://dfe-portal.svrs.rs.gov.br/nfcom/qrCode",
+          "servicos": {
+            "NFComConsulta": "https://nfcom.svrs.rs.gov.br/WS/NFComConsulta/NFComConsulta.asmx",
+            "NFComRecepcao": "https://nfcom.svrs.rs.gov.br/WS/NFComRecepcao/NFComRecepcao.asmx",
+            "NFComRecepcaoEvento": "https://nfcom.svrs.rs.gov.br/WS/NFComRecepcaoEvento/NFComRecepcaoEvento.asmx",
+            "NFComStatusServico": "https://nfcom.svrs.rs.gov.br/WS/NFComStatusServico/NFComStatusServico.asmx"
+          }
+        },
+        "2": {
+          "qrcode": "https://dfe-portal.svrs.rs.gov.br/nfcom/qrCode",
+          "servicos": {
+            "NFComConsulta": "https://nfcom-homologacao.svrs.rs.gov.br/WS/NFComConsulta/NFComConsulta.asmx",
+            "NFComRecepcao": "https://nfcom-homologacao.svrs.rs.gov.br/WS/NFComRecepcao/NFComRecepcao.asmx",
+            "NFComRecepcaoEvento": "https://nfcom-homologacao.svrs.rs.gov.br/WS/NFComRecepcaoEvento/NFComRecepcaoEvento.asmx",
+            "NFComStatusServico": "https://nfcom-homologacao.svrs.rs.gov.br/WS/NFComStatusServico/NFComStatusServico.asmx"
+          }
+        }
+      }
+    }
+  },
+  "uf_autorizador": {
+    "MG": "MG",
+    "MS": "MS",
+    "MT": "MT",
+    "RS": "SVRS"
+  },
+  "anomalias": []
+}

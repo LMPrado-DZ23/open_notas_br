@@ -350,6 +350,13 @@ def montar_router(
 
         # A data do leiaute é a de Brasília: AAMM da chave, `dhEmi`, validade e o ano do `vTotDFe` (NT 2026.004 §4).
         momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
+        servico.exigir_cnpjs_vigentes(
+            pedido.emitente,
+            pedido.documento,
+            ambiente=tp_amb_do_contrato_v2(pedido.ambiente),
+            dh_emissao=momento,
+            variante=variante,
+        )
         totais = conferir(pedido.emitente, pedido.documento, dh_emissao=momento)
         numero = await _numero_reaproveitado(db, tenant, pedido)
         await verificar_cota(cota, tenant)

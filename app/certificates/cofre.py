@@ -22,7 +22,6 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import logging
-import re
 import ssl
 import tempfile
 from collections.abc import Iterator
@@ -44,12 +43,9 @@ from cryptography.hazmat.primitives.serialization.pkcs12 import load_key_and_cer
 from cryptography.x509.oid import NameOID
 
 from app.certificates.titular import OID_CNPJ, Titular, titular_do_certificado
+from notasbr.cadastros import buscar_cnpj, forma_cnpj, normalizar_cnpj
 
 logger = logging.getLogger(__name__)
-
-
-_RE_CNPJ = re.compile(r"\b(\d{14})\b")
-_RE_CNPJ_ALFA = re.compile(r"\b([0-9A-Z]{12}\d{2})\b")
 
 
 class ErroCertificado(Exception):
@@ -281,9 +277,9 @@ def _extrair_cnpj(certificado: x509.Certificate) -> str | None:
         san = certificado.extensions.get_extension_for_class(x509.SubjectAlternativeName)
         for outro in san.value.get_values_for_type(x509.OtherName):
             if outro.type_id == OID_CNPJ:
-                texto = outro.value.decode("utf-8", errors="ignore").strip()
-                limpo = re.sub(r"\D", "", texto)
-                if len(limpo) == 14:
+                # ICP-Brasil: o valor do OID 2.16.76.1.3.3 é o CNPJ (14 posições; alfanumérico desde a IN RFB 2.229).
+                limpo = normalizar_cnpj(outro.value.decode("utf-8", errors="ignore"))
+                if forma_cnpj(limpo):
                     return limpo
     except x509.ExtensionNotFound:
         pass
@@ -292,12 +288,9 @@ def _extrair_cnpj(certificado: x509.Certificate) -> str | None:
         valor = _atributo(certificado, oid)
         if not valor:
             continue
-        achado = _RE_CNPJ.search(valor)
+        achado = buscar_cnpj(valor)
         if achado:
-            return achado.group(1)
-        achado_alfa = _RE_CNPJ_ALFA.search(valor.upper())
-        if achado_alfa:
-            return achado_alfa.group(1)
+            return achado
 
     return None
 

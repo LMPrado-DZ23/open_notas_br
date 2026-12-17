@@ -39,7 +39,16 @@ class TestFontes:
         manifesto = yaml.safe_load((RAIZ / "sources" / "manifest.yaml").read_text(encoding="utf-8"))
         por_arquivo = {f["arquivo"]: f for f in manifesto["fontes"] if "arquivo" in f}
         fontes = rejeicoes.fontes()
-        assert {f["id"] for f in fontes} == {"nfe", "cte", "mdfe", "bpe", "nfse"}
+        assert {f["id"] for f in fontes} == {
+            "nfe",
+            "cte",
+            "mdfe",
+            "bpe",
+            "nfcom",
+            "nfag",
+            "nfgas",
+            "nfse",
+        }
         for fonte in fontes:
             conteudo = (RAIZ / fonte["arquivo"]).read_bytes()
             assert hashlib.sha256(conteudo).hexdigest() == fonte["sha256"]
@@ -78,6 +87,10 @@ class TestFontes:
                 "informados no BP-e substituído",
             ),
             ("63", "539", "Duplicidade de BP-e, com diferença na Chave de Acesso"),
+            ("62", "204", "Duplicidade de NFCom"),
+            ("62", "203", "Emissor não habilitado para emissão da NFCom"),
+            ("76", "204", "Duplicidade de NFGas"),
+            ("76", "435", "Valor do item difere do calculado"),
             ("nfse-nacional", "E1200", "Certificado de Transmissão Inválido"),
             (
                 "nfse-nacional",
@@ -146,8 +159,8 @@ class TestRegras:
         chaves = [(r["fonte"], r["codigo"]) for r in dados["rejeicoes"]]
         assert len(chaves) == len(set(chaves))
         por_fonte = {r["fonte"]: r["mensagem"] for r in dados["rejeicoes"] if r["codigo"] == "204"}
-        assert set(por_fonte) == {"nfe", "cte", "mdfe", "bpe"}
-        assert len(set(por_fonte.values())) == 4
+        assert set(por_fonte) == {"nfe", "cte", "mdfe", "bpe", "nfcom", "nfag", "nfgas"}
+        assert len(set(por_fonte.values())) == 7
 
     def test_codigo_com_regras_diferentes_nao_perde_nenhuma(self) -> None:
         dados = json.loads(extrair_rejeicoes.SAIDA.read_text(encoding="utf-8"))
@@ -187,7 +200,9 @@ class TestOrientacao:
     def test_so_duplicidade_manda_consultar_em_qualquer_fonte(self) -> None:
         consultar = [r for r in rejeicoes.listar() if r.classe is rejeicoes.CONSULTAR]
         assert {(r.fonte, r.codigo) for r in consultar} == {
-            (fonte, codigo) for fonte in ("nfe", "cte", "mdfe", "bpe") for codigo in ("204", "539")
+            (fonte, codigo)
+            for fonte in ("nfe", "cte", "mdfe", "bpe", "nfcom", "nfag", "nfgas")
+            for codigo in ("204", "539")
         }
         assert all("Duplicidade" in r.mensagem for r in consultar)
 
@@ -202,6 +217,9 @@ class TestOrientacao:
             ("55", "204", "CONSULTAR_SITUACAO", False),
             ("57", "539", "CONSULTAR_SITUACAO", False),
             ("58", "204", "CONSULTAR_SITUACAO", False),
+            ("62", "539", "CONSULTAR_SITUACAO", False),
+            ("62", "203", "CORRIGIR_PEDIDO", False),
+            ("62", "999", None, None),
             ("55", "302", "DENEGADO", False),
             ("55", "110", "DENEGADO", False),
             ("55", "999", "NAO_CATALOGADO", False),

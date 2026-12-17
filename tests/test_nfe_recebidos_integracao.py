@@ -336,6 +336,24 @@ class TestDoisWorkers:
 
 
 class TestManifestacao:
+    async def test_chave_com_letra_e_recusada_antes_da_rede(
+        self, cliente, app_teste, destinatario, relogio
+    ) -> None:
+        """O XSD do evento de manifestação ainda só aceita chave numérica: 422 com o código próprio, nada sai."""
+        nota = chave(1, cnpj="12ABC34501DE35")
+        an = _AmbienteNacional({1: res_nfe(nota)}, por_lote=1)
+        _ligar(app_teste, an, relogio)
+        cab = destinatario["cabecalho"]
+        assert (await _sincronizar(cliente, cab)).status_code == 200
+        pedidos = len(an.pedidos)
+
+        resposta = await cliente.post(
+            f"/v2/recebidos/{nota}/manifestacao", json={"tipo": "ciencia"}, headers=cab
+        )
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["codigo"] == "CNPJ_ALFANUMERICO_NAO_ACEITO"
+        assert len(an.pedidos) == pedidos
+
     @pytest.mark.parametrize(
         ("tipo", "codigo", "justificativa"),
         [

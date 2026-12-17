@@ -17,18 +17,21 @@ import re
 from decimal import Decimal
 from urllib.parse import urlsplit
 
+from notasbr.cadastros import forma_cnpj_ou_cpf, normalizar_documento
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
+
 
 class ErroQrCodeNfce(ValueError):
     """Parâmetros insuficientes ou inválidos para o QR Code da NFC-e."""
 
 
-_CHAVE = re.compile(r"^[0-9]{44}$")
 _ID_CSC = re.compile(r"^[1-9][0-9]{0,5}$")
 
 
 def _validar_chave(chave: str) -> str:
-    if not _CHAVE.fullmatch(chave):
-        raise ErroQrCodeNfce("chave de acesso da NFC-e deve ter 44 dígitos")
+    # `TNFe/infNFeSupl/qrCode` (nfe_v4.00.xsd): `p=([0-9]{6}[0-9A-Z]{12}[0-9]{16}...)`, letra só no CNPJ.
+    if not forma_chave(chave):
+        raise ErroQrCodeNfce(f"chave de acesso da NFC-e: {MENSAGEM_CHAVE_INVALIDA}")
     return chave
 
 
@@ -117,8 +120,14 @@ def montar_payload_offline_v3(
         raise ErroQrCodeNfce("tipo do destinatário deve ser vazio, 1, 2 ou 3")
     if tipo_destinatario == "" and destinatario:
         raise ErroQrCodeNfce("destinatário não pode ser informado sem tipo")
-    if tipo_destinatario in {"1", "2"} and not re.fullmatch(r"[0-9]{3,14}", destinatario):
-        raise ErroQrCodeNfce("identificação do destinatário deve conter de 3 a 14 dígitos")
+    # `TNFe/infNFeSupl/qrCode` offline (nfe_v4.00.xsd): `(([0-9A-Z]{12}[0-9]{2})|([0-9]{11}))?`, CNPJ alfanumérico
+    # (NT 2025.001) ou CPF; máscara e minúscula viram a forma canônica.
+    if tipo_destinatario in {"1", "2"}:
+        destinatario = normalizar_documento(destinatario)
+        if not forma_cnpj_ou_cpf(destinatario):
+            raise ErroQrCodeNfce(
+                "identificação do destinatário deve ser CNPJ (14 posições, alfanumérico aceito) ou CPF (11 dígitos)"
+            )
     if tipo_destinatario == "3" and destinatario:
         raise ErroQrCodeNfce("idEstrangeiro não é aceito sem regra específica da UF")
     if valor_total < 0 or valor_total > Decimal("9999999999999.99"):

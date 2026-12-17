@@ -121,8 +121,9 @@ def test_respostas_seguem_o_xsd(resposta: bytes) -> None:
 
 
 def test_pedido_com_digito_de_outro_alfabeto_e_recusado_pelo_xsd() -> None:
-    """`str.isdigit()` aceita '٣' (arábico-índico); o `TChDFe` do `consSitCTe` só aceita [0-9]."""
-    with pytest.raises(ValueError, match="consSitCTe fora do leiaute"):
+    """`str.isdigit()` aceita '٣' (arábico-índico); a forma da chave (`TChDFe`) só aceita [0-9] e, no CNPJ, [A-Z].
+    A função comum (`notasbr.chave.forma_chave`) recusa antes de montar o pedido."""
+    with pytest.raises(ValueError, match="chave do CT-e: chave de acesso deve ter 44 dígitos"):
         montar_cons_sit_cte(chave="٣" * 44, ambiente="2")
 
 

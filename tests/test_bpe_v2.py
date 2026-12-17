@@ -643,7 +643,8 @@ class TestRotasGenericas:
             i["capacidade"]: i["motivo"] for i in bpe["conteudo_fiscal"]["indisponiveis"]
         }
         assert "XSD da NT 2026.006" in indisponiveis["eventos 110130/110131"]
-        assert "CNPJ alfanumérico do emitente" in indisponiveis
+        # CNPJ alfanumérico (NT Conjunta DF-e 2025.001): aceito do pedido ao cancelamento, com a vigência por ambiente.
+        assert "CNPJ alfanumérico do emitente" not in indisponiveis
         versao = (await cliente.get("/v2/version")).json()
         assert {
             "modelo": "bpe",

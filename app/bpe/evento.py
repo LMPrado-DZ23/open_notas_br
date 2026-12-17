@@ -41,6 +41,7 @@ from app.contrato_v2.pedido import arredonda_par
 from app.core import servicos_soap
 from app.core.fiscal import FUSO_BRASILIA, dh_emi
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
+from notasbr.cadastros import PADRAO_CNPJ
 
 SERVICO = servicos_soap.BPE_RECEPCAO_EVENTO
 CSTAT_REGISTRADO = frozenset({"134", "135", "136"})
@@ -231,7 +232,7 @@ def _vinculacao(dados: dict[str, Any]) -> list[Campo]:
         "nPag": r"[1-9][0-9]{0,1}|[1-8][0-9]{2}|9[0-8][0-9]|990",
         "idTransacao": r".{2,35}",
         "tpMeioPgto": r"[0-9]{2}",
-        "CNPJReceb": r"[A-Z0-9]{12}[0-9]{2}",
+        "CNPJReceb": PADRAO_CNPJ,
         "CNPJBasePSP": r"[A-Z0-9]{8}",
     }
     for chave, formato in formatos.items():

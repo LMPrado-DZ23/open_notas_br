@@ -13,7 +13,6 @@ import asyncio
 import uuid
 
 import pytest
-from app.db.models.bpe import NumeracaoBPe
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.enums import TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
@@ -66,7 +65,7 @@ async def _contagens(sessao_db) -> tuple[int, int, int, int]:
     return (
         await sessao_db.scalar(select(func.count()).select_from(FiscalDocument)),
         await sessao_db.scalar(select(func.count()).select_from(Invoice)),
-        await sessao_db.scalar(select(func.count()).select_from(NumeracaoBPe)),
+        len((await sessao_db.scalars(c.numeracao_bpe())).all()),
         await sessao_db.scalar(select(func.count()).select_from(DocumentoContingencia)),
     )
 
@@ -150,7 +149,8 @@ async def test_mesma_chave_com_outro_corpo_e_conflito_sem_enviar(
     outro = await _emitir(cliente, tenant, var, chave, serie=2)
 
     assert outro.status_code == 409 and outro.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
-    assert outro.json()["hash_guardado"] != outro.json()["hash_recebido"]
+    # A mensagem do conflito é fixa: não expõe chave de acesso, número nem valor do bilhete já emitido.
+    assert "hash_guardado" not in outro.json() and "chave" not in outro.json()["detail"].lower()
     assert len(enviados) == 1 and (await _contagens(sessao_db))[:2] == (1, 1)
 
 
@@ -533,3 +533,35 @@ async def test_a_varredura_de_emissoes_presas_da_nfse_nao_olha_a_fatura_do_bpe(
     )
 
     assert concluidas == [] and tentadas == []
+
+
+@VARIANTES
+async def test_a_mesma_venda_refeita_em_contingencia_devolve_o_bilhete_gravado(
+    cliente, tenant, transporte_falso, sessao_db, var
+) -> None:
+    """O modo de emissão (`contingencia`) sai da impressão do corpo, como na NF-e, na NF3e e na NFCom: a mesma chave
+    e a mesma venda, agora pedida como off-line, é a repetição do bilhete já autorizado e não gera outro número."""
+    enviados: list[dict] = []
+    _autoriza(transporte_falso, enviados)
+    chave = _chave()
+    primeira = await _emitir(cliente, tenant, var, chave)
+    assert primeira.status_code == 200 and primeira.json()["autorizado"] is True
+
+    em_contingencia = await _emitir(cliente, tenant, var, chave, contingencia=CONTINGENCIA)
+
+    assert em_contingencia.status_code == 200, em_contingencia.text
+    assert (
+        em_contingencia.json()["ja_existia"] is True
+        and em_contingencia.json()["autorizado"] is True
+    )
+    assert em_contingencia.json()["chave"] == primeira.json()["chave"]
+    assert len(enviados) == 1 and await _contagens(sessao_db) == (1, 1, 1, 0)
+
+    # E o caminho inverso: a venda feita off-line e refeita como normal devolve o bilhete pendente, sem transmitir.
+    outra = _chave()
+    offline = await _emitir(cliente, tenant, var, outra, contingencia=CONTINGENCIA)
+    refeita = await _emitir(cliente, tenant, var, outra)
+    assert (
+        refeita.json()["ja_existia"] is True and refeita.json()["chave"] == offline.json()["chave"]
+    )
+    assert refeita.json()["tp_emis"] == "2" and len(enviados) == 1

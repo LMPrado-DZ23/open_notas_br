@@ -12,7 +12,6 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from app.db.models.bpe import NumeracaoBPe
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -79,7 +78,7 @@ async def _nada_gravado(sessao_db) -> tuple[int, ...]:
     return (
         await sessao_db.scalar(select(func.count()).select_from(FiscalDocument)),
         await sessao_db.scalar(select(func.count()).select_from(NfeEvento)),
-        await sessao_db.scalar(select(func.count()).select_from(NumeracaoBPe)),
+        len((await sessao_db.scalars(c.numeracao_bpe())).all()),
         await sessao_db.scalar(select(func.count()).select_from(DocumentoContingencia)),
     )
 

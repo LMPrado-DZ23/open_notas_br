@@ -48,6 +48,7 @@ from app.api.v1.transportes_transmissao import (
 )
 from app.core.ambiente import tp_amb
 from app.core.config import Settings, get_settings
+from app.core.identificadores import ChaveDeAcesso
 from app.cte import autorizacao as cte_autorizacao
 from app.ctesimp import MODELO, REGRA_XSD, ErroCTeSimp
 from app.ctesimp.gerador import gerar_assinado
@@ -82,7 +83,7 @@ PERFIL_CTE_SIMPLIFICADO = _Perfil(
 
 class CTeSimplificadoTransmissaoIn(CTeSimplificadoIn):
     numero: int = Field(ge=1, le=999_999_999)
-    chave: str = Field(pattern=r"^[0-9]{44}$")
+    chave: ChaveDeAcesso
     ambiente: str = Field(
         default="homologacao",
         pattern="^(homologacao|producao)$",

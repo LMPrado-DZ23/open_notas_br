@@ -35,6 +35,13 @@ LIMITE = 64_000
 #: Quanto uma tentativa em mãos fica reservada. O timeout do transporte é de 30 s (`ClienteSefaz`) e a chamada não
 #: tem nova tentativa: 3 minutos dão uma margem de seis vezes; só vence se o processo caiu no meio.
 RESERVA_DO_EVENTO = timedelta(minutes=3)
+#: `mensagem_status` da linha gravada **antes** da rede: a tentativa está com o autorizador. Com `SEM_CONF` (o
+#: desfecho ainda não é conhecido) e `updated_at` dentro de `RESERVA_DA_EMISSAO`, a repetição responde
+#: `IDEMPOTENCIA_EM_ANDAMENTO` sem enviar; vencida (o processo caiu no meio), vale o `SEM_CONF`: consultar a chave.
+EM_VOO = "transmissão em andamento: aguardando o autorizador"
+#: O mesmo prazo da reserva do evento (`RESERVA_DO_EVENTO`): seis vezes o timeout do transporte, sem nova
+#: tentativa; só vence se o processo caiu no meio.
+RESERVA_DA_EMISSAO = RESERVA_DO_EVENTO
 
 
 def agora() -> datetime:
@@ -206,6 +213,8 @@ async def concluindo(
 
 
 __all__ = [
+    "EM_VOO",
+    "RESERVA_DA_EMISSAO",
     "RESERVA_DO_EVENTO",
     "RetornoSemProva",
     "agora",

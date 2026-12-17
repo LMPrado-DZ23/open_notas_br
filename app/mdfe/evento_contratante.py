@@ -15,8 +15,6 @@ Contratante pessoa física ou estrangeiro não passa por aqui: o evento é assin
 
 from __future__ import annotations
 
-import re
-
 from lxml import etree
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -49,6 +47,7 @@ from app.mdfe.evento_servico import (
     url_evento,
 )
 from app.nfe.transporte import TransporteSOAP
+from notasbr.cadastros import mesma_raiz, normalizar_cnpj
 
 TIPO_DOCUMENTO = "mdfe"
 CSTAT_OCUPA = frozenset({"134", "135", "136", "631"})
@@ -90,8 +89,8 @@ def _contratante_do_certificado(raiz: etree._Element, certificado) -> str:
             "//mdfe:rodo/mdfe:infANTT/mdfe:infContratante/mdfe:CNPJ/text()", namespaces=NS
         )
     ]
-    do_certificado = re.sub(r"[^0-9A-Z]", "", (getattr(certificado, "cnpj", None) or "").upper())
-    achado = next((cnpj for cnpj in contratantes if cnpj[:8] == do_certificado[:8]), None)
+    do_certificado = normalizar_cnpj(getattr(certificado, "cnpj", None))
+    achado = next((cnpj for cnpj in contratantes if mesma_raiz(cnpj, do_certificado)), None)
     if achado is None or not do_certificado:
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,

@@ -87,6 +87,47 @@ class TestRotas:
             _cliente(transporte).emitir_nfe({"itens": []}, "")
         assert transporte.chamadas == [], "sem chave não pode nem tocar a rede"
 
+    @pytest.mark.parametrize("documento", ["nfcom", "nfag", "nfgas"])
+    def test_emitir_documento_de_servico_exige_e_envia_a_chave(self, documento: str) -> None:
+        transporte = TransporteFalso(corpo={"autorizado": True, "ja_existia": False})
+        emitir = getattr(_cliente(transporte), f"emitir_{documento}")
+
+        with pytest.raises(ValueError, match="idempotency_key"):
+            emitir({"serie": 1}, "")
+        assert transporte.chamadas == [], "sem chave não pode nem tocar a rede"
+
+        assert emitir({"serie": 1}, "pedido-1")["autorizado"] is True
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith(f"/v1/{documento}/emitir")
+        assert transporte.ultima["cabecalhos"]["Idempotency-Key"] == "pedido-1"
+
+    def test_nf3e_exige_a_chave_e_chama_as_rotas(self) -> None:
+        transporte = TransporteFalso(corpo={"situacao": "autorizado"})
+        cliente = _cliente(transporte)
+        with pytest.raises(ValueError, match="idempotency_key"):
+            cliente.emitir_nf3e({"itens": []}, "")
+        assert transporte.chamadas == []
+        cliente.emitir_nf3e({"itens": []}, "pedido-1")
+        assert transporte.ultima["cabecalhos"]["Idempotency-Key"] == "pedido-1"
+        cliente.obter_nf3e("4" * 44)
+        cliente.consultar_nf3e("4" * 44)
+        cliente.cancelar_nf3e("4" * 44, "x" * 15)
+        base = "/v1/nf3e/" + "4" * 44
+        assert [(c["metodo"], c["url"][c["url"].index("/v1/") :]) for c in transporte.chamadas] == [
+            ("POST", "/v1/nf3e/emitir"),
+            ("GET", base),
+            ("POST", f"{base}/consultar"),
+            ("POST", f"{base}/cancelar"),
+        ]
+
+    def test_nf3e_xml_e_pdf_recusam_outro_conteudo(self) -> None:
+        assert _cliente(TransporteFalso(corpo=b"<nf3eProc/>")).xml_nf3e("4" * 44) == b"<nf3eProc/>"
+        assert _cliente(TransporteFalso(corpo=b"%PDF-1")).danf3e("4" * 44) == b"%PDF-1"
+        with pytest.raises(ErroDeRede, match="XML"):
+            _cliente(TransporteFalso(corpo=b"{}")).xml_nf3e("4" * 44)
+        with pytest.raises(ErroDeRede, match="PDF"):
+            _cliente(TransporteFalso(corpo=b"{}")).danf3e("4" * 44)
+
     def test_status_situacao_reconciliar_recibo(self) -> None:
         transporte = TransporteFalso(corpo={"cstat": "107"})
         cliente = _cliente(transporte)

@@ -343,6 +343,8 @@ deliberado — renumerar ADR aceita reescreveria histórico — mas é preciso s
 | [`0016-venda-preflight-responsavel-tecnico`](adr/0016-venda-preflight-responsavel-tecnico.md) | Venda → documento por regra da empresa, preflight por UF/município e infRespTec com CSRT no cofre | 2026-12-13 | aceita (V7 §10.2, §10.3 e §10.10) |
 | [`0017-nfse-leiaute-102-transicao`](adr/0017-nfse-leiaute-102-transicao.md) | NFS-e nacional: leiaute 1.02 por envio (endpoints v2 em produção), 1.01 só como escolha explícita na transição; Release 4 pendente de XSD | 2026-12-14 | aceita |
 | [`0018-teste-de-propriedade-hypothesis`](adr/0018-teste-de-propriedade-hypothesis.md) | Teste de propriedade e fuzz com `hypothesis` (dev), perfil `ci` determinístico e perfil `longo` manual | 2026-12-15 | aceita |
+| [`0019-nfcom-substituicao-e-ajuste`](adr/0019-nfcom-substituicao-e-ajuste.md) | NFCom: substituição, ajuste, cancelamento com prova e eventos do Simples Nacional | 2026-12-15 | aceita |
+| [`0035-nfag-nfgas-pacotes-e-vigencia`](adr/0035-nfag-nfgas-pacotes-e-vigencia.md) | NFAg e NFGás: PL NT2026.004 RTC 1.02, regras por data, SVRS para as 27 UFs e núcleo comum dos DF-e da SVRS | 2026-12-15 | aceita e implementada |
 | [`0040-cofre-cadeia-icp-brasil-e-revogacao`](adr/0040-cofre-cadeia-icp-brasil-e-revogacao.md) | Cofre do A1: cadeia ICP-Brasil com pacote oficial de hash conferido, revogação por LCR com proteção contra SSRF; indisponibilidade segue com aviso e trilha | 2026-12-15 | aceita (V7 §11) |
 | [`0041-trilha-auditoria-encadeada`](adr/0041-trilha-auditoria-encadeada.md) | Trilha de auditoria encadeada por HMAC por tenant, marco para o legado, dado pessoal fora do HMAC (compromisso com sal) para a eliminação da LGPD | 2026-12-15 | aceita (V7 §11) |
 
@@ -952,3 +954,77 @@ grupo G, §3 leiaute), NT CT-e 2026.004 v1.02 (§2 valor líquido e 1054, §6 fo
   envia grava `codigo_status` (o `cStat` ou `SEM_CONF`); o off-line, que não envia, tem a linha de contingência.
 - No CT-e Simplificado o `ide/modal` decide o grupo montado no `infModal` (fonte única); o rodoviário com
   `modal_dados` é recusado, como no CT-e.
+
+## 2026-12-17 — `Idempotency-Key` confere o corpo, e a cota vem depois da repetição
+
+- **`Idempotency-Key` confere o corpo e o tipo** (`POST /v1/nfe/emitir`, `POST /v1/nfce/emitir`, integrações DZ23/Brizu e
+  lote CSV; `POST /v1/emissoes` passa a conferir também o tipo): a chave repetida com outro corpo, ou usada por outro
+  tipo de documento, devolvia o documento do primeiro pedido (`ja_existia`), e a segunda venda ficava sem nota enquanto o
+  cliente achava que fora emitida. Agora é 409 `IDEMPOTENCIA_CONFLITO`, sem gravar nem enviar, e a mensagem é fixa (não
+  expõe dado do documento). Implementação comum em `app/core/idempotencia_corpo.py` (impressão SHA-256 do pedido
+  recebido em `Invoice.payload["hash"]`, sem migração; `conferir`, `conferir_campos`). A impressão é do pedido como veio:
+  fora dela ficam o modo de emissão (`tipo_emissao`, `contingencia`, `assinatura_qrcode`, `versao_qrcode`) e o que o
+  servidor completa (`url_qrcode`, `url_consulta`, CSC, data de emissão), então a mesma venda refeita em contingência
+  (PDV com circuito aberto) segue valendo. Fatura antiga, sem impressão: só o tipo é conferido, o corpo segue como
+  antes. A fatura sem documento (circuito aberto, `ERRO`) só é retomada com o mesmo corpo; a da NF-e passa a ser
+  marcada `ERRO` no circuito aberto e retomada, como a da NFC-e (antes, a repetição tentava inserir segunda fatura).
+- **Cota de emissão depois da repetição** (NF-e e NFC-e): repetir pela `Idempotency-Key` ou recusar o corpo diferente não
+  gasta cota nem leva 429; a cota vem antes da produção, do número, do certificado e da rede. Função comum
+  `app.core.cota_emissao.exigir_cota`.
+
+## 2026-12-17 — Junção da NF3e com o núcleo da NFCom, NFAg e NFGás
+
+- **Numeração por identidade num lugar só:** a NF3e passa a usar `app.dfe_servicos.numeracao` e a tabela
+  `numeracao_identidade`. A migration 0049 leva as linhas de `numeracao_nf3e` (0050) com o modelo 66 e retira a tabela
+  antiga; a descida as devolve. A recusa da série esgotada, que só a NF3e tinha, vale agora para os quatro documentos.
+- **O fluxo da NF3e continua o dela** (`app/nf3e/servico.py`): estados, respostas e reserva da emissão em voo são
+  contrato publicado e diferentes dos do núcleo. Passá-la para `app/dfe_servicos` mudaria o contrato; fica como está.
+- **Mesma venda refeita em contingência** (NFCom, NFAg e NFGás): o modo de emissão sai da impressão da
+  `Idempotency-Key`, como na NF-e, na NFC-e e na NF3e, e a repetição devolve a nota gravada. Se a primeira tentativa
+  comprovadamente não chegou ao autorizador (circuito aberto ou SOAP Fault), a off-line segue com a mesma fatura e o
+  mesmo número. Sem desfecho, a resposta continua mandando consultar.
+- **CNPJ com letras na NFAg e na NFGás não tem data de implantação na fonte.** A NT Conjunta DF-e 2025.001 v1.00 (§1,
+  p. 4) diz que abrange "NFe, NFCe, CTe, CTe OS, GTVe, MDFe, BPe, BPe TM, NF3e e NFCom", com homologação em 06/04/2026 e
+  produção em 06/07/2026; NFAg e NFGás não estão na lista. Os MOC das duas (NFAg 1.00l e NFGas 1.00g) trazem o cálculo
+  do dígito com letras sem cronograma. O motor aceita as letras nelas e não recusa por data: não há data a aplicar.
+- **CNPJ com letras na NFCom: aceito, com a data da NT Conjunta.** A NT NFCom 2025.001 RTC v1.14a (§15) mandava não usar
+  as letras "até que seja publicada uma Nota Técnica que modifica as validações desses campos". Essa condição está
+  cumprida: a NT Conjunta DF-e 2025.001 v1.00 (p. 4) abrange a NFCom, e a NT NFCom 2026.001 v1.01 (p. 6 e 8) já manda
+  conferir o CNPJ do recebedor com "validação CNPJ Alfanumérico". Os XSD do pacote (`TCnpj`, `TChDFe`, `Id` e QR Code)
+  aceitam as letras. O CNPJ do emitente e o do destinatário com letras são recusados com `CNPJ_ALFANUMERICO_NAO_ACEITO`
+  se a emissão (data de Brasília) for anterior a 06/04/2026 em homologação ou a 06/07/2026 em produção, antes de gastar
+  número, como na NF3e. O CNPJ do recebedor segue a vigência do próprio evento de vinculação (NT NFCom 2026.001).
+
+## 2026-12-17 — Junção do BP-e, do BP-e TM e do BP-e TA com o núcleo comum
+
+- **Só as funções comuns, sem segunda implementação.** Idempotência do corpo (`app.core.idempotencia_corpo`: impressão da
+  rota e do pedido, `conferir`, `marca`), cota de emissão (`exigir_cota`), numeração por identidade
+  (`app.dfe_servicos.numeracao`, tabela `numeracao_identidade`, modelo 63), CNPJ e chave (`notasbr.cadastros` e
+  `notasbr.chave`, `Cnpj` e `chave_da_rota` de `app.core.identificadores`), cofre, trilha e contingência.
+- **Numeração: a tabela `numeracao_bpe` sai.** O BP-e, o TM e o TA dividem a sequência da identidade (tenant, CNPJ do
+  emitente, modelo 63, série e ambiente), como já dividiam. A migration 0052 deixou de criar tabela: acrescenta o 63 aos
+  três CHECK de modelo (`webservices_sefaz`, `numeracao_identidade` e `documentos_contingencia`), lidos do catálogo, e
+  vem depois da 0054. A descida recusa com número reservado ou com BP-e em contingência. Nada a migrar: o BP-e não estava
+  no main.
+- **Mesma venda refeita em contingência** (`/v1/bpe`, `/v1/bpe-tm` e `/v1/bpe-ta`): o modo de emissão (`contingencia`)
+  sai da impressão da `Idempotency-Key`, como na NF-e, na NF3e e na NFCom. A repetição devolve o bilhete gravado (pendente
+  de regularização, se foi off-line), sem numerar de novo. Outro corpo, outra variante ou outro documento com a mesma chave
+  é `IDEMPOTENCIA_CONFLITO`, com mensagem fixa.
+- **CNPJ com letras: aceito da emissão ao cancelamento no BP-e e no TM, com a data da NT Conjunta.** A NT Conjunta DF-e
+  2025.001 v1.00 (§1, p. 4) abrange "BPe, BPe TM": o CNPJ de qualquer nível do pedido (emitente, componentes, agência,
+  autorizados, cartão) com letra é recusado com `CNPJ_ALFANUMERICO_NAO_ACEITO` se a emissão (data de Brasília) for anterior
+  a 06/04/2026 em homologação ou a 06/07/2026 em produção, antes de gastar número e de abrir o certificado. A chave
+  carrega as letras nas posições 7 a 20, a consulta aceita a chave em qualquer caixa e o evento sai com o CNPJ do XML.
+- **CNPJ com letras no BP-e TA: aceito, sem data de implantação.** O TA não está na lista da NT Conjunta, e a NT BP-e TA
+  2025.002 v2.00 (§8.2) traz só o cálculo do dígito verificador, sem cronograma; nenhuma outra fonte versionada o trata
+  (as NTs do BP-e, do TM e do TA e o MOC Visão Geral foram lidos). O `TCnpj` do pacote do TA aceita as letras. Como a NFAg
+  e a NFGás, o motor as aceita e não recusa por data: não há data a aplicar, e nenhuma foi inventada.
+- **Vigia da rede sem trava** (`tests/rede_sem_trava.py`): sem violação no modo padrão nem no sensível. A única falha do
+  modo sensível foi de um teste meu, que trocava a auditoria inteira e quebrava também a do certificado.
+- **Fatura do BP-e e a varredura da NFS-e:** a fatura nasce `PROCESSANDO` e a varredura de emissões presas só olha fatura
+  de NFS-e (`tipo_documento`), como em `5cdf65bf`.
+- **O fluxo do BP-e continua o dele** (`app/bpe/servico.py` e as rotas): estados, reserva da emissão em voo, prova do
+  `protBPe` de 15 posições e eventos 1101xx são contrato e leiaute diferentes dos do núcleo (`prot*` de 16 posições).
+  Migrar para `app/dfe_servicos` mudaria o contrato; o que poderia migrar: reserva e prova de evento, emissão em voo, o
+  desfecho `SEM_CONF`/`FAULT`, a reconsulta, o simulador e o parser endurecido.
+

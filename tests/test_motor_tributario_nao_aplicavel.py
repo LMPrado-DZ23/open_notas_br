@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import json
 import re
 from functools import cache
 from pathlib import Path
@@ -141,3 +142,52 @@ def test_mei_nao_aplicavel_por_outra_norma_tem_fonte_e_evidencia(
     assert celula.implementacao is matriz.Implementacao.NOT_APPLICABLE
     assert celula.evidencia == evidencia
     assert dispositivo in celula.fonte
+
+
+@cache
+def _texto_do_arquivo(arquivo: str) -> str:
+    """Texto corrido do ato: HTML do Planalto (cp1252) sem tags, ou os segmentos do JSON do Sistema Normas."""
+    caminho = RAIZ / arquivo
+    if caminho.suffix == ".json":
+        dados = json.loads(caminho.read_text(encoding="utf-8"))
+        brutos = [s.get("textoIntegra") or "" for s in dados["outrosSegmentos"]]
+    else:
+        brutos = [caminho.read_bytes().decode("cp1252", errors="replace")]
+    return " ".join(
+        " ".join(html.unescape(re.sub(r"<[^>]+>", " ", bruto)).split()) for bruto in brutos
+    )
+
+
+def _celulas_mei_nao_aplicaveis() -> list[matriz.Celula]:
+    return [
+        c
+        for c in matriz.CELULAS
+        if c.documento == "Motor tributário universal"
+        and c.escopo.regime == "MEI"
+        and c.implementacao is matriz.Implementacao.NOT_APPLICABLE
+    ]
+
+
+def test_toda_celula_nao_aplicavel_do_mei_tem_trecho_legal() -> None:
+    """Uma célula N/A do MEI sem trecho do repositório teria de virar pendência; aqui não sobra nenhuma."""
+    tributos = {c.escopo.tributo for c in _celulas_mei_nao_aplicaveis()}
+    assert tributos == {"ICMS", "ISS", "IPI", "PIS", "COFINS", "ICMS-ST", "CBS", "IBS"}
+    assert tributos == set(matriz.TRECHOS_MEI_NAO_APLICAVEL)
+
+
+@pytest.mark.parametrize(
+    ("tributo", "trecho"),
+    [
+        (tributo, trecho)
+        for tributo, trechos in sorted(matriz.TRECHOS_MEI_NAO_APLICAVEL.items())
+        for trecho in trechos
+    ],
+    ids=lambda valor: valor if isinstance(valor, str) else valor.dispositivo,
+)
+def test_trecho_do_mei_esta_no_ato_versionado_e_na_celula(
+    tributo: str, trecho: matriz.TrechoLegal
+) -> None:
+    assert trecho.arquivo.startswith("sources/oficiais/")
+    assert trecho.trecho in _texto_do_arquivo(trecho.arquivo), trecho.dispositivo
+    celula = next(c for c in _celulas_mei_nao_aplicaveis() if c.escopo.tributo == tributo)
+    assert f'{trecho.dispositivo}: "{trecho.trecho}"' in celula.nota

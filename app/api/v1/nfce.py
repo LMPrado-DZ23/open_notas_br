@@ -37,12 +37,12 @@ from app.certificates import service as certificados
 from app.contingencia import nfe as contingencia_nfe
 from app.contingencia import regularizacao_nfce
 from app.contingencia import servico as contingencia
-from app.core import auditoria, servicos_soap
+from app.core import auditoria, idempotencia_corpo, servicos_soap
 from app.core.ambiente import ambiente_fiscal, tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import get_settings
-from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorIndisponivel
+from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.metrics import registro as metricas
@@ -82,12 +82,30 @@ from app.nfe import servico as emissao
 from app.nfe.consulta import montar_consSitNFe, validar_pedido
 from app.nfe.csc import CscAberto
 from app.nfe.evento import TP_CANCELAMENTO
-from app.nfe.pedido import NfeGeradaOut, PedidoNfceIn, erro_de_leiaute, gerar_nfce_assinado
+from app.nfe.identidade import exigir_certificado_do_cpf, exigir_emitente_pf, exigir_tpemis_do_cpf
+from app.nfe.pedido import (
+    NfeGeradaOut,
+    PedidoNfceIn,
+    erro_de_leiaute,
+    gerar_nfce_assinado,
+)
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 from app.webhooks import service as webhooks
 
 router = APIRouter(prefix="/nfce", tags=["nfce"])
+#: Rota na impressão do corpo da `Idempotency-Key` (ver `app/core/idempotencia_corpo.py`).
+ROTA_EMITIR = "POST /v1/nfce/emitir"
+#: Como emitir (normal, EPEC, off-line) e o que o servidor completa (QR Code) não mudam a venda: a mesma chave refeita
+#: em contingência, ou com a URL do QR Code que o servidor teria escolhido, vale.
+MODO_DE_EMISSAO = (
+    "tipo_emissao",
+    "contingencia",
+    "assinatura_qrcode",
+    "versao_qrcode",
+    "url_qrcode",
+    "url_consulta",
+)
 
 MODELO_NFCE = "65"
 #: Contingência off-line da NFC-e (MOC 7.0 Anexo IV §3).
@@ -357,8 +375,8 @@ async def _qrcode_do_pedido(
             url_qrcode=pedido.url_qrcode,
             url_consulta=pedido.url_consulta,
             tp_emis=pedido.tipo_emissao,
-            # O emitente da NFC-e é CNPJ (`EmitenteIn.cnpj`); o CPF do produtor rural ainda não entra (ONB-113).
-            pessoa_fisica=False,
+            # Emitente pessoa física (NT 2023.002 v1.00 da NFC-e) só no QR Code v3.
+            pessoa_fisica=pedido.emitente.cpf is not None,
             hoje=datetime.now(FUSO_BRASILIA).date(),
         )
     except qrcode_uf.QrCodeRecusado as exc:
@@ -372,6 +390,25 @@ async def _qrcode_do_pedido(
     return pedido, csc
 
 
+async def _exigir_titular_do_cpf(
+    db: AsyncSession, tenant: Tenant, pedido: PedidoNfceIn, certificado: object
+) -> None:
+    """Emitente pessoa física: série cadastrada para ele (com a trava da numeração) e e-CPF do mesmo CPF.
+
+    Depois de abrir o certificado: a abertura pode esperar a LCR pela rede, e a trava não fica segura nessa espera."""
+    await exigir_emitente_pf(
+        db,
+        tenant.id,
+        cpf=pedido.emitente.cpf,
+        uf=pedido.emitente.uf,
+        ie=pedido.emitente.ie,
+        serie=pedido.serie,
+        tipo_emissao=pedido.tipo_emissao,
+        modelo=65,
+    )
+    exigir_certificado_do_cpf(certificado, pedido.emitente.cpf)
+
+
 @router.post(
     "/emitir",
     response_model=NfeEmitidaOut,
@@ -379,6 +416,9 @@ async def _qrcode_do_pedido(
     summary="Emite NFC-e modelo 65 usando transporte injetável",
     responses={
         200: {"description": "Requisição repetida com a mesma Idempotency-Key"},
+        409: {
+            "description": "`IDEMPOTENCIA_CONFLITO`: a Idempotency-Key já foi usada com outro corpo ou por outro tipo de documento; nada foi gravado nem enviado"
+        },
         403: {"description": "Chave sem escopo explícito de emissão"},
         422: {"description": "Pedido inválido ou certificado ausente"},
         501: {"description": "Sem endpoint de autorização para a UF/ambiente"},
@@ -395,13 +435,20 @@ async def emitir_nfce(
 ) -> NfeEmitidaOut:
     """Emite NFC-e com contrato próprio, sem permitir que NF-e 55 atravesse o caminho."""
     exigir_escopo_de_transmissao(tenant)
+    exigir_tpemis_do_cpf(pedido.emitente.cpf, tipo_emissao=pedido.tipo_emissao, modelo=65)
     await travar(db, tenant.id, idempotency_key)
+    # Impressão do pedido **como veio**: a URL do QR Code e o CSC que o servidor acrescenta depois não entram.
+    assinatura = idempotencia_corpo.impressao(ROTA_EMITIR, pedido, fora=MODO_DE_EMISSAO)
     fatura_existente = await db.scalar(
         select(Invoice).where(
             Invoice.tenant_id == tenant.id, Invoice.idempotency_key == idempotency_key
         )
     )
     if fatura_existente is not None:
+        # Outro corpo ou outro tipo de documento com a mesma chave é conflito, inclusive na retomada.
+        idempotencia_corpo.conferir(
+            fatura_existente, tipo=TipoDocumento.NFCE, assinatura=assinatura
+        )
         existente = await db.scalar(
             select(FiscalDocument).where(FiscalDocument.invoice_id == fatura_existente.id)
         )
@@ -415,35 +462,16 @@ async def emitir_nfce(
             # intenção pode ser retomada com a mesma Invoice, sem criar uma segunda chave.
             fatura = fatura_existente
         if existente is not None:
-            if existente.tipo_documento is not TipoDocumento.NFCE:
-                raise ErroDeCliente(
-                    CodigoErro.PEDIDO_INVALIDO,
-                    detalhe="Idempotency-Key já está vinculada a outro modelo fiscal",
-                )
             return await _resposta_nfce_existente(db, existente)
 
+    # Cota depois da repetição: devolver o gravado (ou recusar o corpo diferente) não gasta cota nem leva 429.
+    await exigir_cota(cota, str(tenant.id))
     # Produção é flag por tenant e modelo (E9). Depois da repetição (devolver o gravado não transmite nada) e
-    # antes da cota, do número, do certificado e da rede.
+    # antes do número, do certificado e da rede.
     exigir_producao_habilitada(
         tenant, modelo=SLUG_NFCE, ambiente=_ambiente_do_pedido(pedido.ambiente)
     )
     pedido, csc = await _qrcode_do_pedido(db, tenant, pedido, _ambiente_do_pedido(pedido.ambiente))
-    try:
-        await cota.verificar(str(tenant.id))
-    except CotaDeEmissaoExcedida as exc:
-        raise ErroDeCliente(
-            CodigoErro.COTA_EXCEDIDA,
-            detalhe=f"cota de emissão excedida; tente de novo em {exc.retry_after_s}s",
-        ) from exc
-    except LimitadorIndisponivel as exc:
-        raise ErroDeCliente(
-            CodigoErro.LIMITADOR_INDISPONIVEL,
-            detalhe=(
-                "não foi possível contar a cota de emissão e a política é falhar fechada: "
-                f"repita em {exc.retry_after_s}s"
-            ),
-        ) from exc
-
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
         raise ErroDeCliente(
@@ -464,6 +492,7 @@ async def emitir_nfce(
                 valor_servico="0",
                 descricao_servico="NFC-e emitida em contingência EPEC por /v1/nfce/emitir",
                 competencia=None,
+                payload=idempotencia_corpo.marca(ROTA_EMITIR, assinatura),
             )
             db.add(fatura)
             await db.flush()
@@ -485,9 +514,11 @@ async def emitir_nfce(
             ambiente=ambiente,
             idempotency_key=idempotency_key,
             fatura=fatura_existente,
+            assinatura=assinatura,
         )
     url = await _url_do_autorizador_nfce(db, uf=pedido.emitente.uf, ambiente=ambiente)
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+    await _exigir_titular_do_cpf(db, tenant, pedido, certificado)
 
     if fatura_existente is None:
         fatura = Invoice(
@@ -499,6 +530,7 @@ async def emitir_nfce(
             valor_servico="0",
             descricao_servico="NFC-e emitida por /v1/nfce/emitir",
             competencia=None,
+            payload=idempotencia_corpo.marca(ROTA_EMITIR, assinatura),
         )
         db.add(fatura)
         await db.flush()
@@ -630,6 +662,7 @@ async def _emitir_offline(
     ambiente: AmbienteFiscal,
     idempotency_key: str,
     fatura: Invoice | None,
+    assinatura: str,
 ) -> NfeEmitidaOut:
     """NFC-e em contingência off-line (tpEmis 9): emitida e assinada sem autorização prévia, sem transmitir.
 
@@ -638,6 +671,7 @@ async def _emitir_offline(
     `POST /v1/contingencia/{chave}/transmitir`, com a mesma chave.
     """
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+    await _exigir_titular_do_cpf(db, tenant, pedido, certificado)
     if fatura is None:
         fatura = Invoice(
             tenant_id=tenant.id,
@@ -648,6 +682,7 @@ async def _emitir_offline(
             valor_servico="0",
             descricao_servico="NFC-e emitida em contingência off-line por /v1/nfce/emitir",
             competencia=None,
+            payload=idempotencia_corpo.marca(ROTA_EMITIR, assinatura),
         )
         db.add(fatura)
         await db.flush()
@@ -710,6 +745,7 @@ async def gerar_nfce_assinada(
     """Devolve o XML NFC-e assinado; não há chamada a autorizador."""
     # Antes de reservar número: ambiente fora do leiaute é 422, sem queimar a sequência.
     ambiente = _ambiente_do_pedido(pedido.ambiente)
+    exigir_tpemis_do_cpf(pedido.emitente.cpf, tipo_emissao=pedido.tipo_emissao, modelo=65)
     if pedido.tipo_emissao == TPEMIS_EPEC:
         # O DANFE do EPEC só existe com o protocolo do evento (NT 2014.003 §03.1a D): gerar sem registrar não serve.
         raise ErroDeCliente(
@@ -726,6 +762,7 @@ async def gerar_nfce_assinada(
             detalhe="nenhum certificado A1 ativo: a NFC-e precisa ser assinada pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+    await _exigir_titular_do_cpf(db, tenant, pedido, certificado)
     if pedido.tipo_emissao == TPEMIS_OFFLINE:
         # Off-line: além de gerar, registra a contingência (prazo) para a transmissão posterior.
         try:

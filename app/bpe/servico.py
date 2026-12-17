@@ -5,7 +5,7 @@ Ordem da emissão, e por que ela importa:
 
 1. **conferência** do pedido (`app.bpe.pedido.conferir`), sem efeito colateral;
 2. **certificado** do emitente (CNPJ-base igual ao do emitente: MOC BP-e 1.00b §3.2 e regra E03, rejeição 213);
-3. **número** reservado por identidade, série e ambiente (`app.bpe.numeracao`), na mesma transação;
+3. **número** reservado por identidade, série e ambiente (`app.dfe_servicos.numeracao`), na mesma transação;
 4. **gera, assina e valida** no XSD; fora do leiaute é `REGRA_LEIAUTE` e o rollback devolve o número;
 5. o documento é **gravado antes do envio** (commit de quem chama): se a conexão cai depois de enviar, o BP-e existe
    aqui, com o XML assinado, e a consulta pela chave resolve o desfecho — reenviar às cegas pode duplicar;
@@ -32,7 +32,6 @@ e da rede, na emissão e no evento. A consulta em produção exige o escopo de e
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -41,7 +40,7 @@ from lxml import etree
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.bpe import MODELO, NS, ErroBPe, consulta, evento, gerador, numeracao, transmissao, xsd
+from app.bpe import MODELO, NS, ErroBPe, consulta, evento, gerador, transmissao, xsd
 from app.bpe.autorizacao import CSTAT_AUTORIZADA, ResultadoBPe, interpretar_retorno
 from app.bpe.pedido import ContingenciaBPeIn, DocumentoBPeIn, EmitenteBPeIn, Totais
 from app.bpe.qrcode import SemFonteOficial
@@ -68,8 +67,15 @@ from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from app.dfe_servicos import numeracao as numeracao_identidade
 from app.nfe.reconciliacao import tem_autorizacao
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from notasbr.cadastros import (
+    CnpjAlfanumericoNaoAceito,
+    exigir_cnpj_alfa_vigente,
+    mesma_raiz,
+    raiz_cnpj,
+)
 
 #: Valor do modelo em `tenants.producao_modelos` (o mesmo slug do `/v2`).
 SLUG = "bpe"
@@ -126,16 +132,62 @@ async def certificado_do_emitente(db: AsyncSession, tenant: Tenant, cnpj: str):
             detalhe="nenhum certificado A1 ativo: o BP-e precisa ser assinado pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
-    do_certificado = re.sub(r"[^0-9A-Z]", "", (getattr(certificado, "cnpj", None) or "").upper())
-    if do_certificado[:8] != cnpj[:8]:
+    do_certificado = getattr(certificado, "cnpj", None)
+    if not mesma_raiz(do_certificado, cnpj):
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
             detalhe=(
-                f"CNPJ-base do certificado {do_certificado[:8] or 'ausente'} ≠ CNPJ-base do emitente "
-                f"{cnpj[:8]} (MOC BP-e 1.00b, regra E03, rejeição 213)"
+                f"CNPJ-base do certificado {raiz_cnpj(do_certificado) or 'ausente'} ≠ CNPJ-base do emitente "
+                f"{raiz_cnpj(cnpj)} (MOC BP-e 1.00b, regra E03, rejeição 213)"
             ),
         )
     return certificado
+
+
+def _cnpjs_do_pedido(*partes: object) -> list[str]:
+    """Todo valor de campo `CNPJ` do pedido (emitente, componentes, agência, autorizados e cartão), em qualquer nível."""
+    achados: list[str] = []
+
+    def varrer(no: object) -> None:
+        if isinstance(no, dict):
+            for chave, valor in no.items():
+                if chave == "CNPJ" and isinstance(valor, str):
+                    achados.append(valor)
+                else:
+                    varrer(valor)
+        elif isinstance(no, list):
+            for item in no:
+                varrer(item)
+
+    for parte in partes:
+        varrer(parte.model_dump() if hasattr(parte, "model_dump") else parte)
+    return achados
+
+
+def exigir_cnpjs_vigentes(
+    emitente: object,
+    documento: object,
+    *,
+    ambiente: str,
+    dh_emissao: datetime,
+    variante: Variante = COMUM,
+) -> None:
+    """CNPJ com letra só a partir da implantação do ambiente (NT Conjunta DF-e 2025.001 v1.00, §1, p. 4, que abrange
+    "BPe, BPe TM"): antes disso, 422 `CNPJ_ALFANUMERICO_NAO_ACEITO`, antes do número e do certificado.
+
+    O BP-e TA não está na lista da NT Conjunta e a NT BP-e TA 2025.002 v2.00 (§8.2) só traz o cálculo do dígito, sem
+    cronograma: não há data a aplicar, e o TA aceita as letras (o `TCnpj` do pacote as aceita), como a NFAg e a NFGás
+    (docs/DECISOES.md).
+    """
+    if variante is TA:
+        return
+    for cnpj in _cnpjs_do_pedido(emitente, documento):
+        try:
+            exigir_cnpj_alfa_vigente(
+                cnpj, ambiente=ambiente, quando=dh_emissao.date(), documento=variante.nome
+            )
+        except CnpjAlfanumericoNaoAceito as exc:
+            raise ErroDeCliente(CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO, detalhe=str(exc)) from exc
 
 
 async def gerar_documento(
@@ -160,7 +212,9 @@ async def gerar_documento(
     """
     tp = tp_amb(ambiente)
     if numero is None:
-        numero = await numeracao.reservar(db, tenant.id, cnpj=emitente.CNPJ, serie=serie, tp_amb=tp)
+        numero = await numeracao_identidade.reservar(
+            db, tenant.id, modelo=MODELO, cnpj=emitente.CNPJ, serie=serie, ambiente=tp
+        )
     identificacao = gerador.Identificacao(
         serie=serie,
         numero=numero,

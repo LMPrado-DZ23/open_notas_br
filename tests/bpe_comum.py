@@ -275,8 +275,20 @@ def idem(chave: str | None = None) -> dict[str, str]:
     return {"Idempotency-Key": chave or uuid.uuid4().hex}
 
 
+def numeracao_bpe():
+    """Consulta da numeração do BP-e (modelo 63) na tabela comum `numeracao_identidade`."""
+    from app.db.models.numeracao import NumeracaoIdentidade
+    from sqlalchemy import select
+
+    return select(NumeracaoIdentidade).where(NumeracaoIdentidade.modelo == 63)
+
+
 async def tenant_bpe(
-    cliente, sessao_db, *, escopos: tuple[str, ...] = ("leitura", "emissao")
+    cliente,
+    sessao_db,
+    *,
+    escopos: tuple[str, ...] = ("leitura", "emissao"),
+    cnpj: str | None = None,
 ) -> dict:
     """Tenant com o A1 de teste do CNPJ emitente e chave de escopo explícito."""
     import uuid
@@ -295,7 +307,7 @@ async def tenant_bpe(
         headers={"X-API-Key": criado.json()["api_key"]},
     )
     assert rotacao.status_code == 200, rotacao.text
-    pfx = gerar_pfx()
+    pfx = gerar_pfx() if cnpj is None else gerar_pfx(cnpj=cnpj)
     await certificados.registrar(
         sessao_db, uuid.UUID(criado.json()["id"]), apelido="a1", pfx=pfx, senha=SENHA.decode()
     )

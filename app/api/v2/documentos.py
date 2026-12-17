@@ -41,7 +41,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import bpe
+from app import bpe, nf3e, nfag, nfcom, nfgas
 from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.certificates import service as certificados
@@ -57,7 +57,7 @@ from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
-from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorIndisponivel
+from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
@@ -70,26 +70,34 @@ from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
+from app.nf3e.pedido import CAPACIDADES as CAPACIDADES_NF3E
 from app.nfe import cancelamento_substituicao as substituicao
 from app.nfe import evento as eventos_nfe
 from app.nfe import evento_servico, qrcode_uf
 from app.nfe import servico as emissao
 from app.nfe.base import NotaFiscal
+from app.nfe.identidade import (
+    Identidade,
+    do_xml,
+    exigir_certificado_do_emitente,
+    exigir_emitente_pf,
+)
 from app.nfe.reconciliacao import DocumentoNaoEncontrado as DocumentoFiscalRemovido
 from app.nfe.reconciliacao import foi_cancelada, reconciliar
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
-from app.nfe.validacao import ErroValidacaoNFe
+from app.nfe.validacao import PACOTE_LEIAUTE, VERSAO_LEIAUTE, ErroValidacaoNFe
 from app.versao import APP_VERSION
 from app.webhooks import avisos
 from app.webhooks import service as webhooks
+from notasbr.chave import forma_chave
 
 router = APIRouter(tags=["contrato-v2"])
 
 HTTP_200 = 200
 HTTP_201 = 201
 NS = "http://www.portalfiscal.inf.br/nfe"
-#: Leiaute que o gerador usa hoje. O `PL_010h` veio da referência `sped-nfe` (ver `app/core/schemas.py`).
-LEIAUTE_NFE = {"versao": "4.00", "pacote": "PL_010h"}
+#: Leiaute cujos XSD validam a NF-e e a NFC-e: sai de `app.nfe.validacao`, a mesma fonte da validação.
+LEIAUTE_NFE = {"versao": VERSAO_LEIAUTE, "pacote": PACOTE_LEIAUTE}
 #: Vocabulário de estado do documento no v2 (ONB-030), na ordem do ciclo de vida. `em_contingencia`,
 #: `cancelamento_pendente` e `encerrado` são da ONB-030 mas nenhum caminho do motor os grava ainda.
 ESTADOS_DOCUMENTO = (
@@ -186,12 +194,15 @@ class MotorProprio:
     As rotas genéricas deste módulo são da NF-e e da NFC-e; o modelo aqui registrado recebe 409 nelas e aparece em
     `/version` e `/capacidades` com o leiaute e o conteúdo fiscal do próprio pacote. O router próprio usa a
     interface pública deste módulo para o que é comum a todo modelo do v2: `buscar_registro`/`registro_obrigatorio`
-    (referência do tenant), `exigir_ambiente` (ONB-070/074), `verificar_cota`, `avisar` (ONB-060) e
-    `emissao_pode_estar_ativa` (o 217 logo depois da emissão não é inexistência).
+    (referência do tenant), `exigir_ambiente` (ONB-070/074), `verificar_cota`, `avisar` (ONB-060),
+    `emissao_pode_estar_ativa` (o 217 logo depois da emissão não é inexistência), `fechado_por_outra_requisicao`
+    (releitura com trava depois da rede) e `estado_com_prova` (cancelada com prova é `cancelado`).
     """
 
     leiaute: dict[str, str]
     conteudo_fiscal: dict[str, Any]
+    #: O router próprio responde `GET /v2/<modelo>/status-servico`.
+    status_servico: bool = False
 
 
 #: Registro único dos modelos com motor próprio; um modelo novo entra aqui e no seu router.
@@ -199,6 +210,18 @@ MOTORES_PROPRIOS: dict[ModeloV2, MotorProprio] = {
     ModeloV2.BPE: MotorProprio(leiaute=bpe.LEIAUTE, conteudo_fiscal=bpe.CAPACIDADES),
     ModeloV2.BPE_TM: MotorProprio(leiaute=bpe.LEIAUTE, conteudo_fiscal=bpe.CAPACIDADES_TM),
     ModeloV2.BPE_TA: MotorProprio(leiaute=bpe.LEIAUTE, conteudo_fiscal=bpe.CAPACIDADES_TA),
+    ModeloV2.NFCOM: MotorProprio(
+        leiaute=nfcom.LEIAUTE, conteudo_fiscal=nfcom.CAPACIDADES, status_servico=True
+    ),
+    ModeloV2.NFAG: MotorProprio(
+        leiaute=nfag.LEIAUTE, conteudo_fiscal=nfag.CAPACIDADES, status_servico=True
+    ),
+    ModeloV2.NFGAS: MotorProprio(
+        leiaute=nfgas.LEIAUTE, conteudo_fiscal=nfgas.CAPACIDADES, status_servico=True
+    ),
+    ModeloV2.NF3E: MotorProprio(
+        leiaute=nf3e.LEIAUTE, conteudo_fiscal=CAPACIDADES_NF3E.model_dump(mode="json")
+    ),
 }
 
 
@@ -315,7 +338,7 @@ async def _documento(db: AsyncSession, registro: DocumentoV2) -> FiscalDocument 
     return await db.get(FiscalDocument, registro.fiscal_document_id)
 
 
-async def _fechado_por_outra_requisicao(db: AsyncSession, registro: DocumentoV2) -> bool:
+async def fechado_por_outra_requisicao(db: AsyncSession, registro: DocumentoV2) -> bool:
     """Outra requisição autorizou (ou já cancelou) o documento enquanto esta esperava a rede?
 
     O commit da emissão antes do envio solta a trava da referência, e o cancelamento nem a usa. Relê o registro com
@@ -327,7 +350,7 @@ async def _fechado_por_outra_requisicao(db: AsyncSession, registro: DocumentoV2)
     return registro.estado in COM_XML
 
 
-def _estado_com_prova(*, cancelada: bool, prova_ok: bool) -> str:
+def estado_com_prova(*, cancelada: bool, prova_ok: bool) -> str:
     """Estado do documento que tem protocolo gravado. Sem prova completa, nem autorizado nem cancelado (ONB-031)."""
     if not prova_ok:
         return "situacao_incerta"
@@ -384,40 +407,21 @@ def _saida(
     )
 
 
-async def _certificado_do_emitente(db: AsyncSession, tenant: Tenant, cnpj_emitente: str):
+async def _certificado_ativo(db: AsyncSession, tenant: Tenant):
+    """A1 ativo do tenant, aberto para assinar; quem chama confere o titular com o emitente."""
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_AUSENTE,
             detalhe="nenhum certificado A1 ativo: o documento precisa ser assinado pelo emitente",
         )
-    certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
-    cnpj_certificado = re.sub(r"\D", "", getattr(certificado, "cnpj", None) or "")
-    # Regra 213 do MOC 7.0, Anexo I: o CNPJ-base (8 primeiras posições) do emitente é o do certificado.
-    if cnpj_certificado[:8] != cnpj_emitente[:8]:
-        raise ErroDeCliente(
-            CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
-            detalhe=(
-                f"CNPJ-base do certificado {cnpj_certificado[:8] or 'ausente'} "
-                f"≠ CNPJ-base do emitente {cnpj_emitente[:8]}"
-            ),
-        )
-    return certificado
+    return await certificados.abrir_para_uso(db, registro, operacao="assinatura")
 
 
 async def verificar_cota(cota: EmissaoCota, tenant: Tenant) -> None:
-    try:
-        await cota.verificar(str(tenant.id))
-    except CotaDeEmissaoExcedida as exc:
-        raise ErroDeCliente(
-            CodigoErro.COTA_EXCEDIDA,
-            detalhe=f"cota de emissão excedida; tente de novo em {exc.retry_after_s}s",
-        ) from exc
-    except LimitadorIndisponivel as exc:
-        raise ErroDeCliente(
-            CodigoErro.LIMITADOR_INDISPONIVEL,
-            detalhe=f"não foi possível contar a cota de emissão; repita em {exc.retry_after_s}s",
-        ) from exc
+    """Recusa com `CodigoErro.COTA_EXCEDIDA` ou `CodigoErro.LIMITADOR_INDISPONIVEL` (a página do v2 lista o que é
+    citado aqui)."""
+    await exigir_cota(cota, str(tenant.id))
 
 
 # ---------------------------------------------------------------------------- versão e capacidades
@@ -465,12 +469,13 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                 "producao_habilitada": str(cfg.slug) in (tenant.producao_modelos or []),
                 "leiaute": _leiaute(cfg),
                 # ONB-042/043: serviços do modelo no v2. Contingência: as modalidades e o que o motor faz
-                # em cada uma estão em GET /v2/{modelo}/contingencia; nenhuma é transmitida ainda. O BP-e não
-                # tem inutilização (MOC BP-e 1.00b §3.1: recepção, consulta, status e eventos).
+                # em cada uma estão em GET /v2/{modelo}/contingencia; nenhuma é transmitida ainda. A NFCom não
+                # tem inutilização (MOC NFCom 1.00a §3.1: recepção, consulta, status e eventos).
                 "servicos": {
                     "inutilizacao": _motor_nfe(cfg),
                     "series": _motor_nfe(cfg),
-                    "status_servico": _motor_nfe(cfg),
+                    "status_servico": _motor_nfe(cfg)
+                    or (cfg.slug in MOTORES_PROPRIOS and MOTORES_PROPRIOS[cfg.slug].status_servico),
                     "contingencia_transmitida": False,
                 },
                 "conteudo_fiscal": (
@@ -559,7 +564,7 @@ async def emitir_documento(
                 url_qrcode=pedido.nfce.url_qrcode,
                 url_consulta=pedido.nfce.url_consulta,
                 tp_emis="1",
-                pessoa_fisica=False,
+                pessoa_fisica=pedido.emitente.cpf is not None,
                 hoje=datetime.now(FUSO_BRASILIA).date(),
             )
         except qrcode_uf.QrCodeRecusado as exc:
@@ -597,7 +602,25 @@ async def emitir_documento(
             descartados = await numeracao_v2.documentos_descartados_da_cadeia(db, anterior)
 
     await verificar_cota(cota, tenant)
-    certificado = await _certificado_do_emitente(db, tenant, pedido.emitente.cnpj)
+    certificado = await _certificado_ativo(db, tenant)
+    # Depois do certificado: abri-lo pode esperar a LCR pela rede, e a trava da série não fica segura nessa espera.
+    await exigir_emitente_pf(
+        db,
+        tenant.id,
+        cpf=pedido.emitente.cpf,
+        uf=pedido.emitente.uf,
+        ie=pedido.emitente.ie,
+        serie=pedido.serie,
+        tipo_emissao="1",  # o contrato v2 só emite em tpEmis 1
+        modelo=int(cfg.codigo or 0),
+    )
+    # CNPJ-base para o CNPJ (MOC 7.0, regra 213), CPF inteiro para o CPF (F03A, 227).
+    exigir_certificado_do_emitente(
+        certificado,
+        Identidade("CPF", pedido.emitente.cpf)
+        if pedido.emitente.cpf is not None
+        else Identidade("CNPJ", pedido.emitente.cnpj or ""),
+    )
     uf = pedido.emitente.uf.upper()
     url = await _url(
         db,
@@ -713,7 +736,7 @@ async def emitir_documento(
             detalhes=[{"regra": "XSD oficial do leiaute 4.00", "recebido": str(exc)[:500]}],
         ) from exc
     except ErroTransporte as exc:
-        if not await _fechado_por_outra_requisicao(db, registro):
+        if not await fechado_por_outra_requisicao(db, registro):
             registro.estado = "situacao_incerta"
             await avisar(db, tenant, registro)
         await avisar_circuito()
@@ -728,12 +751,12 @@ async def emitir_documento(
     prova = provas.extrair_prova(
         resultado.xml_autorizado.decode("utf-8") if resultado.xml_autorizado else None
     )
-    fechado = await _fechado_por_outra_requisicao(db, registro)
+    fechado = await fechado_por_outra_requisicao(db, registro)
     prova_ok = provas.prova_completa(
         prova, modelo=str(cfg.codigo), tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
     )
     if resultado.cancelada and not fechado:
-        registro.estado = _estado_com_prova(cancelada=True, prova_ok=prova_ok)
+        registro.estado = estado_com_prova(cancelada=True, prova_ok=prova_ok)
     elif not fechado:
         registro.estado = provas.estado_do_desfecho(
             cstat=resultado.cstat, autorizada=resultado.autorizada, prova_ok=prova_ok
@@ -842,11 +865,11 @@ async def reconsultar_documento(
     except DocumentoFiscalRemovido as exc:
         raise _documento_fiscal_removido(referencia) from exc
 
-    fechado = await _fechado_por_outra_requisicao(db, registro)
+    fechado = await fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
     if (resultado.autorizada or resultado.cancelada) and not fechado:
         prova = provas.extrair_prova(documento.xml_autorizado)
-        registro.estado = _estado_com_prova(
+        registro.estado = estado_com_prova(
             cancelada=foi_cancelada(documento),
             prova_ok=provas.prova_completa(
                 prova, modelo=str(cfg.codigo), tp_amb=tp_amb_do_contrato_v2(registro.ambiente)
@@ -963,13 +986,13 @@ async def _completar_prova(
     if atual is None:
         raise _documento_fiscal_removido(referencia)
     documento = atual
-    fechado = await _fechado_por_outra_requisicao(db, registro)
+    fechado = await fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
     if not completa(documento.xml_autorizado) and completa(nfeproc):
         documento.xml_autorizado = nfeproc
         documento.protocolo = protocolo
     if not fechado and completa(documento.xml_autorizado):
-        registro.estado = _estado_com_prova(cancelada=foi_cancelada(documento), prova_ok=True)
+        registro.estado = estado_com_prova(cancelada=foi_cancelada(documento), prova_ok=True)
         registro.rejeicao = None
     if registro.estado != anterior:
         await avisar(db, tenant, registro)
@@ -1157,7 +1180,7 @@ async def pedir_evento(
     chave_substituta = await _conferir_substituicao(db, tenant, documento, pedido)
 
     xml = etree.fromstring((documento.xml_assinado or "").encode("utf-8"))
-    cnpj = xml.findtext(f".//{{{NS}}}emit/{{{NS}}}CNPJ") or ""
+    emitente = do_xml(xml) or Identidade("CNPJ", "")
     uf = xml.findtext(f".//{{{NS}}}enderEmit/{{{NS}}}UF") or ""
     url = await _url(
         db,
@@ -1166,7 +1189,8 @@ async def pedir_evento(
         uf=uf,
         servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
     )
-    certificado = await _certificado_do_emitente(db, tenant, cnpj)
+    certificado = await _certificado_ativo(db, tenant)
+    exigir_certificado_do_emitente(certificado, emitente)
     transporte = SefazSimulada() if registro.ambiente == "simulacao" else transporte_real
     try:
         # Prova do cancelamento que volta 573 (`evento_servico.registrar`). Sem endpoint, o evento fica incerto, e
@@ -1209,7 +1233,7 @@ async def pedir_evento(
                 chave=documento.chave or "",
                 tipo=str(definicao.codigo),
                 texto=texto,
-                cnpj=cnpj,
+                cnpj=emitente.documento,
                 url=url,
                 id_lote=str(int(registro.id.int % 10**15)),
                 certificado=certificado,
@@ -1319,10 +1343,10 @@ async def _conferir_substituicao(
     if pedido.tipo != "cancelamento_substituicao":
         return None
     chave_substituta = pedido.dados.get("chave_substituta") or ""
-    if not re.fullmatch(r"\d{44}", chave_substituta):
+    if not forma_chave(chave_substituta):
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
-            detalhe="`dados.chave_substituta` é obrigatório: a chave de 44 dígitos da NFC-e substituta",
+            detalhe="`dados.chave_substituta` é obrigatório: a chave de 44 posições da NFC-e substituta",
         )
     try:
         par = await substituicao.localizar(
@@ -1578,7 +1602,9 @@ __all__ = [
     "avisar",
     "buscar_registro",
     "emissao_pode_estar_ativa",
+    "estado_com_prova",
     "exigir_ambiente",
+    "fechado_por_outra_requisicao",
     "registro_obrigatorio",
     "router",
     "verificar_cota",

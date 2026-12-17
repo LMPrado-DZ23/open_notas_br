@@ -1,109 +1,45 @@
-"""Migration 0052 (BP-e): `numeracao_bpe`, e '63' nos CHECK de modelo de `webservices_sefaz` e de
-`documentos_contingencia`, lidos do banco; e a volta.
+"""Migration 0052 (BP-e): os três CHECK de modelo ganham o 63 lendo o atual, e voltam; o downgrade recusa com dado.
 
-Banco dedicado (`notasbr_migracoes`), como o roundtrip geral. O que se prova:
-
-1. a subida **lê** os dois `CHECK`: um modelo que outro lote tenha posto neles (aqui, `'59'` de mentira) continua lá
-   depois da 0052, junto com 63 — a migration não recria uma lista fixa;
-2. a descida tira só o 63, apaga os endpoints de modelo 63 (catálogo recarregável) e a tabela nova;
-3. com numeração de BP-e reservada, ou com BP-e em contingência, a descida recusa e não desfaz nada.
+Banco dedicado, como `tests/test_migration_nfgas.py`. O que se prova: a subida acrescenta o 63 ao
+`webservices_sefaz`, à `numeracao_identidade` e aos `documentos_contingencia` sem perder o que outro lote pôs lá (o
+59 de mentira); a descida tira só o 63 e apaga os endpoints de modelo 63 (catálogo recarregável); com número reservado
+do BP-e, ou com BP-e em contingência, a descida recusa e não desfaz nada. O BP-e não tem tabela de numeração própria.
 """
 
 from __future__ import annotations
 
-import importlib.util
 import re
 import subprocess
 import sys
 import uuid
 
-import asyncpg
+from tests.test_migration_contingencia_cte import TENANT, _executar, _limpar, _sql
+from tests.test_migration_roundtrip import RAIZ, _alembic, _rodar
 
-from tests.test_migration_roundtrip import RAIZ, _alembic, _rodar, _url_banco_dedicado
-
-TENANT = uuid.UUID("00000000-0000-0000-0000-000000005201")
-DOCUMENTO = uuid.UUID("00000000-0000-0000-0000-000000005202")
-CHAVE = "43261211222333000181630010000000011123456785"
 CHECKS = {
-    "webservices_sefaz": "%ck_webservices_sefaz_modelo",
-    "documentos_contingencia": "%ck_documentos_contingencia_modelo",
+    "webservices_sefaz": "ck_webservices_sefaz_ck_webservices_sefaz_modelo",
+    "numeracao_identidade": "ck_numeracao_identidade_modelo",
+    "documentos_contingencia": "ck_documentos_contingencia_modelo",
 }
+CHAVE = "43261211222333000181630010000000011123456785"
+DOCUMENTO = uuid.UUID("00000000-0000-0000-0000-000000005202")
 
 
-def _anterior_a_0052() -> str:
-    """`down_revision` lido do arquivo: o teste acompanha o reencadeamento na integração."""
-    caminho = RAIZ / "alembic" / "versions" / "0052_bpe.py"
-    especificacao = importlib.util.spec_from_file_location("migracao_0052", caminho)
-    assert especificacao is not None and especificacao.loader is not None
-    modulo = importlib.util.module_from_spec(especificacao)
-    especificacao.loader.exec_module(modulo)
-    assert modulo.revision == "0052"
-    return str(modulo.down_revision)
-
-
-async def _sql(comando: str, *args: object, buscar: bool = True) -> object:
-    conexao = await asyncpg.connect(_url_banco_dedicado().replace("+asyncpg", ""))
-    try:
-        if buscar:
-            return await conexao.fetchval(comando, *args)
-        await conexao.execute(comando, *args)
-        return None
-    finally:
-        await conexao.close()
-
-
-def _modelos(tabela: str) -> set[str]:
+def _modelos(nome: str) -> set[str]:
     definicao = _rodar(
-        _sql(
-            "select pg_get_constraintdef(oid) from pg_constraint "
-            "where conrelid = cast($1 as regclass) and conname like $2",
-            tabela,
-            CHECKS[tabela],
-        )
+        _sql("select pg_get_constraintdef(oid) from pg_constraint where conname = $1", nome)
     )
-    return set(re.findall(r"'([0-9]{2})'", str(definicao)))
+    return set(re.findall(r"\b([0-9]{2})\b", str(definicao)))
 
 
-def _nome(tabela: str) -> str:
-    return str(
-        _rodar(
-            _sql(
-                "select conname from pg_constraint where conrelid = cast($1 as regclass) and conname like $2",
-                tabela,
-                CHECKS[tabela],
-            )
-        )
-    )
-
-
-def _acrescentar_59(tabela: str) -> None:
-    """Outro lote ampliou o CHECK antes da 0052."""
-    nome, lista = _nome(tabela), ",".join(f"'{m}'" for m in sorted(_modelos(tabela) | {"59"}))
+def _ampliar(tabela: str, nome: str, texto: bool, modelos: set[str]) -> None:
+    lista = ",".join(f"'{m}'" if texto else m for m in sorted(modelos, key=int))
     _rodar(
-        _sql(
+        _executar(
             f"alter table {tabela} drop constraint {nome}; "
-            f"alter table {tabela} add constraint {nome} check (modelo in ({lista}))",
-            buscar=False,
+            f"alter table {tabela} add constraint {nome} check (modelo in ({lista}))"
         )
     )
-
-
-def _tabela_existe() -> bool:
-    return bool(_rodar(_sql("select to_regclass('numeracao_bpe') is not null")))
-
-
-async def _semear_tenant() -> None:
-    await _sql(
-        "insert into tenants (id, slug, nome, api_key_prefix, api_key_hash) "
-        "values ($1, 'mig-0052', 'Migração 0052', 'mig0052', 'h-0052')",
-        TENANT,
-        buscar=False,
-    )
-
-
-async def _limpar() -> None:
-    await _sql("delete from tenants where id = $1", TENANT, buscar=False)
-    await _sql("delete from webservices_sefaz where uf = 'RS' and modelo = '63'", buscar=False)
 
 
 def test_migration_0052_le_os_checks_e_e_reversivel() -> None:
@@ -115,94 +51,67 @@ def test_migration_0052_le_os_checks_e_e_reversivel() -> None:
         timeout=120,
     )
     assert preparar.returncode == 0, preparar.stderr
-    anterior = _anterior_a_0052()
     assert _alembic("upgrade", "head").returncode == 0
     _rodar(_limpar())
     try:
-        descida = _alembic("downgrade", anterior)
-        assert descida.returncode == 0, descida.stderr
-        assert not _tabela_existe()
-        antes = {tabela: _modelos(tabela) for tabela in CHECKS}
+        assert _alembic("downgrade", "0054").returncode == 0
+        antes = {tabela: _modelos(nome) for tabela, nome in CHECKS.items()}
         assert all("63" not in modelos for modelos in antes.values())
-        for tabela in CHECKS:
-            _acrescentar_59(tabela)
-
-        subida = _alembic("upgrade", "0052")
-        assert subida.returncode == 0, subida.stderr
-        assert _tabela_existe()
-        for tabela in CHECKS:
-            assert _modelos(tabela) == antes[tabela] | {"59", "63"}
-        # Subir de novo sobre um CHECK que já tem o 63 não o repete.
-        assert _alembic("downgrade", anterior).returncode == 0
-        for tabela in CHECKS:
-            assert _modelos(tabela) == antes[tabela] | {"59"}
+        assert not _rodar(_sql("select to_regclass('numeracao_bpe') is not null"))
+        # Outro lote pôs o 59 nos CHECK de endpoints e de contingência antes da 0052.
+        for tabela in ("webservices_sefaz", "documentos_contingencia"):
+            _ampliar(tabela, CHECKS[tabela], True, antes[tabela] | {"59"})
 
         assert _alembic("upgrade", "0052").returncode == 0
+        depois = {tabela: _modelos(nome) for tabela, nome in CHECKS.items()}
+        assert depois["webservices_sefaz"] == antes["webservices_sefaz"] | {"59", "63"}
+        assert depois["numeracao_identidade"] == antes["numeracao_identidade"] | {"63"}
+        assert depois["documentos_contingencia"] == antes["documentos_contingencia"] | {"59", "63"}
+
         _rodar(
-            _sql(
+            _executar(
                 "insert into webservices_sefaz (uf, ambiente, servico, url, versao_soap, fonte_url, modelo) "
-                "values ('RS', '2', 'BPeRecepcao', 'https://a.test/ws', '1.2', 'https://fonte.test', '63')",
-                buscar=False,
+                "values ('RS', '2', 'BPeRecepcao', 'https://a.test/ws', '1.2', 'https://fonte.test', '63'); "
+                "insert into tenants (id, slug, nome, api_key_prefix, api_key_hash) "
+                f"values ('{TENANT}', 'mig-0052', 'Migração 0052', 'mig0052', 'h-0052'); "
+                "insert into numeracao_identidade (id, tenant_id, cnpj_emitente, modelo, serie, ambiente, "
+                f"proximo_numero) values (gen_random_uuid(), '{TENANT}', '11222333000181', 63, 1, '2', 2)"
             )
         )
-        _rodar(_semear_tenant())
-        _rodar(
-            _sql(
-                "insert into numeracao_bpe (id, tenant_id, cnpj, serie, tp_amb, proximo_numero) "
-                "values ($1, $2, '11222333000181', 1, '2', 2)",
-                uuid.uuid4(),
-                TENANT,
-                buscar=False,
-            )
-        )
-        com_numero = _alembic("downgrade", anterior)
-        assert com_numero.returncode != 0 and "numeração de BP-e gravada" in com_numero.stderr
-        assert _tabela_existe() and "63" in _modelos("webservices_sefaz"), "recusa não desfaz nada"
+        com_numero = _alembic("downgrade", "0054")
+        assert com_numero.returncode != 0 and "downgrade da 0052 recusado" in com_numero.stderr
+        assert "63" in _modelos(CHECKS["webservices_sefaz"]), "a recusa não desfaz nada"
 
-        _rodar(_sql("delete from numeracao_bpe", buscar=False))
+        _rodar(_executar("delete from numeracao_identidade where modelo = 63"))
         _rodar(
-            _sql(
+            _executar(
                 "insert into fiscal_documents (id, tenant_id, tipo_documento, ambiente, chave) "
-                "values ($1, $2, 'bpe', 'homologacao', $3)",
-                DOCUMENTO,
-                TENANT,
-                CHAVE,
-                buscar=False,
-            )
-        )
-        _rodar(
-            _sql(
+                f"values ('{DOCUMENTO}', '{TENANT}', 'bpe', 'homologacao', '{CHAVE}'); "
                 "insert into documentos_contingencia (id, tenant_id, fiscal_document_id, modelo, chave, tp_emis, "
-                "uf, ambiente, autorizador, emitido_em) "
-                "values ($1, $2, $3, '63', $4, '2', 'RS', '2', 'normal', now())",
-                uuid.uuid4(),
-                TENANT,
-                DOCUMENTO,
-                CHAVE,
-                buscar=False,
+                "uf, ambiente, autorizador, emitido_em) values (gen_random_uuid(), "
+                f"'{TENANT}', '{DOCUMENTO}', '63', '{CHAVE}', '2', 'RS', '2', 'normal', now())"
             )
         )
-        em_contingencia = _alembic("downgrade", anterior)
-        assert em_contingencia.returncode != 0 and "BP-e em contingência" in em_contingencia.stderr
+        em_contingencia = _alembic("downgrade", "0054")
+        assert (
+            em_contingencia.returncode != 0
+            and "downgrade da 0052 recusado" in em_contingencia.stderr
+        )
 
-        _rodar(_sql("delete from tenants where id = $1", TENANT, buscar=False))
-        limpa = _alembic("downgrade", anterior)
+        _rodar(_limpar())
+        limpa = _alembic("downgrade", "0054")
         assert limpa.returncode == 0, limpa.stderr
         assert _rodar(_sql("select count(*) from webservices_sefaz where modelo = '63'")) == 0
+        assert _modelos(CHECKS["webservices_sefaz"]) == antes["webservices_sefaz"] | {"59"}
+        assert _modelos(CHECKS["documentos_contingencia"]) == antes["documentos_contingencia"] | {
+            "59"
+        }
     finally:
         _rodar(_limpar())
-        for tabela in CHECKS:
-            if "59" in _modelos(tabela):
-                nome, lista = (
-                    _nome(tabela),
-                    ",".join(f"'{m}'" for m in sorted(_modelos(tabela) - {"59"})),
-                )
-                _rodar(
-                    _sql(
-                        f"alter table {tabela} drop constraint {nome}; "
-                        f"alter table {tabela} add constraint {nome} check (modelo in ({lista}))",
-                        buscar=False,
-                    )
-                )
+        _rodar(_executar("delete from webservices_sefaz where uf = 'RS' and modelo = '63'"))
+        for tabela in ("webservices_sefaz", "documentos_contingencia"):
+            atuais = _modelos(CHECKS[tabela])
+            if "59" in atuais:
+                _ampliar(tabela, CHECKS[tabela], True, atuais - {"59"})
         final = _alembic("upgrade", "head")
         assert final.returncode == 0, final.stderr

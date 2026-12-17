@@ -62,6 +62,7 @@ from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
 from app.nfe import contingencia, numeracao
+from app.nfe.identidade import recusar_inutilizacao_de_cpf
 from app.nfe.inutilizacao import MAX_JUSTIFICATIVA, MIN_JUSTIFICATIVA, montar_inutilizacao
 from app.nfe.inutilizacao_servico import FaixaJaInutilizada, InutilizacaoRecusada, inutilizar
 from app.nfe.lote import montar_consStatServ
@@ -242,6 +243,7 @@ async def inutilizar_faixa(
             detalhe="nenhum certificado A1 ativo: a inutilização é assinada pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro_cert, operacao="assinatura")
+    recusar_inutilizacao_de_cpf(certificado, pedido.serie)
     url = await _url(
         db,
         ambiente=pedido.ambiente,
@@ -580,6 +582,8 @@ _MODALIDADES: dict[str, tuple[tuple[contingencia.ModoEmissao, str, str], ...]] =
 _TRANSPORTE: dict[ModeloV2, str] = {
     ModeloV2.CTE: "POST /v1/transportes/cte/emitir",
     ModeloV2.CTEOS: "POST /v1/transportes/cte-os/emitir",
+    # NF3e: só o off-line (tpEmis 2, MOC NF3e 1.00a Visão Geral §11); não há SVC.
+    ModeloV2.NF3E: "POST /v1/nf3e/emitir",
 }
 #: Identificador estável da capacidade por `tpEmis` (o mesmo vocabulário da NF-e/NFC-e acima), nunca o nome de
 #: exibição da modalidade.

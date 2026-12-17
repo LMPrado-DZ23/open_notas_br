@@ -12,7 +12,6 @@ import uuid
 
 import pytest
 from app.bpe import variante
-from app.db.models.bpe import NumeracaoBPe
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from lxml import etree
 from sqlalchemy import select
@@ -136,7 +135,7 @@ async def test_chave_e_numeracao_sao_as_do_bpe_normal(
 
     assert normal.json()["numero"] == 1 and segunda.json()["numero"] == 2
     sessao_db.expire_all()
-    linhas = (await sessao_db.scalars(select(NumeracaoBPe))).all()
+    linhas = (await sessao_db.scalars(c.numeracao_bpe())).all()
     assert len(linhas) == 1 and linhas[0].proximo_numero == 3
 
 
@@ -464,7 +463,7 @@ async def test_regra_do_leiaute_recusa_sem_gravar_e_sem_consumir_numero(
     assert resposta.status_code == 422 and resposta.json()["codigo"] == "REGRA_LEIAUTE"
     sessao_db.expire_all()
     assert (await sessao_db.scalars(select(FiscalDocument))).all() == []
-    assert (await sessao_db.scalars(select(NumeracaoBPe))).all() == []
+    assert (await sessao_db.scalars(c.numeracao_bpe())).all() == []
 
 
 @VARIANTES

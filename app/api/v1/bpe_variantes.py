@@ -40,6 +40,7 @@ from app.bpe import evento, gerador_ta, gerador_tm, pedido_ta, pedido_tm, servic
 from app.bpe.pedido import ContingenciaBPeIn, EmitenteBPeIn
 from app.bpe.variante import TA, TM, Variante
 from app.contrato_v2.grupos import Estrito
+from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
@@ -115,6 +116,13 @@ def montar_router(
         em_voo: bool = False,
     ) -> FiscalDocument:
         momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
+        servico.exigir_cnpjs_vigentes(
+            pedido.emitente,
+            pedido.documento,
+            ambiente=tp_amb(ambiente),
+            dh_emissao=momento,
+            variante=variante,
+        )
         totais = conferir(
             pedido.emitente, pedido.documento, dh_emissao=momento, contingencia=contingencia
         )

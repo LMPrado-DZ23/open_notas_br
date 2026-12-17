@@ -31,6 +31,7 @@ from app.bpe.conferencia import Coletor, aritmetica, municipio_confere, total
 from app.contrato_v2.grupos import Centavos, Estrito, Ppm
 from app.core.catalogo_erros import CodigoErro
 from app.core.fiscal import FUSO_BRASILIA
+from app.core.identificadores import Cnpj
 from notasbr.cadastros import cnpj_valido, cpf_valido
 
 #: F57 (rejeição 434): o valor do bilhete não passa de R$ 999.999,99.
@@ -92,9 +93,9 @@ class EnderecoIn(Estrito):
 
 
 class EmitenteBPeIn(Estrito):
-    """Grupo `emit`. CNPJ numérico: a chave de acesso deste motor ainda não monta CNPJ alfanumérico."""
+    """Grupo `emit`. CNPJ numérico ou alfanumérico (NT Conjunta DF-e 2025.001; `TCnpj` do pacote), com a vigência por ambiente."""
 
-    CNPJ: str = Field(pattern=r"^[0-9]{14}$")
+    CNPJ: Cnpj
     IE: str = Field(pattern=r"^[0-9]{2,14}$")
     IEST: str | None = Field(default=None, pattern=r"^[0-9]{2,14}$")
     xNome: str = Field(min_length=2, max_length=60)
@@ -131,7 +132,7 @@ class CompradorIn(Estrito):
     """Grupo `comp`: exatamente um de CNPJ, CPF e idEstrangeiro (escolha do XSD)."""
 
     xNome: str = Field(min_length=2, max_length=60)
-    CNPJ: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
+    CNPJ: Cnpj | None = None
     CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     idEstrangeiro: str | None = Field(default=None, min_length=5, max_length=20)
     IE: str | None = Field(default=None, pattern=r"^([0-9]{0,14}|ISENTO)$")
@@ -147,7 +148,7 @@ class CompradorIn(Estrito):
 class AgenciaIn(Estrito):
     xNome: str = Field(min_length=2, max_length=60)
     #: F47: agência do exterior pode ter CNPJ zerado.
-    CNPJ: str = Field(pattern=r"^[0-9]{14}$")
+    CNPJ: Cnpj
     enderAgencia: EnderecoIn
 
 
@@ -326,7 +327,7 @@ class ImpBPeIn(Estrito):
 
 class CartaoIn(Estrito):
     tpIntegra: Literal["1", "2"]
-    CNPJ: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
+    CNPJ: Cnpj | None = None
     tBand: Literal["01", "02", "03", "04", "05", "06", "99"] | None = None
     xBand: str | None = Field(default=None, min_length=2, max_length=100)
     cAut: str | None = Field(default=None, min_length=1, max_length=20)
@@ -345,7 +346,7 @@ class PagamentoIn(Estrito):
 
 
 class AutXmlIn(Estrito):
-    CNPJ: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
+    CNPJ: Cnpj | None = None
     CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
 
     @model_validator(mode="after")

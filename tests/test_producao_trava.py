@@ -44,7 +44,7 @@ from app.db.models.nfce_cancelamento import NfceCancelamento
 from sqlalchemy import func, select
 
 from notasbr.chave import montar_chave
-from tests import cteos_comum, ctesimp_comum
+from tests import cteos_comum, ctesimp_comum, nf3e_comum
 from tests.nfe_comum import retorno_nfe
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_nfe_emissao_servico import PEDIDO
@@ -111,6 +111,8 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     # `/v2/bpe*`: `exigir_ambiente` → `_exigir_producao` (409 até a homologação real) e, no evento, o serviço.
     "bpe.emitir": ("bpe/bpe-tm/bpe-ta", PROVA_V2),
     "bpe.pedir_evento": ("bpe/bpe-tm/bpe-ta", PROVA_BPE),
+    "nf3e.emitir_nf3e": ("nf3e", AQUI),
+    "nf3e.cancelar_nf3e": ("nf3e", AQUI),
     # NFS-e: a trava está no serviço (`servico.emitir`, `cancelamento`, `eventos`).
     "emissoes.emitir": ("nfse-nacional/nfse-municipal", PROVA_NFSE),
     "emissoes.cancelar_emissao": ("nfse-nacional/nfse-municipal", PROVA_NFSE),
@@ -134,6 +136,29 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     # Evento v2 age sobre documento v2 gravado; documento v2 de produção não nasce enquanto `_exigir_producao`
     # responde 409 (ONB-106).
     "documentos.pedir_evento": ("v2", "test_v2_so_aceita_producao_com_trava_nos_eventos"),
+    # NFCom, NFAg e NFGás (núcleo `app.dfe_servicos`): a v1 prova aqui; a v2 pelo mesmo caminho do contrato v2.
+    **{
+        rota: (slug, AQUI)
+        for slug in ("nfcom", "nfag", "nfgas")
+        for rota in (
+            f"{slug}.emitir_{slug}",
+            f"{slug}.cancelar_{slug}",
+            f"{slug}.vincular_pagamento_{slug}",
+        )
+    },
+    # O 110301 só existe sobre vinculação registrada (Q05, 409 antes de tudo): a trava está no mesmo
+    # `vinculacao._registrar` do 110300, provado aqui pela rota.
+    **{
+        f"{slug}.cancelar_vinculacao_{slug}": (slug, "test_nucleo_dfe_v2_chega_as_travas")
+        for slug in ("nfcom", "nfag", "nfgas")
+    },
+    **{
+        f"{slug}.{funcao}": (slug, "test_nucleo_dfe_v2_chega_as_travas")
+        for slug in ("nfcom", "nfag", "nfgas")
+        for funcao in ("emitir", "pedir_evento")
+    },
+    "v2.nf3e.emitir_nf3e": ("v2", PROVA_V2),
+    "v2.nf3e.pedir_evento_nf3e": ("v2", "tests/test_nf3e_regras_comuns.py"),
 }
 
 #: Rota que fala com o autorizador, mas sem efeito fiscal → motivo.
@@ -143,6 +168,9 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
     "nfe_consulta.reconciliar_nfe": "consulta a chave e grava o veredito local; não emite nem cancela",
     "nfce.situacao_nfce": "situação da NFC-e: consulta",
     "nfce.reconciliar_nfce": "consulta a chave e grava o veredito local",
+    "nf3e.consultar_nf3e": "consulta a chave e grava o veredito com prova (produção exige escopo de emissão)",
+    "v2.nf3e.reconsultar_nf3e": "consulta a chave e grava o veredito com prova (produção exige escopo de emissão)",
+    "v2.nf3e.reconsultar_evento_nf3e": "consulta a chave e grava o evento com prova; nunca reenvia",
     "nfe_recibo.consultar_recibo": "recibo do lote: consulta",
     "nfe_dfe.consultar_dfe": "distribuição DF-e: leitura do que já existe no AN",
     "transportes_consulta.consultar_por_chave": "situação de CT-e/MDF-e: consulta",
@@ -184,6 +212,19 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
     "documentos.reconsultar_evento": "consulta a situação do evento v2 gravado",
     "operacoes.status_servico": "status do serviço: consulta",
     "recebidos.sincronizar": "distribuição DF-e: leitura",
+    **{
+        f"{slug}.{funcao}": motivo
+        for slug in ("nfcom", "nfag", "nfgas")
+        for funcao, motivo in (
+            (
+                f"consultar_{slug}",
+                "consulta a chave e grava o veredito local (escopo de transmissão)",
+            ),
+            (f"status_{slug}", "status do serviço: consulta"),
+            ("reconsultar", "consulta a situação do documento v2 gravado"),
+            ("status_servico", "status do serviço: consulta"),
+        )
+    },
 }
 
 #: Rotas travadas que o detector não vê (geram documento de produção sem falar com o autorizador).
@@ -209,7 +250,16 @@ _MODULOS_QUE_MONTAM_TRANSPORTE = ("app.nfse.adapter", "app.nfse.factory")
 
 
 def _nome(funcao) -> str:
-    return f"{funcao.__module__.rsplit('.', 1)[-1]}.{funcao.__name__}"
+    """`módulo.função`; módulo do /v2 com homônimo no /v1 (`nf3e`) leva o prefixo `v2.`, para um não esconder o
+    outro no inventário."""
+    import importlib.util
+
+    modulo = funcao.__module__.rsplit(".", 1)[-1]
+    if funcao.__module__.startswith("app.api.v2.") and importlib.util.find_spec(
+        f"app.api.v1.{modulo}"
+    ):
+        modulo = f"v2.{modulo}"
+    return f"{modulo}.{funcao.__name__}"
 
 
 def _modulo_monta_transporte(nome: str) -> bool:
@@ -327,10 +377,24 @@ def test_vendas_chegam_as_travas_da_emissao() -> None:
     assert _chama(vendas._disparar, "_emitir")
     assert _chama(vendas._emitir, "emitir_documento")
     assert _chama(vendas._emitir, "emitir_nfse")
+    # `exigir_ambiente` é público desde o núcleo dos DF-e de serviços (as rotas da NFCom, NFAg e NFGás o usam).
     assert _chama(documentos.emitir_documento, "exigir_ambiente")
     assert _chama(documentos.exigir_ambiente, "_exigir_producao")
     assert _chama(rota_nfse.emitir_nfse, "emitir")
     assert _chama(servico.emitir, "exigir_producao_habilitada")
+
+
+def test_nucleo_dfe_v2_chega_as_travas() -> None:
+    """NFCom, NFAg e NFGás no /v2: a emissão passa por `exigir_ambiente` (→ `_exigir_producao`) e o evento chama
+    `exigir_producao_habilitada`, para o dia em que o /v2 emitir em produção."""
+    from app.api.v2 import documentos
+    from app.dfe_servicos import v2, vinculacao
+
+    assert _chama(v2.emitir, "exigir_ambiente")
+    assert _chama(vinculacao.cancelar_vinculacao, "_registrar")
+    assert _chama(vinculacao._registrar, "exigir_producao_habilitada")
+    assert _chama(documentos.exigir_ambiente, "_exigir_producao")
+    assert _chama(v2.pedir_evento, "exigir_producao_habilitada")
 
 
 def test_v2_so_aceita_producao_com_trava_nos_eventos() -> None:
@@ -394,6 +458,7 @@ def test_catalogo_orienta_com_a_mesma_lista() -> None:
         ("67", "cteos"),
         ("58", "mdfe"),
         ("63", "bpe"),
+        ("66", "nf3e"),
         ("99", "99"),
     ],
 )
@@ -424,6 +489,10 @@ CHAVES = {
     "nfce_offline": _chave("65", 5, "9"),
     "nfe_epec": _chave("55", 6, "4"),
     "nfce": _chave("65", 7),
+    "nfcom": _chave("62", 8),
+    "nfag": _chave("75", 9),
+    "nfgas": _chave("76", 10),
+    "nf3e": _chave("66", 8),
 }
 
 _NFCE = {
@@ -448,6 +517,23 @@ _PAGAMENTO = {
     "forma_pagamento": "0",
     "pix": "chave-pix-do-frete",
 }
+
+_PGTO_DFE = {
+    "nPag": 1,
+    "idTransacao": "PIX-0001",
+    "tpMeioPgto": "17",
+    "CNPJReceb": CNPJ,
+    "CNPJBasePSP": "00000000",
+}
+
+
+def _corpo_dfe(slug: str) -> dict[str, Any]:
+    """Pedido v1 da NFCom, da NFAg ou da NFGás (o mesmo dos testes de cada documento)."""
+    import importlib
+
+    comum = importlib.import_module(f"tests.{slug}_comum")
+    return {"serie": 1, "emitente": comum.emitente(), "documento": comum.documento()}
+
 
 #: Rota → (método, caminho, corpo). Todas em produção.
 PEDIDOS: dict[str, tuple[str, str, dict[str, Any]]] = {
@@ -661,7 +747,33 @@ PEDIDOS: dict[str, tuple[str, str, dict[str, Any]]] = {
         f"/v1/transportes/mdfe/{CHAVES['mdfe']}/confirmacao-servico",
         {"ambiente": "producao"},
     ),
+    **{
+        rota: pedido
+        for slug in ("nfcom", "nfag", "nfgas")
+        for rota, pedido in (
+            (
+                f"{slug}.emitir_{slug}",
+                ("POST", f"/v1/{slug}/emitir", {**_corpo_dfe(slug), "ambiente": "producao"}),
+            ),
+            (
+                f"{slug}.cancelar_{slug}",
+                ("POST", f"/v1/{slug}/{CHAVES[slug]}/cancelar", {"justificativa": JUSTIFICATIVA}),
+            ),
+            (
+                f"{slug}.vincular_pagamento_{slug}",
+                ("POST", f"/v1/{slug}/{CHAVES[slug]}/vincular-pagamento", {"pgto": _PGTO_DFE}),
+            ),
+        )
+    },
 }
+
+
+PEDIDOS["nf3e.emitir_nf3e"] = ("POST", "/v1/nf3e/emitir", nf3e_comum.pedido(ambiente="producao"))
+PEDIDOS["nf3e.cancelar_nf3e"] = (
+    "POST",
+    f"/v1/nf3e/{CHAVES['nf3e']}/cancelar",
+    {"justificativa": JUSTIFICATIVA},
+)
 
 
 def test_toda_rota_travada_aqui_tem_pedido_de_producao() -> None:
@@ -782,6 +894,10 @@ async def tenant_de_producao(cliente, app_teste, sessao_db, monkeypatch):
             _documento(tenant_id, TipoDocumento.CTE, CHAVES["cte"]),
             _documento(tenant_id, TipoDocumento.CTE_OS, CHAVES["cteos"]),
             _documento(tenant_id, TipoDocumento.MDFE, CHAVES["mdfe"]),
+            _documento(tenant_id, TipoDocumento.NFCOM, CHAVES["nfcom"]),
+            _documento(tenant_id, TipoDocumento.NFAG, CHAVES["nfag"]),
+            _documento(tenant_id, TipoDocumento.NFGAS, CHAVES["nfgas"]),
+            _documento(tenant_id, TipoDocumento.NF3E, CHAVES["nf3e"]),
             nfce,
             epec,
         ]

@@ -27,9 +27,9 @@ from typing import ClassVar
 import pytest
 from app.bpe import evento
 from app.core import servicos_soap
-from app.db.models.bpe import NumeracaoBPe
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.invoice import FiscalDocument, NfeEvento
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.tenant import Tenant
 from app.db.session import dispose_engine
 from app.nfe.soap import desenvelopar
@@ -226,11 +226,12 @@ class TestGeracao:
 
     async def test_serie_esgotada_recusa(self, cliente, tenant, sessao_db) -> None:
         sessao_db.add(
-            NumeracaoBPe(
+            NumeracaoIdentidade(
                 tenant_id=uuid.UUID(tenant["id"]),
-                cnpj=c.emitente()["CNPJ"],
+                cnpj_emitente=c.emitente()["CNPJ"],
+                modelo=63,
                 serie=1,
-                tp_amb="2",
+                ambiente="2",
                 proximo_numero=1_000_000_000,
             )
         )

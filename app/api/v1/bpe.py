@@ -22,20 +22,20 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
-from app.api.v1.nfe_emissao import obter_cota, obter_transporte
+from app.api.v1.nfe_emissao import MODO_DE_EMISSAO, obter_cota, obter_transporte
 from app.bpe import evento, servico
 from app.bpe.autorizacao import CSTAT_INCERTA
 from app.bpe.pedido import ContingenciaBPeIn, DocumentoBPeIn, EmitenteBPeIn, conferir
 from app.bpe.variante import COMUM, Variante, da_raiz
 from app.contrato_v2.grupos import Estrito
-from app.contrato_v2.pedido import hash_canonico
-from app.core import auditoria
+from app.core import auditoria, idempotencia_corpo
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
-from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorIndisponivel
+from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
+from app.core.identificadores import chave_da_rota
 from app.core.retorno_de_evento import RESERVA_DO_EVENTO as RESERVA_DA_EMISSAO
 from app.core.transmissao import (
     exigir_escopo_de_consulta,
@@ -186,7 +186,8 @@ async def buscar_documento(
         select(FiscalDocument).where(
             FiscalDocument.tenant_id == tenant.id,
             FiscalDocument.tipo_documento == TipoDocumento.BPE,
-            FiscalDocument.chave == chave,
+            # Forma canônica da chave (máscara, espaço e minúscula do CNPJ alfanumérico; fora da forma é 422).
+            FiscalDocument.chave == chave_da_rota(chave),
         )
     )
     if documento is None or da_raiz(documento.xml_assinado) is not variante:
@@ -208,6 +209,12 @@ async def _gerar(
 ) -> FiscalDocument:
     # A data do leiaute é a de Brasília: AAMM da chave, `dhEmi`, validade e o ano do `vTotDFe` (NT 2026.004 §4).
     momento = (pedido.dhEmi or datetime.now(UTC)).astimezone(FUSO_BRASILIA)
+    servico.exigir_cnpjs_vigentes(
+        pedido.emitente,
+        pedido.documento,
+        ambiente=tp_amb(ambiente),
+        dh_emissao=momento,
+    )
     totais = conferir(
         pedido.emitente, pedido.documento, dh_emissao=momento, contingencia=contingencia
     )
@@ -303,29 +310,14 @@ def _veredito(documento: FiscalDocument) -> bool:
     desfecho". SOAP Fault, `SEM_CONF` e o gravado sem envio não são veredito."""
     return (
         not tem_autorizacao(documento)
-        and (documento.codigo_status or "").isdigit()
+        and _cstat_numerico(documento.codigo_status)
         and documento.codigo_status not in CSTAT_INCERTA
     )
 
 
-async def _verificar_cota(cota: EmissaoCota, tenant: Tenant) -> None:
-    """A mesma cota e as mesmas recusas da NF-e `/v1`: `COTA_EXCEDIDA` (429) e, com o limitador fora, `LIMITADOR_INDISPONIVEL`
-    (503, falha fechada)."""
-    try:
-        await cota.verificar(str(tenant.id))
-    except CotaDeEmissaoExcedida as exc:
-        raise ErroDeCliente(
-            CodigoErro.COTA_EXCEDIDA,
-            detalhe=f"cota de emissão excedida; tente de novo em {exc.retry_after_s}s",
-        ) from exc
-    except LimitadorIndisponivel as exc:
-        raise ErroDeCliente(
-            CodigoErro.LIMITADOR_INDISPONIVEL,
-            detalhe=(
-                "não foi possível contar a cota de emissão e a política é falhar fechada: "
-                f"repita em {exc.retry_after_s}s"
-            ),
-        ) from exc
+def _cstat_numerico(codigo: str | None) -> bool:
+    """`cStat` do autorizador (só dígitos); `SEM_CONF`, `FAULT` e o vazio não são."""
+    return (codigo or "").isdigit()
 
 
 async def _repeticao(
@@ -412,9 +404,9 @@ async def emitir_com_chave(
     """
     exigir_escopo_de_transmissao(tenant)
     tenant_id = tenant.id
-    hash_pedido = hash_canonico(
-        {"modelo": variante.slug, "pedido": pedido.model_dump(mode="json", exclude_none=True)}
-    )
+    # A impressão do pedido recebido (a rota da variante entra nela): como emitir (contingência) não muda a venda.
+    rota = f"POST /v1/{variante.slug}/emitir"
+    assinatura = idempotencia_corpo.impressao(rota, pedido, fora=MODO_DE_EMISSAO)
     await travar(db, tenant_id, idempotency_key)
     achado = (
         await db.execute(
@@ -427,20 +419,17 @@ async def emitir_com_chave(
     ).first()
     if achado is not None:
         fatura, existente, vigente = achado
-        guardado = (fatura.payload or {}).get("hash_pedido")
-        if guardado != hash_pedido or existente is None:
-            raise ErroDeCliente(
-                CodigoErro.IDEMPOTENCIA_CONFLITO,
-                hash_guardado=guardado,
-                hash_recebido=hash_pedido,
-            )
+        idempotencia_corpo.conferir(fatura, tipo=TipoDocumento.BPE, assinatura=assinatura)
+        if existente is None:
+            # Fatura da chave sem o bilhete (apagado por fora): não há o que devolver, e a chave não se reusa em silêncio.
+            raise idempotencia_corpo.conflito()
         return await _repeticao(
             db, tenant, transporte, existente, em_voo_vigente=bool(vigente), variante=variante
         )
 
     # Cota de emissão (COTA_EXCEDIDA e LIMITADOR_INDISPONIVEL, como a NF-e): depois da repetição, que só devolve o
     # gravado e por isso não gasta a cota nem é barrada por ela, e antes da produção, do número, do certificado e da rede.
-    await _verificar_cota(cota, tenant)
+    await exigir_cota(cota, str(tenant_id))
     ambiente = AmbienteFiscal(pedido.ambiente)
     # Produção depois da repetição (que só devolve o gravado) e antes do número, do certificado e da rede.
     exigir_producao_habilitada(tenant, modelo=variante.slug, ambiente=ambiente)
@@ -453,7 +442,7 @@ async def emitir_com_chave(
         tipo_documento=TipoDocumento.BPE,
         valor_servico="0",
         descricao_servico=f"{variante.nome} emitido por /v1/{variante.slug}/emitir",
-        payload={"hash_pedido": hash_pedido},
+        payload=idempotencia_corpo.marca(rota, assinatura),
     )
     db.add(fatura)
     await db.flush()

@@ -37,6 +37,7 @@ from app.bpe.pedido import (
 from app.contrato_v2.grupos import Centavos, Estrito
 from app.core.catalogo_erros import CodigoErro
 from app.core.fiscal import FUSO_BRASILIA
+from app.core.identificadores import Cnpj
 from notasbr.cadastros import cnpj_valido, cpf_valido
 
 #: F63 (rejeição 434): o valor do bilhete não passa de R$ 9.999.999,99.
@@ -47,10 +48,9 @@ TRECHO_NORMAL, TRECHO_INICIAL, TRECHO_CONEXAO = "1", "2", "3"
 
 
 class EmitenteTAIn(Estrito):
-    """Grupo `emit` do TA: IE opcional, sem IEST, IM, CNAE nem TAR. CNPJ numérico (a chave ainda não monta o
-    alfanumérico)."""
+    """Grupo `emit` do TA: IE opcional, sem IEST, IM, CNAE nem TAR. CNPJ numérico ou alfanumérico (`TCnpj` do pacote)."""
 
-    CNPJ: str = Field(pattern=r"^[0-9]{14}$")
+    CNPJ: Cnpj
     IE: str | None = Field(default=None, pattern=r"^[0-9]{2,14}$")
     xNome: str = Field(min_length=2, max_length=60)
     xFant: str | None = Field(default=None, min_length=1, max_length=60)
@@ -78,7 +78,7 @@ class CompradorTAIn(Estrito):
     """`comp`: um de CNPJ, CPF e idEstrangeiro; endereço opcional (NT 2026.004 §5)."""
 
     xNome: str = Field(min_length=2, max_length=60)
-    CNPJ: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
+    CNPJ: Cnpj | None = None
     CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     idEstrangeiro: str | None = Field(default=None, min_length=5, max_length=20)
     IE: str | None = Field(default=None, pattern=r"^([0-9]{0,14}|ISENTO)$")

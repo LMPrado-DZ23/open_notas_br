@@ -60,10 +60,6 @@ CAPACIDADES = {
             "capacidade": "UF sem autorizador publicado",
             "motivo": "só MG, MS, MT, PR, SP e RS têm fonte oficial",
         },
-        {
-            "capacidade": "CNPJ alfanumérico do emitente",
-            "motivo": "o emitente é recusado (422) até a chave de acesso montar o CNPJ alfanumérico",
-        },
     ],
 }
 #: BP-e TM (`/v2/bpe-tm`): o que o motor monta e o que recusa.

@@ -11,7 +11,6 @@ from __future__ import annotations
 import dataclasses
 
 import pytest
-from app.db.models.bpe import NumeracaoBPe
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.invoice import FiscalDocument, Invoice
 from app.db.models.webservice_sefaz import WebserviceSefaz
@@ -111,8 +110,9 @@ async def test_contingencia_sem_endpoint_da_uf_nao_gasta_numero(
     assert resposta.status_code in (409, 501), resposta.text
     assert resposta.json()["codigo"] == "TRANSMISSAO_NAO_DISPONIVEL"
     sessao_db.expire_all()
-    for tabela in (NumeracaoBPe, FiscalDocument, DocumentoContingencia, Invoice):
+    for tabela in (FiscalDocument, DocumentoContingencia, Invoice):
         assert await sessao_db.scalar(select(func.count()).select_from(tabela)) == 0
+    assert (await sessao_db.scalars(c.numeracao_bpe())).all() == []
 
 
 async def test_motivo_da_consulta_cabe_na_coluna(

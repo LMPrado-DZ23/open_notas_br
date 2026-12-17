@@ -10,7 +10,6 @@ import pytest
 from app.api.v1 import nfe_emissao
 from app.core.cota_emissao import EmissaoCota
 from app.core.ratelimit import Limitador
-from app.db.models.bpe import NumeracaoBPe
 from app.db.models.invoice import FiscalDocument, Invoice
 from sqlalchemy import func, select
 
@@ -48,11 +47,10 @@ def com_cota(app_teste):
 
 async def _contagens(sessao_db) -> tuple[int, int, int]:
     sessao_db.expire_all()
-    return tuple(  # type: ignore[return-value]
-        [
-            await sessao_db.scalar(select(func.count()).select_from(tabela))
-            for tabela in (FiscalDocument, Invoice, NumeracaoBPe)
-        ]
+    return (
+        await sessao_db.scalar(select(func.count()).select_from(FiscalDocument)),
+        await sessao_db.scalar(select(func.count()).select_from(Invoice)),
+        len((await sessao_db.scalars(c.numeracao_bpe())).all()),
     )
 
 

@@ -22,6 +22,7 @@ from app.api.deps import tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
 from app.core.ambiente import ambiente_fiscal
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.identificadores import chave_da_rota
 from app.core.transmissao import MODELO_NFE as SLUG_NFE
 from app.core.transmissao import exigir_producao_habilitada
 from app.core.ufs import sigla_de
@@ -34,6 +35,7 @@ from app.nfe.eventos_rtc_servico import (
     eventos_da_chave,
     registrar,
 )
+from app.nfe.identidade import do_certificado, exigir_cpf_cadastrado
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
 from app.rbac.deps import Sujeito, exigir_permissao, sujeito_atual
@@ -193,11 +195,7 @@ async def _url_svrs(db: AsyncSession, *, ambiente: str) -> str:
 
 
 def _chave_valida(chave: str) -> str:
-    if len(chave) != 44 or not chave.isdigit():
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO, detalhe="chave de acesso deve ter 44 dígitos"
-        )
-    return chave
+    return chave_da_rota(chave)
 
 
 def _tenant_do_sujeito(sujeito: Sujeito) -> Tenant:
@@ -220,7 +218,7 @@ async def registrar_evento_rtc(
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
 ) -> EventoRTCOut:
-    _chave_valida(chave)
+    chave = _chave_valida(chave)
     tenant = _tenant_do_sujeito(sujeito)
     exigir_producao_habilitada(tenant, modelo=SLUG_NFE, ambiente=ambiente_fiscal(pedido.ambiente))
 
@@ -231,12 +229,17 @@ async def registrar_evento_rtc(
             detalhe="nenhum certificado A1 ativo: o evento é assinado pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro_certificado, operacao="assinatura")
-    cnpj = getattr(certificado, "cnpj", None)
-    if not cnpj:
+    # Autor do evento = titular do certificado: CNPJ (e-CNPJ) ou CPF (e-CPF). NT 2026.011 v1.00: P10/P11 e, nos 7
+    # eventos gerados aqui, "CNPJ/CPF do Autor" nas regras de validação; o CPF tem de estar cadastrado no tenant.
+    titular = do_certificado(certificado)
+    if titular is None:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
-            detalhe="certificado sem CNPJ no titular: não há emitente para assinar o evento",
+            detalhe="certificado sem CNPJ nem CPF no titular: não há autor para assinar o evento",
         )
+    if titular.tipo == "CPF":
+        await exigir_cpf_cadastrado(db, tenant.id, titular.documento)
+    cnpj = titular.documento
 
     uf = sigla_de(chave[:2])
     url = (
@@ -313,7 +316,7 @@ async def historico_rtc(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> HistoricoRtcOut:
-    _chave_valida(chave)
+    chave = _chave_valida(chave)
     registros = await eventos_da_chave(db, tenant.id, chave)
     return HistoricoRtcOut(
         chave=chave,
