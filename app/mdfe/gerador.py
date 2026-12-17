@@ -39,7 +39,7 @@ from app.contingencia.assinatura import assinar_chave
 from app.core.fiscal import dh_emi
 from app.mdfe import documento, qrcode, rodoviario, validar
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
-from notasbr.chave import ChaveAcesso
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, ChaveAcesso, exigir_chave_numerica, forma_chave
 from notasbr.erros import ChaveInvalida
 
 NS = "http://www.portalfiscal.inf.br/mdfe"
@@ -170,13 +170,19 @@ def _conferir_documento(dados: DadosMDFe) -> None:
     )
 
 
+#: Pacote cujo `infMDFe/@Id` ainda é só numérico.
+LEIAUTE_ID_NUMERICO = (
+    "do MDF-e 3.00 (PL_MDFe_300b_NT012025_1.05, infMDFe/@Id em mdfeTiposBasico_v3.00.xsd)"
+)
+
+
 def gerar(dados: DadosMDFe) -> etree._Element:
     if dados.ambiente not in AMBIENTES:
         raise ValueError(
             f"ambiente do MDF-e precisa ser '1' (produção) ou '2' (homologação): {dados.ambiente!r}"
         )
-    if len(dados.chave) != 44 or not dados.chave.isdigit():
-        raise ValueError("chave precisa ter 44 dígitos")
+    if not forma_chave(dados.chave):
+        raise ValueError(MENSAGEM_CHAVE_INVALIDA)
     try:
         chave = ChaveAcesso.parse(dados.chave)
     except ChaveInvalida as exc:
@@ -187,6 +193,12 @@ def gerar(dados: DadosMDFe) -> etree._Element:
         raise ValueError("série/número do MDF-e divergem da chave de acesso")
     if chave.cnpj != dados.emitente.cnpj:
         raise ValueError("CNPJ do emitente diverge da chave de acesso")
+    # O `TChMDFe` e o `TCnpj` do MDF-e 3.00 já aceitam letras, mas o `infMDFe/@Id` do `mdfeTiposBasico_v3.00.xsd`
+    # continua `MDFe[0-9]{44}` em todos os pacotes oficiais do repositório (PL_MDFe_300b_NT012025 1.03 e 1.05):
+    # emitente com CNPJ alfanumérico não gera MDF-e válido até sair leiaute novo. Como o emitente é o CNPJ da
+    # chave, a vigência por data não chega a se aplicar. `CnpjAlfanumericoNaoAceito` é `ValueError`; a rota a
+    # converte em 422 `CNPJ_ALFANUMERICO_NAO_ACEITO`.
+    exigir_chave_numerica(dados.chave, leiaute=LEIAUTE_ID_NUMERICO)
     if chave.tp_emis != dados.tipo_emissao:
         raise ValueError(
             f"tpEmis da chave ({chave.tp_emis}) diverge da forma de emissão ({dados.tipo_emissao}): "
@@ -262,8 +274,10 @@ def gerar(dados: DadosMDFe) -> etree._Element:
             ("NF-e", "infNFe", "chNFe", descarga.chaves_nfe),
         ):
             for chave_documento in chaves:
-                if len(chave_documento) != 44 or not chave_documento.isdigit():
-                    raise ValueError(f"chave de {rotulo} inválida: {chave_documento!r}")
+                if not forma_chave(chave_documento):
+                    raise ValueError(
+                        f"chave de {rotulo} inválida ({MENSAGEM_CHAVE_INVALIDA}): {chave_documento!r}"
+                    )
                 _sub(_sub(mun, grupo), tag, chave_documento)
 
     # `seg` e `prodPred` ficam entre `infDoc` e `tot` na `xs:sequence` de `infMDFe`.

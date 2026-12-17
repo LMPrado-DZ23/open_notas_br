@@ -954,3 +954,20 @@ grupo G, §3 leiaute), NT CT-e 2026.004 v1.02 (§2 valor líquido e 1054, §6 fo
   envia grava `codigo_status` (o `cStat` ou `SEM_CONF`); o off-line, que não envia, tem a linha de contingência.
 - No CT-e Simplificado o `ide/modal` decide o grupo montado no `infModal` (fonte única); o rodoviário com
   `modal_dados` é recusado, como no CT-e.
+
+## 2026-12-17 — `Idempotency-Key` confere o corpo, e a cota vem depois da repetição
+
+- **`Idempotency-Key` confere o corpo e o tipo** (`POST /v1/nfe/emitir`, `POST /v1/nfce/emitir`, integrações DZ23/Brizu e
+  lote CSV; `POST /v1/emissoes` passa a conferir também o tipo): a chave repetida com outro corpo, ou usada por outro
+  tipo de documento, devolvia o documento do primeiro pedido (`ja_existia`), e a segunda venda ficava sem nota enquanto o
+  cliente achava que fora emitida. Agora é 409 `IDEMPOTENCIA_CONFLITO`, sem gravar nem enviar, e a mensagem é fixa (não
+  expõe dado do documento). Implementação comum em `app/core/idempotencia_corpo.py` (impressão SHA-256 do pedido
+  recebido em `Invoice.payload["hash"]`, sem migração; `conferir`, `conferir_campos`). A impressão é do pedido como veio:
+  fora dela ficam o modo de emissão (`tipo_emissao`, `contingencia`, `assinatura_qrcode`, `versao_qrcode`) e o que o
+  servidor completa (`url_qrcode`, `url_consulta`, CSC, data de emissão), então a mesma venda refeita em contingência
+  (PDV com circuito aberto) segue valendo. Fatura antiga, sem impressão: só o tipo é conferido, o corpo segue como
+  antes. A fatura sem documento (circuito aberto, `ERRO`) só é retomada com o mesmo corpo; a da NF-e passa a ser
+  marcada `ERRO` no circuito aberto e retomada, como a da NFC-e (antes, a repetição tentava inserir segunda fatura).
+- **Cota de emissão depois da repetição** (NF-e e NFC-e): repetir pela `Idempotency-Key` ou recusar o corpo diferente não
+  gasta cota nem leva 429; a cota vem antes da produção, do número, do certificado e da rede. Função comum
+  `app.core.cota_emissao.exigir_cota`.

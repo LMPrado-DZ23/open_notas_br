@@ -102,7 +102,7 @@ from app.nfse.servico import (
     _registrar_evento,
     _registrar_falha,
 )
-from notasbr.cadastros import normalizar_cnpj
+from notasbr.cadastros import forma_cnpj, forma_cnpj_ou_cpf, normalizar_cnpj
 
 logger = logging.getLogger(__name__)
 
@@ -179,9 +179,9 @@ async def resolver(
 def _cpf_cnpj(documento: str, *, papel: str) -> CpfCnpj:
     """CNPJ pelo utilitário do projeto (`normalizar_cnpj`, que aceita o alfanumérico) ou CPF de 11 dígitos."""
     normalizado = normalizar_cnpj(documento)
-    if len(normalizado) == 14:
+    if forma_cnpj(normalizado):
         return CpfCnpj(cnpj=normalizado)
-    if len(normalizado) == 11 and normalizado.isdigit():
+    if forma_cnpj_ou_cpf(normalizado):
         return CpfCnpj(cpf=normalizado)
     raise ErroDeEmissao(
         f"documento do {papel} com {len(normalizado)} caracteres: o RPS aceita CPF (11) ou CNPJ (14)"

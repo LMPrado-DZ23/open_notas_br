@@ -62,6 +62,7 @@ from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.db.session import get_session
 from app.nfe import contingencia, numeracao
+from app.nfe.identidade import recusar_inutilizacao_de_cpf
 from app.nfe.inutilizacao import MAX_JUSTIFICATIVA, MIN_JUSTIFICATIVA, montar_inutilizacao
 from app.nfe.inutilizacao_servico import FaixaJaInutilizada, InutilizacaoRecusada, inutilizar
 from app.nfe.lote import montar_consStatServ
@@ -242,6 +243,7 @@ async def inutilizar_faixa(
             detalhe="nenhum certificado A1 ativo: a inutilização é assinada pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro_cert, operacao="assinatura")
+    recusar_inutilizacao_de_cpf(certificado, pedido.serie)
     url = await _url(
         db,
         ambiente=pedido.ambiente,

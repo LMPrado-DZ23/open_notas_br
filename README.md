@@ -360,6 +360,10 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `NFCE_NAO_SUPORTADA` | 422 | pedido de modelo 65 |
 | `NFE_REFORMA_SEM_FONTE` | 422 | NF-e com `incluir_ibscbs` (falta PL oficial) |
 | `PEDIDO_INVALIDO` | 422 | dado inválido no pedido de NF-e |
+| `EMITENTE_CPF_NAO_SUPORTADO` | 422 | operação que a NT 2018.001 v1.10 não prevê para o emitente pessoa física: inutilização (6.1), EPEC (13.1) e SVC (2.4.4); `fonte` no corpo |
+| `EMITENTE_CPF_NAO_CADASTRADO` | 422 | `emitente.cpf` numa série sem cadastro em `PUT /v1/me/produtores-rurais/{serie}` (920 a 969) ou cadastrada para outro CPF, UF ou IE; nada é numerado |
+| `SERIE_DO_PRODUTOR_EM_USO` | 409 | `PUT` que troca CPF, UF ou IE, ou `DELETE`, em série do produtor rural que já teve número reservado ou documento; o vínculo fica e o novo emitente vai para outra série |
+| `CERTIFICADO_CPF_DIVERGENTE` | 422 | o certificado ativo não é o e-CPF do emitente pessoa física (NT 2018.001 v1.10, F03A, rejeição 227) |
 | `SIMULACAO_FISCAL_DESABILITADA` | 403 | retorno fiscal sintético desabilitado no ambiente |
 | `TRANSMISSAO_NAO_DISPONIVEL` | 501 | pedido de transmissão (não há rota) |
 | `REPRESENTACAO_BLOQUEADA` | 409 | procuração / certificado de terceiro (ADR 0005) |
@@ -371,7 +375,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `CANCELAMENTO_NFCE_CONFLITO` | 409 | já existe cancelamento NFC-e para a chave com justificativa diferente |
 | `COTA_EXCEDIDA` | 429 | cota de emissão do tenant excedida — `retryable: true`, respeitar `Retry-After` |
 | `LIMITADOR_INDISPONIVEL` | 503 | não foi possível contar a cota; política *fail-closed* — `retryable: true` |
-| `SIMPLES_NAO_SUPORTADO` | 422 | prévia do Simples sem regra extraída (teto, faixa sem percentual, ISS > 5%, fator R, sublimite, ST, monofásico); `motivo` e `fonte_faltante` no corpo |
+| `SIMPLES_NAO_SUPORTADO` | 422 | prévia do Simples sem regra implementada (teto, sublimite excedido na 6ª faixa, 6ª faixa e ISS acima do teto a partir de 2027, fator R, sublimite estadual, ST, monofásico); `motivo` e `fonte_faltante` no corpo. Até 2026 o ISS acima de 5% e a 6ª faixa com sublimite não excedido (`sublimite_excedido: false`) são calculados (Resolução CGSN 140/2018, art. 21, III) |
 | `TRIBUTO_NAO_SUPORTADO` | 422 | `POST /v1/tributario/regime/calcular` com tributo que o regime recolhe no DAS: Simples Nacional com ICMS, IPI, PIS, COFINS ou ISS (use a prévia do DAS); MEI com tributo do valor fixo (LC 123/2006, art. 18-A, §3º), com ICMS-ST (Res. CGSN 140/2018, art. 103, V) ou FCP fora do DIFAL; `motivo` e `fonte_faltante` no corpo |
 | `SIMPLES_SEM_TABELA_VIGENTE` | 422 | prévia do Simples para competência fora de [2018-01, 2027-01) |
 | `ALIQUOTA_REFERENCIA_AUSENTE` | 422 | `POST /v1/tax/simular` para ano sem alíquota de referência na calculadora oficial (hoje, fora de 2026) e sem `aliquota_cbs`/`aliquota_ibs` informadas; na apuração, o mesmo código marca cada fatura em `pendencias` quando o ano não tem alíquota oficial nem informada em `PUT /v1/me/aliquotas-ibscbs/{ano}` |
@@ -390,6 +394,7 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `AUTORIZADOR_RECUSOU` | 502 | `POST /v2/recebidos/sincronizar` e `POST /v2/recebidos/{chave}/manifestacao`: o autorizador respondeu e recusou o pedido (SOAP Fault); nada é gravado nem o NSU anda — `motivo` no corpo, `retryable: false`, não repita o mesmo pedido; também nos eventos do CT-e OS (`/v1/transportes/cte-os/{chave}/cancelar` e `/carta-correcao`), onde a tentativa fica gravada sem aceite; e no MDF-e: emissão (`/v1/transportes/mdfe/emitir`, nada gravado), eventos (`/v1/transportes/mdfe/{chave}/cancelar`, `/encerrar`, `/condutores` e `/dfe`, a tentativa fica gravada sem aceite), não encerrados e distribuição DF-e (`/v1/transportes/mdfe/nao-encerrados` e `/mdfe/distribuicao/consultar`, nada gravado nem o NSU anda). Falha de transporte continua 504 `AUTORIZADOR_INACESSIVEL` |
 | `CAPACIDADE_INDISPONIVEL` | 409 | contrato v2 (`/v2`): o modelo tem esta capacidade na fonte oficial, mas o serviço ainda não a faz |
 | `CERTIFICADO_CNPJ_BASE_DIVERGENTE` | 422 | contrato v2 (`/v2`): as 8 primeiras posições do CNPJ do certificado diferem das do emitente (MOC 7.0, Anexo I, regra 213); também nas consultas do MDF-e (não encerrados e distribuição DF-e) com `cnpj` de outra base, e nos eventos do CT-e OS (`/v1/transportes/cte-os/{chave}/*`) com certificado ativo de outra base (MOC CT-e 4.00 §6.2 e §6.4) |
+| `CNPJ_ALFANUMERICO_NAO_ACEITO` | 422 | o leiaute oficial vigente da operação ainda só aceita CNPJ e chave numéricos: distribuição DF-e do CT-e e do MDF-e (distDFeInt v1.00), manifestação do destinatário da NF-e (PL_EventoManDest_v1.01), EPEC (Evento EPEC v1.01) e emissão de MDF-e de emitente alfanumérico (`infMDFe/@Id` ainda `MDFe[0-9]{44}` no PL_MDFe_300b_NT012025_1.05); também CT-e e CT-e OS com data de emissão anterior à implantação no ambiente (NT 2025.001: homologação 06/04/2026, produção 06/07/2026; na NF-e/NFC-e a mesma recusa sai como `PEDIDO_INVALIDO`); o `detail` diz o leiaute. O CNPJ alfanumérico não está errado (NT Conjunta DF-e 2025.001) |
 | `DOCUMENTO_SEM_XML_AUTORIZADO` | 409 | contrato v2 (`/v2`): o documento não tem XML com prova da autoridade |
 | `NFSE_ROTA_INDEFINIDA` | 422 | NFS-e municipal (ABRASF 2.04): a rota nacional/municipal não pôde ser decidida para o município |
 | `NFSE_MUNICIPIO_SEM_REGISTRO` | 422 | NFS-e de rota municipal (não aderente ao Emissor Nacional) e o município não está em `municipios_nfse`; nada foi enviado — `pendencia` no corpo |
@@ -579,7 +584,7 @@ DPS montada → assinada → enviada → XML autorizado persistido**.
 | Assinatura XMLDSig (RSA-SHA256, C14N exclusiva, sem prefixo) | implementado e testado |
 | `POST /v1/emissoes` idempotente | implementado |
 | Timeout de emissão tratado como **ambíguo** (consulta antes de reenviar) | implementado |
-| CNPJ alfanumérico (IN RFB 2.229/2024) | implementado, validado contra o exemplo oficial |
+| CNPJ alfanumérico (IN RFB 2.229/2024, NT Conjunta DF-e 2025.001) | implementado em NF-e, NFC-e, CT-e, CT-e OS, MDF-e e NFS-e (nacional e municipal): chave com letras em toda rota `{chave}`, DV por ASCII-48, vigência por ambiente, código de barras CODE-128 C/A; distribuição DF-e do CT-e/MDF-e, manifestação, EPEC e emissão de MDF-e de emitente alfanumérico recusam com `CNPJ_ALFANUMERICO_NAO_ACEITO` (leiaute ainda numérico). Uma função só: `notasbr.cadastros` e `notasbr.chave` |
 | Consulta de CNPJ com cache Redis e cadeia de fontes (404 ≠ 503) | **implementado**: `GET /v1/cnpj/{cnpj}`, `app/cnpj/service.py` |
 | Simulação IBS/CBS (RTC) com alíquotas por ano e catálogo `cClassTrib` | **implementado**: `POST /v1/tax/simular`, `GET /v1/tax/aliquotas`, `GET /v1/tax/classificacoes` |
 | DANFSe e documentos auxiliares (DANFE, cupom, DACTE, DAMDFE, etiquetas) | **implementado**: `POST /v1/representacoes` |

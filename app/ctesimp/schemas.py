@@ -16,11 +16,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.identificadores import ChaveDeAcesso
 from app.cte import PapelTomador, modais
 from app.cte.pedido_comum import UF_OU_EXTERIOR, ComponenteIn, Dinheiro, IcmsIn, Municipio, Texto60
 from app.cte.schemas import (
-    TAMANHO_CNPJ,
-    TAMANHO_CPF,
     AereoIn,
     AquaviarioIn,
     CargaIn,
@@ -41,6 +40,7 @@ from app.ctesimp.gerador import (
     Entrega,
 )
 from app.ctesimp.gerador import Municipio as MunicipioEntrega
+from notasbr.cadastros import forma_cnpj_ou_cpf
 from notasbr.chave import ChaveAcesso
 from notasbr.erros import ChaveInvalida
 
@@ -153,7 +153,7 @@ class CTeSimplificadoIn(BaseModel):
     #: Omitidos, o motor reserva a próxima sequência do modelo 57 e compõe a chave localmente.
     numero: int | None = Field(default=None, ge=1, le=999_999_999)
     serie: int = Field(ge=0, le=999)
-    chave: str | None = Field(default=None, min_length=44, max_length=44, pattern=r"^[0-9]{44}$")
+    chave: ChaveDeAcesso | None = None
     tipo_cte: Literal["5", "6"] = Field(
         description="5 CT-e Simplificado; 6 substituição do simplificado (exige substituicao)"
     )
@@ -219,8 +219,10 @@ class CTeSimplificadoIn(BaseModel):
     @classmethod
     def _autorizados(cls, valores: list[str]) -> list[str]:
         for valor in valores:
-            if not valor.isdigit() or len(valor) not in (TAMANHO_CNPJ, TAMANHO_CPF):
-                raise ValueError("autorizado ao XML é CNPJ (14 dígitos) ou CPF (11 dígitos)")
+            if not forma_cnpj_ou_cpf(valor):
+                raise ValueError(
+                    "autorizado ao XML é CNPJ (14 posições, letras aceitas) ou CPF (11 dígitos)"
+                )
         return valores
 
     @model_validator(mode="after")

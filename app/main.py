@@ -65,6 +65,16 @@ ROTAS_COM_SEGREDO_NO_CORPO = frozenset(
 #: valor recebido (`input`/`ctx`), só o caminho e a regra do campo.
 PREFIXOS_COM_DADO_DO_CONSUMIDOR = ("/v1/nfag", "/v2/nfag/", "/v1/nfgas", "/v2/nfgas/")
 
+#: Rotas cujo corpo traz CPF (emitente pessoa física, destinatário consumidor, cadastro de produtor rural): o `input`
+#: do erro de validação ecoaria o documento. Fica fora; `loc`, `msg` e `ctx` dizem o campo e o motivo.
+PREFIXOS_COM_CPF_NO_CORPO = (
+    "/v1/nfe/",
+    "/v1/nfce/",
+    "/v1/me/produtores-rurais",
+    "/v2/nfe/",
+    "/v2/nfce/",
+)
+
 logger = logging.getLogger(__name__)
 
 DESCRICAO = """
@@ -540,6 +550,8 @@ def criar_app() -> FastAPI:
         ):
             # O `input` do erro ecoaria o corpo (ou o valor do campo) — com o segredo dentro (ONB-073).
             erros = [{k: v for k, v in erro.items() if k not in {"input", "ctx"}} for erro in erros]
+        elif request.url.path.startswith(PREFIXOS_COM_CPF_NO_CORPO):
+            erros = [{k: v for k, v in erro.items() if k != "input"} for erro in erros]
         problema = validacao("requisição inválida: confira os campos enviados").para_dict()
         problema["detail"] = erros
         problema["errors"] = erros

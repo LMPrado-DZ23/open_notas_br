@@ -593,7 +593,7 @@ Situação da contingência de um documento
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -604,7 +604,7 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 
 - `200`: Successful Response
 - `409`: Documento autorizado na SVC: não se retransmite
@@ -618,7 +618,7 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 
 - `200`: Successful Response
 - `502`: SOAP Fault no AN; nada gravado
@@ -631,7 +631,7 @@ DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE ou DANFE-COM do documento em conting
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 | `via` | query | não | consumidor\|estabelecimento | NFC-e off-line: `estabelecimento` imprime a 2ª via (MOC 7.0 Anexo IV §4) |
 
 - `200`: PDF
@@ -1284,9 +1284,9 @@ Detalhe estruturado do documento recebido, com os eventos distribuídos para a c
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 | `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
-| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -1297,9 +1297,9 @@ XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha2
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 | `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
-| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
 | `If-None-Match` | header | não | string |  |
 
 - `200`: o XML como veio no docZip
@@ -1313,9 +1313,9 @@ DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; 
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 | `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
-| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
 | `formato` | query | não | a4\|simplificado | simplificado = DANFE simplificado, só NF-e |
 | `If-None-Match` | header | não | string |  |
 
@@ -1330,9 +1330,9 @@ Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, 
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 | `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
-| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
 
 Corpo: `application/json`: ManifestacaoRecebidoIn
 
@@ -1707,6 +1707,7 @@ Corpo: `application/json`: object
 
 - `201`: Successful Response
 - `200`: Evento já processado (idempotente)
+- `409`: `IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento
 - `422`: Payload inválido
 
 ### `POST /v1/integracoes/brizu/atendimentos`
@@ -1717,6 +1718,7 @@ Corpo: `application/json`: object
 
 - `201`: Successful Response
 - `200`: Evento já processado (idempotente)
+- `409`: `IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento
 - `422`: Payload inválido
 
 ## lotes
@@ -2042,6 +2044,7 @@ Corpo: `application/json`: PedidoNfceIn
 
 - `201`: Successful Response
 - `200`: Requisição repetida com a mesma Idempotency-Key
+- `409`: `IDEMPOTENCIA_CONFLITO`: a Idempotency-Key já foi usada com outro corpo ou por outro tipo de documento; nada foi gravado nem enviado
 - `403`: Chave sem escopo explícito de emissão
 - `422`: Pedido inválido ou certificado ausente
 - `501`: Sem endpoint de autorização para a UF/ambiente
@@ -2564,6 +2567,7 @@ Corpo: `application/json`: PedidoNfeIn
 
 - `201`: Successful Response
 - `200`: Requisição repetida com a mesma Idempotency-Key
+- `409`: `IDEMPOTENCIA_CONFLITO`: a Idempotency-Key já foi usada com outro corpo ou por outro tipo de documento; nada foi gravado nem enviado
 - `403`: Chave sem escopo explícito de emissão
 - `422`: Pedido inválido ou certificado ausente
 - `501`: Sem endpoint de autorização para a UF/ambiente
@@ -2824,7 +2828,7 @@ O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, s
 |---|---|---|---|---|
 | `modelo` | query | sim | nfe\|nfce\|nfse |  |
 | `ambiente` | query | sim | simulacao\|homologacao\|producao |  |
-| `cnpj` | query | sim | string | CNPJ do emitente, 14 posições sem pontuação (alfanumérico aceito); tem de ser do tenant |
+| `cnpj` | query | sim | string | CNPJ do emitente, 14 posições (alfanumérico aceito; máscara e minúscula normalizadas); tem de ser do tenant |
 | `uf` | query | não | string | UF do emitente: obrigatória na NF-e/NFC-e; na NFS-e, se vier, tem de ser a do município |
 | `municipio` | query | não | string | código IBGE: obrigatório na NFS-e |
 | `serie` | query | não | integer | série da NF-e/NFC-e; na NFS-e a série é a da configuração fiscal do município |
@@ -2832,6 +2836,41 @@ O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, s
 
 - `200`: Successful Response
 - `422`: CNPJ, UF ou município inválido para o modelo
+
+## produtores-rurais
+
+### `PUT /v1/me/produtores-rurais/{serie}`
+
+Amarra a série 920-969 do tenant a um emitente pessoa física (CPF, UF e IE de produtor)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `serie` | path | sim | integer | série do estabelecimento rural: 920 a 969 (NT 2018.001 v1.10, 3.2) |
+
+Corpo: `application/json`: ProdutorRuralIn
+
+- `200`: Successful Response
+- `409`: SERIE_DO_PRODUTOR_EM_USO: a série já foi numerada e o emitente dela é outro
+- `422`: CPF, UF ou IE fora do leiaute (o valor recebido não é ecoado)
+
+### `DELETE /v1/me/produtores-rurais/{serie}`
+
+Desfaz o vínculo da série ainda não numerada com o emitente pessoa física; idempotente
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `serie` | path | sim | integer | série do estabelecimento rural: 920 a 969 (NT 2018.001 v1.10, 3.2) |
+
+- `204`: Successful Response
+- `409`: SERIE_DO_PRODUTOR_EM_USO: a série já foi numerada; o vínculo fica
+- `422`: Validation Error
+
+### `GET /v1/me/produtores-rurais`
+
+Séries de emitente pessoa física do tenant
+
+- `200`: Successful Response
+- `422`: Validation Error
 
 ## rejeicoes
 
@@ -3098,7 +3137,7 @@ Cancela um CT-e autorizado (evento 110111)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e (44 posições) |
 
 Corpo: `application/json`: app__api__v1__transportes_eventos__CancelamentoIn
 
@@ -3111,7 +3150,7 @@ Registra carta de correção de um CT-e autorizado (evento 110110)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e (44 posições) |
 
 Corpo: `application/json`: app__api__v1__transportes_eventos__CartaCorrecaoIn
 
@@ -3124,7 +3163,7 @@ Registra informações do multimodal num CT-e multimodal autorizado (evento 1101
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e (44 posições) |
 
 Corpo: `application/json`: RegistroMultimodalIn
 
@@ -3137,7 +3176,7 @@ Registra o comprovante de entrega de um CT-e autorizado (evento 110180)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e (44 posições) |
 
 Corpo: `application/json`: ComprovanteEntregaIn
 
@@ -3150,7 +3189,7 @@ Cancela o comprovante de entrega de um CT-e (evento 110181)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e (44 posições) |
 
 Corpo: `application/json`: CancelamentoComprovanteIn
 
@@ -3163,7 +3202,7 @@ Registra o insucesso na entrega de um CT-e autorizado (evento 110190)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e (44 posições) |
 
 Corpo: `application/json`: InsucessoEntregaIn
 
@@ -3176,7 +3215,7 @@ Cancela o insucesso na entrega de um CT-e (evento 110191)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e (44 posições) |
 
 Corpo: `application/json`: CancelamentoInsucessoIn
 
@@ -3316,7 +3355,7 @@ Cancela um CT-e OS autorizado (evento 110111)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e OS (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e OS (44 posições) |
 
 Corpo: `application/json`: app__api__v1__transportes_eventos__CancelamentoIn
 
@@ -3329,7 +3368,7 @@ Registra carta de correção de um CT-e OS autorizado (evento 110110)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e OS (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e OS (44 posições) |
 
 Corpo: `application/json`: app__api__v1__transportes_eventos__CartaCorrecaoIn
 
@@ -3342,7 +3381,7 @@ Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e OS (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e OS (44 posições) |
 
 Corpo: `application/json`: GTVIn
 
@@ -3355,7 +3394,7 @@ Situação do CT-e OS gravado neste tenant, com os eventos
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e OS (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e OS (44 posições) |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -3366,7 +3405,7 @@ XML do CT-e OS gravado neste tenant (cteOSProc quando autorizado)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e OS (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e OS (44 posições) |
 
 - `200`: cteOSProc (CT-e OS assinado + protCTe) quando autorizado; senão, o CT-e OS assinado
 - `404`: chave sem CT-e OS neste tenant (`DOCUMENTO_NAO_ENCONTRADO`)
@@ -3397,7 +3436,7 @@ Tomador declara a prestação do CT-e recebido em desacordo (evento 610110)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 
 Corpo: `application/json`: DesacordoIn
 
@@ -3410,7 +3449,7 @@ Tomador cancela o desacordo do CT-e recebido (evento 610111)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 
 Corpo: `application/json`: CancelamentoDesacordoIn
 
@@ -3423,7 +3462,7 @@ Tomador declara a prestação do CT-e OS recebido em desacordo (evento 610110)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 
 Corpo: `application/json`: DesacordoIn
 
@@ -3436,7 +3475,7 @@ Tomador cancela o desacordo do CT-e OS recebido (evento 610111)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 
 Corpo: `application/json`: CancelamentoDesacordoIn
 
@@ -3480,7 +3519,7 @@ Consulta os MDF-e não encerrados do emitente no autorizador (MDFeConsNaoEnc)
 |---|---|---|---|---|
 | `uf` | query | sim | string | UF do emitente |
 | `ambiente` | query | não | 1\|2 | 1 produção, 2 homologação |
-| `cnpj` | query | não | string | omitido, vale o CNPJ do certificado ativo |
+| `cnpj` | query | não | string | omitido, vale o CNPJ do certificado ativo (`TCnpj` do MDF-e 3.00, letras aceitas) |
 
 - `200`: Successful Response
 - `422`: Validation Error

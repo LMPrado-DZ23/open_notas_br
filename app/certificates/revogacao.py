@@ -21,6 +21,7 @@ com isso é de quem chama (`app/certificates/service.py`).
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -75,7 +76,19 @@ Transporte = Callable[[Pedido], Awaitable[bytes]]
 async def baixar_http(
     pedido: Pedido, *, transporte_httpx: httpx.AsyncBaseTransport | None = None
 ) -> bytes:
-    """GET sem redirecionamento, que aborta ao passar do limite de bytes."""
+    """GET sem redirecionamento, que aborta ao passar do limite de bytes ou do tempo **total**.
+
+    O tempo do `httpx` é por espera de rede: servidor que pinga um pedaço por vez nunca o estoura. O teto daqui vale
+    para o download inteiro.
+    """
+    try:
+        async with asyncio.timeout(pedido.timeout_s):
+            return await _baixar(pedido, transporte_httpx)
+    except TimeoutError as exc:
+        raise ErroDeConsulta("tempo_esgotado") from exc
+
+
+async def _baixar(pedido: Pedido, transporte_httpx: httpx.AsyncBaseTransport | None) -> bytes:
     async with (
         httpx.AsyncClient(
             timeout=pedido.timeout_s, follow_redirects=False, transport=transporte_httpx

@@ -24,10 +24,13 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validato
 
 from app.contingencia.servico import ContingenciaOut
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.identificadores import CnpjNormalizado
 from app.nfe.base import ConteudoPronto, Destinatario, Emitente, ErroDeNFe, Item, NotaFiscal
 from app.nfe.csc import CscAberto
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from app.nfe.validacao import ErroValidacaoNFe, validar_xsd
+from notasbr.cadastros import PADRAO_CPF
+from notasbr.chave import forma_chave
 
 
 class _Endereco(BaseModel):
@@ -41,17 +44,33 @@ class _Endereco(BaseModel):
 
 
 class EmitenteIn(_Endereco):
-    cnpj: str = Field(min_length=14, max_length=14)
+    #: CNPJ do emitente (alfanumérico aceito; máscara e minúscula viram a forma canônica); vazio quando o emitente é
+    #: pessoa física (`cpf`).
+    cnpj: CnpjNormalizado | None = Field(default=None, min_length=14, max_length=14)
+    #: Emitente pessoa física com IE de produtor (NT 2018.001 v1.10; NFC-e: NT 2023.002 v1.00 da NFC-e). Série 920
+    #: a 969, cadastrada em `PUT /v1/me/produtores-rurais/{serie}`, e e-CPF do mesmo CPF.
+    cpf: str | None = Field(default=None, pattern=f"^{PADRAO_CPF}$")
     nome: str = Field(min_length=1, max_length=60)
     ie: str = Field(min_length=1, max_length=14)
     #: 1=Simples, 2=Simples com excesso, 3=Normal.
     crt: str = Field(min_length=1, max_length=1)
     telefone: str | None = Field(default=None, max_length=14)
 
+    @model_validator(mode="after")
+    def _cnpj_ou_cpf(self) -> EmitenteIn:
+        if (self.cnpj is None) == (self.cpf is None):
+            raise ValueError("informe exatamente um entre `cnpj` e `cpf` do emitente")
+        return self
+
+    @property
+    def identificador(self) -> str:
+        """O documento do emitente como vai na chave de acesso: CNPJ, ou CPF com zeros à esquerda (14)."""
+        return self.cnpj if self.cnpj is not None else (self.cpf or "").zfill(14)
+
 
 class DestinatarioIn(_Endereco):
     #: CPF (11) ou CNPJ (14) — o dígito verificador é conferido pelo gerador.
-    documento: str = Field(min_length=11, max_length=14)
+    documento: CnpjNormalizado = Field(min_length=11, max_length=14)
     nome: str = Field(min_length=1, max_length=60)
 
 
@@ -280,7 +299,8 @@ def montar_nota(
         numero=numero,
         serie=serie,
         emitente=Emitente(
-            cnpj=pedido.emitente.cnpj,
+            cnpj=pedido.emitente.cnpj or "",
+            cpf=pedido.emitente.cpf,
             nome=pedido.emitente.nome,
             ie=pedido.emitente.ie,
             crt=pedido.emitente.crt,
@@ -369,7 +389,7 @@ def gerar_assinado(
     responsavel_tecnico: ResponsavelTecnico | None = None,
 ) -> tuple[str, str]:
     """Monta, assina, valida no XSD e devolve `(chave, xml)`. Sem rede, sem transmissão."""
-    nota = montar_nota(pedido)
+    nota = montar_nota(pedido, serie=pedido.serie)
     nota.responsavel_tecnico = responsavel_tecnico
     assinado = _assinar_no_leiaute(nota, certificado)
     chave = _extrair_chave(assinado)
@@ -401,9 +421,8 @@ def gerar_nfce_assinado(
 
 def _extrair_chave(xml: bytes) -> str:
     """A chave está em `infNFe/@Id` como `NFe` + 44 dígitos."""
-    import re
-
-    achado = re.search(rb'Id="NFe(\d{44})"', xml)
-    if achado is None:  # pragma: no cover - o gerador sempre escreve o Id
+    inicio = xml.find(b'Id="NFe')
+    chave = xml[inicio + 7 : inicio + 51].decode("ascii", errors="replace")
+    if inicio < 0 or not forma_chave(chave):  # pragma: no cover - o gerador sempre escreve o Id
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe="XML gerado sem chave de acesso")
-    return achado.group(1).decode("ascii")
+    return chave

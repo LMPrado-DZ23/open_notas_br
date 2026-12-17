@@ -53,6 +53,7 @@ from app.db.models.nfse_lote_municipal import NfseLoteMunicipal, StatusLoteMunic
 from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
 from app.db.models.ops import BatchJob, TaxAssessment, WebhookDelivery
 from app.db.models.procuracao import Procuracao
+from app.db.models.produtor_rural import ProdutorRural
 from app.db.models.rbac import (
     CredencialServico,
     Papel,
@@ -107,6 +108,7 @@ __all__ = [
     "Papel",
     "PapelPermissao",
     "Procuracao",
+    "ProdutorRural",
     "ProvedorFiscal",
     "ProvedorGuia",
     "RegrasDocumento",

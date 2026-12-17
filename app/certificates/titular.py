@@ -26,7 +26,7 @@ from typing import Literal
 from cryptography import x509
 from cryptography.x509.oid import NameOID
 
-from notasbr.cadastros import cnpj_valido, cpf_valido
+from notasbr.cadastros import cnpj_valido, cpf_valido, forma_cnpj
 
 #: e-CNPJ: CNPJ do titular (pessoa jurídica).
 OID_CNPJ = x509.ObjectIdentifier("2.16.76.1.3.3")
@@ -34,7 +34,6 @@ OID_CNPJ = x509.ObjectIdentifier("2.16.76.1.3.3")
 OID_DADOS_PF = x509.ObjectIdentifier("2.16.76.1.3.1")
 
 _TAGS_DE_TEXTO = {0x04, 0x0C, 0x13, 0x16}  # OCTET STRING, UTF8String, PrintableString, IA5String
-_RE_CNPJ = re.compile(r"[0-9A-Z]{12}[0-9]{2}")
 _RE_CPF = re.compile(r"[0-9]{11}")
 #: Posições do CPF no campo do e-CPF (DOC-ICP-04, 8.5): depois das 8 da data de nascimento.
 _INICIO_CPF, _FIM_CPF = 8, 19
@@ -69,7 +68,7 @@ def _other_names(certificado: x509.Certificate, oid: x509.ObjectIdentifier) -> l
 
 def _cnpj(texto: str) -> str | None:
     limpo = texto.strip().upper()
-    return limpo if _RE_CNPJ.fullmatch(limpo) and cnpj_valido(limpo) else None
+    return limpo if forma_cnpj(limpo) and cnpj_valido(limpo) else None
 
 
 def _cpf(texto: str) -> str | None:
