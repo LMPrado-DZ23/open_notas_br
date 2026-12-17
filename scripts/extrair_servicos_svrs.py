@@ -158,10 +158,12 @@ CTE = Portal(
         "CTeRecepcaoEventoV4": "4.00",
         "CTeRecepcaoSimpV4": "4.00",
     },
-    # GTV-e (64) e CT-e Simplificado não têm emissão neste projeto e ficam só no dado de serviços.
+    # GTV-e (64) não tem emissão neste projeto e fica só no dado de serviços. O CT-e Simplificado é modelo 57
+    # (NT CT-e 2024.002 v1.05 §2), com recepção própria.
     catalogo={
         "CTeRecepcaoSincV4": ("CTeRecepcaoSinc", ("57",)),
         "CTeRecepcaoOSV4": ("CTeRecepcaoOS", ("67",)),
+        "CTeRecepcaoSimpV4": ("CTeRecepcaoSimp", ("57",)),
         "CTeConsultaV4": ("CTeConsultaV4", ("57", "67")),
         "CTeStatusServicoV4": ("CTeStatusServico", ("57", "67")),
         "CTeRecepcaoEventoV4": ("CTeRecepcaoEvento", ("57", "67")),

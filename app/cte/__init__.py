@@ -121,7 +121,7 @@ def conferir_dhcont_xjust(
         )
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=16)
 def _validador(caminho: Path | None = None) -> etree.XMLSchema:
     """Carrega o schema uma vez por processo; sem argumento, o do documento (`SCHEMA_PRINCIPAL`).
 

@@ -77,6 +77,24 @@ def exigir_escopo_de_transmissao(tenant: Tenant) -> None:
         )
 
 
+def exigir_escopo_de_emissao(
+    tenant: Tenant, *, detalhe: str = "transmissão exige o escopo `emissao` na chave de API"
+) -> None:
+    """Escopo declarado **e** com `emissao`. Para quem não passou por `deps._exigir_escopo`: worker e leitura.
+
+    O worker transmite depois do pedido, e a chave pode ter sido trocada por uma só de leitura nesse meio-tempo.
+    """
+    exigir_escopo_de_transmissao(tenant)
+    escopos = tenant.api_key_escopos or []
+    if "emissao" not in escopos:
+        raise ErroDeCliente(
+            CodigoErro.ESCOPO_INSUFICIENTE,
+            detalhe=detalhe,
+            escopo_exigido="emissao",
+            escopos=sorted(escopos),
+        )
+
+
 def exigir_producao_habilitada(
     tenant: Tenant, *, modelo: str, ambiente: AmbienteFiscal | str
 ) -> None:
@@ -109,15 +127,9 @@ def exigir_escopo_de_consulta(tenant: Tenant, *, ambiente: AmbienteFiscal | str)
     """
     if ambiente == AmbienteFiscal.HOMOLOGACAO:
         return
-    exigir_escopo_de_transmissao(tenant)
-    escopos = tenant.api_key_escopos or []
-    if "emissao" not in escopos:
-        raise ErroDeCliente(
-            CodigoErro.ESCOPO_INSUFICIENTE,
-            detalhe="consulta em produção exige o escopo `emissao`, o mesmo da transmissão",
-            escopo_exigido="emissao",
-            escopos=sorted(escopos),
-        )
+    exigir_escopo_de_emissao(
+        tenant, detalhe="consulta em produção exige o escopo `emissao`, o mesmo da transmissão"
+    )
 
 
 #: Re-exportados: quem trava importa os slugs daqui; a lista mora em `app.core.modelos_producao`.

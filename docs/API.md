@@ -98,13 +98,14 @@ Detalhe da apuração, com avisos e alíquota usada
 
 ### `POST /v1/apuracoes/{apuracao_id}/guia`
 
-Gera a guia da apuração com o provedor configurado
+Gera a guia **simulada** da apuração (recusada em produção)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `apuracao_id` | path | sim | string |  |
 
 - `200`: Successful Response
+- `403`: SIMULACAO_FISCAL_DESABILITADA: em produção, ou sem a simulação fiscal habilitada
 - `409`: APURACAO_PENDENTE: apuração pendente não gera guia (`pendencias` no corpo)
 - `422`: Provedor não conseguiu gerar (ex.: municipal sem layout)
 
@@ -3364,6 +3365,24 @@ XML do CT-e OS gravado neste tenant (cteOSProc quando autorizado)
 - `200`: cteOSProc (CT-e OS assinado + protCTe) quando autorizado; senão, o CT-e OS assinado
 - `404`: chave sem CT-e OS neste tenant (`DOCUMENTO_NAO_ENCONTRADO`)
 - `409`: CT-e OS gravado sem XML nenhum (`DOCUMENTO_SEM_XML_AUTORIZADO`)
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte-simplificado`
+
+Gera e assina um CT-e Simplificado (modelo 57, tpCTe 5 ou 6; não transmite)
+
+Corpo: `application/json`: CTeSimplificadoIn
+
+- `200`: XML do CTeSimp assinado e validado
+- `422`: Dados inválidos (regra da NT CT-e 2024.002 com o código de rejeição), certificado ausente ou CT-e Simplificado fora do leiaute (`REGRA_LEIAUTE`: XSD do documento ou do modal)
+
+### `POST /v1/transportes/cte-simplificado/emitir`
+
+Emite CT-e Simplificado: gera, assina, valida, transmite (CTeRecepcaoSimpV4) e persiste o protocolo
+
+Corpo: `application/json`: CTeSimplificadoTransmissaoIn
+
+- `200`: Successful Response
 - `422`: Validation Error
 
 ### `POST /v1/transportes/cte/{chave}/desacordo`

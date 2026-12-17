@@ -21,7 +21,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v1/apuracoes`: Consolida a competência (só documentos autorizados)
 - `GET /v1/apuracoes`: Lista as apurações do tenant
 - `GET /v1/apuracoes/{apuracao_id}`: Detalhe da apuração, com avisos e alíquota usada
-- `POST /v1/apuracoes/{apuracao_id}/guia`: Gera a guia da apuração com o provedor configurado
+- `POST /v1/apuracoes/{apuracao_id}/guia`: Gera a guia **simulada** da apuração (recusada em produção)
 
 ## auditoria
 
@@ -395,6 +395,8 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `POST /v1/transportes/cte-os/{chave}/gtv`: Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)
 - `GET /v1/transportes/cte-os/{chave}`: Situação do CT-e OS gravado neste tenant, com os eventos
 - `GET /v1/transportes/cte-os/{chave}/xml`: XML do CT-e OS gravado neste tenant (cteOSProc quando autorizado)
+- `POST /v1/transportes/cte-simplificado`: Gera e assina um CT-e Simplificado (modelo 57, tpCTe 5 ou 6; não transmite)
+- `POST /v1/transportes/cte-simplificado/emitir`: Emite CT-e Simplificado: gera, assina, valida, transmite (CTeRecepcaoSimpV4) e persiste o protocolo
 - `POST /v1/transportes/cte/{chave}/desacordo`: Tomador declara a prestação do CT-e recebido em desacordo (evento 610110)
 - `POST /v1/transportes/cte/{chave}/desacordo/cancelar`: Tomador cancela o desacordo do CT-e recebido (evento 610111)
 - `POST /v1/transportes/cte-os/{chave}/desacordo`: Tomador declara a prestação do CT-e OS recebido em desacordo (evento 610110)

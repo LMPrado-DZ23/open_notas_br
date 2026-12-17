@@ -582,6 +582,7 @@ async def _eventos_recebido(sessao: AsyncSession, recebido: DocumentoRecebido) -
                 select(NfeManifestacao)
                 .where(
                     NfeManifestacao.tenant_id == recebido.tenant_id,
+                    NfeManifestacao.ambiente == recebido.ambiente,
                     NfeManifestacao.chave == recebido.chave,
                 )
                 .order_by(NfeManifestacao.created_at, NfeManifestacao.id)
@@ -684,6 +685,29 @@ async def _ler_fontes(
     return lidos
 
 
+async def _ainda_fora(
+    sessao: AsyncSession, pedido: Pedido, eventos: list[EventoLido]
+) -> list[EventoLido]:
+    """Os eventos que esta exportação ainda não gravou.
+
+    A manifestação é da chave, e a mesma NF-e pode estar guardada para dois CNPJ do tenant: ela entra uma vez, com a
+    primeira cópia que entrou no ZIP. A conferência é no banco porque outro worker pode ter começado a montagem.
+    """
+    if not eventos:
+        return eventos
+    gravados = {
+        (origem, origem_id)
+        for origem, origem_id in await sessao.execute(
+            select(ExportacaoItem.origem, ExportacaoItem.origem_id).where(
+                ExportacaoItem.exportacao_id == pedido.id,
+                ExportacaoItem.tipo == "evento",
+                ExportacaoItem.origem_id.in_([evento.origem_id for evento in eventos]),
+            )
+        )
+    }
+    return [evento for evento in eventos if (evento.origem, evento.origem_id) not in gravados]
+
+
 async def _montar_item(
     montagem: _Montagem, item: ExportacaoItem, origem: FiscalDocument | DocumentoRecebido | None
 ) -> None:
@@ -697,7 +721,7 @@ async def _montar_item(
     elif isinstance(origem, DocumentoRecebido):
         arquivo = _arquivo_recebido(origem)
         if pedido.incluir_eventos:
-            eventos = await _eventos_recebido(sessao, origem)
+            eventos = await _ainda_fora(sessao, pedido, await _eventos_recebido(sessao, origem))
     else:
         arquivo = None
     if arquivo is None:

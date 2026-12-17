@@ -555,11 +555,11 @@
             "operacao": "tipo normal (tpCTe 0)"
           },
           "implementacao": "IMPLEMENTED",
-          "validacao": "TESTED_LOCAL",
+          "validacao": "TESTED_INTEGRATION",
           "dependencia": "NONE",
-          "evidencia": "tests/test_cte_conteudo.py",
+          "evidencia": "tests/test_cte_emissao_integracao.py",
           "fonte": "",
-          "nota": "tpCTe 0 com infCTeNorm completo do pedido, validado no XSD do documento e do modal"
+          "nota": "tpCTe 0 com infCTeNorm completo do pedido, validado no XSD do documento e do modal; emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
         },
         {
           "capacidade": "geração",
@@ -567,11 +567,11 @@
             "operacao": "tipo complementar (tpCTe 1)"
           },
           "implementacao": "IMPLEMENTED",
-          "validacao": "TESTED_LOCAL",
+          "validacao": "TESTED_INTEGRATION",
           "dependencia": "NONE",
-          "evidencia": "tests/test_cte_conteudo.py",
+          "evidencia": "tests/test_cte_emissao_integracao.py",
           "fonte": "",
-          "nota": "tpCTe 1: infCteComp com 1 a 10 chaves, sem infCTeNorm; regras 459, 849, 907, 269 e 517 locais; 800 a 812, 267, 491, 655, 657 e 520 dependem do CT-e complementado no autorizador"
+          "nota": "tpCTe 1: infCteComp com 1 a 10 chaves, sem infCTeNorm; regras 459, 849, 907, 269 e 517 locais; 800 a 812, 267, 491, 655, 657 e 520 dependem do CT-e complementado no autorizador; emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
         },
         {
           "capacidade": "geração",
@@ -579,23 +579,23 @@
             "operacao": "tipo substituição (tpCTe 3)"
           },
           "implementacao": "IMPLEMENTED",
-          "validacao": "TESTED_LOCAL",
+          "validacao": "TESTED_INTEGRATION",
           "dependencia": "NONE",
-          "evidencia": "tests/test_cte_conteudo.py",
+          "evidencia": "tests/test_cte_emissao_integracao.py",
           "fonte": "",
-          "nota": "tpCTe 3: infCteSub (chCte, indAlteraToma) no infCTeNorm; regras 505, 503, 847 e 510 locais; 568 a 571, 659, 739, 511 a 563, 834 e 738 a 742 dependem do CT-e substituído no autorizador"
+          "nota": "tpCTe 3: infCteSub (chCte, indAlteraToma) no infCTeNorm; regras 505, 503, 847 e 510 locais; 568 a 571, 659, 739, 511 a 563, 834 e 738 a 742 dependem do CT-e substituído no autorizador; emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
         },
         {
           "capacidade": "geração",
           "escopo": {
             "operacao": "CT-e Simplificado (tpCTe 5/6)"
           },
-          "implementacao": "NOT_STARTED",
-          "validacao": "NONE",
-          "dependencia": "NONE",
-          "evidencia": "tests/test_cte_conteudo.py",
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_ctesimp_rotas.py",
           "fonte": "",
-          "nota": "CT-e Simplificado (tpCTe 5 e 6, NT CT-e 2024.002 v1.05 e NT 2026.004 §8; XSD cteSimp_v4.00.xsd no repositório): documento próprio com entregas em det e IBS/CBS por item; pedido recebe 422 com o motivo; ONB-160 pendente (rota /v2/cte-simplificado)"
+          "nota": "CT-e Simplificado (tpCTe 5 e 6, documento CTeSimp, NT CT-e 2024.002 v1.05 com NT 2026.004 §2, §6 e §8): POST /v1/transportes/cte-simplificado (gera) e /cte-simplificado/emitir (CTeRecepcaoSimpV4, cteSimpProc no procCTeSimp_v4.00.xsd); entregas em det com NF-e ou CT-e anteriores, IBS/CBS por item e IBSCBSTot pela soma; regras locais do grupo G com o código; SVC só tpCTe 5 (940), off-line, consulta, eventos e DACTE pelas rotas do CT-e; transporte falso. Ficam com o autorizador as regras de base e cadastro (lista em app/ctesimp/gerador.py)"
         },
         {
           "capacidade": "geração",
@@ -603,11 +603,11 @@
             "operacao": "modal rodoviário (01)"
           },
           "implementacao": "IMPLEMENTED",
-          "validacao": "TESTED_LOCAL",
+          "validacao": "TESTED_INTEGRATION",
           "dependencia": "NONE",
-          "evidencia": "tests/test_cte_conteudo.py",
+          "evidencia": "tests/test_cte_emissao_integracao.py",
           "fonte": "",
-          "nota": "rodo com RNTRC validado em cteModalRodoviario_v4.00.xsd; ordens de coleta (occ) não expostas"
+          "nota": "rodo com RNTRC validado em cteModalRodoviario_v4.00.xsd; ordens de coleta (occ) não expostas; emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
         },
         {
           "capacidade": "geração",
@@ -615,11 +615,11 @@
             "operacao": "modal aéreo (02)"
           },
           "implementacao": "IMPLEMENTED",
-          "validacao": "TESTED_LOCAL",
+          "validacao": "TESTED_INTEGRATION",
           "dependencia": "NONE",
-          "evidencia": "tests/test_cte_modais.py",
+          "evidencia": "tests/test_cte_emissao_integracao.py",
           "fonte": "",
-          "nota": "infModal/aereo montado por app/cte/modais.py na ordem do XSD (cteModalAereo_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.2; recusas locais: 581 (vCarga); sem regra de negócio local além do XSD; DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py)"
+          "nota": "infModal/aereo montado por app/cte/modais.py na ordem do XSD (cteModalAereo_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.2; recusas locais: 581 (vCarga); sem regra de negócio local além do XSD; DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py); emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
         },
         {
           "capacidade": "geração",
@@ -627,11 +627,11 @@
             "operacao": "modal aquaviário (03)"
           },
           "implementacao": "IMPLEMENTED",
-          "validacao": "TESTED_LOCAL",
+          "validacao": "TESTED_INTEGRATION",
           "dependencia": "NONE",
-          "evidencia": "tests/test_cte_modais.py",
+          "evidencia": "tests/test_cte_emissao_integracao.py",
           "fonte": "",
-          "nota": "infModal/aquav montado por app/cte/modais.py na ordem do XSD (cteModalAquaviario_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.4; recusas locais: 581, 526 (containers só no redespacho intermediário e no vinculado, e obrigatórios neles); DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py)"
+          "nota": "infModal/aquav montado por app/cte/modais.py na ordem do XSD (cteModalAquaviario_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.4; recusas locais: 581, 526 (containers só no redespacho intermediário e no vinculado, e obrigatórios neles); DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py); emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
         },
         {
           "capacidade": "geração",
@@ -639,11 +639,11 @@
             "operacao": "modal ferroviário (04)"
           },
           "implementacao": "IMPLEMENTED",
-          "validacao": "TESTED_LOCAL",
+          "validacao": "TESTED_INTEGRATION",
           "dependencia": "NONE",
-          "evidencia": "tests/test_cte_modais.py",
+          "evidencia": "tests/test_cte_emissao_integracao.py",
           "fonte": "",
-          "nota": "infModal/ferrov montado por app/cte/modais.py na ordem do XSD (cteModalFerroviario_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.3; recusas locais: 581, 582, 583, 584, 842; 709/710/711 (CT-e da ferrovia de origem) dependem do autorizador; DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py)"
+          "nota": "infModal/ferrov montado por app/cte/modais.py na ordem do XSD (cteModalFerroviario_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.3; recusas locais: 581, 582, 583, 584, 842; 709/710/711 (CT-e da ferrovia de origem) dependem do autorizador; DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py); emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
         },
         {
           "capacidade": "geração",
@@ -651,11 +651,11 @@
             "operacao": "modal dutoviário (05)"
           },
           "implementacao": "IMPLEMENTED",
-          "validacao": "TESTED_LOCAL",
+          "validacao": "TESTED_INTEGRATION",
           "dependencia": "NONE",
-          "evidencia": "tests/test_cte_modais.py",
+          "evidencia": "tests/test_cte_emissao_integracao.py",
           "fonte": "",
-          "nota": "infModal/duto montado por app/cte/modais.py na ordem do XSD (cteModalDutoviario_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.5; recusas locais: vCarga dispensado (581 só para os outros modais); DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py)"
+          "nota": "infModal/duto montado por app/cte/modais.py na ordem do XSD (cteModalDutoviario_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.5; recusas locais: vCarga dispensado (581 só para os outros modais); DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py); emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
         },
         {
           "capacidade": "geração",
@@ -663,11 +663,11 @@
             "operacao": "modal multimodal (06)"
           },
           "implementacao": "IMPLEMENTED",
-          "validacao": "TESTED_LOCAL",
+          "validacao": "TESTED_INTEGRATION",
           "dependencia": "NONE",
-          "evidencia": "tests/test_cte_modais.py",
+          "evidencia": "tests/test_cte_emissao_integracao.py",
           "fonte": "",
-          "nota": "infModal/multimodal montado por app/cte/modais.py na ordem do XSD (cteMultiModal_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.6; recusas locais: 581; CNPJ da seguradora é obrigatório só no seguro do responsável pela contratação do transporte (Anexo I 3.6), o que o pedido não distingue: o XSD aceita o elemento vazio e a regra fica sem conferência local; DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py)"
+          "nota": "infModal/multimodal montado por app/cte/modais.py na ordem do XSD (cteMultiModal_v4.00.xsd), validado nele e no do documento (580); Anexo I item 3.6; recusas locais: 581; CNPJ da seguradora é obrigatório só no seguro do responsável pela contratação do transporte (Anexo I 3.6), o que o pedido não distingue: o XSD aceita o elemento vazio e a regra fica sem conferência local; DACTE com os dados do modal e golden (tests/test_cte_modais_golden.py); emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
         },
         {
           "capacidade": "transmissão",

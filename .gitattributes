@@ -76,3 +76,5 @@ sources/oficiais/nfce-qrcode-uf-2026-12-15/*.html -text
 sources/oficiais/rtc-tabelas-svrs-2026-12-15/*.html -text
 # Gerado por scripts/extrair_tabelas_rtc.py; o --apply grava LF e o teste compara bytes.
 app/tax/data/tabelas_rtc_svrs.json -text
+# Gerado por scripts/extrair_qrcode_nfce.py; o --check compara bytes.
+data/nfce_qrcode_uf.json -text
