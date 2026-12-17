@@ -14,6 +14,7 @@ As garantias são as do caminho nacional (`app/nfse/servico.py`), na mesma ordem
 4. **Desfecho ambíguo não vira erro**: falha de transporte, retorno ilegível ou retorno que não
    corresponde ao pedido levam a `ConsultarNfsePorRps` antes de qualquer conclusão. Sem nota encontrada,
    a fatura fica em `PROCESSANDO` com o evento `timeout_ambiguo` (com o RPS), que a reconciliação usa.
+   Fatura, número e RPS assinado são confirmados no banco **antes** do envio (`app/nfse/tentativa.py`).
 5. **Recusa do município** (`ListaMensagemRetorno`) vira `ErroSefin(REJEICAO)` com os códigos do
    município: a rota responde 502 e a fatura fica `REJEITADA`, como no nacional.
 
@@ -53,9 +54,12 @@ from app.core.vault import obter_cofre
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant, TenantFiscalConfig
+from app.nfse import tentativa
+from app.nfse.abrasf204.assinatura import ErroAssinaturaAbrasf
 from app.nfse.abrasf204.driver import (
     CODIGO_RETORNO_DIVERGENTE,
     DriverAbrasf204,
+    PedidoPreparado,
     TransporteSoapAbrasf,
 )
 from app.nfse.abrasf204.esquema import ErroLeiauteAbrasf
@@ -101,6 +105,8 @@ from app.nfse.servico import (
     _notificar_autorizacao,
     _registrar_evento,
     _registrar_falha,
+    depois_da_rede,
+    registrar_sem_desfecho,
 )
 from notasbr.cadastros import normalizar_cnpj
 
@@ -363,6 +369,22 @@ def _local(resultado: ResultadoDriver) -> bool:
     return resultado.erro_categoria in (CategoriaErro.VALIDACAO, CategoriaErro.INTERNO)
 
 
+#: O município afirma que não conhece o RPS ou que ele não gerou nota ("Erros e Alertas" da ABRASF 2.04: E4 e E91, RPS
+#: fora da base de dados; E89, não existe NFS-e para o RPS; E212, NFS-e não encontrada). O E92 ("RPS ainda não
+#: convertido em NFS-e", consultar mais tarde) diz o contrário: o RPS está lá.
+CODIGOS_RPS_INEXISTENTE = frozenset({"E4", "E89", "E91", "E212"})
+#: "RPS já informado": o mesmo número, série e tipo já chegou. Num reenvio, é a nota que falta achar, não recusa.
+CODIGO_RPS_JA_INFORMADO = "E10"
+
+
+def _rps_nao_consta(resultado: ResultadoDriver) -> bool:
+    """A consulta por RPS respondeu, só com códigos de RPS ou nota inexistente."""
+    return (
+        _rejeitado(resultado)
+        and {erro.codigo for erro in _retorno(resultado).erros} <= CODIGOS_RPS_INEXISTENTE
+    )
+
+
 def _rejeitado(resultado: ResultadoDriver) -> bool:
     """O município respondeu, no leiaute, com `ListaMensagemRetorno`: recusa definitiva."""
     return resultado.codigo is not None and resultado.codigo != CODIGO_RETORNO_DIVERGENTE
@@ -527,66 +549,127 @@ async def emitir(
         codigo_ibge=config.municipio_ibge, rps=rps.identificacao, prestador=prestador
     )
     driver = emissor.montar_driver(transporte=transporte, certificado=certificado)
+    try:
+        preparado = driver.preparar_geracao(rps)
+    except (ErroLeiauteAbrasf, ErroAssinaturaAbrasf) as exc:
+        # Nada saiu: a recusa é local, e quem chama confirma ou desfaz a transação inteira, como nas outras.
+        mensagem = str(exc)
+        await _registrar_evento(sessao, invoice, "erro_local", mensagem=mensagem)
+        invoice.status = StatusFatura.ERRO
+        invoice.erro = mensagem
+        await sessao.flush()
+        raise ErroDeEmissao(mensagem) from exc
 
-    invoice.status = StatusFatura.PROCESSANDO
-    await sessao.flush()
-    resultado = await driver.gerar_nfse(rps)
+    requisicao = {**referencia.como_dict(), "ambiente": config.ambiente.value}
+    evento_id = await tentativa.iniciar(
+        sessao,
+        invoice,
+        requisicao=requisicao,
+        xml=preparado.xml.decode("utf-8"),
+        mensagem="intenção gravada antes do envio do RPS ao município",
+    )
+    return await _transmitir(
+        sessao,
+        tenant,
+        invoice,
+        driver=driver,
+        preparado=preparado,
+        referencia=referencia,
+        requisicao=requisicao,
+        evento_id=evento_id,
+    )
 
+
+async def reenviar(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    invoice: Invoice,
+    *,
+    requisicao: dict[str, Any],
+    xml: bytes,
+    evento_id: uuid.UUID,
+    transporte: TransporteSoapAbrasf,
+    settings: Settings,
+) -> FiscalDocument:
+    """O mesmo `GerarNfse` (RPS e assinatura) da tentativa anterior, depois de o município dizer que não o conhece."""
+    referencia = _Referencia.de_dict(requisicao)
+    emissor = await _emissor_da_referencia(
+        sessao, tenant, referencia, str(requisicao["ambiente"]), settings
+    )
+    driver = emissor.montar_driver(transporte=transporte)
+    return await _transmitir(
+        sessao,
+        tenant,
+        invoice,
+        driver=driver,
+        preparado=driver.retomar_geracao(xml, referencia.rps, referencia.prestador),
+        referencia=referencia,
+        requisicao=requisicao,
+        evento_id=evento_id,
+        reenvio=True,
+    )
+
+
+async def _transmitir(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    invoice: Invoice,
+    *,
+    driver: DriverAbrasf204,
+    preparado: PedidoPreparado,
+    referencia: _Referencia,
+    requisicao: dict[str, Any],
+    evento_id: uuid.UUID,
+    reenvio: bool = False,
+) -> FiscalDocument:
+    """Envia o RPS da tentativa já gravada, sem trava nenhuma, e grava o desfecho com a fatura relida.
+
+    Desfecho ambíguo: o RPS pode ter virado nota, e o município é consultado antes de concluir. No reenvio a recusa
+    também é conferida, porque o mesmo RPS já pode ter chegado antes.
+    """
+    invoice_id = invoice.id
+    resultado = await chamar_sem_excecao(driver.transmitir(preparado))
+    origem = resultado
     nfse = _nota_do_rps(resultado)
+    if nfse is None and (reenvio or not _rejeitado(resultado)):
+        origem = await chamar_sem_excecao(
+            driver.consultar_nfse_por_rps(referencia.rps, referencia.prestador)
+        )
+        nfse = _nota_do_rps(origem)
+
+    invoice, gravado, dona = await depois_da_rede(sessao, tenant, invoice_id, evento_id)
+    if gravado is not None:
+        logger.warning(
+            "emissao_municipal_resposta_atrasada",
+            extra={"invoice_id": str(invoice_id), "chave": gravado.chave},
+        )
+        return gravado
     if nfse is not None:
+        if origem is not resultado:
+            logger.warning(
+                "emissao_municipal_recuperada",
+                extra={"invoice_id": str(invoice_id), "numero_nfse": nfse.numero},
+            )
         return await _persistir(
             sessao,
             tenant,
             invoice,
             referencia=referencia,
             nfse=nfse,
-            retorno=_retorno(resultado),
-            xml_enviado=resultado.xml_enviado,
-            ambiente=config.ambiente,
+            retorno=_retorno(origem),
+            xml_enviado=preparado.xml,
+            ambiente=invoice.ambiente,
         )
-
-    if _local(resultado):
-        mensagem = resultado.mensagem or "falha local ao montar ou assinar o RPS"
-        await _registrar_evento(sessao, invoice, "erro_local", mensagem=mensagem)
-        invoice.status = StatusFatura.ERRO
-        invoice.erro = mensagem
-        await sessao.flush()
-        raise ErroDeEmissao(mensagem)
-
-    if _rejeitado(resultado):
-        erro = _rejeicao(resultado, "o município recusou o RPS", config.ambiente.value)
+    if not dona:
+        raise tentativa.concluida_por_outra()
+    ja_informado = reenvio and resultado.codigo == CODIGO_RPS_JA_INFORMADO
+    if _rejeitado(resultado) and not ja_informado:
+        erro = _rejeicao(resultado, "o município recusou o RPS", invoice.ambiente.value)
         await _registrar_falha(sessao, invoice, erro)
         raise erro
 
-    # Desfecho ambíguo: o RPS pode ter virado nota. Consultar antes de concluir.
-    consulta = await driver.consultar_nfse_por_rps(rps.identificacao, prestador)
-    recuperada = _nota_do_rps(consulta)
-    if recuperada is not None:
-        logger.warning(
-            "emissao_municipal_recuperada",
-            extra={"invoice_id": str(invoice.id), "numero_nfse": recuperada.numero},
-        )
-        return await _persistir(
-            sessao,
-            tenant,
-            invoice,
-            referencia=referencia,
-            nfse=recuperada,
-            retorno=_retorno(consulta),
-            xml_enviado=resultado.xml_enviado,
-            ambiente=config.ambiente,
-        )
-
     erro = _ambiguo(resultado, "o município não confirmou o RPS e a consulta não achou a nota")
-    await _registrar_evento(
-        sessao,
-        invoice,
-        "timeout_ambiguo",
-        status=erro.tipo.value,
-        mensagem=str(erro),
-        resposta=erro.as_dict(),
-        requisicao={**referencia.como_dict(), "ambiente": config.ambiente.value},
-    )
+    await registrar_sem_desfecho(sessao, invoice, erro, requisicao)
     raise erro
 
 
@@ -607,16 +690,32 @@ async def _reler_fatura(sessao: AsyncSession, invoice: Invoice) -> Invoice:
     return relida
 
 
-async def reconciliar(
+async def _emissor_da_referencia(
+    sessao: AsyncSession, tenant: Tenant, referencia: _Referencia, ambiente: str, settings: Settings
+) -> Emissor:
+    """O emissor do município **onde o RPS foi enviado**, pelo registro, sem refazer a decisão de rota."""
+    return await emissor_do_registro(
+        sessao,
+        codigo_ibge=referencia.codigo_ibge,
+        ambiente=_ambiente(ambiente),
+        tenant_id=tenant.id,
+        cofre=obter_cofre(settings),
+        credencial_suportada=CREDENCIAL_SUPORTADA,
+    )
+
+
+async def consultar_e_concluir(
     sessao: AsyncSession,
     tenant: Tenant,
     invoice: Invoice,
     *,
     requisicao: dict[str, Any],
+    xml_enviado: bytes | None,
     transporte: TransporteSoapAbrasf,
     settings: Settings,
-) -> Invoice:
-    """`ConsultarNfsePorRps` do RPS gravado no evento ambíguo; conclui a fatura se a nota existir.
+) -> tuple[Invoice, bool]:
+    """`ConsultarNfsePorRps` do RPS gravado na tentativa; conclui a fatura se a nota existir. O segundo valor diz se o
+    município afirmou que não conhece o RPS (`CODIGOS_RPS_INEXISTENTE`).
 
     Pergunta ao município **onde o RPS foi enviado**, pelo registro, sem refazer a decisão de rota: a
     configuração pode ter mudado depois, a nota não. `invoice` chega **sem trava**: toda pergunta ao município (a
@@ -624,13 +723,8 @@ async def reconciliar(
     encontra a fatura já concluída (outra reconciliação, resposta atrasada) devolve o que está gravado.
     """
     referencia = _Referencia.de_dict(requisicao)
-    emissor = await emissor_do_registro(
-        sessao,
-        codigo_ibge=referencia.codigo_ibge,
-        ambiente=_ambiente(str(requisicao["ambiente"])),
-        tenant_id=tenant.id,
-        cofre=obter_cofre(settings),
-        credencial_suportada=CREDENCIAL_SUPORTADA,
+    emissor = await _emissor_da_referencia(
+        sessao, tenant, referencia, str(requisicao["ambiente"]), settings
     )
     driver = emissor.montar_driver(transporte=transporte)
     consulta = await chamar_sem_excecao(
@@ -642,7 +736,7 @@ async def reconciliar(
             "reconciliacao_municipal_inconclusiva",
             extra={"invoice_id": str(invoice.id), "codigo": consulta.codigo},
         )
-        return invoice
+        return invoice, _rps_nao_consta(consulta)
     substitui = requisicao.get("substitui")
     cancelada = (
         await substituida_cancelada(sessao, tenant, substitui, driver=driver)
@@ -656,7 +750,7 @@ async def reconciliar(
             "reconciliacao_municipal_resposta_atrasada",
             extra={"invoice_id": str(invoice.id), "status": invoice.status.value},
         )
-        return invoice
+        return invoice, False
     await _persistir(
         sessao,
         tenant,
@@ -664,7 +758,7 @@ async def reconciliar(
         referencia=referencia,
         nfse=nfse,
         retorno=_retorno(consulta),
-        xml_enviado=None,
+        xml_enviado=xml_enviado,
         ambiente=invoice.ambiente,
     )
     if substitui is not None:
@@ -673,7 +767,7 @@ async def reconciliar(
         "emissao_municipal_reconciliada",
         extra={"invoice_id": str(invoice.id), "numero_nfse": nfse.numero},
     )
-    return invoice
+    return invoice, False
 
 
 # ---------------------------------------------------------------------------------------------

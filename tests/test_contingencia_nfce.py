@@ -369,7 +369,13 @@ async def test_queda_na_transmissao_vira_sem_confirmacao_e_a_repeticao_resolve(
     documento = await sessao_db.scalar(select(FiscalDocument).where(FiscalDocument.chave == chave))
     assert documento.codigo_status == "SEM_CONF"
 
-    transporte_falso["impl"] = autorizar_enviado
+    # A repetição consulta a chave antes; só o "não consta" (217) libera o reenvio.
+    async def nao_consta_e_autoriza(*, url, corpo, timeout_s):
+        if b"<consSitNFe" in corpo:
+            return situacao(chave, cstat="217")
+        return await autorizar_enviado(url=url, corpo=corpo, timeout_s=timeout_s)
+
+    transporte_falso["impl"] = nao_consta_e_autoriza
     resolvida = await cliente.post(
         f"/v1/contingencia/{chave}/transmitir", headers=tenant_pronto["cabecalho"]
     )

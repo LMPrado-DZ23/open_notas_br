@@ -41,6 +41,7 @@ from tests.test_emissoes_ramos import (
     emitir,
     enviar_certificado,
     fatura,
+    releitura_dublada,
     sessao_do_servico,
     settings_mock,
     tenant_falso,
@@ -92,6 +93,7 @@ def servico_dublado(monkeypatch):
     monkeypatch.setattr(emissao_service, "assinar_dps", lambda xml, cert: b"<DPS assinada/>")
     monkeypatch.setattr(emissao_service, "extrair_id", lambda xml: "DPS123")
     monkeypatch.setattr(webhook_service, "enfileirar", sem_webhook)
+    releitura_dublada(monkeypatch)
     return monkeypatch
 
 

@@ -31,6 +31,7 @@ from app.db.models.invoice import Invoice
 from app.db.models.ops import BatchJob
 from app.db.models.tenant import Tenant
 from app.nfse.adapter import SefinAdapter
+from app.nfse.errors import ErroSefin
 
 logger = logging.getLogger(__name__)
 
@@ -119,12 +120,18 @@ async def processar(
 
     `adapter` é passado explicitamente para que o teste use o dublê sem tocar em
     rede, e para que a escolha de adapter seja decisão do chamador.
+
+    Cada linha é confirmada sozinha, e a emissão confirma a fatura antes da rede (`app/nfse/tentativa.py`): nada do
+    lote fica travado enquanto a SEFIN não responde. O relatório, que traz as linhas a processar, só é trocado no
+    fim: se o processo cair no meio, o lote roda de novo e cada linha já emitida volta como `ja_existia`, ou é
+    consultada antes de qualquer reenvio.
     """
     from app.nfse import servico as emissao_service
 
     job.status = StatusLote.PROCESSANDO
     job.iniciado_em = _agora()
-    await sessao.flush()
+    job.processadas = job.sucesso = job.falhas = 0
+    await sessao.commit()
 
     relatorio: list[dict[str, Any]] = []
     sucesso = 0
@@ -143,15 +150,18 @@ async def processar(
             falhas += 1
             continue
 
-        # Cada linha roda em SAVEPOINT: falha de uma não desfaz as anteriores nem expira o `job`
-        # (o rollback da transação inteira descartava as linhas já emitidas e estourava
-        # `MissingGreenlet` ao tocar no job expirado).
+        # Cada linha tem a transação dela: falha de uma não desfaz as anteriores, já confirmadas.
         try:
-            async with sessao.begin_nested():
-                desfecho = await _processar_linha(
-                    sessao, tenant, linha, emissao_service=emissao_service, adapter=adapter
-                )
+            desfecho = await _processar_linha(
+                sessao, tenant, linha, emissao_service=emissao_service, adapter=adapter
+            )
+            await sessao.commit()
         except Exception as exc:
+            if isinstance(exc, ErroSefin):
+                # O documento saiu: a fatura e o desfecho (recusa ou dúvida) ficam gravados.
+                await sessao.commit()
+            else:
+                await _desfazer_linha(sessao, job, tenant)
             logger.warning(
                 "lote_linha_falhou",
                 extra={"linha": linha.numero_linha, "erro": str(exc)[:200]},
@@ -171,13 +181,9 @@ async def processar(
         job.processadas += 1
         job.sucesso = sucesso
         job.falhas = falhas
-        # JSONB não é rastreado por mutação: sem `flag_modified`, o SQLAlchemy pode
-        # não marcar a coluna como alterada e o relatório parcial se perde no
-        # commit, deixando o lote com o último item apenas.
-        job.relatorio = list(relatorio)
-        flag_modified(job, "relatorio")
-        await sessao.flush()
+        await sessao.commit()
 
+    # JSONB não é rastreado por mutação: sem `flag_modified`, o SQLAlchemy pode não marcar a coluna como alterada.
     job.relatorio = list(relatorio)
     flag_modified(job, "relatorio")
     job.processadas = lote.total
@@ -200,6 +206,14 @@ async def processar(
     return job
 
 
+async def _desfazer_linha(sessao: AsyncSession, job: BatchJob, tenant: Tenant) -> None:
+    """Desfaz só a linha. O `rollback` expira os objetos da sessão: lote e tenant são relidos para a próxima."""
+    await sessao.rollback()
+    for objeto in (job, tenant):
+        if objeto in sessao:
+            await sessao.refresh(objeto)
+
+
 async def _processar_linha(
     sessao: AsyncSession,
     tenant: Tenant,
@@ -212,71 +226,64 @@ async def _processar_linha(
     assert linha.valor is not None  # garantido por LinhaLote.valida
     from app.assessment.service import competencia_de
 
-    try:
-        # Reprocessar o lote não pode duplicar nota: se a chave já foi usada, a
-        # linha entra no relatório como "já existia" e reaproveita o documento.
-        # A trava usa a MESMA chave da rota de emissão: dois lotes diferentes com a mesma
-        # Idempotency-Key (ou lote + API) serializam aqui, em vez de colidir na constraint.
-        await travar(sessao, tenant.id, linha.idempotency_key)
-        existente = await sessao.execute(
-            select(Invoice).where(
-                Invoice.tenant_id == tenant.id,
-                Invoice.idempotency_key == linha.idempotency_key,
-            )
+    # Reprocessar o lote não pode duplicar nota: se a chave já foi usada, a
+    # linha entra no relatório como "já existia" e reaproveita o documento.
+    # A trava usa a MESMA chave da rota de emissão: dois lotes diferentes com a mesma
+    # Idempotency-Key (ou lote + API) serializam aqui, em vez de colidir na constraint.
+    await travar(sessao, tenant.id, linha.idempotency_key)
+    existente = await sessao.execute(
+        select(Invoice).where(
+            Invoice.tenant_id == tenant.id,
+            Invoice.idempotency_key == linha.idempotency_key,
         )
-        fatura_anterior = existente.scalars().first()
-        if fatura_anterior is not None:
-            # A linha com a chave de uma fatura que é de outro pedido (ou de outro tipo de documento) é conflito:
-            # "já existia" só vale para a mesma linha reprocessada.
-            campos = {
-                "valor_servico": str(linha.valor),
-                "descricao_servico": linha.descricao,
-                "tomador_nome": linha.tomador_nome,
-                "tomador_documento": linha.tomador_documento,
-            }
-            if linha.competencia:
-                campos["competencia"] = linha.competencia
-            idempotencia_corpo.conferir_campos(
-                fatura_anterior, tipo=TipoDocumento.NFSE, campos=campos
-            )
-        if fatura_anterior is not None and fatura_anterior.status in FATURA_ENCERRADA:
-            return {
-                "linha": linha.numero_linha,
-                "status": "ja_existia",
-                "situacao": fatura_anterior.status.value,
-                "invoice_id": str(fatura_anterior.id),
-                "chave": None,
-                "idempotency_key": linha.idempotency_key,
-                "erro": None,
-            }
-
-        invoice = fatura_anterior or Invoice(
-            tenant_id=tenant.id,
-            idempotency_key=linha.idempotency_key,
-            status=StatusFatura.PENDENTE,
-            valor_servico=str(linha.valor),
-            descricao_servico=linha.descricao,
-            competencia=linha.competencia or competencia_de(),
-            tomador_nome=linha.tomador_nome,
-            tomador_documento=linha.tomador_documento,
-        )
-        if fatura_anterior is None:
-            sessao.add(invoice)
-            await sessao.flush()
-
-        documento = await emissao_service.emitir(sessao, tenant, invoice, adapter=adapter)
+    )
+    fatura_anterior = existente.scalars().first()
+    if fatura_anterior is not None:
+        # A linha com a chave de uma fatura que é de outro pedido (ou de outro tipo de documento) é conflito:
+        # "já existia" só vale para a mesma linha reprocessada.
+        campos = {
+            "valor_servico": str(linha.valor),
+            "descricao_servico": linha.descricao,
+            "tomador_nome": linha.tomador_nome,
+            "tomador_documento": linha.tomador_documento,
+        }
+        if linha.competencia:
+            campos["competencia"] = linha.competencia
+        idempotencia_corpo.conferir_campos(fatura_anterior, tipo=TipoDocumento.NFSE, campos=campos)
+    if fatura_anterior is not None and fatura_anterior.status in FATURA_ENCERRADA:
         return {
             "linha": linha.numero_linha,
-            "status": "autorizado",
-            "invoice_id": str(invoice.id),
-            "chave": documento.chave,
+            "status": "ja_existia",
+            "situacao": fatura_anterior.status.value,
+            "invoice_id": str(fatura_anterior.id),
+            "chave": None,
             "idempotency_key": linha.idempotency_key,
             "erro": None,
         }
-    except Exception:
-        # Quem trata é `processar`, dentro de um SAVEPOINT por linha: rolar a transação inteira aqui
-        # desfaria as linhas anteriores e expiraria o `job` (MissingGreenlet no laço).
-        raise
+
+    invoice = fatura_anterior or Invoice(
+        tenant_id=tenant.id,
+        idempotency_key=linha.idempotency_key,
+        status=StatusFatura.PENDENTE,
+        valor_servico=str(linha.valor),
+        descricao_servico=linha.descricao,
+        competencia=linha.competencia or competencia_de(),
+        tomador_nome=linha.tomador_nome,
+        tomador_documento=linha.tomador_documento,
+    )
+    if fatura_anterior is None:
+        sessao.add(invoice)
+        await sessao.flush()
+
+    documento = await emissao_service.emitir(sessao, tenant, invoice, adapter=adapter)
+    return {
+        "linha": linha.numero_linha,
+        "status": "autorizado",
+        "invoice_id": str(invoice.id),
+        "chave": documento.chave,
+        "idempotency_key": linha.idempotency_key,
+        "erro": None,
+    }
 
 
 async def listar(

@@ -141,6 +141,7 @@ async def _processar(
         referencia_externa=pedido.referencia_externa,
         payload={"origem": pedido.parceiro, **pedido.origem_payload},
     )
+    retomada = anterior is not None and anterior.status is StatusFatura.PROCESSANDO
     if anterior is None:
         db.add(invoice)
         await db.flush()
@@ -177,7 +178,9 @@ async def _processar(
             detail={"motivo": "certificado_invalido", "mensagem": str(exc)},
         ) from exc
     except ErroSefin as exc:
-        await db.rollback()
+        # O documento saiu: a fatura, o número e o desfecho (recusa ou dúvida) ficam gravados. Na dúvida, o mesmo
+        # evento reenviado pelo parceiro consulta antes de transmitir de novo.
+        await db.commit()
         raise HTTPException(
             status_code=HTTP_422,
             detail={"motivo": exc.tipo.value, "mensagem": str(exc)},
@@ -190,11 +193,11 @@ async def _processar(
             evento_id=str(payload.get("evento_id")),
             idempotency_key=pedido.idempotency_key,
             status=invoice.status.value,
-            ja_existia=False,
+            ja_existia=retomada,
             invoice_id=str(invoice.id),
             chave=documento.chave,
         ),
-        HTTP_201,
+        HTTP_200 if retomada else HTTP_201,
     )
 
 

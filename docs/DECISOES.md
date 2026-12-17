@@ -1003,3 +1003,47 @@ grupo G, §3 leiaute), NT CT-e 2026.004 v1.02 (§2 valor líquido e 1054, §6 fo
 - **Contingência off-line e `Idempotency-Key`**: `_gravar_em_contingencia` também vincula o documento (novo ou já
   gerado) à fatura da chave antes do commit; antes, a repetição com outro corpo e a mesma chave era aceita e trocava o
   hash.
+
+## 2026-12-17 — Transmissão da contingência e emissão de NFS-e sem trava durante a rede
+
+Mesmo desenho da emissão de transporte e da reserva do evento: a intenção é gravada e confirmada antes da rede; depois
+dela, a trava volta e a linha é relida. Sem migration: os campos existentes bastam.
+
+**`POST /v1/contingencia/{chave}/transmitir`** (modelos 55, 57, 58, 65 e 67)
+
+- Antes da rede a linha de `documentos_contingencia` fica `sem_confirmacao`, com o motivo "transmissão em andamento" e
+  o prazo em `proxima_tentativa` (3 min). O prazo gravado é a identidade do dono do envio. É a coluna da reserva do worker
+  da NFC-e off-line, que agora usa a mesma marca: a rota responde 409 enquanto o worker transmite, e o worker não envia
+  nem escreve numa linha que a rota assumiu.
+- Repetição com o envio vigente: 409 `IDEMPOTENCIA_EM_ANDAMENTO` (antes esperava a trava).
+- **Mudança de comportamento:** linha em `sem_confirmacao` (queda, 204 ou processo que caiu) é consultada pela chave
+  antes de reenviar. Autorizada: responde `ja_autorizado`. 217 (não consta): reenvia o mesmo XML. Outra resposta, ou
+  nenhuma: 504, nada é reenviado. Sem endpoint de consulta cadastrado: 501. Antes a rota reenviava às cegas e contava
+  com a recusa da segunda autorização.
+- Nada enviado (circuito aberto, SOAP Fault, A1 que não abre): a linha volta a ser exatamente o que era.
+- O EPEC da NF-e responde 409 enquanto a transmissão dela está em voo, porque regrava o estado da linha. A rota do EPEC
+  continua com a trava durante a própria rede: fica para outro lote.
+
+**Emissão de NFS-e** (nacional e municipal ABRASF; `app/nfse/tentativa.py`)
+
+- Fatura `PROCESSANDO`, número e documento assinado são confirmados antes do envio, no evento `envio_iniciado` (o que a
+  substituição e o lote ABRASF já faziam), com o XML em `xml_evento`. Vale para `/v1/emissoes`, `/v2/vendas` (a venda é
+  confirmada junto), `/v1/integracoes` e `/v1/lotes`. Recusa local acontece antes desse commit: fatura, chave e número
+  continuam livres onde já eram.
+- A reserva é de 10 min: cobre o pior caso da SEFIN (envio, consulta da DPS e download, com 15 s de conexão e 90 s de
+  leitura cada) e fica abaixo dos 15 min do varredor.
+- Repetição com a tentativa em voo: 409 `IDEMPOTENCIA_EM_ANDAMENTO`. Vencida: consulta (DPS ou RPS); achou, conclui; o
+  autorizador afirma que não conhece, reenvia o **mesmo** XML; qualquer outra resposta, a fatura segue `processing`.
+  "Não conhece" é o 404 da DPS ou, no ABRASF 2.04, só os códigos E4, E89, E91 e E212 de "Erros e Alertas". O E92 ("RPS
+  ainda não convertido em NFS-e") não é. A recusa de um reenvio também é conferida por consulta.
+- **Mudança de comportamento:** HTTP 500, 502 e 504 e resposta sem o XML na emissão nacional passam a ser desfecho
+  desconhecido (consulta; sem a nota, `processing`). Antes viravam `error`, e a nota podia existir. 429 e 503 continuam
+  falha sem dúvida.
+- **Mudança de comportamento:** na integração e no `/v1/lotes`, recusa ou dúvida da SEFIN fica gravada (antes o rollback
+  apagava a fatura e devolvia o número, e o reenvio do parceiro emitia às cegas). Recusada, o mesmo evento emite de novo
+  com outro número.
+- O `/v1/lotes` confirma linha a linha, sem SAVEPOINT. O relatório só é trocado no fim, porque guarda as linhas a
+  processar: lote interrompido roda de novo sem duplicar.
+- A reconciliação usa a tentativa mais recente da fatura, o ambiente da própria fatura (antes exigia configuração fiscal
+  única, e falhava com mais de um município) e devolve ao documento o XML enviado. O varredor manda para o fim da fila a
+  fatura que continua sem desfecho e sobrevive à falha de uma delas.
