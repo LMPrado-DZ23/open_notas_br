@@ -12,6 +12,7 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 ## admin
 
 - `POST /v1/admin/dlq/{item_id}/replay`: Reprocessar Dlq
+- `GET /v1/admin/auditoria/integridade`: Confere a trilha de auditoria encadeada e aponta o primeiro elo quebrado (ADR 0041)
 - `POST /v1/admin/tenants/{tenant_id}/revogar-chave`: Revoga a API key de um tenant (operação de plataforma)
 - `PUT /v1/admin/tenants/{tenant_id}/producao`: Habilita (ou desliga) a produção por modelo para um tenant (operador): contrato v2 e NFS-e
 

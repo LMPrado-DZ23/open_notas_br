@@ -37,6 +37,11 @@ class CodigoErro(StrEnum):
     CSC_AUSENTE = "CSC_AUSENTE"
     #: O certificado ativo está fora da validade declarada.
     CERTIFICADO_VENCIDO = "CERTIFICADO_VENCIDO"
+    #: O A1 não sobe até uma raiz ICP-Brasil confiável, um elo está fora da validade, o uso da chave não serve, o
+    #: CNPJ não está no campo ICP-Brasil ou a chave privada não é do certificado (ADR 0040).
+    CERTIFICADO_CADEIA_INVALIDA = "CERTIFICADO_CADEIA_INVALIDA"
+    #: O A1 ou uma AC da cadeia consta na LCR do emissor (ADR 0040).
+    CERTIFICADO_REVOGADO = "CERTIFICADO_REVOGADO"
     #: Mais de um certificado A1 ativo para o tenant: assinar ou conectar com um deles seria escolher às cegas.
     CERTIFICADO_AMBIGUO = "CERTIFICADO_AMBIGUO"
     #: Município sem aderência ao padrão nacional da NFS-e — o emissor nacional não o atende.
@@ -207,6 +212,20 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Certificado digital vencido",
         mensagem="o certificado ativo está fora do período de validade",
         proxima_acao="envie um A1 válido e ative; a assinatura não passa com certificado vencido",
+    ),
+    CodigoErro.CERTIFICADO_CADEIA_INVALIDA: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Certificado fora da cadeia ICP-Brasil",
+        mensagem="o certificado não foi emitido por AC credenciada na ICP-Brasil ou um elo da cadeia não serve",
+        proxima_acao="envie o e-CNPJ A1 emitido por AC credenciada, com a chave privada correspondente",
+    ),
+    CodigoErro.CERTIFICADO_REVOGADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Certificado revogado",
+        mensagem="o certificado ou uma AC da cadeia consta na lista de certificados revogados do emissor",
+        proxima_acao="envie um A1 novo e ative; certificado revogado não assina",
     ),
     CodigoErro.MUNICIPIO_NAO_ADERENTE: Definicao(
         origem=OrigemErro.MUNICIPIO,

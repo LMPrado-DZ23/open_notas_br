@@ -45,7 +45,7 @@ from sqlalchemy import select, update
 
 from tests.cteos_comum import pedido as pedido_cteos
 from tests.envelope_comum import conferir_envelope
-from tests.mtls_local import CNPJ, SENHA, AcDeTeste, confiar_na_ac, iniciar
+from tests.mtls_local import CNPJ, SENHA, AcDeTeste, confiar_na_ac, confiar_no_cofre, iniciar
 from tests.nfe_comum import tenant_com_escopo
 from tests.test_mdfe_transmissao import payload as payload_mdfe
 from tests.test_mdfe_transmissao import ret_mdfe
@@ -64,6 +64,12 @@ CHAVE_CTE = cte()["chave"]
 @pytest.fixture(scope="module")
 def ac() -> AcDeTeste:
     return AcDeTeste()
+
+
+@pytest.fixture(autouse=True)
+def cofre_confia_na_ac(ac, monkeypatch):
+    """Também nos testes sem servidor: o A1 de teste é emitido pela AC daqui (ADR 0040)."""
+    confiar_no_cofre(monkeypatch, ac)
 
 
 @pytest.fixture
@@ -714,7 +720,7 @@ async def test_certificado_de_outro_cnpj_e_recusado_antes_de_conectar(
     cliente, servidor, endpoints, ac
 ) -> None:
     """O A1 do tenant é de outro CNPJ que o emitente do pedido: recusa estável, nada sai pela rede."""
-    tenant = await _tenant(cliente, ac, apelido="outro-cnpj", cnpj="99888777000166")
+    tenant = await _tenant(cliente, ac, apelido="outro-cnpj", cnpj="11444777000161")
 
     resposta = await FAMILIAS[0].chamar(cliente, tenant)
 

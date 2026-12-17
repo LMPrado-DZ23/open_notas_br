@@ -34,6 +34,8 @@ def _producao(**extra: object) -> Settings:
         "simulacao_fiscal_habilitada": False,
         "admin_bootstrap_aberto": False,
         "admin_api_key": None,
+        # A suíte roda com a raiz sintética do cofre, que produção também recusa.
+        "certificado_raizes_sinteticas_pem": "",
         "master_encryption_key": CHAVE_MESTRA,
     }
     base.update(extra)

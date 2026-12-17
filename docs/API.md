@@ -21,6 +21,19 @@ Reprocessar Dlq
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `GET /v1/admin/auditoria/integridade`
+
+Confere a trilha de auditoria encadeada e aponta o primeiro elo quebrado (ADR 0041)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `cadeia_id` | query | não | string | Só esta cadeia (o `tenant_id`; eventos sem tenant estão na cadeia de UUID nulo) |
+| `Authorization` | header | não | string |  |
+| `X-Admin-Key` | header | não | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `POST /v1/admin/tenants/{tenant_id}/revogar-chave`
 
 Revoga a API key de um tenant (operação de plataforma)

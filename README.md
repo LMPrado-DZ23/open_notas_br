@@ -354,6 +354,8 @@ Toda recusa de cliente carrega `application/problem+json` com `codigo`, `detail`
 | `CSC_AUSENTE` | 422 | NFC-e com QR Code v2 sem o CSC da UF e do ambiente no cofre |
 | `CERTIFICADO_VENCIDO` | 422 | A1 fora da validade |
 | `CERTIFICADO_AMBIGUO` | 409 | mais de um A1 ativo no tenant; ative só um em `POST /v1/me/certificados/{id}/ativar` |
+| `CERTIFICADO_CADEIA_INVALIDA` | 422 | A1 fora da cadeia ICP-Brasil, AC vencida, uso da chave inadequado, sem CNPJ no SAN ou chave de outro certificado (ADR 0040) |
+| `CERTIFICADO_REVOGADO` | 422 | A1 ou AC da cadeia na LCR do emissor (ADR 0040) |
 | `MUNICIPIO_NAO_ADERENTE` | 422 | município fora do padrão nacional |
 | `NFCE_NAO_SUPORTADA` | 422 | pedido de modelo 65 |
 | `NFE_REFORMA_SEM_FONTE` | 422 | NF-e com `incluir_ibscbs` (falta PL oficial) |

@@ -7,35 +7,24 @@ conhecida é vazamento permanente e acostuma o time a ignorar `.gitignore`.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
-
 import pytest
 from app.certificates.cofre import (
-    OID_CNPJ,
     CertificadoA1,
     ErroCertificado,
     abrir_pfx,
     selar_pfx,
 )
-from cryptography import x509
-from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import (
     BestAvailableEncryption,
     NoEncryption,
     pkcs12,
 )
-from cryptography.x509.oid import NameOID
+
+from tests.icp_sintetica import PADRAO
 
 CNPJ = "11222333000181"
 SENHA = b"senha-de-teste"
-
-
-def _der_utf8(texto: str) -> bytes:
-    """Codifica OtherName como UTF8String (tag 0x0C) para o SAN."""
-    bruto = texto.encode("utf-8")
-    assert len(bruto) < 128
-    return bytes([0x0C, len(bruto)]) + bruto
 
 
 def gerar_pfx(
@@ -45,43 +34,20 @@ def gerar_pfx(
     dias_validade: int = 365,
     apenas_cn: bool = False,
 ) -> bytes:
-    """Gera um PKCS#12 autoassinado de teste."""
+    """Gera um PKCS#12 de teste emitido pela AC da ICP sintética (`tests/icp_sintetica.py`), com a AC junto.
+
+    Antes era autoassinado. Com a conferência de cadeia do cofre (ADR 0040), autoassinado é recusado no envio — o
+    A1 de teste agora tem o perfil de um e-CNPJ: AC emissora, uso da chave, autenticação de cliente e CNPJ no SAN.
+    """
     chave = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-
-    atributos = [
-        x509.NameAttribute(NameOID.COUNTRY_NAME, "BR"),
-        x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Empresa Teste LTDA"),
-        x509.NameAttribute(
-            NameOID.COMMON_NAME, f"Empresa Teste LTDA:{cnpj}" if cnpj else "Empresa Teste LTDA"
-        ),
-    ]
-    nome = x509.Name(atributos)
-
-    agora = datetime.now(UTC)
-    construtor = (
-        x509.CertificateBuilder()
-        .subject_name(nome)
-        .issuer_name(nome)
-        .public_key(chave.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(agora - timedelta(days=1))
-        .not_valid_after(agora + timedelta(days=dias_validade))
-    )
-
-    if cnpj and not apenas_cn:
-        construtor = construtor.add_extension(
-            x509.SubjectAlternativeName([x509.OtherName(OID_CNPJ, _der_utf8(cnpj))]),
-            critical=False,
-        )
-
-    certificado = construtor.sign(chave, hashes.SHA256())
+    certificado = PADRAO.titular(chave, cnpj=cnpj, apenas_cn=apenas_cn, dias_validade=dias_validade)
 
     algoritmo = BestAvailableEncryption(senha) if senha else NoEncryption()
     return pkcs12.serialize_key_and_certificates(
         name=b"teste",
         key=chave,
         cert=certificado,
-        cas=None,
+        cas=[PADRAO.ac],
         encryption_algorithm=algoritmo,
     )
 
