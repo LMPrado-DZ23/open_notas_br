@@ -378,6 +378,8 @@ async def _certificado_do_emitente(db: AsyncSession, tenant: Tenant, cnpj_emiten
 
 
 async def _verificar_cota(cota: EmissaoCota, tenant: Tenant) -> None:
+    """Recusa com `CodigoErro.COTA_EXCEDIDA` ou `CodigoErro.LIMITADOR_INDISPONIVEL` (a página do v2 lista o que é
+    citado aqui)."""
     await exigir_cota(cota, tenant.id)
 
 
