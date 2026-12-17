@@ -2147,7 +2147,7 @@ _CELULAS_NFCOM = (
             "(TRIBUTO_INCONSISTENTE) e regras G20-G36a, G78, G84, G86, G105a/b do Anexo I antes de montar; tabelas da "
             "SVRS por app.rtc (app/tax/data/tabelas_rtc_svrs.json): cClass da NFCom (G83, G87, G88, G89; cofaturamento "
             "409 pela G100, sem CNPJLD) e CST/cClassTrib vigentes, compatíveis e permitidos na NFCom (NT 2025.001 RTC "
-            "v1.14a, regras 002, 003, 004 e 004-a) "
+            "v1.14a, regras 002, 003, 004 e 004-a), alíquotas do IBS/CBS por ano e ambiente (316, 321, 326; NT 2026.004 §3) "
             "(tests/test_nfcom_pedido.py, tests/test_nfcom_gerador.py). Fora: tpFat 1/2, "
             "ICMSUFDest, retTrib e gDif/gDevTrib/gRed (409 CAPACIDADE_INDISPONIVEL)"
             + _NOTA_UFS_NFCOM
