@@ -29,6 +29,7 @@ from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.identificadores import chave_da_rota
 from app.core.metrics import registro as metricas
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import MODELO_NFCE as SLUG_NFCE
@@ -99,14 +100,6 @@ class EventoOut(BaseModel):
             "trouxe a prova do evento: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo"
         ),
     )
-
-
-def _uf_da_chave(chave: str) -> str:
-    if len(chave) != 44 or not chave.isdigit():
-        raise ErroDeCliente(
-            CodigoErro.PEDIDO_INVALIDO, detalhe="chave de acesso deve ter 44 dígitos"
-        )
-    return chave[:2]
 
 
 async def _url_evento(
@@ -214,7 +207,7 @@ async def _registrar(
     o modelo escolhe o documento, o endereço do autorizador e a trava de produção."""
     tipo_documento = "nfce" if modelo == MODELO_NFCE else "nfe"
     exigir_escopo_de_transmissao(tenant)
-    _uf_da_chave(chave)  # valida formato; o cOrgao do evento sai da chave
+    chave = chave_da_rota(chave)  # forma canônica (aceita letras); o cOrgao do evento sai da chave
     documento = await _documento(
         db, tenant_id=tenant.id, chave=chave, tipo_documento=tipo_documento
     )

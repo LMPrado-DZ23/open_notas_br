@@ -81,6 +81,8 @@ from app.nfe.validacao import ErroValidacaoNFe
 from app.versao import APP_VERSION
 from app.webhooks import avisos
 from app.webhooks import service as webhooks
+from notasbr.cadastros import mesma_raiz, raiz_cnpj
+from notasbr.chave import forma_chave
 
 router = APIRouter(tags=["contrato-v2"])
 
@@ -358,14 +360,14 @@ async def _certificado_do_emitente(db: AsyncSession, tenant: Tenant, cnpj_emiten
             detalhe="nenhum certificado A1 ativo: o documento precisa ser assinado pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
-    cnpj_certificado = re.sub(r"\D", "", getattr(certificado, "cnpj", None) or "")
-    # Regra 213 do MOC 7.0, Anexo I: o CNPJ-base (8 primeiras posições) do emitente é o do certificado.
-    if cnpj_certificado[:8] != cnpj_emitente[:8]:
+    cnpj_certificado = getattr(certificado, "cnpj", None)
+    # Regra 213 do MOC 7.0, Anexo I: o CNPJ-base (8 primeiras posições, letras aceitas) do emitente é o do certificado.
+    if not mesma_raiz(cnpj_certificado, cnpj_emitente):
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
             detalhe=(
-                f"CNPJ-base do certificado {cnpj_certificado[:8] or 'ausente'} "
-                f"≠ CNPJ-base do emitente {cnpj_emitente[:8]}"
+                f"CNPJ-base do certificado {raiz_cnpj(cnpj_certificado) or 'ausente'} "
+                f"≠ CNPJ-base do emitente {raiz_cnpj(cnpj_emitente)}"
             ),
         )
     return certificado
@@ -1260,10 +1262,10 @@ async def _conferir_substituicao(
     if pedido.tipo != "cancelamento_substituicao":
         return None
     chave_substituta = pedido.dados.get("chave_substituta") or ""
-    if not re.fullmatch(r"\d{44}", chave_substituta):
+    if not forma_chave(chave_substituta):
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
-            detalhe="`dados.chave_substituta` é obrigatório: a chave de 44 dígitos da NFC-e substituta",
+            detalhe="`dados.chave_substituta` é obrigatório: a chave de 44 posições da NFC-e substituta",
         )
     try:
         par = await substituicao.localizar(

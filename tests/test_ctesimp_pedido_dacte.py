@@ -47,7 +47,7 @@ class TestPedido:
         [
             ({"chave": "1" * 44}, "dígito verificador"),
             ({"chave": chave_nfe(1)}, "modelo diferente de 57"),
-            ({"autorizados_xml": ["123"]}, r"CNPJ \(14 dígitos\) ou CPF"),
+            ({"autorizados_xml": ["123"]}, r"CNPJ \(14 posições, letras aceitas\) ou CPF"),
             (
                 {
                     "aquaviario": {

@@ -19,7 +19,6 @@ Só leitura: nada do autorizador é gravado; o uso do certificado fica registrad
 
 from __future__ import annotations
 
-import re
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
@@ -31,6 +30,7 @@ from app.api.deps import get_session, tenant_atual, tenant_autenticado
 from app.certificates import service as certificados
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.identificadores import Cnpj, cnpj_do_leiaute_numerico
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -42,12 +42,11 @@ from app.nfe.transporte import (
     TransporteSOAP,
 )
 from app.nfe.transporte_tenant import TransporteDoTenant
+from notasbr.cadastros import mesma_raiz, normalizar_cnpj
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
 
 MODELO_MDFE = "58"
-#: Padrão de `TCnpj` em `tiposGeralMDFe_v3.00.xsd` (12 posições alfanuméricas + 2 dígitos).
-PADRAO_CNPJ = r"^[A-Z0-9]{12}[0-9]{2}$"
 
 #: Operação registrada em `certificado_usos` quando o A1 abre a conexão desta consulta.
 OPERACAO = "mdfe_nao_encerrados"
@@ -65,7 +64,7 @@ async def obter_transporte(
 
 
 async def interessado_do_certificado(
-    sessao: AsyncSession, tenant: Tenant, *, cnpj: str | None
+    sessao: AsyncSession, tenant: Tenant, *, cnpj: str | None, leiaute_numerico: str | None = None
 ) -> str:
     """CNPJ consultado: o do A1 ativo do tenant, ou outro estabelecimento da mesma base (`cnpj`).
 
@@ -78,14 +77,16 @@ async def interessado_do_certificado(
             CodigoErro.CERTIFICADO_AUSENTE,
             detalhe="a consulta ao autorizador do MDF-e exige certificado A1 ativo (mTLS)",
         )
-    do_certificado = re.sub(r"[^0-9A-Z]", "", (registro.cnpj or "").upper())
+    do_certificado = normalizar_cnpj(registro.cnpj)
     if not do_certificado:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe="certificado sem CNPJ no titular: não há emitente/interessado para consultar",
         )
     interessado = cnpj or do_certificado
-    if interessado[:8] != do_certificado[:8]:
+    if leiaute_numerico is not None:
+        interessado = cnpj_do_leiaute_numerico(interessado, leiaute=leiaute_numerico)
+    if not mesma_raiz(interessado, do_certificado):
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
             detalhe=(
@@ -149,8 +150,10 @@ async def consultar_nao_encerrados(
     uf: Annotated[str, Query(min_length=2, max_length=2, description="UF do emitente")],
     ambiente: Annotated[Literal["1", "2"], Query(description="1 produção, 2 homologação")] = "2",
     cnpj: Annotated[
-        str | None,
-        Query(pattern=PADRAO_CNPJ, description="omitido, vale o CNPJ do certificado ativo"),
+        Cnpj | None,
+        Query(
+            description="omitido, vale o CNPJ do certificado ativo (`TCnpj` do MDF-e 3.00, letras aceitas)"
+        ),
     ] = None,
 ) -> NaoEncerradosOut:
     url = await url_do_servico(

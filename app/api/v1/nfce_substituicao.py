@@ -35,6 +35,7 @@ from app.core import auditoria, xml_seguro
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.identificadores import ChaveDeAcesso
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import MODELO_NFCE as SLUG_NFCE
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
@@ -62,8 +63,7 @@ class CancelamentoSubstituicaoIn(BaseModel):
     justificativa: str = Field(
         min_length=15, max_length=255, description="xJust, 15 a 255 caracteres (NT 2018.004 P30)"
     )
-    chave_substituta: str = Field(
-        pattern=r"^[0-9]{44}$",
+    chave_substituta: ChaveDeAcesso = Field(
         description="chave da NFC-e emitida em contingência off-line para a mesma operação (chNFeRef, P31)",
     )
 

@@ -24,6 +24,8 @@ from lxml import etree
 from app.core import xml_seguro
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
+from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, forma_cnpj
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 
 NS: Final = "http://www.portalfiscal.inf.br/nfe"
 VERSAO_EVENTO: Final = "1.00"
@@ -89,10 +91,12 @@ class Evento:
 
 
 def _validar_comum(chave: str, cnpj: str, sequencia: int, tp_amb: str) -> None:
-    if len(chave) != 44 or not chave.isdigit():
-        raise ErroValidacaoNFe(f"chave da NF-e inválida: {chave!r}")
-    if len(cnpj) != 14 or not cnpj.isdigit():
-        raise ErroValidacaoNFe(f"CNPJ do autor do evento inválido: {cnpj!r}")
+    if not forma_chave(chave):
+        raise ErroValidacaoNFe(f"chave da NF-e inválida ({MENSAGEM_CHAVE_INVALIDA}): {chave!r}")
+    if not forma_cnpj(cnpj):
+        raise ErroValidacaoNFe(
+            f"CNPJ do autor do evento inválido ({MENSAGEM_CNPJ_INVALIDO}): {cnpj!r}"
+        )
     if not 1 <= sequencia <= MAX_SEQUENCIA:
         raise ErroValidacaoNFe(f"sequência do evento fora de 1..{MAX_SEQUENCIA}: {sequencia}")
     if tp_amb not in {"1", "2"}:
@@ -159,7 +163,7 @@ def cancelamento_substituicao(
         sequencia=sequencia,
         quando=quando,
     )
-    if len(chave_substituta) != 44 or not chave_substituta.isdigit():
+    if not forma_chave(chave_substituta):
         raise ErroValidacaoNFe(f"chave da NFC-e substituta inválida: {chave_substituta!r}")
     return Evento(
         chave=chave,

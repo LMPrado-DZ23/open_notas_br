@@ -27,7 +27,6 @@ colunas):
 
 from __future__ import annotations
 
-import re
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -69,6 +68,7 @@ from app.cte.evento_retorno import ResultadoEventoCTe
 from app.db.models.documento_recebido import DocumentoRecebido, EventoRecebido
 from app.db.models.tenant import Tenant
 from app.nfe.transporte import TransporteSOAP
+from notasbr.cadastros import mesma_raiz, normalizar_cnpj
 
 #: Prazo do desacordo: "data de autorização há mais de 45 dias" é rejeição 787 (§6.5.1 O05).
 PRAZO_DESACORDO = timedelta(days=45)
@@ -220,8 +220,8 @@ def _cnpj_do_tomador(raiz: etree._Element, *, perfil: PerfilEvento) -> str:
 
 
 def _exigir_certificado_do_tomador(certificado, cnpj_tomador: str, *, perfil: PerfilEvento) -> None:
-    do_certificado = re.sub(r"[^0-9A-Z]", "", (getattr(certificado, "cnpj", None) or "").upper())
-    if do_certificado[:8] != cnpj_tomador[:8]:
+    do_certificado = normalizar_cnpj(getattr(certificado, "cnpj", None))
+    if not mesma_raiz(do_certificado, cnpj_tomador):
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
             detalhe=(

@@ -14,7 +14,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from .cadastros import formatar_cnpj, formatar_cpf
-from .chave import AMBIENTES, ChaveAcesso
+from .chave import AMBIENTES, ChaveAcesso, forma_chave
 from .erros import DocumentoNaoSuportado
 from .modelos import Relatorio
 from .regras import regras_para
@@ -167,7 +167,7 @@ def _preparar_contexto(
 
     chave = _chave_do_documento(raiz, tipo, corpo)
     chave_parseada: ChaveAcesso | None = None
-    if chave and len(chave) == 44 and chave.isdigit():
+    if chave and forma_chave(chave):
         try:
             chave_parseada = ChaveAcesso.parse(chave)
         except Exception:  # DV inválido: a regra CHAVE-DV-001 reporta

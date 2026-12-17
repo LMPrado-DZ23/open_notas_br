@@ -24,10 +24,12 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validato
 
 from app.contingencia.servico import ContingenciaOut
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.identificadores import CnpjNormalizado
 from app.nfe.base import ConteudoPronto, Destinatario, Emitente, ErroDeNFe, Item, NotaFiscal
 from app.nfe.csc import CscAberto
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from app.nfe.validacao import ErroValidacaoNFe, validar_xsd
+from notasbr.chave import forma_chave
 
 
 class _Endereco(BaseModel):
@@ -41,7 +43,8 @@ class _Endereco(BaseModel):
 
 
 class EmitenteIn(_Endereco):
-    cnpj: str = Field(min_length=14, max_length=14)
+    #: CNPJ (alfanumérico aceito); máscara e minúscula viram a forma canônica.
+    cnpj: CnpjNormalizado = Field(min_length=14, max_length=14)
     nome: str = Field(min_length=1, max_length=60)
     ie: str = Field(min_length=1, max_length=14)
     #: 1=Simples, 2=Simples com excesso, 3=Normal.
@@ -51,7 +54,7 @@ class EmitenteIn(_Endereco):
 
 class DestinatarioIn(_Endereco):
     #: CPF (11) ou CNPJ (14) — o dígito verificador é conferido pelo gerador.
-    documento: str = Field(min_length=11, max_length=14)
+    documento: CnpjNormalizado = Field(min_length=11, max_length=14)
     nome: str = Field(min_length=1, max_length=60)
 
 
@@ -401,9 +404,8 @@ def gerar_nfce_assinado(
 
 def _extrair_chave(xml: bytes) -> str:
     """A chave está em `infNFe/@Id` como `NFe` + 44 dígitos."""
-    import re
-
-    achado = re.search(rb'Id="NFe(\d{44})"', xml)
-    if achado is None:  # pragma: no cover - o gerador sempre escreve o Id
+    inicio = xml.find(b'Id="NFe')
+    chave = xml[inicio + 7 : inicio + 51].decode("ascii", errors="replace")
+    if inicio < 0 or not forma_chave(chave):  # pragma: no cover - o gerador sempre escreve o Id
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe="XML gerado sem chave de acesso")
-    return achado.group(1).decode("ascii")
+    return chave

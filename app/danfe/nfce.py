@@ -37,6 +37,7 @@ from app.danfe.comum import (
     qr_para_imagem,
 )
 from app.danfe.deterministico import novo_canvas
+from notasbr.cadastros import formatar_documento
 from notasbr.xml_util import local, parse_seguro, texto
 
 LARGURA_BOBINA = 80 * mm
@@ -148,12 +149,7 @@ def _data(valor: str) -> str:
 
 
 def _documento(valor: str) -> str:
-    digitos = re.sub(r"\D", "", valor)
-    if len(digitos) == 14:
-        return f"{digitos[:2]}.{digitos[2:5]}.{digitos[5:8]}/{digitos[8:12]}-{digitos[12:]}"
-    if len(digitos) == 11:
-        return f"{digitos[:3]}.{digitos[3:6]}.{digitos[6:9]}-{digitos[9:]}"
-    return valor
+    return formatar_documento(valor)
 
 
 def _procurar_qr_code(raiz) -> str:

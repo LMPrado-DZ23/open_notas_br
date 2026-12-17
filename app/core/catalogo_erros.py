@@ -112,6 +112,8 @@ class CodigoErro(StrEnum):
     EVENTO_NAO_PERMITIDO_NO_ESTADO = "EVENTO_NAO_PERMITIDO_NO_ESTADO"
     DOCUMENTO_SEM_XML_AUTORIZADO = "DOCUMENTO_SEM_XML_AUTORIZADO"
     CERTIFICADO_CNPJ_BASE_DIVERGENTE = "CERTIFICADO_CNPJ_BASE_DIVERGENTE"
+    #: O leiaute oficial vigente do documento ainda só aceita CNPJ (e chave) numérico.
+    CNPJ_ALFANUMERICO_NAO_ACEITO = "CNPJ_ALFANUMERICO_NAO_ACEITO"
     AMBIENTE_PRODUCAO_NAO_HABILITADO = "AMBIENTE_PRODUCAO_NAO_HABILITADO"
     AUTORIZADOR_TIMEOUT = "AUTORIZADOR_TIMEOUT"
     EVENTO_NAO_ENCONTRADO = "EVENTO_NAO_ENCONTRADO"
@@ -568,6 +570,19 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="CNPJ-base do certificado diferente do emitente",
         mensagem="as 8 primeiras posições do CNPJ do certificado diferem das do emitente (MOC 7.0, Anexo I, regra 213)",
         proxima_acao="ative o certificado do CNPJ emitente em POST /v1/me/certificados",
+    ),
+    CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Leiaute sem CNPJ alfanumérico",
+        mensagem=(
+            "o leiaute oficial vigente deste documento ainda só aceita CNPJ e chave de acesso numéricos "
+            "(o XSD ainda exige 14 e 44 dígitos)"
+        ),
+        proxima_acao=(
+            "use um estabelecimento com CNPJ numérico para esta operação, ou aguarde o leiaute novo; "
+            "o CNPJ alfanumérico não está errado"
+        ),
     ),
     CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO: Definicao(
         origem=OrigemErro.VALIDACAO,

@@ -43,6 +43,8 @@ from app.core.schemas import raiz_schemas
 from app.core.ufs import codigo_de
 from app.db.models.enums import AmbienteFiscal
 from app.nfe.evento_servico import CSTAT_JA_REGISTRADO, CSTAT_SUCESSO
+from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, forma_cnpj
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 VERSAO = "1.00"
@@ -244,10 +246,10 @@ def montar_evento(
             f"tipo {tipo!r} não é gerado por este módulo"
             + (f": {pendente}" if pendente else " (tipo desconhecido)")
         )
-    if len(chave) != 44 or not chave.isdigit():
-        raise ErroEventoRTC(f"chave da NF-e precisa ter 44 dígitos: {chave!r}")
-    if len(cnpj) != 14 or not cnpj.isdigit():
-        raise ErroEventoRTC(f"CNPJ do autor precisa ter 14 dígitos: {cnpj!r}")
+    if not forma_chave(chave):
+        raise ErroEventoRTC(f"{MENSAGEM_CHAVE_INVALIDA}: {chave!r}")
+    if not forma_cnpj(cnpj):
+        raise ErroEventoRTC(f"CNPJ do autor: {MENSAGEM_CNPJ_INVALIDO}: {cnpj!r}")
     if ambiente not in {"1", "2"}:
         raise ErroEventoRTC(f"ambiente precisa ser '1' ou '2': {ambiente!r}")
     if not 1 <= sequencia <= 20:
