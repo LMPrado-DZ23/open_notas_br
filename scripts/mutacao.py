@@ -91,6 +91,7 @@ CRITICOS: dict[str, tuple[str, ...]] = {
     ),
     "app.tributario.regimes": (
         "tests/test_motor_tributario_regimes.py",
+        "tests/test_motor_tributario_simples_mei.py",
         "tests/test_motor_tributario_fontes.py",
         "tests/test_motor_tributario_fecop.py",
         "tests/test_motor_tributario_ibs_cbs.py",
