@@ -291,7 +291,7 @@ async def _registrar(
         cnpj = servico.cnpj_emitente(perfil, documento)
         certificado = await servico.certificado_do_emitente(perfil, db, tenant, cnpj)
         sequencia = await _proxima_sequencia(perfil, db, documento, tipo)
-        # O corpo do pedido (`PagamentoIn`, `CancelamentoVinculacaoIn`, `dados` do v2) tem os padrões do XSD do
+        # O corpo do pedido (`PagamentoDfeIn`, `CancelamentoVinculacaoIn`, `dados` do v2) tem os padrões do XSD do
         # evento: o que passou por ele monta e assina sem recusa do leiaute.
         assinado = evento.assinar(perfil, montar(sequencia, cnpj, ambiente, momento), certificado)
         registro = NfeEvento(

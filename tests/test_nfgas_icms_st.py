@@ -490,11 +490,11 @@ async def test_icms51_nao_tem_regra_g_de_calculo_e_a_estrutura_e_conferida(clien
     ],
 )
 def test_icms60_escolha_do_xsd_e_sequencias(campos: dict, trecho: str) -> None:
-    from app.nfgas.pedido import Icms60In
+    from app.nfgas.pedido import Icms60NFGasIn
     from pydantic import ValidationError
 
     with pytest.raises(ValidationError, match=trecho):
-        Icms60In.model_validate({"CST": "60", **campos})
+        Icms60NFGasIn.model_validate({"CST": "60", **campos})
 
 
 @pytest.mark.parametrize(
@@ -502,8 +502,8 @@ def test_icms60_escolha_do_xsd_e_sequencias(campos: dict, trecho: str) -> None:
     [
         ("Icms10In", {**CASOS["icms10"][0]["ICMS10"], "vFCP_cents": None}),
         ("Icms10In", {**CASOS["icms10"][0]["ICMS10"], "vFCPST_cents": None}),
-        ("Icms20In", {**CASOS["icms20"][0]["ICMS20"], "cBenef": None}),
-        ("Icms20In", {**CASOS["icms20"][0]["ICMS20"], "vFCP_cents": None}),
+        ("Icms20NFGasIn", {**CASOS["icms20"][0]["ICMS20"], "cBenef": None}),
+        ("Icms20NFGasIn", {**CASOS["icms20"][0]["ICMS20"], "vFCP_cents": None}),
         ("Icms70In", {**CASOS["icms70"][0]["ICMS70"], "vBCFCP_cents": None}),
         ("Icms70In", {**CASOS["icms70"][0]["ICMS70"], "vFCPST_cents": None}),
         ("Icms70In", {**CASOS["icms70"][0]["ICMS70"], "motDesICMS": None}),

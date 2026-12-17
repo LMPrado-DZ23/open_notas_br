@@ -213,23 +213,16 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
     "operacoes.status_servico": "status do serviço: consulta",
     "recebidos.sincronizar": "distribuição DF-e: leitura",
     **{
-        f"{slug}.{funcao}": motivo
+        rota: motivo
         for slug in ("nfcom", "nfag", "nfgas")
-        for funcao, motivo in (
+        for rota, motivo in (
             (
-                f"consultar_{slug}",
+                f"{slug}.consultar_{slug}",
                 "consulta a chave e grava o veredito local (escopo de transmissão)",
             ),
-            (f"status_{slug}", "status do serviço: consulta"),
-        )
-    },
-    # O /v2 dos três tem módulo homônimo no /v1: o inventário os distingue pelo prefixo `v2.`.
-    **{
-        f"v2.{slug}.{funcao}": motivo
-        for slug in ("nfcom", "nfag", "nfgas")
-        for funcao, motivo in (
-            ("reconsultar", "consulta a situação do documento v2 gravado"),
-            ("status_servico", "status do serviço: consulta"),
+            (f"{slug}.status_{slug}", "status do serviço: consulta"),
+            (f"v2.{slug}.reconsultar", "consulta a situação do documento v2 gravado"),
+            (f"v2.{slug}.status_servico", "status do serviço: consulta"),
         )
     },
 }

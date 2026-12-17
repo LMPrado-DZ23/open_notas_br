@@ -268,9 +268,9 @@ async def test_cbs_zero_em_manaus_com_galczfmcbs_doacao_e_item_sem_gibscbs(clien
 
 def test_devolucao_sem_percentual_sai_como_o_xsd_permite() -> None:
     """O XSD aceita `gDevTrib` sem `pDevTrib`; quem o exige é a NT 2026.002 (1040), conferida antes de escrever."""
-    from app.dfe_servicos.ibscbs import IbsCbsIn, escrever_item
+    from app.dfe_servicos.ibscbs import IbsCbsDfeIn, escrever_item
 
-    ibscbs = IbsCbsIn.model_validate(
+    ibscbs = IbsCbsDfeIn.model_validate(
         {
             "CST": "000",
             "cClassTrib": "000001",
@@ -299,9 +299,9 @@ def test_devolucao_sem_percentual_sai_como_o_xsd_permite() -> None:
 def test_tributacao_regular_sai_na_ordem_do_tcibs() -> None:
     """Nenhum cClassTrib da NFAg e da NFGás tem `IndTribRegular` hoje (tabela da SVRS); o escritor do módulo comum
     segue pronto para quando a tabela tiver (ou para o documento que o usar), na ordem do `TTribRegular`."""
-    from app.dfe_servicos.ibscbs import IbsCbsIn, escrever_item
+    from app.dfe_servicos.ibscbs import IbsCbsDfeIn, escrever_item
 
-    ibscbs = IbsCbsIn.model_validate(
+    ibscbs = IbsCbsDfeIn.model_validate(
         {
             "CST": "550",
             "cClassTrib": "550020",
@@ -344,9 +344,9 @@ def test_tributacao_regular_sai_na_ordem_do_tcibs() -> None:
 
 def test_composicao_da_compra_governamental_sai_na_ordem_do_tcibs() -> None:
     """`gTribCompraGov` vem depois de `gTribRegular` no `TCIBS`; a regra que o exige com `gCompraGov` é do pedido."""
-    from app.dfe_servicos.ibscbs import IbsCbsIn, escrever_item
+    from app.dfe_servicos.ibscbs import IbsCbsDfeIn, escrever_item
 
-    ibscbs = IbsCbsIn.model_validate(
+    ibscbs = IbsCbsDfeIn.model_validate(
         {
             "CST": "000",
             "cClassTrib": "000001",

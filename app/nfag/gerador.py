@@ -39,12 +39,12 @@ from app.dfe_servicos.leiaute import (
 )
 from app.nfag import MODELO, NS, VERSAO, ErroNFAg
 from app.nfag.pedido import (
-    AgenciaIn,
+    AgenciaNFAgIn,
     DetAgregadoraNFAgIn,
     DetNFAgIn,
     DocumentoNFAgIn,
     EmitenteNFAgIn,
-    FaturaIn,
+    FaturaNFAgIn,
     QualidadeAguaIn,
     Totais,
 )
@@ -159,7 +159,7 @@ def _total(inf: etree._Element, totais: Totais) -> None:
     sub(total, "vTotDFe", moeda(totais.vTotDFe))
 
 
-def _fatura(inf: etree._Element, fatura: FaturaIn) -> None:
+def _fatura(inf: etree._Element, fatura: FaturaNFAgIn) -> None:
     g = sub(inf, "gFat")
     sub(g, "CompetFat", fatura.CompetFat)
     sub(g, "dVencFat", fatura.dVencFat)
@@ -176,7 +176,7 @@ def _fatura(inf: etree._Element, fatura: FaturaIn) -> None:
         sub(sub(g, "gPIX"), "urlQRCodePIX", fatura.gPIX.urlQRCodePIX)
 
 
-def _agencia(inf: etree._Element, agencia: AgenciaIn) -> None:
+def _agencia(inf: etree._Element, agencia: AgenciaNFAgIn) -> None:
     g = sub(inf, "gAgencia")
     for tag in ("econ", "econAcumulada", "sPrestador", "dEmissSelo", "sRegulador"):
         opcional(g, tag, getattr(agencia, tag))

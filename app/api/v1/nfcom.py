@@ -118,7 +118,7 @@ class NFComOut(BaseModel):
     )
 
 
-class CancelamentoIn(Estrito):
+class CancelamentoNFComIn(Estrito):
     justificativa: str = Field(
         min_length=evento.MIN_JUSTIFICATIVA,
         max_length=evento.MAX_JUSTIFICATIVA,
@@ -306,7 +306,7 @@ async def danfecom(
 )
 async def cancelar_nfcom(
     chave: str,
-    pedido: CancelamentoIn,
+    pedido: CancelamentoNFComIn,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),

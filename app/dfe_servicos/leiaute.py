@@ -27,7 +27,7 @@ from app.core.ufs import UfDesconhecida, sigla_de
 from app.danfse.localidades import municipio
 from app.dfe_servicos import Perfil, qrcode, xsd
 from app.dfe_servicos.ibscbs import Coletor
-from app.dfe_servicos.v1 import PagamentoIn
+from app.dfe_servicos.v1 import PagamentoDfeIn
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from notasbr.cadastros import cnpj_valido, forma_cnpj, mesma_raiz, raiz_cnpj
 from notasbr.chave import calcular_dv, chave_valida, cnpj_da_chave, modelo_da_chave
@@ -52,7 +52,7 @@ def _data_do_calendario(valor: str) -> str:
 Data = Annotated[str, Field(pattern=DATA), AfterValidator(_data_do_calendario)]
 
 
-class EnderecoIn(Estrito):
+class EnderecoDfeIn(Estrito):
     """`TEndeEmi`. `xMun` ausente sai da tabela do IBGE pelo `cMun` (ONB-T24)."""
 
     xLgr: str = Field(min_length=2, max_length=60)
@@ -79,7 +79,7 @@ class DestIn(Estrito):
     cNIS: str | None = Field(default=None, pattern=r"^[0-9]{15}$")
     NB: str | None = Field(default=None, pattern=r"^[0-9]{10}$")
     xNomeAdicional: str | None = Field(default=None, min_length=2, max_length=60)
-    enderDest: EnderecoIn
+    enderDest: EnderecoDfeIn
 
     @model_validator(mode="after")
     def _escolhas(self) -> DestIn:
@@ -192,7 +192,7 @@ def decimal_leiaute(texto: str) -> str:
     return f"{valor:.{casas}f}"
 
 
-def escrever_endereco(pai: etree._Element, tag: str, endereco: EnderecoIn) -> None:
+def escrever_endereco(pai: etree._Element, tag: str, endereco: EnderecoDfeIn) -> None:
     grupo = sub(pai, tag)
     sub(grupo, "xLgr", endereco.xLgr)
     sub(grupo, "nro", endereco.nro)
@@ -290,7 +290,7 @@ def sign_do_certificado(identificacao: Identificacao, certificado) -> Callable[[
     return lambda texto: assinar_chave(texto, certificado)
 
 
-def conferir_endereco(erros: Coletor, onde: str, endereco: EnderecoIn, regras: str) -> None:
+def conferir_endereco(erros: Coletor, onde: str, endereco: EnderecoDfeIn, regras: str) -> None:
     achado = municipio(endereco.cMun)
     if achado is None:
         erros.add(
@@ -510,7 +510,7 @@ class PagAntecipadoIn(Estrito):
 class PgtoVincIn(Estrito):
     """`pgtoVinc` (NT 2026.001 v1.01 §2): os pagamentos iniciados antes da emissão (`pgto` do `TPagamentoRTC`)."""
 
-    pgto: list[PagamentoIn] = Field(min_length=1, max_length=99)
+    pgto: list[PagamentoDfeIn] = Field(min_length=1, max_length=99)
 
 
 #: IT 2026.001 v1.01, p. 3: meios de pagamento aceitos na vinculação (regra 02 da NT 2026.001, rejeição 1003).
@@ -690,7 +690,7 @@ __all__ = [
     "CompraGovIn",
     "Data",
     "DestIn",
-    "EnderecoIn",
+    "EnderecoDfeIn",
     "Identificacao",
     "InfAdicIn",
     "PixIn",

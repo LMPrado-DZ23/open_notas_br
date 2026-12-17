@@ -163,9 +163,7 @@ class TestGeracao:
         aceito = await cliente.post("/v1/nfcom", json=_pedido(), headers=tenant["cabecalho"])
         assert etree.fromstring(aceito.content).find(f"{NS}infNFCom/{NS}ide/{NS}nNF").text == "1"
 
-    async def test_numero_alem_de_nove_posicoes_nao_monta_chave(
-        self, cliente, tenant, sessao_db
-    ) -> None:
+    async def test_serie_esgotada_recusa_sem_gravar(self, cliente, tenant, sessao_db) -> None:
         from app.db.models import NumeracaoIdentidade
 
         assert (
@@ -178,8 +176,8 @@ class TestGeracao:
         recusado = await cliente.post("/v1/nfcom", json=_pedido(), headers=tenant["cabecalho"])
 
         assert recusado.status_code == 422, recusado.text
-        assert recusado.json()["codigo"] == "REGRA_LEIAUTE"
-        assert "§2.1.3" in recusado.json()["detalhes"][0]["regra"]
+        assert recusado.json()["codigo"] == "PEDIDO_INVALIDO"
+        assert "use outra série" in recusado.json()["detail"]
         assert len((await sessao_db.scalars(select(FiscalDocument))).all()) == 1
 
     async def test_dhemi_em_utc_na_virada_do_ano_usa_a_data_de_brasilia(

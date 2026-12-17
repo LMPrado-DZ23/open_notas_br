@@ -645,7 +645,7 @@ async def cancelar(
     )
 
 
-class PagamentoIn(Estrito):
+class PagamentoDfeIn(Estrito):
     """Um `pgto` do `TPagamentoRTC` (NT 2026.001 v1.01 §3)."""
 
     nPag: int = Field(
@@ -662,7 +662,7 @@ class PagamentoIn(Estrito):
 class VinculacaoIn(Estrito):
     """Evento 110300: o pagamento vinculado à nota autorizada (`pgto` é 1-1 no `evVincPgto`, NT 2026.001 §3)."""
 
-    pgto: PagamentoIn
+    pgto: PagamentoDfeIn
 
 
 class CancelamentoVinculacaoIn(Estrito):
@@ -786,7 +786,7 @@ __all__ = [
     "EmissaoV1",
     "EventoFiscoOut",
     "Motor",
-    "PagamentoIn",
+    "PagamentoDfeIn",
     "VinculacaoIn",
     "campos_evento",
     "campos_saida",

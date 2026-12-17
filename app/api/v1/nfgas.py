@@ -131,7 +131,7 @@ class StatusNFGasOut(BaseModel):
     momento: str | None = Field(default=None, description="dhRecbto")
 
 
-class CancelamentoIn(Estrito):
+class CancelamentoNFGasIn(Estrito):
     justificativa: str = Field(
         min_length=evento.MIN_JUSTIFICATIVA,
         max_length=evento.MAX_JUSTIFICATIVA,
@@ -299,7 +299,7 @@ async def danfgas(
 )
 async def cancelar_nfgas(
     chave: str,
-    pedido: CancelamentoIn,
+    pedido: CancelamentoNFGasIn,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
