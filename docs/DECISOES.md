@@ -1028,3 +1028,14 @@ CT-e 2026.005 SN v1.01 (§3, §4 e §6); NT 2025.002-RTC v1.61 (C22, UB66a a UB6
   (processo na Suframa) e 1218 (conta, com a tolerância de R$ 0,01 da NT). Passa a valer a exceção 2 da UB120-20 (créditos
   07, 10, 11 e 13).
 - **Não montados no CT-e OS**, como no 57: `gCompraGov`, `gALCZFMCBS` e `ISUFEmit`, `gPagAntecipado` e `gMultaJuros`.
+
+## 2026-12-17 — CT-e OS de transporte de valores exige o fim da prestação (H020a, rejeição 380)
+
+Fonte: NT CT-e 2025.001 v1.14b, §14, p. 20: "UF de fim e Município de Fim da prestação devem estar preenchidos". Código:
+`app/cteos/gerador.py` (`falta_fim_da_prestacao`) e `app/api/v1/transportes_cteos.py`.
+
+- **Vigência**: "Esta regra será aplicada em produção somente a partir de 05/01/2026". Vale a data de emissão em
+  Brasília: a emissão de 04/01/2026 ainda passa em produção. Para homologação a NT não dá data; o cronograma (p. 3 e 4)
+  traz a mudança na versão 1.00, já implantada, e a regra vale sempre. A rota que só gera é sempre homologação.
+- O campo `fim` já existia no pedido e continua opcional no esquema, porque o excesso de bagagem não o exige.
+- A recusa é `422 REGRA_LEIAUTE`, antes do certificado, do número e da rede; o gerador repete a conferência.

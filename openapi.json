@@ -23981,7 +23981,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "fim da prestação: obrigatório no transporte de pessoas (751/752) e no de valores (H020a, 380; em produção para emissão desde 05/01/2026)"
           },
           "percurso": {
             "items": {
@@ -24329,7 +24330,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "fim da prestação: obrigatório no transporte de pessoas (751/752) e no de valores (H020a, 380; em produção para emissão desde 05/01/2026)"
           },
           "percurso": {
             "items": {
