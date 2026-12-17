@@ -13,7 +13,7 @@ import uuid
 from typing import Any
 
 import pytest
-from app.main import ROTAS_COM_SEGREDO_NO_CORPO, criar_app
+from app.main import PREFIXOS_COM_CPF_NO_CORPO, ROTAS_COM_SEGREDO_NO_CORPO, criar_app
 
 CSRT = "SEGREDOCSRT" + uuid.uuid4().hex[:25].upper()
 SENHA = "SENHAWS" + uuid.uuid4().hex.upper()
@@ -42,7 +42,12 @@ def test_toda_rota_com_secretstr_no_corpo_esta_na_lista_de_redacao() -> None:
         for operacao in operacoes.values()
         if _tem_segredo(operacao.get("requestBody", {}), componentes)
     }
-    assert com_segredo == ROTAS_COM_SEGREDO_NO_CORPO
+    # O CPF do produtor rural também é `SecretStr`: a redação dele é por prefixo (a rota tem a série no caminho), e
+    # `tests/test_produtor_rural_rotas.py` prova que o 422 não o devolve.
+    assert com_segredo >= ROTAS_COM_SEGREDO_NO_CORPO
+    por_prefixo = com_segredo - ROTAS_COM_SEGREDO_NO_CORPO
+    assert por_prefixo == {"/v1/me/produtores-rurais/{serie}"}
+    assert all(rota.startswith(PREFIXOS_COM_CPF_NO_CORPO) for rota in por_prefixo)
     # O handler compara o caminho exato: rota com parâmetro de caminho não casaria.
     assert not any("{" in caminho for caminho in ROTAS_COM_SEGREDO_NO_CORPO)
 
