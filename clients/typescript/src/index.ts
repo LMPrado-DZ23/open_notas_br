@@ -844,9 +844,15 @@ export interface Endereco {
 }
 
 export interface PedidoNfe {
-  emitente: Endereco & { cnpj: string; nome: string; ie: string; crt: string; telefone?: string };
+  /** Exatamente um entre `cnpj` (letras aceitas) e `cpf` (produtor rural, série 920 a 969). */
+  emitente: Endereco & { nome: string; ie: string; crt: string; telefone?: string } & (
+      | { cnpj: string; cpf?: never }
+      | { cpf: string; cnpj?: never }
+    );
   destinatario: Endereco & { documento: string; nome: string };
   itens: ItemPedidoNfe[];
+  /** Série da nota (padrão 1). Emitente `cpf`: 920 a 969, cadastrada em `/v1/me/produtores-rurais`. */
+  serie?: number;
   natureza_operacao?: string;
   modelo?: "55";
   ambiente?: "1" | "2";
