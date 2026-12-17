@@ -269,6 +269,14 @@ ZERO_NA_COMPRA_GOV: dict[str, dict[str, tuple[str, ...]]] = {
 }
 
 
+def _zerados_na_compra_gov(compra: CompraGov | None, ano: int) -> tuple[str, ...]:
+    """Entes com alíquota zero pela compra governamental (rejeição 347) desde 2029. Em 2027 e 2028 a NT 2026.004 §3 já
+    dá a alíquota de cada ente (`_aceitas_no_ano`)."""
+    if compra is None or compra.tpEnteGov not in ENTES_GOVERNAMENTAIS or ano < 2029:
+        return ()
+    return ZERO_NA_COMPRA_GOV["ate_2032" if ano <= 2032 else "desde_2033"][compra.tpEnteGov]
+
+
 def conferir_aliquotas(
     registrar: Registrar,
     item: int,
@@ -288,7 +296,21 @@ def conferir_aliquotas(
     r = rotulos.regra
     compra = contexto.compra_gov
     ano = contexto.emissao.year
+    zerados = _zerados_na_compra_gov(compra, ano)
     for ente, _grupo, aliquota, _valor in _parcelas(g):
+        if ente in zerados:
+            # Só a regra do zero: a alíquota do ano não vale para o ente que a compra governamental zerou.
+            if aliquota != 0:
+                _registrar(
+                    registrar,
+                    CodigoErro.REGRA_LEIAUTE,
+                    item,
+                    f"g{'IBS' if ente != 'CBS' else ''}{ente}",
+                    r["compra_gov_zero"],
+                    esperado=0,
+                    recebido=aliquota,
+                )
+            continue
         if regular:
             # Exceção das regras de alíquota: cClassTrib com tributação regular leva alíquota zero.
             aceitas: frozenset[int] | None = frozenset({0})
@@ -313,20 +335,6 @@ def conferir_aliquotas(
                 f"g{'IBS' if ente != 'CBS' else ''}{ente}.p{'IBS' if ente != 'CBS' else ''}{ente}_ppm",
                 r[f"aliquota.{ente}"],
                 esperado=sorted(aceitas),
-                recebido=aliquota,
-            )
-    if compra is None or compra.tpEnteGov not in ENTES_GOVERNAMENTAIS or ano < 2029:
-        return
-    zerados = ZERO_NA_COMPRA_GOV["ate_2032" if ano <= 2032 else "desde_2033"][compra.tpEnteGov]
-    for ente, _grupo, aliquota, _valor in _parcelas(g):
-        if ente in zerados and aliquota != 0:
-            _registrar(
-                registrar,
-                CodigoErro.REGRA_LEIAUTE,
-                item,
-                f"g{'IBS' if ente != 'CBS' else ''}{ente}",
-                r["compra_gov_zero"],
-                esperado=0,
                 recebido=aliquota,
             )
 

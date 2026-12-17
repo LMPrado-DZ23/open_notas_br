@@ -414,6 +414,64 @@ def test_rejeicao_347_zera_a_aliquota_dos_outros_entes(ano, ente, zerados) -> No
     assert [r for _, r in achados] == [NFGAS.regra["compra_gov_zero"]] * len(zerados)
 
 
+#: Alíquotas (ppm) de teste para os anos que a lei ainda não fixou: números quaisquer, só para exercitar a regra. O
+#: motor continua sem alíquota de 2029 em diante (`AliquotaNaoFixadaEmLei`).
+_FICTICIAS = {"UF": 70000, "Mun": 30000, "CBS": 88000}
+
+
+@pytest.mark.parametrize("ano", [2029, 2032, 2033])
+@pytest.mark.parametrize(
+    ("ente_gov", "ate_2032", "desde_2033"),
+    [
+        ("1", {"UF", "Mun"}, {"UF", "Mun"}),
+        ("2", {"Mun"}, {"Mun", "CBS"}),
+        ("3", {"Mun"}, {"Mun", "CBS"}),
+        ("4", {"UF"}, {"UF", "CBS"}),
+    ],
+)
+def test_compra_gov_com_aliquota_fixada_segue_so_a_regra_do_zero(
+    monkeypatch, ano, ente_gov, ate_2032, desde_2033
+) -> None:
+    """Quando a lei fixar a alíquota do ano, o ente zerado pela compra governamental não pode ficar preso entre a
+    regra do ano (316, 321, 326) e a do zero (347)."""
+    from decimal import Decimal
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        regras, "ibs_por_ente", lambda _: {"estadual": Decimal(7), "municipal": Decimal(3)}
+    )
+    monkeypatch.setattr(regras, "aliquota_cbs", lambda _: SimpleNamespace(valor=Decimal("8.8")))
+    zerados = ate_2032 if ano <= 2032 else desde_2033
+    ctx = _ctx(emissao=date(ano, 1, 10), compra_gov=CompraGov(tpEnteGov=ente_gov, pRedutor_ppm=0))
+
+    def conferir(aliquotas: dict[str, int]) -> list[str]:
+        def mudar(d):
+            for ente, ppm in aliquotas.items():
+                tag = "gCBS" if ente == "CBS" else f"gIBS{ente}"
+                d[tag][f"p{tag[1:]}_ppm"] = ppm
+
+        achados: list[str] = []
+        regras.conferir_aliquotas(
+            lambda codigo, **detalhe: achados.append(detalhe["regra"]),
+            1,
+            _grupo(mudar),
+            ctx,
+            NFAG,
+            regular=False,
+            alczfm=False,
+            cbs_zero_cclass=False,
+        )
+        return achados
+
+    certa = {ente: 0 if ente in zerados else ppm for ente, ppm in _FICTICIAS.items()}
+    assert conferir(certa) == []
+    # Com a alíquota do ano no ente zerado: só a 347, uma vez por ente.
+    assert conferir(_FICTICIAS) == [NFAG.regra["compra_gov_zero"]] * len(zerados)
+    # O ente que não é zerado continua na alíquota do ano.
+    for ente in set(_FICTICIAS) - zerados:
+        assert conferir({**certa, ente: 0}) == [NFAG.regra[f"aliquota.{ente}"]]
+
+
 def test_rejeicao_347_ignora_os_entes_5_e_6() -> None:
     ctx = _ctx(emissao=date(2030, 1, 10), compra_gov=CompraGov(tpEnteGov="6", pRedutor_ppm=0))
 
