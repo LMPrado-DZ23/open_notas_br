@@ -430,6 +430,24 @@ def _confere(
     )
 
 
+def _pedido_confere(proc: etree._Element, linha: NfeEvento, *, chave: str, ambiente: str) -> bool:
+    """O `eventoBPe` do `procEventoBPe` é o pedido **deste** evento: o bilhete e o ambiente (tipo e sequência já
+    escolheram a linha, e o retorno os repete: `_confere`) e o mesmo `detEvento` que enviamos. Pedido de outro bilhete,
+    de outro ambiente ou com outro conteúdo não prova a linha."""
+    inf = proc.find(f"{{{NS}}}eventoBPe/{{{NS}}}infEvento")
+    if inf is None:
+        return False
+
+    def campo(tag: str) -> str:
+        return (inf.findtext(f"{{{NS}}}{tag}") or "").strip()
+
+    return (
+        campo("tpAmb") == ambiente
+        and campo("chBPe") == chave
+        and _detalhe(etree.tostring(proc, encoding="unicode")) == _detalhe(linha.xml_evento)
+    )
+
+
 def _registrado(linha: NfeEvento) -> bool:
     return linha.proc_evento is not None or linha.cstat == evento.CSTAT_DUPLICADO
 
@@ -460,12 +478,16 @@ async def _provas_dos_eventos(
             assert retorno is not None  # obrigatório no procEventoBPe validado
             resultado = evento.interpretar_retorno(retorno)
             vinculado = resultado.registrado and resultado.cstat == evento.CSTAT_VINCULADO
-            if not vinculado or not _confere(
-                resultado,
-                chave=documento.chave or "",
-                ambiente=ambiente,
-                codigo=linha.tipo_evento,
-                sequencia=linha.sequencia,
+            if (
+                not vinculado
+                or not _confere(
+                    resultado,
+                    chave=documento.chave or "",
+                    ambiente=ambiente,
+                    codigo=linha.tipo_evento,
+                    sequencia=linha.sequencia,
+                )
+                or not _pedido_confere(proc, linha, chave=documento.chave or "", ambiente=ambiente)
             ):
                 continue
             linha.cstat = resultado.cstat

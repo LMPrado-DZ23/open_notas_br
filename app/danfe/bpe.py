@@ -147,6 +147,11 @@ class DadosDabpe:
     trechos: list[TrechoDabpe] = field(default_factory=list)
     componentes: list[tuple[str, str]] = field(default_factory=list)
     valor_total: str = ""
+    #: IBS, CBS e o total do DF-e (`vTotDFe`), só quando este difere do valor total (IBS e CBS por fora, de 2027 em
+    #: diante): o MOC (Anexo II §2.2.4) não traz esses campos, e o rótulo deles é próprio (docs/DECISOES.md).
+    ibs: str = ""
+    cbs: str = ""
+    total_dfe: str = ""
     desconto: str = ""
     a_pagar: str = ""
     pagamentos: list[tuple[str, str]] = field(default_factory=list)
@@ -162,6 +167,19 @@ class DadosDabpe:
 def _valor(no, caminho: str) -> str:
     """Texto do caminho a partir de `no`; nó ou caminho ausente dá vazio, nunca um valor suposto."""
     return texto_em(no, caminho) or ""
+
+
+def _ibs_cbs_por_fora(inf, *, valor_total: str) -> tuple[str, str, str]:
+    """`(vIBS, vCBS, vTotDFe)` quando o total do DF-e difere do valor total do bilhete (IBS e CBS por fora, de 2027 em
+    diante, NT 2026.004 v1.02 §4); `("", "", "")` quando é igual, ausente ou sem IBS e CBS no documento."""
+    total_dfe = _valor(inf, "imp/vTotDFe")
+    ibs = _valor(inf, "imp/IBSCBS/gIBSCBS/vIBS")
+    cbs = _valor(inf, "imp/IBSCBS/gIBSCBS/gCBS/vCBS")
+    if not (total_dfe and valor_total and ibs and cbs) or Decimal(total_dfe) == Decimal(
+        valor_total
+    ):
+        return "", "", ""
+    return ibs, cbs, total_dfe
 
 
 def moeda(valor: str) -> str:
@@ -240,6 +258,7 @@ def extrair_dabpe(xml: bytes) -> DadosDabpe:
     )
     desconto = _valor(valores, "vDesconto")
     com_desconto = bool(desconto) and Decimal(desconto) > 0
+    ibs, cbs, total_dfe = _ibs_cbs_por_fora(inf, valor_total=_valor(valores, "vBP"))
     dados = DadosDabpe(
         chave=(inf.get("Id") or "").removeprefix("BPe"),
         numero=_valor(ide, "nBP"),
@@ -263,6 +282,9 @@ def extrair_dabpe(xml: bytes) -> DadosDabpe:
             for c in filhos(valores, "Comp")
         ],
         valor_total=moeda(_valor(valores, "vBP")),
+        ibs=moeda(ibs),
+        cbs=moeda(cbs),
+        total_dfe=moeda(total_dfe),
         desconto=moeda(desconto),
         a_pagar=moeda(_valor(valores, "vPgto")) if com_desconto else "",
         pagamentos=[
@@ -425,6 +447,12 @@ def _quadros(f: Folhas, dados: DadosDabpe) -> None:
         ("VALOR TOTAL R$", dados.valor_total),
         ("DESCONTO R$", dados.desconto),
     ]
+    if dados.total_dfe:
+        valores += [
+            ("IBS R$", dados.ibs),
+            ("CBS R$", dados.cbs),
+            ("TOTAL DO DF-E (COM IBS E CBS) R$", dados.total_dfe),
+        ]
     if dados.a_pagar:
         valores.append(("VALOR A PAGAR R$", dados.a_pagar))
     valores += [

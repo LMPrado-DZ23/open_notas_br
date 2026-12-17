@@ -1027,4 +1027,17 @@ grupo G, §3 leiaute), NT CT-e 2026.004 v1.02 (§2 valor líquido e 1054, §6 fo
   `protBPe` de 15 posições e eventos 1101xx são contrato e leiaute diferentes dos do núcleo (`prot*` de 16 posições).
   Migrar para `app/dfe_servicos` mudaria o contrato; o que poderia migrar: reserva e prova de evento, emissão em voo, o
   desfecho `SEM_CONF`/`FAULT`, a reconsulta, o simulador e o parser endurecido.
+- **Evento lido pela consulta passa pela mesma conferência da resposta direta** (BP-e, TM e TA; v1, v2, reconsulta e
+  regularização da contingência, que usam a mesma função). O `procEventoBPe` que a consulta lista só grava a prova da
+  linha pendente se: o retorno é de registro vinculado (135) com `nProt` de 15 dígitos, no XSD, com a chave, o tipo, a
+  sequência e o ambiente do bilhete e da linha; **o pedido** (`eventoBPe`) é do mesmo bilhete e do mesmo ambiente; e traz
+  o mesmo `detEvento` que enviamos. O que não prova não é gravado e não muda o status: o cancelamento só vale com a prova.
+  Antes, só o retorno era conferido: um pedido de outra chave, de outro ambiente ou com outra justificativa, com um
+  retorno que dizia o certo, cancelava o bilhete.
+- **DABPE com IBS e CBS por fora.** O total impresso segue o MOC BP-e 1.00b (Anexo II §2.2.4: "Valor Total R$" é o
+  somatório dos componentes, `vBP`); nenhuma norma versionada (as NTs do BP-e e do TA, e o Anexo II) trata do papel com IBS
+  e CBS por fora. Quando `vTotDFe` difere do valor total (de 2027 em diante: `vBP - vDesconto + vIBS + vCBS`, NT
+  2026.004 v1.02 §4), o DABPE imprime também **IBS R$**, **CBS R$** e **TOTAL DO DF-E (COM IBS E CBS) R$** com rótulo
+  próprio, depois do desconto; em 2026 (`vTotDFe` = `vBP`) nada muda. Quando o Anexo II ganhar a divisão, o rótulo e a
+  posição seguem a norma.
 

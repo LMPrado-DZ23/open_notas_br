@@ -3242,7 +3242,8 @@ _CELULAS_BPE = (
             "110117 excesso de bagagem até 99 e recusado com não embarque (NT 2020.001 v1.01, J02 e J07; sem o grupo "
             "IBSCBS), 110300/110301 vinculação do pagamento e o cancelamento dela até 999 com a vigência do "
             "cronograma (NT 2026.001 v1.01) e 112140 (NT 2026.004 v1.02 §6) no XSD de cada tipo e no eventoBPe; "
-            "135 grava procEventoBPe (só com prova válida no XSD, da mesma chave, tipo, sequência e ambiente) e "
+            "135 grava procEventoBPe (só com prova válida no XSD, da mesma chave, tipo, sequência e ambiente; o evento lido pela "
+            "consulta passa pela mesma conferência, no retorno e no pedido igual ao enviado) e "
             "só ela cancela; 134/136 registram sem cancelar, 631 sem prova NÃO é aceite (504, a tentativa fica "
             "pendente com o retorno bruto, a consulta fecha), rejeição grava; tentativa reservada sob a trava e a "
             "trava solta antes da rede (reservado_ate: duas iguais enviam uma, a reserva vencida reenvia os mesmos "
@@ -3310,7 +3311,8 @@ _CELULAS_BPE = (
         nota=(
             "DABPE pelo MOC BP-e 1.00b Anexo II (A4, posições não reguladas): divisões I a VII, X a XII, trechos com "
             "CONEXÃO, valores com vírgula, passageiro, protocolo suprimido na contingência, marcas de homologação e "
-            "contingência; GET /v1/bpe/{chave}/dabpe e /v2 pdf (ONB-051)"
+            "contingência; com IBS e CBS por fora (vTotDFe diferente do valor total, de 2027) imprime também IBS, CBS e o total do "
+            "DF-e com rótulo próprio (docs/DECISOES.md); GET /v1/bpe/{chave}/dabpe e /v2 pdf (ONB-051)"
         ),
     ),
     _bpe(
