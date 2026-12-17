@@ -15,13 +15,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.tributario.simples_apuracao import ResultadoApuracao, SituacaoTributo
 from app.tributario.simples_receita import (
     Apuracao,
-    Atividade,
+    AtividadeSimples,
     Estabelecimento,
     Folha,
     MesAnterior,
     ParcelaReceita,
     Qualificacao,
-    Regime,
+    RegimeReceita,
     TipoQualificacao,
 )
 
@@ -55,7 +55,7 @@ class QualificacaoSimplesIn(_Entrada):
 
 
 class ParcelaReceitaIn(_Entrada):
-    atividade: Atividade = Field(description="grupo do art. 25, §1º, da Res. CGSN 140/2018")
+    atividade: AtividadeSimples = Field(description="grupo do art. 25, §1º, da Res. CGSN 140/2018")
     receita: Reais = Field(description="já sem cancelamento, devolução e desconto incondicional")
     exportacao: bool = False
     qualificacoes: list[QualificacaoSimplesIn] = Field(
@@ -102,7 +102,7 @@ class FolhaSimplesIn(_Entrada):
     fgts_recolhido: Reais
 
 
-class MesAnteriorIn(_Entrada):
+class MesAnteriorSimplesIn(_Entrada):
     competencia: Competencia
     receita_interna: Reais = Field(description="receita de competência no mercado interno")
     receita_externa: Reais = Field(description="receita de competência na exportação")
@@ -115,7 +115,7 @@ class ApuracaoSimplesIn(_Entrada):
     receita_interna: Reais = Field(description="receita de competência do mês, mercado interno")
     receita_externa: Reais = Field(description="receita de competência do mês, exportação")
     estabelecimentos: list[EstabelecimentoSimplesIn] = Field(min_length=1, max_length=200)
-    historico: list[MesAnteriorIn] = Field(
+    historico: list[MesAnteriorSimplesIn] = Field(
         default_factory=list,
         max_length=24,
         description=(
@@ -126,7 +126,7 @@ class ApuracaoSimplesIn(_Entrada):
     folha_do_mes: FolhaSimplesIn | None = Field(
         default=None, description="só no mês de início de atividade"
     )
-    regime: Regime = Regime.COMPETENCIA
+    regime: RegimeReceita = RegimeReceita.COMPETENCIA
     recebida_interna: Reais | None = Field(default=None, description="base no regime de caixa")
     recebida_externa: Reais | None = Field(default=None, description="base no regime de caixa")
     a_receber_integrado: bool = Field(
@@ -187,7 +187,7 @@ class TributoDaParcelaOut(_Saida):
 class ParcelaApuradaOut(_Saida):
     estabelecimento: str
     uf: str
-    atividade: Atividade
+    atividade: AtividadeSimples
     exportacao: bool
     receita: Decimal
     contratante_publico: bool
@@ -199,7 +199,7 @@ class ParcelaApuradaOut(_Saida):
     passos: list[str]
 
 
-class AcompanhamentoOut(_Saida):
+class AcompanhamentoSimplesOut(_Saida):
     teto: str = Field(description="limite ou sublimite")
     uf: str | None
     mercado: str = Field(description="interno ou externo")
@@ -239,14 +239,14 @@ class TotalTributoOut(_Saida):
     suspenso: Decimal
 
 
-class DestinoOut(_Saida):
+class DestinoSimplesOut(_Saida):
     tributo: str
     uf: str
     municipio: str | None
     valor: Decimal
 
 
-class PendenciaOut(_Saida):
+class PendenciaSimplesOut(_Saida):
     codigo: str
     motivo: str
     estabelecimento: str
@@ -262,18 +262,18 @@ class FonteSimplesOut(_Saida):
 
 class ApuracaoSimplesOut(_Saida):
     competencia: str
-    regime: Regime
+    regime: RegimeReceita
     situacao: str = Field(description="calculada ou pendente; pendente deixa os totais em null")
     receitas: list[ReceitaAcumuladaOut]
     fator_r: FatorROut | None
-    limites: list[AcompanhamentoOut]
+    limites: list[AcompanhamentoSimplesOut]
     parcelas: list[ParcelaApuradaOut]
     receita_por_estabelecimento: dict[str, Decimal]
     total_por_tributo: list[TotalTributoOut]
-    destinos: list[DestinoOut] = Field(description="ICMS por UF e ISS por município")
+    destinos: list[DestinoSimplesOut] = Field(description="ICMS por UF e ISS por município")
     valor_devido: Decimal | None
     valor_suspenso: Decimal | None
-    pendencias: list[PendenciaOut]
+    pendencias: list[PendenciaSimplesOut]
     avisos: list[str]
     regra_arredondamento: str
     versao_regra: str

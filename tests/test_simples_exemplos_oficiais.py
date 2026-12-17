@@ -14,7 +14,7 @@ from decimal import Decimal
 
 from app.tributario.simples_apuracao import ResultadoApuracao, apurar
 from app.tributario.simples_previa import calcular_previa
-from app.tributario.simples_receita import Regime
+from app.tributario.simples_receita import RegimeReceita
 
 from tests.simples_comum import apuracao, d, estabelecimento, parcela, q, serie, totais, valores
 
@@ -189,7 +189,7 @@ def test_exemplo_7_regime_de_caixa() -> None:
             serie("2017-12", antes),
             estabelecimento(parcela("revenda", 60_000)),
             receita_interna=d("90000.00"),
-            regime=Regime.CAIXA,
+            regime=RegimeReceita.CAIXA,
             recebida_interna=d("60000.00"),
             recebida_externa=d("0.00"),
         )

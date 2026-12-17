@@ -10239,6 +10239,60 @@
         }
       }
     },
+    "/v1/tributario/simples/apuracao": {
+      "post": {
+        "tags": [
+          "tributario"
+        ],
+        "summary": "Apuração do Simples no mês: receita segregada, Fator R, sublimite, limite e valor por tributo",
+        "operationId": "apurar_simples_v1_tributario_simples_apuracao_post",
+        "parameters": [
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApuracaoSimplesIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApuracaoSimplesOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO ou SIMPLES_SEM_TABELA_VIGENTE, com `motivo` e `fonte_faltante` no corpo"
+          }
+        }
+      }
+    },
     "/v1/tributario/simples/previa": {
       "post": {
         "tags": [
@@ -17503,6 +17557,83 @@
   },
   "components": {
     "schemas": {
+      "AcompanhamentoSimplesOut": {
+        "properties": {
+          "teto": {
+            "type": "string",
+            "title": "Teto",
+            "description": "limite ou sublimite"
+          },
+          "uf": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uf"
+          },
+          "mercado": {
+            "type": "string",
+            "title": "Mercado",
+            "description": "interno ou externo"
+          },
+          "valor_teto": {
+            "type": "string",
+            "title": "Valor Teto",
+            "description": "proporcional aos meses no ano de início de atividade"
+          },
+          "acumulado": {
+            "type": "string",
+            "title": "Acumulado"
+          },
+          "excesso_no_mes": {
+            "type": "string",
+            "title": "Excesso No Mes"
+          },
+          "inicio_efeito": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inicio Efeito",
+            "description": "quando o excesso tira ICMS, ISS e IBS do DAS (sublimite) ou exclui a empresa (limite)"
+          },
+          "vigente": {
+            "type": "boolean",
+            "title": "Vigente"
+          },
+          "motivo": {
+            "type": "string",
+            "title": "Motivo"
+          },
+          "fundamento": {
+            "type": "string",
+            "title": "Fundamento"
+          }
+        },
+        "type": "object",
+        "required": [
+          "teto",
+          "uf",
+          "mercado",
+          "valor_teto",
+          "acumulado",
+          "excesso_no_mes",
+          "inicio_efeito",
+          "vigente",
+          "motivo",
+          "fundamento"
+        ],
+        "title": "AcompanhamentoSimplesOut"
+      },
       "AdiIn": {
         "properties": {
           "nAdicao": {
@@ -18394,6 +18525,326 @@
         "title": "ApuracaoOut",
         "description": "Apuração consolidada."
       },
+      "ApuracaoSimplesIn": {
+        "properties": {
+          "competencia": {
+            "type": "string",
+            "maxLength": 7,
+            "minLength": 7,
+            "title": "Competencia",
+            "description": "AAAA-MM"
+          },
+          "inicio_atividade": {
+            "type": "string",
+            "format": "date",
+            "title": "Inicio Atividade",
+            "description": "data de abertura no CNPJ"
+          },
+          "receita_interna": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Receita Interna",
+            "description": "receita de competência do mês, mercado interno"
+          },
+          "receita_externa": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Receita Externa",
+            "description": "receita de competência do mês, exportação"
+          },
+          "estabelecimentos": {
+            "items": {
+              "$ref": "#/components/schemas/EstabelecimentoSimplesIn"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Estabelecimentos"
+          },
+          "historico": {
+            "items": {
+              "$ref": "#/components/schemas/MesAnteriorSimplesIn"
+            },
+            "type": "array",
+            "maxItems": 24,
+            "title": "Historico",
+            "description": "todos os meses desde janeiro do ano anterior (ou do início de atividade) até o mês anterior; de 2027 em diante, a competência de janeiro pede também o dezembro de dois anos antes"
+          },
+          "folha_do_mes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FolhaSimplesIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "só no mês de início de atividade"
+          },
+          "regime": {
+            "$ref": "#/components/schemas/RegimeReceita",
+            "default": "competencia"
+          },
+          "recebida_interna": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recebida Interna",
+            "description": "base no regime de caixa"
+          },
+          "recebida_externa": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recebida Externa",
+            "description": "base no regime de caixa"
+          },
+          "a_receber_integrado": {
+            "type": "boolean",
+            "title": "A Receber Integrado",
+            "description": "caixa em 12/2026: os valores a receber já estão na receita recebida (art. 144-C)",
+            "default": false
+          },
+          "valor_fixo_icms": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Fixo Icms"
+          },
+          "valor_fixo_iss": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Fixo Iss"
+          },
+          "ibs_cbs_regime_regular": {
+            "type": "boolean",
+            "title": "Ibs Cbs Regime Regular",
+            "description": "IBS e CBS fora do DAS (LC 123/2006, art. 13, §9º), de 2027 em diante",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "competencia",
+          "inicio_atividade",
+          "receita_interna",
+          "receita_externa",
+          "estabelecimentos"
+        ],
+        "title": "ApuracaoSimplesIn"
+      },
+      "ApuracaoSimplesOut": {
+        "properties": {
+          "competencia": {
+            "type": "string",
+            "title": "Competencia"
+          },
+          "regime": {
+            "$ref": "#/components/schemas/RegimeReceita"
+          },
+          "situacao": {
+            "type": "string",
+            "title": "Situacao",
+            "description": "calculada ou pendente; pendente deixa os totais em null"
+          },
+          "receitas": {
+            "items": {
+              "$ref": "#/components/schemas/ReceitaAcumuladaOut"
+            },
+            "type": "array",
+            "title": "Receitas"
+          },
+          "fator_r": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FatorROut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limites": {
+            "items": {
+              "$ref": "#/components/schemas/AcompanhamentoSimplesOut"
+            },
+            "type": "array",
+            "title": "Limites"
+          },
+          "parcelas": {
+            "items": {
+              "$ref": "#/components/schemas/ParcelaApuradaOut"
+            },
+            "type": "array",
+            "title": "Parcelas"
+          },
+          "receita_por_estabelecimento": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Receita Por Estabelecimento"
+          },
+          "total_por_tributo": {
+            "items": {
+              "$ref": "#/components/schemas/TotalTributoOut"
+            },
+            "type": "array",
+            "title": "Total Por Tributo"
+          },
+          "destinos": {
+            "items": {
+              "$ref": "#/components/schemas/DestinoSimplesOut"
+            },
+            "type": "array",
+            "title": "Destinos",
+            "description": "ICMS por UF e ISS por município"
+          },
+          "valor_devido": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Devido"
+          },
+          "valor_suspenso": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Suspenso"
+          },
+          "pendencias": {
+            "items": {
+              "$ref": "#/components/schemas/PendenciaSimplesOut"
+            },
+            "type": "array",
+            "title": "Pendencias"
+          },
+          "avisos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Avisos"
+          },
+          "regra_arredondamento": {
+            "type": "string",
+            "title": "Regra Arredondamento"
+          },
+          "versao_regra": {
+            "type": "string",
+            "title": "Versao Regra"
+          },
+          "vigencia_inicio": {
+            "type": "string",
+            "format": "date",
+            "title": "Vigencia Inicio"
+          },
+          "vigencia_fim_exclusivo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vigencia Fim Exclusivo"
+          },
+          "fontes": {
+            "items": {
+              "$ref": "#/components/schemas/FonteSimplesOut"
+            },
+            "type": "array",
+            "title": "Fontes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "competencia",
+          "regime",
+          "situacao",
+          "receitas",
+          "fator_r",
+          "limites",
+          "parcelas",
+          "receita_por_estabelecimento",
+          "total_por_tributo",
+          "destinos",
+          "valor_devido",
+          "valor_suspenso",
+          "pendencias",
+          "avisos",
+          "regra_arredondamento",
+          "versao_regra",
+          "vigencia_inicio",
+          "vigencia_fim_exclusivo",
+          "fontes"
+        ],
+        "title": "ApuracaoSimplesOut"
+      },
       "AquaviarioIn": {
         "properties": {
           "valor_prestacao": {
@@ -18645,6 +19096,23 @@
         ],
         "title": "AtividadeEventoIn",
         "description": "`serv/atvEvento`: `id_atv_evt` **ou** `endereco`; `c_mun` só nos subitens 12.13 e 17.10 (item 2.14)."
+      },
+      "AtividadeSimples": {
+        "type": "string",
+        "enum": [
+          "revenda",
+          "industria",
+          "servico_anexo_iii",
+          "servico_anexo_iv",
+          "servico_fator_r",
+          "locacao_bens_moveis",
+          "escritorio_contabil_iss_fixo",
+          "transporte_intermunicipal",
+          "comunicacao",
+          "ipi_e_iss"
+        ],
+        "title": "AtividadeSimples",
+        "description": "Grupos de receita do art. 25, §1º, da Res. CGSN 140/2018, como o PGDAS-D os pede."
       },
       "AutorizacaoOut": {
         "properties": {
@@ -25672,6 +26140,41 @@
         "title": "DestinatarioV2In",
         "description": "Destinatário (grupo E). Endereço opcional só na NFC-e (MOC 7.0, Anexo I, 726/788).\n\nExatamente um de `documento` (CPF ou CNPJ) e `idEstrangeiro` (operação com o exterior)."
       },
+      "DestinoSimplesOut": {
+        "properties": {
+          "tributo": {
+            "type": "string",
+            "title": "Tributo"
+          },
+          "uf": {
+            "type": "string",
+            "title": "Uf"
+          },
+          "municipio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Municipio"
+          },
+          "valor": {
+            "type": "string",
+            "title": "Valor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tributo",
+          "uf",
+          "municipio",
+          "valor"
+        ],
+        "title": "DestinoSimplesOut"
+      },
       "DetPagIn": {
         "properties": {
           "indPag": {
@@ -28689,6 +29192,44 @@
         ],
         "title": "EstabelecimentoOut"
       },
+      "EstabelecimentoSimplesIn": {
+        "properties": {
+          "identificador": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Identificador",
+            "description": "nome livre, único no pedido"
+          },
+          "uf": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Uf"
+          },
+          "municipio": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Municipio",
+            "description": "código IBGE"
+          },
+          "parcelas": {
+            "items": {
+              "$ref": "#/components/schemas/ParcelaReceitaIn"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Parcelas"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "identificador",
+          "uf",
+          "municipio"
+        ],
+        "title": "EstabelecimentoSimplesIn"
+      },
       "EstadoDependencia": {
         "properties": {
           "ok": {
@@ -30006,6 +30547,40 @@
         ],
         "title": "FaixaSimplesOut"
       },
+      "FatorROut": {
+        "properties": {
+          "folha": {
+            "type": "string",
+            "title": "Folha"
+          },
+          "receita": {
+            "type": "string",
+            "title": "Receita"
+          },
+          "fator": {
+            "type": "string",
+            "title": "Fator",
+            "description": "6 casas, só para exibir; a comparação com 0,28 é exata"
+          },
+          "anexo": {
+            "type": "string",
+            "title": "Anexo"
+          },
+          "regra": {
+            "type": "string",
+            "title": "Regra"
+          }
+        },
+        "type": "object",
+        "required": [
+          "folha",
+          "receita",
+          "fator",
+          "anexo",
+          "regra"
+        ],
+        "title": "FatorROut"
+      },
       "FcpIn": {
         "properties": {
           "aliquota": {
@@ -30135,6 +30710,84 @@
         ],
         "title": "FerroviarioIn",
         "description": "`infModal/ferrov` (Anexo I, item 3.3)."
+      },
+      "FolhaSimplesIn": {
+        "properties": {
+          "remuneracoes": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Remuneracoes",
+            "description": "remuneração do trabalho de pessoas físicas, como no eSocial"
+          },
+          "pro_labore": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Pro Labore"
+          },
+          "decimo_terceiro": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Decimo Terceiro",
+            "description": "na competência em que a contribuição incide"
+          },
+          "cpp_recolhida": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Cpp Recolhida",
+            "description": "contribuição patronal efetivamente recolhida"
+          },
+          "fgts_recolhido": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Fgts Recolhido"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "remuneracoes",
+          "pro_labore",
+          "decimo_terceiro",
+          "cpp_recolhida",
+          "fgts_recolhido"
+        ],
+        "title": "FolhaSimplesIn",
+        "description": "Folha do mês para o Fator R; aluguel e lucro distribuído não entram."
       },
       "FonteAliquotaIbsCbsOut": {
         "properties": {
@@ -30301,6 +30954,34 @@
           "sha256"
         ],
         "title": "FonteRejeicaoOut"
+      },
+      "FonteSimplesOut": {
+        "properties": {
+          "documento": {
+            "type": "string",
+            "title": "Documento"
+          },
+          "referencia": {
+            "type": "string",
+            "title": "Referencia"
+          },
+          "arquivo": {
+            "type": "string",
+            "title": "Arquivo"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "documento",
+          "referencia",
+          "arquivo",
+          "sha256"
+        ],
+        "title": "FonteSimplesOut"
       },
       "FornecedorIn": {
         "properties": {
@@ -36376,6 +37057,61 @@
         ],
         "title": "MensagemMunicipioOut"
       },
+      "MesAnteriorSimplesIn": {
+        "properties": {
+          "competencia": {
+            "type": "string",
+            "maxLength": 7,
+            "minLength": 7,
+            "title": "Competencia",
+            "description": "AAAA-MM"
+          },
+          "receita_interna": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Receita Interna",
+            "description": "receita de competência no mercado interno"
+          },
+          "receita_externa": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Receita Externa",
+            "description": "receita de competência na exportação"
+          },
+          "folha": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FolhaSimplesIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "competencia",
+          "receita_interna",
+          "receita_externa"
+        ],
+        "title": "MesAnteriorSimplesIn"
+      },
       "MetodoDifal": {
         "type": "string",
         "enum": [
@@ -37973,6 +38709,203 @@
         "title": "PapelTomador",
         "description": "Código `toma` do leiaute: quem é o tomador do serviço.\n\nExiste para que o gerador **não escolha** o grupo de tomador por conta própria. Escolher\n`toma3` por omissão produz XML válido contra o schema e fiscalmente incorreto — o tomador\naparece como destinatário quando não é.\n\nOs valores são os do leiaute, não invenção nossa."
       },
+      "ParcelaApuradaOut": {
+        "properties": {
+          "estabelecimento": {
+            "type": "string",
+            "title": "Estabelecimento"
+          },
+          "uf": {
+            "type": "string",
+            "title": "Uf"
+          },
+          "atividade": {
+            "$ref": "#/components/schemas/AtividadeSimples"
+          },
+          "exportacao": {
+            "type": "boolean",
+            "title": "Exportacao"
+          },
+          "receita": {
+            "type": "string",
+            "title": "Receita"
+          },
+          "contratante_publico": {
+            "type": "boolean",
+            "title": "Contratante Publico"
+          },
+          "anexo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anexo",
+            "description": "null enquanto o Fator R estiver pendente"
+          },
+          "faixa": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Faixa"
+          },
+          "aliquota_efetiva": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aliquota Efetiva"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor",
+            "description": "soma dos tributos calculados, com os suspensos"
+          },
+          "tributos": {
+            "items": {
+              "$ref": "#/components/schemas/TributoDaParcelaOut"
+            },
+            "type": "array",
+            "title": "Tributos"
+          },
+          "passos": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Passos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "estabelecimento",
+          "uf",
+          "atividade",
+          "exportacao",
+          "receita",
+          "contratante_publico",
+          "anexo",
+          "faixa",
+          "aliquota_efetiva",
+          "valor",
+          "tributos",
+          "passos"
+        ],
+        "title": "ParcelaApuradaOut"
+      },
+      "ParcelaReceitaIn": {
+        "properties": {
+          "atividade": {
+            "$ref": "#/components/schemas/AtividadeSimples",
+            "description": "grupo do art. 25, §1º, da Res. CGSN 140/2018"
+          },
+          "receita": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Receita",
+            "description": "já sem cancelamento, devolução e desconto incondicional"
+          },
+          "exportacao": {
+            "type": "boolean",
+            "title": "Exportacao",
+            "default": false
+          },
+          "qualificacoes": {
+            "items": {
+              "$ref": "#/components/schemas/QualificacaoSimplesIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Qualificacoes",
+            "description": "no máximo uma por tributo"
+          },
+          "municipio_iss": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7}$",
+                "description": "código IBGE"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Municipio Iss",
+            "description": "município do ISS, quando não é o do estabelecimento"
+          },
+          "uf_icms": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uf Icms",
+            "description": "UF do ICMS de transporte e comunicação, quando é outra"
+          },
+          "subitem_lc116": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{2}\\.[0-9]{2}$|^7\\.0[25]$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subitem Lc116",
+            "description": "7.02, 7.05 e 16.01 admitem ISS abaixo de 2%"
+          },
+          "ipi_mantido": {
+            "type": "boolean",
+            "title": "Ipi Mantido",
+            "description": "produto com IPI mantido (Anexo II) de 2027 em diante",
+            "default": false
+          },
+          "contratante_publico": {
+            "type": "boolean",
+            "title": "Contratante Publico",
+            "description": "contratação pública (Res. CGSN 196/2026, art. 25-A), de 2027 em diante",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "atividade",
+          "receita"
+        ],
+        "title": "ParcelaReceitaIn"
+      },
       "ParteGTVIn": {
         "properties": {
           "nome": {
@@ -38808,6 +39741,41 @@
         "title": "PendenciaApuracaoOut",
         "description": "Fatura cujo tributo não pôde ser apurado — o motivo de a apuração estar `pending`."
       },
+      "PendenciaSimplesOut": {
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "title": "Codigo"
+          },
+          "motivo": {
+            "type": "string",
+            "title": "Motivo"
+          },
+          "estabelecimento": {
+            "type": "string",
+            "title": "Estabelecimento"
+          },
+          "fonte_faltante": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fonte Faltante"
+          }
+        },
+        "type": "object",
+        "required": [
+          "codigo",
+          "motivo",
+          "estabelecimento",
+          "fonte_faltante"
+        ],
+        "title": "PendenciaSimplesOut"
+      },
       "PessoaIn": {
         "properties": {
           "nome": {
@@ -39272,7 +40240,7 @@
               }
             ],
             "title": "Fator R",
-            "description": "se informado, a prévia recusa: o fator R não tem regra extraída"
+            "description": "folha / receita de 12 meses; com Anexo III ou V, decide entre os dois (corte de 0,28)"
           },
           "sublimite_estadual": {
             "anyOf": [
@@ -39287,18 +40255,33 @@
               }
             ],
             "title": "Sublimite Estadual",
-            "description": "se informado, a prévia recusa: o sublimite não tem regra extraída"
+            "description": "3600000 ou 1800000 (até 2026); exige receita_acumulada_ano"
+          },
+          "receita_acumulada_ano": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receita Acumulada Ano",
+            "description": "receita do início do ano até a competência, inclusive; com sublimite_estadual, aplica o excesso do sublimite e do limite. Supõe ano anterior sem excesso e empresa fora do ano de início: nesses casos, use /simples/apuracao"
           },
           "substituicao_tributaria": {
             "type": "boolean",
             "title": "Substituicao Tributaria",
-            "description": "receita com ST: a prévia recusa (segregação não extraída)",
+            "description": "toda a receita com ICMS já recolhido por ST: o ICMS sai do DAS",
             "default": false
           },
           "monofasico": {
             "type": "boolean",
             "title": "Monofasico",
-            "description": "receita monofásica: a prévia recusa (segregação não extraída)",
+            "description": "toda a receita monofásica: saem PIS e Cofins (CBS e IBS de 2027 em diante)",
             "default": false
           }
         },
@@ -39966,6 +40949,53 @@
         "title": "ProvedorNFSe",
         "description": "Provedor/layout que responde pelo município."
       },
+      "QualificacaoSimplesIn": {
+        "properties": {
+          "tributo": {
+            "type": "string",
+            "enum": [
+              "IRPJ",
+              "CSLL",
+              "Cofins",
+              "PIS/Pasep",
+              "CPP",
+              "IPI",
+              "ICMS",
+              "ISS",
+              "CBS",
+              "IBS"
+            ],
+            "title": "Tributo"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoQualificacao"
+          },
+          "percentual_reducao": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percentual Reducao",
+            "description": "só em reducao e reducao_cesta_basica: percentual concedido pelo ente aos optantes do Simples"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tributo",
+          "tipo"
+        ],
+        "title": "QualificacaoSimplesIn"
+      },
       "QuantidadeCargaIn": {
         "properties": {
           "unidade": {
@@ -40571,6 +41601,58 @@
         ],
         "title": "RecebidosOut"
       },
+      "ReceitaAcumuladaOut": {
+        "properties": {
+          "mercado": {
+            "type": "string",
+            "title": "Mercado"
+          },
+          "janela": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Janela",
+            "description": "meses da RBT12"
+          },
+          "rbt12": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rbt12",
+            "description": "null nos dois primeiros meses de atividade de 2027 em diante (1ª faixa)"
+          },
+          "proporcionalizada": {
+            "type": "boolean",
+            "title": "Proporcionalizada"
+          },
+          "rba": {
+            "type": "string",
+            "title": "Rba",
+            "description": "receita do ano até o mês"
+          },
+          "rbaa": {
+            "type": "string",
+            "title": "Rbaa",
+            "description": "receita do ano anterior"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mercado",
+          "janela",
+          "rbt12",
+          "proporcionalizada",
+          "rba",
+          "rbaa"
+        ],
+        "title": "ReceitaAcumuladaOut"
+      },
       "ReconciliacaoOut": {
         "properties": {
           "chave": {
@@ -40844,6 +41926,14 @@
           "lucro_real"
         ],
         "title": "Regime"
+      },
+      "RegimeReceita": {
+        "type": "string",
+        "enum": [
+          "competencia",
+          "caixa"
+        ],
+        "title": "RegimeReceita"
       },
       "RegistroMultimodalIn": {
         "properties": {
@@ -42359,6 +43449,15 @@
         ],
         "title": "SituacaoOut"
       },
+      "SituacaoTributo": {
+        "type": "string",
+        "enum": [
+          "devido",
+          "suspenso",
+          "fora_do_das"
+        ],
+        "title": "SituacaoTributo"
+      },
       "StatusApuracao": {
         "type": "string",
         "enum": [
@@ -43220,6 +44319,24 @@
         "title": "TenantOut",
         "description": "Visão pública do tenant. Nunca inclui hash nem segredo."
       },
+      "TipoQualificacao": {
+        "type": "string",
+        "enum": [
+          "substituicao_tributaria",
+          "antecipacao_encerramento",
+          "monofasica",
+          "retencao",
+          "imunidade",
+          "isencao",
+          "reducao",
+          "isencao_cesta_basica",
+          "reducao_cesta_basica",
+          "valor_fixo",
+          "exigibilidade_suspensa",
+          "lancamento_oficio"
+        ],
+        "title": "TipoQualificacao"
+      },
       "TipoServicoOS": {
         "type": "string",
         "enum": [
@@ -43423,6 +44540,29 @@
         ],
         "title": "TomadorSimplificadoIn",
         "description": "`toma` do CT-e Simplificado: o do CT-e, sem nome fantasia (o grupo não tem `xFant`)."
+      },
+      "TotalTributoOut": {
+        "properties": {
+          "tributo": {
+            "type": "string",
+            "title": "Tributo"
+          },
+          "devido": {
+            "type": "string",
+            "title": "Devido"
+          },
+          "suspenso": {
+            "type": "string",
+            "title": "Suspenso"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tributo",
+          "devido",
+          "suspenso"
+        ],
+        "title": "TotalTributoOut"
       },
       "TotalV2In": {
         "properties": {
@@ -44473,6 +45613,54 @@
           "modo"
         ],
         "title": "TributoCalculadoOut"
+      },
+      "TributoDaParcelaOut": {
+        "properties": {
+          "tributo": {
+            "type": "string",
+            "title": "Tributo"
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoTributo"
+          },
+          "percentual_efetivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percentual Efetivo",
+            "description": "percentual da receita da parcela, 6 casas, só para exibir"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor",
+            "description": "null quando o tributo não é recolhido no DAS"
+          },
+          "fundamento": {
+            "type": "string",
+            "title": "Fundamento"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tributo",
+          "situacao",
+          "percentual_efetivo",
+          "valor",
+          "fundamento"
+        ],
+        "title": "TributoDaParcelaOut"
       },
       "TributoRegime": {
         "type": "string",

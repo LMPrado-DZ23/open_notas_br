@@ -153,6 +153,7 @@ DOMINIOS_UNIVERSAIS: tuple[str, ...] = (
     "Multiconsumidor",
     "Capacidades de backend (V7 §10)",
     "Operação e escala (V7 E15)",
+    "Simples completo (Emenda 03, A0)",
 )
 
 #: Capacidades de operação (V7 E15). Tupla própria: `CAPACIDADES_UNIVERSAIS` é indexada por posição (os
@@ -2512,8 +2513,9 @@ def _celula_tributaria(regime: str, tributo: str) -> Celula:
             evidencia=_EVIDENCIA_SIMPLES_DAS,
             nota=(
                 f"POST /v1/tributario/simples/previa: parcela do {tributo} no DAS pela partilha da LC "
-                f"123/2006 ({_SIMPLES_DAS[tributo]}, art. 18); fora do DAS (art. 13, §1º: ST, DIFAL) e "
-                "segregação de ST/monofásico/fator R recusados com SIMPLES_NAO_SUPORTADO"
+                f"123/2006 ({_SIMPLES_DAS[tributo]}, art. 18); fora do DAS (art. 13, §1º: DIFAL e ST do "
+                "substituto) em POST /v1/tributario/regime/calcular; receita segregada, fator R e sublimite em "
+                "POST /v1/tributario/simples/apuracao"
             ),
             escopo=escopo,
         )
@@ -2962,7 +2964,8 @@ def _celulas_universais() -> tuple[Celula, ...]:
             Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
             "tests/test_previa_com_memoria.py",
-            "POST /v1/tributario/simples/previa e POST /v1/tributario/regime/calcular devolvem, em toda "
+            "POST /v1/tributario/simples/previa, POST /v1/tributario/simples/apuracao e POST "
+            "/v1/tributario/regime/calcular devolvem, em toda "
             "resposta, os passos da conta e o fundamento (no tributo pendente, motivo e fonte_faltante no "
             "lugar de zero), a versão da regra e as fontes com arquivo e SHA-256 conferidos contra o arquivo "
             "e o manifesto; o Simples traz também a vigência da tabela. POST /v1/tributario/calcular, "
@@ -3139,6 +3142,147 @@ _CELULAS_OPERACAO: tuple[Celula, ...] = tuple(
     }.items()
 )
 
+_SIMPLES_COMPLETO = "Simples completo (Emenda 03, A0)"
+_ATE_2026 = "até 12/2026"
+_DE_2027 = "de 01/2027 em diante"
+_R140 = "sources/oficiais/motor-tributario-2-2026-12-13/resolucao-cgsn-140-2018-vigente.json, "
+_LC214 = "sources/oficiais/insumos-2026-12-03/lc-214-2025.htm, art. 517: LC 123/2006, "
+_PR = "sources/oficiais/simples-completo-2026-12-17/perguntas-e-respostas-simples-nacional.pdf, "
+_MANUAL = "sources/oficiais/simples-completo-2026-12-17/manual-pgdas-d-2018-2026-v20261113.pdf, "
+_FALTA_190 = (
+    "Pesquisa de 2026-12-17: a redação de 2027 está na Resolução CGSN 190/2026, que a consolidada só anuncia "
+    "(segmento agendado, sem texto); recusa com essa fonte faltante"
+)
+
+#: Regra x vigência: (fonte até 2026, fonte de 2027 em diante, nota). Fonte `None`: falta o texto oficial, com a
+#: pesquisa no lugar dela. `tests/test_simples_apuracao_rota.py` prova cada célula pela rota.
+_REGRAS_DO_SIMPLES: dict[str, tuple[str, str | None, str]] = {
+    "anexo por atividade e soma da segregação": (
+        _R140 + "art. 25, §1º",
+        _LC214 + "art. 18, §§4º e 5º",
+        "a soma das parcelas fecha com a receita do mês por mercado, ou recusa; de 2027 em diante a indústria vai ao "
+        "Anexo I, salvo IPI mantido",
+    ),
+    "Fator R": (
+        _R140 + "art. 26",
+        _LC214 + "art. 18, §§5º-K e 24",
+        "folha e receita na mesma janela, corte de 0,28 exato; sem folha, pendente com motivo",
+    ),
+    "Fator R no início de atividade": (
+        _R140 + "art. 26, §6º",
+        None,
+        "folha e receita do próprio mês",
+    ),
+    "receita acumulada e início de atividade": (
+        _R140 + "arts. 21 a 23",
+        _PR + "itens 5.3.2 e 5.4.2",
+        "RBT12, RBA e RBAA, interno e externo em separado; média proporcional no início de atividade",
+    ),
+    "exportação": (
+        _R140 + "art. 25, §3º",
+        _LC214 + "art. 18, §§14 e 14-A",
+        "base própria e tributos imunes fora do DAS",
+    ),
+    "substituição tributária, antecipação e monofásica": (
+        _R140 + "art. 25, §§6º a 8º",
+        _LC214 + "art. 18, §4º-A, I",
+        "sai só o tributo já recolhido; de 2027 em diante alcança IBS e CBS",
+    ),
+    "ISS retido, de outro município e em valor fixo": (
+        _R140 + "art. 25, §9º, e art. 33",
+        _R140 + "art. 25, §9º, e art. 33 (sem alteração agendada)",
+        "ISS retido sai; o de outro município fica no DAS com o destino; valor fixo com os tetos da norma",
+    ),
+    "imunidade, isenção e redução": (
+        _R140 + "arts. 30 a 35",
+        _R140 + "arts. 30 a 35 (sem alteração agendada)",
+        "só o tributo alcançado; piso de 2% do ISS fora dos subitens 7.02, 7.05 e 16.01",
+    ),
+    "cesta básica": (_R140 + "art. 36", None, "isenção e redução do ICMS específicas do Simples"),
+    "IPI e ISS simultâneos": (
+        _R140 + "art. 25, §1º, VII",
+        None,
+        "Anexo II sem o ICMS, com o ISS do Anexo III",
+    ),
+    "sublimite por UF e ano": (
+        _R140 + "arts. 9º a 12 e 24",
+        _LC214 + "arts. 13-A e 18, §§17 a 17-C",
+        "valor proporcional no início, trecho acima do sublimite, impedimento com a data do efeito",
+    ),
+    "RBT12 na 6ª faixa sem sublimite excedido": (
+        _R140 + "art. 21, III, b, e art. 22, §5º",
+        None,
+        "ICMS e ISS pela fórmula da 5ª faixa",
+    ),
+    "limite anual e exclusão": (
+        _R140 + "arts. 2º, 3º e 24",
+        _LC214 + "art. 18, §§16 e 16-A",
+        "limite adicional de exportação, excesso até 20% e acima, com a data do efeito; excluída não tem DAS",
+    ),
+    "ISS acima do teto na partilha": (
+        _R140 + "art. 21, III, a; nota (*) dos Anexos III e IV da LC 123/2006",
+        _LC214 + "art. 18, §1º-B, I; nota (*) dos Anexos XX e XXI",
+        "excedente repartido pela tabela da lei, conferida número a número com o texto",
+    ),
+    "regime de caixa": (
+        _R140 + "arts. 16, 19 e 144-C",
+        "não aplicável",
+        "a receita recebida só vale para a base do mês; 12/2026 integra o que falta receber",
+    ),
+}
+
+#: De 2027 em diante, onde a norma que falta não é a Resolução CGSN 190/2026.
+_FALTA_EM_2027 = {
+    "IPI e ISS simultâneos": (
+        "Pesquisa de 2026-12-17: a LC 227/2026 altera o art. 18, §4º, VI, da LC 123/2006 e não está versionada; "
+        "recusa com essa fonte faltante"
+    )
+}
+
+
+def _celula_do_simples(regra: str, vigencia: str) -> Celula:
+    ate_2026, de_2027, nota = _REGRAS_DO_SIMPLES[regra]
+    fonte = ate_2026 if vigencia == _ATE_2026 else de_2027
+    estado: tuple[Implementacao, Validacao, Dependencia] = (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+    )
+    if fonte == "não aplicável":
+        estado = (Implementacao.NOT_APPLICABLE, Validacao.NONE, Dependencia.NONE)
+        fonte = _LC214 + "art. 18, §3º (a opção pela receita recebida deixa de existir)"
+        nota = "pedido com regime de caixa é recusado com SIMPLES_CAIXA_EXTINTO"
+    elif fonte is None:
+        estado = (
+            Implementacao.IMPLEMENTATION_PENDING,
+            Validacao.NONE,
+            Dependencia.FONTE_OFICIAL_INDISPONIVEL,
+        )
+        nota, fonte = _FALTA_EM_2027.get(regra, _FALTA_190), ""
+    elif regra == "sublimite por UF e ano" and vigencia == _ATE_2026:
+        estado = (*estado[:2], Dependencia.FONTE_OFICIAL_INDISPONIVEL)
+        fonte = f"{fonte}; {_MANUAL}p. 79 (2018); noticia-sublimite-2026.html (2026)"
+        nota += (
+            ". Pesquisa de 2026-12-17: 2018 no manual e 2026 na notícia da Portaria CGSN 54/2025; 2019 e 2020 (Anexo "
+            "XII da resolução) e 2021 a 2025 (portarias) não estão versionados e são recusados"
+        )
+    return _c(
+        _SIMPLES_COMPLETO,
+        f"regra do Simples: {regra}",
+        *estado,
+        evidencia="tests/test_simples_apuracao_rota.py",
+        nota=f"POST /v1/tributario/simples/apuracao: {nota} (ADR 0044)",
+        fonte=fonte,
+        escopo=Escopo(regime="Simples Nacional", vigencia=vigencia),
+    )
+
+
+_CELULAS_SIMPLES_COMPLETO = tuple(
+    _celula_do_simples(regra, vigencia)
+    for regra in _REGRAS_DO_SIMPLES
+    for vigencia in (_ATE_2026, _DE_2027)
+)
+
 CELULAS: tuple[Celula, ...] = (
     *_CELULAS_NFSE_NACIONAL,
     *_CELULAS_NFSE_NACIONAL_102,
@@ -3153,6 +3297,7 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_MDFE,
     *CELULAS_UNIVERSAIS,
     *_CELULAS_OPERACAO,
+    *_CELULAS_SIMPLES_COMPLETO,
 )
 
 #: Tabela "antes → depois": como cada célula era classificada na matriz antiga (uma dimensão) e por quê.
@@ -3204,7 +3349,12 @@ def validar() -> list[str]:
     erros: list[str] = []
     vistas: set[tuple[str, str, Escopo]] = set()
     categorias = (*DOCUMENTOS, *DOMINIOS_UNIVERSAIS)
-    capacidades_validas = (*CAPACIDADES, *CAPACIDADES_UNIVERSAIS, *CAPACIDADES_OPERACAO)
+    capacidades_validas = (
+        *CAPACIDADES,
+        *CAPACIDADES_UNIVERSAIS,
+        *CAPACIDADES_OPERACAO,
+        *(f"regra do Simples: {regra}" for regra in _REGRAS_DO_SIMPLES),
+    )
 
     for celula in CELULAS:
         chave = (celula.documento, celula.capacidade, celula.escopo)

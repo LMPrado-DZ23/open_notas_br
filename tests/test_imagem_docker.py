@@ -61,6 +61,21 @@ NAO_E_LEITURA_DE_RUNTIME = {
     "sources/oficiais/lc123/lcp123.htm": (
         "app/tributario/simples_previa.py: rótulo de procedência de `fontes()`; o hash vem do JSON"
     ),
+    "sources/oficiais/motor-tributario-2-2026-12-13/resolucao-cgsn-140-2018-vigente.json": (
+        "app/tributario/simples_apuracao.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
+    "sources/oficiais/simples-completo-2026-12-17/manual-pgdas-d-2018-2026-v20261113.pdf": (
+        "app/tributario/simples_apuracao.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
+    "sources/oficiais/simples-completo-2026-12-17/noticia-sublimite-2026.html": (
+        "app/tributario/simples_apuracao.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
+    "sources/oficiais/simples-completo-2026-12-17/resolucao-cgsn-196-2026-vigente.json": (
+        "app/tributario/simples_apuracao.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
+    "sources/oficiais/simples-completo-2026-12-17/perguntas-e-respostas-simples-nacional.pdf": (
+        "app/tributario/simples_apuracao.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
     "sources/oficiais/insumos-2026-12-03/nfe/manuais/Anexo-I-Leiaute-e-Regra-de-Validao-NF-e-e-NFC-e.pdf": (
         "app/tributario/regimes.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
     ),

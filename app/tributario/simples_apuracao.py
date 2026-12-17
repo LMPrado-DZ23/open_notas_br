@@ -37,12 +37,12 @@ from app.tributario.simples_receita import (
     SUBITENS_SEM_PISO,
     ZERO,
     Apuracao,
-    Atividade,
+    AtividadeSimples,
     Estabelecimento,
     MesAnterior,
     ParcelaReceita,
     Qualificacao,
-    Regime,
+    RegimeReceita,
     TipoQualificacao,
     dinheiro,
 )
@@ -74,7 +74,6 @@ REGRA_ARREDONDAMENTO: Final = (
     "trecho da parcela; total é a soma dos tributos (manual do PGDAS-D de 13/11/2026, cap. 12)"
 )
 _T = TipoQualificacao
-_PASTA: Final = "sources/oficiais/simples-completo-2026-12-17"
 _DA_EXPORTACAO: Final = {
     False: (frozenset({"Cofins", "PIS/Pasep", "IPI", "ICMS", "ISS"}), f"{R140}, art. 25, §3º"),
     True: (
@@ -93,27 +92,27 @@ FONTES_DAS_REGRAS: Final = (
     Fonte(
         "Manual do PGDAS-D e Defis de 13/11/2026",
         "itens 6.6, 8.1 a 8.4 e capítulo 12 (exemplos de cálculo)",
-        f"{_PASTA}/manual-pgdas-d-2018-2026-v20261113.pdf",
+        "sources/oficiais/simples-completo-2026-12-17/manual-pgdas-d-2018-2026-v20261113.pdf",
         "1786a9badcd6676567b8a2ce27c6f11466b3abaf1ea1330a27eef31ec013119f",
     ),
 )
 FONTE_SUBLIMITE_2026: Final = Fonte(
     "Notícia do Portal do Simples Nacional: sublimite para 2026 (Portaria CGSN 54/2025)",
     "R$ 3.600.000,00 em todos os Estados e no Distrito Federal",
-    f"{_PASTA}/noticia-sublimite-2026.html",
+    "sources/oficiais/simples-completo-2026-12-17/noticia-sublimite-2026.html",
     "57f5d04490b934017f0191a6ccea0001b7dc0dc49fa11984dd4fddb58e5c8444",
 )
 FONTES_DE_2027: Final = (
     Fonte(
         "Resolução CGSN 196/2026",
         "art. 2º (efeitos em 01/01/2027): art. 21, III, e art. 25-A da Resolução CGSN 140/2018",
-        f"{_PASTA}/resolucao-cgsn-196-2026-vigente.json",
+        "sources/oficiais/simples-completo-2026-12-17/resolucao-cgsn-196-2026-vigente.json",
         "b6e06ae2661e0e61004021c25c3aa4c76c7afd9d7df5c7e1f4141b3ae2c098f0",
     ),
     Fonte(
         "Perguntas e Respostas do Simples Nacional",
         "itens 5.3.2 e 5.4.2 (regra a partir de 2027)",
-        f"{_PASTA}/perguntas-e-respostas-simples-nacional.pdf",
+        "sources/oficiais/simples-completo-2026-12-17/perguntas-e-respostas-simples-nacional.pdf",
         "08667b6c34527f12bce5db5391b377e3ed84f8dff6ba37b142427bb05a50d73f",
     ),
 )
@@ -145,7 +144,7 @@ class TributoDaParcela:
 class ParcelaApurada:
     estabelecimento: str
     uf: str
-    atividade: Atividade
+    atividade: AtividadeSimples
     exportacao: bool
     receita: Decimal
     contratante_publico: bool
@@ -213,7 +212,7 @@ class Pendencia:
 @dataclass(frozen=True, slots=True)
 class ResultadoApuracao:
     competencia: str
-    regime: Regime
+    regime: RegimeReceita
     #: `calculada` ou `pendente` (com pendência, os totais são nulos).
     situacao: str
     receitas: tuple[ReceitaAcumulada, ...]
@@ -362,7 +361,7 @@ def _exigir_historico(mes: _Mes) -> None:
 def _base_de_calculo(mes: _Mes) -> dict[bool, Decimal]:
     """Base por mercado: a receita do mês ou, no regime de caixa, a recebida."""
     entrada = mes.entrada
-    if entrada.regime is Regime.COMPETENCIA:
+    if entrada.regime is RegimeReceita.COMPETENCIA:
         if entrada.recebida_interna is not None or entrada.recebida_externa is not None:
             raise _recusa(
                 "SIMPLES_RECEBIDA_FORA_DO_CAIXA", "receita recebida só vale no regime de caixa"
@@ -516,25 +515,25 @@ def _fator_r(mes: _Mes) -> FatorR | Pendencia:
 
 def _anexo(mes: _Mes, parcela: ParcelaReceita, fator: FatorR | None) -> str:
     atividade = parcela.atividade
-    if atividade is Atividade.INDUSTRIA:
+    if atividade is AtividadeSimples.INDUSTRIA:
         # LC 123/2006, art. 18, §§4º, I e II, e 5º: de 2027 em diante, Anexo I, salvo IPI mantido.
         return "I" if mes.reforma and not parcela.ipi_mantido else "II"
-    if atividade is Atividade.SERVICO_FATOR_R and fator is not None:
+    if atividade is AtividadeSimples.SERVICO_FATOR_R and fator is not None:
         return fator.anexo
     return {
-        Atividade.REVENDA: "I",
-        Atividade.IPI_E_ISS: "II",
-        Atividade.SERVICO_ANEXO_IV: "IV",
+        AtividadeSimples.REVENDA: "I",
+        AtividadeSimples.IPI_E_ISS: "II",
+        AtividadeSimples.SERVICO_ANEXO_IV: "IV",
     }.get(atividade, "III")
 
 
 # -------------------------------------------------------------------------------- tributos de cada parcela
 
 
-def _tributos_da_atividade(mes: _Mes, atividade: Atividade, anexo: str) -> list[str]:
+def _tributos_da_atividade(mes: _Mes, atividade: AtividadeSimples, anexo: str) -> list[str]:
     """Tributos que a atividade recolhe no DAS, antes de exportação, sublimite e qualificação."""
     colunas = list(mes.tabela.partilhas[anexo].colunas)
-    if atividade is Atividade.IPI_E_ISS:
+    if atividade is AtividadeSimples.IPI_E_ISS:
         return [nome for nome in colunas if nome != "ICMS"] + ["ISS"]
     if atividade in SEM_ISS:
         colunas = [nome for nome in colunas if nome != "ISS"]
@@ -566,7 +565,7 @@ def _compor(
             exigidos=precisa,
         )
 
-    if parcela.atividade is Atividade.IPI_E_ISS:
+    if parcela.atividade is AtividadeSimples.IPI_E_ISS:
         outro, entra = "III", "ISS"
     elif parcela.atividade in COM_ICMS_DO_ANEXO_I:
         outro, entra = "I", "ICMS"
@@ -679,7 +678,7 @@ def _fundamento(mes: _Mes, anexo: str, qualificacao: Qualificacao | None) -> str
 
 
 def _conferir_atividade(mes: _Mes, parcela: ParcelaReceita) -> None:
-    if mes.reforma and parcela.atividade is Atividade.IPI_E_ISS:
+    if mes.reforma and parcela.atividade is AtividadeSimples.IPI_E_ISS:
         raise _sem_fonte(
             "SIMPLES_IPI_E_ISS_2027",
             "atividade com IPI e ISS de 2027 em diante",
@@ -707,7 +706,7 @@ def _apurar_parcela(
     exigidos = [nome for nome in tributos if nome not in fora]
     qualificados = {q.tributo: q for q in parcela.qualificacoes}
     passos = [f"{atividade}: Anexo {anexo} ({R140}, {FUNDAMENTO_ATIVIDADE[atividade]})"]
-    if atividade is Atividade.SERVICO_FATOR_R and fator is not None:
+    if atividade is AtividadeSimples.SERVICO_FATOR_R and fator is not None:
         passos.append(
             f"Fator R = {fator.folha} / {fator.receita} = {fator.exibido()}; {fator.regra}"
         )
@@ -873,7 +872,7 @@ def apurar(entrada: Apuracao) -> ResultadoApuracao:
             limites.append(_acompanhar("sublimite", uf, exportacao, situacao))
 
     segregadas = [(e, p) for e in entrada.estabelecimentos for p in e.parcelas]
-    usa_fator = any(p.atividade is Atividade.SERVICO_FATOR_R for _, p in segregadas)
+    usa_fator = any(p.atividade is AtividadeSimples.SERVICO_FATOR_R for _, p in segregadas)
     fator = _fator_r(mes) if usa_fator else None
     parcelas: list[ParcelaApurada] = []
     pendencias: list[Pendencia] = []
@@ -892,7 +891,7 @@ def apurar(entrada: Apuracao) -> ResultadoApuracao:
     for estabelecimento, parcela in segregadas:
         identificador = estabelecimento.identificador
         if isinstance(fator, Pendencia):
-            if parcela.atividade is Atividade.SERVICO_FATOR_R:
+            if parcela.atividade is AtividadeSimples.SERVICO_FATOR_R:
                 pendencias.append(
                     Pendencia(fator.codigo, fator.motivo, identificador, fator.fonte_faltante)
                 )

@@ -366,6 +366,15 @@ class Cliente:
             )
         )
 
+    def apurar_simples(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/tributario/simples/apuracao` — o mês do Simples com a receita segregada.
+
+        Vai o mês (receita por estabelecimento, atividade e qualificação de cada tributo) e o histórico mensal de
+        receita e folha, em **texto decimal**. Volta o valor por tributo e parcela, com Fator R, sublimite, limite,
+        memória e fontes. Sem a folha que o Fator R pede, `situacao` é `pendente` e os totais são nulos, nunca zero.
+        """
+        return self._json(self._pedir("POST", "/v1/tributario/simples/apuracao", corpo=pedido))
+
     def calcular_por_regime(self, pedido: dict[str, Any]) -> dict[str, Any]:
         """`POST /v1/tributario/regime/calcular` — tributos do item no Lucro Presumido ou no Lucro Real.
 

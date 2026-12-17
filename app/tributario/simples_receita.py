@@ -20,7 +20,7 @@ R140: Final = "Res. CGSN 140/2018"
 LC123: Final = "LC 123/2006"
 
 
-class Atividade(StrEnum):
+class AtividadeSimples(StrEnum):
     """Grupos de receita do art. 25, §1º, da Res. CGSN 140/2018, como o PGDAS-D os pede."""
 
     REVENDA = "revenda"
@@ -35,24 +35,26 @@ class Atividade(StrEnum):
     IPI_E_ISS = "ipi_e_iss"
 
 
-FUNDAMENTO_ATIVIDADE: Final[dict[Atividade, str]] = {
-    Atividade.REVENDA: "art. 25, §1º, I",
-    Atividade.INDUSTRIA: "art. 25, §1º, II",
-    Atividade.SERVICO_ANEXO_III: "art. 25, §1º, III",
-    Atividade.SERVICO_ANEXO_IV: "art. 25, §1º, IV",
-    Atividade.SERVICO_FATOR_R: "art. 25, §1º, V, e art. 26",
-    Atividade.LOCACAO_BENS_MOVEIS: "art. 25, §1º, VI: Anexo III sem o ISS",
-    Atividade.ESCRITORIO_CONTABIL_ISS_FIXO: (
+FUNDAMENTO_ATIVIDADE: Final[dict[AtividadeSimples, str]] = {
+    AtividadeSimples.REVENDA: "art. 25, §1º, I",
+    AtividadeSimples.INDUSTRIA: "art. 25, §1º, II",
+    AtividadeSimples.SERVICO_ANEXO_III: "art. 25, §1º, III",
+    AtividadeSimples.SERVICO_ANEXO_IV: "art. 25, §1º, IV",
+    AtividadeSimples.SERVICO_FATOR_R: "art. 25, §1º, V, e art. 26",
+    AtividadeSimples.LOCACAO_BENS_MOVEIS: "art. 25, §1º, VI: Anexo III sem o ISS",
+    AtividadeSimples.ESCRITORIO_CONTABIL_ISS_FIXO: (
         "art. 25, §1º, VIII: Anexo III sem o ISS, pago em valor fixo ao Município"
     ),
-    Atividade.TRANSPORTE_INTERMUNICIPAL: "art. 25, §1º, IX: Anexo III sem o ISS, com o ICMS do Anexo I",
-    Atividade.COMUNICACAO: "art. 25, §1º, IX: Anexo III sem o ISS, com o ICMS do Anexo I",
-    Atividade.IPI_E_ISS: "art. 25, §1º, VII: Anexo II sem o ICMS, com o ISS do Anexo III",
+    AtividadeSimples.TRANSPORTE_INTERMUNICIPAL: "art. 25, §1º, IX: Anexo III sem o ISS, com o ICMS do Anexo I",
+    AtividadeSimples.COMUNICACAO: "art. 25, §1º, IX: Anexo III sem o ISS, com o ICMS do Anexo I",
+    AtividadeSimples.IPI_E_ISS: "art. 25, §1º, VII: Anexo II sem o ICMS, com o ISS do Anexo III",
 }
-COM_ICMS_DO_ANEXO_I: Final = frozenset({Atividade.TRANSPORTE_INTERMUNICIPAL, Atividade.COMUNICACAO})
+COM_ICMS_DO_ANEXO_I: Final = frozenset(
+    {AtividadeSimples.TRANSPORTE_INTERMUNICIPAL, AtividadeSimples.COMUNICACAO}
+)
 SEM_ISS: Final = COM_ICMS_DO_ANEXO_I | {
-    Atividade.LOCACAO_BENS_MOVEIS,
-    Atividade.ESCRITORIO_CONTABIL_ISS_FIXO,
+    AtividadeSimples.LOCACAO_BENS_MOVEIS,
+    AtividadeSimples.ESCRITORIO_CONTABIL_ISS_FIXO,
 }
 
 
@@ -103,7 +105,7 @@ CESTA_BASICA: Final = frozenset({_T.ISENCAO_CESTA_BASICA, _T.REDUCAO_CESTA_BASIC
 SUBITENS_SEM_PISO: Final = frozenset({"7.02", "7.05", "16.01"})
 
 
-class Regime(StrEnum):
+class RegimeReceita(StrEnum):
     COMPETENCIA = "competencia"
     CAIXA = "caixa"
 
@@ -120,7 +122,7 @@ class Qualificacao:
 class ParcelaReceita:
     """Receita de uma atividade com a mesma qualificação, já líquida de cancelamento, devolução e desconto."""
 
-    atividade: Atividade
+    atividade: AtividadeSimples
     receita: Decimal
     exportacao: bool = False
     qualificacoes: tuple[Qualificacao, ...] = ()
@@ -186,7 +188,7 @@ class Apuracao:
     historico: tuple[MesAnterior, ...] = ()
     #: Folha do próprio mês, usada só no mês de início de atividade.
     folha_do_mes: Folha | None = None
-    regime: Regime = Regime.COMPETENCIA
+    regime: RegimeReceita = RegimeReceita.COMPETENCIA
     recebida_interna: Decimal | None = None
     recebida_externa: Decimal | None = None
     #: Caixa no PA 12/2026: declara que os valores a receber em 31/12/2026 já estão na base (art. 144-C).

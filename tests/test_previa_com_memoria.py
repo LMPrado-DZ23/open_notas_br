@@ -283,6 +283,7 @@ class TestAritmeticaEIbsCbs:
 #: fonte com hash (provado acima); rota nova sob estes prefixos obriga a decidir aqui.
 PREVIAS = {
     "POST /v1/tributario/simples/previa",
+    "POST /v1/tributario/simples/apuracao",  # provada em test_simples_apuracao_rota.py
     "POST /v1/tributario/regime/calcular",
     "POST /v1/tributario/calcular",
     "POST /v1/tributario/simular",

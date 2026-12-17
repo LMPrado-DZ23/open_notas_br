@@ -2851,6 +2851,15 @@ Corpo: `application/json`: CalculoRegimeIn
 - `200`: Successful Response
 - `422`: PEDIDO_INVALIDO (entrada ou combinação recusada, com `motivo`) ou TRIBUTO_NAO_SUPORTADO (tributo que o Simples ou o MEI recolhe no DAS, ou que a lei afasta do MEI, com `motivo` e `fonte_faltante`)
 
+### `POST /v1/tributario/simples/apuracao`
+
+Apuração do Simples no mês: receita segregada, Fator R, sublimite, limite e valor por tributo
+
+Corpo: `application/json`: ApuracaoSimplesIn
+
+- `200`: Successful Response
+- `422`: PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO ou SIMPLES_SEM_TABELA_VIGENTE, com `motivo` e `fonte_faltante` no corpo
+
 ### `POST /v1/tributario/simples/previa`
 
 Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória e fontes

@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from app.tributario.simples import NaoSuportado, SimplesInvalido
 from app.tributario.simples_apuracao import Excluida, ResultadoApuracao, SituacaoTributo, apurar
-from app.tributario.simples_receita import Apuracao, Atividade, ParcelaReceita, Regime
+from app.tributario.simples_receita import Apuracao, AtividadeSimples, ParcelaReceita, RegimeReceita
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -526,7 +526,7 @@ def test_caixa_com_excesso_aplica_a_razao_da_competencia() -> None:
             "3500000.00",
             50_000,
             receita_interna=d("200000.00"),
-            regime=Regime.CAIXA,
+            regime=RegimeReceita.CAIXA,
             recebida_interna=d("50000.00"),
             recebida_externa=d("0.00"),
         )
@@ -539,8 +539,8 @@ def test_caixa_com_excesso_aplica_a_razao_da_competencia() -> None:
     [
         ({"recebida_interna": d(1)}, "SIMPLES_RECEBIDA_FORA_DO_CAIXA"),
         ({"recebida_externa": d(0)}, "SIMPLES_RECEBIDA_FORA_DO_CAIXA"),
-        ({"regime": Regime.CAIXA, "recebida_interna": d(1)}, "SIMPLES_CAIXA_SEM_RECEBIDA"),
-        ({"regime": Regime.CAIXA, "recebida_externa": d(1)}, "SIMPLES_CAIXA_SEM_RECEBIDA"),
+        ({"regime": RegimeReceita.CAIXA, "recebida_interna": d(1)}, "SIMPLES_CAIXA_SEM_RECEBIDA"),
+        ({"regime": RegimeReceita.CAIXA, "recebida_externa": d(1)}, "SIMPLES_CAIXA_SEM_RECEBIDA"),
     ],
 )
 def test_campos_do_regime_de_caixa(extras: dict[str, Any], codigo: str) -> None:
@@ -549,7 +549,7 @@ def test_campos_do_regime_de_caixa(extras: dict[str, Any], codigo: str) -> None:
 
 def test_dezembro_de_2026_no_caixa_pede_o_que_falta_receber() -> None:
     caixa = {
-        "regime": Regime.CAIXA,
+        "regime": RegimeReceita.CAIXA,
         "recebida_interna": d("1.00"),
         "recebida_externa": d("0.00"),
     }
@@ -563,7 +563,7 @@ def test_dezembro_de_2026_no_caixa_pede_o_que_falta_receber() -> None:
 def test_caixa_acaba_em_2027() -> None:
     pedido = em_2027(
         parcela("revenda", 1),
-        regime=Regime.CAIXA,
+        regime=RegimeReceita.CAIXA,
         recebida_interna=d("1.00"),
         recebida_externa=d("0.00"),
     )
@@ -869,5 +869,5 @@ def test_propriedade_somas_fecham_e_nada_e_negativo(
     locais = sum((t.devido for t in r.total_por_tributo if t.tributo in ("ICMS", "ISS")), d(0))
     assert sum((x.valor for x in r.destinos), d(0)) == locais
     assert r.valor_devido <= receita * 33 / 100 + len(linhas)
-    assert {p.atividade for p in r.parcelas} <= set(Atividade)
+    assert {p.atividade for p in r.parcelas} <= set(AtividadeSimples)
     assert apurar(pedido) == r  # mesma entrada, mesmo resultado

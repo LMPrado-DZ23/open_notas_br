@@ -10,7 +10,7 @@ from typing import Any
 from app.tributario.simples_apuracao import ParcelaApurada, ResultadoApuracao
 from app.tributario.simples_receita import (
     Apuracao,
-    Atividade,
+    AtividadeSimples,
     Estabelecimento,
     Folha,
     MesAnterior,
@@ -58,7 +58,7 @@ def q(tributo: str, tipo: str, reducao: object = None) -> Qualificacao:
 
 
 def parcela(atividade: str, receita: object, *quals: Qualificacao, **extras: Any) -> ParcelaReceita:
-    return ParcelaReceita(Atividade(atividade), d(receita), qualificacoes=quals, **extras)
+    return ParcelaReceita(AtividadeSimples(atividade), d(receita), qualificacoes=quals, **extras)
 
 
 def estabelecimento(
