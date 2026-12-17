@@ -1114,9 +1114,10 @@ class Cliente:
     # --- Contrato v2: o mesmo envelope para todo modelo com motor (`GET /v2/capacidades`) ----------
 
     def emitir_v2(self, modelo: str, referencia: str, pedido: dict[str, Any]) -> dict[str, Any]:
-        """`POST /v2/{modelo}/documentos` — emite NF-e, NFC-e, NFS-e nacional, CT-e, CT-e OS, CT-e Simplificado ou MDF-e.
+        """`POST /v2/{modelo}/documentos` — emite um documento de qualquer modelo com motor no v2.
 
-        `modelo` é o do contrato (`nfe`, `nfce`, `nfse-nacional`, `cte`, `cteos`, `cte-simplificado`, `mdfe`). A
+        `modelo` é o do contrato (`nfe`, `nfce`, `nfse-nacional`, `cte`, `cteos`, `cte-simplificado`, `mdfe`,
+        `nfcom`, `nfag`, `nfgas`, `nf3e`). A
         `referencia` (32 letras ou dígitos) vai no pedido e é a chave de idempotência: repetir o mesmo corpo devolve o
         mesmo documento, sem novo envio. A rejeição da autoridade não é erro: vem em `estado` e `rejeicao`.
         """

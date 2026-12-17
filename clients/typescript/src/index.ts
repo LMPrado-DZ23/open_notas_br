@@ -423,7 +423,11 @@ export type ModeloV2 =
   | "cte"
   | "cteos"
   | "cte-simplificado"
-  | "mdfe";
+  | "mdfe"
+  | "nfcom"
+  | "nfag"
+  | "nfgas"
+  | "nf3e";
 
 /** Documento do contrato v2: o mesmo envelope para todo modelo (`/v2/{modelo}/documentos`). */
 export interface DocumentoV2 {

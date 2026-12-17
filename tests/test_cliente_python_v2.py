@@ -102,3 +102,19 @@ def test_arquivo_no_tipo_certo_ou_erro(nome, argumentos, corpo, caminho) -> None
     cliente, _ = _cliente(b"{}")
     with pytest.raises(ErroDeRede):
         getattr(cliente, nome)("mdfe", REF, *argumentos)
+
+
+def test_modelos_do_cliente_sao_os_que_tem_motor_no_v2() -> None:
+    """O tipo `ModeloV2` do TypeScript e a docstring do `emitir_v2` citam todo modelo com motor, e só eles."""
+    import re
+    from pathlib import Path
+
+    from app.contrato_v2.modelos import MODELOS
+
+    com_motor = {str(modelo) for modelo, cfg in MODELOS.items() if cfg.motor_v2}
+    ts = Path("clients/typescript/src/index.ts").read_text(encoding="utf-8")
+    uniao = re.search(r"export type ModeloV2 =(.*?);", ts, re.S)
+    assert uniao is not None
+    assert set(re.findall(r'"([^"]+)"', uniao.group(1))) == com_motor
+    citados = set(re.findall(r"`([a-z0-9-]+)`", Cliente.emitir_v2.__doc__ or ""))
+    assert citados & {str(modelo) for modelo in MODELOS} == com_motor

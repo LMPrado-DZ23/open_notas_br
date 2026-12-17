@@ -369,9 +369,10 @@ async def _estado(db: AsyncSession, registro: DocumentoV2, documento: FiscalDocu
 
 def _resposta_gravada(documento: FiscalDocument) -> dict[str, Any] | None:
     """`cStat` e `xMotivo` literais da autoridade; `SEM_CONF` é rótulo interno e não sai (ONB-033)."""
-    if not (documento.codigo_status or "").isdigit():
+    cstat = documento.codigo_status or ""
+    if not cstat.isdigit():
         return None
-    return {"cStat": documento.codigo_status, "xMotivo": documento.mensagem_status}
+    return {"cStat": cstat, "xMotivo": documento.mensagem_status}
 
 
 async def _saida(

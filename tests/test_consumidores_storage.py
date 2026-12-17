@@ -67,6 +67,12 @@ DOWNLOADS = frozenset(
         "GET /v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
         "GET /v2/nfgas/documentos/{referencia}/pdf",
         "GET /v2/nfgas/documentos/{referencia}/xml",
+        # CT-e, CT-e OS, CT-e Simplificado, MDF-e e NFS-e nacional: rotas literais do v2.
+        *(
+            f"GET /v2/{modelo}/documentos/{{referencia}}/{arquivo}"
+            for modelo in ("cte", "cteos", "cte-simplificado", "mdfe", "nfse-nacional")
+            for arquivo in ("xml", "pdf", "eventos/{tipo}/{sequencia}/xml")
+        ),
     }
 )
 #: PDF montado do XML guardado, que no cenário é real: o controle positivo é o PDF, não um erro igual para os dois.
