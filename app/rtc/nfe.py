@@ -232,7 +232,13 @@ def conferir_suframa_do_emitente(
 
 
 def ncm_permite_cbs_zero(ncm: str) -> bool:
-    """Condição 01 da exceção 3 da UB56-10: armas, fumo, bebidas alcoólicas, automóveis e perfumaria ficam fora."""
+    """Condição 01 da exceção 3 da UB56-10 (NT 2025.002-RTC v1.61, p. 60), a mesma lista da UB66a-20.
+
+    A CBS zero é permitida quando o NCM **não** inicia por: "a) 93 (armas e munições); b) 24 (fumos e derivados); c) 2203 a
+    2208 (bebidas alcoólicas); d) 8703 (automóveis de passageiros); e) 33, exceto 3303 a 3307 (produtos de perfumaria ou
+    de toucador)". Na letra e, a exceção devolve a permissão: 3303 a 3307 **são permitidos**, e o resto do capítulo 33
+    (3301 e 3302) não é.
+    """
     if ncm.startswith("33"):
         return "3303" <= ncm[:4] <= "3307"
     return not (ncm.startswith(("93", "24", "8703")) or "2203" <= ncm[:4] <= "2208")

@@ -16,7 +16,7 @@ import pytest
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.cte import ibscbs as cte
 from app.cte import ibscbs_pedido
-from app.cte.schemas import CTeIn
+from app.cte.schemas import CTeIn, IbsCbsIn
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
 from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
@@ -154,6 +154,28 @@ def test_cte_aceita_o_que_a_norma_aceita(tributo, ctx) -> None:
 )
 def test_cte_recusa_com_a_rejeicao(tributo, ctx, cstats) -> None:
     assert _cte(tributo, **ctx) == cstats
+
+
+@pytest.mark.parametrize("modelo", ["cte", "cteos"])
+@pytest.mark.parametrize(
+    ("codigo", "doacao", "cstats"),
+    [
+        ("410003", True, []),  # TipoDoacao 1: exige
+        ("410003", False, ["1057"]),
+        ("410001", True, ["1056"]),  # TipoDoacao 0: veda
+        ("410001", False, []),
+        (VENDA, True, []),  # TipoDoacao 2: só se tributada, e quem diz é o contribuinte
+        (VENDA, False, []),
+    ],
+)
+def test_inddoacao_do_pedido_chega_aos_indicadores(modelo, codigo, doacao, cstats) -> None:
+    """Do pedido HTTP à conferência: `doacao` presente e ausente (o padrão do campo), sem erro interno."""
+    corpo: dict[str, Any] = {"cst": codigo[:3], "c_class_trib": codigo}
+    if doacao:
+        corpo["doacao"] = True
+    if codigo == VENDA:
+        corpo["valores"] = ibscbs_2026()["valores"]
+    assert _cte(IbsCbsIn(**corpo).para_dominio(), modelo=modelo) == cstats
 
 
 def test_mensagem_do_cte_cita_norma_regra_rejeicao_e_valores() -> None:

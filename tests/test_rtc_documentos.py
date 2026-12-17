@@ -324,6 +324,8 @@ def test_recusa_com_a_regra_e_a_rejeicao(item, ctx, esperadas) -> None:
         ("93020000", MANAUS, MANAUS, False),
         ("87032100", MANAUS, MANAUS, False),
         ("87042100", MANAUS, MANAUS, True),
+        # letra e: "33, exceto 3303 a 3307": a perfumaria é permitida, o resto do capítulo 33 não
+        ("33010010", MANAUS, MANAUS, False),
         ("33021000", MANAUS, MANAUS, False),
         ("33030010", MANAUS, MANAUS, True),
         ("33079000", MANAUS, MANAUS, True),
