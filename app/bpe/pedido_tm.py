@@ -26,10 +26,10 @@ from app.bpe.pedido import (
     ContingenciaBPeIn,
     Data,
     EmitenteBPeIn,
-    Icms00In,
-    Icms20In,
-    Icms45In,
-    Icms90In,
+    Icms00BpeIn,
+    Icms20BpeIn,
+    Icms45BpeIn,
+    Icms90BpeIn,
     IcmsSnIn,
     InfAdicBpeIn,
 )
@@ -63,10 +63,10 @@ class ComponenteTMIn(Estrito):
 class ImpTMIn(Estrito):
     """`det/imp`: exatamente um grupo de ICMS (`TImp`) e `infAdFisco`; sem IBS/CBS (indisponível)."""
 
-    ICMS00: Icms00In | None = None
-    ICMS20: Icms20In | None = None
-    ICMS45: Icms45In | None = None
-    ICMS90: Icms90In | None = None
+    ICMS00: Icms00BpeIn | None = None
+    ICMS20: Icms20BpeIn | None = None
+    ICMS45: Icms45BpeIn | None = None
+    ICMS90: Icms90BpeIn | None = None
     ICMSSN: IcmsSnIn | None = None
     infAdFisco: str | None = Field(default=None, min_length=1, max_length=2000)
 

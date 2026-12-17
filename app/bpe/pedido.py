@@ -192,7 +192,7 @@ class ViagemIn(Estrito):
     infTravessia: TravessiaIn | None = None
 
 
-class ComponenteIn(Estrito):
+class ComponenteBpeIn(Estrito):
     tpComp: Literal["01", "02", "03", "04", "05", "06", "99"]
     vComp_cents: Centavos
 
@@ -206,7 +206,7 @@ class ValorBPeIn(Estrito):
     tpDesconto: str | None = Field(default=None, pattern=r"^(0[1-9]|1[0-3]|99)$")
     xDesconto: str | None = Field(default=None, min_length=2, max_length=100)
     cDesconto: str | None = Field(default=None, min_length=2, max_length=20)
-    Comp: list[ComponenteIn] = Field(min_length=1, max_length=99)
+    Comp: list[ComponenteBpeIn] = Field(min_length=1, max_length=99)
 
 
 class _Desoneracao(Estrito):
@@ -221,14 +221,14 @@ class _Desoneracao(Estrito):
         return self
 
 
-class Icms00In(Estrito):
+class Icms00BpeIn(Estrito):
     CST: Literal["00"]
     vBC_cents: Centavos
     pICMS_ppm: Ppm
     vICMS_cents: Centavos
 
 
-class Icms20In(_Desoneracao):
+class Icms20BpeIn(_Desoneracao):
     CST: Literal["20"]
     pRedBC_ppm: Ppm
     vBC_cents: Centavos
@@ -238,13 +238,13 @@ class Icms20In(_Desoneracao):
     cBenef: str | None = Field(default=None, pattern=CBENEF)
 
 
-class Icms45In(_Desoneracao):
+class Icms45BpeIn(_Desoneracao):
     CST: Literal["40", "41", "51"]
     vICMSDeson_cents: Centavos | None = None
     cBenef: str | None = Field(default=None, pattern=CBENEF)
 
 
-class Icms90In(_Desoneracao):
+class Icms90BpeIn(_Desoneracao):
     CST: Literal["90"]
     pRedBC_ppm: Ppm | None = None
     vBC_cents: Centavos
@@ -260,17 +260,17 @@ class IcmsSnIn(Estrito):
     indSN: Literal["1"]
 
 
-class IbsUfIn(Estrito):
+class IbsUfBpeIn(Estrito):
     pIBSUF_ppm: Ppm
     vIBSUF_cents: Centavos
 
 
-class IbsMunIn(Estrito):
+class IbsMunBpeIn(Estrito):
     pIBSMun_ppm: Ppm
     vIBSMun_cents: Centavos
 
 
-class CbsIn(Estrito):
+class CbsBpeIn(Estrito):
     pCBS_ppm: Ppm
     vCBS_cents: Centavos
 
@@ -279,13 +279,13 @@ class GrupoIbsCbsIn(Estrito):
     """`gIBSCBS` sem diferimento, devolução, redução nem tributação regular."""
 
     vBC_cents: Centavos
-    gIBSUF: IbsUfIn
-    gIBSMun: IbsMunIn
+    gIBSUF: IbsUfBpeIn
+    gIBSMun: IbsMunBpeIn
     vIBS_cents: Centavos
-    gCBS: CbsIn
+    gCBS: CbsBpeIn
 
 
-class IbsCbsIn(Estrito):
+class IbsCbsBpeIn(Estrito):
     """Grupo `IBSCBS` do bilhete (NT BP-e 2025.001 RTC v1.14a). CST e cClassTrib vêm do cliente (ONB-010)."""
 
     CST: str = Field(pattern=r"^[0-9]{3}$")
@@ -297,14 +297,14 @@ class IbsCbsIn(Estrito):
 class ImpBPeIn(Estrito):
     """Exatamente um grupo de ICMS (escolha do `TImp`); IBSCBS e vTotDFe da reforma."""
 
-    ICMS00: Icms00In | None = None
-    ICMS20: Icms20In | None = None
-    ICMS45: Icms45In | None = None
-    ICMS90: Icms90In | None = None
+    ICMS00: Icms00BpeIn | None = None
+    ICMS20: Icms20BpeIn | None = None
+    ICMS45: Icms45BpeIn | None = None
+    ICMS90: Icms90BpeIn | None = None
     ICMSSN: IcmsSnIn | None = None
     vTotTrib_cents: Centavos | None = None
     infAdFisco: str | None = Field(default=None, min_length=1, max_length=2000)
-    IBSCBS: IbsCbsIn | None = None
+    IBSCBS: IbsCbsBpeIn | None = None
     vTotDFe_cents: Centavos | None = None
 
     @model_validator(mode="after")
@@ -337,7 +337,7 @@ class CartaoIn(Estrito):
     infAdCard: str | None = Field(default=None, min_length=1, max_length=2000)
 
 
-class PagamentoIn(Estrito):
+class PagamentoBpeIn(Estrito):
     tPag: Literal["01", "02", "03", "04", "05", "06", "99"]
     xPag: str | None = Field(default=None, min_length=2, max_length=100)
     nDocPag: str | None = Field(default=None, min_length=2, max_length=20)
@@ -371,7 +371,7 @@ class DocumentoBPeIn(Estrito):
     infViagem: list[ViagemIn] = Field(min_length=1, max_length=99)
     infValorBPe: ValorBPeIn
     imp: ImpBPeIn
-    pag: list[PagamentoIn] = Field(min_length=1, max_length=10)
+    pag: list[PagamentoBpeIn] = Field(min_length=1, max_length=10)
     autXML: list[AutXmlBpeIn] | None = Field(default=None, max_length=10)
     infAdic: InfAdicBpeIn | None = None
 

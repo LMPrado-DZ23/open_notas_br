@@ -30,7 +30,7 @@ from app.bpe.pedido import (
     EmitenteBPeIn,
     EnderecoBpeIn,
     EnderEmitIn,
-    IbsCbsIn,
+    IbsCbsBpeIn,
     Totais,
 )
 from app.core.fiscal import FUSO_BRASILIA, dh_emi
@@ -159,7 +159,7 @@ def plano(pai: etree._Element, tag: str, grupo_in) -> None:
             sub(grupo, chave, valor)
 
 
-def ibscbs(imp: etree._Element, ibscbs: IbsCbsIn | None) -> None:
+def ibscbs(imp: etree._Element, ibscbs: IbsCbsBpeIn | None) -> None:
     """Grupo `IBSCBS` (CST, cClassTrib, indDoacao e `gIBSCBS` simples) sob `imp` (BP-e normal e TA)."""
     if ibscbs is None:
         return

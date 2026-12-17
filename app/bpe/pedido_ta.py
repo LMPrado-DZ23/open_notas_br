@@ -29,9 +29,9 @@ from app.bpe.pedido import (
     ContingenciaBPeIn,
     EnderecoBpeIn,
     EnderEmitIn,
-    IbsCbsIn,
+    IbsCbsBpeIn,
     InfAdicBpeIn,
-    PagamentoIn,
+    PagamentoBpeIn,
     PassageiroIn,
 )
 from app.contrato_v2.grupos import Centavos, Estrito
@@ -130,7 +130,7 @@ class ValorTAIn(Estrito):
 class ImpTAIn(Estrito):
     """`imp` do TA: IBS/CBS obrigatório, sem ICMS."""
 
-    IBSCBS: IbsCbsIn
+    IBSCBS: IbsCbsBpeIn
     vINSSRet_cents: Centavos | None = None
     vTotTrib_cents: Centavos | None = None
     infAdFisco: str | None = Field(default=None, min_length=1, max_length=2000)
@@ -147,7 +147,7 @@ class DocumentoTAIn(Estrito):
     infViagem: list[ViagemTAIn] = Field(min_length=1, max_length=99)
     infValorBPe: ValorTAIn
     imp: ImpTAIn
-    pag: list[PagamentoIn] = Field(min_length=1, max_length=10)
+    pag: list[PagamentoBpeIn] = Field(min_length=1, max_length=10)
     autXML: list[AutXmlBpeIn] | None = Field(default=None, max_length=10)
     infAdic: InfAdicBpeIn | None = None
 

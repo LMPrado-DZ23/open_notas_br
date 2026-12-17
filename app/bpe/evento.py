@@ -36,7 +36,7 @@ from lxml import etree
 from app.bpe import NS, VERSAO, ErroBPe, xsd
 from app.bpe.conferencia import MILHAO
 from app.bpe.gerador import moeda, percentual
-from app.bpe.pedido import IbsCbsIn
+from app.bpe.pedido import IbsCbsBpeIn
 from app.contrato_v2.pedido import arredonda_par
 from app.core import servicos_soap
 from app.core.fiscal import FUSO_BRASILIA, dh_emi
@@ -135,11 +135,11 @@ def _ibscbs_do_evento(bruto: Any) -> Grupo:
     depois do grupo IBSCBS")."""
     from pydantic import ValidationError
 
-    from app.bpe.pedido import IbsCbsIn
+    from app.bpe.pedido import IbsCbsBpeIn
 
     regra = f"{_NT_2025_001} (IBSCBS do evento) e XSD evExcessoBagagem_v1.00.xsd (TTribBPe)"
     try:
-        grupo = IbsCbsIn.model_validate(bruto)
+        grupo = IbsCbsBpeIn.model_validate(bruto)
     except ValidationError as exc:
         raise ErroBPe(
             f"`IBSCBS` do evento fora do formato: {exc.errors()[0]['msg']}", regra=regra
@@ -214,7 +214,7 @@ def conferir_bagagem(dados: dict[str, Any], momento: datetime) -> None:
         return
     total = dados["vTotBag_cents"]
     if momento.astimezone(FUSO_BRASILIA).year >= 2027 and dados.get("IBSCBS") is not None:
-        valores = IbsCbsIn.model_validate(dados["IBSCBS"]).gIBSCBS
+        valores = IbsCbsBpeIn.model_validate(dados["IBSCBS"]).gIBSCBS
         if valores is not None:
             total += valores.vIBS_cents + valores.gCBS.vCBS_cents
     if informado != total:
