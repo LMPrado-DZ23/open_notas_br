@@ -14,9 +14,11 @@ from tests.seguranca_rotas import CASOS, _chamar
 from tests.test_consumidores_storage import PDF_DE_XML_REAL
 
 cenario = seguranca_rotas.cenario
+#: As do BP-e, do TM e do TA seguem no lote deles.
+ROTAS = sorted(rota for rota in PDF_DE_XML_REAL if "/bpe" not in rota)
 
 
-@pytest.mark.parametrize("rota", sorted(PDF_DE_XML_REAL))
+@pytest.mark.parametrize("rota", ROTAS)
 async def test_xml_ilegivel_e_representacao_bloqueada(
     cliente, sessao_db, cenario, rota: str
 ) -> None:
