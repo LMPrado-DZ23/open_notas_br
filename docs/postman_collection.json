@@ -2037,7 +2037,7 @@
                 "reconsultar"
               ]
             },
-            "description": "ONB-040: a consulta lista o cancelamento com prova → `registrado`; a DC-e consta autorizada, sem o evento, e a\ntransmissão original já terminou → `nao_registrado` (a mesma `idempotencia` pode ir de novo); qualquer outra\nresposta mantém `situacao_incerta`."
+            "description": "ONB-040: a consulta lista o cancelamento com prova → `registrado`; a DC-e consta autorizada, sem evento listado, e a\ntransmissão original já terminou → `nao_registrado` (a mesma `idempotencia` pode ir de novo); qualquer outra\nresposta mantém `situacao_incerta`."
           }
         },
         {

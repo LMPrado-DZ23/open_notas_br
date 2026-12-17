@@ -21365,7 +21365,7 @@
           "contrato-v2"
         ],
         "summary": "Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)",
-        "description": "ONB-040: a consulta lista o cancelamento com prova → `registrado`; a DC-e consta autorizada, sem o evento, e a\ntransmissão original já terminou → `nao_registrado` (a mesma `idempotencia` pode ir de novo); qualquer outra\nresposta mantém `situacao_incerta`.",
+        "description": "ONB-040: a consulta lista o cancelamento com prova → `registrado`; a DC-e consta autorizada, sem evento listado, e a\ntransmissão original já terminou → `nao_registrado` (a mesma `idempotencia` pode ir de novo); qualquer outra\nresposta mantém `situacao_incerta`.",
         "operationId": "reconsultar_evento_v2_dce_documentos__referencia__eventos__idempotencia__reconsultar_post",
         "parameters": [
           {
