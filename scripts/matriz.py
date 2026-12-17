@@ -3408,6 +3408,8 @@ _NOTA_SIMPLES_CBS_IBS = (
     "tributos pela API não tem contrato oficial (dependência FONTE_OFICIAL_INDISPONIVEL; `nao_encontrado` do "
     "manifesto, EMENDA-02)"
 )
+
+
 @dataclass(frozen=True)
 class TrechoLegal:
     """Texto literal de um ato versionado em `sources/oficiais/`; o teste o procura nos bytes do arquivo."""
