@@ -1111,7 +1111,7 @@ grupo G, §3 leiaute), NT CT-e 2026.004 v1.02 (§2 valor líquido e 1054, §6 fo
   substituto solto (XML 1.0, §2.2, produção `Char`) são 422 `PEDIDO_INVALIDO`, com o caminho do campo e sem o valor. Vale
   para o corpo JSON (valor e nome de campo, em qualquer profundidade), os parâmetros de caminho e de consulta e os campos
   de formulário, inclusive o nome do arquivo. Antes, NF-e, NFC-e, NF3e, NFCom, NFAg, NFGás e BP-e respondiam 500 no
-  meio da geração (CT-e, MDF-e, NFS-e e DC-e, 422 sem dizer o campo), e o NUL em parâmetro derrubava a instrução no PostgreSQL.
+  meio da geração (CT-e, MDF-e e NFS-e, 422 sem dizer o campo), e o NUL em parâmetro derrubava a instrução no PostgreSQL.
 - **Por que dependência da aplicação**, e não middleware nem tipo de campo: o FastAPI já guardou o corpo lido na requisição,
   então nada é lido duas vezes; ela roda antes das dependências da rota (credencial, cota, banco); e alcança os
   dicionários livres, como o `dados` do evento v2, que um tipo de campo não alcança.
