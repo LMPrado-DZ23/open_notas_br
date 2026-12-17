@@ -39,6 +39,7 @@ from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
@@ -341,6 +342,7 @@ async def emitir(
     tenant: Tenant,
     db: AsyncSession,
     transporte: TransporteSOAP,
+    cota: EmissaoCota,
 ) -> Emissao:
     """Emite: off-line grava sem transmitir; normal grava, transmite e anota o desfecho.
 
@@ -354,6 +356,9 @@ async def emitir(
     anterior = await _emissao_da_chave(perfil, db, tenant, idempotency_key, hash_pedido)
     if anterior is not None and anterior[0].status is not StatusFatura.ERRO:
         return await _repeticao(perfil, db, tenant, anterior[1])
+    # Daqui em diante é emissão: conta na cota (a mesma do /v2 e da NF-e) e passa pela trava de produção, também o
+    # reenvio do que nunca saiu. A repetição que só devolve o gravado (acima) não gasta nem é barrada.
+    await exigir_cota(cota, str(tenant.id))
     ambiente = AmbienteFiscal(pedido.ambiente)
     exigir_producao_habilitada(tenant, modelo=perfil.slug, ambiente=ambiente)
     uf = pedido.emitente.enderEmit.UF

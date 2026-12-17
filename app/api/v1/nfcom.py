@@ -20,9 +20,10 @@ from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
-from app.api.v1.nfe_emissao import obter_transporte
+from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.grupos import Estrito
+from app.core.cota_emissao import EmissaoCota
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
@@ -160,7 +161,9 @@ async def gerar_nfcom(
             "outro corpo"
         },
         422: {"description": "Sem Idempotency-Key (8 a 120 caracteres) ou pedido inválido"},
+        429: {"description": "Cota de emissão excedida"},
         502: {"description": "O autorizador recusou o envelope (SOAP Fault)"},
+        503: {"description": "Limitador da cota indisponível: nada foi emitido"},
         504: {"description": "Autorizador sem resposta: consulte a chave antes de reenviar"},
     },
 )
@@ -170,6 +173,7 @@ async def emitir_nfcom(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
+    cota: EmissaoCota = Depends(obter_cota),
 ) -> NFComOut:
     emissao = await v1.emitir(
         MOTOR,
@@ -178,6 +182,7 @@ async def emitir_nfcom(
         tenant=tenant,
         db=db,
         transporte=transporte,
+        cota=cota,
     )
     return NFComOut(
         **await v1.saida(PERFIL, db, emissao.documento),

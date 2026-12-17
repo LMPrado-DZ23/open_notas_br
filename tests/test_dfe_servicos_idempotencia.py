@@ -6,6 +6,8 @@ mecanismo de `POST /v1/nfe/emitir` (trava por tenant e chave, fatura única), co
 - mesma chave e outro corpo: 409 `IDEMPOTENCIA_CONFLITO`;
 - sem desfecho, a repetição não reenvia: manda consultar; o que comprovadamente não foi recebido (circuito aberto,
   SOAP Fault) sai de novo com o MESMO documento assinado;
+- a repetição não gasta cota nem passa pela trava de produção; a emissão nova e o reenvio do que nunca saiu passam pelas
+  duas;
 - a fatura da chave acompanha o documento (autorizada, rejeitada, cancelada);
 - depois do `rollback` de `app.core.retorno_de_evento` (linha resolvida por outra requisição) nada lê objeto
   expirado: a resposta do evento sai, sem 500.
@@ -14,13 +16,17 @@ mecanismo de `POST /v1/nfe/emitir` (trava por tenant e chave, fatura única), co
 from __future__ import annotations
 
 import asyncio
+import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from app.api.v1 import nfe_emissao
 from app.core.circuit import CircuitoAberto
+from app.core.cota_emissao import CotaDeEmissaoExcedida, LimitadorIndisponivel
 from app.db.models.contrato_v2 import EventoV2
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
+from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
 from app.dfe_servicos import servico, v1
 from app.nfse import servico as nfse
@@ -380,6 +386,135 @@ async def test_varredura_da_nfse_ignora_a_fatura_do_nucleo(
     await nfse.reconciliar_pendentes(sessao_db)
 
     assert vistas == [esperada]
+
+
+# ------------------------------------------------------------- cota e trava de produção
+
+
+class _Cota:
+    """Cota que conta as emissões e pode recusar."""
+
+    def __init__(self, erro: Exception | None = None) -> None:
+        self.contadas: list[str] = []
+        self.erro = erro
+
+    async def verificar(self, tenant_id: str) -> None:
+        self.contadas.append(tenant_id)
+        if self.erro is not None:
+            raise self.erro
+
+
+@pytest.fixture
+def cota(app_teste):
+    contador = _Cota()
+    app_teste.dependency_overrides[nfe_emissao.obter_cota] = lambda: contador
+    yield contador
+    app_teste.dependency_overrides.pop(nfe_emissao.obter_cota, None)
+
+
+@pytest.mark.parametrize(
+    ("erro", "status", "codigo"),
+    [
+        (CotaDeEmissaoExcedida(17), 429, "COTA_EXCEDIDA"),
+        (LimitadorIndisponivel(19), 503, "LIMITADOR_INDISPONIVEL"),
+    ],
+)
+async def test_cota_barra_a_emissao_nova_e_nao_a_repeticao(
+    cliente, sessao_db, transporte_falso, cota, doc, erro, status, codigo
+) -> None:
+    tenant = await doc.tenant(cliente, sessao_db)
+    enviados = _envios(doc, transporte_falso)
+    primeira = await _emitir(cliente, tenant, doc)
+    cota.erro = erro
+
+    repetida = await _emitir(cliente, tenant, doc)
+    conflito = await _emitir(cliente, tenant, doc, serie=2)
+    nova = await _emitir(cliente, tenant, doc, "venda-nova-1")
+
+    assert primeira.status_code == 200, primeira.text
+    assert repetida.json() == {**primeira.json(), "ja_existia": True}
+    assert conflito.status_code == 409
+    assert nova.status_code == status and nova.json()["codigo"] == codigo, nova.text
+    assert f"{erro.retry_after_s}s" in nova.json()["detail"]
+    assert cota.contadas == [tenant["id"]] * 2, "a emitida e a recusada; nunca a repetição"
+    assert len(enviados) == len(await _todos(FiscalDocument)) == len(await _todos(Invoice)) == 1
+    # A recusa não gasta a chave nem número.
+    cota.erro = None
+    assert (await _emitir(cliente, tenant, doc, "venda-nova-1")).json()["numero"] == 2
+
+
+async def _producao(sessao_db, tenant, modelos: list[str]) -> None:
+    await sessao_db.execute(
+        update(Tenant).where(Tenant.id == uuid.UUID(tenant["id"])).values(producao_modelos=modelos)
+    )
+    await sessao_db.commit()
+
+
+async def _tenant_de_producao(cliente, sessao_db, doc: Doc) -> dict:
+    tenant = await getattr(doc.comum, f"tenant_{doc.slug}")(
+        cliente, sessao_db, escopos=("leitura", "emissao", "producao")
+    )
+    await doc.comum.cadastrar_endpoints(sessao_db, ambiente="1")
+    await _producao(sessao_db, tenant, [doc.slug])
+    return tenant
+
+
+async def test_repeticao_com_a_producao_desligada_devolve_o_gravado(
+    cliente, sessao_db, transporte_falso, cota, doc
+) -> None:
+    tenant = await _tenant_de_producao(cliente, sessao_db, doc)
+    enviados = _envios(
+        doc,
+        transporte_falso,
+        lambda corpo: doc.ret_autorizacao(doc.comum.chave_do_envio(corpo), tp_amb="1"),
+    )
+    primeira = await _emitir(cliente, tenant, doc, ambiente="producao")
+    assert primeira.json()["autorizado"] is True, primeira.text
+    await _producao(sessao_db, tenant, [])
+
+    repetida = await _emitir(cliente, tenant, doc, ambiente="producao")
+    nova = await _emitir(cliente, tenant, doc, "venda-nova-1", ambiente="producao")
+
+    assert repetida.status_code == 200, repetida.text
+    assert repetida.json() == {**primeira.json(), "ja_existia": True}
+    assert nova.status_code == 403
+    assert nova.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO"
+    assert len(enviados) == 1 and len(await _todos(FiscalDocument)) == 1
+
+
+async def test_o_que_nunca_saiu_confere_a_producao_e_a_cota_de_novo(
+    cliente, sessao_db, transporte_falso, monkeypatch, cota, doc
+) -> None:
+    tenant = await _tenant_de_producao(cliente, sessao_db, doc)
+
+    async def aberto(*args, **kwargs):
+        raise CircuitoAberto(30)
+
+    with monkeypatch.context() as fora:
+        fora.setattr(servico, "executar", aberto)
+        assert (await _emitir(cliente, tenant, doc, ambiente="producao")).status_code == 504
+    antes = (await _todos(FiscalDocument))[0]
+    enviados = _envios(
+        doc,
+        transporte_falso,
+        lambda corpo: doc.ret_autorizacao(doc.comum.chave_do_envio(corpo), tp_amb="1"),
+    )
+
+    await _producao(sessao_db, tenant, [])
+    desligada = await _emitir(cliente, tenant, doc, ambiente="producao")
+    await _producao(sessao_db, tenant, [doc.slug])
+    cota.erro = CotaDeEmissaoExcedida(5)
+    sem_cota = await _emitir(cliente, tenant, doc, ambiente="producao")
+
+    assert desligada.status_code == 403, desligada.text
+    assert desligada.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO"
+    assert sem_cota.status_code == 429, sem_cota.text
+    assert enviados == [] and (await _todos(Invoice))[0].status is StatusFatura.ERRO
+    cota.erro = None
+    reenviada = await _emitir(cliente, tenant, doc, ambiente="producao")
+    assert reenviada.json()["autorizado"] is True, reenviada.text
+    assert reenviada.json()["chave"] == antes.chave and len(enviados) == 1
+    assert len(await _todos(FiscalDocument)) == 1
 
 
 # ------------------------------------------------------------- objetos expirados pelo rollback
