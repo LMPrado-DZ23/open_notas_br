@@ -3128,11 +3128,15 @@ _CELULAS_OPERACAO: tuple[Celula, ...] = tuple(
             "provado com controles negativos (sem IP, 0.0.0.0, variável, forma curta, sintaxe longa)",
         ),
         CAPACIDADES_OPERACAO[7]: (
-            Implementacao.NOT_STARTED,
-            Validacao.NONE,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
-            "",
-            "",
+            "tests/test_carga_multi_instancia.py",
+            "scripts/carga_multi_instancia.py: processos próprios da API e do worker no mesmo PostgreSQL e Redis, NF-e e "
+            "NFS-e na mesma série, autorizador falso com latência e queda. Medição de 17/12/2026 (docs/CARGA.md): 3 APIs, "
+            "2 workers, 400 NFS-e e 400 NF-e, 0 número repetido, 0 lacuna sem explicação, conferido em Python e em SQL; "
+            "p50/p95/p99 com a máquina dividida, então valem para comparar, não como capacidade. A versão curta roda na "
+            "suíte",
         ),
         CAPACIDADES_OPERACAO[8]: (
             Implementacao.NOT_STARTED,

@@ -57,6 +57,9 @@ async def test_carga_curta_com_duas_instancias_e_dois_workers(banco_limpo: str) 
             empresas=2,
             repeticao=0.3,
             espera_webhook_s=90,
+            emissoes_nfe=10,
+            latencia_ms=30,
+            queda_a_cada=4,
         )
     )
 
@@ -68,10 +71,96 @@ async def test_carga_curta_com_duas_instancias_e_dois_workers(banco_limpo: str) 
     assert resultado["avisos_sem_chegar"] == [], resultado
     assert resultado["entregas_repetidas"] == 0, resultado
     assert sum(n["autorizadas"] for n in resultado["numeros"].values()) == 10, resultado
+    # NF-e na mesma série: 5 números por empresa, e o nº 4 de cada uma cai no autorizador falso.
+    assert (resultado["quedas_nfe"], resultado["documentos_nfe"]) == (2, 8), resultado
+    for conferido in resultado["nfe"].values():
+        assert (conferido["autorizadas"], conferido["ultimo_reservado"]) == (4, 5), resultado
+        assert [x["nDPS"] for x in conferido["nao_autorizados"]] == [4], resultado
+    assert set(resultado["sql"]) == set(carga.CONSULTAS)
+    assert carga.problemas(resultado) == [], resultado
     for operacao in ("emissao", "consulta", "webhook"):
         assert resultado["latencia"][operacao]["n"] >= 10, operacao
+    assert resultado["latencia"]["emissao_nfe"]["p50_ms"] >= 30
     relatorio = carga.relatorio_markdown(resultado)
     assert "| emissao | " in relatorio and "Números duplicados: 0" in relatorio
+    assert "`nfe_numero_repetido` 0" in relatorio
+    assert "Quedas simuladas do autorizador: 2" in relatorio
+
+
+async def test_as_consultas_sql_acham_cada_problema(sessao_db, tenant_id) -> None:
+    """Consulta que nunca devolve linha também daria zero: aqui cada uma encontra o defeito plantado."""
+    from app.db.models import FiscalDocument
+    from app.db.models.enums import TipoDocumento
+    from app.db.models.numeracao import NumeracaoNFe
+    from app.db.models.tenant import TenantFiscalConfig
+    from sqlalchemy import text
+
+    def nfe(numero: str, na_chave: int) -> FiscalDocument:
+        return FiscalDocument(
+            tenant_id=tenant_id,
+            tipo_documento=TipoDocumento.NFE,
+            serie="1",
+            numero=numero,
+            chave=f"5226121122233300018155001{na_chave:09d}1000000010",
+        )
+
+    def nfse(numero: int) -> FiscalDocument:
+        return FiscalDocument(
+            tenant_id=tenant_id,
+            tipo_documento=TipoDocumento.NFSE,
+            xml_assinado=f"<DPS><nDPS>{numero}</nDPS></DPS>",
+        )
+
+    async def achados() -> dict[str, int]:
+        return {
+            nome: len((await sessao_db.execute(text(consulta))).all())
+            for nome, consulta in carga.CONSULTAS.items()
+        }
+
+    assert set((await achados()).values()) == {0}
+    sessao_db.add_all(
+        [
+            NumeracaoNFe(tenant_id=tenant_id, serie=1, modelo=55, proximo_numero=4),
+            TenantFiscalConfig(
+                tenant_id=tenant_id, municipio_ibge="5200258", uf="GO", proximo_numero_dps=4
+            ),
+            nfe("1", 1),
+            nfe("1", 3),  # número 1 outra vez, com outro número na chave
+            nfse(1),
+            nfse(1),
+        ]
+    )
+    await sessao_db.flush()
+    assert await achados() == {
+        "nfe_numero_repetido": 1,
+        "nfe_numero_diferente_do_da_chave": 1,
+        "nfe_numero_sem_documento": 2,  # 2 e 3
+        "nfse_numero_repetido": 1,
+        "nfse_numero_sem_documento_nem_evento": 2,
+    }
+
+
+def test_problemas_da_execucao_pelo_nome() -> None:
+    serie = {"duplicados": [], "lacunas_sem_explicacao": [], "nao_autorizados": [{"nDPS": 4}]}
+    limpo = {
+        "duplicados": [],
+        "lacunas_sem_explicacao": [],
+        "chaves_com_mais_de_um_documento": 0,
+        "avisos_sem_chegar": [],
+        "entregas_repetidas": 0,
+        "erros": {},
+        "quedas_nfe": 1,
+        "nfe": {"t": serie},
+        "sql": {"nfe_numero_repetido": []},
+    }
+    assert carga.problemas(limpo) == []
+    assert carga.problemas({**limpo, "quedas_nfe": 0}) == ["nfe sem autorização: 1, quedas: 0"]
+    assert carga.problemas({**limpo, "erros": {"x": 1}}) == ["erros"]
+    assert carga.problemas({**limpo, "sql": {"nfe_numero_repetido": [["1"]]}}) == [
+        "sql nfe_numero_repetido"
+    ]
+    repetido = {"t": {**serie, "duplicados": [{"nDPS": 2}]}}
+    assert carga.problemas({**limpo, "nfe": repetido}) == ["nfe duplicados"]
 
 
 # ---------------------------------------------------------------------------------------------

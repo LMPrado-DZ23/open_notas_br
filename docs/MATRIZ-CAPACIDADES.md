@@ -5,7 +5,7 @@
 > ou se um caminho de teste/evidência citado não existir.
 
 **257 células cadastradas** — 7 documentos com grade-base de 17 capacidades, mais células explícitas por escopo.
-**Cobertura funcional V7: 197/220 células concluídas** (89.55%); 37 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 257/257 células: esse recorte é prova de homologação e não multiplica o denominador.
+**Cobertura funcional V7: 198/220 células concluídas** (90.00%); 37 N/A oficiais fora do denominador. Recorte por UF, município, ambiente e identidade ainda não enumerado em 257/257 células: esse recorte é prova de homologação e não multiplica o denominador.
 Uma célula é concluída quando `IMPLEMENTED` e `TESTED_INTEGRATION` ou validação superior. Células N/A só saem do denominador quando têm fonte registrada.
 Eixos em branco indicam recorte ainda não discriminado; não significam cobertura de todas as UFs, municípios, identidades, ambientes, versões ou consumidores.
 O nível de validação registra a força da prova; o escopo pode discriminar identidade, UF, município, ambiente, versão, padrão, consumidor, regime, tributo, operação e direção quando isso foi enumerado.
@@ -16,13 +16,13 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | Dimensão | Valor | Células |
 |---|---|---|
 | implementacao | `IMPLEMENTATION_PENDING` | 4 |
-| implementacao | `IMPLEMENTED` | 201 |
+| implementacao | `IMPLEMENTED` | 202 |
 | implementacao | `IN_PROGRESS` | 5 |
 | implementacao | `NOT_APPLICABLE` | 37 |
-| implementacao | `NOT_STARTED` | 10 |
+| implementacao | `NOT_STARTED` | 9 |
 | validacao | `HOMOLOGATED` | 6 |
-| validacao | `NONE` | 51 |
-| validacao | `TESTED_INTEGRATION` | 195 |
+| validacao | `NONE` | 50 |
+| validacao | `TESTED_INTEGRATION` | 196 |
 | validacao | `TESTED_LOCAL` | 5 |
 | dependencia | `AUTORIZACAO_DO_DONO` | 8 |
 | dependencia | `CERTIFICADO_A1` | 9 |
@@ -353,7 +353,7 @@ O nível de validação registra a força da prova; o escopo pode discriminar id
 | tracing distribuído com spans e exportação (OTLP) | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_rastreamento.py`](../tests/test_rastreamento.py) | opcional, desligado sem RASTREAMENTO_OTLP_URL (ADR 0003): spans da requisição, do banco, da chamada ao autorizador e do job do worker; emissão de NF-e pela rota com PostgreSQL real vira um trace só, que continua o do chamador; exportação OTLP/HTTP oficial recebida por coletor local no teste; atributos em lista fechada, com varredura de documento, chave, nome e valor sem achado. Fora: ligação do job com a requisição que o criou (a fila é tabela), span da entrega de webhook e coletor publicado |
 | imagem Docker AMD64 e ARM64 com smoke | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_smoke_imagem.py`](../tests/test_smoke_imagem.py) | scripts/smoke_imagem.py no job 'Imagem Docker' do CI: build de linux/amd64 e linux/arm64 (QEMU) sem publicar, teto de tamanho, banco PostgreSQL vazio migrado dentro da imagem, alembic check, /health 200 com banco e Redis reais do runner, /version, /metrics e dados de runtime como o usuário sem privilégio. Verde nas duas arquiteturas no run 49531567581 (main 5e2a6e4, 15/12/2026: build, tamanho e smoke 'success' nos dois jobs); Dockerfile, smoke e workflow iguais desde então, só a migration 0047 é posterior e passa pelo CI do próprio PR. Os testes locais provam a decisão do smoke e o workflow |
 | compose sem banco e Redis expostos | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_compose_exposicao.py`](../tests/test_compose_exposicao.py) | todo compose do repositório lido: banco e Redis só em 127.0.0.1, sem network_mode host; analisador provado com controles negativos (sem IP, 0.0.0.0, variável, forma curta, sintaxe longa) |
-| carga multi-instância com p50/p95/p99 e zero número duplicado | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
+| carga multi-instância com p50/p95/p99 e zero número duplicado | agregado sem discriminação de escopo | `PENDENTE` | `IMPLEMENTED` | `TESTED_INTEGRATION` | `NONE` | [`tests/test_carga_multi_instancia.py`](../tests/test_carga_multi_instancia.py) | scripts/carga_multi_instancia.py: processos próprios da API e do worker no mesmo PostgreSQL e Redis, NF-e e NFS-e na mesma série, autorizador falso com latência e queda. Medição de 17/12/2026 (docs/CARGA.md): 3 APIs, 2 workers, 400 NFS-e e 400 NF-e, 0 número repetido, 0 lacuna sem explicação, conferido em Python e em SQL; p50/p95/p99 com a máquina dividida, então valem para comparar, não como capacidade. A versão curta roda na suíte |
 | teste de mutação (≥80% críticos, ≥60% demais) | agregado sem discriminação de escopo | `PENDENTE` | `NOT_STARTED` | `NONE` | `NONE` |  |  |
 
 ## 3. Legenda

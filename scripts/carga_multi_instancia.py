@@ -1,17 +1,21 @@
 """Carga com várias instâncias da API e do worker contra PostgreSQL e Redis locais e autorizador simulado.
 
 Sobe `--apps` processos uvicorn e `--workers` processos ARQ, todos no mesmo banco e no mesmo Redis, e dispara
-emissões de NFS-e nacional (`POST /v1/emissoes`, adaptador `mock`: o dublê oficial do projeto, que nunca abre rede)
-repartidas entre as instâncias. Mede p50, p95 e p99 de:
+emissões de NFS-e nacional (`POST /v1/emissoes`, adaptador `mock`: o dublê oficial do projeto, que nunca abre rede) e de
+NF-e (`POST /v1/nfe/emitir`, transporte trocado por um autorizador falso no próprio processo), repartidas entre as
+instâncias e todas na **mesma série** de cada empresa. O autorizador falso demora `--latencia-ms` por nota nos dois
+documentos e, na NF-e, deixa sem resposta um número a cada `--queda-a-cada` (queda depois do envio). Mede p50, p95 e
+p99 de:
 
-- **emissão**: `POST /v1/emissoes` até a resposta;
+- **emissao** (NFS-e) e **emissao_nfe**: do `POST` até a resposta;
 - **consulta**: `GET /v1/emissoes/{id}` logo depois, em outra instância;
 - **webhook**: da resposta da emissão até o aviso `nfse.autorizada` chegar ao receptor local. Inclui a espera do
   cron de entrega do worker (a cada 15 s), que é o que o integrador sente.
 
 E prova, no banco, depois da carga:
 
-- **zero número duplicado**: o `nDPS` de cada documento assinado é único por empresa;
+- **zero número duplicado**: o número de cada documento assinado é único por empresa e série, na NFS-e e na NF-e.
+  A conta é feita duas vezes: em Python sobre os documentos e em SQL puro no banco (`CONSULTAS`);
 - **autorizada é a que tem estado e prova**: fatura `authorized` com protocolo ou XML autorizado gravado; XML assinado
   sozinho não conta, e o documento assim aparece em `nao_autorizados` com a situação real;
 - **zero lacuna sem explicação**: todo número de `1` até o último reservado tem NFS-e autorizada, documento ou evento
@@ -24,7 +28,8 @@ Nunca fala com SEFAZ, SEFIN nem prefeitura: recusa rodar com `NFSE_ADAPTER` dife
 `ENVIRONMENT=production` ou com banco ou Redis fora da máquina local. O banco usado é o de **teste**
 (`tests.suporte`), limpo antes.
 
-Único desvio do código de produção, e só nos processos desta carga: o receptor de webhook escuta em `127.0.0.1`,
+Três desvios do código de produção, e só nos processos desta carga: o autorizador falso, acima; a cota de emissão por
+minuto, com teto alto (a padrão recusaria a própria carga com 429); e o receptor de webhook escuta em `127.0.0.1`,
 que a proteção de SSRF recusa (e deve recusar). Os processos sobem com a validação do destino trocada por uma que
 aceita **só** a URL exata do receptor; qualquer outro destino continua validado pela regra normal.
 
@@ -62,6 +67,36 @@ from urllib.parse import urlsplit
 RAIZ = Path(__file__).resolve().parents[1]
 HOSTS_LOCAIS = {"127.0.0.1", "localhost", "::1"}
 VARIAVEL_RECEPTOR = "CARGA_RECEPTOR_URL"
+VARIAVEL_LATENCIA = "CARGA_LATENCIA_MS"
+VARIAVEL_QUEDA = "CARGA_QUEDA_A_CADA"
+COTA_DA_CARGA = 1_000_000
+URL_NFE = "https://homologacao.sefaz.invalida/nfe/ws"
+
+#: Conferência em SQL puro, independente do código do projeto. Toda consulta devolve uma linha por problema.
+CONSULTAS: dict[str, str] = {
+    "nfe_numero_repetido": """
+SELECT tenant_id, serie, numero, count(*) FROM fiscal_documents
+ WHERE tipo_documento = 'nfe' GROUP BY tenant_id, serie, numero HAVING count(*) > 1""",
+    "nfe_numero_diferente_do_da_chave": """
+SELECT chave, numero FROM fiscal_documents
+ WHERE tipo_documento = 'nfe' AND substr(chave, 26, 9)::bigint <> numero::bigint""",
+    "nfe_numero_sem_documento": """
+SELECT n.tenant_id, n.serie, g.numero FROM numeracao_nfe n
+ CROSS JOIN LATERAL generate_series(1, n.proximo_numero - 1) AS g(numero)
+  LEFT JOIN fiscal_documents d ON d.tenant_id = n.tenant_id AND d.tipo_documento = 'nfe'
+       AND d.serie = n.serie::text AND d.numero = g.numero::text
+ WHERE n.modelo = 55 AND d.id IS NULL""",
+    "nfse_numero_repetido": """
+SELECT tenant_id, substring(xml_assinado from '<nDPS>([0-9]+)</nDPS>') AS ndps, count(*) FROM fiscal_documents
+ WHERE tipo_documento = 'nfse' AND xml_assinado IS NOT NULL GROUP BY 1, 2 HAVING count(*) > 1""",
+    "nfse_numero_sem_documento_nem_evento": """
+SELECT c.tenant_id, g.numero FROM tenant_fiscal_configs c
+ CROSS JOIN LATERAL generate_series(1, c.proximo_numero_dps - 1) AS g(numero)
+ WHERE NOT EXISTS (SELECT 1 FROM fiscal_documents d WHERE d.tenant_id = c.tenant_id AND d.tipo_documento = 'nfse'
+                      AND substring(d.xml_assinado from '<nDPS>([0-9]+)</nDPS>')::bigint = g.numero)
+   AND NOT EXISTS (SELECT 1 FROM invoice_events e WHERE e.tenant_id = c.tenant_id
+                      AND e.requisicao->>'numero_dps' = g.numero::text)""",
+}
 MUNICIPIO = "5200258"
 
 
@@ -80,19 +115,73 @@ def _liberar_so_o_receptor() -> None:
     service.validar_destino_resolvido = validar
 
 
+def _lcr_sem_rede() -> None:
+    """Nenhum processo da carga baixa LCR: responde como rede fora do ar, o mesmo dublê da suíte."""
+    import httpx
+    from app.certificates import revogacao
+
+    async def sem_rede(pedido: Any) -> Any:
+        raise httpx.ConnectError(f"carga sem rede: {pedido.url}")
+
+    revogacao.transporte = sem_rede
+
+
+class AutorizadorFalso:
+    """Transporte da NF-e sem rede: espera a latência e autoriza a chave recebida, ou cai depois de "receber"."""
+
+    def __init__(self, *, latencia_s: float, queda_a_cada: int) -> None:
+        self._latencia_s = latencia_s
+        self._queda_a_cada = queda_a_cada
+
+    async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        from tests.nfe_comum import autorizar_enviado
+
+        await asyncio.sleep(self._latencia_s)
+        achado = re.search(rb"<nNF>([0-9]+)</nNF>", corpo)
+        if self._queda_a_cada and achado and int(achado.group(1)) % self._queda_a_cada == 0:
+            raise TimeoutError("queda simulada depois do envio")
+        return await autorizar_enviado(url=url, corpo=corpo, timeout_s=timeout_s)
+
+
+def _nfse_com_latencia(latencia_s: float) -> None:
+    """O dublê da SEFIN responde na hora; aqui ele demora como um autorizador (a chamada já roda em thread)."""
+    from app.nfse.adapter import SefinMockAdapter
+
+    original = SefinMockAdapter.emitir
+
+    def emitir(self: Any, dps_assinada: bytes) -> Any:
+        time.sleep(latencia_s)
+        return original(self, dps_assinada)
+
+    SefinMockAdapter.emitir = emitir
+
+
 def _servir_api(porta: int) -> None:
     import uvicorn
 
     _liberar_so_o_receptor()
+    _lcr_sem_rede()
+    from app.api.v1 import nfe_emissao
+    from app.core.cota_emissao import EmissaoCota
+    from app.core.ratelimit import ArmazenamentoRedis
     from app.main import criar_app
 
-    uvicorn.run(criar_app(), host="127.0.0.1", port=porta, log_level="warning")
+    latencia_s = float(os.environ[VARIAVEL_LATENCIA]) / 1000
+    falso = AutorizadorFalso(latencia_s=latencia_s, queda_a_cada=int(os.environ[VARIAVEL_QUEDA]))
+    _nfse_com_latencia(latencia_s)
+    aplicacao = criar_app()
+    aplicacao.dependency_overrides[nfe_emissao.obter_transporte] = lambda: falso
+    # A cota padrão (por minuto e empresa) recusaria a carga com 429; o contador no Redis continua valendo, com outro teto.
+    cota = EmissaoCota.padrao(limite=COTA_DA_CARGA, armazenamento=ArmazenamentoRedis())
+    aplicacao.dependency_overrides[nfe_emissao.obter_cota] = lambda: cota
+    uvicorn.run(aplicacao, host="127.0.0.1", port=porta, log_level="warning")
 
 
 def _servir_worker() -> None:
     from arq import run_worker
 
     _liberar_so_o_receptor()
+    _lcr_sem_rede()
     from app.worker.main import WorkerSettings
 
     run_worker(WorkerSettings)
@@ -146,6 +235,11 @@ class Parametros:
     repeticao: float = 0.25
     #: Teto para todos os avisos chegarem (o cron de entrega roda a cada 15 s).
     espera_webhook_s: float = 120.0
+    #: NF-e emitidas além das NFS-e, na mesma série 1 de cada empresa.
+    emissoes_nfe: int = 0
+    latencia_ms: float = 0.0
+    #: Na NF-e, um número a cada N fica sem resposta do autorizador (0: nenhum).
+    queda_a_cada: int = 0
 
 
 def recusar_ambiente_inseguro(ambiente: dict[str, str]) -> None:
@@ -231,21 +325,55 @@ async def _preparar_empresa(cliente: Any, url: str, receptor: str, indice: int) 
             headers=cabecalho,
         ),
         await cliente.post(f"{url}/v1/me/webhook", json={"url": receptor}, headers=cabecalho),
+        # A NF-e só transmite com escopo explícito, e o escopo se define na rotação da chave.
+        await cliente.post(
+            f"{url}/v1/me/rotacionar-chave",
+            json={"escopos": ["leitura", "emissao"]},
+            headers=cabecalho,
+        ),
     ]
     for passo in passos:
         passo.raise_for_status()
-    return {"id": dados["id"], "chave": dados["api_key"]}
+    return {"id": dados["id"], "chave": passos[-1].json()["api_key"]}
+
+
+async def _cadastrar_endpoint_da_nfe() -> None:
+    """Uma linha de `webservices_sefaz` com host inválido: o que escapasse do autorizador falso não iria a lugar nenhum."""
+    from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+    from tests import suporte
+
+    motor = create_async_engine(suporte.url_teste(), hide_parameters=True)
+    try:
+        async with AsyncSession(motor) as sessao:
+            sessao.add(
+                WebserviceSefaz(
+                    uf="GO",
+                    ambiente="2",
+                    servico=ServicoSefaz.NFE_AUTORIZACAO,
+                    url=URL_NFE,
+                    versao_soap="1.2",
+                    versao_layout="4.00",
+                    fonte_url="https://www.nfe.fazenda.gov.br/portal/",
+                )
+            )
+            await sessao.commit()
+    finally:
+        await motor.dispose()
 
 
 @dataclass
 class Medicao:
     emissao: list[float] = field(default_factory=list)
+    emissao_nfe: list[float] = field(default_factory=list)
     consulta: list[float] = field(default_factory=list)
     webhook: list[float] = field(default_factory=list)
     respondidas: dict[str, float] = field(
         default_factory=dict
     )  # invoice_id -> instante da resposta
     por_chave: dict[tuple[str, str], set[str]] = field(default_factory=lambda: defaultdict(set))
+    chaves_nfe: dict[tuple[str, str], set[str]] = field(default_factory=lambda: defaultdict(set))
+    quedas_nfe: int = 0
     erros: Counter[str] = field(default_factory=Counter)
 
 
@@ -253,10 +381,16 @@ async def _disparar(
     parametros: Parametros, urls: list[str], empresas: list[dict[str, str]], medicao: Medicao
 ) -> None:
     import httpx
+    from tests.test_nfe_emissao_servico import PEDIDO
 
-    fila: asyncio.Queue[int] = asyncio.Queue()
-    for indice in range(parametros.emissoes):
-        fila.put_nowait(indice)
+    # NFS-e e NF-e intercaladas, para as duas séries disputarem banco e processo ao mesmo tempo.
+    pedidos = [(i / max(parametros.emissoes, 1), i, "nfse") for i in range(parametros.emissoes)]
+    pedidos += [
+        (i / max(parametros.emissoes_nfe, 1), i, "nfe") for i in range(parametros.emissoes_nfe)
+    ]
+    fila: asyncio.Queue[tuple[int, str]] = asyncio.Queue()
+    for _, indice, documento in sorted(pedidos):
+        fila.put_nowait((indice, documento))
     repetir_a_cada = round(1 / parametros.repeticao) if parametros.repeticao > 0 else 0
 
     async def emitir(cliente: httpx.AsyncClient, url: str, empresa: dict[str, str], chave: str):
@@ -273,11 +407,49 @@ async def _disparar(
         )
         return resposta, time.monotonic() - inicio
 
+    async def emitir_nfe(cliente: httpx.AsyncClient, url: str, empresa: dict[str, str], chave: str):
+        inicio = time.monotonic()
+        resposta = await cliente.post(
+            f"{url}/v1/nfe/emitir",
+            json=PEDIDO,
+            headers={"X-API-Key": empresa["chave"], "Idempotency-Key": chave},
+        )
+        return resposta, time.monotonic() - inicio
+
+    async def conduzir_nfe(
+        cliente: httpx.AsyncClient, indice: int, numero: int, empresa: dict[str, str]
+    ) -> None:
+        chave = f"carga-nfe-{uuid.uuid4().hex}"
+        url = urls[(indice + numero) % len(urls)]
+        simultaneos = [emitir_nfe(cliente, url, empresa, chave)]
+        if repetir_a_cada and indice % repetir_a_cada == 0 and len(urls) > 1:
+            outra = urls[(indice + numero + 1) % len(urls)]
+            simultaneos.append(emitir_nfe(cliente, outra, empresa, chave))
+        caiu = False
+        for resposta, duracao in await asyncio.gather(*simultaneos):
+            while resposta.status_code == 409 and resposta.json().get("retryable"):
+                await asyncio.sleep(0.2)
+                resposta, duracao = await emitir_nfe(cliente, url, empresa, chave)
+            if resposta.status_code == 504 and parametros.queda_a_cada:
+                caiu = True
+                continue
+            if resposta.status_code not in (200, 201) or not resposta.json()["autorizada"]:
+                medicao.erros[f"emissao_nfe {resposta.status_code}"] += 1
+                continue
+            medicao.emissao_nfe.append(duracao)
+            medicao.chaves_nfe[(empresa["id"], chave)].add(resposta.json()["chave"])
+        # A repetição que chega com o original ainda na rede também recebe 504 (tentativa sem desfecho): só é queda se
+        # nenhum dos dois pedidos trouxe a autorização.
+        medicao.quedas_nfe += caiu and (empresa["id"], chave) not in medicao.chaves_nfe
+
     async def trabalhador(numero: int) -> None:
         async with httpx.AsyncClient(timeout=120) as cliente:
             while not fila.empty():
-                indice = fila.get_nowait()
+                indice, documento = fila.get_nowait()
                 empresa = empresas[indice % len(empresas)]
+                if documento == "nfe":
+                    await conduzir_nfe(cliente, indice, numero, empresa)
+                    continue
                 url = urls[(indice + numero) % len(urls)]
                 chave = f"carga-{uuid.uuid4().hex}"
                 pedidos = [emitir(cliente, url, empresa, chave)]
@@ -286,8 +458,9 @@ async def _disparar(
                         emitir(cliente, urls[(indice + numero + 1) % len(urls)], empresa, chave)
                     )
                 for resposta, duracao in await asyncio.gather(*pedidos):
-                    if resposta.status_code == 409 and resposta.json().get("retryable"):
+                    while resposta.status_code == 409 and resposta.json().get("retryable"):
                         # Trava ocupada pela repetição na outra instância: o cliente repete, como manda o contrato.
+                        await asyncio.sleep(0.2)
                         resposta, duracao = await emitir(cliente, url, empresa, chave)
                     if resposta.status_code not in (200, 201):
                         medicao.erros[f"emissao {resposta.status_code}"] += 1
@@ -381,9 +554,40 @@ def conferir_numeracao(
     }
 
 
+async def _conferir_nfe(sessao: Any, tenant_id: str) -> dict[str, Any]:
+    """A mesma conferência na série 1 da NF-e. Todo número tem documento: ele é gravado antes de a rede ser chamada."""
+    from app.db.models import FiscalDocument, Invoice
+    from app.db.models.enums import TipoDocumento
+    from app.nfe import numeracao
+    from app.nfe.reconciliacao import tem_autorizacao
+    from sqlalchemy import select
+
+    linhas = (
+        await sessao.execute(
+            select(FiscalDocument, Invoice.status)
+            .join(Invoice, Invoice.id == FiscalDocument.invoice_id)
+            .where(
+                FiscalDocument.tenant_id == tenant_id,
+                FiscalDocument.tipo_documento == TipoDocumento.NFE,
+            )
+        )
+    ).all()
+    documentos = [
+        DocumentoDaCarga(
+            numero=int(documento.numero or 0),
+            situacao=str(status.value),
+            prova=tem_autorizacao(documento),
+        )
+        for documento, status in linhas
+    ]
+    proximo = await numeracao.proximo(sessao, uuid.UUID(tenant_id))
+    return conferir_numeracao(documentos, [], proximo=proximo)
+
+
 async def _conferir_banco(empresas: list[dict[str, str]]) -> dict[str, Any]:
     """Números de DPS por empresa: duplicados, autorizadas de verdade, lacunas e o dono de cada lacuna."""
     from app.db.models import FiscalDocument, Invoice, InvoiceEvent
+    from app.db.models.enums import TipoDocumento
     from app.nfe.reconciliacao import tem_autorizacao
     from sqlalchemy import select, text
     from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -396,6 +600,8 @@ async def _conferir_banco(empresas: list[dict[str, str]]) -> dict[str, Any]:
         "lacunas_explicadas": [],
         "nao_autorizados": [],
         "numeros": {},
+        "nfe": {},
+        "sql": {},
     }
     try:
         async with AsyncSession(motor) as sessao:
@@ -406,6 +612,7 @@ async def _conferir_banco(empresas: list[dict[str, str]]) -> dict[str, Any]:
                         .join(Invoice, Invoice.id == FiscalDocument.invoice_id)
                         .where(
                             FiscalDocument.tenant_id == empresa["id"],
+                            FiscalDocument.tipo_documento == TipoDocumento.NFSE,
                             FiscalDocument.xml_assinado.is_not(None),
                         )
                     )
@@ -454,6 +661,11 @@ async def _conferir_banco(empresas: list[dict[str, str]]) -> dict[str, Any]:
                     "autorizadas": conferido["autorizadas"],
                     "ultimo_reservado": conferido["ultimo_reservado"],
                 }
+                resultado["nfe"][empresa["id"]] = await _conferir_nfe(sessao, empresa["id"])
+            resultado["sql"] = {
+                nome: [[str(v) for v in linha] for linha in await sessao.execute(text(consulta))]
+                for nome, consulta in CONSULTAS.items()
+            }
     finally:
         await motor.dispose()
     return resultado
@@ -468,6 +680,7 @@ async def executar(parametros: Parametros) -> dict[str, Any]:
 
     recusar_ambiente_inseguro(dict(os.environ))
     from tests import suporte
+    from tests.icp_sintetica import PADRAO
 
     receptor = Receptor()
     servidor, url_receptor = receptor.iniciar()
@@ -477,9 +690,13 @@ async def executar(parametros: Parametros) -> dict[str, Any]:
         "ENVIRONMENT": "test",
         "NFSE_ADAPTER": "mock",
         "ADMIN_BOOTSTRAP_ABERTO": "true",
+        # A raiz da ICP sintética que emite o A1 de teste desta execução (ADR 0040).
+        "CERTIFICADO_RAIZES_SINTETICAS_PEM": PADRAO.raiz_pem,
         "LOG_LEVEL": "WARNING",
         "LOG_JSON": "false",
         VARIAVEL_RECEPTOR: url_receptor,
+        VARIAVEL_LATENCIA: str(parametros.latencia_ms),
+        VARIAVEL_QUEDA: str(parametros.queda_a_cada),
     }
     processos: list[subprocess.Popen[bytes]] = []
     urls: list[str] = []
@@ -519,6 +736,8 @@ async def executar(parametros: Parametros) -> dict[str, Any]:
                 await _preparar_empresa(cliente, urls[i % len(urls)], url_receptor, i)
                 for i in range(parametros.empresas)
             ]
+
+        await _cadastrar_endpoint_da_nfe()
 
         medicao = Medicao()
         inicio = time.monotonic()
@@ -565,23 +784,54 @@ async def executar(parametros: Parametros) -> dict[str, Any]:
         },
         "medido_em": datetime.now(UTC).isoformat(timespec="seconds"),
         "duracao_carga_s": round(duracao_carga, 2),
-        "vazao_emissoes_s": round(len(medicao.respondidas) / duracao_carga, 2)
+        "vazao_emissoes_s": round(
+            (len(medicao.respondidas) + len(medicao.chaves_nfe)) / duracao_carga, 2
+        )
         if duracao_carga
         else 0,
         "latencia": {
             "emissao": percentis(medicao.emissao),
+            "emissao_nfe": percentis(medicao.emissao_nfe),
             "consulta": percentis(medicao.consulta),
             "webhook": percentis(medicao.webhook),
         },
         "documentos": len(medicao.respondidas),
+        "documentos_nfe": len(medicao.chaves_nfe),
+        "quedas_nfe": medicao.quedas_nfe,
         "chaves_com_mais_de_um_documento": sum(
-            1 for ids in medicao.por_chave.values() if len(ids) > 1
+            1 for ids in (*medicao.por_chave.values(), *medicao.chaves_nfe.values()) if len(ids) > 1
         ),
         "avisos_sem_chegar": sorted(set(medicao.respondidas) - set(primeiro)),
         "entregas_repetidas": sum(1 for vezes in entregas.values() if vezes > 1),
         "erros": dict(medicao.erros),
         **banco,
     }
+
+
+def problemas(resultado: dict[str, Any]) -> list[str]:
+    """Tudo o que reprova a execução, pelo nome. Lista vazia: nenhum número repetido e nenhuma lacuna sem dono."""
+    achados = [
+        nome
+        for nome in (
+            "duplicados",
+            "lacunas_sem_explicacao",
+            "chaves_com_mais_de_um_documento",
+            "avisos_sem_chegar",
+            "entregas_repetidas",
+            "erros",
+        )
+        if resultado[nome]
+    ]
+    for conferido in resultado["nfe"].values():
+        achados += [
+            f"nfe {nome}" for nome in ("duplicados", "lacunas_sem_explicacao") if conferido[nome]
+        ]
+    achados += [f"sql {nome}" for nome, linhas in resultado["sql"].items() if linhas]
+    # Queda simulada é a única razão aceita para NF-e sem autorização.
+    sem_prova = sum(len(c["nao_autorizados"]) for c in resultado["nfe"].values())
+    if sem_prova != resultado["quedas_nfe"]:
+        achados.append(f"nfe sem autorização: {sem_prova}, quedas: {resultado['quedas_nfe']}")
+    return achados
 
 
 def relatorio_markdown(resultado: dict[str, Any]) -> str:
@@ -594,8 +844,8 @@ def relatorio_markdown(resultado: dict[str, Any]) -> str:
         "- Parâmetros: "
         + ", ".join(f"`{chave}={valor}`" for chave, valor in resultado["parametros"].items())
         + ".",
-        f"- {resultado['documentos']} NFS-e autorizadas em {resultado['duracao_carga_s']} s "
-        f"({resultado['vazao_emissoes_s']} por segundo).",
+        f"- {resultado['documentos']} NFS-e e {resultado['documentos_nfe']} NF-e autorizadas em "
+        f"{resultado['duracao_carga_s']} s ({resultado['vazao_emissoes_s']} por segundo, as duas somadas).",
         "",
         "| Operação | n | p50 (ms) | p95 (ms) | p99 (ms) |",
         "|---|---|---|---|---|",
@@ -606,7 +856,17 @@ def relatorio_markdown(resultado: dict[str, Any]) -> str:
         )
     linhas += [
         "",
-        f"- Números duplicados: {len(resultado['duplicados'])}. Lacunas sem explicação: "
+        "- SQL (linhas com problema, por consulta): "
+        + ", ".join(f"`{nome}` {len(achadas)}" for nome, achadas in resultado["sql"].items())
+        + ".",
+        "- NF-e por empresa (série 1): "
+        + "; ".join(
+            f"{c['autorizadas']} autorizadas até o nº {c['ultimo_reservado']}, {len(c['duplicados'])} repetidos, "
+            f"{len(c['lacunas_sem_explicacao'])} lacunas sem explicação, {len(c['nao_autorizados'])} sem autorização"
+            for c in resultado["nfe"].values()
+        )
+        + f". Quedas simuladas do autorizador: {resultado['quedas_nfe']}.",
+        f"- NFS-e. Números duplicados: {len(resultado['duplicados'])}. Lacunas sem explicação: "
         f"{len(resultado['lacunas_sem_explicacao'])} (explicadas por documento ou evento do número: "
         f"{len(resultado['lacunas_explicadas'])}).",
         f"- Documentos assinados sem autorização: {len(resultado['nao_autorizados'])}"
@@ -632,6 +892,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--concorrencia", type=int, default=Parametros.concorrencia)
     parser.add_argument("--empresas", type=int, default=Parametros.empresas)
     parser.add_argument("--repeticao", type=float, default=Parametros.repeticao)
+    parser.add_argument("--emissoes-nfe", type=int, default=Parametros.emissoes_nfe)
+    parser.add_argument("--latencia-ms", type=float, default=Parametros.latencia_ms)
+    parser.add_argument("--queda-a-cada", type=int, default=Parametros.queda_a_cada)
     parser.add_argument("--espera-webhook", type=float, default=Parametros.espera_webhook_s)
     parser.add_argument("--json", type=Path, help="grava o resultado completo em JSON")
     parser.add_argument("--relatorio", type=Path, help="acrescenta a medição a este Markdown")
@@ -654,6 +917,9 @@ def main(argv: list[str] | None = None) -> int:
         empresas=args.empresas,
         repeticao=args.repeticao,
         espera_webhook_s=args.espera_webhook,
+        emissoes_nfe=args.emissoes_nfe,
+        latencia_ms=args.latencia_ms,
+        queda_a_cada=args.queda_a_cada,
     )
     recusar_ambiente_inseguro(dict(os.environ))
     from tests import suporte
@@ -662,20 +928,16 @@ def main(argv: list[str] | None = None) -> int:
     asyncio.run(suporte.limpar_tabelas(suporte.url_teste()))
     resultado = asyncio.run(executar(parametros))
     if args.json:
+        args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(json.dumps(resultado, indent=2, ensure_ascii=False), encoding="utf-8")
     if args.relatorio:
         with args.relatorio.open("a", encoding="utf-8") as saida:
             saida.write("\n" + relatorio_markdown(resultado))
     print(relatorio_markdown(resultado))
-    falhou = (
-        resultado["duplicados"]
-        or resultado["lacunas_sem_explicacao"]
-        or resultado["chaves_com_mais_de_um_documento"]
-        or resultado["avisos_sem_chegar"]
-        or resultado["entregas_repetidas"]
-        or resultado["erros"]
-    )
-    return 1 if falhou else 0
+    achados = problemas(resultado)
+    if achados:
+        print("REPROVADA: " + ", ".join(achados), file=sys.stderr)
+    return 1 if achados else 0
 
 
 if __name__ == "__main__":

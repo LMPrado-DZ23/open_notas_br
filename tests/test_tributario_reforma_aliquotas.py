@@ -11,6 +11,7 @@ E o outro lado: as competências em que a lei **delega** a fixação não podem 
 from __future__ import annotations
 
 import re
+from dataclasses import FrozenInstanceError
 from decimal import Decimal
 from pathlib import Path
 
@@ -182,3 +183,9 @@ class TestFronteiraDaDelegacao:
     def test_depois_de_2026_a_lei_delega(self, consulta, ano: int) -> None:
         with pytest.raises(AliquotaNaoFixadaEmLei, match=r"art\. (18|347)"):
             consulta(ano)
+
+
+def test_aliquota_da_lei_nao_muda_depois_de_lida() -> None:
+    """O objeto circula pelo cálculo e pela auditoria com o fundamento junto: ninguém troca o número no caminho."""
+    with pytest.raises(FrozenInstanceError):
+        aliquota_cbs(2026).valor = Decimal("0")  # type: ignore[misc]
