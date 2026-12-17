@@ -31,7 +31,19 @@ from typing import Any, Protocol, cast
 
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-from sqlalchemy import and_, false, func, not_, null, or_, select, text, update
+from sqlalchemy import (
+    and_,
+    false,
+    func,
+    literal,
+    not_,
+    null,
+    or_,
+    select,
+    text,
+    tuple_,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -290,6 +302,9 @@ _COLUNAS_DO_ELO = (
 
 def _defeito(evento: _Elo, esperado_seq: int, anterior: str, chave: bytes) -> str | None:
     """Primeiro defeito do elo, ou `None`. A ordem dos testes decide o motivo relatado."""
+    if (evento.seq or 0) < 1:
+        # A cadeia começa em 1: zero ou negativo só entra por SQL direto, com os triggers desligados.
+        return "seq_invalido"
     if evento.seq != esperado_seq:
         return "seq_duplicado" if (evento.seq or 0) < esperado_seq else "elo_ausente"
     if evento.hash_anterior != anterior:
@@ -352,18 +367,38 @@ async def verificar(
     """Recalcula cada cadeia (ou só `cadeia_id`) e aponta o primeiro elo quebrado de cada uma.
 
     Lê em lotes pelo índice `(cadeia_id, seq)`, só colunas (nada entra no mapa de identidade da sessão).
+
+    A leitura é de uma **foto só** do banco (`REPEATABLE READ`, em conexão própria): cabeça e elos vêm do mesmo instante.
+    Sem isso, um evento confirmado no meio da conferência apareceria como cauda divergente numa trilha íntegra. Quem
+    grava não espera: a foto não trava nada.
     """
-    chave = chave_hmac(conf)
-    consulta_cabecas = select(
+    async with AsyncSession(bind=sessao.bind, expire_on_commit=False) as foto:
+        await foto.connection(
+            execution_options={"isolation_level": "REPEATABLE READ", "postgresql_readonly": True}
+        )
+        return await _verificar(foto, cadeia_id=cadeia_id, chave=chave_hmac(conf), lote=lote)
+
+
+async def _ler_cabecas(
+    sessao: AsyncSession, cadeia_id: uuid.UUID | None
+) -> dict[uuid.UUID, tuple[int, str]]:
+    consulta = select(
         AuditoriaCadeia.cadeia_id, AuditoriaCadeia.ultimo_seq, AuditoriaCadeia.ultimo_hash
     )
+    if cadeia_id is not None:
+        consulta = consulta.where(AuditoriaCadeia.cadeia_id == cadeia_id)
+    return {c: (seq, h) for c, seq, h in (await sessao.execute(consulta)).all()}
+
+
+async def _verificar(
+    sessao: AsyncSession, *, cadeia_id: uuid.UUID | None, chave: bytes, lote: int
+) -> Relatorio:
     consulta_cadeias = select(AuditoriaEvento.cadeia_id).where(
         AuditoriaEvento.cadeia_id.is_not(None)
     )
     if cadeia_id is not None:
-        consulta_cabecas = consulta_cabecas.where(AuditoriaCadeia.cadeia_id == cadeia_id)
         consulta_cadeias = consulta_cadeias.where(AuditoriaEvento.cadeia_id == cadeia_id)
-    cabecas = {c: (seq, h) for c, seq, h in (await sessao.execute(consulta_cabecas)).all()}
+    cabecas = await _ler_cabecas(sessao, cadeia_id)
     # A consulta já exclui `cadeia_id` nulo (linha legada); o `cast` só registra isso para o verificador de tipos.
     com_eventos = set(
         cast(list[uuid.UUID], (await sessao.execute(consulta_cadeias.distinct())).scalars().all())
@@ -372,21 +407,25 @@ async def verificar(
     relatorio = Relatorio()
     for cadeia in sorted(com_eventos | set(cabecas), key=str):
         conferente = _Conferente(cadeia, chave)
-        ultimo = 0
+        # Sem piso na primeira página e com o `id` na chave da página: `seq` zero, negativo ou repetido na virada da
+        # página só existe em banco adulterado, e tem de passar pela conferência.
+        consulta = (
+            select(*_COLUNAS_DO_ELO)
+            .where(AuditoriaEvento.cadeia_id == cadeia, AuditoriaEvento.seq.is_not(None))
+            .order_by(AuditoriaEvento.seq, AuditoriaEvento.id)
+            .limit(lote)
+        )
+        seguinte = consulta
         while True:
-            pagina = (
-                await sessao.execute(
-                    select(*_COLUNAS_DO_ELO)
-                    .where(AuditoriaEvento.cadeia_id == cadeia, AuditoriaEvento.seq > ultimo)
-                    .order_by(AuditoriaEvento.seq, AuditoriaEvento.id)
-                    .limit(lote)
-                )
-            ).all()
+            pagina = (await sessao.execute(seguinte)).all()
             for linha in pagina:
                 conferente.passo(cast(_Elo, linha))
             if len(pagina) < lote:
                 break
-            ultimo = pagina[-1].seq
+            seguinte = consulta.where(
+                tuple_(AuditoriaEvento.seq, AuditoriaEvento.id)
+                > tuple_(literal(pagina[-1].seq), literal(pagina[-1].id))
+            )
         relatorio.cadeias.append(conferente.fechar(cabecas.get(cadeia)))
 
     marco = (
