@@ -444,7 +444,7 @@ def test_sign_vai_no_offline_e_so_nele() -> None:
     emitente = EmitenteNFComIn.model_validate(c.emitente())
     documento = DocumentoNFComIn.model_validate(c.documento())
     momento = datetime.fromisoformat(EMISSAO)
-    totais = conferir(emitente, documento, dh_emissao=momento)
+    totais = conferir(emitente, documento, dh_emissao=momento, ambiente="homologacao")
     base = {"serie": 1, "numero": 1, "cnf": "1234567", "ambiente": "2", "dh_emissao": momento}
     offline = gerador.Identificacao(**base, tp_emis="2", dh_cont=momento, x_just=JUSTIFICATIVA)
     with pytest.raises(ValueError, match="sign"):
