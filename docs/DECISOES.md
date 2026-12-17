@@ -997,3 +997,12 @@ grupo G, §3 leiaute), NT CT-e 2026.004 v1.02 (§2 valor líquido e 1054, §6 fo
 - **Esquemas do núcleo com nome próprio no OpenAPI.** Classe de mesmo nome em dois módulos faz o FastAPI renomear as duas, e
   onze esquemas já publicados (`PisIn`, `CofinsIn`, `EnderecoIn`, `Icms00In` e outros) mudariam de nome no cliente gerado.
   As classes da NFCom, da NFAg, da NFGás e do núcleo levam o documento no nome (`tests/test_dfe_servicos_esquemas.py`).
+- **Total impresso com IBS e CBS por fora (2027 em diante).** O Anexo II da NFCom (v1.00) e o da NFAg (v1.02) mandam
+  imprimir o `vNF` como total, e a NT 2026.004 v1.02 (§4) passa a somar o IBS e a CBS no `vTotDFe`. Nenhuma NT versionada
+  dos três documentos trata do papel. O total do manual continua como está e, só quando os dois diferem, saem também
+  "IBS (TOTAL)", "CBS (TOTAL)" e "TOTAL DO DF-E (COM IBS E CBS)". Na NFGás nada muda: o Anexo II (v1.00a) já manda
+  imprimir o `vTotDFe`. Uma NT que trate do papel substitui esta regra.
+- **Evento lido pela consulta.** Um leitor só (`app.dfe_servicos.servico.prova_listada`) para v1, v2 e notas vindas da
+  contingência, com a mesma identidade da resposta direta: chave, tipo, sequência e ambiente no pedido e no retorno,
+  registro vinculado e protocolo de 16 dígitos. O que não prova não é gravado nem muda o estado
+  (`tests/test_dfe_servicos_evento_consultado.py`).

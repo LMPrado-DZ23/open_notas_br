@@ -91,6 +91,8 @@ class DadosDanfeCom:
     vencimento: str = ""
     referencia: str = ""
     total: str = ""
+    #: `total_do_dfe`: só quando o total do DF-e difere do total do manual.
+    total_dfe: list[tuple[str, str]] = field(default_factory=list)
     itens: list[ItemDanfeCom] = field(default_factory=list)
     impostos: list[tuple[str, str]] = field(default_factory=list)
     #: (rótulo, texto) das referências do `gSub` e dos itens com `chNFComAnt`.
@@ -120,6 +122,23 @@ def _cnpj_cpf(valor: str) -> str:
     if len(valor) == 11:
         return f"{valor[:3]}.{valor[3:6]}.{valor[6:9]}-{valor[9:]}"
     return valor
+
+
+def total_do_dfe(total) -> list[tuple[str, str]]:
+    """IBS, CBS e total do DF-e, quando o `vTotDFe` difere do `vNF` que o Anexo II manda imprimir.
+
+    De 2027 em diante o `vTotDFe` soma o IBS e a CBS (NT 2026.004 v1.02 §4). Os Anexos II da NFCom (v1.00) e da NFAg
+    (v1.02) mandam o `vNF` como total e nenhuma NT versionada trata do papel: o total do manual continua, e estes saem
+    com rótulo próprio (docs/DECISOES.md).
+    """
+    v_tot = _valor(total, "vTotDFe")
+    if v_tot == "" or Decimal(v_tot) == Decimal(_valor(total, "vNF") or 0):
+        return []
+    return [
+        ("IBS (TOTAL)", moeda(_valor(total, "IBSCBSTot/gIBS/vIBS"))),
+        ("CBS (TOTAL)", moeda(_valor(total, "IBSCBSTot/gCBS/vCBS"))),
+        ("TOTAL DO DF-E (COM IBS E CBS)", moeda(v_tot)),
+    ]
 
 
 def _endereco(no) -> str:
@@ -244,6 +263,7 @@ def extrair_danfecom(xml: bytes) -> DadosDanfeCom:
         vencimento=_data(_valor(inf, "gFat/dVencFat")),
         referencia=_valor(inf, "gFat/CompetFat"),
         total=moeda(_valor(inf, "total/vNF")),
+        total_dfe=total_do_dfe(primeiro(inf, "total")),
         referencias=_referencias(inf),
         mensagem_fiscal=_valor(inf, "infAdic/infAdFisco"),
         mensagem_contribuinte=" ".join(
@@ -351,6 +371,7 @@ def _quadros(f: Folhas, dados: DadosDanfeCom) -> None:
             ("VENCIMENTO", dados.vencimento),
             ("REFERÊNCIA", dados.referencia),
             ("TOTAL EM REAIS", dados.total),
+            *dados.total_dfe,
         ],
     )
     f.bloco(
