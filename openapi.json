@@ -4597,6 +4597,9 @@
           "403": {
             "description": "AMBIENTE_PRODUCAO_NAO_HABILITADO (produção da NFS-e nacional/municipal não habilitada para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio"
           },
+          "409": {
+            "description": "IDEMPOTENCIA_EM_ANDAMENTO (a mesma chave já foi enviada e a resposta da SEFIN ou do município ainda não chegou: nada é reenviado), a chave com outro corpo, ou representação bloqueada"
+          },
           "422": {
             "description": "Configuração fiscal ou certificado ausente, ou NFSE_CINDOP_INVALIDO (`c_ind_op` fora do catálogo do Anexo VII ou fora de vigência na data da DPS)"
           },
@@ -8797,7 +8800,7 @@
             }
           },
           "409": {
-            "description": "Documento autorizado na SVC: não se retransmite"
+            "description": "Documento autorizado na SVC: não se retransmite; ou IDEMPOTENCIA_EM_ANDAMENTO: outra requisição está transmitindo este documento, e nada foi reenviado"
           },
           "502": {
             "description": "SOAP Fault: o autorizador recusou o envelope; nada gravado"
