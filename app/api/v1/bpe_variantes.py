@@ -35,12 +35,13 @@ from app.api.v1.bpe import (
     registrar_evento_documento,
     saida,
 )
-from app.api.v1.nfe_emissao import obter_transporte
+from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.bpe import evento, gerador_ta, gerador_tm, pedido_ta, pedido_tm, servico
 from app.bpe.pedido import ContingenciaBPeIn, EmitenteBPeIn
 from app.bpe.variante import TA, TM, Variante
 from app.contrato_v2.grupos import Estrito
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.danfe import gerar as gerar_representacao
 from app.db.models.enums import AmbienteFiscal
@@ -181,6 +182,7 @@ def montar_router(
         tenant: Tenant = Depends(tenant_atual),
         db: AsyncSession = Depends(get_session),
         transporte: TransporteSOAP = Depends(obter_transporte),
+        cota: EmissaoCota = Depends(obter_cota),
     ) -> BPeOut:
         return await emitir_com_chave(
             db,
@@ -190,6 +192,7 @@ def montar_router(
             pedido=pedido,
             variante=variante,
             gerar=gerar_documento,
+            cota=cota,
         )
 
     @router.get("/{chave}", response_model=BPeOut, summary=f"Situação gravada do {nome}")

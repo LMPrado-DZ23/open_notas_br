@@ -504,3 +504,32 @@ async def test_a_trava_da_chave_vale_ate_o_commit_do_bilhete_em_voo(
     liberar.set()
     assert (await primeira).status_code == 200
     assert len(enviados) == 1 and (await _contagens(sessao_db))[:2] == (1, 1)
+
+
+async def test_a_varredura_de_emissoes_presas_da_nfse_nao_olha_a_fatura_do_bpe(
+    cliente, tenant, transporte_falso, sessao_db, monkeypatch
+) -> None:
+    """A fatura do BP-e (`Idempotency-Key`) nasce `PROCESSANDO`: sem o filtro por tipo ela ocuparia o limite da varredura
+    da NFS-e, que só sabe consultar DPS."""
+    from datetime import UTC, datetime
+
+    from app.core.config import get_settings
+    from app.nfse import servico as servico_nfse
+    from app.nfse.adapter import SefinMockAdapter
+    from sqlalchemy import update
+
+    _autoriza(transporte_falso)
+    assert (await _emitir(cliente, tenant, "bpe", _chave())).status_code == 200
+    await sessao_db.execute(update(Invoice).values(updated_at=datetime(2000, 1, 1, tzinfo=UTC)))
+    await sessao_db.commit()
+    tentadas: list[object] = []
+
+    async def registra(*_a, invoice_id, **_k):
+        tentadas.append(invoice_id)
+
+    monkeypatch.setattr(servico_nfse, "reconciliar_emissao", registra)
+    concluidas = await servico_nfse.reconciliar_pendentes(
+        sessao_db, adapter=SefinMockAdapter("2"), settings=get_settings(), idade_min=0
+    )
+
+    assert concluidas == [] and tentadas == []

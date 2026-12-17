@@ -166,8 +166,14 @@ async def test_falha_ao_concluir_solta_a_reserva(
     chave = await _autorizado(cliente, tenant, transporte_falso)
     _autorizador(transporte_falso, evento=lambda corpo: c.ret_evento(chave))
 
+    registrar = servico.auditoria.registrar
+
     async def quebra(*args, **kwargs):
-        raise RuntimeError("falha ao gravar a auditoria")
+        # Só a auditoria do desfecho do evento falha: a da abertura do certificado (que o vigia em modo sensível
+        # exercita) é de outro ponto e acontece antes da reserva.
+        if kwargs.get("acao") == "bpe.evento":
+            raise RuntimeError("falha ao gravar a auditoria")
+        return await registrar(*args, **kwargs)
 
     monkeypatch.setattr(servico.auditoria, "registrar", quebra)
     with pytest.raises(RuntimeError):

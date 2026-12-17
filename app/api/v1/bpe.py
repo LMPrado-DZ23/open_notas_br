@@ -22,7 +22,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
-from app.api.v1.nfe_emissao import obter_transporte
+from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.bpe import evento, servico
 from app.bpe.autorizacao import CSTAT_INCERTA
 from app.bpe.pedido import ContingenciaBPeIn, DocumentoBPeIn, EmitenteBPeIn, conferir
@@ -33,6 +33,7 @@ from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorIndisponivel
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.retorno_de_evento import RESERVA_DO_EVENTO as RESERVA_DA_EMISSAO
@@ -307,6 +308,26 @@ def _veredito(documento: FiscalDocument) -> bool:
     )
 
 
+async def _verificar_cota(cota: EmissaoCota, tenant: Tenant) -> None:
+    """A mesma cota e as mesmas recusas da NF-e `/v1`: `COTA_EXCEDIDA` (429) e, com o limitador fora, `LIMITADOR_INDISPONIVEL`
+    (503, falha fechada)."""
+    try:
+        await cota.verificar(str(tenant.id))
+    except CotaDeEmissaoExcedida as exc:
+        raise ErroDeCliente(
+            CodigoErro.COTA_EXCEDIDA,
+            detalhe=f"cota de emissão excedida; tente de novo em {exc.retry_after_s}s",
+        ) from exc
+    except LimitadorIndisponivel as exc:
+        raise ErroDeCliente(
+            CodigoErro.LIMITADOR_INDISPONIVEL,
+            detalhe=(
+                "não foi possível contar a cota de emissão e a política é falhar fechada: "
+                f"repita em {exc.retry_after_s}s"
+            ),
+        ) from exc
+
+
 async def _repeticao(
     db: AsyncSession,
     tenant: Tenant,
@@ -380,6 +401,7 @@ async def emitir_com_chave(
     pedido: Any,
     variante: Variante,
     gerar: Any,
+    cota: EmissaoCota,
 ) -> BPeOut:
     """Emissão do BP-e, TM ou TA com `Idempotency-Key` (a mesma mecânica da NF-e: a fatura da chave, por tenant).
 
@@ -416,6 +438,9 @@ async def emitir_com_chave(
             db, tenant, transporte, existente, em_voo_vigente=bool(vigente), variante=variante
         )
 
+    # Cota de emissão (COTA_EXCEDIDA e LIMITADOR_INDISPONIVEL, como a NF-e): depois da repetição, que só devolve o
+    # gravado e por isso não gasta a cota nem é barrada por ela, e antes da produção, do número, do certificado e da rede.
+    await _verificar_cota(cota, tenant)
     ambiente = AmbienteFiscal(pedido.ambiente)
     # Produção depois da repetição (que só devolve o gravado) e antes do número, do certificado e da rede.
     exigir_producao_habilitada(tenant, modelo=variante.slug, ambiente=ambiente)
@@ -486,6 +511,7 @@ async def emitir_bpe(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
+    cota: EmissaoCota = Depends(obter_cota),
 ) -> BPeOut:
     return await emitir_com_chave(
         db,
@@ -495,6 +521,7 @@ async def emitir_bpe(
         pedido=pedido,
         variante=COMUM,
         gerar=_gerar,
+        cota=cota,
     )
 
 
