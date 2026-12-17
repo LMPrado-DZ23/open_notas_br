@@ -799,7 +799,10 @@ async def reconsultar_documento(
         # terminou sem nota e pode ser substituída. Com a emissão ainda em andamento o 217 não prova nada
         # (o lote pode estar a caminho), e o estado fica como está.
         registro.estado = "erro_envio"
-        registro.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+        # 539 (número de outra nota) segue marcado depois do 217: a marca prende o número para sempre.
+        registro.rejeicao = numeracao_v2.manter_marca_do_numero(
+            registro.rejeicao, {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
+        )
     if registro.estado != anterior:
         await _avisar(db, tenant, registro)
     await auditoria.registrar(

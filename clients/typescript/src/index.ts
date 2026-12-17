@@ -363,6 +363,7 @@ export type CodigoErro =
   | "LOTE_DFE_INCONSISTENTE"
   | "MANIFESTACAO_RECUSADA"
   | "RECEBIDO_SEM_XML_COMPLETO"
+  | "DOCUMENTO_RECEBIDO_NAO_ENCONTRADO"
   | "NFSE_ROTA_INDEFINIDA"
   | "NFSE_MUNICIPIO_SEM_REGISTRO"
   | "NFSE_PROVEDOR_MUNICIPAL_SEM_DRIVER"
@@ -1528,11 +1529,17 @@ export class ClienteNotas {
    * O corpo é o `CTeTransmissaoIn` do OpenAPI (CT-e + `numero`, `chave`, `ambiente`; em contingência,
    * `tipo_emissao` 2 off-line com `contingencia` (dhCont/xJust) ou 7/8 na SVC da UF; o CT-e OS também). Mantido como
    * objeto para não duplicar aqui um leiaute de dezenas de campos que muda com o schema.
+   *
+   * `idempotencyKey` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo envio nem novo
+   * número; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  emitirCte(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
+  emitirCte(
+    pedido: Record<string, unknown>,
+    idempotencyKey?: string,
+  ): Promise<DocumentoTransporte> {
     return this.pedir<DocumentoTransporte>("/v1/transportes/cte/emitir", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
       body: JSON.stringify(pedido),
     });
   }
@@ -1547,24 +1554,86 @@ export class ClienteNotas {
    * `ufs_percurso`, `seguros` e `produto_predominante`, exigidos pelo MOC conforme o tipo.
    * MDF-e fora do leiaute volta 422 `REGRA_LEIAUTE`, sem transmitir; SOAP Fault do autorizador é 502
    * `AUTORIZADOR_RECUSOU` (não retentável).
+   *
+   * `idempotencyKey` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo envio nem novo
+   * número; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  emitirMdfe(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
+  emitirMdfe(
+    pedido: Record<string, unknown>,
+    idempotencyKey?: string,
+  ): Promise<DocumentoTransporte> {
     return this.pedir<DocumentoTransporte>("/v1/transportes/mdfe/emitir", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
       body: JSON.stringify(pedido),
     });
+  }
+
+  /**
+   * `POST /v1/transportes/cte-simplificado/emitir` — transmite o CT-e Simplificado (modelo 57, tpCTe 5 ou 6).
+   *
+   * O corpo é o `CTeSimplificadoTransmissaoIn` do OpenAPI. Depois de emitido é um CT-e: consulta, eventos e DACTE
+   * são os do CT-e.
+   *
+   * `idempotencyKey` é obrigatória (rota nova): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo
+   * envio nem novo número; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
+   */
+  emitirCteSimplificado(
+    pedido: Record<string, unknown>,
+    idempotencyKey: string,
+  ): Promise<DocumentoTransporte> {
+    return this.pedir<DocumentoTransporte>("/v1/transportes/cte-simplificado/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...{ "Idempotency-Key": idempotencyKey } },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
+   * `POST /v1/transportes/cte-simplificado` — XML do CT-e Simplificado (`CTeSimp`) assinado, sem transmitir.
+   *
+   * O corpo é o `CTeSimplificadoIn` do OpenAPI.
+   *
+   * `idempotencyKey` é obrigatória (rota nova): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo
+   * envio nem novo número; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
+   */
+  async gerarCteSimplificado(pedido: Record<string, unknown>, idempotencyKey: string): Promise<string> {
+    const resposta = await this.http(`${this.baseUrl}/v1/transportes/cte-simplificado`, {
+      method: "POST",
+      headers: {
+        ...this.cabecalhos(),
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(pedido),
+    });
+    if (!resposta.ok) {
+      const problema = (await resposta.json().catch(() => ({
+        status: resposta.status,
+        title: resposta.statusText,
+        detail: resposta.statusText,
+        type: "about:blank",
+      }))) as Problema;
+      throw new ErroApi(problema);
+    }
+    return resposta.text();
   }
 
   /**
    * `POST /v1/transportes/cte-os/emitir` — transmite o CT-e OS (modelo 67).
    *
    * O corpo é o `CTeOSTransmissaoIn` do OpenAPI.
+   *
+   * `idempotencyKey` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo envio nem novo
+   * número; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  emitirCteOs(pedido: Record<string, unknown>): Promise<DocumentoTransporte> {
+  emitirCteOs(
+    pedido: Record<string, unknown>,
+    idempotencyKey?: string,
+  ): Promise<DocumentoTransporte> {
     return this.pedir<DocumentoTransporte>("/v1/transportes/cte-os/emitir", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) },
       body: JSON.stringify(pedido),
     });
   }
@@ -1573,11 +1642,18 @@ export class ClienteNotas {
    * `POST /v1/transportes/cte-os` — XML do CT-e OS (modelo 67) assinado, sem transmitir.
    *
    * O corpo é o `CTeOSIn` do OpenAPI.
+   *
+   * `idempotencyKey` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo envio nem novo
+   * número; com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  async gerarCteOs(pedido: Record<string, unknown>): Promise<string> {
+  async gerarCteOs(pedido: Record<string, unknown>, idempotencyKey?: string): Promise<string> {
     const resposta = await this.http(`${this.baseUrl}/v1/transportes/cte-os`, {
       method: "POST",
-      headers: { ...this.cabecalhos(), "Content-Type": "application/json" },
+      headers: {
+        ...this.cabecalhos(),
+        "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+      },
       body: JSON.stringify(pedido),
     });
     if (!resposta.ok) {
@@ -1681,6 +1757,170 @@ export class ClienteNotas {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ correcoes, ambiente }),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/registro-multimodal` — evento 110160 (`RegistroMultimodalIn`: `registro`, `documento?`, `ambiente?`). */
+  registroMultimodalCte(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/registro-multimodal`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/comprovante-entrega` — evento 110180 (`ComprovanteEntregaIn`; a imagem vai em Base64 e só serve ao hash). */
+  comprovanteEntregaCte(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/comprovante-entrega`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar` — evento 110181. */
+  cancelarComprovanteEntregaCte(
+    chave: string,
+    protocoloComprovante: string,
+    ambiente?: "homologacao" | "producao",
+  ): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/comprovante-entrega/cancelar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ protocolo_comprovante: protocoloComprovante, ambiente }),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/insucesso-entrega` — evento 110190 (`InsucessoEntregaIn`). */
+  insucessoEntregaCte(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/insucesso-entrega`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar` — evento 110191. */
+  cancelarInsucessoEntregaCte(
+    chave: string,
+    protocoloInsucesso: string,
+    ambiente?: "homologacao" | "producao",
+  ): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/insucesso-entrega/cancelar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ protocolo_insucesso: protocoloInsucesso, ambiente }),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte-os/{chave}/gtv` — evento 110170 (`GTVIn`: `guias`, `ambiente?`). */
+  gtvCteOs(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte-os/${encodeURIComponent(chave)}/gtv`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/desacordo` — evento 610110 do tomador sobre CT-e recebido (`DesacordoIn`: `observacao`, `ambiente?`). */
+  desacordoCte(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/desacordo`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte/{chave}/desacordo/cancelar` — evento 610111 (`protocolo_desacordo`). */
+  cancelarDesacordoCte(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte/${encodeURIComponent(chave)}/desacordo/cancelar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte-os/{chave}/desacordo` — evento 610110 sobre CT-e OS recebido. */
+  desacordoCteOs(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte-os/${encodeURIComponent(chave)}/desacordo`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/cte-os/{chave}/desacordo/cancelar` — evento 610111 sobre CT-e OS recebido. */
+  cancelarDesacordoCteOs(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/cte-os/${encodeURIComponent(chave)}/desacordo/cancelar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/mdfe/{chave}/pagamento-operacao` — evento 110116 (`PagamentoOperacaoMDFeIn`). */
+  pagamentoOperacaoMdfe(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/mdfe/${encodeURIComponent(chave)}/pagamento-operacao`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/mdfe/{chave}/alteracao-pagamento` — evento 110118 (`AlteracaoPagamentoMDFeIn`). */
+  alteracaoPagamentoMdfe(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/mdfe/${encodeURIComponent(chave)}/alteracao-pagamento`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
+      },
+    );
+  }
+
+  /** `POST /v1/transportes/mdfe/{chave}/confirmacao-servico` — evento 110117 do contratante sobre MDF-e recebido. */
+  confirmacaoServicoMdfe(chave: string, corpo: Record<string, unknown>): Promise<EventoTransporte> {
+    return this.pedir<EventoTransporte>(
+      `/v1/transportes/mdfe/${encodeURIComponent(chave)}/confirmacao-servico`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(corpo),
       },
     );
   }
@@ -2130,14 +2370,21 @@ export class ClienteNotas {
   }
 
   /**
-   * `POST /v1/transportes/cte` — gera o CT-e (DACTE) em PDF, sem transmitir.
+   * `POST /v1/transportes/cte` — XML do CT-e assinado (`application/xml`), sem transmitir.
    *
    * O corpo é o `CTeIn` do OpenAPI.
+   *
+   * `idempotencyKey` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número; com
+   * outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
    */
-  async gerarCte(pedido: Record<string, unknown>): Promise<ArrayBuffer> {
+  async gerarCte(pedido: Record<string, unknown>, idempotencyKey?: string): Promise<string> {
     const resposta = await this.http(`${this.baseUrl}/v1/transportes/cte`, {
       method: "POST",
-      headers: { ...this.cabecalhos(), "Content-Type": "application/json" },
+      headers: {
+        ...this.cabecalhos(),
+        "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+      },
       body: JSON.stringify(pedido),
     });
     if (!resposta.ok) {
@@ -2149,14 +2396,18 @@ export class ClienteNotas {
       }))) as Problema;
       throw new ErroApi(problema);
     }
-    return resposta.arrayBuffer();
+    return resposta.text();
   }
 
-  /** `POST /v1/transportes/mdfe` — gera o MDF-e (DAMDFE) em PDF, sem transmitir. */
-  async gerarMdfe(pedido: Record<string, unknown>): Promise<ArrayBuffer> {
+  /** `POST /v1/transportes/mdfe` — XML do MDF-e assinado (`application/xml`), sem transmitir. `idempotencyKey` é opcional. */
+  async gerarMdfe(pedido: Record<string, unknown>, idempotencyKey?: string): Promise<string> {
     const resposta = await this.http(`${this.baseUrl}/v1/transportes/mdfe`, {
       method: "POST",
-      headers: { ...this.cabecalhos(), "Content-Type": "application/json" },
+      headers: {
+        ...this.cabecalhos(),
+        "Content-Type": "application/json",
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+      },
       body: JSON.stringify(pedido),
     });
     if (!resposta.ok) {
@@ -2168,7 +2419,7 @@ export class ClienteNotas {
       }))) as Problema;
       throw new ErroApi(problema);
     }
-    return resposta.arrayBuffer();
+    return resposta.text();
   }
 
   /** `GET /v1/contingencia` — documentos em contingência, com prazo e situação. */

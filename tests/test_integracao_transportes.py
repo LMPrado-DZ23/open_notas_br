@@ -32,7 +32,7 @@ from sqlalchemy import func, select
 from notasbr.chave import ChaveAcesso
 from tests.cteos_comum import pedido as pedido_cteos
 from tests.test_fase2_certificado import SENHA, gerar_pfx
-from tests.test_transporte_schemas import CHAVE_DOC, TestMDFeIn, cte
+from tests.test_transporte_schemas import TestMDFeIn, cte
 from tests.verificacao_xmldsig import (
     AssinaturaInvalida,
     adulterar_um_byte,
@@ -163,30 +163,45 @@ class TestGeracaoCampoACampo:
             "ide/serie": str(pedido["serie"]),
             "ide/nCT": "1",
             "ide/tpAmb": "2",
-            "ide/cMunIni": pedido["emitente"]["municipio_ibge"],
-            "ide/UFIni": pedido["emitente"]["uf"],
-            "ide/cMunFim": pedido["destinatario"]["municipio_ibge"],
-            "ide/UFFim": pedido["destinatario"]["uf"],
+            "ide/CFOP": pedido["cfop"],
+            "ide/natOp": pedido["natureza_operacao"],
+            "ide/tpCTe": pedido["tipo_cte"],
+            "ide/tpServ": pedido["tipo_servico"],
+            "ide/modal": pedido["modal"],
+            "ide/retira": pedido["retira"],
+            "ide/indIEToma": pedido["ind_ie_tomador"],
+            "ide/cMunIni": pedido["inicio"]["municipio_ibge"],
+            "ide/UFIni": pedido["inicio"]["uf"],
+            "ide/cMunFim": pedido["fim"]["municipio_ibge"],
+            "ide/UFFim": pedido["fim"]["uf"],
             "emit/CNPJ": pedido["emitente"]["cnpj"],
             "emit/IE": pedido["emitente"]["ie"],
             "emit/xNome": pedido["emitente"]["nome"],
-            "emit/enderEmit/cMun": pedido["emitente"]["municipio_ibge"],
-            "emit/enderEmit/xMun": pedido["emitente"]["municipio"],
+            "emit/enderEmit/cMun": pedido["emitente"]["endereco"]["municipio_ibge"],
+            "emit/enderEmit/xMun": pedido["emitente"]["endereco"]["municipio"],
+            "emit/CRT": pedido["emitente"]["crt"],
+            "rem/CNPJ": pedido["remetente"]["cnpj"],
             "dest/CNPJ": pedido["destinatario"]["cnpj"],
             "dest/xNome": pedido["destinatario"]["nome"],
-            "infCTeNorm/infCarga/proPred": pedido["produto"],
-            "infCTeNorm/infDoc/infNFe/chave": CHAVE_DOC,
+            "imp/ICMS/ICMS00/pICMS": pedido["icms"]["aliquota"],
+            "imp/ICMS/ICMS00/vICMS": pedido["icms"]["valor"],
+            "infCTeNorm/infCarga/proPred": pedido["carga"]["produto_predominante"],
+            "infCTeNorm/infCarga/infQ/tpMed": pedido["carga"]["quantidades"][0]["tipo_medida"],
+            "infCTeNorm/infDoc/infNFe/chave": pedido["chaves_documentos"][0],
             "infCTeNorm/infModal/rodo/RNTRC": pedido["rntrc"],
         }
         for caminho, valor in esperado.items():
             assert _t(inf, caminho, ns) == valor, caminho
         assert _t(inf, "ide/toma3/toma", ns) == pedido["papel_tomador"]
-        valor_total = Decimal(pedido["valor_total"])
-        assert Decimal(_t(inf, "vPrest/vTPrest", ns) or "-1") == valor_total
-        assert Decimal(_t(inf, "vPrest/vRec", ns) or "-1") == valor_total
-        assert Decimal(_t(inf, "infCTeNorm/infCarga/vCarga", ns) or "-1") == valor_total
+        assert Decimal(_t(inf, "vPrest/vTPrest", ns) or "-1") == Decimal(pedido["valor_total"])
+        assert Decimal(_t(inf, "vPrest/vRec", ns) or "-1") == Decimal(pedido["valor_receber"])
+        # A carga tem valor próprio: nada de repetir o valor do frete.
+        assert Decimal(_t(inf, "infCTeNorm/infCarga/vCarga", ns) or "-1") == Decimal(
+            pedido["carga"]["valor"]
+        )
+        assert pedido["carga"]["valor"] != pedido["valor_total"]
         assert Decimal(_t(inf, "infCTeNorm/infCarga/infQ/qCarga", ns) or "-1") == Decimal(
-            pedido["peso"]
+            pedido["carga"]["quantidades"][0]["quantidade"]
         )
         assert (_t(inf, "ide/dhEmi", ns) or "").startswith("2026-11-26T12:00:00")
 

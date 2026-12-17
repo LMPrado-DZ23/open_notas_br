@@ -584,18 +584,18 @@ class TestNfceETransportes:
         assert transporte.ultima["url"].endswith("/regularizacao/simular")
 
     def test_gerar_e_emitir_cte(self) -> None:
-        transporte = TransporteFalso(corpo=b"%PDF-1.4 dacte")
+        transporte = TransporteFalso(corpo=b"<?xml version='1.0'?><CTe/>")
         cliente = _cliente(transporte)
-        assert cliente.gerar_cte({"emitente": {"uf": "SP"}}).startswith(b"%PDF")
+        assert cliente.gerar_cte({"emitente": {"uf": "SP"}}).startswith(b"<?xml")
         assert transporte.ultima["url"].endswith("/v1/transportes/cte")
         transporte.corpo = {"chave": self.CHAVE}
         cliente.emitir_cte({"chave": self.CHAVE})
         assert transporte.ultima["url"].endswith("/v1/transportes/cte/emitir")
 
     def test_gerar_e_emitir_mdfe(self) -> None:
-        transporte = TransporteFalso(corpo=b"%PDF-1.4 damdfe")
+        transporte = TransporteFalso(corpo=b"<?xml version='1.0'?><MDFe/>")
         cliente = _cliente(transporte)
-        assert cliente.gerar_mdfe({"emitente": {"uf": "SP"}}).startswith(b"%PDF")
+        assert cliente.gerar_mdfe({"emitente": {"uf": "SP"}}).startswith(b"<?xml")
         assert transporte.ultima["url"].endswith("/v1/transportes/mdfe")
         transporte.corpo = {"chave": self.CHAVE}
         cliente.emitir_mdfe({"chave": self.CHAVE})
@@ -609,6 +609,53 @@ class TestNfceETransportes:
         transporte.corpo = {"chave": self.CHAVE}
         cliente.emitir_cteos({"chave": self.CHAVE})
         assert transporte.ultima["url"].endswith("/v1/transportes/cte-os/emitir")
+
+    def test_gerar_e_emitir_cte_simplificado(self) -> None:
+        transporte = TransporteFalso(corpo=b'<?xml version="1.0"?><CTeSimp/>')
+        cliente = _cliente(transporte)
+        assert cliente.gerar_cte_simplificado({"tipo_cte": "5"}, "idem-simp-0001").startswith(
+            b"<?xml"
+        )
+        assert transporte.ultima["url"].endswith("/v1/transportes/cte-simplificado")
+        transporte.corpo = {"chave": self.CHAVE}
+        cliente.emitir_cte_simplificado({"chave": self.CHAVE}, "idem-simp-0001")
+        assert transporte.ultima["url"].endswith("/v1/transportes/cte-simplificado/emitir")
+        transporte.corpo = b"%PDF-1.4"
+        with pytest.raises(ErroDeRede, match="sem XML"):
+            cliente.gerar_cte_simplificado({"tipo_cte": "5"}, "idem-simp-0001")
+
+    @pytest.mark.parametrize(
+        ("metodo", "corpo_ok"),
+        [
+            ("gerar_cte", b"<?xml"),
+            ("gerar_mdfe", b"<?xml"),
+            ("gerar_cteos", b"<?xml"),
+            ("emitir_cte", {"chave": "1"}),
+            ("emitir_mdfe", {"chave": "1"}),
+            ("emitir_cteos", {"chave": "1"}),
+        ],
+    )
+    def test_chave_de_idempotencia_opcional_nas_rotas_de_transporte_antigas(
+        self, metodo: str, corpo_ok: dict | bytes
+    ) -> None:
+        transporte = TransporteFalso(corpo=corpo_ok)
+        cliente = _cliente(transporte)
+        getattr(cliente, metodo)({"x": 1})
+        assert "Idempotency-Key" not in transporte.ultima["cabecalhos"]
+        getattr(cliente, metodo)({"x": 1}, idempotency_key="idem-transporte-1")
+        assert transporte.ultima["cabecalhos"]["Idempotency-Key"] == "idem-transporte-1"
+
+    def test_chave_de_idempotencia_e_obrigatoria_no_cte_simplificado(self) -> None:
+        transporte = TransporteFalso(corpo=b"<?xml")
+        cliente = _cliente(transporte)
+        with pytest.raises(ValueError, match="idempotency_key é obrigatória"):
+            cliente.gerar_cte_simplificado({"x": 1}, "")
+        transporte.corpo = {"chave": "1"}
+        with pytest.raises(ValueError, match="idempotency_key é obrigatória"):
+            cliente.emitir_cte_simplificado({"x": 1}, "")
+        assert transporte.chamadas == []
+        cliente.emitir_cte_simplificado({"x": 1}, "idem-simp-0002")
+        assert transporte.ultima["cabecalhos"]["Idempotency-Key"] == "idem-simp-0002"
 
     def test_gerar_cteos_sem_xml_e_erro_de_rede(self) -> None:
         transporte = TransporteFalso(corpo=b"%PDF-1.4")
@@ -644,6 +691,56 @@ class TestNfceETransportes:
         transporte.corpo = b"%PDF-1.4"
         with pytest.raises(ErroDeRede, match="sem XML"):
             cliente.xml_cteos(self.CHAVE)
+
+    @pytest.mark.parametrize(
+        ("metodo", "caminho"),
+        [
+            ("registro_multimodal_cte", "cte/{}/registro-multimodal"),
+            ("comprovante_entrega_cte", "cte/{}/comprovante-entrega"),
+            ("insucesso_entrega_cte", "cte/{}/insucesso-entrega"),
+            ("gtv_cteos", "cte-os/{}/gtv"),
+            ("desacordo_cte", "cte/{}/desacordo"),
+            ("cancelar_desacordo_cte", "cte/{}/desacordo/cancelar"),
+            ("desacordo_cteos", "cte-os/{}/desacordo"),
+            ("cancelar_desacordo_cteos", "cte-os/{}/desacordo/cancelar"),
+            ("pagamento_operacao_mdfe", "mdfe/{}/pagamento-operacao"),
+            ("alteracao_pagamento_mdfe", "mdfe/{}/alteracao-pagamento"),
+            ("confirmacao_servico_mdfe", "mdfe/{}/confirmacao-servico"),
+        ],
+    )
+    def test_evento_de_transporte_manda_o_corpo_para_a_rota_dele(
+        self, metodo: str, caminho: str
+    ) -> None:
+        transporte = TransporteFalso(corpo={"status": "ok"})
+        corpo = {"ambiente": "homologacao"}
+        assert getattr(_cliente(transporte), metodo)(self.CHAVE, corpo) == {"status": "ok"}
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith("/v1/transportes/" + caminho.format(self.CHAVE))
+        assert json.loads(transporte.ultima["corpo"]) == corpo
+
+    @pytest.mark.parametrize(
+        ("metodo", "evento", "campo"),
+        [
+            (
+                "cancelar_comprovante_entrega_cte",
+                "comprovante-entrega",
+                "protocolo_comprovante",
+            ),
+            ("cancelar_insucesso_entrega_cte", "insucesso-entrega", "protocolo_insucesso"),
+        ],
+    )
+    def test_cancelar_evento_de_entrega_leva_o_protocolo_e_so_o_ambiente_informado(
+        self, metodo: str, evento: str, campo: str
+    ) -> None:
+        transporte = TransporteFalso(corpo={"status": "ok"})
+        cancelar = getattr(_cliente(transporte), metodo)
+        cancelar(self.CHAVE, "1" * 15)
+        assert transporte.ultima["url"].endswith(
+            f"/v1/transportes/cte/{self.CHAVE}/{evento}/cancelar"
+        )
+        assert json.loads(transporte.ultima["corpo"]) == {campo: "1" * 15}
+        cancelar(self.CHAVE, "1" * 15, "homologacao")
+        assert json.loads(transporte.ultima["corpo"])["ambiente"] == "homologacao"
 
     def test_cancelar_e_corrigir_cte(self) -> None:
         transporte = TransporteFalso(corpo={"status": "ok"})
@@ -695,7 +792,7 @@ class TestNfceETransportes:
         with pytest.raises(ValueError, match="idempotency_key"):
             _cliente(transporte).emitir_nfce({"itens": []}, "")
 
-    def test_pdf_ausente_vira_erro_de_rede(self) -> None:
+    def test_xml_ausente_vira_erro_de_rede_na_geracao_de_cte_e_mdfe(self) -> None:
         transporte = TransporteFalso(corpo={"chave": self.CHAVE})
         cliente = _cliente(transporte)
         with pytest.raises(ErroDeRede):

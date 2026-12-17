@@ -32,3 +32,20 @@ manifesto antes de normalizar para LF produziu hashes que não batem no checkout
 foi exatamente o defeito que derrubou o CI no commit `4e2f293`. Por isso a normalização
 acontece **antes** de `scripts.gerar_manifesto_xsd`, e `.gitattributes` força `eol=lf` nesta
 árvore.
+
+## Atualização de 2026-12-15: PL_CTe_400 NT 2026.005 RTC SN 1.01
+
+Pacote `sources/oficiais/cte-nts-2026-12-15/PL_CTe_400_NT2026.005-RTC-SN_1.01.zip` (SVRS, sha256
+`e2a29a71…`, origem em `sources/oficiais/cte-nts-2026-12-15/ORIGEM.md`). É o mais novo e cumulativo: contém tudo o
+que o `PL_CTe_400_NT2026.004 RTC_1.02` traz. Comparado arquivo a arquivo (fim de linha normalizado) com o que estava
+aqui (NT 2026.005 RTC SN 1.00), mudam quatro arquivos, normalizados para LF antes do manifesto:
+
+| Arquivo | Mudança |
+|---|---|
+| `cteTiposBasico_v4.00.xsd` | `TEmail` passa a `[^\s@]+@[^\s@]+\.[^\s@]{2,}` (sem espaço; domínio de 2+ caracteres) |
+| `cteModalDutoviario_v4.00.xsd` | novo `dRefPgto` opcional (data de referência do pagamento, NT 2026.004 §7) |
+| `evTributacaoSN_v1.00.xsd` | elemento raiz renomeado de `evTributacaoSN` para `evTribSN` |
+| `evEstornoApropCredPres_v4.00.xsd` | novo: estorno da apropriação do crédito presumido (NT 2026.004 v1.02 §11) |
+
+O `PL_CTe_400_NT2024.002_1.05.zip` (CT-e Simplificado) é anterior: os arquivos dele que diferem dos daqui são versões
+sem a reforma; o `cteSimp_v4.00.xsd` é idêntico. Decisão em `docs/DECISOES.md`, ADR-022.

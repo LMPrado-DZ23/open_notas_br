@@ -24,7 +24,6 @@ NT, IT, XSD = detectar_nt.NOTA_TECNICA, detectar_nt.INFORME_TECNICO, detectar_nt
 #: NTs da página do CT-e que nenhuma fonte do manifesto cita (o identificador é novo para o CT-e).
 NOVAS_DA_PAGINA_SALVA = {
     "2024.003",
-    "2023.002",
     "2022.001",
     "2020.001",
     "2021.001",
@@ -39,6 +38,15 @@ def _link(arquivo: str, titulo: str = "", *, grupo: str = "CTE", secao: int = 3)
 
 def _manifesto() -> dict:
     return yaml.safe_load((RAIZ / "sources/manifest.yaml").read_text(encoding="utf-8"))
+
+
+def _manifesto_sem_os_pacotes_cte_de_dezembro() -> dict:
+    """O manifesto como era antes de o repositório receber os pacotes CT-e de 15/12: a página salva traz novidade."""
+    manifesto = _manifesto()
+    fontes = manifesto["fontes"]
+    manifesto["fontes"] = [f for f in fontes if "/cte-nts-2026-12-15/" not in f.get("arquivo", "")]
+    assert len(manifesto["fontes"]) < len(fontes)
+    return manifesto
 
 
 def _pagina_com(tmp_path: Path, *links: str, base: Path = PAGINA) -> Path:
@@ -58,12 +66,12 @@ def _impressao(*alvos: Path) -> dict[str, str]:
 
 
 def _avaliacao(
-    pagina: Path,
+    pagina: Path, manifesto: dict | None = None
 ) -> dict[tuple[str, str, str | None, str | None], tuple[str, list[str]]]:
     notas = detectar_nt.notas_da_pagina(pagina.read_text(encoding="utf-8"))
     return {
         (n.documento, n.categoria, n.nt, n.versao): (motivo, versoes)
-        for n, motivo, versoes in detectar_nt.avaliar(notas, _manifesto())
+        for n, motivo, versoes in detectar_nt.avaliar(notas, manifesto or _manifesto())
     }
 
 
@@ -200,8 +208,8 @@ class TestDeteccao:
         assert {doc for doc, *_ in avaliacao} == {"CT-e"}
 
     def test_versao_nova_de_nt_conhecida_e_apontada_com_as_versoes_do_repositorio(self) -> None:
-        avaliacao = _avaliacao(_pagina_do("cte"))
-        # Repositório: pacote CT-e NT 2026.004 v1.01; portal: v1.02.
+        avaliacao = _avaliacao(_pagina_do("cte"), _manifesto_sem_os_pacotes_cte_de_dezembro())
+        # Repositório de então: pacote CT-e NT 2026.004 v1.01; portal: v1.02.
         assert avaliacao[("CT-e", XSD, "2026.004", "1.02")] == ("VERSAO_NOVA", ["1.01"])
         assert avaliacao[("CT-e", NT, "2026.005", "1.01")] == ("VERSAO_NOVA", ["1.00"])
         # A NT 2026.004 v1.02 em PDF já está no manifesto.
@@ -363,7 +371,7 @@ class TestDeteccao:
         """O que o governo publicou e o repositório não tem, conferido por amostra em cada documento."""
         esperados = {
             "bpe": {("BP-e", NT, "2026.006", "1.00"), ("BP-e", XSD, "2025.001", "1.14a")},
-            "cte": {("CT-e", XSD, "2026.004", "1.02"), ("CT-e", NT, "2024.003", "1.01")},
+            "cte": {("CT-e", XSD, "2024.001", None), ("CT-e", NT, "2024.003", "1.01")},
             "dce": set(),
             "mdfe": {("MDF-e", NT, "2022.002", "1.02"), ("MDF-e", XSD, "2024.002", "1.02")},
             "nf3e": {("NF3e", IT, "2025.002", "1.00"), ("NF3e", NT, "2026.002", "1.01")},
@@ -483,7 +491,13 @@ class TestBacklog:
 
     def test_sem_registrar_so_lista(self, tmp_path, capsys) -> None:
         backlog = tmp_path / "BACKLOG-NT.yaml"
-        assert detectar_nt.principal([str(_pagina_do("cte")), "--backlog", str(backlog)]) == 0
+        manifesto = tmp_path / "manifest.yaml"
+        manifesto.write_text(
+            yaml.safe_dump(_manifesto_sem_os_pacotes_cte_de_dezembro(), allow_unicode=True),
+            encoding="utf-8",
+        )
+        argumentos = [str(_pagina_do("cte")), "--backlog", str(backlog)]
+        assert detectar_nt.principal([*argumentos, "--manifesto", str(manifesto)]) == 0
         assert not backlog.exists()
         saida = capsys.readouterr().out.splitlines()
         assert (

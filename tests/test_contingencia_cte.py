@@ -719,16 +719,28 @@ async def test_svc_queda_e_rejeicao_ficam_na_linha(
 async def test_autorizacao_com_protocolo_de_outra_chave_nao_vale(
     cliente, tenant_pronto, endpoints, roteador: Roteador, sessao_db
 ) -> None:
-    """Protocolo amarrado à chave (A5): `100` com o `protCTe` de outra chave não autoriza nada."""
+    """Protocolo amarrado à chave (A5): `100` com o `protCTe` de outra chave não autoriza nada.
+
+    Desde que a reserva é gravada antes da rede (CT-e Simplificado, 2026-12-15), o documento enviado fica como
+    `SEM_CONF`, sem protocolo nem `proc`: o autorizador recebeu o documento e o desfecho dele só a consulta diz. A
+    repetição não retransmite (antes, sem linha nenhuma, ela reenviaria às cegas).
+    """
     roteador.respostas[URL_SVC_STATUS] = ret_status("113")
     roteador.respostas[URL_SVC_RECEPCAO] = ret_cte(chave("8", numero=9))
-    resposta = await _emitir(
-        cliente,
-        tenant_pronto,
-        cte(chave=CHAVE_SVC, tipo_emissao="8", data_emissao=EMISSAO.isoformat()),
-    )
+    pedido = cte(chave=CHAVE_SVC, tipo_emissao="8", data_emissao=EMISSAO.isoformat())
+    resposta = await _emitir(cliente, tenant_pronto, pedido)
     assert resposta.status_code == 504 and "desta chave" in resposta.json()["detail"]
-    assert await sessao_db.scalar(select(FiscalDocument)) is None
+    documento = await sessao_db.scalar(select(FiscalDocument))
+    assert documento is not None
+    assert (documento.codigo_status, documento.protocolo, documento.xml_autorizado) == (
+        "SEM_CONF",
+        None,
+        None,
+    )
+    enviados = len(roteador.enviados)
+    repetida = await _emitir(cliente, tenant_pronto, pedido)
+    assert repetida.status_code == 504 and "consulte a chave" in repetida.json()["proxima_acao"]
+    assert len(roteador.enviados) == enviados
 
 
 # --------------------------------------------------------------------------------------- /v2 (ONB-043)
@@ -800,3 +812,19 @@ async def test_quadro_com_xjust_maximo_nao_some_nem_empurra_os_quadros_seguintes
     assert texto.index(titulo_contingencia_cte("2")) < texto.index(seguinte), (
         "o quadro seguinte continua"
     )
+
+
+@pytest.mark.parametrize(
+    ("rota", "corpo"),
+    [
+        ("/v1/transportes/cte/emitir", pedido_offline()),
+        ("/v1/transportes/cte-os/emitir", pedido_offline_os()),
+    ],
+)
+async def test_offline_com_idempotency_key_prende_o_documento_a_chave(
+    rota, corpo, cliente, tenant_pronto, endpoints, roteador: Roteador, sessao_db
+) -> None:
+    from tests.test_transportes_idempotencia import conferir_idempotencia_offline
+
+    await conferir_idempotencia_offline(cliente, tenant_pronto, sessao_db, rota, corpo)
+    assert roteador.enviados == []

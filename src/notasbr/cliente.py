@@ -170,11 +170,16 @@ class Cliente:
             corpo=problema,
         )
 
-    def _json(self, resposta: Resposta) -> dict[str, Any]:
+    @staticmethod
+    def _decodificar(resposta: Resposta) -> Any:
+        """JSON da resposta; corpo que não é JSON é `ErroDeRede`, nunca `JSONDecodeError` solto."""
         try:
-            dados = json.loads(resposta.corpo.decode("utf-8"))
+            return json.loads(resposta.corpo.decode("utf-8"))
         except (ValueError, UnicodeDecodeError) as exc:
             raise ErroDeRede(f"resposta não é JSON: {exc}") from exc
+
+    def _json(self, resposta: Resposta) -> dict[str, Any]:
+        dados = self._decodificar(resposta)
         if not isinstance(dados, dict):
             raise ErroDeRede("resposta JSON não é um objeto")
         return dados
@@ -187,7 +192,7 @@ class Cliente:
         `origem` filtra por SEFAZ, MUNICIPIO, VALIDACAO ou INTERNO.
         """
         sufixo = f"?origem={origem}" if origem else ""
-        dados = json.loads(self._pedir("GET", f"/v1/erros{sufixo}").corpo.decode("utf-8"))
+        dados = self._decodificar(self._pedir("GET", f"/v1/erros{sufixo}"))
         if not isinstance(dados, list):
             raise ErroDeRede("a API respondeu sem lista de erros")
         return [dict(item) for item in dados]
@@ -211,7 +216,7 @@ class Cliente:
 
     def ufs_credenciamento(self) -> list[dict[str, Any]]:
         """`GET /v1/cadastro/credenciamento` — UFs com roteiro próprio e estado de cada uma."""
-        dados = json.loads(self._pedir("GET", "/v1/cadastro/credenciamento").corpo.decode("utf-8"))
+        dados = self._decodificar(self._pedir("GET", "/v1/cadastro/credenciamento"))
         if not isinstance(dados, list):
             raise ErroDeRede("a API respondeu sem lista de UFs")
         return [dict(item) for item in dados]
@@ -222,10 +227,8 @@ class Cliente:
 
     def municipios_nfse(self, uf: str, limite: int = 50) -> list[dict[str, Any]]:
         """`GET /v1/cadastro/nfse/municipios` — municípios da UF, priorizados por adesão e população."""
-        dados = json.loads(
-            self._pedir(
-                "GET", f"/v1/cadastro/nfse/municipios?uf={uf}&limite={limite}"
-            ).corpo.decode("utf-8")
+        dados = self._decodificar(
+            self._pedir("GET", f"/v1/cadastro/nfse/municipios?uf={uf}&limite={limite}")
         )
         if not isinstance(dados, list):
             raise ErroDeRede("a API respondeu sem lista de municípios")
@@ -385,7 +388,7 @@ class Cliente:
         A rota devolve **lista**, não objeto: por isso não passa por `_json` (que exige dicionário).
         """
         resposta = self._pedir("GET", f"/v1/tributario/grupos?tag={tag}")
-        dados = json.loads(resposta.corpo.decode("utf-8"))
+        dados = self._decodificar(resposta)
         if not isinstance(dados, list):
             raise ErroDeRede("a API respondeu sem lista de grupos")
         return [str(item) for item in dados]
@@ -563,7 +566,7 @@ class Cliente:
 
         Não consulta a SEFAZ: diz se o motor pode usar cada serviço e, se não, por quê.
         """
-        dados = json.loads(self._pedir("GET", "/v1/nfce/epec/servicos").corpo.decode("utf-8"))
+        dados = self._decodificar(self._pedir("GET", "/v1/nfce/epec/servicos"))
         if not isinstance(dados, list):
             raise ErroDeRede("a API respondeu sem a lista de serviços do EPEC")
         return [dict(item) for item in dados]
@@ -649,42 +652,137 @@ class Cliente:
             )
         )
 
-    def gerar_cte(self, pedido: dict[str, Any]) -> bytes:
-        """`POST /v1/transportes/cte` — DACTE em PDF, **sem** transmissão."""
-        resposta = self._pedir("POST", "/v1/transportes/cte", corpo=pedido)
-        if not resposta.corpo.startswith(b"%PDF"):
-            raise ErroDeRede("a API respondeu sem PDF")
+    @staticmethod
+    def _chave_de_idempotencia(chave: str | None, *, obrigatoria: bool) -> dict[str, str] | None:
+        """Cabeçalho `Idempotency-Key` das rotas de transporte; obrigatório só no CT-e Simplificado (rota nova)."""
+        if not chave:
+            if obrigatoria:
+                raise ValueError(
+                    "idempotency_key é obrigatória: é o que impede documento e número em duplicidade"
+                )
+            return None
+        return {"Idempotency-Key": chave}
+
+    def gerar_cte(self, pedido: dict[str, Any], idempotency_key: str | None = None) -> bytes:
+        """`POST /v1/transportes/cte` — XML do CT-e assinado (`application/xml`), **sem** transmissão.
+
+        `idempotency_key` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo número.
+        """
+        resposta = self._pedir(
+            "POST",
+            "/v1/transportes/cte",
+            corpo=pedido,
+            cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
+        )
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
         return resposta.corpo
 
-    def gerar_mdfe(self, pedido: dict[str, Any]) -> bytes:
-        """`POST /v1/transportes/mdfe` — DAMDFE em PDF, **sem** transmissão."""
-        resposta = self._pedir("POST", "/v1/transportes/mdfe", corpo=pedido)
-        if not resposta.corpo.startswith(b"%PDF"):
-            raise ErroDeRede("a API respondeu sem PDF")
+    def gerar_mdfe(self, pedido: dict[str, Any], idempotency_key: str | None = None) -> bytes:
+        """`POST /v1/transportes/mdfe` — XML do MDF-e assinado (`application/xml`), **sem** transmissão. `idempotency_key` é opcional."""
+        resposta = self._pedir(
+            "POST",
+            "/v1/transportes/mdfe",
+            corpo=pedido,
+            cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
+        )
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
         return resposta.corpo
 
-    def emitir_cte(self, pedido: dict[str, Any]) -> dict[str, Any]:
-        """`POST /v1/transportes/cte/emitir` — transmite o CT-e (`CTeTransmissaoIn`)."""
-        return self._json(self._pedir("POST", "/v1/transportes/cte/emitir", corpo=pedido))
+    def emitir_cte(
+        self, pedido: dict[str, Any], idempotency_key: str | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/emitir` — transmite o CT-e (`CTeTransmissaoIn`).
 
-    def emitir_mdfe(self, pedido: dict[str, Any]) -> dict[str, Any]:
+        `idempotency_key` (opcional): a mesma chave com o mesmo corpo devolve o mesmo documento, sem novo envio;
+        com outro corpo, 409 `IDEMPOTENCIA_CONFLITO`.
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                "/v1/transportes/cte/emitir",
+                corpo=pedido,
+                cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
+            )
+        )
+
+    def emitir_mdfe(
+        self, pedido: dict[str, Any], idempotency_key: str | None = None
+    ) -> dict[str, Any]:
         """`POST /v1/transportes/mdfe/emitir` — transmite o MDF-e (`MDFeTransmissaoIn`).
 
         O corpo exige `tipo_emitente` ("1" prestador com `descargas[].chaves_cte`, "2" carga própria ou "3" CT-e
         globalizado com `chaves_nfe`). SOAP Fault do autorizador é 502 `AUTORIZADOR_RECUSOU`, não retentável.
         """
-        return self._json(self._pedir("POST", "/v1/transportes/mdfe/emitir", corpo=pedido))
+        return self._json(
+            self._pedir(
+                "POST",
+                "/v1/transportes/mdfe/emitir",
+                corpo=pedido,
+                cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
+            )
+        )
 
-    def gerar_cteos(self, pedido: dict[str, Any]) -> bytes:
-        """`POST /v1/transportes/cte-os` — XML do CT-e OS (modelo 67) assinado, **sem** transmissão."""
-        resposta = self._pedir("POST", "/v1/transportes/cte-os", corpo=pedido)
+    def gerar_cte_simplificado(self, pedido: dict[str, Any], idempotency_key: str) -> bytes:
+        """`POST /v1/transportes/cte-simplificado` — XML do CT-e Simplificado (`CTeSimp`) assinado, **sem** transmissão.
+
+        `idempotency_key` é obrigatória (rota nova): a mesma chave com o mesmo corpo devolve o mesmo XML.
+        """
+        resposta = self._pedir(
+            "POST",
+            "/v1/transportes/cte-simplificado",
+            corpo=pedido,
+            cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=True),
+        )
         if not resposta.corpo.lstrip().startswith(b"<"):
             raise ErroDeRede("a API respondeu sem XML")
         return resposta.corpo
 
-    def emitir_cteos(self, pedido: dict[str, Any]) -> dict[str, Any]:
-        """`POST /v1/transportes/cte-os/emitir` — transmite o CT-e OS (`CTeOSTransmissaoIn`)."""
-        return self._json(self._pedir("POST", "/v1/transportes/cte-os/emitir", corpo=pedido))
+    def emitir_cte_simplificado(
+        self, pedido: dict[str, Any], idempotency_key: str
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/cte-simplificado/emitir` — transmite o CT-e Simplificado (`CTeSimplificadoTransmissaoIn`).
+
+        `idempotency_key` é obrigatória (rota nova). Depois de emitido é um CT-e (modelo 57): consulta, eventos e
+        DACTE são os métodos do CT-e.
+        """
+        return self._json(
+            self._pedir(
+                "POST",
+                "/v1/transportes/cte-simplificado/emitir",
+                corpo=pedido,
+                cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=True),
+            )
+        )
+
+    def gerar_cteos(self, pedido: dict[str, Any], idempotency_key: str | None = None) -> bytes:
+        """`POST /v1/transportes/cte-os` — XML do CT-e OS (modelo 67) assinado, **sem** transmissão.
+
+        `idempotency_key` é opcional.
+        """
+        resposta = self._pedir(
+            "POST",
+            "/v1/transportes/cte-os",
+            corpo=pedido,
+            cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
+        )
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
+        return resposta.corpo
+
+    def emitir_cteos(
+        self, pedido: dict[str, Any], idempotency_key: str | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/cte-os/emitir` — transmite o CT-e OS (`CTeOSTransmissaoIn`). `idempotency_key` é opcional."""
+        return self._json(
+            self._pedir(
+                "POST",
+                "/v1/transportes/cte-os/emitir",
+                corpo=pedido,
+                cabecalhos=self._chave_de_idempotencia(idempotency_key, obrigatoria=False),
+            )
+        )
 
     def obter_cteos(self, chave: str) -> dict[str, Any]:
         """`GET /v1/transportes/cte-os/{chave}` — situação do CT-e OS gravado, com os eventos."""
@@ -750,6 +848,116 @@ class Cliente:
                 f"/v1/transportes/cte/{chave}/carta-correcao",
                 corpo={"correcoes": correcoes, "ambiente": ambiente},
             )
+        )
+
+    def registro_multimodal_cte(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/registro-multimodal` — evento 110160 (`RegistroMultimodalIn`).
+
+        `corpo`: `{"registro", "documento"?, "ambiente"?}`. Só CT-e multimodal autorizado (rejeição 679).
+        """
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte/{chave}/registro-multimodal", corpo=corpo)
+        )
+
+    def comprovante_entrega_cte(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/comprovante-entrega` — evento 110180 (`ComprovanteEntregaIn`).
+
+        `corpo`: data_hora, documento_recebedor, nome_recebedor, imagem_base64 (só serve ao hash, não é
+        guardada), data_hora_hash, chaves_nfe?, posicao?, ambiente?.
+        """
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte/{chave}/comprovante-entrega", corpo=corpo)
+        )
+
+    def cancelar_comprovante_entrega_cte(
+        self, chave: str, protocolo_comprovante: str, ambiente: str | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar` — evento 110181."""
+        corpo: dict[str, Any] = {"protocolo_comprovante": protocolo_comprovante}
+        if ambiente is not None:
+            corpo["ambiente"] = ambiente
+        return self._json(
+            self._pedir(
+                "POST", f"/v1/transportes/cte/{chave}/comprovante-entrega/cancelar", corpo=corpo
+            )
+        )
+
+    def insucesso_entrega_cte(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/insucesso-entrega` — evento 110190 (`InsucessoEntregaIn`).
+
+        `corpo`: data_hora_tentativa, motivo (1 a 4; o 4 exige justificativa), justificativa?, tentativa?,
+        imagem_base64? com data_hora_hash?, chaves_nfe?, posicao?, ambiente?.
+        """
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte/{chave}/insucesso-entrega", corpo=corpo)
+        )
+
+    def cancelar_insucesso_entrega_cte(
+        self, chave: str, protocolo_insucesso: str, ambiente: str | None = None
+    ) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar` — evento 110191."""
+        corpo: dict[str, Any] = {"protocolo_insucesso": protocolo_insucesso}
+        if ambiente is not None:
+            corpo["ambiente"] = ambiente
+        return self._json(
+            self._pedir(
+                "POST", f"/v1/transportes/cte/{chave}/insucesso-entrega/cancelar", corpo=corpo
+            )
+        )
+
+    def gtv_cteos(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte-os/{chave}/gtv` — evento 110170 (`GTVIn`: `{"guias": [...], "ambiente"?}`)."""
+        return self._json(self._pedir("POST", f"/v1/transportes/cte-os/{chave}/gtv", corpo=corpo))
+
+    def desacordo_cte(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/desacordo` — evento 610110 do tomador sobre CT-e **recebido**.
+
+        `corpo`: `{"observacao" (15 a 255 caracteres), "ambiente"?}`. O CT-e vem da distribuição DF-e do tenant;
+        sem ele, `DOCUMENTO_RECEBIDO_NAO_ENCONTRADO`. O certificado é o do CNPJ base do tomador."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte/{chave}/desacordo", corpo=corpo)
+        )
+
+    def cancelar_desacordo_cte(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte/{chave}/desacordo/cancelar` — evento 610111 (`{"protocolo_desacordo", "ambiente"?}`)."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte/{chave}/desacordo/cancelar", corpo=corpo)
+        )
+
+    def desacordo_cteos(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte-os/{chave}/desacordo` — evento 610110 do tomador sobre CT-e OS recebido."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte-os/{chave}/desacordo", corpo=corpo)
+        )
+
+    def cancelar_desacordo_cteos(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/cte-os/{chave}/desacordo/cancelar` — evento 610111 sobre CT-e OS recebido."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/cte-os/{chave}/desacordo/cancelar", corpo=corpo)
+        )
+
+    def pagamento_operacao_mdfe(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/mdfe/{chave}/pagamento-operacao` — evento 110116 (`PagamentoOperacaoMDFeIn`).
+
+        `corpo`: `{"quantidade_viagens", "numero_viagem", "pagamentos": [...]}`; só MDF-e rodoviário de TAC agregado."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/mdfe/{chave}/pagamento-operacao", corpo=corpo)
+        )
+
+    def alteracao_pagamento_mdfe(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/mdfe/{chave}/alteracao-pagamento` — evento 110118 (`AlteracaoPagamentoMDFeIn`).
+
+        `corpo`: `{"pagamento": {...}}` (um só `infPag` por evento); só MDF-e rodoviário, autor é o emitente."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/mdfe/{chave}/alteracao-pagamento", corpo=corpo)
+        )
+
+    def confirmacao_servico_mdfe(self, chave: str, corpo: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v1/transportes/mdfe/{chave}/confirmacao-servico` — evento 110117 do contratante sobre MDF-e **recebido**
+
+        (`corpo`: `{"ambiente"?}`)."""
+        return self._json(
+            self._pedir("POST", f"/v1/transportes/mdfe/{chave}/confirmacao-servico", corpo=corpo)
         )
 
     def cancelar_mdfe(self, chave: str, justificativa: str) -> dict[str, Any]:
@@ -865,9 +1073,7 @@ class Cliente:
 
     def exportacoes(self, *, limite: int = 50) -> list[dict[str, Any]]:
         """`GET /v1/exportacoes` — pedidos que esta credencial alcança, do mais novo para o mais antigo."""
-        dados = json.loads(
-            self._pedir("GET", f"/v1/exportacoes?limite={limite}").corpo.decode("utf-8")
-        )
+        dados = self._decodificar(self._pedir("GET", f"/v1/exportacoes?limite={limite}"))
         if not isinstance(dados, list):
             raise ErroDeRede("a API respondeu sem lista de exportações")
         return [dict(item) for item in dados]

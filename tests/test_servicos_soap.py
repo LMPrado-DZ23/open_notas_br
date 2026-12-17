@@ -69,10 +69,12 @@ def test_elemento_de_dados_e_namespace_do_documento(servico: ServicoSoap) -> Non
     assert servico.ns_servico.startswith(f"http://www.portalfiscal.inf.br/{prefixo}/wsdl/")
 
 
-def test_compactacao_so_nas_tres_recepcoes() -> None:
+def test_compactacao_so_nas_recepcoes() -> None:
+    """CT-e, CT-e OS, CT-e Simplificado (NT CT-e 2024.002 §2) e MDF-e: só as recepções vão compactadas."""
     assert {servico.nome for servico in SERVICOS if servico.compactado} == {
         "cte.recepcao_sinc",
         "cteos.recepcao",
+        "ctesimp.recepcao",
         "mdfe.recepcao_sinc",
     }
     assert [s.nome for s in SERVICOS if s.elemento_operacao] == [
