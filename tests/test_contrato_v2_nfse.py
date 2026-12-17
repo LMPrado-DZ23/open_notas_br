@@ -572,6 +572,34 @@ async def test_reconsulta_de_evento_sem_certificado(cliente, pronto, sefin, sess
     assert (await linha(EventoV2)).estado == "situacao_incerta"
 
 
+async def test_reconsulta_do_evento_fecha_o_cliente_que_abriu(
+    cliente, pronto, sefin, monkeypatch
+) -> None:
+    """Com a SEFIN real, quem abre o cliente mTLS o fecha, também quando a consulta falha."""
+    from app.nfse import servico
+
+    doc = await autorizada(cliente, pronto)
+    sefin.erro_do_evento = sefin.erro_da_consulta_do_evento = _ambiguo()
+    await pedir(cliente, pronto, doc["referencia"], "cancelamento", CANCELAR)
+    fechados: list[bool] = []
+
+    class ClienteReal:
+        consultar_evento = staticmethod(sefin.consultar_evento)
+
+        def fechar(self) -> None:
+            fechados.append(True)
+
+    async def abrir(*_a: Any, **_k: Any) -> Any:
+        return ClienteReal(), True
+
+    monkeypatch.setattr(servico, "_cliente_da_reconciliacao", abrir)
+    rota = f"{doc['referencia']}/eventos/evento-0001/reconsultar"
+    assert (await ler(cliente, pronto, rota, "post")).status_code == 504
+    sefin.erro_da_consulta_do_evento = None
+    assert (await ler(cliente, pronto, rota, "post")).json()["estado"] == "registrado"
+    assert fechados == [True, True]
+
+
 async def test_evento_simultaneo_envia_uma_vez(cliente, pronto, sefin) -> None:
     doc = await autorizada(cliente, pronto)
     sefin.espera = threading.Event()

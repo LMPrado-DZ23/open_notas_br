@@ -589,7 +589,10 @@ async def test_onb_021_reconsulta_sem_resposta_ou_de_outra_chave_nao_muda_nada(
     def outra_chave(raiz: etree._Element) -> None:
         next(raiz.iter("{*}infProt")).find("{*}chCTe").text = "9" * 44
 
-    sefaz.cai_na_consulta, sefaz.troca_na_consulta = False, outra_chave
+    sefaz.cai_na_consulta, sefaz.fault_na_consulta = False, True
+    recusada = await ler(cliente, tenant_pronto, f"{rota}/reconsultar", "post")
+    assert recusada.status_code == 502 and recusada.json()["codigo"] == "AUTORIZADOR_RECUSOU"
+    sefaz.fault_na_consulta, sefaz.troca_na_consulta = False, outra_chave
     outra = await ler(cliente, tenant_pronto, f"{rota}/reconsultar", "post")
     assert outra.status_code == 504 and "resposta inválida" in outra.json()["detail"]
     assert (await ler(cliente, tenant_pronto, rota)).json()["estado"] == "situacao_incerta"
@@ -1220,3 +1223,17 @@ def test_o_catalogo_e_o_motor_tem_os_mesmos_eventos(modelo) -> None:
     doc = next(d for d in DOCUMENTOS if d.modelo == modelo)
     implementados = {e.tipo for e in CATALOGO[ModeloV2(modelo)].eventos if e.implementado}
     assert set(doc.eventos) == implementados
+
+
+async def test_consulta_de_chave_fora_do_leiaute_nao_sai() -> None:
+    from app.api.v1.transportes_consulta import Destino, perguntar
+    from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+
+    class Proibido:
+        async def enviar(self, **_: Any) -> bytes:
+            raise AssertionError("nada pode sair")
+
+    alvo = Destino("cte", "9" * 43, "2", "https://cte.invalido/ws", "simulador:teste")
+    with pytest.raises(ErroDeCliente) as erro:
+        await perguntar(alvo, Proibido())
+    assert erro.value.codigo is CodigoErro.PEDIDO_INVALIDO

@@ -54,6 +54,9 @@ class SessaoFila:
     async def flush(self) -> None:
         self.flushes += 1
 
+    async def commit(self) -> None:
+        """O uso do certificado é confirmado antes de a SEFIN ser chamada."""
+
     async def execute(self, consulta: object) -> ResultadoFalso:
         return self._fila.pop(0) if self._fila else ResultadoFalso()
 

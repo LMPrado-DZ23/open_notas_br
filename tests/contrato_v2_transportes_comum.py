@@ -76,6 +76,7 @@ class Autorizador:
         self.documentos: dict[str, etree._Element] = {}
         self.eventos: list[tuple[etree._Element, etree._Element]] = []
         self.cai_na_consulta = False
+        self.fault_na_consulta = False
         self.troca_na_consulta: Any = None
         self.espera: asyncio.Event | None = None
         #: Roda antes de o autorizador processar o pedido, e depois de processar mas antes de a resposta sair.
@@ -140,6 +141,8 @@ class Autorizador:
     def _consulta(self, pedido: etree._Element, resposta: etree._Element) -> etree._Element:
         if self.cai_na_consulta:
             raise ErroTransporte("sem resposta")
+        if self.fault_na_consulta:
+            return _fault()
         raiz = next(n for n in resposta.iter() if "retConsSit" in str(n.tag))
         ns = etree.QName(raiz).namespace
         chave = next(n.text for n in pedido.iter() if "}ch" in str(n.tag))
