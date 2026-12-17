@@ -3092,15 +3092,21 @@
   },
   "POST /v1/transportes/cte": {
     "corpo_obrigatorio": [
-      "chaves_documentos",
+      "cfop",
       "data_emissao",
-      "destinatario",
       "emitente",
+      "fim",
+      "icms",
+      "ind_ie_tomador",
+      "inicio",
+      "modal",
+      "natureza_operacao",
       "papel_tomador",
-      "peso",
-      "produto",
-      "rntrc",
+      "retira",
       "serie",
+      "tipo_cte",
+      "tipo_servico",
+      "valor_receber",
       "valor_total"
     ],
     "parametros": [
@@ -3196,19 +3202,143 @@
     ],
     "resposta": "#/components/schemas/EventoCTeOSOut"
   },
-  "POST /v1/transportes/cte/emitir": {
+  "POST /v1/transportes/cte-os/{chave}/desacordo": {
     "corpo_obrigatorio": [
-      "chave",
-      "chaves_documentos",
+      "observacao"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte-os/{chave}/desacordo/cancelar": {
+    "corpo_obrigatorio": [
+      "protocolo_desacordo"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte-os/{chave}/gtv": {
+    "corpo_obrigatorio": [
+      "guias"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoCTeOSOut"
+  },
+  "POST /v1/transportes/cte-simplificado": {
+    "corpo_obrigatorio": [
+      "carga",
+      "cfop",
       "data_emissao",
-      "destinatario",
       "emitente",
+      "entregas",
+      "icms",
+      "ind_ie_tomador",
+      "modal",
+      "natureza_operacao",
+      "papel_tomador",
+      "retira",
+      "serie",
+      "tipo_cte",
+      "tipo_servico",
+      "tomador",
+      "uf_fim",
+      "uf_inicio",
+      "valor_receber",
+      "valor_total"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/transportes/cte-simplificado/emitir": {
+    "corpo_obrigatorio": [
+      "carga",
+      "cfop",
+      "chave",
+      "data_emissao",
+      "emitente",
+      "entregas",
+      "icms",
+      "ind_ie_tomador",
+      "modal",
+      "natureza_operacao",
       "numero",
       "papel_tomador",
-      "peso",
-      "produto",
-      "rntrc",
+      "retira",
       "serie",
+      "tipo_cte",
+      "tipo_servico",
+      "tomador",
+      "uf_fim",
+      "uf_inicio",
+      "valor_receber",
+      "valor_total"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/DocumentoEmitidoOut"
+  },
+  "POST /v1/transportes/cte/emitir": {
+    "corpo_obrigatorio": [
+      "cfop",
+      "chave",
+      "data_emissao",
+      "emitente",
+      "fim",
+      "icms",
+      "ind_ie_tomador",
+      "inicio",
+      "modal",
+      "natureza_operacao",
+      "numero",
+      "papel_tomador",
+      "retira",
+      "serie",
+      "tipo_cte",
+      "tipo_servico",
+      "valor_receber",
       "valor_total"
     ],
     "parametros": [
@@ -3241,6 +3371,137 @@
   "POST /v1/transportes/cte/{chave}/carta-correcao": {
     "corpo_obrigatorio": [
       "correcoes"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/comprovante-entrega": {
+    "corpo_obrigatorio": [
+      "data_hora",
+      "data_hora_hash",
+      "documento_recebedor",
+      "imagem_base64",
+      "nome_recebedor"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar": {
+    "corpo_obrigatorio": [
+      "protocolo_comprovante"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/desacordo": {
+    "corpo_obrigatorio": [
+      "observacao"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/desacordo/cancelar": {
+    "corpo_obrigatorio": [
+      "protocolo_desacordo"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/insucesso-entrega": {
+    "corpo_obrigatorio": [
+      "data_hora_tentativa",
+      "motivo"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar": {
+    "corpo_obrigatorio": [
+      "protocolo_insucesso"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/app__api__v1__transportes_eventos__EventoOut"
+  },
+  "POST /v1/transportes/cte/{chave}/registro-multimodal": {
+    "corpo_obrigatorio": [
+      "registro"
     ],
     "parametros": [
       [
@@ -3317,6 +3578,24 @@
     ],
     "resposta": "#/components/schemas/DocumentoEmitidoOut"
   },
+  "POST /v1/transportes/mdfe/{chave}/alteracao-pagamento": {
+    "corpo_obrigatorio": [
+      "pagamento"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoMDFeOut"
+  },
   "POST /v1/transportes/mdfe/{chave}/cancelar": {
     "corpo_obrigatorio": [
       "justificativa"
@@ -3354,6 +3633,22 @@
     ],
     "resposta": "#/components/schemas/EventoMDFeOut"
   },
+  "POST /v1/transportes/mdfe/{chave}/confirmacao-servico": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoMDFeOut"
+  },
   "POST /v1/transportes/mdfe/{chave}/dfe": {
     "corpo_obrigatorio": [
       "documentos",
@@ -3377,6 +3672,26 @@
   "POST /v1/transportes/mdfe/{chave}/encerrar": {
     "corpo_obrigatorio": [
       "municipio_ibge"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoMDFeOut"
+  },
+  "POST /v1/transportes/mdfe/{chave}/pagamento-operacao": {
+    "corpo_obrigatorio": [
+      "numero_viagem",
+      "pagamentos",
+      "quantidade_viagens"
     ],
     "parametros": [
       [

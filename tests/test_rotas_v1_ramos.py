@@ -77,34 +77,27 @@ async def tenant_que_pode_emitir(cliente, slug: str) -> dict[str, Any]:
 # transportes.py — recusas do CT-e/MDF-e que não são 500
 # ---------------------------------------------------------------------------
 class TestTransportesRecusas:
-    async def test_cte_sem_documento_nas_partes_e_422(self, cliente) -> None:
-        """Payload válido na borda, inválido no domínio: 422 com o motivo do gerador."""
+    async def test_cte_recusado_pelo_gerador_e_422(self, cliente) -> None:
+        """Payload válido na borda, inválido no domínio: 422 com o motivo do gerador (regra do Anexo I)."""
         tenant = await tenant_que_pode_emitir(cliente, "cte-sem-documento")
         payload = cte_base()
-        # `ParteIn` aceita CNPJ ou CPF ausentes; quem recusa é o gerador. A rota
-        # precisa traduzir essa recusa em 422, não deixar virar 500. O emitente sem
-        # CNPJ já é barrado antes (certificado x emitente); o destinatário chega ao gerador.
-        payload["destinatario"] = {
-            "nome": "EMPRESA TESTE",
-            "municipio_ibge": "5208707",
-            "municipio": "GOIANIA",
-            "uf": "GO",
-        }
+        # O formato do CNPJ passa na borda; o dígito verificador errado é a rejeição 208 do gerador. A rota
+        # precisa traduzir essa recusa em 422, não deixar virar 500.
+        payload["destinatario"] = {**payload["destinatario"], "cnpj": "11444777000162"}
 
         resposta = await cliente.post(
             "/v1/transportes/cte", json=payload, headers=cabecalho(tenant)
         )
 
         assert resposta.status_code == 422, resposta.text
-        assert "CNPJ nem CPF" in resposta.json()["detail"]
+        assert "rejeição 208" in resposta.json()["detail"]
 
     async def test_cte_recusado_pelo_schema_e_422(self, cliente) -> None:
         """XML que o XSD oficial recusa sai como 422 (erro do cliente), não 500."""
         tenant = await tenant_que_pode_emitir(cliente, "cte-uf-invalida")
         payload = cte_base()
-        # A borda aceita até 120 caracteres em `produto`; o XSD limita `proPred` a 60. Com UF inválida, como
-        # antes, a recusa agora vem do QR Code (UF sem URL na fonte oficial), não do schema.
-        payload["produto"] = "P" * 61
+        # A borda aceita o texto; o `TString` do XSD recusa espaço no fim do `xObs`.
+        payload["observacoes"] = "OBSERVACAO COM ESPACO NO FIM "
 
         resposta = await cliente.post(
             "/v1/transportes/cte", json=payload, headers=cabecalho(tenant)

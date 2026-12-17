@@ -43,7 +43,7 @@ valendo.
 from __future__ import annotations
 
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -54,14 +54,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
 from app.contingencia import cte as contingencia_cte
-from app.core import auditoria
+from app.core import auditoria, xml_seguro
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.resiliencia import chave_sefaz, registro_padrao
+from app.core.retorno_de_evento import (
+    RetornoSemProva,
+    concluindo,
+    exigir_sem_reserva_vigente,
+    reservar,
+    transmitir,
+)
 from app.core.transmissao import exigir_producao_habilitada, modelo_do_codigo
 from app.core.ufs import sigla_de
-from app.cte import NS
+from app.cte import NS, eventos_prestacao
 from app.cte import evento as construtor
 from app.cte.evento import Correcao, ErroEventoCTe
 from app.cte.evento_retorno import (
@@ -72,6 +79,7 @@ from app.cte.evento_retorno import (
     montar_proc,
     validar_proc,
 )
+from app.db.models.documento_recebido import EventoRecebido
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
@@ -85,9 +93,19 @@ from app.nfe.transporte import (
 )
 from app.nfe.validacao import ErroValidacaoNFe
 
+#: Linha de evento gravada: do documento emitido (`nfe_eventos`) ou do recebido (`eventos_recebido`), com as
+#: mesmas colunas do registro.
+EventoGravado = NfeEvento | EventoRecebido
 CSTAT_OCUPA_SEQUENCIA = CSTAT_REGISTRADO | CSTAT_DUPLICADO
-#: Maior `nSeqEvento` permitido por tipo: §6.2.1 O01 (=1) e §6.4.1 O01 (1-20).
-SEQUENCIA_MAXIMA = {construtor.TIPO_CANCELAMENTO: 1, construtor.TIPO_CARTA_CORRECAO: 20}
+#: Maior `nSeqEvento` permitido por tipo: §6.2.1 O01 (=1) e §6.4.1 O01 (1-20), mais os da prestação
+#: (`app.cte.eventos_prestacao.SEQUENCIA_MAXIMA`, cada um com a sua fonte).
+SEQUENCIA_MAXIMA = {
+    construtor.TIPO_CANCELAMENTO: 1,
+    construtor.TIPO_CARTA_CORRECAO: 20,
+    **eventos_prestacao.SEQUENCIA_MAXIMA,
+    #: Confirmação do serviço do MDF-e (110117), registrada pelo contratante: MOC MDF-e 3.00b §6.6.1 K01 (1 a 99).
+    "110117": 99,
+}
 
 Travar = Callable[[AsyncSession, Any, str], Awaitable[None]]
 Executar = Callable[..., Awaitable[Any]]
@@ -121,7 +139,55 @@ class CartaCorrecao:
     correcoes: tuple[Correcao, ...]
 
 
-Pedido = Cancelamento | CartaCorrecao
+@dataclass(frozen=True, slots=True)
+class LeituraCTe:
+    """O que o registro lê do CT-e gravado para montar e conferir um evento da prestação."""
+
+    chave: str
+    cnpj: str
+    protocolo: str
+    #: `tpAmb` do CT-e gravado (`1` ou `2`), o do evento.
+    ambiente: str
+    #: Raiz do XML assinado do documento (`CTe`), para as conferências de conteúdo.
+    raiz: etree._Element
+    #: Nome do documento nas mensagens ("CT-e", "CT-e OS").
+    rotulo: str
+
+    @property
+    def emissao(self) -> datetime:
+        """`ide/dhEmi` do CT-e, com fuso. Só os eventos que comparam datas a leem."""
+        texto = (self.raiz.findtext(f"{{{NS}}}infCte/{{{NS}}}ide/{{{NS}}}dhEmi") or "").strip()
+        try:
+            emissao = datetime.fromisoformat(texto)
+            if emissao.tzinfo is None:
+                raise ValueError("sem fuso")
+        except ValueError as exc:
+            raise ErroDeCliente(
+                CodigoErro.PEDIDO_INVALIDO,
+                detalhe=f"{self.rotulo} gravado sem data de emissão com fuso (infCte/ide/dhEmi)",
+            ) from exc
+        return emissao
+
+
+@dataclass(frozen=True, slots=True)
+class Prestacao:
+    """Evento da prestação (`app.cte.eventos_prestacao`) que passa pelo mesmo registro do cancelamento.
+
+    A montagem do XML e as recusas que o MOC fixa e que dá para conferir sem o autorizador chegam por aqui; o
+    registro continua único (intenção antes do envio, prova, repetição, retomada).
+    """
+
+    tipo: str
+    #: Nome do evento nas mensagens ("comprovante de entrega").
+    nome: str
+    montar: Callable[[LeituraCTe, int], bytes]
+    #: Recusas locais, sobre o CT-e e sobre os eventos já gravados dele (todos os tipos, em ordem).
+    verificar: Callable[[LeituraCTe, list[NfeEvento]], None]
+    #: Protocolos de evento deste tipo já cancelados por evento próprio registrado: não contam como ativos.
+    revogados: Callable[[list[NfeEvento]], frozenset[str]] = lambda _eventos: frozenset()
+
+
+Pedido = Cancelamento | CartaCorrecao | Prestacao
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,6 +205,8 @@ class EventoRegistrado:
 
 
 def _tipo(pedido: Pedido) -> str:
+    if isinstance(pedido, Prestacao):
+        return pedido.tipo
     if isinstance(pedido, Cancelamento):
         return construtor.TIPO_CANCELAMENTO
     return construtor.TIPO_CARTA_CORRECAO
@@ -219,11 +287,7 @@ def _exigir_vivo(
         )
 
 
-def _cnpj_do_documento(documento: FiscalDocument, *, perfil: PerfilEvento) -> str:
-    """CNPJ do emitente, do XML assinado do próprio documento (a linha do documento não o guarda).
-
-    Ler de lá é melhor que aceitar o CNPJ no corpo da requisição: o evento tem de sair em nome de quem emitiu.
-    """
+def _raiz_do_documento(documento: FiscalDocument, *, perfil: PerfilEvento) -> etree._Element:
     if not documento.xml_assinado:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
@@ -231,7 +295,24 @@ def _cnpj_do_documento(documento: FiscalDocument, *, perfil: PerfilEvento) -> st
                 f"o {perfil.rotulo} gravado não tem XML assinado: não é possível identificar o emitente"
             ),
         )
-    raiz = etree.fromstring(documento.xml_assinado.encode("utf-8"))
+    try:
+        return xml_seguro.ler_xml_externo(documento.xml_assinado.encode("utf-8"))
+    except (etree.XMLSyntaxError, xml_seguro.XmlComDtd) as exc:
+        # XML gravado ilegível (corrompido, só espaço, com DOCTYPE): é erro do catálogo, não 500.
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=(
+                f"o XML assinado gravado do {perfil.rotulo} não é legível ({exc}): "
+                "não é possível identificar o emitente"
+            ),
+        ) from exc
+
+
+def _cnpj_do_documento(raiz: etree._Element, *, perfil: PerfilEvento) -> str:
+    """CNPJ do emitente, do XML assinado do próprio documento (a linha do documento não o guarda).
+
+    Ler de lá é melhor que aceitar o CNPJ no corpo da requisição: o evento tem de sair em nome de quem emitiu.
+    """
     cnpj = (raiz.findtext(f"{{{NS}}}infCte/{{{NS}}}emit/{{{NS}}}CNPJ") or "").strip()
     if not cnpj:
         raise ErroDeCliente(
@@ -280,17 +361,24 @@ async def url_evento(
 def _confere_com_o_enviado(
     resultado: ResultadoEventoCTe, *, ambiente: str, chave: str, tipo: str, sequencia: int
 ) -> bool:
-    """O retorno fala deste evento? `chCTe`, `tpEvento` e `nSeqEvento` são opcionais no `TRetEvento`."""
-    numero = resultado.sequencia
+    """O retorno prova **este** evento? Ambiente, chave, tipo e sequência têm de vir e bater.
+
+    O `TRetEvento` deixa `chCTe`, `tpEvento` e `nSeqEvento` opcionais: o retorno sem eles é válido no XSD, mas não
+    diz de qual documento nem de qual evento fala, e não prova o registro. Faltando ou divergindo um deles num
+    retorno de aceite, a tentativa fica pendente (o mesmo desfecho da queda de rede) e quem fecha é a consulta
+    ou a repetição. Retorno de rejeição não passa por aqui: pode vir sem os campos e continua rejeição.
+    """
     return (
-        resultado.ambiente in (None, ambiente)
-        and resultado.chave in (None, chave)
-        and resultado.tipo_evento in (None, tipo)
-        and (numero is None or (numero.isdigit() and int(numero) == sequencia))
+        resultado.ambiente == ambiente
+        and resultado.chave == chave
+        and resultado.tipo_evento == tipo
+        and resultado.sequencia == str(sequencia)
     )
 
 
-def _resposta(evento: NfeEvento, *, chave: str, aceito: bool, duplicado: bool) -> EventoRegistrado:
+def resposta_do_evento(
+    evento: EventoGravado, *, chave: str, aceito: bool, duplicado: bool
+) -> EventoRegistrado:
     return EventoRegistrado(
         chave=chave,
         tipo_evento=evento.tipo_evento,
@@ -304,13 +392,13 @@ def _resposta(evento: NfeEvento, *, chave: str, aceito: bool, duplicado: bool) -
     )
 
 
-def _repete(evento: NfeEvento, detalhe: bytes) -> bool:
+def _repete(evento: EventoGravado, detalhe: bytes) -> bool:
     return construtor.detalhe_canonico(evento.xml_evento or "") == detalhe
 
 
-def _sequencia(
-    *, perfil: PerfilEvento, tipo: str, anteriores: list[NfeEvento], detalhe: bytes
-) -> tuple[int, NfeEvento | None]:
+def proxima_sequencia(
+    *, perfil: PerfilEvento, tipo: str, anteriores: Sequence[EventoGravado], detalhe: bytes
+) -> tuple[int, EventoGravado | None]:
     """Sequência do pedido e a tentativa pendente de mesmo conteúdo que ele repete, se houver."""
     pendentes = [item for item in anteriores if item.cstat is None]
     repetida = next((item for item in pendentes if _repete(item, detalhe)), None)
@@ -324,27 +412,44 @@ def _sequencia(
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=(
-                f"a carta de correção deste {perfil.rotulo} chegou a {SEQUENCIA_MAXIMA[tipo]} sequências, "
-                "o máximo do MOC CT-e 4.00 (§6.4.1 O01, rejeição 636)"
+                f"o evento {tipo} deste {perfil.rotulo} chegou a {SEQUENCIA_MAXIMA[tipo]} sequências, "
+                "o máximo do MOC CT-e 4.00 (regra O01 do evento, rejeição 636)"
             ),
         )
     return sequencia, None
 
 
-def _ja_registrado(tipo: str, anteriores: list[NfeEvento], detalhe: bytes) -> NfeEvento | None:
-    """Evento igual já aceito: o cancelamento (único) ou a carta de correção igual à última registrada."""
+def ja_registrado(
+    tipo: str, anteriores: Sequence[EventoGravado], detalhe: bytes, *, revogados: frozenset[str]
+) -> EventoGravado | None:
+    """Evento igual já aceito: o cancelamento (único) ou o evento igual ao último registrado e ainda ativo.
+
+    Evento revogado por cancelamento próprio (comprovante e insucesso de entrega) não conta: pedir o mesmo
+    conteúdo depois do cancelamento é um evento novo, e devolver o revogado como aceito seria dar por vigente
+    o que o autorizador já anulou.
+    """
     ocupadas = [item for item in anteriores if item.cstat in CSTAT_OCUPA_SEQUENCIA]
     if tipo == construtor.TIPO_CANCELAMENTO:
         return ocupadas[-1] if ocupadas else None
-    registradas = [item for item in ocupadas if item.cstat in CSTAT_REGISTRADO]
+    registradas = [
+        item
+        for item in ocupadas
+        if item.cstat in CSTAT_REGISTRADO and item.protocolo_evento not in revogados
+    ]
     if registradas and _repete(registradas[-1], detalhe):
         return registradas[-1]
     return None
 
 
-def _montar(
-    pedido: Pedido, *, chave: str, cnpj: str, protocolo: str, n_seq: int, ambiente: str
-) -> bytes:
+def _montar(pedido: Pedido, leitura: LeituraCTe, n_seq: int) -> bytes:
+    chave, cnpj, protocolo, ambiente = (
+        leitura.chave,
+        leitura.cnpj,
+        leitura.protocolo,
+        leitura.ambiente,
+    )
+    if isinstance(pedido, Prestacao):
+        return pedido.montar(leitura, n_seq)
     if isinstance(pedido, Cancelamento):
         return construtor.montar_cancelamento(
             chave=chave,
@@ -373,6 +478,96 @@ async def _anteriores(db: AsyncSession, documento_id) -> list[NfeEvento]:
     )
 
 
+async def enviar_evento(
+    *,
+    transporte: TransporteSOAP,
+    executar: Executar,
+    circuito: str,
+    autorizador: str,
+    url: str,
+    assinado: bytes,
+) -> RespostaSefaz:
+    """Envia o evento assinado pelo circuito do autorizador; cada falha vira o erro de cliente certo."""
+
+    async def chamada() -> RespostaSefaz:
+        return await construtor.enviar_evento(
+            ClienteSefaz(transporte), url=url, evento_assinado=assinado
+        )
+
+    try:
+        return await executar(
+            registro_padrao, circuito, chamada, erros_transitorios=(ErroTransporte,)
+        )
+    except CircuitoAberto as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=f"circuito aberto para {autorizador}; tente em {exc.retry_after_s:.0f}s",
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault: o autorizador respondeu e recusou o pedido. Não é falha de transporte, e repetir o
+        # mesmo pedido daria a mesma recusa.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou o pedido de evento ({exc}); nada foi registrado",
+        ) from exc
+    except ErroTransporte as exc:
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                f"o autorizador não respondeu ({exc}); a tentativa ficou gravada com desfecho desconhecido. "
+                "Repita o MESMO pedido para conferir o desfecho"
+            ),
+        ) from exc
+
+
+def ler_desfecho(
+    resposta: RespostaSefaz,
+    *,
+    assinado: bytes,
+    ambiente: str,
+    chave: str,
+    tipo: str,
+    sequencia: int,
+) -> tuple[ResultadoEventoCTe, bytes | None]:
+    """Lê o retorno e só devolve prova de registro (`procEventoCTe` no XSD) quando ele fala deste evento."""
+    try:
+        resultado = interpretar_retorno(resposta.elemento)
+        if not resultado.cstat:
+            # `cStat` é obrigatório no `TRetEvento`: sem ele não há desfecho a gravar.
+            raise ErroValidacaoNFe("retEventoCTe sem cStat")
+    except ErroValidacaoNFe as exc:
+        raise RetornoSemProva(
+            detalhe=f"resposta do autorizador ilegível ({exc}); o desfecho do evento é desconhecido",
+            elemento=resposta.elemento,
+        ) from exc
+    if (resultado.registrado or resultado.duplicado) and not _confere_com_o_enviado(
+        resultado, ambiente=ambiente, chave=chave, tipo=tipo, sequencia=sequencia
+    ):
+        raise RetornoSemProva(
+            detalhe=(
+                f"o autorizador respondeu {resultado.cstat}, mas o retorno não corresponde ao evento "
+                "enviado (ambiente, chave, tipo e sequência têm de vir e bater): o desfecho não será "
+                "gravado como aceite, o retorno fica guardado na tentativa pendente"
+            ),
+            elemento=resposta.elemento,
+        )
+    proc: bytes | None = None
+    if resultado.registrado:
+        proc = montar_proc(assinado, resposta.elemento)
+        try:
+            validar_proc(proc)
+        except ErroValidacaoNFe as exc:
+            raise RetornoSemProva(
+                detalhe=(
+                    f"o autorizador respondeu {resultado.cstat}, mas o procEventoCTe não passa no XSD ({exc}): "
+                    "sem prova, o desfecho não será gravado como aceite; o retorno fica guardado na "
+                    "tentativa pendente"
+                ),
+                elemento=resposta.elemento,
+            ) from exc
+    return resultado, proc
+
+
 async def registrar(
     db: AsyncSession,
     *,
@@ -393,18 +588,20 @@ async def registrar(
     documento_id = documento.id
     ambiente_fiscal = _ambiente(documento, ambiente, perfil=perfil)
     tp_amb_evento = tp_amb(ambiente_fiscal)
-    cnpj = _cnpj_do_documento(documento, perfil=perfil)
+    raiz = _raiz_do_documento(documento, perfil=perfil)
+    cnpj = _cnpj_do_documento(raiz, perfil=perfil)
+    leitura = LeituraCTe(
+        chave=chave,
+        cnpj=cnpj,
+        protocolo=documento.protocolo or "",
+        ambiente=tp_amb_evento,
+        raiz=raiz,
+        rotulo=perfil.rotulo,
+    )
 
     def montar(n_seq: int) -> bytes:
         try:
-            return _montar(
-                pedido,
-                chave=chave,
-                cnpj=cnpj,
-                protocolo=documento.protocolo or "",
-                n_seq=n_seq,
-                ambiente=tp_amb_evento,
-            )
+            return _montar(pedido, leitura, n_seq)
         except ErroEventoCTe as exc:
             raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 
@@ -416,15 +613,18 @@ async def registrar(
     # O detalhe não depende da sequência: identifica o pedido entre tentativas.
     detalhe = construtor.detalhe_canonico(montar(1))
 
-    gravado = _ja_registrado(tipo, do_tipo, detalhe)
+    revogados = pedido.revogados(anteriores) if isinstance(pedido, Prestacao) else frozenset()
+    gravado = ja_registrado(tipo, do_tipo, detalhe, revogados=revogados)
     if gravado is not None:
         # Já existe no autorizador: devolve o que está gravado, sem transmitir de novo.
-        return _resposta(gravado, chave=chave, aceito=True, duplicado=True)
+        return resposta_do_evento(gravado, chave=chave, aceito=True, duplicado=True)
     # Produção (E9) depois da repetição, que só devolve o gravado, e antes do certificado e da rede.
     exigir_producao_habilitada(
         tenant, modelo=modelo_do_codigo(perfil.modelo), ambiente=ambiente_fiscal
     )
     _exigir_vivo(documento, perfil=perfil, tipo=tipo, anteriores=anteriores)
+    if isinstance(pedido, Prestacao):
+        pedido.verificar(leitura, anteriores)
 
     registro_cert = await certificados.ativo(db, tenant_id)
     if registro_cert is None:
@@ -435,7 +635,9 @@ async def registrar(
     certificado = await certificados.abrir_para_uso(db, registro_cert, operacao="assinatura")
     _exigir_certificado_do_emitente(certificado, cnpj, perfil=perfil)
 
-    sequencia, repetida = _sequencia(perfil=perfil, tipo=tipo, anteriores=do_tipo, detalhe=detalhe)
+    sequencia, repetida = proxima_sequencia(
+        perfil=perfil, tipo=tipo, anteriores=do_tipo, detalhe=detalhe
+    )
     # Fora do XSD, `assinar` levanta `ErroLeiauteEventoCTe` (a rota responde `REGRA_LEIAUTE`): nada foi
     # gravado nem transmitido até aqui.
     assinado = construtor.assinar(montar(sequencia), certificado)
@@ -459,6 +661,7 @@ async def registrar(
     # Intenção antes do envio. Linha pendente que já existe não é tocada: o XML dela é o da tentativa que pode
     # estar no autorizador, e só um desfecho conhecido a substitui. Linha recusada é reaproveitada.
     registro = next((item for item in do_tipo if item.sequencia == sequencia), None)
+    exigir_sem_reserva_vigente(registro)
     if registro is None:
         registro = NfeEvento(
             tenant_id=tenant_id,
@@ -474,129 +677,78 @@ async def registrar(
         registro.protocolo_evento = None
         registro.proc_evento = None
         registro.xml_evento = assinado.decode("utf-8")
+    dono = reservar(registro)
     await db.commit()
 
-    # O commit soltou a trava; retoma antes do envio. Se outra requisição resolveu a linha nesse intervalo,
-    # esta desiste em vez de enviar por cima.
-    await travar(db, tenant_id, trava)
-    await db.refresh(registro)
-    if registro.cstat is not None:
-        raise ErroDeCliente(
-            CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
-            detalhe="outra requisição concluiu este mesmo evento enquanto esta aguardava; repita o pedido",
+    # O commit soltou a trava e ela NÃO é retomada antes do envio: nada fica travado durante a rede. A tentativa
+    # fica reservada (`reservado_ate`); a trava volta depois da resposta, com a linha relida.
+    async def enviar() -> tuple[ResultadoEventoCTe, bytes | None]:
+        resposta = await enviar_evento(
+            transporte=transporte,
+            executar=executar,
+            circuito=chave_sefaz(autorizador, perfil.circuito),
+            autorizador=autorizador,
+            url=url,
+            assinado=assinado,
+        )
+        return ler_desfecho(
+            resposta,
+            assinado=assinado,
+            ambiente=tp_amb_evento,
+            chave=chave,
+            tipo=tipo,
+            sequencia=sequencia,
         )
 
-    async def chamada() -> RespostaSefaz:
-        return await construtor.enviar_evento(
-            ClienteSefaz(transporte), url=url, evento_assinado=assinado
-        )
-
-    try:
-        resposta = await executar(
-            registro_padrao,
-            chave_sefaz(autorizador, perfil.circuito),
-            chamada,
-            erros_transitorios=(ErroTransporte,),
-        )
-    except CircuitoAberto as exc:
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"circuito aberto para {autorizador}; tente em {exc.retry_after_s:.0f}s",
-        ) from exc
-    except ErroSefazDefinitivo as exc:
-        # SOAP Fault: o autorizador respondeu e recusou o pedido. Não é falha de transporte, e repetir o
-        # mesmo pedido daria a mesma recusa.
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou o pedido de evento ({exc}); nada foi registrado",
-        ) from exc
-    except ErroTransporte as exc:
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=(
-                f"o autorizador não respondeu ({exc}); a tentativa ficou gravada com desfecho desconhecido. "
-                "Repita o MESMO pedido para conferir o desfecho"
-            ),
-        ) from exc
-
-    try:
-        resultado = interpretar_retorno(resposta.elemento)
-        if not resultado.cstat:
-            # `cStat` é obrigatório no `TRetEvento`: sem ele não há desfecho a gravar.
-            raise ErroValidacaoNFe("retEventoCTe sem cStat")
-    except ErroValidacaoNFe as exc:
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=f"resposta do autorizador ilegível ({exc}); o desfecho do evento é desconhecido",
-        ) from exc
-    registrado = resultado.registrado
-    duplicado = resultado.duplicado
-    if (registrado or duplicado) and not _confere_com_o_enviado(
-        resultado, ambiente=tp_amb_evento, chave=chave, tipo=tipo, sequencia=sequencia
-    ):
-        raise ErroDeCliente(
-            CodigoErro.AUTORIZADOR_INACESSIVEL,
-            detalhe=(
-                f"o autorizador respondeu {resultado.cstat}, mas o retorno não corresponde ao evento "
-                "enviado (ambiente, chave, tipo ou sequência): o desfecho não será gravado como aceite"
-            ),
-        )
-    proc: bytes | None = None
-    if registrado:
-        proc = montar_proc(assinado, resposta.elemento)
-        try:
-            validar_proc(proc)
-        except ErroValidacaoNFe as exc:
-            raise ErroDeCliente(
-                CodigoErro.AUTORIZADOR_INACESSIVEL,
-                detalhe=(
-                    f"o autorizador respondeu {resultado.cstat}, mas o procEventoCTe não passa no XSD ({exc}): "
-                    "sem prova, o desfecho não será gravado como aceite"
-                ),
-            ) from exc
-
-    aceito = registrado or (
-        duplicado and (tipo == construtor.TIPO_CANCELAMENTO or repetida is not None)
+    resultado, proc = await transmitir(
+        db, registro, retomar_trava=lambda: travar(db, tenant_id, trava), enviar=enviar, dono=dono
     )
-    registro.cstat = resultado.cstat
-    registro.motivo = resultado.motivo
-    registro.protocolo_evento = resultado.protocolo
-    registro.proc_evento = proc.decode("utf-8") if proc is not None else None
-    if not duplicado:
-        # Registro ou rejeição: a resposta é sobre o XML enviado agora. No 631 fica o da tentativa pendente.
-        registro.xml_evento = assinado.decode("utf-8")
-    if aceito and tipo == construtor.TIPO_CANCELAMENTO:
-        documento.cancelado_em = datetime.now(UTC)
+    async with concluindo(db, registro, lambda: travar(db, tenant_id, trava), dono):
+        registrado = resultado.registrado
+        duplicado = resultado.duplicado
 
-    await auditoria.registrar(
-        db,
-        acao=perfil.acao_auditoria,
-        recurso_tipo=perfil.tipo_documento,
-        recurso_id=chave,
-        ator=ator,
-        tenant_id=tenant_id,
-        resultado=resultado.cstat,
-        detalhe={
-            "chave": chave,
-            "tipo_evento": tipo,
-            "sequencia": sequencia,
-            "cstat": resultado.cstat,
-            "aceito": aceito,
-        },
-    )
-    await db.commit()
+        aceito = registrado or (
+            duplicado and (tipo == construtor.TIPO_CANCELAMENTO or repetida is not None)
+        )
+        registro.cstat = resultado.cstat
+        registro.motivo = resultado.motivo
+        registro.protocolo_evento = resultado.protocolo
+        registro.proc_evento = proc.decode("utf-8") if proc is not None else None
+        if not duplicado:
+            # Registro ou rejeição: a resposta é sobre o XML enviado agora. No 631 fica o da tentativa pendente.
+            registro.xml_evento = assinado.decode("utf-8")
+        if aceito and tipo == construtor.TIPO_CANCELAMENTO:
+            documento.cancelado_em = datetime.now(UTC)
+
+        await auditoria.registrar(
+            db,
+            acao=perfil.acao_auditoria,
+            recurso_tipo=perfil.tipo_documento,
+            recurso_id=chave,
+            ator=ator,
+            tenant_id=tenant_id,
+            resultado=resultado.cstat,
+            detalhe={
+                "chave": chave,
+                "tipo_evento": tipo,
+                "sequencia": sequencia,
+                "cstat": resultado.cstat,
+                "aceito": aceito,
+            },
+        )
+        await db.commit()
 
     if duplicado and not aceito:
         raise ErroDeCliente(
             CodigoErro.EVENTO_SEQUENCIA_EM_USO,
             detalhe=(
-                f"o autorizador acusou duplicidade na sequência {sequencia} da carta de correção, e não há "
+                f"o autorizador acusou duplicidade na sequência {sequencia} do evento {tipo}, e não há "
                 "tentativa pendente deste sistema com o mesmo conteúdo: o evento deste pedido NÃO foi "
                 "registrado; o próximo pedido sai na sequência seguinte"
             ),
         )
 
-    return _resposta(registro, chave=chave, aceito=aceito, duplicado=duplicado)
+    return resposta_do_evento(registro, chave=chave, aceito=aceito, duplicado=duplicado)
 
 
 __all__ = [
@@ -606,9 +758,17 @@ __all__ = [
     "SEQUENCIA_MAXIMA",
     "Cancelamento",
     "CartaCorrecao",
+    "EventoGravado",
     "EventoRegistrado",
+    "LeituraCTe",
     "Pedido",
     "PerfilEvento",
+    "Prestacao",
+    "enviar_evento",
+    "ja_registrado",
+    "ler_desfecho",
+    "proxima_sequencia",
     "registrar",
+    "resposta_do_evento",
     "url_evento",
 ]

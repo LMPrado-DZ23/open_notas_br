@@ -75,7 +75,6 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 
 from tests.construir import com_campo, sem_campo
 from tests.golden_documentos import (
-    QR_CTE,
     QR_MDFE,
     URL_CONSULTA_NFCE,
     cte_dacte,
@@ -439,7 +438,11 @@ def _campos() -> list[Any]:
         ),
         ("dacte", "BASE DE CÁLCULO 1.500,00", "cap. 3: base de cálculo do ICMS"),
         ("dacte", "VALOR DO ICMS 180,00", "cap. 3: valor do ICMS"),
-        ("dacte", "35250111222333000181550010000009991876543218", "cap. 3: documentos originários"),
+        (
+            "dacte",
+            re.findall(rb"<chave>(\d{44})<", xml_cte)[0].decode(),
+            "cap. 3: documentos originários",
+        ),
         # DAMDFE
         ("damdfe", chave_formatada(xml_mdfe), "MOC MDF-e Anexo II fig. 2.7.1: chave em 11 blocos"),
         ("damdfe", PROTOCOLO["damdfe"], "2.1 / fig. 2.7.1: protocolo, data e hora"),
@@ -685,7 +688,7 @@ def test_listas_de_chaves_nao_tem_texto_sobreposto(quantidade: int) -> None:
     ("nome", "esperado"),
     [
         ("danfce", None),
-        ("dacte", QR_CTE),
+        ("dacte", None),
         ("damdfe", QR_MDFE),
         ("dacte_os", None),
     ],
@@ -696,7 +699,7 @@ def test_qr_code_e_o_do_campo_do_xml(nome: str, esperado: str | None) -> None:
     caso = POR_NOME[nome]
     xml = caso.construir()
     pdf = gerar(caso.documento, xml, formato=caso.formato)
-    if esperado is None:  # NFC-e e CT-e OS: o conteúdo traz a chave e o ambiente, lido do XML
+    if esperado is None:  # NFC-e, CT-e e CT-e OS: o conteúdo traz a chave e o ambiente, lido do XML
         esperado = next(
             e.text
             for e in etree.fromstring(xml).iter()
@@ -912,7 +915,8 @@ def test_dacte_sem_tomador_definido_diz_que_nao_foi_informado(toma3: str | None)
             [],
         ),
         ("ICMSOutraUF", ["% RED. BC. CALC. 5.00"], []),
-        ("ICMSSN", [], ["CST)", "BASE DE CÁLCULO"]),
+        # O XSD fixa CST 90 e indSN 1 no ICMSSN; o grupo não tem base.
+        ("ICMSSN", ["CST) 90"], ["BASE DE CÁLCULO"]),
         (None, [], ["CST)", "BASE DE CÁLCULO"]),
     ],
 )

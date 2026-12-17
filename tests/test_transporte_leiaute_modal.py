@@ -57,7 +57,7 @@ class TestModalDoCteEmProducao:
     def test_outro_modal_recusa(self, certificado) -> None:
         raiz = etree.fromstring(gerar_assinado(dados_cte(), certificado))
         inf_modal = raiz.find(f".//{NS_CTE}infModal")
-        inf_modal.replace(inf_modal[0], etree.Element(f"{NS_CTE}aereo"))
+        inf_modal.replace(inf_modal[0], etree.Element(f"{NS_CTE}rodoOS"))
         with pytest.raises(ErroCTe, match="modal não suportado"):
             validar(etree.tostring(raiz))
 
