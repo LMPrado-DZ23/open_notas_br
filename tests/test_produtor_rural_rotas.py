@@ -162,6 +162,9 @@ class TestCadastro:
         assert trocado.json()["cpf_mascarado"] == "***.444.777-**"
         sessao_db.expire_all()
         assert await sessao_db.scalar(select(func.count()).select_from(ProdutorRural)) == 1
+        registro = await sessao_db.scalar(select(ProdutorRural))
+        _sem_cpf(repr(registro), OUTRO_CPF)
+        assert repr(registro).endswith(f"/{SERIE}>")
 
     @pytest.mark.parametrize(
         ("corpo", "campo"),
@@ -345,6 +348,26 @@ class TestEmissaoV1:
         assert resposta.status_code == 422, resposta.text
         assert resposta.json()["codigo"] == "EMITENTE_CPF_NAO_SUPORTADO"
         assert fonte in resposta.json()["fonte"]
+
+    @pytest.mark.parametrize("rota", ["/v1/nfce/gerar", "/v1/nfce/emitir"])
+    async def test_epec_da_nfce_recusado_com_a_fonte(self, cliente, produtor, rota):
+        """O motivo é o emitente ser pessoa física, não a falta do serviço de EPEC na UF."""
+        corpo = _v1(
+            **NFCE,
+            tipo_emissao="4",
+            contingencia={
+                "dh_cont": datetime.now(UTC).isoformat(timespec="seconds"),
+                "justificativa": "Autorizador fora do ar ha horas",
+            },
+        )
+        # SP é a única UF com EPEC da NFC-e: nas outras o pedido cai antes, pela UF.
+        corpo["emitente"] |= {"uf": "SP", "codigo_municipio": "3550308", "cep": "01017911"}
+        resposta = await cliente.post(
+            rota, json=corpo, headers={**produtor["cabecalho"], "Idempotency-Key": "pf-epec-65"}
+        )
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["codigo"] == "EMITENTE_CPF_NAO_SUPORTADO"
+        assert "13.1" in resposta.json()["fonte"]
 
 
 # ------------------------------------------------------------------ eventos e inutilização
