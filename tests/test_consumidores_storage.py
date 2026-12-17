@@ -61,11 +61,6 @@ DOWNLOADS = frozenset(
         "GET /v2/nfgas/documentos/{referencia}/xml",
         "GET /v2/nfgas/documentos/{referencia}/pdf",
         "GET /v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
-        "GET /v1/dce/{chave}/xml",
-        "GET /v1/dce/{chave}/dace",
-        "GET /v2/dce/documentos/{referencia}/xml",
-        "GET /v2/dce/documentos/{referencia}/pdf",
-        "GET /v2/dce/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
         "GET /v2/{modelo}/documentos/{referencia}/xml",
         "GET /v2/{modelo}/documentos/{referencia}/pdf",
         "GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
@@ -122,7 +117,6 @@ XML_DE_BPE = frozenset(
 )
 _GERACAO = frozenset(
     {
-        "POST /v1/dce",
         "POST /v1/nfag",
         "POST /v1/nfcom",
         "POST /v1/nfgas",
