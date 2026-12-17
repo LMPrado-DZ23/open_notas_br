@@ -20,6 +20,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, MixinId, MixinTimestamps
+from notasbr.cadastros import PADRAO_CNPJ
 
 
 class NumeracaoNFe(Base, MixinId, MixinTimestamps):
@@ -76,7 +77,7 @@ class NumeracaoIdentidade(Base, MixinId, MixinTimestamps):
         # Só modelos com motor próprio que numeram por identidade (NFCom 62, NF3e 66, NFAg 75, NFGás 76) e CNPJ no
         # `TCnpj` do leiaute (`[A-Z0-9]{12}[0-9]{2}`, alfanumérico incluso).
         CheckConstraint("modelo IN (62, 66, 75, 76)", name="modelo"),
-        CheckConstraint("cnpj_emitente ~ '^[A-Z0-9]{12}[0-9]{2}$'", name="cnpj_emitente"),
+        CheckConstraint(f"cnpj_emitente ~ '^{PADRAO_CNPJ}$'", name="cnpj_emitente"),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(

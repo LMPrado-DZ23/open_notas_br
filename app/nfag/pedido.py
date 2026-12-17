@@ -30,11 +30,11 @@ from app.contrato_v2.grupos import Centavos, Estrito, Ppm
 from app.contrato_v2.pedido import arredonda_par
 from app.core.ambiente import tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro
+from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.dfe_servicos import ibscbs, vinculacao
 from app.dfe_servicos.ibscbs import Coletor, IbsCbsComSnIn, IbsCbsTotIn, TotaisIbsCbs
 from app.dfe_servicos.leiaute import (
-    CHAVE_DFE,
     AgregadoraIn,
     AutXmlIn,
     CompraGovIn,
@@ -57,6 +57,7 @@ from app.nfag.perfil import PERFIL
 from app.rtc import tabelas
 from app.rtc.regras import CompraGov, Contexto, Rotulos
 from app.rtc.regras import conferir_documento as conferir_rtc_documento
+from notasbr.chave import cnpj_da_chave
 
 QUANTIDADE = r"^[0-9]{1,11}(\.[0-9]{1,4})?$"
 VALOR_UNITARIO = r"^[0-9]{1,13}(\.[0-9]{1,10})?$"
@@ -141,9 +142,10 @@ ROTULOS_IBSCBS = Rotulos(
 
 
 class EmitenteNFAgIn(Estrito):
-    """Grupo `emit` (IE opcional no `TNFAg`). CNPJ numérico: a chave deste motor não monta CNPJ alfanumérico."""
+    """Grupo `emit` (IE opcional no `TNFAg`). CNPJ com letras aceito: o MOC traz o DV do CNPJ e da chave alfanuméricos (Visão
+    Geral, "Cálculo do dígito verificador do CNPJ Alfanumérico" e da chave de acesso)."""
 
-    CNPJ: str = Field(pattern=r"^[0-9]{14}$")
+    CNPJ: Cnpj
     IE: str | None = Field(default=None, pattern=r"^[0-9]{2,14}$")
     xNome: str = Field(min_length=2, max_length=60)
     xFant: str | None = Field(default=None, min_length=1, max_length=60)
@@ -307,7 +309,7 @@ class ImpostoNFAgIn(Estrito):
 
 class DetNFAgIn(Estrito):
     #: Item de devolução aponta a NFAg anterior (atributos de `det`, G47 e G53).
-    chNFAgAnt: str | None = Field(default=None, pattern=r"^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$")
+    chNFAgAnt: ChaveDeAcesso | None = None
     nItemAnt: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,3}$")
     gTarif: list[TarifaIn] | None = Field(default=None, max_length=6)
     prod: ProdNFAgIn
@@ -320,7 +322,7 @@ class DetNFAgIn(Estrito):
 class DetAgregadoraNFAgIn(Estrito):
     """Item do faturamento agregador (`det/gAgregadora`, tpFat 5): a NFAg agregada (`chNFAgAnt`) e o valor dela."""
 
-    chNFAgAnt: str | None = Field(default=None, pattern=CHAVE_DFE)
+    chNFAgAnt: ChaveDeAcesso | None = None
     nItemAnt: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,3}$")
     gAgregadora: AgregadoraIn
 
@@ -342,20 +344,20 @@ ItemNFAg = Annotated[
 class SubstituicaoIn(Estrito):
     """`gSub`: a NFAg substituída e o motivo (`motSub` 01 a 09 do XSD)."""
 
-    chNFAg: str = Field(pattern=CHAVE_DFE)
+    chNFAg: ChaveDeAcesso
     motSub: Literal["01", "02", "03", "04", "05", "06", "07", "08", "09"]
 
 
 class FatConjuntoIn(Estrito):
     """`gFatConjunto`: a NFAg faturada por terceiro que esta fatura em conjunto (tpFat 3)."""
 
-    chNFAgFat: str = Field(pattern=CHAVE_DFE)
+    chNFAgFat: ChaveDeAcesso
 
 
 class PaaIn(Estrito):
     """`infPAA`: o provedor de assinatura e autorização do faturamento por terceiro (tpFat 2)."""
 
-    CNPJPAA: str = Field(pattern=r"^[A-Z0-9]{12}[0-9]{2}$")
+    CNPJPAA: Cnpj
 
 
 class TotalNFAgIn(Estrito):
@@ -529,7 +531,7 @@ def _conferir_substituicao(
         ano_minimo=2025,
         ano_atual=ano_atual,
     )
-    if valida and grupo.chNFAg[6:20] != emitente.CNPJ:
+    if valida and cnpj_da_chave(grupo.chNFAg) != emitente.CNPJ:
         erros.add(
             CodigoErro.REGRA_LEIAUTE,
             campo="gSub.chNFAg",
@@ -589,7 +591,7 @@ def _conferir_faturamento(
             ano_minimo=2025,
             ano_atual=ano_atual,
         )
-        if valida and conjunto.chNFAgFat[6:20] == emitente.CNPJ:
+        if valida and cnpj_da_chave(conjunto.chNFAgFat) == emitente.CNPJ:
             erros.add(
                 CodigoErro.REGRA_LEIAUTE,
                 campo="gFatConjunto.chNFAgFat",
@@ -714,7 +716,7 @@ def _conferir_cabecalho(
             ano_atual=ano_atual,
             item=n,
         )
-        if valida and item.chNFAgAnt[6:20] != emitente.CNPJ:
+        if valida and cnpj_da_chave(item.chNFAgAnt) != emitente.CNPJ:
             erros.add(
                 CodigoErro.REGRA_LEIAUTE,
                 item=n,

@@ -80,6 +80,8 @@ from app.dfe_servicos.consulta import CSTAT_NAO_CONSTA, Status, consultar_status
 from app.dfe_servicos.simulador import SefazSimulada, url_simulador
 from app.dfe_servicos.v1 import EventoFiscoOut, eventos_fisco
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from notasbr.cadastros import normalizar_cnpj
+from notasbr.chave import cnpj_da_chave
 
 HTTP_200 = 200
 _PARSER = provas.PARSER_SEGURO
@@ -260,7 +262,7 @@ async def _numero_reaproveitado(
         or ja_reaproveitado is not None
         or documento.protocolo
         or documento.codigo_status in NUMERO_GUARDADO_NO_AUTORIZADOR
-        or (documento.chave or "")[6:20] != pedido.emitente.CNPJ
+        or cnpj_da_chave(documento.chave) != pedido.emitente.CNPJ
         or documento.serie != str(pedido.serie)
         or anterior.ambiente != pedido.ambiente
     ):
@@ -688,7 +690,7 @@ def _pagamento(dados: dict[str, str]) -> evento.Pagamento:
         nPag=int(n_pag),
         idTransacao=dados["idTransacao"],
         tpMeioPgto=dados["tpMeioPgto"],
-        CNPJReceb=dados["CNPJReceb"],
+        CNPJReceb=normalizar_cnpj(dados["CNPJReceb"]),
         CNPJBasePSP=dados["CNPJBasePSP"],
     )
 

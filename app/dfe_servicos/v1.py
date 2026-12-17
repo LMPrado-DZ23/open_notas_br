@@ -34,14 +34,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.grupos import Estrito
-from app.contrato_v2.pedido import hash_canonico
-from app.core import auditoria
+from app.core import auditoria, idempotencia_corpo
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
+from app.core.identificadores import Cnpj
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
 from app.danfe import gerar as gerar_representacao
@@ -53,6 +53,7 @@ from app.dfe_servicos import Perfil, evento, servico, vinculacao
 from app.dfe_servicos.consulta import Status, consultar_status
 from app.nfe.reconciliacao import cstat_da_prova
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from notasbr.chave import normalizar_chave
 
 MEDIA_XML = "application/xml"
 TP_EMIS_OFFLINE = "2"
@@ -182,7 +183,7 @@ async def documento(perfil: Perfil, db: AsyncSession, tenant: Tenant, chave: str
         select(FiscalDocument).where(
             FiscalDocument.tenant_id == tenant.id,
             FiscalDocument.tipo_documento == perfil.tipo_documento,
-            FiscalDocument.chave == chave,
+            FiscalDocument.chave == normalizar_chave(chave),
         )
     )
     if achado is None:
@@ -251,8 +252,13 @@ class Emissao:
     ja_existia: bool = False
 
 
+def _rota_emitir(perfil: Perfil) -> str:
+    """Rota na impressão do corpo, como em `nfe_emissao.ROTA_EMITIR`."""
+    return f"POST /v1/{perfil.slug}/emitir"
+
+
 async def _emissao_da_chave(
-    perfil: Perfil, db: AsyncSession, tenant: Tenant, idempotency_key: str, hash_pedido: str
+    perfil: Perfil, db: AsyncSession, tenant: Tenant, idempotency_key: str, assinatura: str
 ) -> tuple[Invoice, FiscalDocument] | None:
     """A emissão que a chave já criou (a fatura e o documento nascem no mesmo commit). Outro corpo, ou chave já
     usada em outro documento fiscal, é conflito."""
@@ -263,12 +269,7 @@ async def _emissao_da_chave(
     )
     if fatura is None:
         return None
-    if (fatura.payload or {}).get("hash_pedido") != hash_pedido:
-        raise ErroDeCliente(
-            CodigoErro.IDEMPOTENCIA_CONFLITO,
-            detalhe="esta Idempotency-Key já foi usada com outro pedido; nada foi emitido",
-            proxima_acao="repita o pedido original com a mesma chave, ou use outra chave para outro documento",
-        )
+    idempotencia_corpo.conferir(fatura, tipo=perfil.tipo_documento, assinatura=assinatura)
     gravado = await db.scalar(
         select(FiscalDocument).where(
             FiscalDocument.tenant_id == tenant.id, FiscalDocument.invoice_id == fatura.id
@@ -315,7 +316,7 @@ async def _abrir_fatura(
     tenant: Tenant,
     gerado: FiscalDocument,
     idempotency_key: str,
-    hash_pedido: str,
+    assinatura: str,
 ) -> None:
     """A fatura que prende a `Idempotency-Key` ao documento (`uq_invoices_tenant_idempotency_key`), no mesmo commit
     dele: pedido recusado antes daqui não gasta a chave."""
@@ -327,7 +328,7 @@ async def _abrir_fatura(
         ambiente=gerado.ambiente,
         valor_servico="0",
         descricao_servico=f"{perfil.rotulo} emitida por /v1/{perfil.slug}/emitir",
-        payload={"hash_pedido": hash_pedido},
+        payload=idempotencia_corpo.marca(_rota_emitir(perfil), assinatura),
     )
     db.add(fatura)
     await db.flush()
@@ -351,9 +352,10 @@ async def emitir(
     """
     perfil = motor.perfil
     exigir_escopo_de_transmissao(tenant)
-    hash_pedido = hash_canonico(pedido.model_dump(mode="json", exclude_none=True))
+    # O corpo inteiro conta, também a forma de emissão: a mesma chave com outro `tipo_emissao` é outro pedido.
+    assinatura = idempotencia_corpo.impressao(_rota_emitir(perfil), pedido)
     await travar(db, tenant.id, idempotency_key)
-    anterior = await _emissao_da_chave(perfil, db, tenant, idempotency_key, hash_pedido)
+    anterior = await _emissao_da_chave(perfil, db, tenant, idempotency_key, assinatura)
     if anterior is not None and anterior[0].status is not StatusFatura.ERRO:
         return await _repeticao(perfil, db, tenant, anterior[1])
     # Daqui em diante é emissão: conta na cota (a mesma do /v2 e da NF-e) e passa pela trava de produção, também o
@@ -365,7 +367,7 @@ async def emitir(
     quando = momento(pedido)
     if pedido.contingencia is not None:
         return await _emitir_offline(
-            motor, db, tenant, pedido, ambiente, quando, idempotency_key, hash_pedido
+            motor, db, tenant, pedido, ambiente, quando, idempotency_key, assinatura
         )
     url = await servico.url_servico(
         perfil, db, uf=uf, ambiente=tp_amb(ambiente), servico=perfil.ws_recepcao
@@ -375,7 +377,7 @@ async def emitir(
         fatura.status = StatusFatura.PROCESSANDO
     else:
         gerado = await gerar(motor, db, tenant, pedido, ambiente, quando)
-        await _abrir_fatura(perfil, db, tenant, gerado, idempotency_key, hash_pedido)
+        await _abrir_fatura(perfil, db, tenant, gerado, idempotency_key, assinatura)
     # Gravado antes do envio: uma queda depois de transmitir deixa o documento aqui, para a consulta resolver. O
     # commit solta a trava da chave: a repetição simultânea encontra o documento e não envia.
     await db.commit()
@@ -450,13 +452,13 @@ async def _emitir_offline(
     ambiente: AmbienteFiscal,
     quando: datetime,
     idempotency_key: str,
-    hash_pedido: str,
+    assinatura: str,
 ) -> Emissao:
     """Documento emitido sem autorização prévia (§11 dos MOC): grava o assinado e o prazo, e não transmite."""
     perfil = motor.perfil
     dados: ContingenciaOfflineIn = pedido.contingencia
     gerado = await gerar(motor, db, tenant, pedido, ambiente, quando, dados)
-    await _abrir_fatura(perfil, db, tenant, gerado, idempotency_key, hash_pedido)
+    await _abrir_fatura(perfil, db, tenant, gerado, idempotency_key, assinatura)
     uf = pedido.emitente.enderEmit.UF
     linha = contingencia.registrar(
         db,
@@ -634,7 +636,7 @@ class PagamentoIn(Estrito):
     tpMeioPgto: str = Field(
         pattern=r"^[0-9]{2}$", description="código do meio de pagamento (IT 2026.001)"
     )
-    CNPJReceb: str = Field(pattern=r"^[A-Z0-9]{12}[0-9]{2}$")
+    CNPJReceb: Cnpj
     CNPJBasePSP: str = Field(pattern=r"^[A-Z0-9]{8}$")
 
 

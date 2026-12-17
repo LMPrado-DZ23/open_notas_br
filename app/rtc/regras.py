@@ -41,6 +41,7 @@ from app.contrato_v2.pedido import arredonda_par
 from app.core.catalogo_erros import CodigoErro
 from app.rtc import tabelas
 from app.tributario.reforma import AliquotaNaoFixadaEmLei, aliquota_cbs, ibs_por_ente
+from notasbr.cadastros import mesma_raiz
 
 Registrar = Callable[..., None]
 MILHAO = Decimal(1_000_000)
@@ -691,7 +692,7 @@ def conferir_doacao(
     if (
         doacao
         and contexto.cnpj_dest is not None
-        and contexto.cnpj_dest[:8] == contexto.cnpj_emit[:8]
+        and mesma_raiz(contexto.cnpj_dest, contexto.cnpj_emit)
     ):
         _registrar(registrar, CodigoErro.REGRA_LEIAUTE, item, "indDoacao", rotulos.regra["doacao"])
 

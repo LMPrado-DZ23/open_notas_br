@@ -41,10 +41,14 @@ from app.danfse.localidades import municipio
 from app.dfe_servicos import ibscbs
 from app.rtc import tabelas
 from app.rtc.regras import Contexto, Rotulos, conferir_aliquotas, conferir_classificacao
-from notasbr.cadastros import cnpj_valido
-from notasbr.chave import calcular_dv
+from notasbr.cadastros import PADRAO_CNPJ_NUMERICO, cnpj_valido
+from notasbr.chave import PADRAO_CHAVE_NUMERICA, chave_valida, cnpj_da_chave, modelo_da_chave
 
 MILHAO = Decimal(1_000_000)
+#: CNPJ e chave só com dígitos, sem máscara: a NT NFCom 2025.001 RTC v1.14a §15 preparou o XSD para as letras, mas manda
+#: não usá-las "até que seja publicada uma Nota Técnica que modifica as validações desses campos".
+CNPJ_NUMERICO = f"^{PADRAO_CNPJ_NUMERICO}$"
+CHAVE_NUMERICA = f"^{PADRAO_CHAVE_NUMERICA}$"
 QUANTIDADE = r"^[0-9]{1,11}(\.[0-9]{1,4})?$"
 VALOR_UNITARIO = r"^[0-9]{1,13}(\.[0-9]{1,8})?$"
 DATA = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
@@ -108,7 +112,7 @@ class EmitenteNFComIn(Estrito):
     """Grupo `emit`. CNPJ só numérico: o `TCnpj` do pacote aceita letras, mas a NT 2025.001-RTC v1.14a §15 manda não
     usá-las até a NT que mude as validações (também no `dest`)."""
 
-    CNPJ: str = Field(pattern=r"^[0-9]{14}$")
+    CNPJ: str = Field(pattern=CNPJ_NUMERICO)
     IE: str = Field(pattern=r"^[0-9]{2,14}$")
     CRT: Literal["1", "2", "3"]
     xNome: str = Field(min_length=2, max_length=60)
@@ -132,7 +136,7 @@ class DestNFComIn(Estrito):
     """Grupo `dest`: exatamente um de CNPJ, CPF e idOutros (escolha do XSD)."""
 
     xNome: str = Field(min_length=2, max_length=60)
-    CNPJ: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
+    CNPJ: str | None = Field(default=None, pattern=CNPJ_NUMERICO)
     CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     idOutros: str | None = Field(default=None, min_length=2, max_length=20)
     indIEDest: Literal["1", "2", "9"]
@@ -339,7 +343,7 @@ class ImpostoNFComIn(Estrito):
 
 class DetNFComIn(Estrito):
     #: Atributos `chNFComAnt` e `nItemAnt` do `det`: a NFCom anterior e o item dela que este item ajusta (G58).
-    chNFComAnt: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
+    chNFComAnt: str | None = Field(default=None, pattern=CHAVE_NUMERICA)
     nItemAnt: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,3}$")
     prod: ProdNFComIn
     imposto: ImpostoNFComIn
@@ -426,7 +430,7 @@ class InfAdicIn(Estrito):
 class NFPapelIn(Estrito):
     """`gSub/gNF`: a NF modelo 21 ou 22 em papel que a NFCom de substituição troca (Anexo I, campos 77 a 83)."""
 
-    CNPJ: str = Field(pattern=r"^[0-9]{14}$")
+    CNPJ: str = Field(pattern=CNPJ_NUMERICO)
     mod: Literal["21", "22"]
     #: `serie` do `gNF`: 3 posições (TString: sem espaço nas pontas).
     serie: str = Field(pattern=r"^\S.\S$")
@@ -438,7 +442,7 @@ class NFPapelIn(Estrito):
 class SubstituicaoIn(Estrito):
     """Grupo `gSub`: a NFCom (`chNFCom`) **ou** a NF em papel (`gNF`) que esta nota substitui, e o motivo."""
 
-    chNFCom: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
+    chNFCom: str | None = Field(default=None, pattern=CHAVE_NUMERICA)
     gNF: NFPapelIn | None = None
     motSub: Literal["01", "02", "03", "04", "05", "06"]
 
@@ -563,13 +567,13 @@ def _motivo_da_chave(chave: str, *, ano_atual: int) -> str | None:
     2021 ou depois do atual, mês inválido, modelo diferente de 62, número zerado, tipo de emissão inválido, UF
     inválida, DV inválido. Layout da chave: MOC NFCom 1.00a, Visão Geral, §2.1.3."""
     ano, mes = 2000 + int(chave[2:4]), int(chave[4:6])
-    if not cnpj_valido(chave[6:20]):
+    if not cnpj_valido(cnpj_da_chave(chave)):
         return "CNPJ zerado ou inválido"
     if not 2021 <= ano <= ano_atual:
         return "ano anterior a 2021 ou posterior ao atual"
     if not 1 <= mes <= 12:
         return "mês inválido"
-    if chave[20:22] != "62":
+    if modelo_da_chave(chave) != "62":
         return "modelo diferente de 62"
     if int(chave[25:34]) == 0:
         return "número zerado"
@@ -579,7 +583,7 @@ def _motivo_da_chave(chave: str, *, ano_atual: int) -> str | None:
         sigla_de(chave[:2])
     except UfDesconhecida:
         return "UF inválida"
-    if calcular_dv(chave[:43]) != chave[43]:
+    if not chave_valida(chave):
         return "dígito verificador inválido"
     return None
 
@@ -611,7 +615,7 @@ def _conferir_chave_referenciada(
     motivo = _motivo_da_chave(chave, ano_atual=ano_atual)
     if motivo is not None:
         erros.add(CodigoErro.REGRA_LEIAUTE, campo=campo, regra=f"{regra_chave} [Motivo: {motivo}]")
-    elif chave[6:20] != emitente.CNPJ:
+    elif cnpj_da_chave(chave) != emitente.CNPJ:
         erros.add(CodigoErro.REGRA_LEIAUTE, campo=campo, regra=regra_cnpj)
     return motivo is None
 

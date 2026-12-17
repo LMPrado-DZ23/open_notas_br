@@ -145,7 +145,7 @@ async def test_outro_corpo_ou_chave_de_outro_documento_e_conflito(
     for recusado in (outro_corpo, de_outro):
         assert recusado.status_code == 409, recusado.text
         assert recusado.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
-        assert "outra chave" in recusado.json()["proxima_acao"]
+        assert "Idempotency-Key nova" in recusado.json()["proxima_acao"]
     assert len(enviados) == 1 and len(await _todos(FiscalDocument)) == 1
     # A chave é do tenant: a mesma em outro tenant é outro pedido.
     outro = await getattr(doc.comum, f"tenant_{doc.slug}")(cliente, sessao_db)

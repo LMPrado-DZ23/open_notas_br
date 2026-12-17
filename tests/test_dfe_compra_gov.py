@@ -279,22 +279,27 @@ async def test_nfgas_refdfeant_aceita_chave_de_qualquer_df_e_do_cnpj_base(
 
 
 def test_refdfeant_com_cnpj_alfanumerico_usa_a_validacao_de_chave_do_projeto() -> None:
-    """Mesma validação das outras chaves (`motivo_da_chave`): o DV da chave alfanumérica não é calculado aqui (fica
-    com o autorizador até `claude/cnpj-alfanumerico` entrar); CNPJ alfanumérico inválido é recusado."""
+    """Mesma validação das outras chaves (`motivo_da_chave`), com o CNPJ e o DV da chave alfanuméricos conferidos pela
+    função comum (`notasbr.chave`)."""
     from app.core.catalogo_erros import CodigoErro
     from app.dfe_servicos.ibscbs import Coletor
     from app.dfe_servicos.leiaute import CompraGovIn, conferir_compra_gov
 
     valido, invalido = "12ABC34501DE35", "12ABC34501DE00"
-    chave = "4326" + "11" + valido + "76" + "001" + "000000005" + "1" + "12345678" + "0"
-    for cnpj, recusas in (
-        (valido, []),
-        (invalido, ["rejeição 1008 [Motivo: CNPJ zerado ou inválido]"]),
+
+    def chave(cnpj: str, dv: int = 0) -> str:
+        boa = montar_chave(
+            c_uf="43", aamm="2611", cnpj=cnpj, modelo="76", serie=1, numero=5, c_nf="12345678"
+        )
+        return boa[:43] + str((int(boa[43]) + dv) % 10)
+
+    for ref, recusas in (
+        (chave(valido), []),
+        (chave(invalido), ["rejeição 1008 [Motivo: CNPJ zerado ou inválido]"]),
+        (chave(valido, dv=1), ["rejeição 1008 [Motivo: dígito verificador inválido]"]),
     ):
         erros = Coletor()
-        compra = CompraGovIn(
-            tpEnteGov="1", pRedutor_ppm=0, tpOperGov="2", refDFeAnt=[chave.replace(valido, cnpj)]
-        )
+        compra = CompraGovIn(tpEnteGov="1", pRedutor_ppm=0, tpOperGov="2", refDFeAnt=[ref])
         conferir_compra_gov(erros, compra, cnpj_emit=valido, fonte="Anexo I", ano_atual=2026)
         detalhes = erros.itens.get(CodigoErro.REGRA_LEIAUTE, [])
         assert [str(d["regra"]).split(", ", 1)[1] for d in detalhes] == recusas
