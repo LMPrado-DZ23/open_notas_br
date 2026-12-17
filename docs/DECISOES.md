@@ -337,7 +337,7 @@ deliberado — renumerar ADR aceita reescreveria histórico — mas é preciso s
 | [`0001-admin-auth`](adr/0001-admin-auth.md) | Auth mínima de admin para replay de DLQ | 2026-11-26 | aceita e implementada |
 | [`0002-dependencias`](adr/0002-dependencias.md) | `pip check` agora; `pip-audit` com gatilho | 2026-11-26 | aceita e implementada |
 | [`0005-titularidade-e-representacao`](adr/0005-titularidade-e-representacao.md) | Representação por procuração bloqueada até fonte oficial; titular ≠ contribuinte | 2026-11-27 | aceita |
-| [`0003-traces`](adr/0003-traces.md) | OpenTelemetry não agora, com gatilho | 2026-11-27 | aceita (nada instalado) |
+| [`0003-traces`](adr/0003-traces.md) | Rastreamento OpenTelemetry opcional, por OTLP, desligado por padrão | 2026-11-27, revista 2026-12-17 | aceita |
 | [`0006-sast-sbom`](adr/0006-sast-sbom.md) | SAST (bandit) no gate; pip-audit e SBOM no CI | 2026-12-02 | aceita e implementada |
 | [`0007-nfce-recibo-local`](adr/0007-nfce-recibo-local.md) | Recibo assíncrono NFC-e como estado local isolado | 2026-12-05 | aceita para a fatia M1-NFCe-6, sem transmissão oficial |
 | [`0008-dsh-auditoria-d1-d9`](adr/0008-dsh-auditoria-d1-d9.md) | Auditoria independente DSH D1–D9 | 2026-12-05 | parcialmente aceita |
@@ -351,6 +351,7 @@ deliberado — renumerar ADR aceita reescreveria histórico — mas é preciso s
 | [`0016-venda-preflight-responsavel-tecnico`](adr/0016-venda-preflight-responsavel-tecnico.md) | Venda → documento por regra da empresa, preflight por UF/município e infRespTec com CSRT no cofre | 2026-12-13 | aceita (V7 §10.2, §10.3 e §10.10) |
 | [`0017-nfse-leiaute-102-transicao`](adr/0017-nfse-leiaute-102-transicao.md) | NFS-e nacional: leiaute 1.02 por envio (endpoints v2 em produção), 1.01 só como escolha explícita na transição; Release 4 pendente de XSD | 2026-12-14 | aceita |
 | [`0018-teste-de-propriedade-hypothesis`](adr/0018-teste-de-propriedade-hypothesis.md) | Teste de propriedade e fuzz com `hypothesis` (dev), perfil `ci` determinístico e perfil `longo` manual | 2026-12-15 | aceita |
+| [`0025-exportacao-lote-acesso-delegado`](adr/0025-exportacao-lote-acesso-delegado.md) | Exportação de XML em lote e acesso delegado | 2026-12-15 | aceita |
 | [`0040-cofre-cadeia-icp-brasil-e-revogacao`](adr/0040-cofre-cadeia-icp-brasil-e-revogacao.md) | Cofre do A1: cadeia ICP-Brasil com pacote oficial de hash conferido, revogação por LCR com proteção contra SSRF; indisponibilidade segue com aviso e trilha | 2026-12-15 | aceita (V7 §11) |
 | [`0041-trilha-auditoria-encadeada`](adr/0041-trilha-auditoria-encadeada.md) | Trilha de auditoria encadeada por HMAC por tenant, marco para o legado, dado pessoal fora do HMAC (compromisso com sal) para a eliminação da LGPD | 2026-12-15 | aceita (V7 §11) |
 

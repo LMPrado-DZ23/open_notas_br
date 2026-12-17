@@ -13,6 +13,7 @@ Pontos de projeto que importam em produção:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import time
@@ -27,6 +28,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from opentelemetry.trace import Span
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -37,7 +39,7 @@ from app.api.v2 import router as v2_router
 from app.certificates.cofre import ErroCertificado
 from app.certificates.service import CertificadoAmbiguo
 from app.consumidores.cota import LimiteDoConsumidor
-from app.core import trace
+from app.core import rastreamento, trace
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, problema
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings, validar_ambiente_de_execucao
@@ -99,6 +101,27 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
     ) -> Response:
         request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
         contexto = trace.iniciar(request.headers.get("traceparent"), request_id=request_id)
+        with rastreamento.requisicao(
+            request.method, trace_id=contexto.trace_id, pai=contexto.pai
+        ) as span:
+            if span is not None:
+                ids = span.get_span_context()
+                contexto = trace.com_span(
+                    contexto,
+                    trace_id=ids.trace_id,
+                    span_id=ids.span_id,
+                    amostrado=ids.trace_flags.sampled,
+                )
+            return await self._conduzir(request, call_next, request_id, contexto, span)
+
+    async def _conduzir(
+        self,
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+        request_id: str,
+        contexto: trace.ContextoTrace,
+        span: Span | None,
+    ) -> Response:
         token = trace.definir(contexto)
         # O 500 de exceção não tratada sai do `ServerErrorMiddleware`, fora deste: o handler de `Exception`
         # (em `criar_app`) lê estes dois valores do estado da requisição para não perder os cabeçalhos.
@@ -122,6 +145,9 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
                 )
                 # Exceção não tratada vira 500 lá fora: sem esta linha o erro mais grave ficava fora da métrica.
                 _observar_metrica(request, HTTP_500, duracao / 1000)
+                rastreamento.concluir_requisicao(
+                    span, metodo=request.method, rota=_rota(request), status=HTTP_500
+                )
                 raise
             duracao = (time.perf_counter() - inicio) * 1000
             resposta.headers["X-Request-ID"] = request_id
@@ -138,6 +164,9 @@ class MiddlewareRequisicao(BaseHTTPMiddleware):
                 },
             )
             _observar_metrica(request, resposta.status_code, duracao / 1000)
+            rastreamento.concluir_requisicao(
+                span, metodo=request.method, rota=_rota(request), status=resposta.status_code
+            )
             return resposta
         finally:
             trace.restaurar(token)
@@ -224,6 +253,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         )
 
     _verificar_integridade_dos_schemas(settings)
+    rastreamento.ligar(settings)
 
     logger.info(
         "servico_iniciado",
@@ -234,6 +264,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     finally:
         await dispose_engine()
         await fechar_redis()
+        await asyncio.to_thread(rastreamento.desligar)
         logger.info("servico_encerrado")
 
 
@@ -250,6 +281,10 @@ def criar_app() -> FastAPI:
         openapi_tags=TAGS_METADATA,
         license_info={"name": "MIT"},
         lifespan=lifespan,
+        # A telemetria nativa do FastAPI grava `url.path` e `url.query` (a chave de acesso e o CNPJ vão no caminho) e, no
+        # log, o valor recusado na validação. Fica desligada, inclusive pela variável de ambiente dela; os spans deste
+        # serviço são os de `app.core.rastreamento`.
+        telemetry={"tracing": False, "metrics": False, "logs": False, "auto_configure": False},
     )
 
     # Rate limit por tenant. **Registrado sempre**; o próprio middleware não faz nada quando

@@ -33,6 +33,7 @@ from xml.sax.saxutils import escape
 from lxml import etree
 
 from app.certificates.cofre import CertificadoA1
+from app.core import rastreamento
 from app.nfse.abrasf204 import assinatura
 from app.nfse.abrasf204.assinatura import ErroAssinaturaAbrasf
 from app.nfse.abrasf204.esquema import ErroLeiauteAbrasf
@@ -325,13 +326,14 @@ class DriverAbrasf204:
         )
         contexto = {"operacao": operacao.value, "codigo_ibge": self._conf.codigo_ibge}
         try:
-            resposta = await self._transporte.enviar(
-                url=self._conf.url,
-                corpo=envelope,
-                acao_soap=operacao.acao_soap,
-                versao_soap=self._conf.versao_soap,
-                credencial=self._credencial,
-            )
+            with rastreamento.autorizador(f"abrasf204.{operacao.value}", url=self._conf.url):
+                resposta = await self._transporte.enviar(
+                    url=self._conf.url,
+                    corpo=envelope,
+                    acao_soap=operacao.acao_soap,
+                    versao_soap=self._conf.versao_soap,
+                    credencial=self._credencial,
+                )
         except ErroTransporteAbrasf as exc:
             mensagem = self._ocultar(str(exc))
             logger.warning("abrasf204_transporte_falhou", extra={**contexto, "erro": mensagem})

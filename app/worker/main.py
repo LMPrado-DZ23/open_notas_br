@@ -24,6 +24,7 @@ Jobs:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import Any, ClassVar
@@ -31,6 +32,7 @@ from typing import Any, ClassVar
 from arq import cron
 from arq.connections import RedisSettings
 
+from app.core import rastreamento
 from app.core.config import get_settings
 from app.core.logging import configurar_logging
 
@@ -56,6 +58,7 @@ async def heartbeat(ctx: dict[str, Any]) -> None:
     logger.debug("worker_heartbeat", extra={"em": agora})
 
 
+@rastreamento.job
 async def entregar_webhooks(ctx: dict[str, Any]) -> dict[str, int]:
     """Entrega as webhooks vencidas.
 
@@ -71,6 +74,7 @@ async def entregar_webhooks(ctx: dict[str, Any]) -> dict[str, int]:
     return contagem
 
 
+@rastreamento.job
 async def regularizar_nfce_offline(ctx: dict[str, Any]) -> dict[str, int]:
     """Transmite as NFC-e off-line pendentes (MOC 7.0 Anexo IV §2 e §3: até o fim do 1º dia útil seguinte)."""
     from app.contingencia.regularizacao_nfce import processar_pendentes
@@ -82,6 +86,7 @@ async def regularizar_nfce_offline(ctx: dict[str, Any]) -> dict[str, int]:
     return contagem
 
 
+@rastreamento.job
 async def avisar_certificados_vencendo(ctx: dict[str, Any]) -> dict[str, int]:
     """Enfileira `certificado.vencendo` para os certificados ativos que alcançaram um limiar.
 
@@ -97,6 +102,7 @@ async def avisar_certificados_vencendo(ctx: dict[str, Any]) -> dict[str, int]:
     return {"enfileirados": enfileirados}
 
 
+@rastreamento.job
 async def reconciliar_emissao_pendentes(ctx: dict[str, Any]) -> dict[str, int]:
     """Varre faturas paradas em `PROCESSANDO` e conclui as que a SEFAZ já processou.
 
@@ -117,6 +123,7 @@ async def reconciliar_emissao_pendentes(ctx: dict[str, Any]) -> dict[str, int]:
     return {"concluidas": len(concluidas)}
 
 
+@rastreamento.job
 async def processar_lote(ctx: dict[str, Any], lote_id: str) -> str:
     """Processa um lote criado por `POST /v1/lotes` (status PENDENTE)."""
     import uuid
@@ -166,6 +173,7 @@ async def processar_lote(ctx: dict[str, Any], lote_id: str) -> str:
     return f"lote {lote_id}: {sucesso} sucesso, {falhas} falha(s)"
 
 
+@rastreamento.job
 async def processar_exportacoes(ctx: dict[str, Any]) -> dict[str, int]:
     """Processa os pedidos de exportação livres na fila (um por vez, até 10 por execução)."""
     from app.db.session import obter_sessionmaker_worker
@@ -176,6 +184,7 @@ async def processar_exportacoes(ctx: dict[str, Any]) -> dict[str, int]:
     return {"processadas": len(resultados)}
 
 
+@rastreamento.job
 async def expirar_exportacoes(ctx: dict[str, Any]) -> dict[str, int]:
     """Apaga a cópia das exportações com prazo vencido."""
     from app.db.session import obter_sessionmaker_worker
@@ -192,10 +201,12 @@ async def ao_iniciar(ctx: dict[str, Any]) -> None:
     configurar_logging(settings.log_level, json_output=settings.log_json)
     # Falha alto, como a API: fora de development e test, sem chave-mestra própria o worker não abre cofre nenhum.
     settings.master_key()
+    rastreamento.ligar(settings)
     logger.info("worker_iniciado", extra={"ambiente": settings.environment})
 
 
 async def ao_encerrar(ctx: dict[str, Any]) -> None:
+    await asyncio.to_thread(rastreamento.desligar)
     logger.info("worker_encerrado")
 
 

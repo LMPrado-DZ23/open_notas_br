@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+from app.core import rastreamento
 from app.core.config import Settings, get_settings
 
 logger = logging.getLogger(__name__)
@@ -45,7 +46,7 @@ def criar_engine(
     # O worker pode receber teto próprio: um lote de emissões dura minutos, e o teto da API
     # (60 s) abortaria o meio do lote deixando estado parcial.
     teto = conf.db_statement_timeout_ms if statement_timeout_ms is None else statement_timeout_ms
-    return create_async_engine(
+    engine = create_async_engine(
         conf.database_url,
         echo=conf.db_echo,
         pool_size=conf.db_pool_size,
@@ -62,6 +63,8 @@ def criar_engine(
             }
         },
     )
+    rastreamento.instrumentar_banco(engine)
+    return engine
 
 
 def obter_engine() -> AsyncEngine:

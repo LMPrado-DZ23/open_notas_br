@@ -14,7 +14,11 @@ import asyncio
 from collections.abc import Callable
 from typing import Any
 
+from app.core import rastreamento
+
 
 async def em_thread[T](fn: Callable[..., T], /, *args: Any, **kwargs: Any) -> T:
     """Executa uma função síncrona em thread de trabalho e devolve o resultado."""
-    return await asyncio.to_thread(fn, *args, **kwargs)
+    nome = getattr(fn, "__name__", "chamada")
+    with rastreamento.autorizador(f"sefin.{nome}"):
+        return await asyncio.to_thread(fn, *args, **kwargs)

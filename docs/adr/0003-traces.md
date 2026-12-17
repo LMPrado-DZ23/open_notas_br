@@ -1,7 +1,8 @@
-# ADR 0003 — Traces distribuídos: não agora, com gatilho
+# ADR 0003 — Traces distribuídos: opcionais, por OTLP, desligados por padrão
 
-- **Status**: **aceita** (decisão de *não* implementar neste ciclo). Nada instalado.
-- **Data**: 2026-11-27
+- **Status**: **aceita**, revista em 2026-12-17 (ver a última seção, que vale sobre as anteriores). A decisão original, de
+  *não* implementar, fica abaixo como histórico.
+- **Data**: 2026-11-27; revisão 2026-12-17
 - **Contexto**: a Fase F pede "instrumentar chamadas externas, worker e filas com traces" e pede
   para distinguir biblioteca/configuração de instrumentação efetiva.
 
@@ -69,3 +70,33 @@ A decisão de **não** instalar OpenTelemetry continua. O que entrou, sem pacote
 Continua **lacuna**, não cobertura: spans por chamada externa, exportação OTLP e a propagação do contexto até o
 worker (a fila é uma tabela; carregar o contexto exige coluna nova e migration, e vem com o gatilho acima).
 
+## Revisão 2026-12-17 — spans e OTLP, opcionais
+
+O gatilho "mais de uma instância" foi atingido: a carga oficial (`docs/CARGA.md`) já roda com várias APIs e workers. O
+receio original continua valendo (instrumentação sem coletor não é cobertura), então a regra é: **existe, é testada e
+fica desligada** até alguém ter um coletor e configurá-lo.
+
+**O que entrou** (`app/core/rastreamento.py`, `tests/test_rastreamento.py`):
+
+- span da requisição (continua o `traceparent` do chamador; a resposta e o log levam os mesmos ids), de cada comando do
+  banco, de cada chamada ao autorizador (SOAP da SEFAZ, SEFIN e ABRASF) e de cada job do worker;
+- exportação OTLP/HTTP em lote, ligada só por `RASTREAMENTO_OTLP_URL`; `RASTREAMENTO_AMOSTRAGEM` define a fração. O
+  `sampled` do chamador não força a amostragem: é dado não confiável;
+- URL configurada sem o extra `otel` derruba a subida, em vez de seguir sem exportar. A imagem Docker já traz o extra.
+
+**Atributos são lista fechada** (`ATRIBUTOS`): método, template da rota, status, operação SQL, serviço e host do
+autorizador, `cStat`, nome do job e tipo do erro. Nunca documento, chave de acesso, nome, valor, caminho, SQL, parâmetro
+ou texto de exceção. O teste varre todos os spans de uma emissão atrás de cada texto do pedido.
+
+**O que foi recusado, e por quê:**
+
+- *telemetria nativa do FastAPI 0.165*: grava `url.path` e `url.query`, e neste motor a chave de acesso e o CNPJ vão no
+  caminho; no log, grava o valor recusado na validação. Fica desligada no código, para que nem a variável
+  `FASTAPI_OTEL_AUTO_CONFIGURE` a ligue;
+- *pacotes de instrumentação automática* (FastAPI, SQLAlchemy, httpx): mesmo problema (URL e SQL) e três dependências a
+  mais. Só entram `opentelemetry-sdk` e `opentelemetry-exporter-otlp-proto-http`, do projeto oficial;
+- *provedor global*: o provedor é privado do módulo, então nenhuma biblioteca exporta nada por ele.
+
+**Lacuna que continua:** o trace não atravessa a fila. O job do worker abre o próprio trace, sem ligação com a requisição
+que o criou, porque a fila é uma tabela e levar o contexto exige coluna e migration. Também não há span da entrega de
+webhook. Nenhum coletor publicado foi usado: a prova é o exportador em memória e um coletor HTTP local no teste.

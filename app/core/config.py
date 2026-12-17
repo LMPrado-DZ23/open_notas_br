@@ -73,6 +73,12 @@ class Settings(BaseSettings):
     #: evita carregar conexão velha por horas atrás de firewall/PgBouncer.
     db_pool_recycle_s: int = 1_800
 
+    # -- rastreamento (ADR 0003) --------------------------------------
+    #: URL completa do coletor OTLP/HTTP (`http://coletor:4318/v1/traces`). Vazia desliga o rastreamento.
+    rastreamento_otlp_url: str = ""
+    #: Fração das requisições e dos jobs que viram trace (0 a 1).
+    rastreamento_amostragem: float = Field(default=1.0, ge=0, le=1)
+
     # -- redis --------------------------------------------------------
     redis_url: str = "redis://127.0.0.1:56379/0"
 

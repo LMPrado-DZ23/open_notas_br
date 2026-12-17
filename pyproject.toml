@@ -67,6 +67,12 @@ app = [
   # `kid` desconhecido (`app/rbac/token.py`).
   "pyjwt[crypto]>=2.15",
 ]
+# Rastreamento distribuído por OTLP (ADR 0003), desligado sem `RASTREAMENTO_OTLP_URL`. Pacotes oficiais do projeto
+# OpenTelemetry, na mesma faixa do `opentelemetry-api` acima; nenhuma instrumentação automática.
+otel = [
+  "opentelemetry-sdk>=1.45.2,<1.47",
+  "opentelemetry-exporter-otlp-proto-http>=1.45.2,<1.47",
+]
 # Geração local de DANFSe/DANFE (Fase 4).
 pdf = [
   "weasyprint>=62",
@@ -92,6 +98,9 @@ dev = [
   "cyclonedx-bom>=4.1",
   # Teste de propriedade e fuzz (ADR 0018). Só os testes importam; perfis em `tests/propriedades.py`.
   "hypothesis>=6.100,<7",
+  # Os testes do rastreamento exportam para a memória com o SDK de verdade (os mesmos limites do extra `otel`).
+  "opentelemetry-sdk>=1.45.2,<1.47",
+  "opentelemetry-exporter-otlp-proto-http>=1.45.2,<1.47",
 ]
 
 [project.urls]

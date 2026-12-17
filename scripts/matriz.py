@@ -3092,14 +3092,19 @@ _CELULAS_OPERACAO: tuple[Celula, ...] = tuple(
             "tests/test_trace.py",
             "traceparent do chamador continuado ou descartado se inválido, devolvido na resposta; todo log da "
             "requisição, de qualquer módulo, com trace_id, span_id e request_id; sem vazamento entre requisições "
-            "simultâneas. Não chega ao worker (a fila é tabela; ADR 0003)",
+            "simultâneas; com o rastreamento ligado, os ids são os do span exportado. Não chega ao worker (a fila é "
+            "tabela; ADR 0003)",
         ),
         CAPACIDADES_OPERACAO[4]: (
-            Implementacao.NOT_STARTED,
-            Validacao.NONE,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
-            "docs/adr/0003-traces.md",
-            "decisão registrada de não instalar OpenTelemetry sem coletor; gatilho de adoção no ADR",
+            "tests/test_rastreamento.py",
+            "opcional, desligado sem RASTREAMENTO_OTLP_URL (ADR 0003): spans da requisição, do banco, da chamada ao "
+            "autorizador e do job do worker; emissão de NF-e pela rota com PostgreSQL real vira um trace só, que "
+            "continua o do chamador; exportação OTLP/HTTP oficial recebida por coletor local no teste; atributos em "
+            "lista fechada, com varredura de documento, chave, nome e valor sem achado. Fora: ligação do job com a "
+            "requisição que o criou (a fila é tabela), span da entrega de webhook e coletor publicado",
         ),
         CAPACIDADES_OPERACAO[5]: (
             Implementacao.IMPLEMENTED,
@@ -3153,43 +3158,6 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_MDFE,
     *CELULAS_UNIVERSAIS,
     *_CELULAS_OPERACAO,
-)
-
-#: Tabela "antes → depois": como cada célula era classificada na matriz antiga (uma dimensão) e por quê.
-ANTES_DEPOIS: tuple[tuple[str, str, str], ...] = (
-    (
-        "NFC-e: geração, XSD, assinatura",
-        "BLOCKED (CSC)",
-        "IMPLEMENTED · TESTED_LOCAL — geração, assinatura e QR v3 local; transmissão permanece fora do lote",
-    ),
-    (
-        "NF-e: transmissão",
-        "BLOCKED (credenciamento)",
-        "IMPLEMENTATION_PENDING · CREDENCIAMENTO — módulos existem, rota não",
-    ),
-    ("NF-e: eventos", "BLOCKED", "NOT_STARTED · CREDENCIAMENTO — nenhum evento implementado"),
-    ("NF-e: contingência", "BLOCKED", "NOT_STARTED · CREDENCIAMENTO — depende de transmissão"),
-    (
-        "CT-e/MDF-e: transmissão",
-        "BLOCKED",
-        "IMPLEMENTATION_PENDING · CREDENCIAMENTO — esqueleto de 32/27 linhas",
-    ),
-    (
-        "CT-e/MDF-e: eventos",
-        "PARTIAL/BLOCKED",
-        "NOT_STARTED · CREDENCIAMENTO — nenhum evento implementado",
-    ),
-    (
-        "NFS-e nacional: transmissão",
-        "PARTIAL",
-        "HOMOLOGATED em produção restrita · AUTORIZACAO_DO_DONO para produção",
-    ),
-    (
-        "IBS/CBS na NF-e",
-        "PARTIAL",
-        "IMPLEMENTATION_PENDING · NONE — pacote 010h traz gIBSCBS/gIBS/gCBS em DFeTiposBasicos; "
-        "implementação em F6",
-    ),
 )
 
 

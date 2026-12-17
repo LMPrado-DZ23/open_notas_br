@@ -15,6 +15,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from lxml import etree
 
+from app.core import rastreamento
 from app.core.servicos_soap import ServicoSoap
 from app.nfe.soap import ErroSOAP, desenvelopar, envelopar, extrair_falha
 
@@ -170,6 +171,19 @@ class ClienteSefaz:
             self._transporte, soap_action=servico.acao, soap_versao=servico.soap_versao
         )
 
+        with rastreamento.autorizador(servico.nome, url=url) as span:
+            resposta = await self._enviar(transporte, url, envelope, servico, timeout_s)
+            rastreamento.anotar_cstat(span, resposta.elemento)
+            return resposta
+
+    async def _enviar(
+        self,
+        transporte: TransporteSOAP,
+        url: str,
+        envelope: bytes,
+        servico: ServicoSoap,
+        timeout_s: float | None,
+    ) -> RespostaSefaz:
         try:
             bruto = await transporte.enviar(
                 url=url, corpo=envelope, timeout_s=timeout_s or self._timeout
