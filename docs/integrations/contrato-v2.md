@@ -194,7 +194,6 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 | `CAPACIDADE_INDISPONIVEL` | 409 | não | consulte GET /v2/capacidades; não insista |
 | `CERTIFICADO_AUSENTE` | 422 | não | envie o A1 em POST /v1/me/certificados e ative com POST /v1/me/certificados/{id}/ativar |
 | `CERTIFICADO_CNPJ_BASE_DIVERGENTE` | 422 | não | ative o certificado do CNPJ emitente em POST /v1/me/certificados |
-| `COTA_EXCEDIDA` | 429 | sim | aguarde o tempo de `Retry-After` e repita; se a operação é legítima nesse volume, fale com o suporte para revisar a cota do plano |
 | `DISTRIBUICAO_EM_ESPERA` | 429 | sim | consulte de novo depois de `proxima_consulta_em`; insistir antes é o que o autorizador rejeita como consumo indevido (656 na NF-e e no CT-e, 678 no MDF-e) |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | não | confira a chave; documentos de outra empresa não são acessíveis por esta credencial |
 | `DOCUMENTO_SEM_XML_AUTORIZADO` | 409 | não | reconsulte o documento; XML e PDF só existem com prova |
@@ -206,7 +205,6 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 | `EVENTO_NAO_PERMITIDO_NO_ESTADO` | 409 | não | consulte o documento; só documento autorizado com prova recebe cancelamento |
 | `IDEMPOTENCIA_CABECALHO_DIVERGENTE` | 422 | não | envie o mesmo valor nos dois lugares |
 | `IDEMPOTENCIA_CONFLITO` | 409 | não | gere uma referência nova para um pedido diferente; para a tentativa nova de pedido rejeitado, envie `substitui_referencia` |
-| `LIMITADOR_INDISPONIVEL` | 503 | sim | repita em alguns segundos; se persistir, é incidente de infraestrutura, não cota |
 | `LOTE_DFE_INCONSISTENTE` | 422 | não | não repita a mesma consulta: o mesmo NSU devolve o mesmo lote. Respeite o intervalo mínimo, confira o NSU pedido e, se persistir, registre o caso com o autorizador; lacunas conhecidas se fecham com consNSU |
 | `MANIFESTACAO_RECUSADA` | 422 | não | leia `cstat` e `motivo`; corrija o pedido (tipo, justificativa, prazo) antes de repetir. Repetir o mesmo pedido devolve a mesma recusa |
 | `MODELO_SEM_MOTOR` | 501 | não | consulte GET /v2/capacidades; não insista nesta rota até o modelo aparecer com `motor_v2: true` |
