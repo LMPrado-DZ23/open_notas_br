@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -236,17 +237,25 @@ def anotar(linha: DocumentoContingencia, resultado: epec.ResultadoEPEC) -> None:
         contingencia.anotar_epec(linha, aceito=False, cstat=cstat, motivo=motivo, protocolo=None)
 
 
+#: Roda entre a resposta da rede e a gravação na linha (a trava volta e a linha é relida).
+AntesDeAnotar = Callable[[epec.ResultadoEPEC], Awaitable[None]]
+
+
+async def sem_preparo(_resultado: epec.ResultadoEPEC) -> None:
+    """Quem chama já cuida da trava."""
+
+
 async def registrar(
     linha: DocumentoContingencia,
     *,
     assinada: bytes,
     certificado: object,
     transporte: TransporteSOAP,
+    antes_de_anotar: AntesDeAnotar = sem_preparo,
 ) -> epec.ResultadoEPEC | None:
     """Envia o EPEC ao RecepcaoEPEC da SEFAZ-SP e anota. Com EPEC já registrado na linha, nada sai (`None`).
 
-    Repetir depois do registro (ou o segundo de dois pedidos ao mesmo tempo, serializados pela trava da rota) não
-    reenvia: a SEFAZ responderia 485, que não traz o protocolo e não pode apagar o que está gravado.
+    Repetir depois do registro não reenvia (e o segundo de dois pedidos ao mesmo tempo recebe 409 da rota): a SEFAZ responderia 485, que não traz o protocolo e não pode apagar o que está gravado.
     """
     if contingencia.epec_registro(linha) is not None:
         return None
@@ -261,6 +270,7 @@ async def registrar(
         url=url, xml_fiscal=pedido, servico=SERVICO_RECEPCAO
     )
     resultado = epec.interpretar_retorno(resposta.elemento)
+    await antes_de_anotar(resultado)
     anotar(linha, resultado)
     return resultado
 

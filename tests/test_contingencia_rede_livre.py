@@ -85,6 +85,18 @@ async def _gravar(chave: str, **valores: Any) -> None:
         await sessao.commit()
 
 
+async def _conferir_livre(chave: str) -> None:
+    """De outra conexão, sem espera: a linha da contingência e a trava da chave estão livres."""
+    async with obter_sessionmaker()() as outra:
+        await outra.execute(
+            select(DocumentoContingencia.id)
+            .where(DocumentoContingencia.chave == chave)
+            .with_for_update(nowait=True)
+        )
+        travas = "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted"
+        assert await outra.scalar(text(travas)) == 0
+
+
 async def _vencer(chave: str) -> None:
     await _gravar(chave, proxima_tentativa=datetime.now(UTC) - timedelta(seconds=1))
 
@@ -114,19 +126,7 @@ async def test_envio_nao_trava_nada_e_a_repeticao_simultanea_nao_reenvia(
     primeira = asyncio.create_task(_transmitir(cliente, tenant_pronto, chave))
     await asyncio.wait_for(na_rede.wait(), 30)
     try:
-        async with obter_sessionmaker()() as outra:
-            # Sem espera: a linha e a chave estão livres com o autorizador parado.
-            await outra.execute(
-                select(DocumentoContingencia.id)
-                .where(DocumentoContingencia.chave == chave)
-                .with_for_update(nowait=True)
-            )
-            assert (
-                await outra.scalar(
-                    text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted")
-                )
-                == 0
-            )
+        await _conferir_livre(chave)
         em_voo = await _linha(chave)
         assert (em_voo.status, em_voo.ultimo_motivo) == ("sem_confirmacao", EM_VOO)
         segunda = await asyncio.wait_for(_transmitir(cliente, tenant_pronto, chave), 30)

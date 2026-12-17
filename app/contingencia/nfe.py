@@ -25,13 +25,15 @@ from datetime import UTC, datetime
 from lxml import etree
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.certificates.cofre import ErroCertificado
 from app.contingencia import nfce_epec
 from app.contingencia import servico as contingencia
-from app.core import auditoria, servicos_soap
+from app.core import auditoria, retorno_de_evento, servicos_soap
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import dh_emi
-from app.db.models.contingencia import DocumentoContingencia
+from app.core.idempotencia import travar
+from app.db.models.contingencia import STATUS_AUTORIZADA, DocumentoContingencia
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.webservice_sefaz import ServicoSefaz
@@ -166,8 +168,12 @@ async def registrar_epec(
     certificado: object,
     transporte: TransporteSOAP,
     url: str,
+    antes_de_anotar: nfce_epec.AntesDeAnotar = nfce_epec.sem_preparo,
 ) -> epec.ResultadoEPEC:
-    """Envia o EPEC ao AN e anota o resultado na linha. Erros de transporte sobem para a rota decidir."""
+    """Envia o EPEC ao AN e anota o resultado na linha. Erros de transporte sobem para a rota decidir.
+
+    `antes_de_anotar` roda entre a resposta e a gravação: é onde a trava volta e a linha é relida.
+    """
     pedido = montar_epec(
         assinada,
         id_lote=_texto(etree.fromstring(assinada), "//n:ide/n:nNF") or "1",
@@ -177,6 +183,7 @@ async def registrar_epec(
         url=url, xml_fiscal=pedido, servico=servicos_soap.NFE_RECEPCAO_EVENTO
     )
     resultado = epec.interpretar_retorno(resposta.elemento)
+    await antes_de_anotar(resultado)
     cstat = resultado.cstat_evento or resultado.cstat_lote
     motivo = resultado.motivo_evento or resultado.motivo_lote
     if resultado.cstat_evento in epec.CSTAT_EPEC_ACEITO:
@@ -235,29 +242,90 @@ async def registrar_epec_da_nfe(
     Queda (504) e SOAP Fault (502) gravam o que já existe — o documento e a linha sem EPEC — e mandam repetir
     `POST /v1/contingencia/{chave}/epec`: o AN responde `573` se o primeiro envio tiver chegado. Na NFC-e, a
     repetição de um EPEC que chegou volta `485`, que deixa a linha pendente sem inventar protocolo.
+
+    Nada fica travado durante a rede: o EPEC é marcado na linha e confirmado antes (`contingencia.reservar_epec`), e
+    outro pedido de EPEC ou de transmissão da mesma nota responde 409 enquanto a marca vale.
     """
-    repetir = f"POST /v1/contingencia/{linha.chave}/epec"
+    chave = linha.chave
+    repetir = f"POST /v1/contingencia/{chave}/epec"
     autoridade = "a SEFAZ-SP (RecepcaoEPEC)" if linha.modelo == "65" else "o Ambiente Nacional"
     assinada = (documento.xml_assinado or "").encode("utf-8")
+
+    async def reler() -> DocumentoContingencia:
+        """A trava da chave e a linha relida: o objeto da sessão é o mesmo, com o que está gravado agora."""
+        await travar(sessao, tenant_id, f"contingencia:{chave}")
+        relida = await contingencia.obter(
+            sessao, tenant_id=tenant_id, chave=chave, para_atualizar=True
+        )
+        assert relida is not None  # só o CASCADE do tenant a apaga
+        return relida
+
+    # Endpoint antes da marca: sem ele a recusa é local, e nada é gravado.
+    url = (
+        ""
+        if linha.modelo == "65"
+        else await contingencia.url_do_servico(
+            sessao,
+            uf="AN",
+            modelo="55",
+            ambiente=linha.ambiente,
+            servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
+            rotulo="registro de eventos do Ambiente Nacional",
+        )
+    )
+    linha = await reler()
+    contingencia.exigir_sem_envio_vigente(linha)
+    if linha.modelo == "65" and contingencia.epec_registro(linha) is not None:
+        return  # `nfce_epec.registrar` não reenvia EPEC registrado: nada a marcar nem a anotar
+    reservado = contingencia.reservar_epec(
+        linha, ate=retorno_de_evento.agora() + contingencia.RESERVA_DO_ENVIO
+    )
+    await sessao.commit()
+    autorizada = False
+
+    async def antes_de_anotar(resultado: epec.ResultadoEPEC) -> None:
+        nonlocal autorizada
+        atual = await reler()
+        aceito = resultado.cstat_evento in epec.CSTAT_EPEC_ACEITO
+        if not (aceito or contingencia.e_dono(atual, reservado.dono)):
+            await sessao.commit()
+            raise ErroDeCliente(
+                CodigoErro.IDEMPOTENCIA_EM_ANDAMENTO,
+                detalhe=(
+                    "outra requisição retomou o EPEC desta nota enquanto esta aguardava a resposta; repita o pedido "
+                    "para ver o desfecho"
+                ),
+            )
+        autorizada = atual.status == STATUS_AUTORIZADA
+
+    async def soltar() -> None:
+        """Sem resposta para anotar: a linha volta a ser o que era, se ainda é desta requisição."""
+        atual = await reler()
+        if contingencia.e_dono(atual, reservado.dono):
+            atual.epec_motivo = reservado.ultimo_motivo
+            atual.proxima_tentativa = reservado.proxima_tentativa
+        await sessao.commit()
+
     try:
         if linha.modelo == "65":
             await nfce_epec.registrar(
-                linha, assinada=assinada, certificado=certificado, transporte=transporte
+                linha,
+                assinada=assinada,
+                certificado=certificado,
+                transporte=transporte,
+                antes_de_anotar=antes_de_anotar,
             )
         else:
-            url = await contingencia.url_do_servico(
-                sessao,
-                uf="AN",
-                modelo="55",
-                ambiente=linha.ambiente,
-                servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
-                rotulo="registro de eventos do Ambiente Nacional",
-            )
             await registrar_epec(
-                linha, assinada=assinada, certificado=certificado, transporte=transporte, url=url
+                linha,
+                assinada=assinada,
+                certificado=certificado,
+                transporte=transporte,
+                url=url,
+                antes_de_anotar=antes_de_anotar,
             )
     except ErroSefazDefinitivo as exc:
-        await sessao.commit()
+        await soltar()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
             detalhe=f"{autoridade} recusou o EPEC ({exc}); nada foi registrado",
@@ -265,12 +333,21 @@ async def registrar_epec_da_nfe(
             proxima_acao=f"corrija a causa e repita {repetir}",
         ) from exc
     except ErroTransporte as exc:
-        await sessao.commit()
+        await soltar()
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=f"{autoridade} não respondeu ao EPEC; o documento está gravado sem EPEC",
             proxima_acao=f"repita {repetir}",
         ) from exc
+    except (ErroDeCliente, ErroCertificado):
+        # EPEC da NFC-e sem fonte para transmitir, ou A1 que não abre para o mTLS: nada saiu.
+        await soltar()
+        raise
+    if linha.proxima_tentativa == reservado.dono:
+        linha.proxima_tentativa = reservado.proxima_tentativa
+    if autorizada:
+        # A nota foi autorizada enquanto o EPEC estava na rede: o protocolo do EPEC fica, e o estado não regride.
+        linha.status = STATUS_AUTORIZADA
     await auditoria.registrar(
         sessao,
         acao="contingencia.epec",
