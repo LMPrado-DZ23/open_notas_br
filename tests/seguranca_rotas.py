@@ -567,6 +567,14 @@ BPE_TA_ASSINADO = f'<BPeTA xmlns="{_NS_BPE}"><infBPe/></BPeTA>'
 BPE_TA_AUTORIZADO = f'<protBPe xmlns="{_NS_BPE}"><infProt/></protBPe>'
 BPE_TM_ASSINADO = f'<BPeTM xmlns="{_NS_BPE}"><infBPe/></BPeTM>'
 BPE_TM_AUTORIZADO = f'<bpeTMProc xmlns="{_NS_BPE}">{BPE_TM_ASSINADO}</bpeTMProc>'
+#: NFCom, NFAg e NFGás: raiz e `inf*` do leiaute, o mínimo para o documento auxiliar não recusar o XML guardado.
+_NS_NUCLEO = "http://www.portalfiscal.inf.br"
+NFCOM_ASSINADO = f'<NFCom xmlns="{_NS_NUCLEO}/nfcom"><infNFCom/></NFCom>'
+NFCOM_AUTORIZADO = f'<nfcomProc xmlns="{_NS_NUCLEO}/nfcom">{NFCOM_ASSINADO}</nfcomProc>'
+NFAG_ASSINADO = f'<NFAg xmlns="{_NS_NUCLEO}/nfag"><infNFAg/></NFAg>'
+NFAG_AUTORIZADO = f'<nfagProc xmlns="{_NS_NUCLEO}/nfag">{NFAG_ASSINADO}</nfagProc>'
+NFGAS_ASSINADO = f'<NFGas xmlns="{_NS_NUCLEO}/nfgas"><infNFGas/></NFGas>'
+NFGAS_AUTORIZADO = f'<nfgasProc xmlns="{_NS_NUCLEO}/nfgas">{NFGAS_ASSINADO}</nfgasProc>'
 
 
 def _documento(
@@ -746,9 +754,27 @@ async def cenario(cliente, app_teste, sessao_db):
                 xml=BPE_TA_ASSINADO,
                 autorizado=BPE_TA_AUTORIZADO,
             ),
-            nfcom := _documento(tenant_a, TipoDocumento.NFCOM, chave_nfcom),
-            nfag := _documento(tenant_a, TipoDocumento.NFAG, chave_nfag),
-            nfgas := _documento(tenant_a, TipoDocumento.NFGAS, chave_nfgas),
+            nfcom := _documento(
+                tenant_a,
+                TipoDocumento.NFCOM,
+                chave_nfcom,
+                xml=NFCOM_ASSINADO,
+                autorizado=NFCOM_AUTORIZADO,
+            ),
+            nfag := _documento(
+                tenant_a,
+                TipoDocumento.NFAG,
+                chave_nfag,
+                xml=NFAG_ASSINADO,
+                autorizado=NFAG_AUTORIZADO,
+            ),
+            nfgas := _documento(
+                tenant_a,
+                TipoDocumento.NFGAS,
+                chave_nfgas,
+                xml=NFGAS_ASSINADO,
+                autorizado=NFGAS_AUTORIZADO,
+            ),
             nf3e,
         ]
     )
