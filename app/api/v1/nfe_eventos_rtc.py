@@ -35,6 +35,7 @@ from app.nfe.eventos_rtc_servico import (
     eventos_da_chave,
     registrar,
 )
+from app.nfe.identidade import do_certificado, exigir_cpf_cadastrado
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
 from app.nfe.transporte_tenant import TransporteDoTenant
 from app.rbac.deps import Sujeito, exigir_permissao, sujeito_atual
@@ -228,12 +229,17 @@ async def registrar_evento_rtc(
             detalhe="nenhum certificado A1 ativo: o evento é assinado pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro_certificado, operacao="assinatura")
-    cnpj = getattr(certificado, "cnpj", None)
-    if not cnpj:
+    # Autor do evento = titular do certificado: CNPJ (e-CNPJ) ou CPF (e-CPF). NT 2026.011 v1.00: P10/P11 e, nos 7
+    # eventos gerados aqui, "CNPJ/CPF do Autor" nas regras de validação; o CPF tem de estar cadastrado no tenant.
+    titular = do_certificado(certificado)
+    if titular is None:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
-            detalhe="certificado sem CNPJ no titular: não há emitente para assinar o evento",
+            detalhe="certificado sem CNPJ nem CPF no titular: não há autor para assinar o evento",
         )
+    if titular.tipo == "CPF":
+        await exigir_cpf_cadastrado(db, tenant.id, titular.documento)
+    cnpj = titular.documento
 
     uf = sigla_de(chave[:2])
     url = (

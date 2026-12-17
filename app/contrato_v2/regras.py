@@ -54,6 +54,7 @@ class Contexto:
     modelo: str
     crt: str
     uf_emitente: str
+    #: Emitente como na chave de acesso: CNPJ, ou CPF com zeros à esquerda até 14 posições (NT 2018.001, 2.1).
     cnpj_emitente: str
     ide: Mapping[str, str]
     #: `None` = sem destinatário (NFC-e de consumidor não identificado).
@@ -440,7 +441,7 @@ def _uf_x_id_dest(ctx: Contexto, dest: Arvore, registrar: Registrar) -> None:
         return
     mesma_uf = uf_dest == ctx.uf_emitente
     documento = caminho(dest, "CNPJ") or caminho(dest, "CPF")
-    if ctx.ide["idDest"] == "2" and mesma_uf and documento != ctx.cnpj_emitente:
+    if ctx.ide["idDest"] == "2" and mesma_uf and _texto(documento).zfill(14) != ctx.cnpj_emitente:
         _regra(
             registrar,
             f"{MOC}, E12 (772): operação interestadual e UF de destino igual à UF do emitente",

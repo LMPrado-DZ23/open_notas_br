@@ -46,7 +46,7 @@ from app.certificates import service as certificados
 from app.contrato_v2.modelos import ModeloV2
 from app.core.ambiente import ambiente_fiscal, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
-from app.core.identificadores import ChaveDeAcesso, Cnpj, CnpjOuCpf, cnpj_do_leiaute_numerico
+from app.core.identificadores import ChaveDeAcesso, CnpjOuCpf, cnpj_do_leiaute_numerico
 from app.core.rejeicoes import orientacao_de
 from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
@@ -54,9 +54,10 @@ from app.danfe.nfe import registrar_todas as registrar_representacoes
 from app.db.models.distribuicao_dfe import DistribuicaoDfeControle
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.enums import AmbienteFiscal
-from app.db.models.tenant import Tenant
+from app.db.models.tenant import Tenant, TenantCertificate
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
+from app.nfe.identidade import exigir_cpf_cadastrado, mascarar
 from app.nfe.manifestacao import DESCRICOES, ErroManifestacao, ErroManifestacaoCnpjAlfa
 from app.nfe.manifestacao_servico import ManifestacaoRecusada
 from app.nfe.transporte import ClienteSefaz, ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
@@ -232,9 +233,12 @@ class SincronizarRecebidosIn(BaseModel):
 
     modelo: ModeloV2 = ModeloV2.NFE
     ambiente: AmbienteV2 = "homologacao"
-    interessado: Cnpj | None = Field(
+    interessado: CnpjOuCpf | None = Field(
         default=None,
-        description="CNPJ consultado; omitido, vale o do certificado ativo (mesma base obrigatória)",
+        description=(
+            "CNPJ consultado (mesma base do e-CNPJ ativo) ou CPF do e-CPF ativo, cadastrado em "
+            "/v1/me/produtores-rurais; omitido, vale o titular do certificado ativo"
+        ),
     )
     nsu: str | None = Field(
         default=None,
@@ -339,11 +343,12 @@ def _campos(linha: DocumentoRecebido) -> dict[str, object]:
         "chave": linha.chave,
         "nsu": linha.nsu,
         "ambiente": _nome_ambiente(linha.ambiente),
-        "interessado": linha.cnpj,
+        "interessado": mascarar(linha.cnpj),
         "tipo": linha.tipo,
         "situacao": linha.situacao,
         "emitente": EmitenteRecebidoOut(
-            documento=linha.emitente_documento, nome=linha.emitente_nome
+            documento=mascarar(linha.emitente_documento) if linha.emitente_documento else None,
+            nome=linha.emitente_nome,
         ),
         "emissao": linha.emissao,
         "valor_cents": centavos(linha.valor),
@@ -359,16 +364,52 @@ def _completo(controle: DistribuicaoDfeControle) -> bool:
     return not controle.lacunas and controle.ultimo_nsu == controle.max_nsu
 
 
+async def _cpf_do_certificado(sessao: AsyncSession, registro: TenantCertificate) -> str | None:
+    """CPF do titular quando o A1 ativo é e-CPF (o registro guarda só o CNPJ do e-CNPJ)."""
+    if registro.cnpj:
+        return None
+    certificado = await certificados.abrir_para_uso(sessao, registro, operacao=OPERACAO)
+    return getattr(certificado, "cpf", None)
+
+
 async def _interessado(
     sessao: AsyncSession, tenant: Tenant, *, cnpj: str | None, motor: Motor
 ) -> str:
-    """CNPJ consultado: o do A1 ativo, ou outro estabelecimento da mesma base (NT NF-e 2014.002 §3.4.2; NT MDF-e
-    2015.002 §3: "a empresa será autenticada pelo CNPJ base")."""
+    """Interessado consultado. e-CNPJ: o CNPJ dele ou outro da mesma base (NT NF-e 2014.002 §3.4.2; NT MDF-e
+    2015.002 §3: "a empresa será autenticada pelo CNPJ base"). e-CPF: só o próprio CPF (NT 2014.002 v1.40, regra H05,
+    rejeição 472), cadastrado no tenant, e só na NF-e."""
     registro = await certificados.ativo(sessao, tenant.id)
     if registro is None:
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_AUSENTE,
             detalhe="a distribuição DF-e exige certificado A1 ativo (mTLS)",
+        )
+    cpf = await _cpf_do_certificado(sessao, registro)
+    if cpf is not None:
+        if motor.documento != repositorio.MODELO_NFE:
+            # O XSD do CT-e e do MDF-e também aceita CPF, mas este motor só liga o CPF na NF-e: não é restrição da NT.
+            raise ErroDeCliente(
+                CodigoErro.CAPACIDADE_INDISPONIVEL,
+                detalhe=f"distribuição do {motor.documento} por e-CPF ainda não é feita por este motor; só a da NF-e",
+            )
+        if cnpj is not None and cnpj != cpf:
+            raise ErroDeCliente(
+                CodigoErro.CERTIFICADO_CPF_DIVERGENTE,
+                detalhe=(
+                    "o interessado consultado não é o CPF do e-CPF ativo (NT 2014.002 v1.40, H05, rejeição 472)"
+                    if len(cnpj) == 11
+                    else "o certificado ativo é de pessoa física e o interessado é CNPJ"
+                ),
+            )
+        await exigir_cpf_cadastrado(sessao, tenant.id, cpf)
+        return cpf
+    if cnpj is not None and len(cnpj) == 11:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_CPF_DIVERGENTE,
+            detalhe=(
+                "o interessado é CPF e o certificado ativo é e-CNPJ: a consulta por CPF exige o e-CPF dele "
+                "(NT 2014.002 v1.40, H05, rejeição 472)"
+            ),
         )
     do_certificado = normalizar_cnpj(registro.cnpj)
     if not forma_cnpj(do_certificado):
@@ -524,7 +565,7 @@ async def _linha(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe="a chave foi recebida por mais de um interessado ou ambiente: informe os dois",
             detalhes=[
-                {"interessado": linha.cnpj, "ambiente": _nome_ambiente(linha.ambiente)}
+                {"interessado": mascarar(linha.cnpj), "ambiente": _nome_ambiente(linha.ambiente)}
                 for linha in linhas
             ],
         )
@@ -622,7 +663,7 @@ async def sincronizar(
     return SincronizacaoRecebidosOut(
         modelo=motor.documento,
         ambiente=pedido.ambiente,
-        interessado=interessado,
+        interessado=mascarar(interessado),
         modo="consNSU" if resumo.modo == "consNSU" else "distNSU",
         cstat=resumo.cstat,
         motivo=resumo.motivo,
@@ -660,7 +701,7 @@ async def listar(
     cursor: Annotated[str | None, Query(max_length=200)] = None,
     limite: Annotated[int, Query(ge=1, le=LIMITE_MAXIMO)] = LIMITE_PADRAO,
     ambiente: Annotated[AmbienteV2 | None, Query()] = None,
-    interessado: Annotated[Cnpj | None, Query()] = None,
+    interessado: Annotated[CnpjOuCpf | None, Query()] = None,
     emitente: Annotated[CnpjOuCpf | None, Query(description="CNPJ ou CPF")] = None,
     situacao: Annotated[Situacao | None, Query()] = None,
     manifestacao: Annotated[
@@ -707,7 +748,9 @@ async def listar(
         proximo_cursor=repositorio.codificar_cursor(pagina[-1]) if len(linhas) > limite else None,
         lacunas=[
             LacunaRecebidoOut(
-                interessado=controle.cnpj, ambiente=_nome_ambiente(controle.ambiente), nsu=nsu
+                interessado=mascarar(controle.cnpj),
+                ambiente=_nome_ambiente(controle.ambiente),
+                nsu=nsu,
             )
             for controle in controles
             for nsu in controle.lacunas
@@ -727,7 +770,7 @@ async def controle(
     sessao: Annotated[AsyncSession, Depends(get_session)],
     modelo: Annotated[ModeloV2, Query()] = ModeloV2.NFE,
     ambiente: Annotated[AmbienteV2 | None, Query()] = None,
-    interessado: Annotated[Cnpj | None, Query()] = None,
+    interessado: Annotated[CnpjOuCpf | None, Query()] = None,
 ) -> ControlesRecebidosOut:
     controles = await repositorio.controles(
         sessao,
@@ -739,7 +782,7 @@ async def controle(
     return ControlesRecebidosOut(
         controles=[
             ControleRecebidosOut(
-                interessado=item.cnpj,
+                interessado=mascarar(item.cnpj),
                 ambiente=_nome_ambiente(item.ambiente),
                 ultimo_nsu=item.ultimo_nsu,
                 max_nsu=item.max_nsu,
@@ -761,8 +804,8 @@ AmbienteDaChave = Annotated[
     AmbienteV2 | None, Query(description="obrigatório só se a chave veio em mais de um ambiente")
 ]
 InteressadoDaChave = Annotated[
-    Cnpj | None,
-    Query(description="obrigatório só se a chave veio para mais de um CNPJ"),
+    CnpjOuCpf | None,
+    Query(description="obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF)"),
 ]
 
 
@@ -900,7 +943,7 @@ async def manifestar(
             detalhe="a manifestação é assinada pelo destinatário: ative um certificado A1",
         )
     do_certificado = normalizar_cnpj(registro.cnpj)
-    if not mesma_raiz(do_certificado, linha.cnpj):
+    if linha.tipo_interessado == "CNPJ" and not mesma_raiz(do_certificado, linha.cnpj):
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
             detalhe=(
@@ -910,6 +953,14 @@ async def manifestar(
         )
     url = await _url_evento_an(sessao, ambiente=linha.ambiente)
     certificado = await certificados.abrir_para_uso(sessao, registro, operacao="assinatura")
+    if linha.tipo_interessado == "CPF":
+        # NT 2020.001 v1.60, P11 e 1.1: a manifestação do destinatário pessoa física é assinada pelo e-CPF dele.
+        if getattr(certificado, "cpf", None) != linha.cnpj:
+            raise ErroDeCliente(
+                CodigoErro.CERTIFICADO_CPF_DIVERGENTE,
+                detalhe="a nota foi recebida por um CPF e o certificado ativo não é o e-CPF dele",
+            )
+        await exigir_cpf_cadastrado(sessao, tenant.id, linha.cnpj)
     try:
         resultado = await manifestar_recebido(
             sessao,

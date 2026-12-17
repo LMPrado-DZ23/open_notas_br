@@ -808,6 +808,147 @@ _CELULAS_NFSE_MUNICIPAL = (
     ),
 )
 
+_EVIDENCIA_PRODUTOR = "tests/test_produtor_rural_rotas.py"
+_ESCOPO_PRODUTOR = Escopo(identidade="emitente CPF (produtor rural)")
+_NT_2018_001 = "NT 2018.001 v1.10"
+
+
+def _celulas_emitente_cpf(documento: str, nt: str) -> tuple[Celula, ...]:
+    """Produtor rural pessoa física: o que a NT permite sai pelas rotas; o que ela não prevê é N/A com o item."""
+    rotas = (
+        "/v1/nfe/gerar e /v1/nfe/emitir"
+        if documento.startswith("NF-e")
+        else "/v1/nfce/gerar e /v1/nfce/emitir"
+    )
+    celulas = [
+        _c(
+            documento,
+            "geração",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            evidencia=_EVIDENCIA_PRODUTOR,
+            nota=(
+                f"{rotas} e /v2: série 920-969 amarrada ao CPF, UF e IE em PUT /v1/me/produtores-rurais/{{serie}} "
+                f"(migration 0071), CPF com zeros na chave, emit/CPF, e-CPF conferido pelo CPF do DOC-ICP-04 (F03A, "
+                f"227), contador por (tenant, série); transporte falso, queda, repetição, outro tenant e CPF/CNPJ de "
+                f"mesmas 14 posições testados ({nt}). Motor e golden em tests/test_nfe_emitente_cpf.py"
+            ),
+            escopo=_ESCOPO_PRODUTOR,
+        ),
+        _c(
+            documento,
+            "cancelamento",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            evidencia=_EVIDENCIA_PRODUTOR,
+            nota=(
+                "autor CPF no evento (leiauteEvento_v1.00, CNPJ ou CPF), assinado pelo e-CPF do emitente "
+                f"({_NT_2018_001}, 10.1); e-CPF de outro CPF recusado com CERTIFICADO_CPF_DIVERGENTE"
+            ),
+            escopo=_ESCOPO_PRODUTOR,
+        ),
+        _c(
+            documento,
+            "inutilização",
+            Implementacao.NOT_APPLICABLE,
+            evidencia=_EVIDENCIA_PRODUTOR,
+            fonte=(
+                f"{_NT_2018_001}, 6.1: 'O controle de Inutilização de Numeração não será aplicado para o emitente "
+                "pessoa física' (o leiaute do pedido não prevê CPF); I02a recusa a série 910-969 (266)"
+            ),
+            nota="POST /v1/nfe/inutilizacao e /v2/{modelo}/inutilizacoes recusam com 422 EMITENTE_CPF_NAO_SUPORTADO",
+            escopo=_ESCOPO_PRODUTOR,
+        ),
+    ]
+    if documento.startswith("NF-e"):
+        celulas += [
+            _c(
+                documento,
+                "carta de correção",
+                Implementacao.IMPLEMENTED,
+                Validacao.TESTED_INTEGRATION,
+                evidencia=_EVIDENCIA_PRODUTOR,
+                nota=f"autor CPF no evento 110110, assinado pelo e-CPF ({_NT_2018_001}, 11.1)",
+                escopo=_ESCOPO_PRODUTOR,
+            ),
+            _c(
+                documento,
+                "contingência",
+                Implementacao.NOT_APPLICABLE,
+                evidencia=_EVIDENCIA_PRODUTOR,
+                fonte=(
+                    f"{_NT_2018_001}, 13.1: 'o ambiente de contingência do EPEC não será disponibilizado para este "
+                    "tipo de emitente'; P12-32 (EPEC só na série 0-889, 266)"
+                ),
+                nota="tpEmis 4 com emitente CPF recusado com 422 EMITENTE_CPF_NAO_SUPORTADO",
+                escopo=Escopo(
+                    identidade="emitente CPF (produtor rural)", operacao="EPEC (tpEmis 4)"
+                ),
+            ),
+            _c(
+                documento,
+                "contingência",
+                Implementacao.IMPLEMENTATION_PENDING,
+                dependencia=Dependencia.OUTRA_DEPENDENCIA,
+                evidencia=_EVIDENCIA_PRODUTOR,
+                nota=(
+                    "dependência externa: CCC (Cadastro Centralizado de Contribuintes) com o credenciamento do emitente "
+                    f"pessoa física, de que {_NT_2018_001}, 2.4.4, faz depender a SVC; até lá tpEmis 6/7 com emitente "
+                    "CPF é recusado com 422 EMITENTE_CPF_NAO_SUPORTADO"
+                ),
+                escopo=Escopo(
+                    identidade="emitente CPF (produtor rural)", operacao="SVC (tpEmis 6 e 7)"
+                ),
+            ),
+        ]
+    if documento.startswith("NF-e"):
+        celulas += [
+            _c(
+                documento,
+                "distribuição DF-e",
+                Implementacao.IMPLEMENTED,
+                Validacao.TESTED_INTEGRATION,
+                evidencia="tests/test_recebidos_cpf.py",
+                nota=(
+                    "POST /v2/recebidos/sincronizar com e-CPF: distDFeInt com CPF (NT 2014.002 v1.40, 3.4.2, A06; H05 "
+                    "472: só o CPF do certificado), CPF cadastrado no tenant; NSU, espera e trava por (tipo, documento) "
+                    "na migration 0072, sem confundir o CPF com o CNPJ de mesmos dígitos; lista, controle, detalhe, XML e "
+                    "webhook com o CPF mascarado"
+                ),
+                escopo=Escopo(identidade="interessado CPF (pessoa física)"),
+            ),
+            _c(
+                documento,
+                "manifestação do destinatário",
+                Implementacao.IMPLEMENTED,
+                Validacao.TESTED_INTEGRATION,
+                evidencia="tests/test_recebidos_cpf.py",
+                nota=(
+                    "POST /v2/recebidos/{chave}/manifestacao do destinatário pessoa física: autor CPF (NT 2020.001 v1.60, "
+                    "P11), assinado pelo e-CPF do mesmo CPF; e-CPF de outro CPF recusado"
+                ),
+                escopo=Escopo(identidade="interessado CPF (pessoa física)"),
+            ),
+            _c(
+                documento,
+                "geração",
+                Implementacao.IMPLEMENTED,
+                Validacao.TESTED_INTEGRATION,
+                evidencia="tests/test_eventos_rtc_cpf.py",
+                nota=(
+                    "eventos da reforma (NT 2026.011 v1.00) com autor CPF: os 7 gerados (112110, 112120, 112130, 112140, "
+                    "112150, 211122, 211134) aceitam CPF (P10/P11 e regra 'CNPJ/CPF do Autor' de cada seção), validados no "
+                    "XSD; autor = titular do e-CPF, cadastrado no tenant"
+                ),
+                escopo=Escopo(
+                    identidade="emitente CPF (produtor rural)",
+                    operacao="eventos da reforma (autor CPF)",
+                ),
+            ),
+        ]
+    return tuple(celulas)
+
+
 _CELULAS_NFE = (
     _c(
         "NF-e (55)",
@@ -824,6 +965,7 @@ _CELULAS_NFE = (
             "RTC (SVRS; AN no 211122) da página oficial em tests/test_nfe_eventos_endpoints_rotas.py"
         ),
     ),
+    *_celulas_emitente_cpf("NF-e (55)", "NT 2018.001 v1.10"),
     _c(
         "NF-e (55)",
         "validação XSD",
@@ -1044,6 +1186,7 @@ _CELULAS_NFCE = (
             "página não utilizável (sem esquema, espaço, parâmetro de exemplo), vale a URL do pedido"
         ),
     ),
+    *_celulas_emitente_cpf("NFC-e (65)", "NT 2023.002 v1.00 da NFC-e"),
     _c(
         "NFC-e (65)",
         "validação XSD",
@@ -2351,6 +2494,80 @@ _MEI_NAO_APLICAVEL = {
 }
 
 
+@dataclass(frozen=True)
+class TrechoLegal:
+    """Texto literal de um ato versionado em `sources/oficiais/`; o teste o procura nos bytes do arquivo."""
+
+    arquivo: str
+    dispositivo: str
+    trecho: str
+
+
+_LC123_HTML = "sources/oficiais/lc123/lcp123.htm"
+_LC214_HTML = "sources/oficiais/insumos-2026-12-03/lc-214-2025.htm"
+_CGSN140_JSON = (
+    "sources/oficiais/motor-tributario-2-2026-12-13/resolucao-cgsn-140-2018-vigente.json"
+)
+_ISENCAO_MEI = TrechoLegal(
+    _LC123_HTML,
+    "LC 123/2006, art. 18-A, §3º, VI",
+    "o MEI terá isenção dos tributos referidos nos incisos I a VI do caput daquele artigo",
+)
+#: Toda célula `NOT_APPLICABLE` do MEI cita o trecho que a sustenta. Sem trecho no repositório a célula não pode ser
+#: N/A: `tests/test_motor_tributario_nao_aplicavel.py` procura cada trecho no arquivo e exige um por célula N/A.
+TRECHOS_MEI_NAO_APLICAVEL: dict[str, tuple[TrechoLegal, ...]] = {
+    "ICMS": (
+        TrechoLegal(
+            _LC123_HTML,
+            "LC 123/2006, art. 18-A, §3º, V, b",
+            "b) R$ 1,00 (um real), a título do imposto referido no inciso VII do caput do art. 13",
+        ),
+    ),
+    "ISS": (
+        TrechoLegal(
+            _LC123_HTML,
+            "LC 123/2006, art. 18-A, §3º, V, c",
+            "c) R$ 5,00 (cinco reais), a título do imposto referido no inciso VIII do caput",
+        ),
+    ),
+    "IPI": (_ISENCAO_MEI,),
+    "PIS": (_ISENCAO_MEI,),
+    "COFINS": (_ISENCAO_MEI,),
+    "ICMS-ST": (
+        TrechoLegal(
+            _CGSN140_JSON,
+            "Resolução CGSN 140/2018, art. 103, caput e V",
+            "V - atribuições da qualidade de substituto tributário",
+        ),
+        TrechoLegal(
+            _CGSN140_JSON,
+            "Resolução CGSN 140/2018, art. 103, caput",
+            "Durante a vigência da opção pelo Simei, não se aplicam ao MEI:",
+        ),
+    ),
+    "CBS": (
+        TrechoLegal(
+            _LC214_HTML,
+            "LC 214/2025, art. 348, III, c (2026)",
+            "c) não serão aplicadas em relação às operações dos contribuintes optantes pelo Simples Nacional",
+        ),
+        TrechoLegal(
+            _LC214_HTML,
+            "LC 123/2006, art. 18-A, §3º, V, d, na redação do art. 517 da LC 214/2025 (2027 em diante)",
+            "d) IBS e CBS nos valores discriminados no Anexo VII desta Lei Complementar",
+        ),
+    ),
+}
+TRECHOS_MEI_NAO_APLICAVEL["IBS"] = TRECHOS_MEI_NAO_APLICAVEL["CBS"]
+
+
+def _nota_com_trecho(tributo: str, comportamento: str) -> str:
+    citacoes = "; ".join(
+        f'{trecho.dispositivo}: "{trecho.trecho}"' for trecho in TRECHOS_MEI_NAO_APLICAVEL[tributo]
+    )
+    return f"{citacoes}. {comportamento}"
+
+
 _EVIDENCIA_SIMPLES_MEI = "tests/test_motor_tributario_simples_mei.py"
 _EVIDENCIA_IBS_CBS = "tests/test_motor_tributario_ibs_cbs.py"
 _EVIDENCIA_FECOP = "tests/test_motor_tributario_fecop.py"
@@ -2465,7 +2682,7 @@ def _celula_tributaria(regime: str, tributo: str) -> Celula:
             Implementacao.NOT_APPLICABLE,
             evidencia=evidencia,
             fonte=fonte,
-            nota=nota,
+            nota=_nota_com_trecho(tributo, nota),
             escopo=escopo,
         )
     if regime == "Simples Nacional" and tributo in ("CBS", "IBS"):
@@ -2512,8 +2729,10 @@ def _celula_tributaria(regime: str, tributo: str) -> Celula:
             evidencia=_EVIDENCIA_SIMPLES_DAS,
             nota=(
                 f"POST /v1/tributario/simples/previa: parcela do {tributo} no DAS pela partilha da LC "
-                f"123/2006 ({_SIMPLES_DAS[tributo]}, art. 18); fora do DAS (art. 13, §1º: ST, DIFAL) e "
-                "segregação de ST/monofásico/fator R recusados com SIMPLES_NAO_SUPORTADO"
+                f"123/2006 ({_SIMPLES_DAS[tributo]}, art. 18); até 2026, teto de 5% do ISS e 6ª faixa com sublimite "
+                "não excedido pela Resolução CGSN 140/2018, art. 21, III, a e b; fora do DAS (art. 13, §1º: ST, "
+                "DIFAL), sublimite excedido (art. 24) e segregação de ST/monofásico/fator R recusados com "
+                "SIMPLES_NAO_SUPORTADO"
             ),
             escopo=escopo,
         )
@@ -2524,7 +2743,10 @@ def _celula_tributaria(regime: str, tributo: str) -> Celula:
             Implementacao.NOT_APPLICABLE,
             evidencia=_EVIDENCIA_NAO_APLICAVEL_TRIBUTOS,
             fonte=f"LC 123/2006, art. 18-A, §3º, {_MEI_NAO_APLICAVEL[tributo]}",
-            nota="POST /v1/tributario/regime/calcular com regime=mei volta 422 TRIBUTO_NAO_SUPORTADO",
+            nota=_nota_com_trecho(
+                tributo,
+                "POST /v1/tributario/regime/calcular com regime=mei volta 422 TRIBUTO_NAO_SUPORTADO",
+            ),
             escopo=escopo,
         )
     return _c(

@@ -507,7 +507,8 @@ fontes:
     limitacao: >
       Derivado da LC 123 (F-LC123-2006, sha256 5f5869f4...). Celula com traco e null, nao zero (ICMS na
       6a faixa do Anexo I e II; ISS na 6a faixa dos Anexos III, IV e V). A tabela de redistribuicao do ISS
-      acima de 5% (continuacao da nota (*) dos Anexos III e IV) NAO foi extraida: o motor recusa esse caso.
+      acima de 5% (continuacao da nota (*) dos Anexos III e IV) nao esta neste JSON: app/tributario/simples_previa.py
+      le do HTML da LC 123 (F-LC123-2006), conferindo o hash; tests/test_simples_teto_sexta_faixa.py confere a leitura.
 
   - id: F-SIMPLES-VIGENCIA-JSON
     requisito: [REQ-11]
@@ -1696,6 +1697,33 @@ fontes:
     data_acesso: "2026-12-03"
     tipo: "PDF document, version 1.7 (zip deflate e"
     status_coleta: coletado
+  - id: F-NFCE-NT-2023-002-V1-00-EMITENTE-CPF
+    requisito: [REQ-2]
+    orgao: "SVRS (Sefaz Virtual do Rio Grande do Sul), portal da NFC-e"
+    titulo: "NT 2023.002 v1.00 da NFC-e - Emitente Pessoa Fisica (CPF) com Inscricao Estadual - NFC-e (maio/2023)"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCE/DownloadArquivoEstatico/?sistema=NFCE&tipoArquivo=3&nomeArquivo=NT2023.002_v1.0%20-%20Emitente%20CPF%20-%20NFCe%20.pdf"
+    arquivo: sources/oficiais/nfce-cpf-2026-12-15/NT2023.002_v1.0---Emitente-CPF---NFCe-.pdf
+    bytes: 450688
+    sha256: 36b10ffb2454331b351b57344ea83212b4a75f5ab50229fe3abdd7a1b73dff30
+    data_acesso: "2026-12-15"
+    tipo: "PDF, 11 paginas"
+    status_coleta: coletado
+    uso: >
+      NFC-e de produtor rural pessoa fisica: CPF com zeros na chave (2.1), serie 920-969 com aplicativo proprio e
+      assinatura por e-CPF (4.1, B07), regras C02a-10/20/30 e G04e. Nao confundir com a NT 2023.002 da NF-e (fim da
+      autorizacao assincrona). Usado por app/nfe/base.py e tests/test_nfe_emitente_cpf.py.
+  - id: F-NFCE-NT-2026-006-V1-00-VINCULACAO-PAGAMENTO
+    requisito: [REQ-2]
+    orgao: "SVRS (Sefaz Virtual do Rio Grande do Sul), portal da NFC-e"
+    titulo: "NT 2026.006 v1.00 - RTC - Vinculacao de pagamento"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NFCE/DownloadArquivoEstatico/?sistema=NFCE&tipoArquivo=3&nomeArquivo=NT_2026.006_v1.00_RTC_VinculacaoPagamento.pdf"
+    arquivo: sources/oficiais/nfce-cpf-2026-12-15/NT_2026.006_v1.00_RTC_VinculacaoPagamento.pdf
+    bytes: 781122
+    sha256: 68c22dbc2661a8ef1c55a1e0eaa91174d9457a2546ff86562ebb4e0d1ceed2cb
+    data_acesso: "2026-12-15"
+    tipo: "PDF, 10 paginas"
+    status_coleta: coletado
+    uso: "So referencia: baixada junto com a NT do emitente CPF; nenhum codigo deste lote a usa."
   - id: F-INS-nfe-nt-2017-002-v-1-40
     requisito: [REQ-2]
     titulo: "Nota Técnica 2017.002 - v.1.40 - Publicada em 15/01/2020"

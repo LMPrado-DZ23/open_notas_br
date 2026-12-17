@@ -27,12 +27,11 @@ from lxml import etree
 
 from app.core import xml_seguro
 from app.core.schemas import raiz_schemas
+from app.nfe.identidade import tag_do_documento
 from app.nfe.validacao import ErroValidacaoNFe
 from notasbr.cadastros import (
-    MENSAGEM_CNPJ_INVALIDO,
     CnpjAlfanumericoNaoAceito,
     exigir_cnpj_numerico,
-    forma_cnpj,
 )
 from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, exigir_chave_numerica, forma_chave
 
@@ -111,8 +110,8 @@ def montar_evento(
         raise ErroManifestacao(f"tipo de evento inválido: {tipo!r} (aceitos {sorted(DESCRICOES)})")
     if not forma_chave(chave):
         raise ErroManifestacao(f"{MENSAGEM_CHAVE_INVALIDA}: {chave!r}")
-    if not forma_cnpj(cnpj):
-        raise ErroManifestacao(f"CNPJ do destinatário: {MENSAGEM_CNPJ_INVALIDO}: {cnpj!r}")
+    # NT 2020.001 v1.60, P10/P11: o autor da manifestação é o CNPJ ou o CPF do destinatário.
+    tag_autor = tag_do_documento(cnpj, ErroManifestacao, "destinatário")
     try:
         exigir_chave_numerica(chave, leiaute=LEIAUTE)
         exigir_cnpj_numerico(cnpj, leiaute=LEIAUTE)
@@ -139,7 +138,7 @@ def montar_evento(
     inf.set("Id", f"ID{tipo}{chave}{sequencia:02d}")
     etree.SubElement(inf, f"{{{NS}}}cOrgao").text = c_orgao or ORGAO_AMBIENTE_NACIONAL
     etree.SubElement(inf, f"{{{NS}}}tpAmb").text = ambiente
-    etree.SubElement(inf, f"{{{NS}}}CNPJ").text = cnpj
+    etree.SubElement(inf, f"{{{NS}}}{tag_autor}").text = cnpj
     etree.SubElement(inf, f"{{{NS}}}chNFe").text = chave
     etree.SubElement(inf, f"{{{NS}}}dhEvento").text = dh_evento or _agora()
     etree.SubElement(inf, f"{{{NS}}}tpEvento").text = tipo

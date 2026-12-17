@@ -73,9 +73,17 @@ class CodigoErro(StrEnum):
     CANCELAMENTO_NFCE_CONFLITO = "CANCELAMENTO_NFCE_CONFLITO"
     #: Autorizador não respondeu (timeout, conexão recusada, 5xx). Transitório: retentar com a MESMA chave.
     AUTORIZADOR_INACESSIVEL = "AUTORIZADOR_INACESSIVEL"
-    #: Prévia do Simples com combinação sem regra extraída (teto, fator R, sublimite, ISS > 5%, ST, monofásico,
-    #: faixa sem percentual). O campo `motivo` diz qual; `fonte_faltante`, o que falta.
+    #: Prévia do Simples com combinação sem regra implementada (teto, fator R, sublimite, sublimite excedido, ST,
+    #: monofásico, 6ª faixa e ISS > teto de 2027 em diante). O campo `motivo` diz qual; `fonte_faltante`, o que falta.
     SIMPLES_NAO_SUPORTADO = "SIMPLES_NAO_SUPORTADO"
+    #: Operação que a NT não prevê para emitente pessoa física (inutilização, EPEC, SVC); `fonte` cita o item.
+    EMITENTE_CPF_NAO_SUPORTADO = "EMITENTE_CPF_NAO_SUPORTADO"
+    #: Emitente CPF sem cadastro no tenant para a série (`PUT /v1/me/produtores-rurais/{serie}`).
+    EMITENTE_CPF_NAO_CADASTRADO = "EMITENTE_CPF_NAO_CADASTRADO"
+    #: Série do produtor rural já numerada: trocar o CPF, a UF ou a IE (ou apagar) daria a sequência a outro dono.
+    SERIE_DO_PRODUTOR_EM_USO = "SERIE_DO_PRODUTOR_EM_USO"
+    #: Certificado ativo que não é o e-CPF do emitente (NT 2018.001 v1.10, F03A, rejeição 227).
+    CERTIFICADO_CPF_DIVERGENTE = "CERTIFICADO_CPF_DIVERGENTE"
     #: Prévia do Simples para competência sem tabela carregada (antes de 2018-01 ou a partir da LC 214/2025).
     SIMPLES_SEM_TABELA_VIGENTE = "SIMPLES_SEM_TABELA_VIGENTE"
     #: Cálculo por regime pedido para um regime que ele não cobre (Simples Nacional: prévia do DAS; MEI: valor
@@ -380,6 +388,37 @@ CATALOGO: dict[CodigoErro, Definicao] = {
             "leia `motivo` e `fonte_faltante`; não há cálculo alternativo nem valor zero no lugar. "
             "Apure este caso fora da prévia até a regra ter fonte em sources/manifest.yaml"
         ),
+    ),
+    CodigoErro.EMITENTE_CPF_NAO_SUPORTADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Operação não prevista para emitente pessoa física",
+        mensagem="a NT do emitente CPF não prevê esta operação para pessoa física",
+        proxima_acao="leia `fonte`; nada foi numerado nem transmitido. Use a operação que a NT prevê para o CPF",
+    ),
+    CodigoErro.EMITENTE_CPF_NAO_CADASTRADO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Emitente pessoa física sem cadastro para a série",
+        mensagem="o CPF, a UF e a IE do emitente não estão cadastrados no tenant para a série pedida",
+        proxima_acao="cadastre em PUT /v1/me/produtores-rurais/{serie} (série 920 a 969) e repita o pedido",
+    ),
+    CodigoErro.SERIE_DO_PRODUTOR_EM_USO: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=409,
+        titulo="Série do produtor rural já numerada",
+        mensagem="a série já teve número reservado ou documento; o emitente dela não muda nem é apagado",
+        proxima_acao=(
+            "cadastre o novo CPF, UF ou IE em outra série de 920 a 969; o vínculo desta série fica como está "
+            "(NT 2018.001 v1.10, 3.2: numeração sequencial por CPF)"
+        ),
+    ),
+    CodigoErro.CERTIFICADO_CPF_DIVERGENTE: Definicao(
+        origem=OrigemErro.VALIDACAO,
+        status=422,
+        titulo="Certificado não é o e-CPF do emitente",
+        mensagem="o certificado ativo não tem o CPF do emitente (NT 2018.001 v1.10, F03A, rejeição 227)",
+        proxima_acao="ative o e-CPF do produtor em POST /v1/me/certificados",
     ),
     CodigoErro.SIMPLES_SEM_TABELA_VIGENTE: Definicao(
         origem=OrigemErro.VALIDACAO,

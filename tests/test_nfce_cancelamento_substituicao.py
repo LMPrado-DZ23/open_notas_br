@@ -29,7 +29,16 @@ from lxml import etree
 from sqlalchemy import delete, select, update
 
 from tests.nfe_comum import NS, retorno_evento, retorno_nfe, tenant_com_escopo
-from tests.test_contingencia_nfce import _offline, _pedido
+from tests.test_contingencia_nfce import CONTINGENCIA, _offline, _pedido
+from tests.test_produtor_rural_rotas import (
+    CPF,
+    NFCE,
+    OUTRO_CPF,
+    _cadastrar,
+    _subir_certificado,
+    _v1,
+    pfx_e_cpf,
+)
 
 URL_EVENTO_65 = "https://homologacao.sefaz.invalida/nfce/evento"
 JUSTIFICATIVA = "NFC-e emitida em duplicidade com a de contingencia"
@@ -501,3 +510,40 @@ async def test_chave_substituta_com_digito_errado_e_recusada_sem_envio(
     assert resposta.status_code == 422, resposta.text
     assert resposta.json()["detalhes"][0]["regra"] == "NT 2018.004 P31-14 (910)"
     assert sefaz.eventos == []
+
+
+async def test_produtor_rural_cancela_por_substituicao_com_o_e_cpf_dele(
+    cliente, tenant_pronto, endpoints, sefaz, sessao_db
+) -> None:
+    """Emitente pessoa física: o autor do 110112 é o CPF (leiauteEventoCancSubst_v1.00; MOC, G08, 574), e o e-CPF de
+    outro titular é recusado antes de sair qualquer coisa."""
+    cab = tenant_pronto["cabecalho"]
+    await _subir_certificado(cliente, cab, pfx_e_cpf())
+    assert (await _cadastrar(cliente, cab)).status_code == 200
+    normal = await cliente.post(
+        "/v1/nfce/emitir", json=_v1(**NFCE), headers=_cabecalho(tenant_pronto)
+    )
+    off_line = await cliente.post(
+        "/v1/nfce/emitir",
+        json=_v1(**NFCE, tipo_emissao="9", contingencia=CONTINGENCIA),
+        headers=_cabecalho(tenant_pronto),
+    )
+    assert normal.status_code == off_line.status_code == 201, (normal.text, off_line.text)
+    chave, substituta = normal.json()["chave"], off_line.json()["chave"]
+    transmitida = await cliente.post(f"/v1/contingencia/{substituta}/transmitir", headers=cab)
+    assert transmitida.json()["autorizado"] is True, transmitida.text
+
+    await _subir_certificado(cliente, cab, pfx_e_cpf(OUTRO_CPF))
+    recusado = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert recusado.status_code == 422, recusado.text
+    assert recusado.json()["codigo"] == "CERTIFICADO_CPF_DIVERGENTE"
+    assert CPF not in recusado.text.replace(chave, "") and OUTRO_CPF not in recusado.text
+    assert sefaz.eventos == []
+
+    await _subir_certificado(cliente, cab, pfx_e_cpf())
+    registrado = await _cancelar(cliente, tenant_pronto, chave, substituta)
+    assert registrado.status_code == 201, registrado.text
+    ((_, envelope),) = sefaz.eventos
+    inf = etree.fromstring(envelope).find(f".//{{{NS}}}infEvento")
+    assert inf.findtext(f"{{{NS}}}CPF") == CPF and inf.find(f"{{{NS}}}CNPJ") is None
+    assert (await _documento(sessao_db, chave)).codigo_status == "CANCELADA"

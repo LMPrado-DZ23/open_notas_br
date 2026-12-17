@@ -29,6 +29,7 @@ if TYPE_CHECKING:  # pragma: no cover - só tipagem
 
 from notasbr.cadastros import (
     MENSAGEM_CNPJ_INVALIDO,
+    PADRAO_CPF,
     CnpjAlfanumericoNaoAceito,
     cnpj_valido,
     cpf_valido,
@@ -67,6 +68,20 @@ class Emitente:
     uf: str
     cep: str
     telefone: str | None = None
+    #: Emitente pessoa física (produtor rural com IE): CPF no lugar do CNPJ, que fica vazio (NT 2018.001 v1.10 e,
+    #: para a NFC-e, NT 2023.002 v1.00 "Emitente Pessoa Física (CPF) com Inscrição Estadual - NFC-e").
+    cpf: str | None = None
+
+    @property
+    def identificador_chave(self) -> str:
+        """CNPJ, ou o CPF precedido de zeros até 14 posições, como vai na chave de acesso (NT 2018.001, 2.1)."""
+        return self.cpf.zfill(14) if self.cpf is not None else self.cnpj
+
+
+#: Série do emitente CPF com aplicativo próprio (NT 2018.001 v1.10, 3.2 e B07; regras B26-10 e C02a-10).
+SERIES_EMITENTE_CPF = range(920, 970)
+#: Série do emitente CNPJ com aplicativo próprio (`procEmi` 0): 000 a 889 (NT 2018.001 v1.10, 3.2; B26-10).
+SERIES_EMITENTE_CNPJ = range(0, 890)
 
 
 @dataclass(slots=True)
@@ -221,8 +236,15 @@ class NotaFiscal:
             raise ErroDeNFe(
                 f"conteúdo pronto com {len(self.conteudo.det)} item(ns) para {len(self.itens)} itens da nota"
             )
-        if not forma_cnpj(self.emitente.cnpj):
+        if self.emitente.cpf is not None:
+            self._validar_emitente_cpf()
+        elif not forma_cnpj(self.emitente.cnpj):
             raise ErroDeNFe(f"CNPJ do emitente: {MENSAGEM_CNPJ_INVALIDO}")
+        elif self.serie not in SERIES_EMITENTE_CNPJ:
+            raise ErroDeNFe(
+                f"série {self.serie} fora da faixa do emitente CNPJ com aplicativo próprio, 000 a 889 (NT 2018.001 "
+                "v1.10, 3.2; B26-10, rejeição 244; C02-30, rejeição 503)"
+            )
         self._validar_vigencia_cnpj_alfa()
         if self.destinatario is None:
             # MOC 7.0, Anexo I, E01-20 (719): a NF-e exige destinatário; a NFC-e aceita consumidor não
@@ -251,6 +273,28 @@ class NotaFiscal:
                     )
             if not re.fullmatch(r"\d{4}", item.cfop):
                 raise ErroDeNFe(f"item {indice}: CFOP deve ter 4 dígitos")
+
+    def _validar_emitente_cpf(self) -> None:
+        """NT 2018.001 v1.10 (NF-e) e NT 2023.002 v1.00 da NFC-e: CPF válido, sem CNPJ, série 920-969, IE real."""
+        cpf = self.emitente.cpf or ""
+        if self.emitente.cnpj:
+            raise ErroDeNFe(
+                "emitente com CPF e CNPJ: informe só um (o leiaute é escolha entre C02 e C02a)"
+            )
+        if not re.fullmatch(PADRAO_CPF, cpf) or not cpf_valido(cpf):
+            raise ErroDeNFe(
+                "CPF do emitente (emitente.cpf) inválido: formato ou dígito verificador (regra C02a-20, rejeição 401)"
+            )
+        if self.serie not in SERIES_EMITENTE_CPF:
+            raise ErroDeNFe(
+                f"CPF do emitente com série {self.serie}: o aplicativo do contribuinte usa 920 a 969 "
+                "(NT 2018.001 v1.10, B26-10 e C02a-10, rejeição 495)"
+            )
+        if self.emitente.ie.strip().upper() == "ISENTO":
+            raise ErroDeNFe(
+                "emitente CPF precisa da inscrição estadual de produtor: ISENTO só vale na série 890-919 do site "
+                "do Fisco (NT 2018.001 v1.10, C17-30, rejeição 554)"
+            )
 
     def _validar_contingencia(self) -> None:
         """`dhCont`/`xJust` existem se, e só se, a emissão não é normal."""
@@ -300,7 +344,7 @@ class NotaFiscal:
         if len(destinatario.documento) == 11:
             if not cpf_valido(destinatario.documento):
                 raise ErroDeNFe(
-                    f"CPF do destinatário com dígito verificador inválido: {destinatario.documento}"
+                    "CPF do destinatário (destinatario.documento) com dígito verificador inválido"
                 )
         elif not cnpj_valido(destinatario.documento):
             raise ErroDeNFe(
@@ -315,7 +359,7 @@ def _chave_de_acesso(nota: NotaFiscal, cnf: str) -> str:
     """
     uf = _codigo_uf(nota.emitente.uf)
     emissao = nota.dh_emissao or datetime.now()
-    return f"{uf}{emissao:%y%m}{nota.emitente.cnpj}{nota.modelo}{nota.serie:03d}{nota.numero:09d}{nota.tipo_emissao}{cnf}"
+    return f"{uf}{emissao:%y%m}{nota.emitente.identificador_chave}{nota.modelo}{nota.serie:03d}{nota.numero:09d}{nota.tipo_emissao}{cnf}"
 
 
 UF_CODIGO = {

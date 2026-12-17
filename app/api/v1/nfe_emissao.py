@@ -57,6 +57,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe import epec
 from app.nfe import servico as emissao
+from app.nfe.identidade import exigir_certificado_do_cpf, exigir_emitente_pf, exigir_tpemis_do_cpf
 from app.nfe.pedido import PedidoNfeIn, erro_de_leiaute
 from app.nfe.reconciliacao import (
     autorizacao_vigente,
@@ -212,6 +213,7 @@ async def emitir_nfe(
     cota: EmissaoCota = Depends(obter_cota),
 ) -> NfeEmitidaOut:
     exigir_escopo_de_transmissao(tenant)
+    exigir_tpemis_do_cpf(pedido.emitente.cpf, tipo_emissao=pedido.tipo_emissao, modelo=55)
     await travar(db, tenant.id, idempotency_key)
 
     # A chave é do pedido: outro corpo ou outro tipo de documento com ela é conflito, antes de devolver ou retomar.
@@ -322,9 +324,21 @@ async def emitir_nfe(
     # Assinar com certificado de outro CNPJ produz XML que a SEFAZ recusa (e, em produção, queima
     # número). A NFS-e já compara titular e prestador (com procuração como caminho alternativo); a
     # NF-e não tem representação, então a divergência é erro de pedido, não de transporte.
+    # Depois do certificado: abri-lo pode esperar a LCR pela rede, e a trava da série não fica segura nessa espera.
+    await exigir_emitente_pf(
+        db,
+        tenant.id,
+        cpf=pedido.emitente.cpf,
+        uf=pedido.emitente.uf,
+        ie=pedido.emitente.ie,
+        serie=pedido.serie,
+        tipo_emissao=pedido.tipo_emissao,
+        modelo=55,
+    )
+    exigir_certificado_do_cpf(certificado, pedido.emitente.cpf)
     cnpj_certificado = normalizar_cnpj(getattr(certificado, "cnpj", None))
     cnpj_emitente = normalizar_cnpj(pedido.emitente.cnpj)
-    if cnpj_certificado != cnpj_emitente:
+    if pedido.emitente.cpf is None and cnpj_certificado != cnpj_emitente:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=(
@@ -519,7 +533,7 @@ async def _emitir_com_epec(
         modelo=pedido.modelo,
         ambiente=tp_amb(ambiente),
         tenant_id=tenant.id,
-        cnpj=pedido.emitente.cnpj,
+        cnpj=pedido.emitente.identificador,
     )
     try:
         emitido = await contingencia_nfe.emitir_sem_autorizacao(

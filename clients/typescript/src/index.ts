@@ -353,6 +353,7 @@ export type CodigoErro =
   | "CERTIFICADO_AUSENTE"
   | "CSC_AUSENTE"
   | "CERTIFICADO_CNPJ_BASE_DIVERGENTE"
+  | "CERTIFICADO_CPF_DIVERGENTE"
   | "CNPJ_ALFANUMERICO_NAO_ACEITO"
   | "CERTIFICADO_VENCIDO"
   | "CERTIFICADO_AMBIGUO"
@@ -378,6 +379,9 @@ export type CodigoErro =
   | "DOCUMENTO_SEM_XML_AUTORIZADO"
   | "ENTREGA_NAO_ENCONTRADA"
   | "ESCOPO_INSUFICIENTE"
+  | "EMITENTE_CPF_NAO_CADASTRADO"
+  | "EMITENTE_CPF_NAO_SUPORTADO"
+  | "SERIE_DO_PRODUTOR_EM_USO"
   | "EVENTO_FORA_DO_PRAZO"
   | "EVENTO_INEXISTENTE_NO_MODELO"
   | "EVENTO_NAO_ENCONTRADO"
@@ -840,9 +844,15 @@ export interface Endereco {
 }
 
 export interface PedidoNfe {
-  emitente: Endereco & { cnpj: string; nome: string; ie: string; crt: string; telefone?: string };
+  /** Exatamente um entre `cnpj` (letras aceitas) e `cpf` (produtor rural, série 920 a 969). */
+  emitente: Endereco & { nome: string; ie: string; crt: string; telefone?: string } & (
+      | { cnpj: string; cpf?: never }
+      | { cpf: string; cnpj?: never }
+    );
   destinatario: Endereco & { documento: string; nome: string };
   itens: ItemPedidoNfe[];
+  /** Série da nota (padrão 1). Emitente `cpf`: 920 a 969, cadastrada em `/v1/me/produtores-rurais`. */
+  serie?: number;
   natureza_operacao?: string;
   modelo?: "55";
   ambiente?: "1" | "2";

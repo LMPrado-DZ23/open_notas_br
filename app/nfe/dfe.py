@@ -29,8 +29,8 @@ from lxml import etree
 
 from app.core import xml_seguro
 from app.core.ufs import codigo_de
+from app.nfe.identidade import tag_do_documento
 from app.nfe.validacao import ErroValidacaoNFe
-from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, forma_cnpj
 from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 
 NS = "http://www.portalfiscal.inf.br/nfe"
@@ -112,9 +112,9 @@ def _validar(xml: bytes) -> None:
 
 
 def _base(*, cnpj: str, ambiente: str, uf: str | None) -> etree._Element:
-    # `TCnpj` do `tiposDistDFe_v1.01.xsd` (PL_NFeDistDFe_104): `[0-9A-Z]{12}[0-9]{2}`, CNPJ alfanumérico aceito.
-    if not forma_cnpj(cnpj):
-        raise ErroValidacaoNFe(f"CNPJ do interessado: {MENSAGEM_CNPJ_INVALIDO}: {cnpj!r}")
+    # NT 2014.002 v1.40, 3.4.2 e A05/A06: o interessado é o CNPJ da empresa ou o CPF da pessoa física. O `TCnpj` do
+    # `tiposDistDFe_v1.01.xsd` (PL_NFeDistDFe_104) é `[0-9A-Z]{12}[0-9]{2}`: CNPJ alfanumérico aceito.
+    tag = tag_do_documento(cnpj, ErroValidacaoNFe, "interessado")
     if ambiente not in {"1", "2"}:
         raise ErroValidacaoNFe(f"ambiente precisa ser '1' ou '2': {ambiente!r}")
 
@@ -123,7 +123,7 @@ def _base(*, cnpj: str, ambiente: str, uf: str | None) -> etree._Element:
     if uf:
         # `cUFAutor` é código IBGE, não sigla: o schema é `TCodUfIBGE`.
         etree.SubElement(raiz, f"{{{NS}}}cUFAutor").text = codigo_de(uf)
-    etree.SubElement(raiz, f"{{{NS}}}CNPJ").text = cnpj
+    etree.SubElement(raiz, f"{{{NS}}}{tag}").text = cnpj
     return raiz
 
 

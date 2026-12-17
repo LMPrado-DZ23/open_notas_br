@@ -928,7 +928,7 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
             modelo=modelo_codigo,
             crt=pedido.emitente.crt,
             uf_emitente=pedido.emitente.uf,
-            cnpj_emitente=pedido.emitente.cnpj,
+            cnpj_emitente=pedido.emitente.identificador,
             ide=ide_efetivo,
             destinatario=dest,
             det=det,

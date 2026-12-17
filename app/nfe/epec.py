@@ -212,7 +212,7 @@ def _conferir_base(chave: str, cnpj: str, ie: str, ambiente: str, sequencia: int
     if not forma_chave(chave):
         raise ErroEPEC(f"{MENSAGEM_CHAVE_INVALIDA}: {chave!r}")
     if not forma_cnpj(cnpj):
-        raise ErroEPEC(f"CNPJ do autor: {MENSAGEM_CNPJ_INVALIDO}: {cnpj!r}")
+        raise ErroEPEC(f"CNPJ do autor: {MENSAGEM_CNPJ_INVALIDO}")
     if not ie.strip():
         raise ErroEPEC("EPEC exige a IE do autor (campo obrigatório no leiaute)")
     if ambiente not in {"1", "2"}:
@@ -254,7 +254,7 @@ def montar_evento(
     if bool(dest_cnpj) == bool(dest_cpf):
         raise ErroEPEC("informe exatamente um identificador do destinatário: CNPJ ou CPF")
     if dest_cnpj and not forma_cnpj(dest_cnpj):
-        raise ErroEPEC(f"CNPJ do destinatário: {MENSAGEM_CNPJ_INVALIDO}: {dest_cnpj!r}")
+        raise ErroEPEC(f"CNPJ do destinatário: {MENSAGEM_CNPJ_INVALIDO}")
     try:
         exigir_chave_numerica(chave, leiaute=LEIAUTE)
         exigir_cnpj_numerico(cnpj, leiaute=LEIAUTE)
@@ -262,7 +262,9 @@ def montar_evento(
     except CnpjAlfanumericoNaoAceito as erro:
         raise ErroEPECCnpjAlfa(str(erro)) from erro
     if dest_cpf and (len(dest_cpf) != 11 or apenas_digitos(dest_cpf) != dest_cpf):
-        raise ErroEPEC(f"CPF do destinatário precisa ter 11 dígitos: {dest_cpf!r}")
+        raise ErroEPEC(
+            f"CPF do destinatário precisa ter 11 dígitos (recebido com {len(dest_cpf)} posições)"
+        )
 
     evento, det = _cabecalho(
         chave=chave,

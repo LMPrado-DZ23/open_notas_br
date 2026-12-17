@@ -47,6 +47,7 @@ from app.db.session import get_session
 from app.nfe import cancelamento_substituicao as substituicao
 from app.nfe import evento_servico
 from app.nfe.evento import NS, TP_CANCELAMENTO_SUBSTITUICAO
+from app.nfe.identidade import exigir_certificado_do_emitente
 from app.nfe.reconciliacao import foi_cancelada
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
@@ -191,7 +192,7 @@ async def cancelar_por_substituicao(
         raise substituicao.erro_de_cliente(exc) from exc
 
     documento = par.cancelada
-    cnpj, uf = _emitente(documento)
+    emitente, uf = _emitente(documento)
     url = await url_do_servico(
         db,
         uf=uf,
@@ -208,6 +209,8 @@ async def cancelar_por_substituicao(
             detalhe="nenhum certificado A1 ativo: o evento precisa ser assinado pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+    # Como no 110111: o autor do evento é o emitente da nota (MOC, G08, rejeição 574), CNPJ ou CPF.
+    exigir_certificado_do_emitente(certificado, emitente)
 
     async def chamada() -> evento_servico.ResultadoRegistro:
         return await evento_servico.registrar(
@@ -216,7 +219,7 @@ async def cancelar_por_substituicao(
             chave=chave,
             tipo=TP_CANCELAMENTO_SUBSTITUICAO,
             texto=pedido.justificativa,
-            cnpj=cnpj,
+            cnpj=emitente.documento,
             url=url,
             id_lote=str(int(uuid.uuid4().int % 10**15)),
             certificado=certificado,

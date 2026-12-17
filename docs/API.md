@@ -911,7 +911,7 @@ Detalhe estruturado do documento recebido, com os eventos distribuídos para a c
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 | `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
-| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -924,7 +924,7 @@ XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha2
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 | `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
-| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
 | `If-None-Match` | header | não | string |  |
 
 - `200`: o XML como veio no docZip
@@ -940,7 +940,7 @@ DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; 
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 | `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
-| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
 | `formato` | query | não | a4\|simplificado | simplificado = DANFE simplificado, só NF-e |
 | `If-None-Match` | header | não | string |  |
 
@@ -957,7 +957,7 @@ Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, 
 |---|---|---|---|---|
 | `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 | `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
-| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
 
 Corpo: `application/json`: ManifestacaoRecebidoIn
 
@@ -2055,6 +2055,41 @@ O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, s
 
 - `200`: Successful Response
 - `422`: CNPJ, UF ou município inválido para o modelo
+
+## produtores-rurais
+
+### `PUT /v1/me/produtores-rurais/{serie}`
+
+Amarra a série 920-969 do tenant a um emitente pessoa física (CPF, UF e IE de produtor)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `serie` | path | sim | integer | série do estabelecimento rural: 920 a 969 (NT 2018.001 v1.10, 3.2) |
+
+Corpo: `application/json`: ProdutorRuralIn
+
+- `200`: Successful Response
+- `409`: SERIE_DO_PRODUTOR_EM_USO: a série já foi numerada e o emitente dela é outro
+- `422`: CPF, UF ou IE fora do leiaute (o valor recebido não é ecoado)
+
+### `DELETE /v1/me/produtores-rurais/{serie}`
+
+Desfaz o vínculo da série ainda não numerada com o emitente pessoa física; idempotente
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `serie` | path | sim | integer | série do estabelecimento rural: 920 a 969 (NT 2018.001 v1.10, 3.2) |
+
+- `204`: Successful Response
+- `409`: SERIE_DO_PRODUTOR_EM_USO: a série já foi numerada; o vínculo fica
+- `422`: Validation Error
+
+### `GET /v1/me/produtores-rurais`
+
+Séries de emitente pessoa física do tenant
+
+- `200`: Successful Response
+- `422`: Validation Error
 
 ## rejeicoes
 

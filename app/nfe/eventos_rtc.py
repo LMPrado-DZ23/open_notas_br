@@ -43,7 +43,7 @@ from app.core.schemas import raiz_schemas
 from app.core.ufs import codigo_de
 from app.db.models.enums import AmbienteFiscal
 from app.nfe.evento_servico import CSTAT_JA_REGISTRADO, CSTAT_SUCESSO
-from notasbr.cadastros import MENSAGEM_CNPJ_INVALIDO, forma_cnpj
+from app.nfe.identidade import tag_do_documento
 from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 
 NS = "http://www.portalfiscal.inf.br/nfe"
@@ -248,8 +248,9 @@ def montar_evento(
         )
     if not forma_chave(chave):
         raise ErroEventoRTC(f"{MENSAGEM_CHAVE_INVALIDA}: {chave!r}")
-    if not forma_cnpj(cnpj):
-        raise ErroEventoRTC(f"CNPJ do autor: {MENSAGEM_CNPJ_INVALIDO}: {cnpj!r}")
+    # NT 2026.011 v1.00: P10/P11 da parte genérica (CNPJ ou CPF do autor) e, nos 7 eventos gerados aqui (2.3, 2.4, 2.6,
+    # 2.7, 2.8, 2.13 e 2.17), a regra "CNPJ/CPF do Autor diverge do CNPJ/CPF do Emitente/Destinatário": todos aceitam CPF.
+    tag_autor = tag_do_documento(cnpj, ErroEventoRTC, "autor")
     if ambiente not in {"1", "2"}:
         raise ErroEventoRTC(f"ambiente precisa ser '1' ou '2': {ambiente!r}")
     if not 1 <= sequencia <= 20:
@@ -288,7 +289,7 @@ def montar_evento(
     inf.set("Id", f"ID{tipo}{chave}{sequencia:02d}")
     etree.SubElement(inf, f"{{{NS}}}cOrgao").text = AMBIENTE_NACIONAL.get(tipo) or codigo_de(uf)
     etree.SubElement(inf, f"{{{NS}}}tpAmb").text = ambiente
-    etree.SubElement(inf, f"{{{NS}}}CNPJ").text = cnpj
+    etree.SubElement(inf, f"{{{NS}}}{tag_autor}").text = cnpj
     etree.SubElement(inf, f"{{{NS}}}chNFe").text = chave
     etree.SubElement(inf, f"{{{NS}}}dhEvento").text = momento
     etree.SubElement(inf, f"{{{NS}}}tpEvento").text = tipo
