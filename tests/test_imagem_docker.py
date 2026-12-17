@@ -70,6 +70,9 @@ NAO_E_LEITURA_DE_RUNTIME = {
     "sources/oficiais/simples-completo-2026-12-17/noticia-sublimite-2026.html": (
         "app/tributario/simples_apuracao.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
     ),
+    "sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-140-XII.pdf": (
+        "app/tributario/simples_apuracao.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
+    ),
     "sources/oficiais/simples-completo-2026-12-17/resolucao-cgsn-196-2026-vigente.json": (
         "app/tributario/simples_apuracao.py: `Fonte.arquivo` da memória de cálculo, procedência exibida; só os testes abrem"
     ),

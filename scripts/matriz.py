@@ -2412,10 +2412,10 @@ _IBS_CBS_REGULAR = (
 _EVIDENCIA_SIMPLES_LC214 = "tests/test_simples_lc214.py"
 #: Simples x CBS/IBS de 2027 em diante: parcela no DAS pela prévia; por item, pendente (pesquisa na nota).
 _SIMPLES_REFORMA = (
-    "POST /v1/tributario/simples/previa de 2027-01 em diante: parcela da {t} no DAS pela partilha dos Anexos XVIII a "
-    "XXII da LC 214/2025 (art. 519 c/c art. 544, III; redação dos Anexos I a V da LC 123), uma tabela por vigência "
-    "(2027-2028, 2029 a 2032 e 2033 em diante), extraída do texto compilado por scripts/extrair_simples_lc214.py e "
-    "conferida contra o HTML por teste; 2026 não aplicável (art. 348, III, c) e regime regular do art. 41, §3º, por "
+    "POST /v1/tributario/simples/previa de 2027-01 em diante: parcela da {t} no DAS pela partilha dos Anexos I a "
+    "V da Resolução CGSN 196/2026 (redação de 2027 dos anexos da LC 123), uma tabela por vigência (2027-2028, 2029 a "
+    "2032 e 2033 em diante), extraída dos PDF por scripts/extrair_simples_cgsn196.py e comparada célula a célula com a "
+    "LC 214/2025 (tests/test_simples_cgsn196.py); 2026 não aplicável (art. 348, III, c) e regime regular do art. 41, §3º, por "
     "item em POST /v1/tributario/regime/calcular. Pesquisa de 2026-12-14: a NT 2026.005 v1.01 (portal da NF-e, "
     "versionada) cria o grupo gTribSN do item, mas o valor parte da receita bruta atribuída ao item (vRBSNitem) por "
     "algoritmo do CGIBS e da RFB não publicado; por item a rota devolve pendente com essa fonte faltante"
@@ -3147,7 +3147,6 @@ _ATE_2026 = "até 12/2026"
 _DE_2027 = "de 01/2027 em diante"
 _R140 = "sources/oficiais/motor-tributario-2-2026-12-13/resolucao-cgsn-140-2018-vigente.json, "
 _LC214 = "sources/oficiais/insumos-2026-12-03/lc-214-2025.htm, art. 517: LC 123/2006, "
-_MANUAL = "sources/oficiais/simples-completo-2026-12-17/manual-pgdas-d-2018-2026-v20261113.pdf, "
 _R190 = (
     "sources/oficiais/simples-completo-2026-12-17/resolucao-cgsn-190-2026-vigente.json (art. 1º: Resolução CGSN "
     "140/2018), "
@@ -3268,10 +3267,10 @@ def _celula_do_simples(regra: str, vigencia: str) -> Celula:
         nota = f"não existe {vigencia}: o pedido é recusado com o motivo"
     elif regra == "sublimite por UF e ano" and vigencia == _ATE_2026:
         estado = (*estado[:2], Dependencia.FONTE_OFICIAL_INDISPONIVEL)
-        fonte = f"{fonte}; {_MANUAL}p. 79 (2018); noticia-sublimite-2025.html e noticia-sublimite-2026.html"
+        fonte = f"{fonte}; Anexo XII (2018 a 2020); noticia-sublimite-2025.html e noticia-sublimite-2026.html"
         nota += (
-            ". Pesquisa de 2026-12-17: 2018 no manual, 2025 e 2026 nas notícias das Portarias CGSN 49/2024 e "
-            "54/2025; 2019 e 2020 (Anexo XII da resolução, só o nome do PDF no JSON) e 2021 a 2024 (portarias) não estão versionados e são recusados"
+            ". Pesquisa de 2026-12-17: 2018 a 2020 no Anexo XII da resolução, 2025 e 2026 nas notícias das Portarias CGSN 49/2024 e "
+            "54/2025; 2021 a 2024 (portarias) não estão versionados e são recusados"
         )
     return _c(
         _SIMPLES_COMPLETO,

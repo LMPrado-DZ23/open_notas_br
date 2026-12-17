@@ -104,7 +104,16 @@ FONTES_DAS_REGRAS: Final = (
         "1786a9badcd6676567b8a2ce27c6f11466b3abaf1ea1330a27eef31ec013119f",
     ),
 )
+_ANEXO_XII: Final = Fonte(
+    "Resolução CGSN 140/2018, Anexo XII",
+    "sublimites adotados por estado, 2018 a 2020",
+    "sources/oficiais/simples-completo-2026-12-17/anexos/resolucao-cgsn-140-XII.pdf",
+    "6c612853ebb78bc26e3001781b8c3b296ab17ff4e089777ed3f4605702424d4a",
+)
 FONTES_DO_SUBLIMITE: Final = {
+    2018: _ANEXO_XII,
+    2019: _ANEXO_XII,
+    2020: _ANEXO_XII,
     2025: Fonte(
         "Notícia do Portal do Simples Nacional: sublimite para 2025 (Portaria CGSN 49/2024)",
         "R$ 3.600.000,00 em todos os Estados e no Distrito Federal",

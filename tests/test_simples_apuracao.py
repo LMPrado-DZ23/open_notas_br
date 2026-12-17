@@ -864,6 +864,20 @@ def test_2033_sem_icms_e_iss() -> None:
 # -------------------------------------------------------------------------------------------- memória
 
 
+@pytest.mark.parametrize(("ano", "fora"), [(2019, True), (2020, False)])
+def test_roraima_deixou_o_sublimite_facultativo_em_2020(ano: int, fora: bool) -> None:
+    """Anexo XII: 2.160.000,01 em janeiro impede Roraima em 2019 (1,8 milhão) e não em 2020 (3,6 milhões)."""
+    r = apurar(
+        apuracao(
+            f"{ano}-02",
+            serie(f"{ano}-01", [10_000] * 12 + ["2160000.01"]),
+            estabelecimento(parcela("revenda", 1_000), uf="RR"),
+        )
+    )
+    assert ("ICMS" not in valores(r.parcelas[0])) is fora
+    assert any("resolucao-cgsn-140-XII" in fonte.arquivo for fonte in r.fontes)
+
+
 def test_2025_calcula_com_o_sublimite_da_noticia_oficial() -> None:
     historico = serie("2025-01", [10_000] * 12 + ["3500000.00"])
     r = apurar(apuracao("2025-02", historico, estabelecimento(parcela("revenda", "100000.01"))))

@@ -127,7 +127,7 @@ def test_sublimites_de_2018_no_manual_e_de_2025_e_2026_nas_noticias() -> None:
 
 @pytest.mark.parametrize(
     ("ano", "falta"),
-    [(2019, "Anexo XII"), (2020, "Anexo XII"), (2021, "Portaria CGSN"), (2024, "de 2024")],
+    [(2021, "Portaria CGSN"), (2024, "de 2024")],
 )
 def test_sublimite_sem_fonte_e_recusa_com_o_documento(ano: int, falta: str) -> None:
     with pytest.raises(NaoSuportado) as erro:

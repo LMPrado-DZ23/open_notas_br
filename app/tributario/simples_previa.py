@@ -9,11 +9,11 @@ deduzido (depende da atividade, que é fato do contribuinte). Tudo o que é núm
 
 Os três têm sha256 no `sources/manifest.yaml`, conferido por teste, e o resultado devolve o hash de cada um.
 
-De 2027 em diante (LC 214/2025, art. 519 c/c art. 544, III) os Anexos I a V passam a ter a redação dos Anexos
-XVIII a XXII da LC 214, com CBS e IBS na partilha: alíquota, valor a deduzir e partilha por vigência (2027-2028,
-2029, 2030, 2031, 2032 e 2033 em diante) vêm de
-`sources/oficiais/motor-tributario-3-2026-12-14/simples-anexos-XVIII-a-XXII.json`, extraído do texto compilado
-por `scripts/extrair_simples_lc214.py` (o teste refaz a extração e compara). A conta e a partilha são as mesmas.
+De 2027 em diante valem os Anexos I a V da Resolução CGSN 140/2018 na redação da Resolução CGSN 196/2026, com CBS e
+IBS na partilha: alíquota, valor a deduzir e partilha por vigência (2027-2028, 2029, 2030, 2031, 2032 e 2033 em
+diante) vêm de `sources/oficiais/simples-completo-2026-12-17/simples-anexos-cgsn-196.json`, extraído dos PDF por
+`scripts/extrair_simples_cgsn196.py`. A lei (Anexos XVIII a XXII da LC 214/2025, art. 519) tem os mesmos números,
+menos um: a alíquota nominal da 6ª faixa do Anexo I de 2029 em diante (ADR 0044). A conta e a partilha são as mesmas.
 
 Arredondamento (a regra é nossa, não da lei, e por isso é declarada no resultado):
 
@@ -95,12 +95,12 @@ from app.tributario.simples_regras import (
 PASTA: Final = ARQUIVO_ANEXOS.parent
 ARQUIVO_PARTILHA: Final = PASTA / "simples-partilha-anexos-I-a-V.json"
 ARQUIVO_VIGENCIA: Final = PASTA / "simples-vigencia.json"
-#: Anexos XVIII a XXII da LC 214/2025 (redação dos Anexos I a V da LC 123 de 2027 em diante), extraídos por
-#: `scripts/extrair_simples_lc214.py`; o teste confere a extração contra o HTML versionado.
-ARQUIVO_LC214_ROTULO: Final = (
-    "sources/oficiais/motor-tributario-3-2026-12-14/simples-anexos-XVIII-a-XXII.json"
+#: Anexos I a V da Resolução CGSN 140/2018 de 2027 em diante (Resolução CGSN 196/2026), extraídos dos PDF por
+#: `scripts/extrair_simples_cgsn196.py`; o teste refaz a extração e compara com a lei, célula a célula.
+ARQUIVO_DE_2027_ROTULO: Final = (
+    "sources/oficiais/simples-completo-2026-12-17/simples-anexos-cgsn-196.json"
 )
-ARQUIVO_LC214: Final = RAIZ / ARQUIVO_LC214_ROTULO
+ARQUIVO_DE_2027: Final = RAIZ / ARQUIVO_DE_2027_ROTULO
 
 FORMULA: Final = (
     "aliquota efetiva = (RBT12 x aliquota nominal / 100 - valor a deduzir) / RBT12 x 100; "
@@ -167,7 +167,7 @@ class TabelaSimples:
 
     versao_regra: str
     inicio: date
-    #: `None`: a tabela vale sem data de fim (Anexos XVIII a XXII, de 2033 em diante).
+    #: `None`: a tabela vale sem data de fim (de 2033 em diante).
     fim_exclusivo: date | None
     inicio_fonte: str
     fim_fonte: str
@@ -363,8 +363,8 @@ def _data(texto: str | None) -> date | None:
     return None if texto is None else date.fromisoformat(texto)
 
 
-def montar_tabelas_lc214(bruto: dict[str, Any]) -> tuple[TabelaSimples, ...]:
-    """Uma tabela por vigência da partilha, com as alíquotas da vigência que a contém (Anexos XVIII a XXII).
+def montar_tabelas_de_2027(bruto: dict[str, Any]) -> tuple[TabelaSimples, ...]:
+    """Uma tabela por vigência da partilha, com as alíquotas da vigência que a contém (Res. CGSN 196/2026).
 
     Vigência que não casa entre os anexos, buraco entre vigências ou partilha sem alíquota é `FonteCorrompida`.
     """
@@ -375,7 +375,7 @@ def montar_tabelas_lc214(bruto: dict[str, Any]) -> tuple[TabelaSimples, ...]:
     for inicio_texto, fim_texto in janelas:
         inicio, fim = date.fromisoformat(inicio_texto), _data(fim_texto)
         if anterior is not None and inicio != anterior:
-            raise FonteCorrompida(f"Anexos XVIII a XXII: vigência {inicio} não continua {anterior}")
+            raise FonteCorrompida(f"Anexos de 2027: vigência {inicio} não continua {anterior}")
         anterior = fim
         por_faixa: dict[str, tuple[Faixa, ...]] = {}
         por_partilha: dict[str, Any] = {}
@@ -402,7 +402,7 @@ def montar_tabelas_lc214(bruto: dict[str, Any]) -> tuple[TabelaSimples, ...]:
             )
             if partilha is None or aliquota is None:
                 raise FonteCorrompida(
-                    f"Anexo {dados['anexo_lc214']} sem partilha ou alíquota para a vigência {inicio}"
+                    f"Anexo {anexo} sem partilha ou alíquota para a vigência {inicio}"
                 )
             por_faixa[anexo] = montar_faixas(aliquota["faixas"])
             por_partilha[anexo] = partilha
@@ -414,60 +414,59 @@ def montar_tabelas_lc214(bruto: dict[str, Any]) -> tuple[TabelaSimples, ...]:
             referencia, sufixo = f"vigência de {inicio:%Y} a {fim.year - 1}", f"-{fim.year - 1}"
         tabelas.append(
             TabelaSimples(
-                versao_regra=f"LC214-ANEXOS-XVIII-XXII-{inicio:%Y}{sufixo}",
+                versao_regra=f"CGSN196-ANEXOS-I-V-{inicio:%Y}{sufixo}",
                 inicio=inicio,
                 fim_exclusivo=fim,
-                inicio_fonte=f"LC 214/2025, art. 519 c/c art. 544, III, e Anexos XVIII a XXII ({referencia})",
+                inicio_fonte=f"Resolução CGSN 196/2026, art. 3º, Anexos I a V ({referencia})",
                 fim_fonte=(
-                    "sem fim: última tabela dos Anexos XVIII a XXII"
+                    "sem fim: última tabela dos Anexos I a V"
                     if fim is None
-                    else f"LC 214/2025, Anexos XVIII a XXII: tabela seguinte a partir de {fim:%Y}"
+                    else f"Resolução CGSN 196/2026, Anexos I a V: tabela seguinte a partir de {fim:%Y}"
                 ),
                 faixas=por_faixa,
                 partilhas=montar_partilha({"anexos": por_partilha}),
-                fontes=_fontes_lc214(referencia),
+                fontes=_fontes_de_2027(referencia),
             )
         )
     return tuple(tabelas)
 
 
-def _fontes_lc214(referencia: str) -> tuple[Fonte, ...]:
+def _fontes_de_2027(referencia: str) -> tuple[Fonte, ...]:
     return (
         Fonte(
             documento=LC214.documento,
-            referencia=f"art. 18 §1º-A da LC 123/2006; art. 519 e Anexos XVIII a XXII da LC 214/2025 (redação dos "
-            f"Anexos I a V da LC 123 a partir de 2027, art. 544, III), {referencia}",
+            referencia="art. 18 §1º-A da LC 123/2006; art. 519 e Anexos XVIII a XXII da LC 214/2025 (a partir de 2027, "
+            "art. 544, III), a que os anexos da resolução dão execução",
             arquivo=LC214.arquivo,
             sha256=LC214.sha256,
         ),
         Fonte(
-            documento="Alíquotas e partilha extraídas da LC 214/2025 (scripts/extrair_simples_lc214.py)",
-            referencia="Anexos XVIII a XXII: 'Alíquota', 'Valor a Deduzir (em R$)' e 'Percentual de Repartição dos "
-            "Tributos', texto vigente (o riscado é descartado)",
-            arquivo=ARQUIVO_LC214_ROTULO,
-            sha256=_sha256(ARQUIVO_LC214),
+            documento="Anexos I a V da Resolução CGSN 196/2026, extraídos (scripts/extrair_simples_cgsn196.py)",
+            referencia=f"alíquota nominal, valor a deduzir e repartição dos tributos, {referencia}",
+            arquivo=ARQUIVO_DE_2027_ROTULO,
+            sha256=_sha256(ARQUIVO_DE_2027),
         ),
     )
 
 
 @lru_cache(maxsize=1)
-def tabelas_lc214() -> tuple[TabelaSimples, ...]:
-    return montar_tabelas_lc214(json.loads(ARQUIVO_LC214.read_text(encoding="utf-8")))
+def tabelas_de_2027() -> tuple[TabelaSimples, ...]:
+    return montar_tabelas_de_2027(json.loads(ARQUIVO_DE_2027.read_text(encoding="utf-8")))
 
 
 def tabela_vigente(competencia: date) -> TabelaSimples:
-    """Tabela da competência: LC 123 (Anexos I a V) até 2026; LC 214 (Anexos XVIII a XXII) de 2027 em diante."""
+    """Tabela da competência: LC 123 (Anexos I a V) até 2026; Resolução CGSN 196/2026 de 2027 em diante."""
     janela = exigir_vigencia(competencia)
     if competencia < janela.fim_exclusivo:
         return _tabela_lc123(janela)
-    for tabela in tabelas_lc214():
+    for tabela in tabelas_de_2027():
         if tabela.inicio <= competencia and (
             tabela.fim_exclusivo is None or competencia < tabela.fim_exclusivo
         ):
             return tabela
     raise SemTabelaVigente(
         f"não há tabela do Simples carregada para a competência {competencia:%Y-%m}: a da LC 123 vale até antes "
-        f"de {janela.fim_exclusivo:%Y-%m} e a da LC 214/2025 começa em {tabelas_lc214()[0].inicio:%Y-%m}",
+        f"de {janela.fim_exclusivo:%Y-%m} e a da Resolução CGSN 196/2026 começa em {tabelas_de_2027()[0].inicio:%Y-%m}",
         fonte_faltante=f"tabela vigente em {competencia:%Y-%m}, entre as duas carregadas",
     )
 
@@ -800,12 +799,12 @@ __all__ = [
     "exigir_vigencia",
     "fontes",
     "montar_partilha",
-    "montar_tabelas_lc214",
+    "montar_tabelas_de_2027",
     "montar_vigencia",
     "partilhas",
     "percentuais_da_faixa",
     "repartir",
     "tabela_vigente",
-    "tabelas_lc214",
+    "tabelas_de_2027",
     "vigencia",
 ]

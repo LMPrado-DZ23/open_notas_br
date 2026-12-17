@@ -40384,7 +40384,7 @@
               }
             ],
             "title": "Vigencia Fim Exclusivo",
-            "description": "fim exclusivo da tabela usada; null quando a tabela vale sem data de fim (Anexos XVIII a XXII da LC 214/2025, de 2033 em diante)"
+            "description": "fim exclusivo da tabela usada; null quando a tabela vale sem data de fim (de 2033 em diante)"
           },
           "fontes": {
             "items": {

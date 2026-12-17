@@ -32,13 +32,14 @@ from app.tributario.simples_previa import (
     FonteCorrompida,
     calcular_previa,
     competencia_de,
-    montar_tabelas_lc214,
+    montar_tabelas_de_2027,
     tabela_vigente,
 )
 from scripts import extrair_simples_lc214
 
 RAIZ = Path(__file__).resolve().parent.parent
-ARQUIVO = RAIZ / simples_previa.ARQUIVO_LC214_ROTULO
+ARQUIVO_ROTULO = "sources/oficiais/motor-tributario-3-2026-12-14/simples-anexos-XVIII-a-XXII.json"
+ARQUIVO = RAIZ / ARQUIVO_ROTULO
 
 
 def _bruto() -> dict:
@@ -79,10 +80,7 @@ def test_hash_da_tabela_e_o_do_manifesto() -> None:
     manifesto = {
         f["arquivo"]: f["sha256"] for f in dados["fontes"] if "arquivo" in f and "sha256" in f
     }
-    assert (
-        hashlib.sha256(ARQUIVO.read_bytes()).hexdigest()
-        == manifesto[simples_previa.ARQUIVO_LC214_ROTULO]
-    )
+    assert hashlib.sha256(ARQUIVO.read_bytes()).hexdigest() == manifesto[ARQUIVO_ROTULO]
     assert manifesto[regimes.LC214.arquivo] == regimes.LC214.sha256
 
 
@@ -161,17 +159,17 @@ def test_anexo_i_em_2027_com_cbs_e_ibs() -> None:
         "ICMS": "452.20",
         "IBS": "2.26",
     }
-    assert previa.versao_regra == "LC214-ANEXOS-XVIII-XXII-2027-2028"
+    assert previa.versao_regra == "CGSN196-ANEXOS-I-V-2027-2028"
     assert (str(previa.vigencia_inicio), str(previa.vigencia_fim_exclusivo)) == (
         "2027-01-01",
         "2029-01-01",
     )
-    assert "Anexos XVIII a XXII" in previa.passos[0]
+    assert "Resolução CGSN 196/2026" in previa.passos[0]
     arquivos = {fonte.arquivo: fonte.sha256 for fonte in previa.fontes}
     assert arquivos[regimes.LC214.arquivo] == regimes.LC214.sha256
     assert (
-        arquivos[simples_previa.ARQUIVO_LC214_ROTULO]
-        == hashlib.sha256(ARQUIVO.read_bytes()).hexdigest()
+        arquivos[simples_previa.ARQUIVO_DE_2027_ROTULO]
+        == hashlib.sha256(simples_previa.ARQUIVO_DE_2027.read_bytes()).hexdigest()
     )
 
 
@@ -190,7 +188,7 @@ def test_anexo_ii_em_2030_tem_ipi_cbs_e_ibs() -> None:
         "ICMS": "115.20",
         "IBS": "28.80",
     }
-    assert previa.versao_regra == "LC214-ANEXOS-XVIII-XXII-2030"
+    assert previa.versao_regra == "CGSN196-ANEXOS-I-V-2030"
 
 
 def test_anexo_iii_em_2033_sem_iss_e_sem_fim_de_vigencia() -> None:
@@ -209,24 +207,26 @@ def test_anexo_iii_em_2033_sem_iss_e_sem_fim_de_vigencia() -> None:
         "IBS": "646.40",
     }
     assert previa.vigencia_fim_exclusivo is None
-    assert previa.versao_regra == "LC214-ANEXOS-XVIII-XXII-2033-EM-DIANTE"
+    assert previa.versao_regra == "CGSN196-ANEXOS-I-V-2033-EM-DIANTE"
     assert "sem fim" in previa.passos[0]
 
 
 def test_aliquota_da_6a_faixa_muda_em_2029() -> None:
-    """Anexo I, 6ª faixa: 18,90% em 2027-2028 e 19,00% de 2029 em diante; valor a deduzir igual."""
-    antes = tabela_vigente(competencia_de("2028-12")).faixas["I"][5]
-    depois = tabela_vigente(competencia_de("2029-01")).faixas["I"][5]
-    assert (antes.aliquota_nominal, depois.aliquota_nominal) == (Decimal("18.90"), Decimal("19.00"))
-    assert antes.valor_a_deduzir == depois.valor_a_deduzir == Decimal("378000.00")
+    """Anexo II: 29,90% em 2027-2028 e 30,00% de 2029 em diante. No Anexo I a lei também sobe (18,90% para 19,00%), mas
+    a Resolução CGSN 196/2026 não: `test_simples_cgsn196.py`."""
+    antes = tabela_vigente(competencia_de("2028-12")).faixas["II"][5]
+    depois = tabela_vigente(competencia_de("2029-01")).faixas["II"][5]
+    assert (antes.aliquota_nominal, depois.aliquota_nominal) == (Decimal("29.90"), Decimal("30.00"))
+    assert antes.valor_a_deduzir == depois.valor_a_deduzir == Decimal("720000.00")
+    da_lei = [
+        t["faixas"][5]["aliquota_nominal_percentual"] for t in _bruto()["anexos"]["I"]["aliquotas"]
+    ]
+    assert da_lei == ["18.90", "19.00"]
 
 
 def test_ultima_competencia_da_lc_123_e_primeira_da_lc_214() -> None:
     assert tabela_vigente(competencia_de("2026-12")).versao_regra == "LC123-LC155-2018"
-    assert (
-        tabela_vigente(competencia_de("2027-01")).versao_regra
-        == "LC214-ANEXOS-XVIII-XXII-2027-2028"
-    )
+    assert tabela_vigente(competencia_de("2027-01")).versao_regra == "CGSN196-ANEXOS-I-V-2027-2028"
 
 
 def test_sexta_faixa_sem_icms_e_ibs_e_recusa() -> None:
@@ -266,14 +266,14 @@ def test_vigencia_com_buraco_e_fonte_corrompida() -> None:
     for dados in bruto["anexos"].values():
         dados["partilhas"][1]["inicio"] = "2029-06-01"
     with pytest.raises(FonteCorrompida, match="não continua"):
-        montar_tabelas_lc214(bruto)
+        montar_tabelas_de_2027(bruto)
 
 
 def test_anexo_sem_partilha_da_vigencia_e_fonte_corrompida() -> None:
     bruto = copy.deepcopy(_bruto())
     del bruto["anexos"]["IV"]["partilhas"][2]
-    with pytest.raises(FonteCorrompida, match="Anexo XXI sem partilha"):
-        montar_tabelas_lc214(bruto)
+    with pytest.raises(FonteCorrompida, match="Anexo IV sem partilha"):
+        montar_tabelas_de_2027(bruto)
 
 
 # ------------------------------------------------------------------------- rota HTTP
@@ -294,7 +294,7 @@ async def test_rota_da_previa_em_2027_e_em_2033(cliente, tenant_pronto) -> None:
     partes = {parte["tributo"]: parte["valor"] for parte in corpo["partilha"]}
     assert (partes["CBS"], partes["IBS"]) == ("203.89", "2.26")
     assert corpo["vigencia_fim_exclusivo"] == "2029-01-01"
-    assert corpo["versao_regra"] == "LC214-ANEXOS-XVIII-XXII-2027-2028"
+    assert corpo["versao_regra"] == "CGSN196-ANEXOS-I-V-2027-2028"
 
     resposta = await cliente.post(
         "/v1/tributario/simples/previa",

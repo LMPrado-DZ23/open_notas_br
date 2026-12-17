@@ -253,8 +253,7 @@ class PreviaSimplesOut(BaseModel):
     vigencia_inicio: str
     vigencia_fim_exclusivo: str | None = Field(
         description=(
-            "fim exclusivo da tabela usada; null quando a tabela vale sem data de fim (Anexos XVIII a XXII da LC "
-            "214/2025, de 2033 em diante)"
+            "fim exclusivo da tabela usada; null quando a tabela vale sem data de fim (de 2033 em diante)"
         )
     )
     fontes: list[FonteOut]

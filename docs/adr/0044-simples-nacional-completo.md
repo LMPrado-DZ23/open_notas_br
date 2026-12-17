@@ -16,6 +16,8 @@
 | R190 | Resolução CGSN 190/2026, que dá à R140 a redação de 2027 | `sources/oficiais/simples-completo-2026-12-17/resolucao-cgsn-190-2026-vigente.json` |
 | R196 | Resolução CGSN 196/2026, que altera a R140 e a R190 | `.../resolucao-cgsn-196-2026-vigente.json` |
 | R191, R195, R198 | Resoluções CGSN 191, 195 e 198/2026 | `.../resolucao-cgsn-19x-2026-vigente.json` |
+| ANX | Anexos I a V da R196 (vigentes) e da R190 | `.../anexos/` |
+| XII | Anexo XII da R140: sublimites de 2007 a 2020 | `.../anexos/resolucao-cgsn-140-XII.pdf` |
 | LC 227 | Lei Complementar 227/2026 | `.../lcp227-2026.htm` |
 | MAN | Manual do PGDAS-D de 13/11/2026, válido até o PA 12/2026 | `.../manual-pgdas-d-2018-2026-v20261113.pdf` |
 | P&R | Perguntas e Respostas do Simples Nacional | `.../perguntas-e-respostas-simples-nacional.pdf` |
@@ -25,8 +27,7 @@
 
 O número depois de `#` é o `idSegmento`. Segmento da R140 com `agendado: true` avisa que a redação muda em
 01/01/2027, mas vem sem texto: o texto está na R190, lida com a R196, que revoga parte dela (entre outros, o inciso III
-do art. 21) e traz a redação final desses pontos. Os anexos I a V das duas resoluções são PDF que o JSON só nomeia; a
-tabela usada é a da lei (Anexos XVIII a XXII da LC 214).
+do art. 21) e traz a redação final desses pontos.
 
 ## Regras até 12/2026
 
@@ -60,14 +61,15 @@ tabela usada é a da lei (Anexos XVIII a XXII da LC 214).
 | Regime de caixa só na base do mês; limites e alíquota pela competência | R140, arts. 16, 19 e 20; MAN ex. 7 | #1892127, #1892144; p. 113-114 |
 | PA 12/2026 no regime de caixa integra o que falta receber | R140, art. 144-C (R196) | #2750689 a #2750691 |
 
-Sublimites por ano: 2018, R$ 1,8 milhão no Acre, Amapá e Roraima e R$ 3,6 milhões nos demais (MAN, p. 79); 2025 e
-2026, R$ 3,6 milhões em todas as UFs (NOT). De 2019 a 2024 não há fonte no repositório.
+Sublimites por ano: R$ 1,8 milhão no Acre, Amapá e Roraima em 2018 e 2019, e no Acre e Amapá em 2020, com R$ 3,6
+milhões nos demais (XII, e MAN, p. 79); 2025 e 2026, R$ 3,6 milhões em todas as UFs (NOT). De 2021 a 2024 não há fonte
+no repositório.
 
 ## Regras de 2027 em diante
 
 | Regra | Fonte | Segmento |
 |---|---|---|
-| Anexos novos por vigência, com CBS e IBS | LC 214, art. 519 (já no ADR-019) | |
+| Anexos novos por vigência, com CBS e IBS | ANX da R196; LC 214, art. 519 | #2750392 a #2750400 |
 | RBT12 e FS12: 12 meses antecedentes ao mês anterior ao PA (PA 01/2027 = 12/2025 a 11/2026) | R190: arts. 21, II, a, e 26, I e II; LC 123, art. 18, §§1º, 1º-A, 5º-K e 24 | #2723457, #2723509, #2723510 |
 | Início de atividade: meses 1 e 2 na 1ª faixa; do 3º ao 13º, média dos meses da janela x 12; do 14º em diante, regra geral | R190: art. 22, §§2º e 4º | #2723464 a #2723470 |
 | Fator R de 0,28 (Anexo III) nos dois primeiros meses, sem olhar a folha | R190: art. 26, §6º | #2723518 |
@@ -102,6 +104,31 @@ O lote nasceu sem a R190, só com a lei e a P&R. Com o texto em mãos:
 
 A R191 (NFS-e nacional obrigatória) e a R195 (DASN-Simei como documento do MEI) não mudam a apuração.
 
+### Anexos da resolução contra os da lei
+
+`scripts/extrair_simples_cgsn196.py` lê os cinco PDF da R196 e grava `simples-anexos-cgsn-196.json`, que o motor passa a
+usar de 2027 em diante no lugar da tabela da LC 214. `tests/test_simples_cgsn196.py` compara os dois por inteiro: 10
+tabelas de alíquota (receita, alíquota nominal e parcela a deduzir) e 30 de partilha, por faixa, tributo e vigência.
+
+| Célula | Resolução CGSN 196/2026 | LC 214/2025 |
+|---|---|---|
+| Anexo I, 6ª faixa, alíquota nominal, de 2029 em diante | **18,90%** (Anexo I, p. 1) | **19,00%** (Anexo XVIII) |
+
+As outras células são iguais. Também conferem com o motor a tabela da nota (*) (redistribuição do ISS) e as fórmulas de
+ICMS, ISS e IBS acima da 5ª faixa. Duas diferenças de texto não mudam conta: na nota de 2027-2028 a lei diz "tributos
+federais" e a resolução "tributos federais e IBS" (as duas tabelas dão parte ao IBS); e a partilha de 2030 dos Anexos
+III e IV da resolução não traz data de fim, que a tabela de 2031 encerra.
+
+**Decisão:** para o DAS vale a resolução vigente, 18,90%. **Ponto a acompanhar:** parece erro de edição da resolução.
+Nos Anexos II a V a 6ª faixa sobe 0,1 ponto em 2029, na lei e na resolução, e só o comércio ficou parado; a R190 já
+trazia o mesmo número. Se o CGSN corrigir, basta versionar o PDF novo e rodar o extrator. O efeito é de 0,10% da
+receita de quem está na 6ª faixa do comércio, a partir de 01/2029; 2027 e 2028 não mudam.
+
+### Anexo Único da R190
+
+Traz os valores fixos mensais de ICMS, ISS, CBS e IBS do MEI (Anexo XIII da R140) de 2027 a 2033. Não muda nada desta
+etapa: o MEI paga valor fixo e não passa pela apuração segregada. Fica versionado para quando o DAS do MEI entrar.
+
 ### MEI
 
 A R198 eleva o limite anual do MEI de R$ 81.000,00 para R$ 110.000,00 (art. 100; R$ 9.166,67 por mês no início de
@@ -135,7 +162,6 @@ limite: o MEI paga valor fixo e não passa por esta apuração. Nenhuma regra no
 
 | Caso | Falta |
 |---|---|
-| Sublimite de 2019 e 2020 | Anexo XII da R140: o JSON traz só o nome do PDF |
 | Sublimite de 2021 a 2024 | Portarias CGSN anuais |
 | IPI e ISS simultâneos com ISS acima de 5% | regra de como o excedente do ISS do Anexo III se reparte entre os tributos do Anexo II; nem a LC 123, nem a R140 com a R190 e a R196 dizem |
 | Empresa excluída pelo limite | não há DAS: é recusa com a data da exclusão, não falta de fonte |

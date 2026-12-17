@@ -404,7 +404,7 @@ class TestRecusas:
         previa = calcular_previa(
             anexo="I", competencia="2027-01", rbt12="300000", receita_mes="1000"
         )
-        assert previa.versao_regra == "LC214-ANEXOS-XVIII-XXII-2027-2028"
+        assert previa.versao_regra == "CGSN196-ANEXOS-I-V-2027-2028"
         assert [parte.tributo for parte in previa.partilha] == [
             "IRPJ",
             "CSLL",

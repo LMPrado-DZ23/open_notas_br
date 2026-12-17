@@ -35,10 +35,12 @@ LIMITE_ANUAL: Final = Decimal("4800000.00")
 #: Sublimites de ICMS e ISS (art. 9º, caput e §1º); de 2027 em diante só o primeiro (LC 123/2006, art. 13-A).
 SUBLIMITE_OBRIGATORIO: Final = Decimal("3600000.00")
 SUBLIMITE_FACULTATIVO: Final = Decimal("1800000.00")
-#: UFs com o sublimite facultativo, por ano com fonte no repositório: manual do PGDAS-D, p. 79 (2018), e a
-#: notícias oficiais das Portarias CGSN 49/2024 (2025) e 54/2025 (2026): nenhuma nos dois.
+#: UFs com o sublimite facultativo, por ano com fonte no repositório: Anexo XII da Res. CGSN 140/2018 (2018 a 2020) e
+#: as notícias oficiais das Portarias CGSN 49/2024 (2025) e 54/2025 (2026): nenhuma nos dois.
 UFS_COM_SUBLIMITE_FACULTATIVO: Final[dict[int, frozenset[str]]] = {
     2018: frozenset({"AC", "AP", "RR"}),
+    2019: frozenset({"AC", "AP", "RR"}),
+    2020: frozenset({"AC", "AP"}),
     2025: frozenset(),
     2026: frozenset(),
 }
@@ -185,11 +187,7 @@ def sublimite_da_uf(uf: str, ano: int) -> Decimal:
         return SUBLIMITE_OBRIGATORIO
     adotantes = UFS_COM_SUBLIMITE_FACULTATIVO.get(ano)
     if adotantes is None:
-        falta = (
-            "Anexo XII da Resolução CGSN 140/2018 (sublimites de 2019 e 2020)"
-            if ano <= 2020
-            else f"Portaria CGSN com os sublimites de {ano}"
-        )
+        falta = f"Portaria CGSN com os sublimites de {ano}"
         raise NaoSuportado(
             f"não suportado: sublimite de {uf} em {ano} sem fonte ({falta})",
             codigo="SIMPLES_SUBLIMITE_SEM_FONTE",

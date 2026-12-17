@@ -435,12 +435,12 @@ async def test_sem_chave_e_401(cliente) -> None:
 
 
 def test_enums_do_contrato_cobrem_as_tabelas() -> None:
-    from app.tributario.simples_previa import partilhas, tabelas_lc214
+    from app.tributario.simples_previa import partilhas, tabelas_de_2027
     from app.tributario.simples_receita import QUALIFICACOES
 
     colunas = {
         c
-        for t in (partilhas(), *(x.partilhas for x in tabelas_lc214()))
+        for t in (partilhas(), *(x.partilhas for x in tabelas_de_2027()))
         for p in t.values()
         for c in p.colunas
     }

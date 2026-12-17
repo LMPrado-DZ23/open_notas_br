@@ -4236,6 +4236,18 @@ fontes:
     status_coleta: coletado
     uso: >
       Aliquotas, parcela a deduzir e partilha por ano, de 2027 em diante.
+  - id: F-SN-ANEXOS-CGSN-196-JSON
+    requisito: [EM03-A0]
+    orgao: "Derivado dos PDF dos Anexos I a V da Resolucao CGSN 196/2026"
+    titulo: "Aliquotas, valor a deduzir, partilha, redistribuicao do ISS e formulas da 6a faixa do Simples de 2027 em diante"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/simples-anexos-cgsn-196.json
+    bytes: 102390
+    sha256: b488e28c08bddbae2568980e1ba7d3f0c1f983f2f5e8633e11056311b1163076
+    data_acesso: "2026-12-17"
+    tipo: "JSON gerado por scripts/extrair_simples_cgsn196.py (--check confere com os PDF)"
+    status_coleta: coletado
+    uso: >
+      Calculo do DAS de 2027 em diante (previa e apuracao do Simples). tests/test_simples_cgsn196.py compara com a LC 214, celula a celula.
   - id: F-SN-RES-CGSN-190-ANEXO-I
     requisito: [EM03-A0]
     orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
@@ -4633,7 +4645,7 @@ fontes:
     data_acesso: "2026-12-14"
     tipo: "JSON gerado por scripts/extrair_simples_lc214.py (--check confere com o HTML)"
     status_coleta: coletado
-    uso: "Previa do DAS de 2027 em diante, com CBS e IBS na partilha (POST /v1/tributario/simples/previa)."
+    uso: "Comparacao com os Anexos I a V da Resolucao CGSN 196/2026, que o calculo usa (tests/test_simples_cgsn196.py)."
   # --- Leiaute 1.02 da NFS-e nacional (NT 009 v1.02, Releases 1 a 3) e NT 008 v1.03 do DANFSe --------------------
   # Coletados pelo dono em 14/12/2026 (commit 24bc62c) nas páginas "Documentação Atual" e "RTC" do portal. O commit
   # registra que os arquivos homônimos da seção de produção restrita (08/12 e 10/12) têm o mesmo sha256. O link
