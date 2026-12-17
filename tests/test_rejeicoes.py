@@ -185,7 +185,7 @@ class TestOrientacao:
         consultar = [r for r in rejeicoes.listar() if r.classe is rejeicoes.CONSULTAR]
         assert {(r.fonte, r.codigo) for r in consultar} == {
             (fonte, codigo) for fonte in ("nfe", "cte", "mdfe") for codigo in ("204", "539")
-        } | {("dce", "452"), ("dce", "453")}
+        } | {("dce", "451"), ("dce", "452"), ("dce", "453")}
         # 453 da DC-e não diz "Duplicidade": é a mesma DC-e já cancelada na base (Anexo I, B06-30).
         assert all(
             "Duplicidade" in r.mensagem for r in consultar if (r.fonte, r.codigo) != ("dce", "453")
