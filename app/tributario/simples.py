@@ -207,7 +207,7 @@ def faixa_de(
     )
 
 
-def aliquota_efetiva_fracao(faixa: Faixa, rbt12: Decimal) -> Fraction:
+def aliquota_efetiva_fracao(faixa: Faixa, rbt12: Decimal | Fraction) -> Fraction:
     """A fórmula como **fração exata**, em percentual: `(RBT12 x nominal - 100 x dedução) / RBT12`.
 
     Numerador e denominador ficam inteiros até o fim. Dividir antes, em `Decimal` de 28 dígitos, truncava a
