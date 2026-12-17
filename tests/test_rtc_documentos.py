@@ -221,6 +221,13 @@ EM_2027 = {"emissao": DIA_2027}
         pytest.param(_item(VENDA, _g(cbs=0)), {"crt": "2"}, id="excesso-de-sublimite"),
         # Código que só a calculadora da Receita tem: a existência e a alíquota ficam com o autorizador.
         pytest.param(_item("000007", _g(uf=7)), EM_2027, id="so-na-calculadora"),
+        pytest.param(_item("300001"), EM_2027, id="cst-so-na-calculadora"),
+        # A UB14-20 fala do par do IBSCBS; o par da tributação regular não tem regra na NT.
+        pytest.param(
+            _item("550001", _g(uf=0, cbs=0, gTribRegular={**REGULAR, "CSTReg": "410"})),
+            {},
+            id="par-da-regular-sem-regra",
+        ),
     ],
 )
 def test_aceita_o_que_a_norma_aceita(item, ctx) -> None:

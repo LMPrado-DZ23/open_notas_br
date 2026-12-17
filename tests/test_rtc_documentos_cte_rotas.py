@@ -13,7 +13,11 @@ from decimal import Decimal as D
 from typing import Any
 
 import pytest
+from app.core.catalogo_erros import ErroDeCliente
 from app.cte import ibscbs as cte
+from app.cte import ibscbs_pedido
+from app.cte.schemas import CTeIn
+from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
 from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
 from sqlalchemy import func, select
@@ -163,6 +167,30 @@ def test_mensagem_do_cte_cita_norma_regra_rejeicao_e_valores() -> None:
         "NT CT-e 2025.001 v1.14b, regra 005, rejeição 314: IBSCBS/gIBSCBS; "
         "NT CT-e 2026.004 v1.02, §3, rejeição 326: IBSCBS/gCBS/pCBS (recebido 8000, esperado [9000])"
     )
+
+
+def test_pedido_do_cte_usa_o_ambiente_da_emissao() -> None:
+    """Em 2026, as alíquotas de 2027 só em homologação (NT CT-e 2026.004 v1.02 §3)."""
+    valores = ibscbs_2026()["valores"]
+    valores.update(ibs_uf={"aliquota": "0.05", "valor": "0.05"})
+    valores.update(ibs_mun={"aliquota": "0.05", "valor": "0.05"})
+    pedido = CTeIn(**pedido_cte(ibscbs=ibscbs_2026(valores=valores)))
+
+    def conferir(ambiente: AmbienteFiscal) -> None:
+        ibscbs_pedido.conferir(
+            [(None, pedido.ibscbs)],
+            emitente=pedido.emitente,
+            data_emissao=pedido.data_emissao,
+            ambiente=ambiente,
+        )
+
+    conferir(AmbienteFiscal.HOMOLOGACAO)
+    with pytest.raises(ErroDeCliente) as exc:
+        conferir(AmbienteFiscal.PRODUCAO)
+    assert [d["campo"] for d in exc.value.extras["detalhes"]] == [
+        "IBSCBS/gIBSUF/pIBSUF",
+        "IBSCBS/gIBSMun/pIBSMun",
+    ]
 
 
 # ------------------------------------------------------------------ rotas
