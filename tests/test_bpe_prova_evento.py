@@ -167,3 +167,28 @@ async def test_consulta_nao_aceita_proc_sem_os_campos(
     assert consulta.status_code == 200 and consulta.json()["cancelado"] is False
     sessao_db.expire_all()
     assert (await sessao_db.scalars(select(NfeEvento))).one().proc_evento is None
+
+
+async def test_consulta_com_evento_de_outra_sequencia_grava_so_o_deste(
+    cliente, tenant, transporte_falso, sessao_db
+) -> None:
+    """A consulta lista vários `procEventoBPe`: o de outra sequência é pulado, e o desta linha prova o cancelamento."""
+    _, chave = await _autorizado(cliente, tenant, transporte_falso)
+    v2._autorizador(transporte_falso, lambda _corpo: c.ret_evento(chave, chBPe=None))
+    assert (await _cancelar_v1(cliente, tenant, chave)).status_code == 504
+    sessao_db.expire_all()
+    assinado = (await sessao_db.scalars(select(NfeEvento))).one().xml_evento.encode()
+    retorno = desenvelopar(c.ret_evento(chave), servicos_soap.BPE_RECEPCAO_EVENTO)
+    proc = evento.montar_proc(assinado, retorno).decode().split("?>", 1)[1]
+    outro = proc.replace("<nSeqEvento>1</nSeqEvento>", "<nSeqEvento>2</nSeqEvento>")
+    assert outro != proc
+    v2._autorizador(
+        transporte_falso, lambda _corpo: c.ret_cons_sit(chave, cstat="101", eventos=outro + proc)
+    )
+
+    consulta = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+
+    assert consulta.json()["cancelado"] is True, consulta.text
+    sessao_db.expire_all()
+    (gravado,) = (await sessao_db.scalars(select(NfeEvento))).all()
+    assert gravado.sequencia == 1 and gravado.proc_evento is not None

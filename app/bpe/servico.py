@@ -457,8 +457,7 @@ def _pedido_confere(proc: etree._Element, linha: NfeEvento, *, chave: str, ambie
     escolheram a linha, e o retorno os repete: `_confere`) e o mesmo `detEvento` que enviamos. Pedido de outro bilhete,
     de outro ambiente ou com outro conteúdo não prova a linha."""
     inf = proc.find(f"{{{NS}}}eventoBPe/{{{NS}}}infEvento")
-    if inf is None:
-        return False
+    assert inf is not None  # obrigatório no procEventoBPe validado
 
     def campo(tag: str) -> str:
         return (inf.findtext(f"{{{NS}}}{tag}") or "").strip()
@@ -490,8 +489,6 @@ async def _provas_dos_eventos(
     validos = _eventos_do_leiaute(situacao)
     for linha in linhas:
         for item, proc in validos:
-            if item.tipo != linha.tipo_evento or item.sequencia != linha.sequencia:
-                continue
             retorno = proc.find(f"{{{NS}}}retEventoBPe")
             assert retorno is not None  # obrigatório no procEventoBPe validado
             resultado = evento.interpretar_retorno(retorno)
