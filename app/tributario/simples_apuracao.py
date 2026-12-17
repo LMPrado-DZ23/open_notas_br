@@ -905,7 +905,7 @@ def _centavo_minimo(parcelas: list[ParcelaApurada]) -> None:
                 por_tributo[linha.tributo].append((indice, linha))
     for linhas in por_tributo.values():
         indice, maior = max(linhas, key=lambda par: par[1].valor_exato)
-        if maior.valor_exato == 0 or any(linha.valor for _, linha in linhas):
+        if maior.valor_exato == 0 or maior.valor:
             continue
         alvo = parcelas[indice]
         parcelas[indice] = replace(

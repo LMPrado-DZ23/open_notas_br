@@ -97,7 +97,7 @@ def test_redistribuicao_soma_um_mesmo_quando_a_tabela_da_lei_nao_soma_cem() -> N
     assert redistribuicao_do_iss("III", date(2030, 1, 1), partilha)["CPP"] == Fraction(5930, 10000)
 
 
-def test_sublimites_de_2018_no_manual_e_de_2026_na_noticia() -> None:
+def test_sublimites_de_2018_no_manual_e_de_2025_e_2026_nas_noticias() -> None:
     pagina = PdfReader(PASTA / "manual-pgdas-d-2018-2026-v20261113.pdf").pages[78].extract_text()
     texto = " ".join(pagina.split())
     assert (
