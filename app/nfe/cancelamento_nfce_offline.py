@@ -29,6 +29,7 @@ from app.nfe.evento import (
     validar_env_evento,
 )
 from app.nfe.validacao import MAX_XML_BYTES, ErroValidacaoNFe
+from notasbr.cadastros import forma_cnpj
 
 
 class CancelamentoNfceInvalido(ValueError):
@@ -218,7 +219,7 @@ def _cnpj_do_xml_assinado(xml_assinado: str, chave: str) -> str:
     if len(infos) != 1 or infos[0].get("Id") != f"NFe{chave}":
         raise CancelamentoNfceInvalido("XML assinado não corresponde à chave da NFC-e")
     cnpjs = infos[0].xpath("./nfe:emit/nfe:CNPJ/text()", namespaces=namespaces)
-    if len(cnpjs) != 1 or not re.fullmatch(r"\d{14}", cnpjs[0]):
+    if len(cnpjs) != 1 or not forma_cnpj(cnpjs[0]):
         raise CancelamentoNfceInvalido("XML assinado não contém CNPJ válido do emitente")
     return cnpjs[0]
 

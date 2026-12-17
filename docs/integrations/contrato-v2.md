@@ -8,8 +8,47 @@
 | Método | Rota | Para quê | Parâmetros |
 |---|---|---|---|
 | `GET` | `/v2/capacidades` | O que cada modelo faz no contrato v2 | — |
+| `POST` | `/v2/nf3e/documentos` | Emite a NF3e: confere, monta, assina, valida no XSD e transmite | `Idempotency-Key` (header, obrigatório) |
+| `GET` | `/v2/nf3e/documentos/{referencia}` | Estado da NF3e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nf3e/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nf3e/documentos/{referencia}/eventos` | Pede o cancelamento (110111) da NF3e, com prova | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nf3e/documentos/{referencia}/eventos/{idempotencia}/reconsultar` | Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório), `idempotencia` (path, obrigatório) |
+| `GET` | `/v2/nf3e/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNF3e) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
+| `GET` | `/v2/nf3e/documentos/{referencia}/pdf` | DANF3E gerado do XML; sem prova, com a marca de sem valor fiscal | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nf3e/documentos/{referencia}/reconsultar` | Consulta a autoridade (NF3eConsulta) e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nf3e/documentos/{referencia}/xml` | XML autorizado com o protocolo (nf3eProc) | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nfag/documentos` | Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
+| `GET` | `/v2/nfag/documentos/{referencia}` | Estado da NFAg com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfag/documentos/{referencia}/eventos` | Linha do tempo de eventos da NFAg com prova | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nfag/documentos/{referencia}/eventos` | Eventos do emitente da NFAg com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfag/documentos/{referencia}/eventos-fisco` | Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFAg §3.6.2) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfag/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNFAg, ONB-052) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
+| `GET` | `/v2/nfag/documentos/{referencia}/pdf` | DANFAG gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051) | `referencia` (path, obrigatório), `formato` (query), `If-None-Match` (header) |
+| `POST` | `/v2/nfag/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfag/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfagProc) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfag/status-servico` | Status do serviço de autorização da NFAg na UF (NFAgStatusServico); simulação responde 107 | `uf` (query, obrigatório), `ambiente` (query) |
 | `GET` | `/v2/nfce/credenciais/csc` | CSC configurados da NFC-e: só metadados (existe, idToken, datas) | — |
 | `PUT` | `/v2/nfce/credenciais/csc` | Grava (ou troca) o CSC e o idToken da NFC-e de uma UF e ambiente; o CSC nunca volta | — |
+| `POST` | `/v2/nfcom/documentos` | Emite a NFCom: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
+| `GET` | `/v2/nfcom/documentos/{referencia}` | Estado da NFCom com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfcom/documentos/{referencia}/eventos` | Linha do tempo de eventos da NFCom com prova | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nfcom/documentos/{referencia}/eventos` | Eventos do emitente da NFCom com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfcom/documentos/{referencia}/eventos-fisco` | Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFCom §3.6.2) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNFCom, ONB-052) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
+| `GET` | `/v2/nfcom/documentos/{referencia}/pdf` | DANFE-COM gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051) | `referencia` (path, obrigatório), `formato` (query), `If-None-Match` (header) |
+| `POST` | `/v2/nfcom/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfcom/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfcomProc) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfcom/status-servico` | Status do serviço de autorização da NFCom na UF (NFComStatusServico); simulação responde 107 | `uf` (query, obrigatório), `ambiente` (query) |
+| `POST` | `/v2/nfgas/documentos` | Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
+| `GET` | `/v2/nfgas/documentos/{referencia}` | Estado da NFGás com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfgas/documentos/{referencia}/eventos` | Linha do tempo de eventos da NFGás com prova | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nfgas/documentos/{referencia}/eventos` | Eventos do emitente da NFGás com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfgas/documentos/{referencia}/eventos-fisco` | Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFGás §3.6.2) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNFGas, ONB-052) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
+| `GET` | `/v2/nfgas/documentos/{referencia}/pdf` | DANFGas gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051) | `referencia` (path, obrigatório), `formato` (query), `If-None-Match` (header) |
+| `POST` | `/v2/nfgas/documentos/{referencia}/reconsultar` | Consulta a autoridade agora e grava o veredito (nunca reenvia) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfgas/documentos/{referencia}/xml` | XML autorizado com o protocolo (nfgasProc) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfgas/status-servico` | Status do serviço de autorização da NFGás na UF (NFGasStatusServico); simulação responde 107 | `uf` (query, obrigatório), `ambiente` (query) |
 | `GET` | `/v2/preflight` | O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, série, ambiente | `modelo` (query, obrigatório), `ambiente` (query, obrigatório), `cnpj` (query, obrigatório), `uf` (query), `municipio` (query), `serie` (query), `versao_qrcode` (query) |
 | `GET` | `/v2/recebidos` | Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas | `modelo` (query), `cursor` (query), `limite` (query), `ambiente` (query), `interessado` (query), `emitente` (query), `situacao` (query), `manifestacao` (query), `tipo` (query), `emitido_de` (query), `emitido_ate` (query) |
 | `GET` | `/v2/recebidos/controle` | Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente | `modelo` (query), `ambiente` (query), `interessado` (query) |
@@ -39,6 +78,52 @@
 
 ## Corpos de entrada
 
+### `NF3eV2In` — `POST /v2/nf3e/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `serie` | integer | sim |
+| `dhEmi` | string | sim |
+| `cMunFG` | string | sim |
+| `finNF3e` | `1` \| `2` \| `3` | não |
+| `emit` | EmitenteNF3eIn | sim |
+| `dest` | DestinatarioNF3eIn | sim |
+| `acessante` | AcessanteNF3eIn | sim |
+| `gSub` | SubstituicaoNF3eIn ou null | não |
+| `gMed` | lista de MedidorNF3eIn | não |
+| `itens` | lista de ItemNF3eIn | sim |
+| `vNF_cents` | integer | sim |
+| `gFat` | FaturaNF3eIn | sim |
+| `gHistFat` | lista de HistoricoNF3eIn | sim |
+| `infAdic` | InfAdicNF3eIn ou null | não |
+| `referencia` | string | sim |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `substitui_referencia` | string ou null | não |
+| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
+
+### `EventoV2In` — `POST /v2/nf3e/documentos/{referencia}/eventos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `tipo` | string | sim |
+| `idempotencia` | string | sim |
+| `dados` | object | não |
+
+### `PedidoNFAgV2In` — `POST /v2/nfag/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `referencia` | string | sim |
+| `substitui_referencia` | string ou null | não |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `dhEmi` | string ou null | não |
+| `serie` | integer | não |
+| `emitente` | EmitenteNFAgIn | sim |
+| `documento` | DocumentoNFAgIn | sim |
+| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
+
 ### `CscIn` — `PUT /v2/nfce/credenciais/csc`
 
 | Campo | Tipo | Obrigatório |
@@ -47,6 +132,34 @@
 | `ambiente` | `homologacao` \| `producao` | sim |
 | `id_token` | string | sim |
 | `csc` | string | sim |
+
+### `PedidoNFComV2In` — `POST /v2/nfcom/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `referencia` | string | sim |
+| `substitui_referencia` | string ou null | não |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `dhEmi` | string ou null | não |
+| `serie` | integer | não |
+| `emitente` | EmitenteNFComIn | sim |
+| `documento` | DocumentoNFComIn | sim |
+| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
+
+### `PedidoNFGasV2In` — `POST /v2/nfgas/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `referencia` | string | sim |
+| `substitui_referencia` | string ou null | não |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `dhEmi` | string ou null | não |
+| `serie` | integer | não |
+| `emitente` | EmitenteNFGasIn | sim |
+| `documento` | DocumentoNFGasIn | sim |
+| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
 
 ### `SincronizarRecebidosIn` — `POST /v2/recebidos/sincronizar`
 
@@ -119,14 +232,6 @@
 | `numero` | integer ou null | não |
 | `finalidade_numero` | `regularizacao` \| `migracao` ou null | não |
 
-### `EventoV2In` — `POST /v2/{modelo}/documentos/{referencia}/eventos`
-
-| Campo | Tipo | Obrigatório |
-|---|---|---|
-| `tipo` | string | sim |
-| `idempotencia` | string | sim |
-| `dados` | object | não |
-
 ### `InutilizacaoV2In` — `POST /v2/{modelo}/inutilizacoes`
 
 | Campo | Tipo | Obrigatório |
@@ -154,13 +259,15 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 
 | Código | HTTP | `retryable` | Próxima ação |
 |---|---|---|---|
-| `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | não | use `homologacao` (ou `simulacao` no /v2); produção depende de habilitação do dono por modelo (nfe, nfce, cte, cteos, mdfe, nfse-nacional, nfse-municipal, integra-contador) e do escopo `producao` na chave |
+| `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | não | use `homologacao` (ou `simulacao` no /v2); produção depende de habilitação do dono por modelo (nfe, nfce, cte, cteos, mdfe, nfse-nacional, nfse-municipal, nfcom, nfag, nfgas, nf3e, integra-contador) e do escopo `producao` na chave |
 | `AUTORIZADOR_INACESSIVEL` | 504 | sim | repita a MESMA requisição com a mesma Idempotency-Key; antes de reenviar, consulte a situação pelo identificador devolvido |
 | `AUTORIZADOR_RECUSOU` | 502 | não | não repita o mesmo pedido: confira `motivo` (o que o autorizador devolveu) e corrija a causa (certificado, CNPJ consultado, ambiente) antes de tentar de novo |
 | `AUTORIZADOR_TIMEOUT` | 504 | sim | não reenvie: chame POST .../reconsultar com a mesma referência e só depois decida |
 | `CAPACIDADE_INDISPONIVEL` | 409 | não | consulte GET /v2/capacidades; não insista |
 | `CERTIFICADO_AUSENTE` | 422 | não | envie o A1 em POST /v1/me/certificados e ative com POST /v1/me/certificados/{id}/ativar |
 | `CERTIFICADO_CNPJ_BASE_DIVERGENTE` | 422 | não | ative o certificado do CNPJ emitente em POST /v1/me/certificados |
+| `CERTIFICADO_CPF_DIVERGENTE` | 422 | não | ative o e-CPF do produtor em POST /v1/me/certificados |
+| `CNPJ_ALFANUMERICO_NAO_ACEITO` | 422 | não | use um estabelecimento com CNPJ numérico para esta operação, ou aguarde o leiaute novo; o CNPJ alfanumérico não está errado |
 | `COTA_EXCEDIDA` | 429 | sim | aguarde o tempo de `Retry-After` e repita; se a operação é legítima nesse volume, fale com o suporte para revisar a cota do plano |
 | `DISTRIBUICAO_EM_ESPERA` | 429 | sim | consulte de novo depois de `proxima_consulta_em`; insistir antes é o que o autorizador rejeita como consumo indevido (656 na NF-e e no CT-e, 678 no MDF-e) |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | não | confira a chave; documentos de outra empresa não são acessíveis por esta credencial |

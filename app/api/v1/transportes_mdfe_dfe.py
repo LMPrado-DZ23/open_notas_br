@@ -26,12 +26,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual, tenant_autenticado
 from app.api.v1.transportes_mdfe_nao_encerrados import (
-    PADRAO_CNPJ,
     interessado_do_certificado,
     url_do_servico,
 )
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.identificadores import Cnpj
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz
@@ -66,9 +66,8 @@ def agora() -> datetime:
 class ConsultaDistribuicaoIn(BaseModel):
     uf: str = Field(min_length=2, max_length=2, description="UF do interessado (catálogo)")
     ambiente: Literal["1", "2"] = Field(default="2", description="1 produção, 2 homologação")
-    cnpj: str | None = Field(
+    cnpj: Cnpj | None = Field(
         default=None,
-        pattern=PADRAO_CNPJ,
         description="interessado; omitido, vale o CNPJ do certificado ativo (mesma base obrigatória)",
     )
     nsu: str | None = Field(
@@ -143,7 +142,9 @@ async def consultar_distribuicao(
     url = await url_do_servico(
         sessao, uf=pedido.uf, ambiente=pedido.ambiente, servico=ServicoSefaz.MDFE_DISTRIBUICAO
     )
-    interessado = await interessado_do_certificado(sessao, tenant, cnpj=pedido.cnpj)
+    interessado = await interessado_do_certificado(
+        sessao, tenant, cnpj=pedido.cnpj, leiaute_numerico=dfe.LEIAUTE
+    )
     cliente = ClienteSefaz(transporte)
 
     async def chamada() -> servico.ResumoDistribuicao:
@@ -217,7 +218,7 @@ async def listar_recebidos_mdfe(
     tenant: Annotated[Tenant, Depends(tenant_atual)],
     sessao: Annotated[AsyncSession, Depends(get_session)],
     ambiente: Annotated[Literal["1", "2"] | None, Query()] = None,
-    cnpj: Annotated[str | None, Query(pattern=PADRAO_CNPJ)] = None,
+    cnpj: Annotated[Cnpj | None, Query()] = None,
     limite: Annotated[int, Query(ge=1, le=LIMITE_MAXIMO)] = LIMITE_PADRAO,
 ) -> RecebidosMDFeOut:
     documentos = await servico.documentos_do_tenant(

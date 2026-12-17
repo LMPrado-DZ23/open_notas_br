@@ -57,9 +57,10 @@ from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
 from app.db.models.nfce_regularizacao import NfceRegularizacao
 from app.db.models.nfse_lote_municipal import NfseLoteMunicipal, StatusLoteMunicipal
-from app.db.models.numeracao import NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
 from app.db.models.ops import BatchJob, TaxAssessment, WebhookDelivery
 from app.db.models.procuracao import Procuracao
+from app.db.models.produtor_rural import ProdutorRural
 from app.db.models.rbac import (
     CredencialServico,
     Papel,
@@ -110,6 +111,7 @@ __all__ = [
     "NfeEventoRTC",
     "NfeManifestacao",
     "NfseLoteMunicipal",
+    "NumeracaoIdentidade",
     "NumeracaoNFe",
     "OperacaoIntegraContador",
     "OrigemFatura",
@@ -117,6 +119,7 @@ __all__ = [
     "PapelPermissao",
     "Procuracao",
     "ProcuradorIntegraContador",
+    "ProdutorRural",
     "ProvedorFiscal",
     "ProvedorGuia",
     "RegrasDocumento",

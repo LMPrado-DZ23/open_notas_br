@@ -40,7 +40,7 @@ from app.nfse.constants import (
     leiaute,
 )
 from app.nfse.leiaute import perfil, versao_para_emissao
-from notasbr.cadastros import apenas_digitos, normalizar_cnpj
+from notasbr.cadastros import apenas_digitos, normalizar_cnpj, normalizar_documento
 
 ET.register_namespace("", NS_NFSE)
 
@@ -453,11 +453,8 @@ def id_dps(c_mun: str, documento: str, serie: str | int, n_dps: int) -> str:
     ``DPS`` + cMun(7) + tpInsc(1) + inscrição(14) + série(5) + nDPS(15).
     ``tpInsc``: 1 para CPF (11 dígitos), 2 para CNPJ.
     """
-    doc = (
-        normalizar_cnpj(documento)
-        if len(normalizar_cnpj(documento)) == 14
-        else apenas_digitos(documento)
-    )
+    # CNPJ (alfanumérico aceito: `TSIdDPS` é `DPS[0-9]{7}(1[0-9]{14}|2[0-9A-Z]{14})[0-9]{20}`) ou CPF.
+    doc = normalizar_documento(documento)
     if not doc:
         raise ErroDps("documento do prestador ausente: é ele que define o Id da DPS")
     tp_insc = "1" if len(doc) == 11 else "2"

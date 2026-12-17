@@ -11,14 +11,14 @@ Só leitura: nada é reservado, aberto do cofre nem enviado. Cada item diz a sit
 - `opcional` e `nao_se_aplica` — não bloqueiam.
 
 As regras vêm dos dados versionados (`data/ufs-credenciamento.json`, `data/municipios-nfse.json`) e das mesmas
-funções que a emissão usa (`_exigir_ambiente` do `/v2`, `decidir_rota` e `conferir_mecanismo_de_credencial` da
+funções que a emissão usa (`exigir_ambiente` do `/v2`, `decidir_rota` e `conferir_mecanismo_de_credencial` da
 NFS-e).
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
@@ -34,6 +34,7 @@ from app.contrato_v2.modelos import ModeloV2
 from app.core.ambiente import tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
+from app.core.identificadores import Cnpj
 from app.core.transmissao import (
     MODELO_NFSE_MUNICIPAL,
     MODELO_NFSE_NACIONAL,
@@ -53,7 +54,7 @@ from app.nfe import numeracao
 from app.nfse import emissao_municipal
 from app.nfse.abrasf204.roteamento import ErroRotaMunicipal, conferir_mecanismo_de_credencial
 from app.nfse.roteamento import DecisaoRota, decidir_rota
-from notasbr.cadastros import cnpj_valido, normalizar_cnpj
+from notasbr.cadastros import cnpj_valido, mesma_raiz, raiz_cnpj
 
 router = APIRouter(tags=["preflight"])
 
@@ -157,7 +158,7 @@ def _ambiente(
             return _producao_da_nfse(tenant, config)
         return _item("ambiente", "ok", "homologação (Produção Restrita do Emissor Nacional)")
     try:
-        documentos._exigir_ambiente(ambiente, settings, tenant, ModeloV2(modelo))
+        documentos.exigir_ambiente(ambiente, settings, tenant, ModeloV2(modelo))
     except ErroDeCliente as exc:
         return _item("ambiente", "falta", str(exc), dependencia="AUTORIZACAO_DO_DONO")
     return _item("ambiente", "ok", f"{ambiente} disponível para {modelo} neste tenant")
@@ -179,16 +180,16 @@ async def _certificado(db: AsyncSession, tenant: Tenant, cnpj: str) -> ItemOut:
             f"certificado ativo venceu em {registro.valido_ate.date().isoformat()}",
             dependencia="CERTIFICADO_A1",
         )
-    base_certificado = normalizar_cnpj(registro.cnpj or "")[:8]
-    if base_certificado != cnpj[:8]:
+    base_certificado = raiz_cnpj(registro.cnpj)
+    if not mesma_raiz(registro.cnpj, cnpj):
         return _item(
             "certificado",
             "falta",
             f"CNPJ-base do certificado ({base_certificado or 'ausente'}) ≠ CNPJ-base do emitente "
-            f"({cnpj[:8]}): regra 213 do MOC 7.0",
+            f"({raiz_cnpj(cnpj)}): regra 213 do MOC 7.0",
             dependencia="CERTIFICADO_A1",
         )
-    return _item("certificado", "ok", f"A1 ativo do CNPJ-base {cnpj[:8]}")
+    return _item("certificado", "ok", f"A1 ativo do CNPJ-base {raiz_cnpj(cnpj)}")
 
 
 def _credenciamento_uf(modelo: str, uf: str) -> ItemOut:
@@ -413,7 +414,9 @@ async def _emitente_do_tenant(db: AsyncSession, tenant: Tenant, cnpj: str) -> bo
                 exists().where(
                     Estabelecimento.tenant_id == tenant.id, Estabelecimento.cnpj == cnpj
                 ),
-                exists().where(Empresa.tenant_id == tenant.id, Empresa.cnpj_raiz == cnpj[:8]),
+                exists().where(
+                    Empresa.tenant_id == tenant.id, Empresa.cnpj_raiz == raiz_cnpj(cnpj)
+                ),
                 exists().where(
                     TenantFiscalConfig.tenant_id == tenant.id,
                     TenantFiscalConfig.cnpj_prestador == cnpj,
@@ -426,7 +429,7 @@ async def _emitente_do_tenant(db: AsyncSession, tenant: Tenant, cnpj: str) -> bo
     certificados_do_tenant = await db.scalars(
         select(TenantCertificate.cnpj).where(TenantCertificate.tenant_id == tenant.id)
     )
-    return any(normalizar_cnpj(c or "")[:8] == cnpj[:8] for c in certificados_do_tenant)
+    return any(mesma_raiz(c, cnpj) for c in certificados_do_tenant)
 
 
 # ------------------------------------------------------------------------------------------- rota
@@ -441,10 +444,15 @@ async def _emitente_do_tenant(db: AsyncSession, tenant: Tenant, cnpj: str) -> bo
 async def preflight(
     modelo: Literal["nfe", "nfce", "nfse"],
     ambiente: Literal["simulacao", "homologacao", "producao"],
-    cnpj: str = Query(
-        pattern=r"^[0-9A-Z]{12}[0-9]{2}$",
-        description="CNPJ do emitente, 14 posições sem pontuação (alfanumérico aceito); tem de ser do tenant",
-    ),
+    cnpj: Annotated[
+        Cnpj,
+        Query(
+            description=(
+                "CNPJ do emitente, 14 posições (alfanumérico aceito; máscara e minúscula normalizadas); "
+                "tem de ser do tenant"
+            ),
+        ),
+    ],
     uf: str | None = Query(
         default=None,
         pattern=r"^[A-Za-z]{2}$",

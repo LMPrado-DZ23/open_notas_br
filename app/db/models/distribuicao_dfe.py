@@ -45,6 +45,23 @@ NSU_ZERO = "000000000000000"
 #: Documentos com distribuição implementada sobre estas tabelas.
 DOCUMENTOS = ("cte", "mdfe", "nfe")
 MOTIVOS_ESPERA = ("sem_documentos", "consumo_indevido")
+#: Tipo do interessado (`distDFeInt`: CNPJ ou CPF, NT 2014.002 v1.40, 3.4.2). Gravado junto do documento: o CPF
+#: (11 dígitos) e um CNPJ que comece por zeros nunca são o mesmo interessado (migration 0072).
+TIPOS_INTERESSADO = ("CNPJ", "CPF")
+#: `CHECK` do par: CPF tem 11 dígitos; CNPJ, 14 posições.
+CHECK_INTERESSADO = (
+    "(tipo_interessado = 'CPF' AND cnpj ~ '^[0-9]{11}$') OR "
+    "(tipo_interessado = 'CNPJ' AND char_length(cnpj) = 14)"
+)
+
+
+def tipo_do_interessado(documento: str) -> str:
+    """CPF quando o documento tem 11 dígitos; CNPJ (inclusive alfanumérico) quando tem 14."""
+    return "CPF" if len(documento) == 11 else "CNPJ"
+
+
+def _tipo_padrao(contexto: Any) -> str:
+    return tipo_do_interessado(contexto.get_current_parameters()["cnpj"])
 
 
 class DistribuicaoDfeControle(Base, MixinId, MixinTimestamps):
@@ -56,8 +73,11 @@ class DistribuicaoDfeControle(Base, MixinId, MixinTimestamps):
         Uuid(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
     )
     documento: Mapped[str] = mapped_column(String(8), nullable=False)
-    #: CNPJ do interessado (`distDFeInt/CNPJ`): o do certificado ou outro da mesma base (NT §3).
+    #: Interessado (`distDFeInt/CNPJ` ou `/CPF`): CNPJ do certificado ou da mesma base; ou o CPF do e-CPF (NT §3).
     cnpj: Mapped[str] = mapped_column(String(14), nullable=False)
+    tipo_interessado: Mapped[str] = mapped_column(
+        String(4), nullable=False, default=_tipo_padrao, server_default="CNPJ"
+    )
     ambiente: Mapped[str] = mapped_column(String(1), nullable=False)
     #: `ultNSU` devolvido pelo autorizador: é com ele que o próximo `distNSU` continua.
     ultimo_nsu: Mapped[str] = mapped_column(String(15), nullable=False, server_default=NSU_ZERO)
@@ -75,10 +95,12 @@ class DistribuicaoDfeControle(Base, MixinId, MixinTimestamps):
         UniqueConstraint(
             "tenant_id",
             "documento",
+            "tipo_interessado",
             "cnpj",
             "ambiente",
             name="uq_dfe_distribuicao_controle_escopo",
         ),
+        CheckConstraint(CHECK_INTERESSADO, name="interessado"),
         CheckConstraint("documento IN ('cte','mdfe','nfe')", name="documento"),
         CheckConstraint("ambiente IN ('1','2')", name="ambiente"),
         CheckConstraint(
@@ -98,6 +120,9 @@ class DistribuicaoDfeDocumento(Base, MixinId, MixinTimestamps):
     )
     documento: Mapped[str] = mapped_column(String(8), nullable=False)
     cnpj: Mapped[str] = mapped_column(String(14), nullable=False)
+    tipo_interessado: Mapped[str] = mapped_column(
+        String(4), nullable=False, default=_tipo_padrao, server_default="CNPJ"
+    )
     ambiente: Mapped[str] = mapped_column(String(1), nullable=False)
     #: NSU com 15 dígitos (`TNSU` do `tiposDistDFe_v1.00.xsd`).
     nsu: Mapped[str] = mapped_column(String(15), nullable=False)
@@ -110,11 +135,13 @@ class DistribuicaoDfeDocumento(Base, MixinId, MixinTimestamps):
         UniqueConstraint(
             "tenant_id",
             "documento",
+            "tipo_interessado",
             "cnpj",
             "ambiente",
             "nsu",
             name="uq_dfe_distribuicao_documentos_escopo_nsu",
         ),
+        CheckConstraint(CHECK_INTERESSADO, name="interessado"),
         Index("ix_dfe_distribuicao_documentos_tenant_chave", "tenant_id", "documento", "chave"),
         CheckConstraint("documento IN ('cte','mdfe','nfe')", name="documento"),
         CheckConstraint("ambiente IN ('1','2')", name="ambiente"),
@@ -122,9 +149,12 @@ class DistribuicaoDfeDocumento(Base, MixinId, MixinTimestamps):
 
 
 __all__ = [
+    "CHECK_INTERESSADO",
     "DOCUMENTOS",
     "MOTIVOS_ESPERA",
     "NSU_ZERO",
+    "TIPOS_INTERESSADO",
     "DistribuicaoDfeControle",
     "DistribuicaoDfeDocumento",
+    "tipo_do_interessado",
 ]

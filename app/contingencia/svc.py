@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from notasbr.chave import forma_chave
 
 MODELO_NFE = "55"
 #: `tpEmis` da chave (posição 35) -> SVC que autorizou, por modelo. Regra única para todo documento com SVC:
@@ -46,7 +47,7 @@ class DestinoSvc:
 def svc_da_chave(chave: str) -> str | None:
     """SVC que autorizou o documento, pelo modelo e pelo `tpEmis` da chave; `None` no autorizador normal, em modelo
     sem SVC ou em chave fora do formato."""
-    if len(chave) != 44 or not chave.isdigit():
+    if not forma_chave(chave):
         return None
     return SVC_POR_MODELO.get(chave[20:22], {}).get(chave[34])
 

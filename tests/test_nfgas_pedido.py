@@ -1,0 +1,181 @@
+"""`app.nfgas.pedido`: o pedido conferido sem rota nem banco (a rota está em `test_nfgas_rotas_v1.py`).
+
+Cada regra com a fonte: MOC NFGas 1.00g Anexo I (G23, G24 e G25, G58, G66, G66a, G67, G125 a G148, G167 e G169),
+NT 2026.004 v1.02 §2 (valor líquido) e §4 (`vTotDFe`), e a ABNT NBR 5891 (arredondamento ao par).
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+import pytest
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.nfgas.pedido import DocumentoNFGasIn, EmitenteNFGasIn, calcular_totais, conferir, sinal
+from pydantic import ValidationError
+
+from tests import nfgas_comum as c
+
+EMISSAO_2026 = datetime.fromisoformat("2026-12-11T10:00:00-03:00")
+EMISSAO_2027 = datetime.fromisoformat("2027-01-11T10:00:00-03:00")
+
+
+def _conferir(documento: dict, *, emissao: datetime = EMISSAO_2026, ambiente: str = "homologacao"):
+    return conferir(
+        EmitenteNFGasIn.model_validate(c.emitente()),
+        DocumentoNFGasIn.model_validate(documento),
+        dh_emissao=emissao,
+        ambiente=ambiente,
+    )
+
+
+def test_totais_do_pedido_de_teste_batem_com_a_conta_feita_a_mao() -> None:
+    totais = _conferir(c.documento())
+
+    assert (totais.vProd, totais.vNF, totais.vBC, totais.vICMS) == (25000, 25000, 25000, 4250)
+    # 0,65 % de R$ 250,00 = R$ 1,625: o empate vai para o par (R$ 1,62), como a NBR 5891 manda.
+    assert (totais.vPIS, totais.vCOFINS, totais.vTxReg) == (162, 750, 125)
+    assert (totais.ibscbs.vIBSUF, totais.ibscbs.vCBS) == (25, 225)
+    assert totais.vProdLiq is None
+
+
+def test_vtotdfe_soma_ibs_e_cbs_a_partir_de_2027() -> None:
+    em_2026 = calcular_totais(DocumentoNFGasIn.model_validate(c.documento()), ano_emissao=2026)
+    em_2027 = calcular_totais(DocumentoNFGasIn.model_validate(c.documento()), ano_emissao=2027)
+
+    assert em_2026.vTotDFe == 25000
+    assert em_2027.vTotDFe == 25000 + 25 + 225
+
+
+def test_sinal_do_item_pela_classe() -> None:
+    documento = DocumentoNFGasIn.model_validate(c.documento())
+    assert sinal(documento.det[0]) == 1
+    documento.det[0].prod.cClass = "5001001"
+    assert sinal(documento.det[0]) == -1
+
+
+def test_valor_liquido_com_fatores_confere_pela_formula_da_nt() -> None:
+    documento = c.documento()
+    prod = documento["det"][0]["prod"]
+    prod.update({"fatorPCS_dec": "1.1", "fatorPTZ_dec": "0.5", "vProd_cents": 13750})
+    prod.update({"vItemLiq_dec": "2.4", "vProdLiq_cents": 13200})
+    documento["det"][0]["imposto"]["ICMS00"].update({"vBC_cents": 13750, "vICMS_cents": 2338})
+    documento["total"].update({"vProd_cents": 13750, "vNF_cents": 13750, "vProdLiq_cents": 13200})
+    documento["total"]["ICMSTot"].update({"vBC_cents": 13750, "vICMS_cents": 2338})
+    ibs = documento["det"][0]["imposto"]["IBSCBS"]["gIBSCBS"]
+    ibs.update({"vBC_cents": 13750, "vIBS_cents": 14})
+    ibs["gIBSUF"]["vIBSUF_cents"] = 14
+    ibs["gCBS"]["vCBS_cents"] = 124
+    documento["det"][0]["imposto"]["PIS"].update({"vBC_cents": 13750, "vPIS_cents": 89})
+    documento["det"][0]["imposto"]["COFINS"].update({"vBC_cents": 13750, "vCOFINS_cents": 412})
+    documento["det"][0]["imposto"]["TxReg"].update({"vBC_cents": 13750, "vTaxa_cents": 69})
+    documento["total"].update({"vPIS_cents": 89, "vCOFINS_cents": 412, "vTxReg_cents": 69})
+    documento["total"]["IBSCBSTot"].update(
+        {"vBCIBSCBS_cents": 13750, "vIBSUF_cents": 14, "vIBS_cents": 14, "vCBS_cents": 124}
+    )
+
+    assert _conferir(documento).vProdLiq == 13200
+
+    prod["vProdLiq_cents"] = 13201
+    with pytest.raises(ErroDeCliente) as recusa:
+        _conferir(documento)
+    assert "1050" in str(recusa.value.extras["detalhes"])
+
+
+@pytest.mark.parametrize(
+    ("grupo", "campos"),
+    [
+        ("ICMS00", {"pFCP_ppm": 20000}),
+        ("ICMS00", {"vFCP_cents": 500}),
+        ("ICMS40", {"CST": "40", "vICMSDeson_cents": 1}),
+        ("ICMS40", {"CST": "40", "cBenef": "RS123456"}),
+        ("ICMS90", {"CST": "90", "vBC_cents": 1}),
+        ("ICMS90", {"CST": "90", "vICMSDeson_cents": 1}),
+        ("ICMS90", {"CST": "90", "pFCP_ppm": 1}),
+    ],
+    ids=[
+        "fcp-sem-valor",
+        "fcp-sem-percentual",
+        "deson-sem-beneficio",
+        "beneficio-sem-deson",
+        "base-sem-aliquota",
+        "deson-90-sem-beneficio",
+        "fcp-90-sem-valor",
+    ],
+)
+def test_sequencia_opcional_do_xsd_vai_inteira_ou_nao_vai(grupo: str, campos: dict) -> None:
+    documento = c.documento()
+    imposto = documento["det"][0]["imposto"]
+    if grupo == "ICMS00":
+        imposto["ICMS00"].update(campos)
+    else:
+        imposto.pop("ICMS00")
+        imposto[grupo] = campos
+
+    with pytest.raises(ValidationError, match="vão juntos"):
+        DocumentoNFGasIn.model_validate(documento)
+
+
+def test_recusas_do_conferir_levam_o_codigo_da_regra() -> None:
+    documento = c.documento()
+    documento["det"][0]["prod"]["CFOP"] = "5102"
+    documento["total"]["vNF_cents"] = 1
+
+    with pytest.raises(ErroDeCliente) as recusa:
+        _conferir(documento)
+
+    # Regra do leiaute antes de total divergente: o cliente corrige na ordem dos códigos.
+    assert recusa.value.codigo == CodigoErro.REGRA_LEIAUTE
+    assert "G66a" in str(recusa.value.extras["detalhes"])
+
+
+@pytest.mark.parametrize(
+    ("emissao", "ambiente", "conferida"),
+    [
+        pytest.param(datetime(2027, 1, 31, 23, 59), "homologacao", False, id="homologacao-antes"),
+        pytest.param(datetime(2027, 2, 1), "homologacao", True, id="homologacao-01-02-2027"),
+        pytest.param(datetime(2027, 2, 28, 23, 59), "producao", False, id="producao-antes"),
+        pytest.param(datetime(2027, 3, 1), "producao", True, id="producao-01-03-2027"),
+    ],
+)
+def test_icms_previsto_respeita_a_implantacao_por_ambiente(emissao, ambiente, conferida) -> None:
+    """NT 2026.004 v1.02, p. 6: rejeições 1051 a 1053 em homologação a partir de 01/02/2027 e em produção a partir de
+    01/03/2027. O pedido usa as alíquotas de IBS de 2027 e tpPagAnt 2 sem o grupo (rejeição 1053)."""
+    documento = c.documento()
+    documento["ide"]["tpPagAnt"] = "2"
+    g = documento["det"][0]["imposto"]["IBSCBS"]["gIBSCBS"]
+    g["gIBSUF"].update(pIBSUF_ppm=500, vIBSUF_cents=12)
+    g["gIBSMun"].update(pIBSMun_ppm=500, vIBSMun_cents=12)
+    g["vIBS_cents"] = 24
+    documento["total"]["IBSCBSTot"].update(vIBSUF_cents=12, vIBSMun_cents=12, vIBS_cents=24)
+
+    if not conferida:
+        _conferir(documento, emissao=emissao, ambiente=ambiente)
+        return
+    with pytest.raises(ErroDeCliente) as recusa:
+        _conferir(documento, emissao=emissao, ambiente=ambiente)
+    assert "obrigatório com tpPagAnt 1 ou 2" in str(recusa.value.extras["detalhes"])
+
+
+def test_tpopergov_4_sem_icms_previsto_em_2027() -> None:
+    """Rejeição 1053 com tpOperGov 4 (recebimento com fornecimento posterior) a partir de 01/02/2027 em homologação
+    (NT 2026.004 v1.02, pp. 5-6). Compra da União em 2027 com redutor zero: o IBS todo na UF e pIBSMun zero (§3, p. 7).
+    """
+    documento = c.documento()
+    documento["ide"]["gCompraGov"] = {"tpEnteGov": "1", "pRedutor_ppm": 0, "tpOperGov": "4"}
+    g = documento["det"][0]["imposto"]["IBSCBS"]["gIBSCBS"]
+    g["gIBSUF"]["gRed"] = {"pRedAliq_ppm": 0, "pAliqEfet_ppm": 1000}
+    g["gCBS"]["gRed"] = {"pRedAliq_ppm": 0, "pAliqEfet_ppm": 9000}
+    g["gTribCompraGov"] = {
+        "pAliqIBSUF_ppm": 1000,
+        "vTribIBSUF_cents": 25,
+        "pAliqIBSMun_ppm": 0,
+        "vTribIBSMun_cents": 0,
+        "pAliqCBS_ppm": 9000,
+        "vTribCBS_cents": 225,
+    }
+
+    with pytest.raises(ErroDeCliente) as recusa:
+        _conferir(documento, emissao=datetime(2027, 2, 1), ambiente="homologacao")
+    assert [str(d["regra"]) for d in recusa.value.extras["detalhes"]] == [
+        "NT 2026.004 v1.02, pp. 5-6 (rejeições 1051 a 1053): obrigatório com tpPagAnt 1 ou 2 ou tpOperGov 4"
+    ]

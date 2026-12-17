@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import base64
 import binascii
-import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -19,10 +18,10 @@ from lxml import etree
 from signxml import DigestAlgorithm, SignatureConfiguration, SignatureMethod, XMLVerifier
 
 from app.nfe.validacao import MAX_XML_BYTES, _base, _parse_xml, _parser_seguro
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 
 NS_NFE = "http://www.portalfiscal.inf.br/nfe"
 NS_DSIG = "http://www.w3.org/2000/09/xmldsig#"
-_ID_RE = re.compile(r"^NFe(?P<chave>[0-9]{44})$")
 _C14N = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315"
 _ENVELOPED = "http://www.w3.org/2000/09/xmldsig#enveloped-signature"
 _RSA_SHA1 = "http://www.w3.org/2000/09/xmldsig#rsa-sha1"
@@ -156,10 +155,9 @@ def verificar_nfeproc(
         )
     signature = signatures[0]
     ident = inf.get("Id") or ""
-    match = _ID_RE.fullmatch(ident)
-    if match is None:
-        raise _erro("estrutura", "infNFe/@Id não contém chave NF-e de 44 dígitos")
-    chave = match.group("chave")
+    chave = ident.removeprefix("NFe")
+    if not ident.startswith("NFe") or not forma_chave(chave):
+        raise _erro("estrutura", f"infNFe/@Id não contém chave NF-e ({MENSAGEM_CHAVE_INVALIDA})")
     if chave != chave_esperada:
         raise _erro("chave_divergente", "chave do infNFe diverge da chave esperada")
     if sum(1 for item in raiz.iter() if item.get("Id") == ident) != 1:

@@ -63,7 +63,17 @@ class TestPrevia:
                 "SIMPLES_COMPETENCIA_SEM_TABELA",
             ),
             ({"rbt12": "4800000.01"}, "SIMPLES_NAO_SUPORTADO", "SIMPLES_ACIMA_DO_TETO"),
-            ({"rbt12": "4000000.00"}, "SIMPLES_NAO_SUPORTADO", "SIMPLES_FAIXA_SEM_PERCENTUAL"),
+            ({"rbt12": "4000000.00"}, "PEDIDO_INVALIDO", "SIMPLES_SUBLIMITE_NAO_INFORMADO"),
+            (
+                {"rbt12": "4000000.00", "sublimite_excedido": True},
+                "SIMPLES_NAO_SUPORTADO",
+                "SIMPLES_SUBLIMITE_EXCEDIDO_NAO_SUPORTADO",
+            ),
+            (
+                {"competencia": "2027-01", "rbt12": "4000000.00", "sublimite_excedido": False},
+                "SIMPLES_NAO_SUPORTADO",
+                "SIMPLES_FAIXA_SEM_PERCENTUAL",
+            ),
             ({"fator_r": "0.28"}, "SIMPLES_NAO_SUPORTADO", "SIMPLES_FATOR_R_NAO_SUPORTADO"),
             (
                 {"sublimite_estadual": "1800000"},
@@ -77,7 +87,7 @@ class TestPrevia:
             ),
             ({"monofasico": True}, "SIMPLES_NAO_SUPORTADO", "SIMPLES_MONOFASICO_NAO_SUPORTADO"),
             (
-                {"anexo": "III", "rbt12": "2100000.00"},
+                {"anexo": "III", "competencia": "2027-01", "rbt12": "2100000.00"},
                 "SIMPLES_NAO_SUPORTADO",
                 "SIMPLES_ISS_ACIMA_DO_TETO",
             ),
@@ -97,6 +107,27 @@ class TestPrevia:
         assert corpo["retryable"] is False
         if codigo != "PEDIDO_INVALIDO":
             assert corpo["fonte_faltante"]
+
+    async def test_sexta_faixa_com_sublimite_nao_excedido_calcula(
+        self, cliente, tenant_pronto
+    ) -> None:
+        """O mesmo caso de `test_sexta_faixa_icms_pela_quinta_faixa`, pela rota: ICMS 405,94 de 1.360,94."""
+        resposta = await cliente.post(
+            ROTA,
+            json={
+                **PEDIDO,
+                "rbt12": "4000000.00",
+                "receita_mes": "10000.00",
+                "sublimite_excedido": False,
+            },
+            headers=tenant_pronto["cabecalho"],
+        )
+        assert resposta.status_code == 200, resposta.text
+        corpo = resposta.json()
+        assert corpo["valor_devido"] == "1360.94"
+        partes = {parte["tributo"]: parte["valor"] for parte in corpo["partilha"]}
+        assert partes["ICMS"] == "405.94"
+        assert any("21, III, b" in passo for passo in corpo["passos"])
 
     @pytest.mark.parametrize(
         "mudanca",

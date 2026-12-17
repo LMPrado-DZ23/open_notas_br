@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
 from app.api.v1.transportes import recusa_de_leiaute
+from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as construtor
 from app.cte import evento_prestacao as prestacao
@@ -41,10 +42,8 @@ from app.nfe.transporte import TransporteSOAP
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
 
-#: Chave de acesso do CT-e no caminho: 44 dígitos ASCII.
-ChaveCTe = Annotated[
-    str, Path(pattern=r"^[0-9]{44}$", description="chave de acesso do CT-e (44 dígitos)")
-]
+#: Chave de acesso do CT-e no caminho: 44 posições ASCII, letras só no CNPJ alfanumérico.
+ChaveCTe = Annotated[ChaveDeAcesso, Path(description="chave de acesso do CT-e (44 posições)")]
 
 
 def _ambiente() -> str | None:
@@ -171,8 +170,8 @@ async def carta_correcao_cte(
 
 #: Protocolo de autorização de evento (`TProt`): 15 dígitos ASCII.
 ProtocoloEvento = Annotated[str, Field(pattern=r"^[0-9]{15}$")]
-#: Chave de acesso de NF-e (`TChDFe`): 44 dígitos ASCII.
-ChaveNFe = Annotated[str, Field(pattern=r"^[0-9]{44}$")]
+#: Chave de acesso de NF-e (`TChDFe`): 44 posições, letras só nas 12 do CNPJ (NT 2025.001 §5).
+ChaveNFe = ChaveDeAcesso
 
 
 class PosicaoIn(BaseModel):
@@ -312,7 +311,8 @@ class EspecieGTVIn(BaseModel):
 class ParteGTVIn(BaseModel):
     nome: str = Field(min_length=2, max_length=60)
     uf: str = Field(pattern=r"^[A-Z]{2}$")
-    cnpj: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
+    cnpj: Cnpj | None = None
+    #: CPF só com dígitos ASCII (`TCpf`, `[0-9]{11}`).
     cpf: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     ie: str | None = Field(default=None, min_length=2, max_length=14)
 
