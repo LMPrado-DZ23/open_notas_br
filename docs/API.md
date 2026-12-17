@@ -1911,7 +1911,9 @@ Corpo: `application/json`: NFAgEmitirIn
 - `200`: Successful Response
 - `409`: Produção não habilitada, capacidade fora desta entrega ou Idempotency-Key já usada com outro corpo
 - `422`: Sem Idempotency-Key (8 a 120 caracteres) ou pedido inválido
+- `429`: Cota de emissão excedida
 - `502`: O autorizador recusou o envelope (SOAP Fault)
+- `503`: Limitador da cota indisponível: nada foi emitido
 - `504`: Autorizador sem resposta: consulte a chave antes de reenviar
 
 ### `GET /v1/nfag/status-servico`
@@ -2248,7 +2250,9 @@ Corpo: `application/json`: NFComEmitirIn
 - `200`: Successful Response
 - `409`: Produção não habilitada, capacidade fora desta entrega ou Idempotency-Key já usada com outro corpo
 - `422`: Sem Idempotency-Key (8 a 120 caracteres) ou pedido inválido
+- `429`: Cota de emissão excedida
 - `502`: O autorizador recusou o envelope (SOAP Fault)
+- `503`: Limitador da cota indisponível: nada foi emitido
 - `504`: Autorizador sem resposta: consulte a chave antes de reenviar
 
 ### `GET /v1/nfcom/status-servico`
@@ -2602,7 +2606,9 @@ Corpo: `application/json`: NFGasEmitirIn
 - `200`: Successful Response
 - `409`: Produção não habilitada, capacidade fora desta entrega ou Idempotency-Key já usada com outro corpo
 - `422`: Sem Idempotency-Key (8 a 120 caracteres) ou pedido inválido
+- `429`: Cota de emissão excedida
 - `502`: O autorizador recusou o envelope (SOAP Fault)
+- `503`: Limitador da cota indisponível: nada foi emitido
 - `504`: Autorizador sem resposta: consulte a chave antes de reenviar
 
 ### `GET /v1/nfgas/status-servico`
