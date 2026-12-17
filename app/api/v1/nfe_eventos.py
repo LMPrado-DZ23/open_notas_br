@@ -51,6 +51,7 @@ from app.nfe.evento_servico import (
     registrar,
 )
 from app.nfe.transporte import (
+    ErroSefazDefinitivo,
     ErroTransporte,
     TransporteSOAP,
     extrair_emitente,
@@ -95,8 +96,8 @@ class EventoOut(BaseModel):
     cancelamento_a_confirmar: bool = Field(
         default=False,
         description=(
-            "true quando o autorizador diz que o cancelamento já consta (573), mas a consulta de situação não "
-            "trouxe a prova do evento: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo"
+            "true quando o autorizador diz que o cancelamento já consta (573), ou o homologa fora de prazo (155) "
+            "sem a prova completa, e a consulta de situação não trouxe a prova do evento: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo"
         ),
     )
 
@@ -288,6 +289,13 @@ async def _registrar(
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
             detalhe=str(exc) or "o autorizador de eventos não respondeu",
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault: o autorizador recusou o envelope, e o evento não existe lá.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou o evento ({exc}); nada foi registrado",
+            motivo=str(exc),
         ) from exc
     except DocumentoJaCancelado as exc:
         # A nota já está cancelada (pedido repetido ou concorrente): nada sai de novo. A repetição do mesmo evento

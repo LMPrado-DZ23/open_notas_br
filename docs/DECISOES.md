@@ -1035,10 +1035,14 @@ dela, a trava volta e a linha é relida. Sem migration: os campos existentes bas
 - Repetição com a tentativa em voo: 409 `IDEMPOTENCIA_EM_ANDAMENTO`. Vencida: consulta (DPS ou RPS); achou, conclui; o
   autorizador afirma que não conhece, reenvia o **mesmo** XML; qualquer outra resposta, a fatura segue `processing`.
   "Não conhece" é o 404 da DPS ou, no ABRASF 2.04, só os códigos E4, E89, E91 e E212 de "Erros e Alertas". O E92 ("RPS
-  ainda não convertido em NFS-e") não é. A recusa de um reenvio também é conferida por consulta.
-- **Mudança de comportamento:** HTTP 500, 502 e 504 e resposta sem o XML na emissão nacional passam a ser desfecho
-  desconhecido (consulta; sem a nota, `processing`). Antes viravam `error`, e a nota podia existir. 429 e 503 continuam
-  falha sem dúvida.
+  ainda não convertido em NFS-e") não é. A recusa de um reenvio também é conferida por consulta, e
+  o E10 ("RPS já informado") vale como dúvida em qualquer posição da lista de erros.
+- Na rota municipal, o A1 que não abre para o mTLS é desfecho conhecido: a fatura vai a `error` com o motivo, sem
+  consulta e sem prender a repetição. É a única falha local possível depois do commit: leiaute e assinatura falham em
+  `preparar_geracao`, antes dele.
+- **Mudança de comportamento:** HTTP 500, 502, 503 e 504 e resposta sem o XML na emissão nacional passam a ser desfecho
+  desconhecido (consulta; sem a nota, `processing`). Antes viravam `error`, e a nota podia existir. Só o 429
+  continua falha sem dúvida: o 503 pode vir de um gateway que já repassou o pedido, e nenhuma fonte diz o contrário.
 - **Mudança de comportamento:** na integração e no `/v1/lotes`, recusa ou dúvida da SEFIN fica gravada (antes o rollback
   apagava a fatura e devolvia o número, e o reenvio do parceiro emitia às cegas). Recusada, o mesmo evento emite de novo
   com outro número.
@@ -1066,10 +1070,73 @@ Código: `app/api/v2/transportes.py`, `app/api/v2/nfse.py`, `app/contrato_v2/sim
 - **Evento.** `EventoV2` é gravado na transação que confirma a intenção, pelo gancho `ao_reservar`. 631 sem protocolo é
   incerto; a prova pode vir do `procEvento` da consulta da chave, conferida por chave, ambiente, tipo, sequência,
   conteúdo do `detEvento`, `cStat` e XSD. Com 631 gravado o evento nunca vira `nao_registrado`.
-- **NFS-e: cancelar e registrar evento confirmam o uso do certificado antes da SEFIN.** A linha de `certificado_usos` e a
-  cabeça da trilha ficavam travadas durante a rede, também na v1.
+- **Eventos da NFS-e nacional com o pedido gravado antes da rede**, também na v1 (`app/nfse/evento_em_voo.py`, o que era só
+  do cancelamento, agora comum aos dois; o cancelamento é a série `cancelamento`, cada tipo do catálogo é a série
+  `evento_<código>`). A linha `evento_<código>_iniciado` guarda a sequência reservada e o pedido assinado. Simultâneo: 409
+  `IDEMPOTENCIA_EM_ANDAMENTO` por até 10 min. Em dúvida, o pedido seguinte consulta aquela sequência; recusa definitiva
+  libera. Antes, a queda perdia o evento aceito e dois pedidos iguais saíam os dois.
+  - **Mudança de comportamento:** a repetição em dúvida pode achar, na sequência, um evento com outros campos (outro
+    `cMotivo`). Ele é gravado com os campos que a SEFIN devolveu, e o pedido novo recebe 409 sem ser enviado.
+  - O XML da consulta só prova o evento se trouxer o grupo do tipo (`e202201`...).
+  - No v2, o `EventoV2` é o pedido do cliente e a trilha continua uma só: a reconsulta usa `eventos.reconsultar` sobre a
+    linha que o serviço gravou, sem registro próprio.
+- **`cStat` da NFS-e nacional:** a prova aceita 100, 102, 103 e 107, as "situações possíveis" do `TStat`
+  (`tiposSimples_v1.01.xsd` e `v1.02`): gerada, de decisão judicial, avulsa e MEI. Todas descrevem nota gerada.
 - **NFS-e: "não consta" encerra a fatura.** Depois da janela do envio, o 404 da DPS na reconsulta do v2 marca a fatura
   `error`, para a v1 não reenviar a DPS de uma referência já substituída.
 - **Produção do CT-e Simplificado** é a do modelo `cte` (`Modelo.modelo_de_producao`), como na v1.
 - **Fora deste lote:** rota municipal ABRASF, substituição da NFS-e e tributos da DPS no pedido (ONB-120, 122, 130 a 133),
   escalas e nomes da ONB-011/012 nestes modelos, séries e status do serviço no v2.
+## 2026-12-17 — Cancelamento de NFS-e, EPEC e eventos de NF-e sem trava durante a rede
+
+Continuação da decisão anterior, com o mesmo desenho e sem migration.
+
+**Cancelamento de NFS-e** (nacional e ABRASF; `app/nfse/cancelamento_em_voo.py`)
+
+- O pedido assinado é gravado no evento `cancelamento_iniciado` e confirmado antes do envio. Outro pedido com ele em voo
+  (10 min) recebe 409 `IDEMPOTENCIA_EM_ANDAMENTO`.
+- Pedido anterior sem desfecho: o seguinte consulta antes (evento de cancelamento no nacional; nota por RPS na ABRASF).
+  Achou, grava o cancelamento com a prova. Nota ativa ou evento inexistente, envia. Consulta sem resposta: 502, nada sai.
+- **Mudança de comportamento:** HTTP 500, 502, 503 e 504 no cancelamento e na substituição passam a ser dúvida, como na
+  emissão. Na substituição, a substituta fica `processing` em vez de `error`.
+- Na substituição municipal, o A1 que não abre para o mTLS deixa a substituta em `error`; antes ela ficava em dúvida e
+  bloqueava outra substituição da mesma nota.
+- **Limite conhecido:** o cancelamento interrompido (processo que caiu, ou resposta que não chegou) só fecha quando o
+  pedido é repetido; o varredor não o retoma. Até lá a nota aparece como autorizada, com o evento `cancelamento_iniciado`
+  ou `cancelamento_falhou` na trilha. O integrador resolve repetindo `POST /v1/emissoes/{id}/cancelamento` com o mesmo
+  corpo: dentro de 10 min do envio interrompido a resposta é 409 `IDEMPOTENCIA_EM_ANDAMENTO`; depois, o motor consulta o
+  autorizador e grava o cancelamento com a prova, ou envia se ele não existe. Depois de um 502 de desfecho desconhecido,
+  pode repetir na hora.
+
+**EPEC** (`POST /v1/contingencia/{chave}/epec` e a emissão com tpEmis 4)
+
+- A linha é marcada em `epec_motivo` e `proxima_tentativa` (3 min), sem mudar o estado: EPEC não é autorização. Outro EPEC
+  ou a transmissão da mesma nota recebe 409. Sem resposta, a linha volta ao que era. Depois de uma queda, a repetição
+  continua sendo resolvida pelo 573 do autorizador.
+
+**Eventos de NF-e e NFC-e** (110110, 110111 e 110112; `app/nfe/evento_servico.py`)
+
+- A linha de `nfe_eventos` nasce pendente e reservada, com o XML assinado, antes do envio. O mesmo evento em voo é 409; os
+  dois cancelamentos dividem a reserva. Cartas de correção diferentes usam sequências diferentes sem esperar.
+- Depois de uma queda, a repetição manda o **mesmo** XML assinado, e o 573 busca a prova na consulta de situação. Na carta
+  de correção, só vale a prova com o mesmo texto.
+- Recusa, lote recusado, SOAP Fault e A1 que não abre não deixam linha: a sequência fica livre, como antes. Recusa de um
+  cancelamento depois de outro sem desfecho é conferida na consulta.
+- **Mudança de comportamento:** o 155 ("Cancelamento homologado fora de prazo") cancela a nota como o 135, no v1 e no v2,
+  com o `cStat` literal na resposta. Antes o v1 respondia 422 com a nota cancelada no autorizador. Exige a prova completa:
+  chave, tipo, sequência e ambiente iguais aos enviados, protocolo, data do registro e `procEventoNFe` válido no XSD. Sem
+  ela, a situação é consultada; sem a prova também ali, a resposta é `cancelamento_a_confirmar` (v2: `situacao_incerta`)
+  e repetir o pedido consulta de novo.
+  - Vale para o 110111 e o 110112: MOC 7.0 Visão Geral, §5.9.4, p. 109; NT 2018.004 v1.00, §2.8, p. 11.
+  - Na NFC-e, a mesma página do MOC prevê a rejeição 501 para o cancelamento fora do prazo. A rejeição continua rejeição;
+    se o autorizador responder 155 com a prova, vale a resposta dele.
+  - O 136 não é cancelamento: é o registro sem a NF-e na base (MOC 7.0, §5.8.5, p. 104), e o cancelamento de chave
+    inexistente é rejeitado com 494 (regra 2P12-10, p. 107). Se vier, fica a confirmar, e não conta como prova na
+    consulta. Nos outros eventos, 136 continua registrado.
+- **Mudança de comportamento:** SOAP Fault nos eventos de NF-e e NFC-e, no v1 e no v2, responde 502 `AUTORIZADOR_RECUSOU`
+  (antes era erro interno).
+- No v2, o evento que não chegou ao autorizador vira `nao_registrado` na reconsulta, e a linha pendente sai.
+
+**Consultas**: a reconsulta v2 (documento e evento) e as consultas municipais soltam a trava antes da rede. O status da SVC
+na emissão continua com a fatura e a trava de idempotência presas: soltá-las gravaria a fatura antes de saber se a SVC
+opera, ou mudaria a ordem da emissão. Nada é transmitido nesse ponto.

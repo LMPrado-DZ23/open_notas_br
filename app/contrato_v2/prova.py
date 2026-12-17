@@ -29,6 +29,11 @@ PARSER_SEGURO = etree.XMLParser(
     resolve_entities=False, no_network=True, load_dtd=False, huge_tree=False
 )
 
+#: `infNFSe/cStat` da NFS-e nacional. O XSD enumera as situações possíveis, e todas são de nota gerada: 100 "NFS-e
+#: Gerada", 102 "NFS-e de Decisão Judicial", 103 "NFS-e Avulsa" e 107 "NFS-e MEI" (`TStat`, `tiposSimples_v1.01.xsd` e
+#: `tiposSimples_v1.02.xsd`, em `src/notasbr/schemas/nfse-1.0x/`).
+CSTAT_NFSE_GERADA = frozenset({"100", "102", "103", "107"})
+
 CAMPOS_PROVA = ("cStat", "xMotivo", "nProt", "chave", "tpAmb", "dhRecbto", "digVal")
 
 
@@ -104,7 +109,7 @@ def extrair_prova_nfse(xml_autorizado: str | None) -> dict[str, str | None]:
 
 
 def prova_nfse_completa(prova: dict[str, str | None], *, xml: str | None, tp_amb: str) -> bool:
-    """Chave no padrão `TSChaveNFSe` da versão do XML, número, instante do processamento e o ambiente pedido."""
+    """Chave no padrão `TSChaveNFSe` da versão do XML, situação de nota gerada, número, `dhProc` e o ambiente pedido."""
     try:
         chave_valida_no_leiaute = perfil(versao_do_xml(xml)).chave_valida(prova["chave"] or "")
     except ValueError:
@@ -112,6 +117,7 @@ def prova_nfse_completa(prova: dict[str, str | None], *, xml: str | None, tp_amb
         return False
     return (
         chave_valida_no_leiaute
+        and prova["cStat"] in CSTAT_NFSE_GERADA
         and (prova["nNFSe"] or "").isdigit()
         and instante(prova["dhProc"]) is not None
         and prova["tpAmb"] == tp_amb

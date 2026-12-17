@@ -25,7 +25,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from pydantic import Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
@@ -74,7 +74,7 @@ from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
-from app.nfse import cancelamento, tentativa
+from app.nfse import cancelamento, cancelamento_em_voo, evento_em_voo, tentativa
 from app.nfse import eventos as eventos_nfse
 from app.nfse import servico as nfse
 from app.nfse.adapter import SefinAdapter, SefinMockAdapter
@@ -695,7 +695,8 @@ async def pedir_evento_nfse_v2(
         hash_pedido=hash_pedido,
     )
     evento.estado = "situacao_incerta"
-    evento.created_at = datetime.now(UTC)
+    # Relógio do banco, o mesmo do pedido que o serviço grava logo depois (`_iniciado`).
+    evento.created_at = func.clock_timestamp()
     db.add(evento)
     # Intenção confirmada antes da rede: a queda do processo deixa o evento incerto, reconsultável.
     await db.commit()
@@ -725,6 +726,9 @@ async def pedir_evento_nfse_v2(
                 else exc
             )
     except ErroDeCliente as exc:
+        if exc.extras.get("pode_ter_sido_processada"):
+            # O pedido saiu e outra requisição retomou a série: o evento fica incerto, e a reconsulta decide.
+            raise
         nao_saiu = exc
     except CircuitoAberto as exc:
         nao_saiu = ErroDeCliente(
@@ -750,9 +754,14 @@ async def pedir_evento_nfse_v2(
     )
     incerto = falha is not None and bool(detalhe.get("pode_ter_sido_processada"))
     if evento.estado == "situacao_incerta" and falha is None:
-        linha = await _ultima_linha(db, fatura_id, definicao.codigo)
-        assert linha is not None  # o serviço grava a linha do evento que registrou
-        await _marcar_registrado(db, tenant, registro, evento, linha)
+        iniciado = await _iniciado(db, fatura_id, definicao.codigo, evento)
+        assert iniciado is not None  # o serviço grava o pedido antes de enviar
+        linha = await evento_em_voo.registrada(
+            db, fatura_id, _passos(definicao.codigo), iniciado.sequencia
+        )
+        if linha is not None:
+            await _marcar_registrado(db, tenant, registro, evento, linha)
+        # Sem linha, a nota foi cancelada por outro caminho (a substituta): a reconsulta decide este evento.
         await _gravar_estado(db, tenant, registro)
     elif evento.estado == "situacao_incerta" and not incerto:
         evento.estado = "rejeitado"
@@ -778,16 +787,24 @@ async def pedir_evento_nfse_v2(
     return await _saida_evento(db, evento, ja_existia=False)
 
 
-async def _ultima_linha(db: AsyncSession, fatura_id: uuid.UUID, codigo: str) -> InvoiceEvent | None:
-    tipo = "cancelamento" if codigo == cancelamento.TIPO_CANCELAMENTO else f"evento_{codigo}"
+def _passos(codigo: str) -> evento_em_voo.Passos:
+    if codigo == cancelamento.TIPO_CANCELAMENTO:
+        return cancelamento_em_voo.PASSOS
+    return evento_em_voo.do_evento(codigo)
+
+
+async def _iniciado(
+    db: AsyncSession, fatura_id: uuid.UUID, codigo: str, evento: EventoV2
+) -> InvoiceEvent | None:
+    """O pedido que o serviço gravou para este `EventoV2`: o primeiro da série depois dele, pelo relógio do banco."""
     linha: InvoiceEvent | None = await db.scalar(
         select(InvoiceEvent)
         .where(
             InvoiceEvent.invoice_id == fatura_id,
-            InvoiceEvent.tipo == tipo,
-            InvoiceEvent.status == "registrado",
+            InvoiceEvent.tipo == _passos(codigo).iniciado,
+            InvoiceEvent.created_at >= evento.created_at,
         )
-        .order_by(InvoiceEvent.sequencia.desc())
+        .order_by(InvoiceEvent.created_at)
         .limit(1)
     )
     return linha
@@ -819,20 +836,21 @@ async def reconsultar_evento_nfse_v2(
     # Evento só é gravado para documento autorizado, com tipo do catálogo do modelo.
     assert definicao is not None and definicao.codigo is not None
     assert fatura is not None and documento is not None and documento.chave is not None
-    anterior = await _ultima_linha(db, fatura.id, definicao.codigo)
-    sequencia = 1 if anterior is None else anterior.sequencia + 1
+    iniciado = await _iniciado(db, fatura.id, definicao.codigo, evento)
     conf = _settings(settings, registro.ambiente)
     await db.commit()
+    linha: InvoiceEvent | None = None
     try:
-        xml = await eventos_nfse.consultar_registro(
-            db,
-            tenant,
-            documento,
-            codigo=definicao.codigo,
-            sequencia=sequencia,
-            adapter=_adaptador(conf, fatura),
-            settings=conf,
-        )
+        if iniciado is not None:
+            linha = await eventos_nfse.reconsultar(
+                db,
+                tenant,
+                fatura,
+                documento,
+                iniciado=iniciado,
+                adapter=_adaptador(conf, fatura),
+                settings=conf,
+            )
     except ErroSefin as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_INACESSIVEL,
@@ -851,16 +869,7 @@ async def reconsultar_evento_nfse_v2(
         # Outra requisição decidiu enquanto esta esperava a resposta (e já avisou).
         await db.commit()
         return await _saida_evento(db, evento, ja_existia=True)
-    if xml is not None:
-        linha = eventos_nfse.linha_da_consulta(
-            fatura, documento, codigo=definicao.codigo, sequencia=sequencia, xml=xml
-        )
-        db.add(linha)
-        if definicao.codigo == cancelamento.TIPO_CANCELAMENTO:
-            fatura.status = StatusFatura.CANCELADA
-            fatura.erro = None
-            documento.cancelado_em = datetime.now(UTC)
-        await db.flush()
+    if linha is not None:
         await _marcar_registrado(db, tenant, registro, evento, linha)
         await _gravar_estado(db, tenant, registro)
     elif datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO:
@@ -914,11 +923,11 @@ async def xml_evento_nfse_v2(
     fatura, _ = await _fatura(db, registro)
     definicao = CONFIG.evento(tipo)
     linha = (
-        await _ultima_linha(db, fatura.id, definicao.codigo)
+        await evento_em_voo.registrada(db, fatura.id, _passos(definicao.codigo), sequencia)
         if fatura is not None and definicao is not None and definicao.codigo is not None
         else None
     )
-    if linha is None or linha.sequencia != sequencia or not linha.xml_evento:
+    if linha is None or not linha.xml_evento:
         raise ErroDeCliente(
             CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO,
             detalhe=f"não há evento {tipo} sequência {sequencia} registrado com prova",

@@ -36,6 +36,8 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 
 #: `ultimo_motivo` da linha marcada antes da rede; todo desfecho o troca.
 EM_VOO = "transmissão em andamento: aguardando o autorizador"
+#: `epec_motivo` da linha enquanto o EPEC está na rede. O estado da linha não muda: EPEC não é autorização da nota.
+EPEC_EM_VOO = "EPEC em andamento: aguardando a resposta do autorizador"
 #: Por quanto tempo o envio da rota fica reservado: o mesmo da reserva do evento. Cobre a consulta da chave e o envio,
 #: cada um com timeout de 30 s e sem nova tentativa.
 RESERVA_DO_ENVIO = retorno_de_evento.RESERVA_DO_EVENTO
@@ -260,10 +262,10 @@ class EnvioReservado:
 
 
 def envio_vigente(linha: DocumentoContingencia) -> bool:
-    """Há um envio desta linha em voo, da rota ou do worker, dentro do prazo da reserva."""
+    """Há um envio desta linha em voo (a transmissão, da rota ou do worker, ou o EPEC) dentro do prazo da reserva."""
+    transmissao = linha.status == STATUS_SEM_CONFIRMACAO and linha.ultimo_motivo == EM_VOO
     return (
-        linha.status == STATUS_SEM_CONFIRMACAO
-        and linha.ultimo_motivo == EM_VOO
+        (transmissao or linha.epec_motivo == EPEC_EM_VOO)
         and linha.proxima_tentativa is not None
         and linha.proxima_tentativa > retorno_de_evento.agora()
     )
@@ -304,6 +306,22 @@ def desfazer_envio(linha: DocumentoContingencia, reservado: EnvioReservado) -> N
     linha.status = reservado.status
     linha.ultimo_motivo = reservado.ultimo_motivo
     linha.proxima_tentativa = reservado.proxima_tentativa
+
+
+def reservar_epec(linha: DocumentoContingencia, *, ate: datetime) -> EnvioReservado:
+    """Marca o EPEC em voo (sem commit); `ultimo_motivo` guarda o `epec_motivo` de antes.
+
+    Documento com EPEC não está na fila do worker: fora do envio, `proxima_tentativa` é sempre nula.
+    """
+    reservado = EnvioReservado(
+        dono=ate,
+        status=linha.status,
+        ultimo_motivo=None if linha.epec_motivo == EPEC_EM_VOO else linha.epec_motivo,
+        proxima_tentativa=None,
+    )
+    linha.epec_motivo = EPEC_EM_VOO
+    linha.proxima_tentativa = ate
+    return reservado
 
 
 def devolver_a_fila(linha: DocumentoContingencia) -> None:
@@ -382,6 +400,7 @@ def anotar_epec_a_confirmar(
 
 __all__ = [
     "EM_VOO",
+    "EPEC_EM_VOO",
     "RESERVA_DO_ENVIO",
     "ContingenciaOut",
     "EnvioReservado",
@@ -403,5 +422,6 @@ __all__ = [
     "para_saida",
     "registrar",
     "reservar_envio",
+    "reservar_epec",
     "url_do_servico",
 ]

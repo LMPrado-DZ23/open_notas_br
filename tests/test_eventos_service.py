@@ -134,6 +134,24 @@ def _preparar(monkeypatch, *, certificado=None, erro=None):
     monkeypatch.setattr(servico, "construir_evento", lambda *a, **k: b"<evento/>")
     monkeypatch.setattr(servico, "assinar_pedido_evento", lambda xml, cert: xml)
 
+    # A gravação antes da rede, a sequência e a releitura travada são provadas com PostgreSQL em
+    # `tests/test_nfse_eventos_rede_livre.py`; aqui a sessão é falsa e o pedido é sempre desta requisição.
+    guardadas: list = []
+
+    async def iniciar(_sessao, _tenant, invoice, **_k):
+        guardadas.append(invoice)
+        return servico.evento_em_voo.EmVoo(uuid.uuid4(), consultar_antes=False, sequencia=3)
+
+    async def depois_da_rede(*_a, **_k):
+        return guardadas[-1], True
+
+    async def registrada(*_a, **_k):
+        return None
+
+    monkeypatch.setattr(servico.evento_em_voo, "iniciar", iniciar)
+    monkeypatch.setattr(servico.evento_em_voo, "depois_da_rede", depois_da_rede)
+    monkeypatch.setattr(servico.evento_em_voo, "registrada", registrada)
+
     class AdapterFalso:
         def __init__(self) -> None:
             self.chamadas: list = []
@@ -215,7 +233,7 @@ class TestRegistrar:
 
     async def test_sucesso_registra_com_sequencia(self, monkeypatch) -> None:
         adapter = _preparar(monkeypatch)
-        sessao = SessaoFila(ResultadoFalso(_documento()), ResultadoFalso(escalar=2))
+        sessao = SessaoFila(ResultadoFalso(_documento()))
         invoice = _invoice()
 
         resposta = await servico.registrar(
@@ -230,11 +248,11 @@ class TestRegistrar:
 
         assert resposta.data_processamento
         eventos = [e for e in sessao.adicionados if e.tipo == f"evento_{CODIGO_CONTRIBUINTE}"]
-        assert eventos and eventos[0].sequencia == 3, "sequência começa em max+1"
+        assert eventos and eventos[0].sequencia == 3, "a sequência é a reservada antes do envio"
         assert adapter.chamadas == [f"evento {CODIGO_CONTRIBUINTE}"]
 
     async def test_falha_da_sefin_preserva_trilha(self, monkeypatch) -> None:
-        erro = ErroSefin(tipo=TipoErroFiscal.INDISPONIVEL, resumo="fora do ar", http_status=503)
+        erro = ErroSefin(tipo=TipoErroFiscal.INDISPONIVEL, resumo="recusado", http_status=429)
         adapter = _preparar(monkeypatch, erro=erro)
         sessao = SessaoFila(ResultadoFalso(_documento()))
 
@@ -269,7 +287,7 @@ class TestRegistrar:
         monkeypatch.setattr("app.nfse.adapter.SefinNacionalClient", ClienteFalso)
 
         await servico.registrar(
-            SessaoFila(ResultadoFalso(_documento()), ResultadoFalso()),
+            SessaoFila(ResultadoFalso(_documento())),
             TENANT,
             _invoice(),
             codigo=CODIGO_CONTRIBUINTE,

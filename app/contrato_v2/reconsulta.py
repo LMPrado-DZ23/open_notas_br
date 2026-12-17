@@ -26,6 +26,7 @@ from app.nfe.consulta import (
     validar_pedido,
     validar_retorno,
 )
+from app.nfe.evento import TP_CANCELAMENTO, TP_CANCELAMENTO_SUBSTITUICAO
 from app.nfe.nfeproc_verificacao import NfeProcInvalido, verificar_nfeproc
 from app.nfe.reconciliacao import montar_procnfe
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
@@ -34,6 +35,16 @@ NS = "http://www.portalfiscal.inf.br/nfe"
 #: Evento registrado (135), registrado sem vínculo (136) e registrado fora do prazo (155): MOC 7.0, tabela de
 #: códigos de retorno do Web Service NFeRecepcaoEvento.
 CSTAT_EVENTO_REGISTRADO = frozenset({"135", "136", "155"})
+#: Cancelamento (110111 e 110112) homologado: 135, ou 155 "Cancelamento homologado fora de prazo" (MOC 7.0 Visão Geral,
+#: §5.9.4, p. 109; NT 2018.004 v1.00, §2.8, p. 11). O 136 não cabe: ele é o registro sem a NF-e na base (MOC 7.0, §5.8.5,
+#: p. 104), e o cancelamento de chave inexistente é rejeitado com 494 (regra 2P12-10, p. 107).
+CSTAT_CANCELAMENTO_HOMOLOGADO = frozenset({"135", "155"})
+
+
+def cstat_registrado(tipo: str) -> frozenset[str]:
+    """Os `cStat` que dizem que um evento deste tipo está registrado."""
+    cancela = tipo in (TP_CANCELAMENTO, TP_CANCELAMENTO_SUBSTITUICAO)
+    return CSTAT_CANCELAMENTO_HOMOLOGADO if cancela else CSTAT_EVENTO_REGISTRADO
 
 
 class RespostaDeOutraChave(ValueError):
@@ -56,7 +67,7 @@ class EventoConsultado:
     @property
     def com_prova(self) -> bool:
         return (
-            self.cstat in CSTAT_EVENTO_REGISTRADO
+            self.cstat in cstat_registrado(self.tp_evento)
             and bool(re.fullmatch(r"\d{15}", self.protocolo or ""))
             and instante(self.dh_registro) is not None
         )
@@ -154,10 +165,12 @@ def nfeproc_da_consulta(
 
 
 __all__ = [
+    "CSTAT_CANCELAMENTO_HOMOLOGADO",
     "CSTAT_EVENTO_REGISTRADO",
     "EventoConsultado",
     "RespostaDeOutraChave",
     "SituacaoConsultada",
     "consultar",
+    "cstat_registrado",
     "nfeproc_da_consulta",
 ]

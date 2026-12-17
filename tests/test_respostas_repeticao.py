@@ -986,17 +986,18 @@ async def test_cancelamento_de_nota_de_outro_tenant_nao_consulta_nem_toca_a_nota
     assert await _fatura_do_documento() is StatusFatura.AUTORIZADA
 
 
-async def test_carta_de_correcao_com_573_nao_consulta_nem_cancela(
+async def test_carta_de_correcao_com_573_consulta_a_prova_e_nunca_cancela(
     cliente, tenant_pronto, nfe_autorizada: Autorizador
 ) -> None:
+    """O 573 da carta busca a prova do mesmo texto (`tests/test_nfe_evento_rede_livre.py`). Sem ela, responde como antes."""
     nfe_autorizada.evento = retorno_evento(chave=nfe_autorizada.chave, tipo="110110", cstat="573")
-    nfe_autorizada.consulta = AssertionError("carta de correção não consulta")
+    nfe_autorizada.consulta = TimeoutError("consulta sem resposta")
 
     resposta = await _cancelar(cliente, tenant_pronto, nfe_autorizada.chave, "carta-correcao")
 
     assert resposta.status_code == 200, resposta.text
     assert resposta.json()["cancelamento_a_confirmar"] is False
-    assert nfe_autorizada.consultas == 0
+    assert nfe_autorizada.consultas == 1
     assert (await _documento()).codigo_status == "100"
     assert await _fatura_do_documento() is StatusFatura.AUTORIZADA
 

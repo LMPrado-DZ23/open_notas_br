@@ -417,6 +417,12 @@ async def transmitir(
     response_model=contingencia.ContingenciaOut,
     summary="(Re)envia o EPEC da NF-e ao Ambiente Nacional",
     responses={
+        409: {
+            "description": (
+                "NF-e sem EPEC ou já autorizada; ou IDEMPOTENCIA_EM_ANDAMENTO: o EPEC ou a transmissão desta nota está "
+                "na rede por outra requisição, e nada foi reenviado"
+            )
+        },
         502: {"description": "SOAP Fault no AN; nada gravado"},
         504: {"description": "AN inacessível; repetir é seguro (573 = já registrado)"},
     },

@@ -36,6 +36,13 @@ JUSTIFICATIVA = "Cancelamento por erro de digitacao no pedido"
 
 
 @pytest.fixture(autouse=True)
+def _rede_sem_trava_estrita(rede_sem_trava):
+    """A consulta só lê: nada fica travado enquanto a autoridade não responde (vigia sempre no modo estrito)."""
+    yield
+    assert rede_sem_trava.avisos == {}
+
+
+@pytest.fixture(autouse=True)
 def _circuitos_limpos():
     yield
     registro_padrao.resetar()
@@ -669,3 +676,39 @@ async def test_registro_local_de_outro_texto_nao_e_tomado_por_este_pedido(
     )
 
     assert resposta.json()["estado"] == "nao_registrado"
+
+
+@pytest.mark.parametrize("caso", ["prova_incompleta", "sem_resposta"])
+async def test_duas_reconsultas_do_documento_ao_mesmo_tempo(
+    caso, cliente, tenant_pronto, transporte_falso, sessao_db
+):
+    """A segunda chega com a primeira na rede: as duas perguntam, nenhuma espera a outra, e o desfecho é um só."""
+    await _consulta_cadastrada(sessao_db)
+    if caso == "prova_incompleta":
+        corpo, _ = await _incerto_com_protocolo(cliente, tenant_pronto, transporte_falso)
+    else:
+
+        async def cai(*, url, corpo, timeout_s):
+            raise TimeoutError("sem resposta")
+
+        transporte_falso["impl"] = cai
+        corpo = pedido(ambiente="homologacao")
+        emitido = await cliente.post(
+            "/v2/nfe/documentos", json=corpo, headers=cabecalho(tenant_pronto["cabecalho"], corpo)
+        )
+        assert emitido.status_code == 504, emitido.text
+    chave = await sessao_db.scalar(select(FiscalDocument.chave))
+    resposta_boa = situacao(chave, protocolo=prot_nfe(chave, await _digest(sessao_db, chave)))
+    rota = f"/v2/nfe/documentos/{corpo['referencia']}/reconsultar"
+    no_meio = []
+
+    async def responder(*, url, corpo, timeout_s):
+        if not no_meio:
+            no_meio.append(None)
+            no_meio[0] = await cliente.post(rota, headers=tenant_pronto["cabecalho"])
+        return resposta_boa
+
+    transporte_falso["impl"] = responder
+    primeira = await cliente.post(rota, headers=tenant_pronto["cabecalho"])
+    assert primeira.status_code == no_meio[0].status_code == 200, primeira.text
+    assert primeira.json()["estado"] == no_meio[0].json()["estado"] == "autorizado"

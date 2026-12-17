@@ -598,12 +598,19 @@ class DriverAbrasf204:
 
     async def cancelar_nfse(self, pedido: PedidoCancelamento) -> ResultadoDriver:
         """`CancelarNfse` (manual 7.2.4) com o pedido assinado pelo contribuinte (manual 7.3.5)."""
-        operacao = Operacao.CANCELAR_NFSE
         try:
-            assinado = self._assinar(montar_pedido_cancelamento(pedido), pedido.id_pedido)
-            envio = montar_cancelar(assinado)
+            preparado = self.preparar_cancelamento(pedido)
         except (ErroLeiauteAbrasf, ErroAssinaturaAbrasf) as exc:
-            return self._falha_local(operacao, exc)
+            return self._falha_local(Operacao.CANCELAR_NFSE, exc)
+        return await self.transmitir(preparado)
+
+    def preparar_cancelamento(self, pedido: PedidoCancelamento) -> PedidoPreparado:
+        """`CancelarNfse` montado, assinado e validado no XSD, para gravar a intenção antes do envio.
+
+        Levanta `ErroLeiauteAbrasf`/`ErroAssinaturaAbrasf`: nada saiu da máquina.
+        """
+        assinado = self._assinar(montar_pedido_cancelamento(pedido), pedido.id_pedido)
+        envio = montar_cancelar(assinado)
         esperado = _Esperado(
             nfse_cancelada=(
                 pedido.numero_nfse,
@@ -611,4 +618,4 @@ class DriverAbrasf204:
                 int(pedido.codigo_municipio),
             )
         )
-        return await self._executar(operacao, envio, esperado)
+        return PedidoPreparado(Operacao.CANCELAR_NFSE, envio, esperado)

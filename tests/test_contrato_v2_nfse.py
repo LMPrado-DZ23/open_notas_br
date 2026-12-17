@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import re
 import threading
 import uuid
 from collections import Counter
@@ -24,7 +25,7 @@ from app.db.session import obter_sessionmaker
 from app.nfse.adapter import RespostaEvento, SefinMockAdapter
 from app.nfse.errors import ErroSefin, MensagemSefin, TipoErroFiscal
 from app.nfse.resiliencia import registro_padrao
-from sqlalchemy import text, update
+from sqlalchemy import select, text, update
 
 from tests.contrato_v2_transportes_comum import contar, gravar, linha, referencia
 from tests.nfe_comum import tenant_com_escopo
@@ -70,6 +71,7 @@ class Sefin:
         self.erro_da_consulta_do_evento: ErroSefin | None = None
         self.eventos: dict[tuple[str, str, int], bytes] = {}
         self.espera: threading.Event | None = None
+        self.marca = ""
 
     def emitir(self, dps: bytes) -> Any:
         self.chamadas["emitir"] += 1
@@ -94,9 +96,15 @@ class Sefin:
         if self.espera is not None:
             assert self.espera.wait(30)
         codigo = next(c for c in ("101101", "202201", "202205") if f"e{c}".encode() in pedido)
-        xml = f"<evento><chNFSe>{chave}</chNFSe><e{codigo}/></evento>".encode()
+        motivo = re.search(rb"<cMotivo>(.*?)</cMotivo>", pedido)
+        campos = motivo.group(0).decode() if motivo and codigo != "101101" else ""
+        xml = (
+            f"<evento><chNFSe>{chave}</chNFSe><nota>{self.marca}</nota>"
+            f"<e{codigo}>{campos}</e{codigo}></evento>"
+        ).encode()
         if self.processa:
-            self.eventos[(chave, codigo, 1)] = xml
+            sequencia = sum(c[:2] == (chave, codigo) for c in self.eventos) + 1
+            self.eventos[(chave, codigo, sequencia)] = xml
         if self.erro_do_evento is not None:
             raise self.erro_do_evento
         return RespostaEvento(evento_xml=xml, data_processamento="2026-12-01T12:01:00-03:00")
@@ -403,6 +411,8 @@ async def test_onb_074_106_producao_travada(cliente, pronto, sefin, sessao_db) -
         ('Id="NFS', 'Id="XXX', "", ""),
         ("<nNFSe>", "<nNFSe>X", "", ""),
         ('versao="1.0', 'versao="9.0', "", ""),
+        ("<cStat>100</cStat>", "<cStat>101</cStat>", "", ""),
+        ("<cStat>100</cStat>", "", "", ""),
     ],
 )
 async def test_onb_031_prova_incompleta_e_incerta(troca, cliente, pronto, sefin, sessao_db) -> None:
@@ -415,6 +425,25 @@ async def test_onb_031_prova_incompleta_e_incerta(troca, cliente, pronto, sefin,
     await sessao_db.commit()
     lido = (await ler(cliente, pronto, doc["referencia"])).json()
     assert lido["estado"] == "situacao_incerta", lido
+
+
+@pytest.mark.parametrize("cstat", ["100", "102", "103", "107"])
+async def test_onb_031_toda_situacao_do_tstat_e_de_nota_gerada(
+    cstat, cliente, pronto, sefin, sessao_db
+) -> None:
+    """O XSD enumera as situações da NFS-e gerada (`TStat`); o conjunto aceito é exatamente o dele."""
+    from app.contrato_v2.prova import CSTAT_NFSE_GERADA
+    from lxml import etree
+
+    for versao in ("1.01", "1.02"):
+        caminho = f"src/notasbr/schemas/nfse-{versao}/tiposSimples_v{versao}.xsd"
+        tipo = etree.parse(caminho).find(".//{*}simpleType[@name='TStat']")
+        assert {no.get("value") for no in tipo.iter("{*}enumeration")} == CSTAT_NFSE_GERADA
+    doc = await autorizada(cliente, pronto)
+    xml = (await linha(FiscalDocument)).xml_autorizado.replace(">100<", f">{cstat}<", 1)
+    await sessao_db.execute(update(FiscalDocument).values(xml_autorizado=xml))
+    await sessao_db.commit()
+    assert (await ler(cliente, pronto, doc["referencia"])).json()["estado"] == "autorizado"
 
 
 # ---------------------------------------------------------------------------- eventos
@@ -521,16 +550,12 @@ async def test_onb_040_evento_incerto_provado_ou_negado_pela_consulta(
     # A mesma chave vai de novo, cai de novo, e desta vez a SEFIN registrou.
     sefin.processa = True
     de_novo = await pedir(cliente, pronto, ref, tipo, dados)
-    if tipo != "cancelamento":
-        assert de_novo.status_code == 504, de_novo.text
-        feito = await ler(cliente, pronto, reconsulta, "post")
-        assert feito.json()["estado"] == "registrado", feito.text
-        repetida = await ler(cliente, pronto, reconsulta, "post")
-        assert repetida.json()["ja_existia"] is True
-    else:
-        # O serviço já consulta o evento depois da queda: sai registrado na hora.
-        assert de_novo.status_code == 201 and de_novo.json()["estado"] == "registrado"
-        assert (await ler(cliente, pronto, ref)).json()["estado"] == "cancelado"
+    # O serviço consulta o evento depois da queda, no cancelamento e nos do catálogo: sai registrado na hora.
+    assert de_novo.status_code == 201 and de_novo.json()["estado"] == "registrado", de_novo.text
+    assert (await ler(cliente, pronto, ref)).json()["estado"] == (
+        "cancelado" if tipo == "cancelamento" else "autorizado"
+    )
+    assert (await ler(cliente, pronto, reconsulta, "post")).json()["ja_existia"] is True
     xml = await ler(cliente, pronto, f"{ref}/eventos/{tipo}/1/xml")
     assert xml.status_code == 200 and doc["chave"].encode() in xml.content
 
@@ -598,6 +623,129 @@ async def test_reconsulta_do_evento_fecha_o_cliente_que_abriu(
     sefin.erro_da_consulta_do_evento = None
     assert (await ler(cliente, pronto, rota, "post")).json()["estado"] == "registrado"
     assert fechados == [True, True]
+
+
+async def test_onb_052_xml_de_cada_sequencia(cliente, pronto, sefin) -> None:
+    """Com a sequência 2 registrada, a 1 continua servida, cada uma com o seu XML; a 3 não existe."""
+    doc = await autorizada(cliente, pronto)
+    ref = doc["referencia"]
+    for n in (1, 2):
+        sefin.marca = f"pedido-{n}"
+        feito = await pedir(cliente, pronto, ref, "confirmacao_prestador", {}, f"evento-000{n}")
+        assert (feito.json()["estado"], feito.json()["sequencia"]) == ("registrado", n), feito.text
+    for n in (1, 2):
+        xml = await ler(cliente, pronto, f"{ref}/eventos/confirmacao_prestador/{n}/xml")
+        assert xml.status_code == 200 and f"pedido-{n}".encode() in xml.content
+    assert (
+        await ler(cliente, pronto, f"{ref}/eventos/confirmacao_prestador/3/xml")
+    ).status_code == 409
+    lista = (await ler(cliente, pronto, f"{ref}/eventos")).json()
+    assert [(e["idempotencia"], e["sequencia"]) for e in lista] == [
+        ("evento-0001", 1),
+        ("evento-0002", 2),
+    ]
+
+
+async def test_evento_confirmado_pela_v1_fecha_o_incerto_do_v2(cliente, pronto, sefin) -> None:
+    """O v2 ficou em dúvida e a v1 repetiu o pedido: uma linha só, e a reconsulta do v2 acha a dela."""
+    doc = await autorizada(cliente, pronto)
+    ref = doc["referencia"]
+    sefin.erro_do_evento = sefin.erro_da_consulta_do_evento = _ambiguo()
+    dados = {"cMotivo": "1"}
+    assert (await pedir(cliente, pronto, ref, "rejeicao_prestador", dados)).status_code == 504
+    sefin.erro_do_evento = sefin.erro_da_consulta_do_evento = None
+    fatura = await linha(Invoice)
+    v1 = await cliente.post(
+        f"/v1/emissoes/{fatura.id}/eventos",
+        json={"codigo": "202205", "campos": dados},
+        headers=cabecalho(pronto),
+    )
+    assert v1.status_code == 200, v1.text
+    consultas = sefin.chamadas["consultar_evento"]
+    feito = await ler(cliente, pronto, f"{ref}/eventos/evento-0001/reconsultar", "post")
+    assert (feito.json()["estado"], feito.json()["sequencia"]) == ("registrado", 1), feito.text
+    assert sefin.chamadas["consultar_evento"] == consultas  # a prova já estava gravada
+    async with obter_sessionmaker()() as sessao:
+        tipos = (await sessao.scalars(select(InvoiceEvent.tipo))).all()
+    assert tipos.count("evento_202205") == 1 and sefin.chamadas["evento"] == 1
+
+
+async def test_evento_de_outros_campos_na_sequencia_nao_prova_o_do_v2(
+    cliente, pronto, sefin
+) -> None:
+    """A SEFIN tem, naquela sequência, a rejeição por outro motivo: ela é gravada, e o pedido do v2 não foi registrado."""
+    doc = await autorizada(cliente, pronto)
+    ref = doc["referencia"]
+    sefin.processa = False
+    sefin.erro_do_evento = sefin.erro_da_consulta_do_evento = _ambiguo()
+    await pedir(cliente, pronto, ref, "rejeicao_prestador", {"cMotivo": "1"})
+    sefin.erro_da_consulta_do_evento = None
+    sefin.eventos[(doc["chave"], "202205", 1)] = (
+        b"<evento><e202205><xDesc>d</xDesc><cMotivo>2</cMotivo></e202205></evento>"
+    )
+    await _envelhecer()
+    negado = await ler(cliente, pronto, f"{ref}/eventos/evento-0001/reconsultar", "post")
+    assert negado.json()["estado"] == "nao_registrado", negado.text
+    async with obter_sessionmaker()() as sessao:
+        gravado = (
+            await sessao.scalars(select(InvoiceEvent).where(InvoiceEvent.tipo == "evento_202205"))
+        ).one()
+    assert gravado.requisicao["campos"] == {"cMotivo": "2"}
+
+
+async def test_queda_antes_de_o_servico_gravar_o_pedido(cliente, pronto, sefin) -> None:
+    """O `EventoV2` foi confirmado e o processo caiu antes do pedido do serviço: nada saiu, nada a perguntar."""
+    doc = await autorizada(cliente, pronto)
+    ref = doc["referencia"]
+    sefin.erro_do_evento = sefin.erro_da_consulta_do_evento = _ambiguo()
+    await pedir(cliente, pronto, ref, "cancelamento", CANCELAR)
+    await gravar("DELETE FROM invoice_events WHERE tipo LIKE 'cancelamento%'")
+    consultas = sefin.chamadas["consultar_evento"]
+    reconsulta = f"{ref}/eventos/evento-0001/reconsultar"
+    assert (await ler(cliente, pronto, reconsulta, "post")).json()["estado"] == "situacao_incerta"
+    await _envelhecer()
+    assert (await ler(cliente, pronto, reconsulta, "post")).json()["estado"] == "nao_registrado"
+    assert sefin.chamadas["consultar_evento"] == consultas
+
+
+async def test_outra_requisicao_retoma_a_serie_e_o_evento_fica_incerto(
+    cliente, pronto, sefin, monkeypatch
+) -> None:
+    """O pedido do v2 saiu e perdeu a vez: 409, e o evento não é apagado, porque pode existir na SEFIN."""
+    from app.nfse import evento_em_voo
+
+    doc = await autorizada(cliente, pronto)
+    original = evento_em_voo.depois_da_rede
+
+    async def perdida(*a: Any, **k: Any) -> Any:
+        return (await original(*a, **k))[0], False
+
+    monkeypatch.setattr(evento_em_voo, "depois_da_rede", perdida)
+    sefin.erro_do_evento = sefin.erro_da_consulta_do_evento = _ambiguo()
+    resposta = await pedir(cliente, pronto, doc["referencia"], "confirmacao_prestador", {})
+    assert resposta.status_code == 409 and resposta.json()["pode_ter_sido_processada"] is True
+    assert (await linha(EventoV2)).estado == "situacao_incerta"
+
+
+async def test_cancelada_pela_substituta_no_meio_deixa_o_evento_para_a_reconsulta(
+    cliente, pronto, sefin, monkeypatch
+) -> None:
+    """A nota foi cancelada por substituição enquanto o 101101 esperava: não há linha de cancelamento a marcar."""
+    from app.api.v1 import emissoes
+
+    doc = await autorizada(cliente, pronto)
+    ref = doc["referencia"]
+    original = emissoes.cancelar_emissao
+
+    async def substituida(*a: Any, **k: Any) -> Any:
+        saida = await original(*a, **k)
+        await gravar("UPDATE invoice_events SET tipo = 'substituicao' WHERE tipo = 'cancelamento'")
+        return saida
+
+    monkeypatch.setattr(emissoes, "cancelar_emissao", substituida)
+    feito = await pedir(cliente, pronto, ref, "cancelamento", CANCELAR)
+    assert feito.status_code == 201 and feito.json()["estado"] == "situacao_incerta", feito.text
+    assert (await ler(cliente, pronto, ref)).json()["estado"] == "cancelado"
 
 
 async def test_evento_simultaneo_envia_uma_vez(cliente, pronto, sefin) -> None:
@@ -722,11 +870,10 @@ async def test_evento_decidido_enquanto_a_reconsulta_esperava(
     sefin.erro_do_evento = sefin.erro_da_consulta_do_evento = _ambiguo()
     await pedir(cliente, pronto, doc["referencia"], "cancelamento", CANCELAR)
 
-    async def no_meio(*_a: Any, **_k: Any) -> bytes:
+    async def no_meio(*_a: Any, **_k: Any) -> None:
         await gravar("UPDATE eventos_v2 SET estado = 'nao_registrado'")
-        return b"<evento/>"
 
-    monkeypatch.setattr(eventos, "consultar_registro", no_meio)
+    monkeypatch.setattr(eventos, "reconsultar", no_meio)
     rota = f"{doc['referencia']}/eventos/evento-0001/reconsultar"
     resposta = (await ler(cliente, pronto, rota, "post")).json()
     assert (resposta["estado"], resposta["ja_existia"]) == ("nao_registrado", True)

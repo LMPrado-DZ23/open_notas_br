@@ -17,6 +17,8 @@ Regras aplicadas a todos os tipos:
   responde pelo pedido.
 - **O evento é registrado como trilha**, com o XML que a SEFIN devolveu, para
   conferência posterior.
+- **Pedido gravado antes da rede** (`app/nfse/evento_em_voo.py`), com a sequência reservada, como no cancelamento: o
+  segundo pedido simultâneo é 409, e a repetição depois de uma queda consulta antes de reenviar.
 
 O que este módulo **não** decide: se o tipo é cabível no caso concreto, e se o autor
 tem permissão para aquele tipo (prestador só manifesta o que lhe cabe, por exemplo).
@@ -29,7 +31,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
@@ -38,10 +40,10 @@ from app.core.config import Settings, get_settings
 from app.core.transmissao import MODELO_NFSE_NACIONAL, exigir_producao_habilitada
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant
+from app.nfse import cancelamento_em_voo, evento_em_voo
 from app.nfse.adapter import RespostaEvento, SefinAdapter
 from app.nfse.documento_autorizado import DocumentoAutorizado
 from app.nfse.emissao_municipal import eh_municipal
-from app.nfse.errors import ErroSefin
 from app.nfse.evento import assinar_pedido_evento
 from app.nfse.eventos_tipos import (
     TIPOS_DO_CONTRIBUINTE,
@@ -49,7 +51,6 @@ from app.nfse.eventos_tipos import (
     construir_evento,
     obter_tipo,
 )
-from app.nfse.executor import em_thread
 from app.nfse.leiaute import versao_do_xml
 
 logger = logging.getLogger(__name__)
@@ -66,6 +67,10 @@ class ErroDeEvento(Exception):
 
 class TipoReservado(ErroDeEvento):
     """O tipo tem caminho próprio e não deve passar por aqui."""
+
+
+class EventoAnteriorConfirmado(ErroDeEvento):
+    """A consulta achou um evento de outro pedido na sequência deste: ele foi gravado, e este não foi enviado."""
 
 
 class EventoNaoAplicavel(ErroDeEvento):
@@ -168,8 +173,6 @@ async def registrar(
         # de estado e faria o cliente tentar de novo a mesma coisa.
         raise
 
-    # O uso do certificado é um fato e fica gravado já: a SEFIN responde a seguir, e nada fica travado enquanto isso.
-    await sessao.commit()
     cliente = adapter
     if cliente is None:
         from app.nfse.adapter import SefinNacionalClient
@@ -183,144 +186,183 @@ async def registrar(
             versao_leiaute=versao,
         )
 
+    passos = evento_em_voo.do_evento(codigo)
+    requisicao = {
+        "codigo": codigo,
+        "campos": campos,
+        "chave": chave,
+        "cnpj_autor": certificado.cnpj,
+        "id_pedido": f"PRE{chave}{codigo}",
+        "versao_leiaute": versao.value,
+    }
     try:
-        # `registrar_evento` é httpx síncrono: em thread separada o loop do worker segue
-        # atendendo as outras requisições durante o round-trip com a SEFIN.
-        resposta = await em_thread(
-            cliente.registrar_evento, chave, assinado, operacao=f"evento {codigo}"
+        em_voo = await evento_em_voo.iniciar(
+            sessao, tenant, invoice, passos=passos, requisicao=requisicao, xml=assinado
         )
-    except ErroSefin as erro:
-        await _registrar_falha(sessao, tenant, invoice, documento, codigo, erro)
-        raise
+        assert em_voo is not None  # `None` só existe na série que cancela a nota
+        resposta, erro = await evento_em_voo.pedir_a_sefin(
+            cliente,
+            chave,
+            assinado,
+            codigo=codigo,
+            passos=passos,
+            em_voo=em_voo,
+            operacao=f"evento {codigo}",
+        )
     finally:
         if adapter is None:
             cliente.fechar()
 
-    proxima_sequencia = await _proxima_sequencia(sessao, invoice, codigo)
-    sessao.add(
-        InvoiceEvent(
-            tenant_id=tenant.id,
-            invoice_id=invoice.id,
-            fiscal_document_id=documento.id,
-            tipo=f"evento_{codigo}",
-            sequencia=proxima_sequencia,
-            status="registrado",
-            mensagem=f"evento {codigo} registrado",
-            xml_evento=resposta.evento_xml.decode("utf-8", errors="replace")[:20000],
-            requisicao={
-                "codigo": codigo,
-                "campos": campos,
-                "chave": chave,
-                "cnpj_autor": certificado.cnpj,
-                "id_pedido": f"PRE{chave}{codigo}",
-                "versao_leiaute": versao.value,
-            },
-            resposta={"data_processamento": resposta.data_processamento},
-        )
+    invoice, dona = await evento_em_voo.depois_da_rede(
+        sessao, tenant, invoice.id, em_voo, passos=passos
     )
-    await sessao.flush()
+    if resposta is None:
+        assert erro is not None  # sem resposta só se a SEFIN falhou ou recusou
+        if not dona:
+            raise evento_em_voo.concluido_por_outra(passos)
+        await evento_em_voo.registrar_falha(
+            sessao,
+            invoice,
+            erro,
+            passos=passos,
+            sequencia=em_voo.sequencia,
+            fiscal_document_id=documento.id,
+        )
+        raise erro
+    gravado, nosso = await _gravar(
+        sessao,
+        invoice,
+        documento,
+        passos=passos,
+        sequencia=em_voo.sequencia,
+        requisicao=requisicao,
+        xml=resposta.evento_xml,
+        data_processamento=resposta.data_processamento,
+        conferir=resposta.da_consulta,
+    )
+    if not nosso:
+        await sessao.commit()
+        raise EventoAnteriorConfirmado(
+            f"a SEFIN já tinha o evento {codigo} na sequência {gravado.sequencia}, de um pedido anterior com outros "
+            "campos; ele foi gravado com a prova. Se este pedido ainda vale, repita: sai na sequência seguinte"
+        )
     logger.info(
         "nfse_evento_registrado",
-        extra={"invoice_id": str(invoice.id), "codigo": codigo},
+        extra={"invoice_id": str(invoice.id), "codigo": codigo, "sequencia": gravado.sequencia},
     )
     return resposta
 
 
-async def consultar_registro(
+async def _gravar(
     sessao: AsyncSession,
-    tenant: Tenant,
+    invoice: Invoice,
     documento: FiscalDocument,
     *,
-    codigo: str,
+    passos: evento_em_voo.Passos,
     sequencia: int,
-    adapter: SefinAdapter | None = None,
-    settings: Settings | None = None,
-) -> bytes | None:
-    """O XML do evento como a SEFIN o tem, ou `None` quando ela afirma que ele não existe (404).
+    requisicao: dict[str, Any],
+    xml: bytes,
+    data_processamento: str | None,
+    conferir: bool,
+) -> tuple[InvoiceEvent, bool]:
+    """A linha do evento registrado, uma por sequência, e se ela é do pedido de `requisicao`. Com a fatura travada.
 
-    Só pergunta: nada é gravado nem reenviado, e nenhuma trava fica no banco durante a rede. `ErroSefin` quando a
-    consulta não é conclusiva.
+    `conferir`: o XML veio de consulta, e os campos que valem são os dele, não os do pedido.
     """
-    from app.nfse.servico import CertificadoAusente, _cliente_da_reconciliacao
-
-    chave = documento.chave or ""
-    try:
-        cliente, proprio = await _cliente_da_reconciliacao(
-            sessao,
-            tenant,
-            documento.ambiente,
-            adapter,
-            settings or get_settings(),
-            versao_do_xml(documento.xml_autorizado),
+    gravado = await evento_em_voo.registrada(sessao, invoice.id, passos, sequencia)
+    if gravado is None:
+        campos = requisicao["campos"]
+        if conferir:
+            campos = evento_em_voo.campos_do_evento(xml, requisicao["codigo"])
+        gravado = InvoiceEvent(
+            tenant_id=invoice.tenant_id,
+            invoice_id=invoice.id,
+            fiscal_document_id=documento.id,
+            tipo=passos.registrado,
+            sequencia=sequencia,
+            status="registrado",
+            mensagem=f"evento {requisicao['codigo']} registrado",
+            xml_evento=xml.decode("utf-8", errors="replace")[:20000],
+            requisicao={**requisicao, "campos": campos},
+            resposta={"data_processamento": data_processamento},
         )
-    except CertificadoAusente as exc:
-        raise ErroDeEvento(str(exc)) from exc
-    try:
-        return await em_thread(cliente.consultar_evento, chave, codigo, sequencia)
-    finally:
-        if proprio:
-            cliente.fechar()
+        sessao.add(gravado)
+        await sessao.flush()
+    return gravado, (gravado.requisicao or {}).get("campos") == requisicao["campos"]
 
 
-def linha_da_consulta(
-    invoice: Invoice, documento: FiscalDocument, *, codigo: str, sequencia: int, xml: bytes
-) -> InvoiceEvent:
-    """A linha da trilha de um evento que a consulta provou (o envio não teve resposta)."""
-    return InvoiceEvent(
-        tenant_id=invoice.tenant_id,
-        invoice_id=invoice.id,
-        fiscal_document_id=documento.id,
-        tipo="cancelamento" if codigo == CANCELAMENTO else f"evento_{codigo}",
-        sequencia=sequencia,
-        status="registrado",
-        mensagem=f"evento {codigo} confirmado pela consulta à SEFIN",
-        xml_evento=xml.decode("utf-8", errors="replace")[:20000],
-        requisicao={"codigo": codigo, "chave": documento.chave},
-        resposta={"confirmado_por": "consultar_evento"},
-    )
-
-
-async def _proxima_sequencia(sessao: AsyncSession, invoice: Invoice, codigo: str) -> int:
-    """Sequência do evento para aquele tipo, começando em 1.
-
-    O leiaute admite mais de um evento do mesmo tipo por nota; guardar a sequência
-    evita sobrescrever histórico na trilha.
-    """
-    resultado = await sessao.execute(
-        select(func.coalesce(func.max(InvoiceEvent.sequencia), 0)).where(
-            InvoiceEvent.invoice_id == invoice.id,
-            InvoiceEvent.tipo == f"evento_{codigo}",
-        )
-    )
-    return int(resultado.scalar_one()) + 1
-
-
-async def _registrar_falha(
+async def reconsultar(
     sessao: AsyncSession,
     tenant: Tenant,
     invoice: Invoice,
     documento: FiscalDocument,
-    codigo: str,
-    erro: ErroSefin,
-) -> None:
-    sessao.add(
-        InvoiceEvent(
-            tenant_id=tenant.id,
-            invoice_id=invoice.id,
-            fiscal_document_id=documento.id,
-            tipo=f"evento_{codigo}_falhou",
-            sequencia=1,
-            status="falhou",
-            mensagem=str(erro)[:500],
-            resposta={
-                "tipo": erro.tipo.value,
-                "http_status": erro.http_status,
-                "mensagens": [m.texto() for m in erro.mensagens],
-                "transitorio": erro.transitorio,
-            },
-        )
+    *,
+    iniciado: InvoiceEvent,
+    adapter: SefinAdapter | None = None,
+    settings: Settings | None = None,
+) -> InvoiceEvent | None:
+    """O desfecho do pedido `iniciado`: a linha registrada com a prova, ou `None` se a SEFIN não tem **este** evento.
+
+    Serve ao cancelamento e aos eventos do catálogo. Só pergunta, nunca reenvia, e nenhuma trava atravessa a rede. Quem
+    chama confirma a transação. `ErroSefin` quando a consulta não é conclusiva.
+    """
+    from app.nfse.servico import CertificadoAusente, _cliente_da_reconciliacao
+
+    requisicao = dict(iniciado.requisicao or {})
+    sequencia = iniciado.sequencia
+    cancelando = iniciado.tipo == cancelamento_em_voo.INICIADO
+    codigo = CANCELAMENTO if cancelando else str(requisicao["codigo"])
+    passos = cancelamento_em_voo.PASSOS if cancelando else evento_em_voo.do_evento(codigo)
+    gravado = await evento_em_voo.registrada(sessao, invoice.id, passos, sequencia)
+    xml: bytes | None = None
+    if gravado is None:
+        try:
+            cliente, proprio = await _cliente_da_reconciliacao(
+                sessao,
+                tenant,
+                documento.ambiente,
+                adapter,
+                settings or get_settings(),
+                versao_do_xml(documento.xml_autorizado),
+            )
+        except CertificadoAusente as exc:
+            raise ErroDeEvento(str(exc)) from exc
+        await sessao.commit()
+        try:
+            achado = await evento_em_voo.consultar(
+                cliente, documento.chave or "", codigo=codigo, sequencia=sequencia, passos=passos
+            )
+            xml = None if achado is None else achado.evento_xml
+        finally:
+            if proprio:
+                cliente.fechar()
+    invoice = await evento_em_voo.travar(sessao, tenant, invoice.id)
+    gravado = await evento_em_voo.registrada(sessao, invoice.id, passos, sequencia)
+    if cancelando:
+        if gravado is None and xml is not None:
+            gravado = cancelamento_em_voo.gravar_cancelamento(
+                sessao,
+                invoice,
+                documento,
+                requisicao=requisicao,
+                resposta=RespostaEvento(evento_xml=xml, da_consulta=True),
+            )
+            await sessao.flush()
+        return gravado
+    if gravado is None and xml is None:
+        return None
+    linha, nosso = await _gravar(
+        sessao,
+        invoice,
+        documento,
+        passos=passos,
+        sequencia=sequencia,
+        requisicao=requisicao,
+        xml=xml or b"",
+        data_processamento=None,
+        conferir=True,
     )
-    await sessao.flush()
+    return linha if nosso else None
 
 
 def tipos_disponiveis(*, incluir_oficio: bool = False) -> list[str]:

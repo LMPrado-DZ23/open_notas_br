@@ -621,6 +621,7 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 | `chave` | path | sim | string | chave de acesso (44 dígitos) |
 
 - `200`: Successful Response
+- `409`: NF-e sem EPEC ou já autorizada; ou IDEMPOTENCIA_EM_ANDAMENTO: o EPEC ou a transmissão desta nota está na rede por outra requisição, e nada foi reenviado
 - `502`: SOAP Fault no AN; nada gravado
 - `504`: AN inacessível; repetir é seguro (573 = já registrado)
 - `422`: Validation Error
@@ -1671,7 +1672,7 @@ Corpo: `application/json`: app__api__v1__emissoes__CancelamentoIn
 - `200`: Successful Response
 - `403`: AMBIENTE_PRODUCAO_NAO_HABILITADO (produção da NFS-e nacional/municipal não habilitada para o tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio
 - `404`: Emissão não encontrada
-- `409`: Emissão não está autorizada ou já está cancelada
+- `409`: Emissão não está autorizada ou já está cancelada; ou IDEMPOTENCIA_EM_ANDAMENTO: outro pedido de cancelamento desta nota está na rede, e nada foi reenviado
 - `422`: Motivo inválido
 
 ### `GET /v1/emissoes/eventos/tipos`
@@ -2295,8 +2296,9 @@ Corpo: `application/json`: CancelamentoSubstituicaoIn
 - `201`: Successful Response
 - `200`: Já estava registrado: nada foi enviado de novo
 - `404`: NFC-e inexistente para este tenant
-- `409`: Prazo de 168 h vencido ou NFC-e sem autorização / já cancelada
+- `409`: Prazo de 168 h vencido, NFC-e sem autorização / já cancelada, ou IDEMPOTENCIA_EM_ANDAMENTO (outro cancelamento desta nota está na rede)
 - `422`: Regra da NT 2018.004 violada ou evento recusado pela autoridade
+- `502`: SOAP Fault: o autorizador recusou o envelope; nada registrado
 - `504`: Autorizador inacessível; repetir é seguro
 
 ## nfe

@@ -5014,7 +5014,7 @@
             "description": "Emissão não encontrada"
           },
           "409": {
-            "description": "Emissão não está autorizada ou já está cancelada"
+            "description": "Emissão não está autorizada ou já está cancelada; ou IDEMPOTENCIA_EM_ANDAMENTO: outro pedido de cancelamento desta nota está na rede, e nada foi reenviado"
           },
           "422": {
             "description": "Motivo inválido"
@@ -8577,10 +8577,13 @@
             "description": "NFC-e inexistente para este tenant"
           },
           "409": {
-            "description": "Prazo de 168 h vencido ou NFC-e sem autorização / já cancelada"
+            "description": "Prazo de 168 h vencido, NFC-e sem autorização / já cancelada, ou IDEMPOTENCIA_EM_ANDAMENTO (outro cancelamento desta nota está na rede)"
           },
           "422": {
             "description": "Regra da NT 2018.004 violada ou evento recusado pela autoridade"
+          },
+          "502": {
+            "description": "SOAP Fault: o autorizador recusou o envelope; nada registrado"
           },
           "504": {
             "description": "Autorizador inacessível; repetir é seguro"
@@ -8873,6 +8876,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "NF-e sem EPEC ou já autorizada; ou IDEMPOTENCIA_EM_ANDAMENTO: o EPEC ou a transmissão desta nota está na rede por outra requisição, e nada foi reenviado"
           },
           "502": {
             "description": "SOAP Fault no AN; nada gravado"
@@ -27006,7 +27012,7 @@
           "cancelamento_a_confirmar": {
             "type": "boolean",
             "title": "Cancelamento A Confirmar",
-            "description": "true quando o autorizador respondeu 573 e a consulta não trouxe a prova: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo",
+            "description": "true quando o autorizador respondeu 573, ou 155 sem a prova completa, e a consulta não a trouxe: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo",
             "default": false
           }
         },
@@ -27174,7 +27180,7 @@
           "cancelamento_a_confirmar": {
             "type": "boolean",
             "title": "Cancelamento A Confirmar",
-            "description": "true quando o autorizador diz que o evento já consta (573), mas a consulta de situação não trouxe a prova: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo",
+            "description": "true quando o autorizador diz que o evento já consta (573), ou o homologa fora de prazo (155) sem a prova completa, e a consulta de situação não a trouxe: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo",
             "default": false
           }
         },
@@ -51551,7 +51557,7 @@
           "cancelamento_a_confirmar": {
             "type": "boolean",
             "title": "Cancelamento A Confirmar",
-            "description": "true quando o autorizador diz que o cancelamento já consta (573), mas a consulta de situação não trouxe a prova do evento: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo",
+            "description": "true quando o autorizador diz que o cancelamento já consta (573), ou o homologa fora de prazo (155) sem a prova completa, e a consulta de situação não trouxe a prova do evento: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo",
             "default": false
           }
         },

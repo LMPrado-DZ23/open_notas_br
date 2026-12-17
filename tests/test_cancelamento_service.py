@@ -85,6 +85,19 @@ class CertificadoFalso:
 
 
 def _preparar(monkeypatch, *, certificado=None, documento_ok=True, erro=None):
+    # A gravação antes da rede e a releitura travada são provadas com PostgreSQL em
+    # `tests/test_nfse_cancelamento_rede_livre.py`; aqui a sessão é falsa e o pedido é sempre desta requisição.
+    guardadas: list[Invoice] = []
+
+    async def iniciar(_sessao, _tenant, invoice, **_k):
+        guardadas.append(invoice)
+        return servico.cancelamento_em_voo.EmVoo(evento_id=uuid.uuid4(), consultar_antes=False)
+
+    async def depois_da_rede(*_a):
+        return guardadas[-1], True
+
+    monkeypatch.setattr(servico.cancelamento_em_voo, "iniciar", iniciar)
+    monkeypatch.setattr(servico.cancelamento_em_voo, "depois_da_rede", depois_da_rede)
     # A assinatura é provada em test_evento_*.py; aqui o alvo é o fluxo do cancelamento.
     monkeypatch.setattr(servico, "assinar_pedido_evento", lambda xml, cert: xml)
     monkeypatch.setattr(
@@ -105,6 +118,9 @@ def _preparar(monkeypatch, *, certificado=None, documento_ok=True, erro=None):
             if erro is not None:
                 raise erro
             return RespostaEvento(evento_xml=b"<evento/>", data_processamento="2026-11-28T10:00:00")
+
+        def consultar_evento(self, chave, tipo, n_seq=1):
+            return None
 
         def fechar(self) -> None:
             return None

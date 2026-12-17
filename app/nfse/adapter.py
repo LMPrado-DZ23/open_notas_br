@@ -98,6 +98,8 @@ class RespostaEvento:
 
     evento_xml: bytes
     data_processamento: str | None = None
+    #: Achada por consulta, não recebida do envio: pode ser de um pedido anterior.
+    da_consulta: bool = False
 
 
 @dataclass(slots=True)

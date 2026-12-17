@@ -30,7 +30,7 @@ from app.api.v1.nfe_emissao import obter_transporte
 from app.api.v1.nfe_eventos import _emitente
 from app.certificates import service as certificados
 from app.contingencia.servico import url_do_servico
-from app.contrato_v2.reconsulta import CSTAT_EVENTO_REGISTRADO
+from app.contrato_v2.reconsulta import CSTAT_CANCELAMENTO_HOMOLOGADO
 from app.core import auditoria, xml_seguro
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -47,7 +47,7 @@ from app.nfe import cancelamento_substituicao as substituicao
 from app.nfe import evento_servico
 from app.nfe.evento import NS, TP_CANCELAMENTO_SUBSTITUICAO
 from app.nfe.reconciliacao import foi_cancelada
-from app.nfe.transporte import ErroTransporte, TransporteSOAP
+from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 from app.webhooks import service as webhooks
 
@@ -85,8 +85,8 @@ class CancelamentoSubstituicaoOut(BaseModel):
     cancelamento_a_confirmar: bool = Field(
         default=False,
         description=(
-            "true quando o autorizador diz que o evento já consta (573), mas a consulta de situação não trouxe a "
-            "prova: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo"
+            "true quando o autorizador diz que o evento já consta (573), ou o homologa fora de prazo (155) sem a "
+            "prova completa, e a consulta de situação não a trouxe: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo"
         ),
     )
 
@@ -101,13 +101,13 @@ def _chave_referenciada(evento: NfeEvento) -> str | None:
 async def _ja_registrado(
     db: AsyncSession, *, documento_id: uuid.UUID, chave: str, chave_substituta: str
 ) -> CancelamentoSubstituicaoOut | None:
-    """O mesmo cancelamento por substituição já registrado com prova (135): a repetição devolve o mesmo evento."""
+    """O mesmo cancelamento por substituição já registrado com prova (135 ou 155): a repetição devolve o mesmo evento."""
     registrados = (
         await db.scalars(
             select(NfeEvento).where(
                 NfeEvento.fiscal_document_id == documento_id,
                 NfeEvento.tipo_evento == TP_CANCELAMENTO_SUBSTITUICAO,
-                NfeEvento.cstat.in_(CSTAT_EVENTO_REGISTRADO),
+                NfeEvento.cstat.in_(CSTAT_CANCELAMENTO_HOMOLOGADO),
                 NfeEvento.protocolo_evento.is_not(None),
             )
         )
@@ -150,8 +150,14 @@ async def _url_consulta(db: AsyncSession, *, uf: str, ambiente: str) -> str | No
     responses={
         200: {"description": "Já estava registrado: nada foi enviado de novo"},
         404: {"description": "NFC-e inexistente para este tenant"},
-        409: {"description": "Prazo de 168 h vencido ou NFC-e sem autorização / já cancelada"},
+        409: {
+            "description": (
+                "Prazo de 168 h vencido, NFC-e sem autorização / já cancelada, ou IDEMPOTENCIA_EM_ANDAMENTO (outro "
+                "cancelamento desta nota está na rede)"
+            )
+        },
         422: {"description": "Regra da NT 2018.004 violada ou evento recusado pela autoridade"},
+        502: {"description": "SOAP Fault: o autorizador recusou o envelope; nada registrado"},
         504: {"description": "Autorizador inacessível; repetir é seguro"},
     },
 )
@@ -266,6 +272,13 @@ async def cancelar_por_substituicao(
             proxima_acao=(
                 "repita o mesmo pedido: se o primeiro envio chegou, o autorizador responde 573 (duplicidade)"
             ),
+        ) from exc
+    except ErroSefazDefinitivo as exc:
+        # SOAP Fault: o autorizador recusou o envelope, e o evento não existe lá.
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_RECUSOU,
+            detalhe=f"o autorizador recusou o evento ({exc}); nada foi registrado",
+            motivo=str(exc),
         ) from exc
     except evento_servico.EventoRecusado as exc:
         await auditoria.registrar(
