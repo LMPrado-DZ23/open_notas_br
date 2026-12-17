@@ -44,6 +44,7 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
+from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -317,9 +318,15 @@ def montar_router(
             db: AsyncSession = Depends(get_session),
         ) -> Response:
             documento = await buscar_documento(db, tenant, chave, variante)
-            pdf = gerar_representacao(
-                "bpe", servico.xml_da_representacao(documento), formato="dabpe"
-            )
+            try:
+                pdf = gerar_representacao(
+                    "bpe", servico.xml_da_representacao(documento), formato="dabpe"
+                )
+            except ErroRepresentacao as exc:
+                raise ErroDeCliente(
+                    CodigoErro.REPRESENTACAO_BLOQUEADA,
+                    detalhe=f"não foi possível gerar o PDF: {exc}",
+                ) from exc
             return Response(content=pdf, media_type="application/pdf")
 
     @router.post(

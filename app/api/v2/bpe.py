@@ -77,6 +77,7 @@ from app.core.cota_emissao import EmissaoCota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.transmissao import exigir_escopo_de_consulta, exigir_escopo_de_transmissao
+from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -659,12 +660,18 @@ def montar_router(
                     CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO,
                     detalhe=f"nenhum XML foi gerado para o documento (estado: {registro.estado})",
                 )
-            pdf = gerar_representacao(
-                "bpe",
-                servico.xml_da_representacao(documento),
-                formato=formato or "dabpe",
-                simulacao=_simulacao(registro),
-            )
+            try:
+                pdf = gerar_representacao(
+                    "bpe",
+                    servico.xml_da_representacao(documento),
+                    formato=formato or "dabpe",
+                    simulacao=_simulacao(registro),
+                )
+            except ErroRepresentacao as exc:
+                raise ErroDeCliente(
+                    CodigoErro.REPRESENTACAO_BLOQUEADA,
+                    detalhe=f"não foi possível gerar o PDF: {exc}",
+                ) from exc
             resumo = hashlib.sha256(pdf).hexdigest()
             cabecalhos = {"ETag": f'"{resumo}"', "X-Sha256": resumo, "Cache-Control": "no-cache"}
             if if_none_match == cabecalhos["ETag"]:
