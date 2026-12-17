@@ -9,7 +9,7 @@
 |---|---|
 | Rotas | 267 |
 | Tabelas ORM | 60 |
-| Migrations | 53 (head `0075`) |
+| Migrations | 53 (head `0052`) |
 | Testes aprovados | ver `docs/ESTADO.md` |
 | Municípios no seed | 5571 (IBGE, 27 UFs) |
 | Cobertura fiscal universal V7 | 87.60%; 314 células sem recorte por UF/município/ambiente; concluídas/aplicáveis 226/258, 56 N/A oficiais |

@@ -68,6 +68,7 @@ _GERACAO = frozenset(
         "POST /v1/representacoes",
         "POST /v1/transportes/cte",
         "POST /v1/transportes/cte-os",
+        "POST /v1/transportes/cte-simplificado",
         "POST /v1/transportes/mdfe",
         "POST /v1/bpe",
         "POST /v1/bpe-ta",

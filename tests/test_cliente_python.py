@@ -818,6 +818,56 @@ class TestNfceETransportes:
         with pytest.raises(ErroDeRede, match="sem XML"):
             cliente.xml_cteos(self.CHAVE)
 
+    @pytest.mark.parametrize(
+        ("metodo", "caminho"),
+        [
+            ("registro_multimodal_cte", "cte/{}/registro-multimodal"),
+            ("comprovante_entrega_cte", "cte/{}/comprovante-entrega"),
+            ("insucesso_entrega_cte", "cte/{}/insucesso-entrega"),
+            ("gtv_cteos", "cte-os/{}/gtv"),
+            ("desacordo_cte", "cte/{}/desacordo"),
+            ("cancelar_desacordo_cte", "cte/{}/desacordo/cancelar"),
+            ("desacordo_cteos", "cte-os/{}/desacordo"),
+            ("cancelar_desacordo_cteos", "cte-os/{}/desacordo/cancelar"),
+            ("pagamento_operacao_mdfe", "mdfe/{}/pagamento-operacao"),
+            ("alteracao_pagamento_mdfe", "mdfe/{}/alteracao-pagamento"),
+            ("confirmacao_servico_mdfe", "mdfe/{}/confirmacao-servico"),
+        ],
+    )
+    def test_evento_de_transporte_manda_o_corpo_para_a_rota_dele(
+        self, metodo: str, caminho: str
+    ) -> None:
+        transporte = TransporteFalso(corpo={"status": "ok"})
+        corpo = {"ambiente": "homologacao"}
+        assert getattr(_cliente(transporte), metodo)(self.CHAVE, corpo) == {"status": "ok"}
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith("/v1/transportes/" + caminho.format(self.CHAVE))
+        assert json.loads(transporte.ultima["corpo"]) == corpo
+
+    @pytest.mark.parametrize(
+        ("metodo", "evento", "campo"),
+        [
+            (
+                "cancelar_comprovante_entrega_cte",
+                "comprovante-entrega",
+                "protocolo_comprovante",
+            ),
+            ("cancelar_insucesso_entrega_cte", "insucesso-entrega", "protocolo_insucesso"),
+        ],
+    )
+    def test_cancelar_evento_de_entrega_leva_o_protocolo_e_so_o_ambiente_informado(
+        self, metodo: str, evento: str, campo: str
+    ) -> None:
+        transporte = TransporteFalso(corpo={"status": "ok"})
+        cancelar = getattr(_cliente(transporte), metodo)
+        cancelar(self.CHAVE, "1" * 15)
+        assert transporte.ultima["url"].endswith(
+            f"/v1/transportes/cte/{self.CHAVE}/{evento}/cancelar"
+        )
+        assert json.loads(transporte.ultima["corpo"]) == {campo: "1" * 15}
+        cancelar(self.CHAVE, "1" * 15, "homologacao")
+        assert json.loads(transporte.ultima["corpo"])["ambiente"] == "homologacao"
+
     def test_cancelar_e_corrigir_cte(self) -> None:
         transporte = TransporteFalso(corpo={"status": "ok"})
         cliente = _cliente(transporte)

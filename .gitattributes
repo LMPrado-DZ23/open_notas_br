@@ -63,4 +63,5 @@ data/endpoints_nfe_oficial.json -text
 sources/oficiais/nfce-epec-sp-2026-12-15/*.html -text
 # Endereços do QR Code e da consulta da NFC-e por UF (Portal Nacional da NFC-e): sha256 dos bytes baixados (CRLF).
 sources/oficiais/nfce-qrcode-uf-2026-12-15/*.html -text
-
+# Gerado por scripts/extrair_qrcode_nfce.py; o --check compara bytes.
+data/nfce_qrcode_uf.json -text

@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import gzip
+from datetime import datetime
 from io import BytesIO
 
 import pytest
@@ -887,6 +888,8 @@ class TestGeradoDepoisEmitido:
         assert (documento.codigo_status, documento.numero) == ("100", "1")
         (enviado,) = roteador.para(URL_RECEPCAO)
         assert documento.xml_assinado == enviado.decode()
+        # A data gravada é a do XML que saiu, não a da geração: a exportação filtra o período por ela.
+        assert documento.emitido_em == datetime.fromisoformat("2026-11-26T12:00:00-03:00")
         seguinte = await cliente.post(
             ROTA, json=_sem_identidade(), headers=tenant_pronto["cabecalho"]
         )

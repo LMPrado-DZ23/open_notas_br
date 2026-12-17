@@ -453,6 +453,8 @@ async def _fluxo(
     reserva.codigo_status = "SEM_CONF"
     reserva.mensagem_status = EM_VOO
     reserva.xml_assinado = assinado.decode("utf-8")
+    # A emissão é a do XML que sai (`dhEmi`), não a hora do registro: é por ela que a exportação filtra o período.
+    reserva.emitido_em = _emissao(assinado)
     db.add(reserva)
     await db.flush()
     documento_id = reserva.id

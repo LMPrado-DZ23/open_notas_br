@@ -9,6 +9,18 @@ on:
 permissions:
   contents: read
 
+# Imagens: nada vem direto do Docker Hub, que limita acessos por IP e derruba o job antes do primeiro passo (429).
+# PostgreSQL e Redis saem do espelho oficial das Docker Official Images na Amazon; BuildKit, QEMU e a base do
+# `Dockerfile`, do espelho do Docker Hub no Google. O conteúdo é o mesmo (mesmo digest).
+
+env:
+  # Só os repositórios do Ubuntu: a máquina do GitHub traz também os de terceiros (Microsoft e outros), que o projeto
+  # não usa, e um 403 em qualquer um deles reprova o `apt-get update` inteiro.
+  APT_UBUNTU: >-
+    -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
+    -o Dir::Etc::sourceparts=-
+    -o Acquire::Retries=3
+
 jobs:
   testes:
     name: Testes e lint
@@ -18,7 +30,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: notasbr
           POSTGRES_PASSWORD: notasbr
@@ -31,7 +43,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
       redis:
-        image: redis:7-alpine
+        image: public.ecr.aws/docker/library/redis:7-alpine
         ports:
           - 6379:6379
         options: >-
@@ -62,16 +74,16 @@ jobs:
       # Instalar os headers resolve o build em vez de mascarar o erro (§79). Só CI: runtime não muda.
       - name: Bibliotecas de sistema para compilar lxml
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxml2-dev libxslt1-dev
+          sudo apt-get $APT_UBUNTU update
+          sudo apt-get $APT_UBUNTU install -y --no-install-recommends libxml2-dev libxslt1-dev
 
       # `tests/test_backup_restore.py` roda `pg_dump`/`pg_restore` de verdade contra o serviço PostgreSQL 16 acima.
       # Cliente na MESMA versão major do servidor: um `pg_dump` mais novo grava comandos que o servidor 16
       # recusa no restore. O runner traz o cliente mais novo no PATH; `OPS_PG_BIN` aponta o da versão certa.
       - name: Cliente PostgreSQL 16 (pg_dump e pg_restore)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends postgresql-client-16
+          sudo apt-get $APT_UBUNTU update
+          sudo apt-get $APT_UBUNTU install -y --no-install-recommends postgresql-client-16
           echo "OPS_PG_BIN=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
 
       - name: Instalar dependências
@@ -186,8 +198,8 @@ jobs:
       # Instalar os headers resolve o build em vez de mascarar o erro (§79). Só CI: runtime não muda.
       - name: Bibliotecas de sistema para compilar lxml
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxml2-dev libxslt1-dev
+          sudo apt-get $APT_UBUNTU update
+          sudo apt-get $APT_UBUNTU install -y --no-install-recommends libxml2-dev libxslt1-dev
 
       - name: Instalar dependências
         run: |
@@ -239,7 +251,7 @@ jobs:
     # O smoke cria um banco descartável neste PostgreSQL e conversa com este Redis pela rede do host.
     services:
       postgres:
-        image: postgres:16-alpine
+        image: public.ecr.aws/docker/library/postgres:16-alpine
         env:
           POSTGRES_USER: notasbr
           POSTGRES_PASSWORD: notasbr
@@ -252,7 +264,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
       redis:
-        image: redis:7-alpine
+        image: public.ecr.aws/docker/library/redis:7-alpine
         ports:
           - 6379:6379
         options: >-
@@ -275,9 +287,15 @@ jobs:
         if: matrix.plataforma == 'linux/arm64'
         uses: docker/setup-qemu-action@v4
         with:
+          image: mirror.gcr.io/tonistiigi/binfmt:latest
           platforms: arm64
 
       - uses: docker/setup-buildx-action@v4
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - uses: actions/setup-python@v7
         with:

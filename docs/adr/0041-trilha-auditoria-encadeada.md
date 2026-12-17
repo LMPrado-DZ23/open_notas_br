@@ -39,6 +39,15 @@ física; `motivo`, texto livre).
    cadeia entram em fila; rollback desfaz evento e cabeça juntos — não há buraco. Evento sem elo é recusado pelo
    banco, inclusive por SQL direto. A trilha é a **última** trava de uma operação (depois do documento fiscal e do
    registro v2).
+   **Nunca durante a rede.** A trava dura até o commit de quem registrou; se a operação audita e só depois chama o
+   autorizador, a prefeitura, a SEFIN, uma LCR ou um webhook, todo evento do tenant fica na fila esperando a resposta
+   (e a operação que abre outra sessão do mesmo tenant espera por ela mesma, até o `statement_timeout`). Duas saídas:
+   o evento que descreve o **desfecho** entra na transação da operação, **depois** da rede (`registrar`); o que registra
+   um **fato que já aconteceu** antes de chamar a rede (a conferência ICP indeterminada ao abrir o A1) vai em transação
+   própria (`registrar_a_parte`, outra conexão, confirmada na hora) e vale mesmo que a operação desfaça. O vigia
+   `tests/rede_sem_trava.py` confere, no ponto da rede de todo teste (SOAP, ABRASF, SEFIN, LCR, `httpx`), que a transação
+   de quem chama não segura a cabeça da cadeia; outra trava de linha ou advisory vira aviso (número reservado, trava de
+   idempotência), listado por `REDE_SEM_TRAVA=lista`.
 5. **Dado pessoal fora do HMAC.** `ator`, `recurso_id` e `detalhe` entram como compromisso
    `SHA-256(sal || forma canônica)`, com sal aleatório de 16 bytes por evento; o HMAC cobre o compromisso.
    **Eliminação** (`auditoria_cadeia.eliminar_dados_pessoais`) anula os três campos **e o sal** e marca
@@ -62,7 +71,7 @@ física; `motivo`, texto livre).
    `seq_duplicado`, `encadeamento_quebrado` (reordenado), `versao_desconhecida`, `chave_diferente`, `sal_ausente`,
    `conteudo_alterado` (dado pessoal mexido), `eliminacao_inconsistente`, `hash_invalido` (qualquer outro campo, ou
    elo forjado sem a chave), `cauda_divergente` (a cabeça não bate com o último elo: cauda apagada).
-9. **Migration 0064** (`down_revision` 0047): colunas novas nulas sem default e `ator` nulo são só catálogo; a etapa
+9. **Migration 0064** (`down_revision` 0075): colunas novas nulas sem default e `ator` nulo são só catálogo; a etapa
    em transação usa `lock_timeout` de 5 s; o índice único `(cadeia_id, seq)` sai com `CREATE INDEX CONCURRENTLY` e o
    marco com uma contagem simples, ambos fora de transação, sem bloquear escrita. O downgrade **recusa** se houver
    evento encadeado (perderia a prova) ou evento com dado eliminado (não cabe no `NOT NULL` antigo).
