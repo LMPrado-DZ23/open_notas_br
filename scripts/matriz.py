@@ -2322,7 +2322,7 @@ _ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] 
         Dependencia.CREDENCIAMENTO,
         _EVIDENCIA_NF3E_V2,
         "retNF3e sintético autorizado (100 com nProt de 16), rejeitado, 100 sem protocolo e duplicidade (204/539, "
-        "situação incerta até a consulta); prova da ONB-031 "
+        "situação incerta até a consulta; o número do 539 não volta nem depois do 217); prova da ONB-031 "
         "(cStat, nProt 16, chave 66 com DV, tpAmb, dhRecbto); nf3eProc validado; /v2 idempotente por "
         "referência, substituição reaproveita o número; sem SEFAZ real",
     ),

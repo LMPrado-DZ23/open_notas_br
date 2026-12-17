@@ -438,6 +438,8 @@ async def reconsultar_nf3e(
         # "Não consta" depois que a emissão terminou: nada chegou à autoridade; pode ser substituída.
         registro.estado = "erro_envio"
         registro.rejeicao = {"cStat": situacao.cstat, "xMotivo": situacao.motivo}
+        if servico.numero_de_outra_nota(documento):
+            registro.rejeicao["proxima_acao"] = servico.EMITIR_COM_NUMERO_NOVO
     elif registro.estado == "erro_envio" and servico.sem_desfecho(documento):
         # SOAP Fault desmentido pela consulta: a nota existe no autorizador, mas a prova ainda não veio.
         registro.estado = "situacao_incerta"

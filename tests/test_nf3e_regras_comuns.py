@@ -548,6 +548,7 @@ class TestEmissaoUnica:
         assert primeira.status_code == status, primeira.text
         repetida = await _emitir_com_chave(cliente, emissor)
         assert (repetida.status_code, repetida.json()["situacao"]) == (200, situacao)
+        assert (repetida.json()["proxima_acao"] is None) is (situacao == "nao_autorizado")
         assert "host.interno" not in primeira.text + repetida.text
         assert autorizador.servicos() == ["recepcao"]
         assert [f.status for f in await _faturas()] == [fatura]
@@ -837,6 +838,48 @@ class TestDuplicidadeNaEmissao:
         )
         assert resolvida.json()["estado"] == "autorizado"
         assert autorizador.servicos().count("recepcao") == 1
+
+    @pytest.mark.parametrize(
+        ("cstat", "numeros"), [("539", [1, 2, 3]), ("204", [1, 1, 2])], ids=["539", "204"]
+    )
+    async def test_v2_depois_do_217_so_o_numero_do_204_volta(
+        self, cliente, tenant_pronto, autorizador, cstat, numeros
+    ) -> None:
+        """539: o número é de outra nota, e o 217 da nossa chave encerra a tentativa sem liberá-lo. 204: a chave era a
+        nossa, e o 217 prova que ela não está lá."""
+        cabecalho = tenant_pronto["cabecalho"]
+        autorizador.respostas["recepcao"] = self._duplicada(cstat)
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(c, "217", com_protocolo=False)
+        colidida = v2._corpo()
+        primeira = (await v2._emitir(cliente, tenant_pronto, colidida)).json()
+        encerrada = (
+            await cliente.post(
+                f"/v2/nf3e/documentos/{colidida['referencia']}/reconsultar", headers=cabecalho
+            )
+        ).json()
+        assert (encerrada["estado"], encerrada["rejeicao"]["cStat"]) == ("erro_envio", "217")
+        assert ("proxima_acao" in encerrada["rejeicao"]) is (cstat == "539")
+
+        autorizador.respostas["recepcao"] = lambda c: ret_nf3e(c)
+        substituta = await v2._emitir(
+            cliente, tenant_pronto, v2._corpo(substitui_referencia=colidida["referencia"])
+        )
+        assert substituta.json()["estado"] == "autorizado", substituta.text
+        seguinte = (await v2._emitir(cliente, tenant_pronto, v2._corpo())).json()
+        assert [n["numero"] for n in (primeira, substituta.json(), seguinte)] == numeros
+
+    async def test_v1_depois_do_539_e_do_217_manda_emitir_com_numero_novo(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        autorizador.respostas["recepcao"] = self._duplicada("539")
+        autorizador.respostas["consulta"] = lambda c: ret_cons_sit(c, "217", com_protocolo=False)
+        chave = (await _emitir_com_chave(cliente, emissor)).json()["chave"]
+        resposta = await cliente.post(f"/v1/nf3e/{chave}/consultar", headers=emissor["cabecalho"])
+        assert resposta.json()["situacao"] == "nao_autorizado"
+        assert "outro número" in resposta.json()["proxima_acao"]
+        autorizador.respostas["recepcao"] = lambda c: ret_nf3e(c)
+        nova = await _emitir_com_chave(cliente, emissor, "pedido-novo")
+        assert (nova.json()["numero"], nova.json()["proxima_acao"]) == ("2", None)
 
     @pytest.mark.parametrize("cstat", ["204", "218", "224", "539"])
     def test_a_guarda_do_numero_continua_no_servico(self, cstat) -> None:

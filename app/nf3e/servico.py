@@ -13,7 +13,8 @@
 **Número reaproveitado** (tentativa nova de uma NF3e que não virou nota): só com a prova gravada de que o
 autorizador não guardou a anterior — rejeição do `retNF3e` (Visão Geral §4.3: a NF3e rejeitada não é armazenada
 e pode ser corrigida e transmitida de novo) ou "não consta" (217) da reconsulta — e na mesma identidade (CNPJ,
-série e ambiente). Sem resposta, SOAP Fault ou autorizada não provam nada: reconsulte antes.
+série e ambiente). Depois de um 539 o número é de outra nota: o 217 encerra a tentativa, e a nova sai com número
+novo. Sem resposta, SOAP Fault ou autorizada não provam nada: reconsulte antes.
 
 Sem nova tentativa automática: reenviar às cegas pode duplicar documento fiscal. A NF3e não tem serviço de
 inutilização (MOC NF3e 1.00a, Visão Geral §3.3), então número consumido sem nota fica como lacuna registrada.
@@ -114,6 +115,12 @@ CSTAT_ENCERRADA = frozenset({"101", "102"})
 #: do Banco de Dados, p. 11 e 12): 539 duplicidade com outra chave (G45), 204 duplicidade (G46), 218 já cancelada
 #: (G47) e 224 já substituída (G48).
 CSTAT_NUMERO_PRESO = frozenset({"204", "218", "224", "539"})
+#: O número é de OUTRA nota, com outra chave (G45): definitivo. O 217 da nossa chave encerra a tentativa, não libera o
+#: número. A marca é o próprio retorno, em `resposta_bruta`, que a reconsulta não toca.
+CSTAT_COLISAO = "539"
+EMITIR_COM_NUMERO_NOVO = (
+    "o número é de outra NF3e no autorizador (539): emita em pedido novo, que sai com outro número"
+)
 
 
 class RespostaForaDoLeiaute(ErroTransporte):
@@ -199,8 +206,16 @@ async def url_do_servico(db: AsyncSession, *, uf: str, tp_amb: str, servico: Ser
     return url
 
 
-def numero_reaproveitavel(anterior: FiscalDocument, *, pedido: NF3eIn, tp_amb_emissao: str) -> int:
-    """Número da tentativa anterior, só com a prova de que o autorizador não o guardou (ver o topo do módulo)."""
+def numero_de_outra_nota(documento: FiscalDocument) -> bool:
+    """O autorizador já respondeu 539 a este número, diga o que disser a consulta depois."""
+    return (documento.resposta_bruta or {}).get("cStat") == CSTAT_COLISAO
+
+
+def numero_reaproveitavel(
+    anterior: FiscalDocument, *, pedido: NF3eIn, tp_amb_emissao: str
+) -> int | None:
+    """Número da tentativa anterior, só com a prova de que o autorizador não o guardou (ver o topo do módulo); `None`
+    quando ela terminou e o número é de outra nota: a nova reserva outro."""
     if (
         (anterior.chave or "")[6:20] != pedido.emit.CNPJ
         or anterior.serie != str(pedido.serie)
@@ -228,7 +243,7 @@ def numero_reaproveitavel(anterior: FiscalDocument, *, pedido: NF3eIn, tp_amb_em
                 "rejeição que não acuse nota já existente libera o número"
             ),
         )
-    return int(anterior.numero or "")
+    return None if numero_de_outra_nota(anterior) else int(anterior.numero or "")
 
 
 def _encerrar_reserva(documento: FiscalDocument) -> None:
@@ -272,9 +287,10 @@ async def emitir(
     transação do documento. `reaproveitar` (tentativa anterior que não virou nota) dá o número dela, conferido
     por `numero_reaproveitavel`, em vez de reservar outro. `invoice_id` é a fatura da `Idempotency-Key` do v1.
     """
+    numero = None
     if reaproveitar is not None:
         numero = numero_reaproveitavel(reaproveitar, pedido=pedido, tp_amb_emissao=tp_amb_emissao)
-    else:
+    if numero is None:
         numero = await numeracao.reservar(
             db, tenant_id, cnpj=pedido.emit.CNPJ, serie=pedido.serie, tp_amb=tp_amb_emissao
         )
@@ -343,6 +359,8 @@ async def emitir(
         return documento
     documento.codigo_status = resultado.cstat
     documento.mensagem_status = (resultado.motivo or "")[:500] or None
+    if resultado.cstat == CSTAT_COLISAO:
+        documento.resposta_bruta = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
     if proc is not None:
         documento.protocolo = resultado.protocolo
         documento.xml_autorizado = proc.decode("utf-8")
@@ -786,6 +804,7 @@ async def registrar_de_pagamento(
 __all__ = [
     "CANCELADA",
     "CSTAT_ENCERRADA",
+    "EMITIR_COM_NUMERO_NOVO",
     "RECUSA_ENVELOPE",
     "SEM_CONFIRMACAO",
     "TP_EMIS_OFFLINE",
@@ -800,6 +819,7 @@ __all__ = [
     "emitir_em_contingencia",
     "encerrada_sem_prova",
     "finalidade",
+    "numero_de_outra_nota",
     "numero_reaproveitavel",
     "reconsultar",
     "registrar_de_pagamento",

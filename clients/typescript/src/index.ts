@@ -1006,7 +1006,7 @@ export interface Nf3e {
   autorizado: boolean;
   cancelado_em?: string | null;
   eventos: EventoNf3e[];
-  /** Presente em `sem_confirmacao`: como resolver a incerteza. */
+  /** Como resolver: presente em `sem_confirmacao` e no número que é de outra nota (539). */
   proxima_acao?: string | null;
   contingencia?: Contingencia | null;
 }

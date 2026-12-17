@@ -130,7 +130,8 @@ class NF3eOut(BaseModel):
     cancelado_em: datetime | None = None
     eventos: list[EventoNF3eOut] = Field(default_factory=list)
     proxima_acao: str | None = Field(
-        default=None, description="presente em sem_confirmacao: como resolver a incerteza"
+        default=None,
+        description="como resolver: presente em sem_confirmacao e no número que é de outra nota (539)",
     )
     contingencia: ContingenciaOut | None = Field(
         default=None, description="presente quando a NF3e foi emitida em contingência off-line"
@@ -150,6 +151,14 @@ def situacao_de(documento: FiscalDocument) -> Situacao:
     if servico.sem_desfecho(documento):
         return "sem_confirmacao"
     return "nao_autorizado"
+
+
+def _proxima_acao(documento: FiscalDocument, situacao: Situacao) -> str | None:
+    if situacao == "sem_confirmacao":
+        return f"POST /v1/nf3e/{documento.chave}/consultar antes de reenviar"
+    if situacao == "nao_autorizado" and servico.numero_de_outra_nota(documento):
+        return servico.EMITIR_COM_NUMERO_NOVO
+    return None
 
 
 def cstat_publico(documento: FiscalDocument) -> str | None:
@@ -192,11 +201,7 @@ async def _saida(db: AsyncSession, documento: FiscalDocument) -> NF3eOut:
             )
             for evento in eventos
         ],
-        proxima_acao=(
-            f"POST /v1/nf3e/{documento.chave}/consultar antes de reenviar"
-            if situacao == "sem_confirmacao"
-            else None
-        ),
+        proxima_acao=_proxima_acao(documento, situacao),
         contingencia=contingencia.para_saida(linha) if linha is not None else None,
     )
 
