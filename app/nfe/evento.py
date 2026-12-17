@@ -324,11 +324,12 @@ def fala_do_evento(
     def campo(tag: str) -> str:
         return (inf_evento.findtext(f"{{{NS}}}{tag}") or "").strip()
 
-    return (campo("chNFe"), campo("tpEvento"), campo("tpAmb")) == (
-        chave,
-        tipo,
-        tp_amb,
-    ) and re.fullmatch(f"0*{sequencia}", campo("nSeqEvento")) is not None
+    return (
+        campo("chNFe") == chave
+        and campo("tpEvento") == tipo
+        and campo("tpAmb") == tp_amb
+        and re.fullmatch(f"0*{sequencia}", campo("nSeqEvento")) is not None
+    )
 
 
 def exigir_retorno_do_evento(

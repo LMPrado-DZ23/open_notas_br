@@ -14,7 +14,6 @@ from typing import Any
 
 import pytest
 from app.api.v1 import nfe_emissao
-from app.dfe_servicos import v2 as nucleo_v2
 from sqlalchemy import text
 
 from tests import nf3e_comum
@@ -207,6 +206,9 @@ async def test_reconsulta_do_v2_solta_a_referencia_na_rede_e_a_retoma_para_grava
     doc, cliente, sessao_db, transporte_falso, monkeypatch
 ) -> None:
     """O vigia estrito reprova a trava na mão durante a consulta; na hora de gravar ela está de volta."""
+    # Importado com o app já montado: o módulo e as rotas dele se importam um ao outro.
+    from app.dfe_servicos import v2 as nucleo_v2
+
     travas_ao_gravar: list[int] = []
 
     async def conferir(db, registro) -> bool:
