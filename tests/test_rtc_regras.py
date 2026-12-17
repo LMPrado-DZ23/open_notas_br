@@ -16,7 +16,7 @@ from datetime import date
 from typing import Any
 
 import pytest
-from app.dfe_servicos.ibscbs import GrupoIbsCbsIn
+from app.dfe_servicos.ibscbs import GrupoIbsCbsDfeIn
 from app.nfag.pedido import ROTULOS_IBSCBS as NFAG
 from app.nfgas.pedido import ROTULOS_IBSCBS as NFGAS
 from app.rtc import regras
@@ -40,11 +40,11 @@ def _base() -> dict[str, Any]:
     }
 
 
-def _grupo(mudar=None) -> GrupoIbsCbsIn:
+def _grupo(mudar=None) -> GrupoIbsCbsDfeIn:
     dados = copy.deepcopy(_base())
     if mudar is not None:
         mudar(dados)
-    return GrupoIbsCbsIn.model_validate(dados)
+    return GrupoIbsCbsDfeIn.model_validate(dados)
 
 
 def _ctx(**mudancas: Any) -> Contexto:
@@ -62,7 +62,9 @@ def _ctx(**mudancas: Any) -> Contexto:
     return Contexto(**valores)
 
 
-def _erros(g: GrupoIbsCbsIn, ctx: Contexto | None = None, rotulos=NFGAS) -> list[tuple[str, str]]:
+def _erros(
+    g: GrupoIbsCbsDfeIn, ctx: Contexto | None = None, rotulos=NFGAS
+) -> list[tuple[str, str]]:
     achados: list[tuple[str, str]] = []
 
     def registrar(codigo, **detalhe):
@@ -504,7 +506,7 @@ def test_classificacao_na_tabela_e_cst_compativel() -> None:
 
 
 def test_classificacao_da_tributacao_regular_na_tabela() -> None:
-    regular = GrupoIbsCbsIn.model_validate(
+    regular = GrupoIbsCbsDfeIn.model_validate(
         {
             **_base(),
             "gTribRegular": {
@@ -538,7 +540,7 @@ def test_classificacao_da_tributacao_regular_na_tabela() -> None:
 def test_cstreg_confere_com_o_cclasstribreg_e_com_a_tabela(cst_reg, classe_reg, trechos) -> None:
     """O par da tributação regular tem as mesmas regras do par do item: CSTReg na tabela (G110 da NFGás, 331) e igual
     aos três primeiros dígitos do cClassTribReg (IT 2025.002 v1.71, p. 5)."""
-    regular = GrupoIbsCbsIn.model_validate(
+    regular = GrupoIbsCbsDfeIn.model_validate(
         {
             **_base(),
             "gTribRegular": {
@@ -641,7 +643,7 @@ def test_indicadores_do_cst_e_do_cclasstrib_pela_tabela_da_svrs() -> None:
 
 
 def test_cstreg_incompativel_aponta_o_par_da_tributacao_regular() -> None:
-    regular = GrupoIbsCbsIn.model_validate(
+    regular = GrupoIbsCbsDfeIn.model_validate(
         {
             **_base(),
             "gTribRegular": {
