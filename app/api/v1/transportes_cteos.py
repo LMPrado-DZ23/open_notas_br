@@ -70,7 +70,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as evento_cte
-from app.cte import evento_prestacao
+from app.cte import evento_prestacao, ibscbs_pedido
 from app.cteos import MODELO, REGRA_XSD, ErroCTeOS, evento_servico
 from app.cteos import autorizacao as cteos_autorizacao
 from app.cteos.gerador import gerar_assinado
@@ -129,6 +129,17 @@ class CTeOSTransmissaoIn(CTeOSIn):
         return self
 
 
+def _conferir_ibscbs(pedido: CTeOSIn, ambiente: AmbienteFiscal) -> None:
+    """CST, `cClassTrib` e alíquotas pelas tabelas oficiais, com a coluna do CT-e OS (`app.cte.ibscbs_pedido`)."""
+    ibscbs_pedido.conferir(
+        [(None, pedido.ibscbs)],
+        emitente=pedido.emitente,
+        data_emissao=pedido.data_emissao,
+        ambiente=ambiente,
+        modelo="cteos",
+    )
+
+
 @router.post(
     "/cte-os",
     summary="Gera e assina um CT-e OS (modelo 67; não transmite)",
@@ -149,12 +160,13 @@ async def gerar_cteos_assinado(
     sessao: Annotated[AsyncSession, Depends(get_session)],
     conf: Annotated[Settings, Depends(get_settings)],
 ) -> Response:
+    # Geração local, sem transmissão: o documento sai e fica em homologação (`tpAmb=2`).
+    ambiente = AmbienteFiscal.HOMOLOGACAO
+    _conferir_ibscbs(payload, ambiente)
     certificado = await _certificado_do_tenant(sessao, tenant, conf)
     # Antes de reservar número: assinar com A1 de outro CNPJ queimaria a sequência.
     exigir_certificado_do_emitente(certificado, payload.emitente.cnpj)
     payload = await _identidade_documento(payload, tenant=tenant, sessao=sessao, modelo=MODELO)
-    # Geração local, sem transmissão: o documento sai e fica em homologação (`tpAmb=2`).
-    ambiente = AmbienteFiscal.HOMOLOGACAO
     try:
         dados = await com_responsavel_tecnico(
             payload.para_dominio(ambiente=tp_amb(ambiente)), sessao=sessao, tenant=tenant
@@ -212,6 +224,7 @@ async def emitir_cteos(
         uf=pedido.emitente.endereco.uf,
         ambiente=ambiente,
         assinar=gerar_assinado,
+        conferir=lambda: _conferir_ibscbs(pedido, ambiente),
         para_dominio=com_contingencia(
             pedido.para_dominio(ambiente=tp_amb(ambiente)), pedido.tipo_emissao, pedido.contingencia
         ),

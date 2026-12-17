@@ -15,6 +15,8 @@ estão, quando conferidas, no contrato v2 (`app.contrato_v2.regras` e `regras_rt
 | alíquota do ano e do ambiente | UB18-10 (1026), UB37-10 (1036), UB56-10/20 (1037) |
 | tributação regular | UB68-10/11 (1065, 1114), UB69-10 (1066), UB70-10 (1067) |
 | compra governamental | UB82a-30 (1144) |
+| CBS zero em ZFM/ALC (`gALCZFMCBS`) | UB66a-10/20 (1190, 1191), UB66c-10 (1192), UB66e-10 (1218) |
+| inscrição do emitente na SUFRAMA (`ISUFEmit`) | C22-10/20 (1185, 1186); DV do MOC 7.0, Anexo XI.01 |
 | monofásico | UB13-39 (1151) e `MONOFASICO` (UB85a-10 a UB104-20) |
 | transferência de crédito | UB13-44/45 (1131, 1132) |
 | ajuste de competência | UB112-10/20 (1169, 1170) |
@@ -46,6 +48,7 @@ from typing import Any
 
 from app.contrato_v2.regras_rtc import ETAPA_2, ETAPA_3, Etapa
 from app.core.catalogo_erros import CodigoErro
+from app.nfe.base import digito_verificador
 from app.rtc import regras, tabelas
 
 NT = "NT 2025.002-RTC v1.61"
@@ -109,6 +112,10 @@ ROTULOS_NFCE = regras.Rotulos(
 SO_DEBITO_OU_CREDITO = frozenset(
     {"410030", "800001", "800002", "810001", "811001", "811002", "811003"}
 )
+
+
+#: UB120-20, exceção 2.
+CREDITOS_DE_AREA_INCENTIVADA = frozenset({"07", "10", "11", "13"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,6 +201,34 @@ class ContextoNfe:
     cmun_emit: str
     #: `None`: NFC-e sem destinatário identificado.
     cmun_dest: str | None
+    #: `ISUFEmit`.
+    isuf_emit: str | None = None
+
+
+def conferir_suframa_do_emitente(
+    registrar: regras.Registrar, isuf: str | None, cmun_emit: str
+) -> None:
+    """C22-10 (1185) e C22-20 (1186). DV: módulo 11 com pesos 2 a 9, zero para resto 0 ou 1, o mesmo da chave de
+    acesso; o setor (dois primeiros dos nove dígitos) não pode ser "00" (MOC 7.0, Anexo XI.01, p. 236)."""
+    if isuf is None:
+        return
+    tag = "emit/ISUFEmit"
+    if cmun_emit not in regras.AREA_INCENTIVADA:
+        registrar(
+            CodigoErro.REGRA_LEIAUTE,
+            tag=tag,
+            regra=_cita("C22-10", "1185"),
+            esperado="emitente em município da ZFM ou de ALC",
+            recebido=cmun_emit,
+        )
+    if isuf.zfill(9).startswith("00") or digito_verificador(isuf[:-1]) != isuf[-1]:
+        registrar(
+            CodigoErro.REGRA_LEIAUTE,
+            tag=tag,
+            regra=_cita("C22-20", "1186"),
+            esperado="inscrição com dígito verificador válido (MOC 7.0, Anexo XI.01)",
+            recebido=isuf,
+        )
 
 
 def ncm_permite_cbs_zero(ncm: str) -> bool:
@@ -254,10 +289,16 @@ class _Conferencia:
         )
 
     def _regra(
-        self, tag: str, regra: tuple[str, str], *, esperado: object, recebido: object
+        self,
+        tag: str,
+        regra: tuple[str, str],
+        *,
+        esperado: object,
+        recebido: object,
+        codigo: CodigoErro = CodigoErro.REGRA_LEIAUTE,
     ) -> None:
         self._registrar(
-            CodigoErro.REGRA_LEIAUTE,
+            codigo,
             item=self._item,
             tag=f"IBSCBS/{tag}",
             regra=_cita(*regra),
@@ -299,6 +340,8 @@ class _Conferencia:
         g = self._ibscbs.gIBSCBS
         if nfe and g is not None and g.gTribCompraGov is not None:
             self._vedado("gIBSCBS/gTribCompraGov", ("UB82a-30", "1144"))
+        if g is not None and g.gCBS.gALCZFMCBS is not None:
+            self._area_incentivada(g.vBC_cents, g.gCBS.gALCZFMCBS)
         if self._cst is not None:
             self._pelo_cst(self._cst, nfe=nfe)
         if self._classe is not None:
@@ -314,7 +357,7 @@ class _Conferencia:
             homologacao=ctx.homologacao,
             cmun_fg=ctx.cmun_dest or "",
             cmun_emit=ctx.cmun_emit,
-            isuf_emit=None,
+            isuf_emit=ctx.isuf_emit,
             cnpj_emit="",
             cnpj_dest=None,
             modelo=DOCUMENTO[ctx.modelo],
@@ -335,6 +378,47 @@ class _Conferencia:
             ),
             fora=_entes_fora(ctx),
         )
+
+    def _area_incentivada(self, base_cents: int, alc: Any) -> None:
+        ctx = self._ctx
+        tag = "gIBSCBS/gCBS/gALCZFMCBS"
+        if ctx.isuf_emit is None:
+            self._regra(
+                tag,
+                ("UB66a-10", "1190"),
+                esperado="emitente com inscrição na SUFRAMA (ISUFEmit)",
+                recebido=None,
+            )
+        # Sem destinatário identificado (NFC-e), só se sabe que a operação está fora quando o emitente está.
+        fora = ctx.cmun_emit not in regras.AREA_INCENTIVADA or (
+            ctx.cmun_dest is not None
+            and not regras.mesma_area_incentivada(ctx.cmun_dest, ctx.cmun_emit)
+        )
+        if fora or not ncm_permite_cbs_zero(self._ncm):
+            self._regra(
+                tag,
+                ("UB66a-20", "1191"),
+                esperado="NCM permitido e emitente e destinatário na mesma ZFM ou ALC",
+                recebido=f"NCM {self._ncm}, municípios {ctx.cmun_emit} e {ctx.cmun_dest}",
+            )
+        processo = alc.nProcSuframa
+        if alc.tpALCZFMCBS == "2" and not (processo or "").strip("0"):
+            self._regra(
+                f"{tag}/nProcSuframa",
+                ("UB66c-10", "1192"),
+                esperado="informado e diferente de zeros",
+                recebido=processo,
+            )
+        devido = regras.valor_da_conta(base_cents, alc.pAliqEfetRegCBS_ppm)
+        # Observação 1 da regra: tolerância de R$ 0,01.
+        if abs(alc.vTribRegCBS_cents - devido) > 1:
+            self._regra(
+                f"{tag}/vTribRegCBS",
+                ("UB66e-10", "1218"),
+                esperado=devido,
+                recebido=alc.vTribRegCBS_cents,
+                codigo=CodigoErro.TRIBUTO_INCONSISTENTE,
+            )
 
     def _pelo_cst(self, cst: tabelas.Cst, *, nfe: bool) -> None:
         # UB13-40 (monofásico exigido) é "implementação futura" nos dois ambientes.
@@ -402,11 +486,14 @@ class _Conferencia:
             self._vedado("gCredPresOper", ("UB120-10", "1049"))
             return
         classe = self._classe
-        # A exceção 2 (ISUFEmit e cCredPres 07, 10, 11 ou 13) não se aplica: o pedido não tem ISUFEmit.
-        if classe is not None and not classe.credito_presumido and self._bem_usado != "1":
-            self._vedado("gCredPresOper", ("UB120-20", "1175"))
         tag = "gCredPresOper/cCredPres"
         codigo = oper.cCredPres
+        # Exceções 1 (bem móvel usado) e 2 (emitente com ISUFEmit e crédito de ZFM/ALC) da UB120-20.
+        excecao = self._bem_usado == "1" or (
+            self._ctx.isuf_emit is not None and codigo in CREDITOS_DE_AREA_INCENTIVADA
+        )
+        if classe is not None and not classe.credito_presumido and not excecao:
+            self._vedado("gCredPresOper", ("UB120-20", "1175"))
         credito = tabelas.credito_presumido(codigo)
         if credito is None:
             self._regra(tag, ("UB122-10", "1055"), esperado="cCredPres da tabela", recebido=codigo)
@@ -462,5 +549,6 @@ __all__ = [
     "ContextoNfe",
     "GrupoMonofasico",
     "conferir_item",
+    "conferir_suframa_do_emitente",
     "ncm_permite_cbs_zero",
 ]

@@ -801,14 +801,16 @@ class TestValores:
         return {"ibscbs": tributos, "valor_total_dfe": Decimal("100"), **extra}
 
     def test_doacao_com_o_proprio_tomador(self) -> None:
-        """Rejeição 1055 (NT 2026.004): CNPJ/CPF do emitente igual ao do tomador, o documento inteiro."""
+        """Rejeição 1055 (NT 2026.004 v1.02 §3, p. 9): CNPJ-Base do emitente igual ao do tomador."""
         destino = replace(dados().destinatario, cnpj=CNPJ)
         _rejeita("rejeição 1055", **self._doacao(destinatario=destino))
 
-    def test_doacao_a_outro_estabelecimento_da_mesma_raiz_nao_e_1055(self) -> None:
-        """A regra diz CNPJ/CPF igual, não raiz igual: a filial é outro CNPJ e a doação a ela passa."""
+    def test_doacao_a_outro_estabelecimento_da_mesma_raiz_e_1055(self) -> None:
+        """A regra diz "CNPJ-Base/CPF"; só o texto curto da rejeição diz "CNPJ/CPF". A outra raiz passa."""
         destino = replace(dados().destinatario, cnpj=_cnpj_com_dv(CNPJ[:8] + "0002"))
-        gerar(dados(**self._doacao(destinatario=destino)))
+        _rejeita("rejeição 1055", **self._doacao(destinatario=destino))
+        outra_raiz = replace(dados().destinatario, cnpj=_cnpj_com_dv("112223340001"))
+        gerar(dados(**self._doacao(destinatario=outra_raiz)))
 
     def test_doacao_a_cpf_que_comeca_como_a_raiz_do_emitente_nao_e_1055(self) -> None:
         cpf = _cpf_com_dv(CNPJ[:8] + "0")

@@ -449,13 +449,9 @@ def _validar_valores(dados: DadosCTeSimp, emissao: datetime) -> None:
                 regime=emitente.regime_ibscbs,
                 uf_emitente=emitente.endereco.uf,
             )
+            reforma.conferir_doacao(tributos, emitente=emitente.cnpj, tomador=tomador)
         except ValueError as exc:
             raise ValueError(f"{exc} {_item(numero)}") from exc
-        if tributos.doacao and emitente.cnpj == tomador:
-            raise ValueError(
-                "NT CT-e 2026.004 §3, rejeição 1055: doação com CNPJ/CPF do emitente igual ao do tomador "
-                f"{_item(numero)}"
-            )
     totais = totais_ibscbs(dados.entregas)
     if totais is None:
         # Sem IBS/CBS nos itens, só as combinações de CRT e regime (NT 2026.005 §4, 1090 a 1092).

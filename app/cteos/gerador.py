@@ -14,7 +14,12 @@ Escopo deliberado: CT-e OS **normal** (`tpCTe=0`), modal **rodoviário**, emiss�
 off-line (`tpEmis` 2, com `dhCont`/`xJust` e `sign` no QR Code; NT CT-e 2026.004 v1.02 §6, H004/H005 e H131/H133)
 ou na SVC (`tpEmis` 7 SVC-RS e 8 SVC-SP, MOC CT-e 4.00 §11.2 c) e §11.3.3; SVC só aceita CT-e normal, Anexo I
 H009). EPEC (`tpEmis` 4) nunca existiu no modelo 67 ("Aplicável ao modelo 57", §11.2 d) e §11.3.4). Complementar,
-substituição, GTV-e, IBS/CBS, seguro, cobrança e autorizados ao XML não são gerados.
+substituição, GTV-e, seguro, cobrança e autorizados ao XML não são gerados.
+
+IBS/CBS (`imp/IBSCBS`, tipo `TTribCTe`, o mesmo do CT-e 57): `gIBSCBS`, `gTribSN`, `gEstornoCred`, `vTotDFe`,
+`emit/tpRegimeIBSCBS` e `vPrest/vTPrestLiq` vêm do pedido e são conferidos por `app.cte.ibscbs` (contas, tabelas com a
+coluna CT-e OS, 1055, 360, 365, 531 e as do regime). Opcionais: a exigência do grupo (310) é "Futura", sem data. Não
+montados, como no CT-e 57: `gCompraGov`, `gALCZFMCBS` (e `ISUFEmit`), `gPagAntecipado` e `gMultaJuros`.
 """
 
 from __future__ import annotations
@@ -27,8 +32,10 @@ from typing import Literal
 from lxml import etree
 
 from app.contingencia.assinatura import assinar_chave
-from app.core.fiscal import dh_emi
+from app.core.ambiente import ambiente_fiscal
+from app.core.fiscal import dh_emi, em_brasilia
 from app.cte import EMISSAO_OFFLINE, conferir_dhcont_xjust, qrcode
+from app.cte import ibscbs as reforma
 from app.cte.comum import (
     LIMITE_VALOR_PRESTACAO,
     SERIES_RESERVADAS,
@@ -54,6 +61,7 @@ from app.cte.comum import (
 from app.cte.comum import IcmsOS as Icms
 from app.cte.comum import decimal_formatado as _decimal
 from app.cteos import MODELO, NS, VERSAO, TipoServicoOS, validar
+from app.db.models.enums import AmbienteFiscal
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from notasbr.chave import ChaveAcesso, codigo_uf
 from notasbr.erros import ChaveInvalida
@@ -76,6 +84,8 @@ class Emitente:
     endereco: Endereco
     nome_fantasia: str | None = None
     fone: str | None = None
+    #: `tpRegimeIBSCBS` (NT CT-e 2026.005 SN v1.01, §3 e §4).
+    regime_ibscbs: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,6 +171,11 @@ class DadosCTeOS:
     fim: Local | None = None
     percurso: tuple[str, ...] = ()
     tributos_federais: TributosFederais | None = None
+    ibscbs: reforma.IbsCbs | None = None
+    #: `imp/vTotDFe`: obrigatório com `ibscbs` (rejeição 360).
+    valor_total_dfe: Decimal | None = None
+    #: `vPrest/vTPrestLiq`: valor da prestação sem tributos (NT CT-e 2026.004 v1.02, §2). Sem conta na NT.
+    valor_liquido: Decimal | None = None
     valor_total_tributos: Decimal | None = None
     informacoes_fisco: str | None = None
     quantidade: Decimal | None = None
@@ -285,15 +300,12 @@ def validar_regras(dados: DadosCTeOS) -> ChaveAcesso:
         raise ValueError(
             "rejeição 650: valor total do serviço superior ao limite de R$ 9.999.999,99"
         )
-    if dados.valor_receber > dados.valor_total:
-        raise ValueError(
-            "rejeição 531: valor a receber deve ser menor ou igual ao valor da prestação"
-        )
     validar_icms(dados.icms)
 
     servico = dados.tipo_servico
-    if dados.tomador is not None:
-        _validar_tomador(dados.tomador)
+    tomador = dados.tomador
+    if tomador is not None:
+        _validar_tomador(tomador)
     elif servico in (TipoServicoOS.PESSOAS, TipoServicoOS.VALORES):
         raise ValueError(
             "rejeição 757: o tomador do serviço deve ser informado para transporte de pessoas e valores"
@@ -327,6 +339,20 @@ def validar_regras(dados: DadosCTeOS) -> ChaveAcesso:
             documento.numero is None or documento.data_emissao is None
         ):
             raise ValueError("documento referenciado não eletrônico exige número e data de emissão")
+    reforma.conferir_documento(
+        dados.ibscbs,
+        emissao=em_brasilia(dados.data_emissao).date(),
+        homologacao=ambiente_fiscal(dados.ambiente) is AmbienteFiscal.HOMOLOGACAO,
+        crt=dados.emitente.crt,
+        regime=dados.emitente.regime_ibscbs,
+        uf_emitente=dados.emitente.endereco.uf,
+        cnpj_emitente=dados.emitente.cnpj,
+        tomador=(tomador.cnpj or tomador.cpf) if tomador is not None else None,
+        valor_total=dados.valor_total,
+        valor_total_dfe=dados.valor_total_dfe,
+        valor_receber=dados.valor_receber,
+        modelo="cteos",
+    )
     return chave
 
 
@@ -384,6 +410,7 @@ def _emitente(inf: etree._Element, emitente: Emitente) -> None:
     ender = endereco_xml(emit, "enderEmit", emitente.endereco)
     opcional(ender, "fone", emitente.fone)
     sub(emit, "CRT", emitente.crt)
+    opcional(emit, "tpRegimeIBSCBS", emitente.regime_ibscbs)
 
 
 def _tomador(inf: etree._Element, tomador: Tomador) -> None:
@@ -411,6 +438,9 @@ def _impostos(inf: etree._Element, dados: DadosCTeOS) -> None:
         opcional(trib, "vIR", dinheiro_opcional(federais.ir, "vIR"))
         opcional(trib, "vINSS", dinheiro_opcional(federais.inss, "vINSS"))
         opcional(trib, "vCSLL", dinheiro_opcional(federais.csll, "vCSLL"))
+    if dados.ibscbs is not None:
+        reforma.xml(imp, dados.ibscbs)
+    opcional(imp, "vTotDFe", dinheiro_opcional(dados.valor_total_dfe, "vTotDFe"))
 
 
 def _modal(norm: etree._Element, modal: ModalRodoviarioOS) -> None:
@@ -470,6 +500,7 @@ def gerar(dados: DadosCTeOS) -> etree._Element:
 
     vprest = sub(inf, "vPrest")
     sub(vprest, "vTPrest", dinheiro(dados.valor_total, "vTPrest"))
+    opcional(vprest, "vTPrestLiq", dinheiro_opcional(dados.valor_liquido, "vTPrestLiq"))
     sub(vprest, "vRec", dinheiro(dados.valor_receber, "vRec"))
     for componente in dados.componentes:
         comp = sub(vprest, "Comp")

@@ -975,7 +975,9 @@ def converter(pedido: PedidoV2In, *, modelo_codigo: str) -> PedidoConvertido:
         homologacao=ambiente_do_contrato_v2(pedido.ambiente) is AmbienteFiscal.HOMOLOGACAO,
         cmun_emit=pedido.emitente.codigo_municipio,
         cmun_dest=(destinatario.codigo_municipio or None) if destinatario is not None else None,
+        isuf_emit=pedido.emitente.inscricao_suframa,
     )
+    rtc_nfe.conferir_suframa_do_emitente(erros.add, contexto_rtc.isuf_emit, contexto_rtc.cmun_emit)
     for n, item in enumerate(pedido.itens, start=1):
         if item.IBSCBS is not None:
             rtc_nfe.conferir_item(

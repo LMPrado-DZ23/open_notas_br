@@ -40,8 +40,15 @@ tem área nenhuma (`UFS_COM_AREA_INCENTIVADA`); o resto fica com o autorizador. 
 2027 em diante, IBS de 2029 em diante) não é conferido. Também ficam com o autorizador a compatibilidade entre o CST e o
 `cClassTrib` da tributação regular (a 004 fala só do par do `IBSCBS`) e o `cClassTrib` em que as duas tabelas oficiais
 divergem (`app.rtc.tabelas.existe_classificacao`). Compras governamentais (`gCompraGov`, `gTribCompraGov`) e o grupo
-`gALCZFMCBS` não são montados por este motor. O CT-e OS não monta o grupo `IBSCBS` (`app.cteos.gerador`); `conferir_tabelas`
-já recebe `modelo="cteos"`, a coluna dele na tabela.
+`gALCZFMCBS` não são montados por este motor. O CT-e OS (modelo 67) usa o mesmo grupo (`TTribCTe`) e as mesmas regras,
+com a coluna dele na tabela de `cClassTrib` (`modelo="cteos"`).
+
+**Do documento** (`conferir_documento`, CT-e e CT-e OS): 1055 (doação), 360 e 365 (`vTotDFe`) e 531 (valor a receber).
+A 1055 compara o **CNPJ-Base**: a regra da NT 2026.004 v1.02 §3, p. 9, diz "o CNPJ-Base/CPF do emitente deve ser
+diferente do CNPJ-Base/CPF do tomador do serviço" (o texto curto da rejeição omite o "Base").
+
+**Obrigatoriedade.** A regra 001 (rejeição 310, grupo `IBSCBS` não informado) é "Futura" na NT 2025.001 v1.14b §5, sem
+data e com exceção para os CRT 1, 2 e 4: o grupo é opcional no pedido. Informado, todas as regras valem.
 
 Simples Nacional: NT CT-e 2026.005 SN v1.01 (`sources/oficiais/cte-nts-2026-12-15/`, implantada em 14/12/2026), §4
 (regras 1090 a 1092 do `tpRegimeIBSCBS`) e §6 (regras 1100 a 1107: quais grupos, `gIBSCBS` e `gTribSN`, cada combinação
@@ -476,6 +483,7 @@ def validar(
     crt: str,
     regime: str | None,
     uf_emitente: str,
+    modelo: str = "cte",
 ) -> None:
     """Confere as contas do grupo e depois as tabelas; levanta `ValueError` com a regra e o cStat da NT."""
     if ibscbs.valores is not None:
@@ -487,6 +495,7 @@ def validar(
         crt=crt,
         regime=regime,
         uf_emitente=uf_emitente,
+        modelo=modelo,
     )
 
 
@@ -527,6 +536,70 @@ def _conferir_contas(valores: ValoresIbsCbs) -> None:
             raise ValueError(
                 f"{NT}, rejeição {regra}: tributação regular de {nome} ({valor}) difere do calculado ({esperado})"
             )
+
+
+def conferir_doacao(ibscbs: IbsCbs, *, emitente: str, tomador: str | None) -> None:
+    """Rejeição 1055: doação a tomador com o CNPJ-Base do emitente (NT 2026.004 v1.02 §3, p. 9).
+
+    `emitente` é CNPJ. CPF de tomador nunca é recusado, mesmo que comece com os dígitos da raiz.
+    """
+    if (
+        ibscbs.doacao
+        and tomador is not None
+        and len(tomador) == len(emitente)
+        and tomador[:8] == emitente[:8]
+    ):
+        raise ValueError(
+            f"{NT_VL}, §3, rejeição 1055: doação (indDoacao) a tomador com o mesmo CNPJ-Base do emitente"
+        )
+
+
+def conferir_documento(
+    ibscbs: IbsCbs | None,
+    *,
+    emissao: date,
+    homologacao: bool,
+    crt: str,
+    regime: str | None,
+    uf_emitente: str,
+    cnpj_emitente: str,
+    tomador: str | None,
+    valor_total: Decimal,
+    valor_total_dfe: Decimal | None,
+    valor_receber: Decimal,
+    modelo: str = "cte",
+) -> None:
+    """IBS/CBS, `vTotDFe` e valor a receber do documento com um só grupo `IBSCBS` (CT-e 57 e CT-e OS 67)."""
+    validar_regime(ibscbs, crt=crt, regime=regime)
+    if ibscbs is not None:
+        validar(
+            ibscbs,
+            emissao=emissao,
+            homologacao=homologacao,
+            crt=crt,
+            regime=regime,
+            uf_emitente=uf_emitente,
+            modelo=modelo,
+        )
+        conferir_doacao(ibscbs, emitente=cnpj_emitente, tomador=tomador)
+        if valor_total_dfe is None:
+            raise ValueError(
+                f"{NT}, rejeição 360: vTotDFe (valor_total_dfe) é obrigatório com o grupo IBSCBS"
+            )
+    if valor_total_dfe is not None:
+        # NT 2026.004 §4: em 2026 o total do DF-e é o vTPrest; a partir de 2027 soma IBS e CBS.
+        esperado = valor_total
+        if ibscbs is not None and emissao.year >= 2027:
+            esperado += ibscbs.valor_ibs + ibscbs.valor_cbs
+        if valor_total_dfe != esperado:
+            raise ValueError(
+                f"rejeição 365: vTotDFe ({valor_total_dfe}) difere de vTPrest + IBS + CBS ({esperado})"
+            )
+    teto = valor_total_dfe if valor_total_dfe is not None else valor_total
+    if valor_receber > teto:
+        raise ValueError(
+            "rejeição 531: valor a receber deve ser menor ou igual ao valor da prestação (ou ao vTotDFe)"
+        )
 
 
 def validar_regime(ibscbs: IbsCbs | None, *, crt: str, regime: str | None) -> None:
@@ -680,6 +753,8 @@ __all__ = [
     "TotalParcela",
     "TributacaoRegular",
     "ValoresIbsCbs",
+    "conferir_doacao",
+    "conferir_documento",
     "conferir_tabelas",
     "percentual_rtc",
     "validar",

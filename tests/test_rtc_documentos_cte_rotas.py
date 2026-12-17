@@ -13,13 +13,16 @@ from decimal import Decimal as D
 from typing import Any
 
 import pytest
-from app.core.catalogo_erros import ErroDeCliente
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.cte import ibscbs as cte
 from app.cte import ibscbs_pedido
 from app.cte.schemas import CTeIn
 from app.db.models.enums import AmbienteFiscal
 from app.db.models.invoice import FiscalDocument
 from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
+from app.nfe.gerador import gerar_nfe
+from app.nfe.pedido import PedidoNfeIn, montar_nota
+from lxml import etree
 from sqlalchemy import func, select
 
 from tests import ctesimp_comum
@@ -266,6 +269,93 @@ async def test_rota_v2_vale_a_data_da_emissao_e_nao_a_do_servidor(cliente, tenan
         "IBSCBS/gIBSCBS/gIBSUF/pIBSUF",
         "IBSCBS/gIBSCBS/gIBSMun/pIBSMun",
     }
+
+
+def _na_zfm(corpo: dict, *, suframa: str | None) -> dict:
+    """Venda de 2027 em Manaus com CBS zero pelo `gALCZFMCBS`: sem o incentivo, 0,9 % de 100,00 = 0,90."""
+    manaus = {"municipio": "Manaus", "codigo_municipio": "1302603", "uf": "AM", "cep": "69000000"}
+    corpo["dhEmi"] = "2027-01-04T10:00:00-03:00"
+    corpo["emitente"].update(manaus)
+    corpo["destinatario"].update(manaus)
+    if suframa is not None:
+        corpo["emitente"]["inscricao_suframa"] = suframa
+    c.ibs_cbs_no_ano(corpo, 2027)
+    item = corpo["itens"][0]
+    item["NCM"] = "39241000"
+    item["IBSCBS"]["gIBSCBS"]["gCBS"] = {
+        "pCBS_ppm": 0,
+        "gALCZFMCBS": {
+            "tpALCZFMCBS": "1",
+            "pAliqEfetRegCBS_ppm": 9000,
+            "vTribRegCBS_cents": 90,
+        },
+        "vCBS_cents": 0,
+    }
+    corpo["total"]["IBSCBSTot"]["gCBS"]["vCBS_cents"] = 0
+    return corpo
+
+
+async def test_rota_v2_galczfmcbs_exige_a_inscricao_do_emitente_na_suframa(
+    cliente, tenant_pronto
+) -> None:
+    """UB66a-10 (1190): o grupo era aceito sem que o pedido tivesse onde informar o `ISUFEmit`."""
+    cab = tenant_pronto["cabecalho"]
+    sem = _na_zfm(_nfe_v2("nfe", ambiente="simulacao"), suframa=None)
+    resposta = await _emitir_v2(cliente, cab, "nfe", sem)
+    assert resposta.status_code == 422, resposta.text
+    assert [d["regra"] for d in resposta.json()["detalhes"]] == [
+        "NT 2025.002-RTC v1.61, UB66a-10 (rejeição 1190)"
+    ]
+    com = _na_zfm(_nfe_v2("nfe", ambiente="simulacao"), suframa="201234017")
+    resposta = await _emitir_v2(cliente, cab, "nfe", com)
+    assert resposta.status_code == 201, resposta.text
+    xml = await cliente.get(f"/v2/nfe/documentos/{com['referencia']}/xml", headers=cab)
+    raiz = etree.fromstring(xml.content)
+    assert raiz.findtext(".//{*}emit/{*}ISUFEmit") == "201234017"
+    assert raiz.find(".//{*}gALCZFMCBS") is not None
+
+
+async def test_rota_v2_inscricao_na_suframa_fora_da_area_e_com_digito_errado(
+    cliente, sem_certificado, sessao_db
+) -> None:
+    corpo = _nfe_v2("nfe")
+    corpo["emitente"]["inscricao_suframa"] = "201234018"
+    resposta = await _emitir_v2(cliente, sem_certificado, "nfe", corpo)
+    assert resposta.status_code == 422, resposta.text
+    assert [d["regra"].rsplit(" ", 1)[1] for d in resposta.json()["detalhes"]] == [
+        "1185)",
+        "1186)",
+    ]
+    await _nada_gravado(sessao_db)
+
+
+def test_nfe_v1_leva_a_inscricao_na_suframa_e_recusa_a_invalida() -> None:
+    manaus = {"municipio": "Manaus", "codigo_municipio": "1302603", "uf": "AM", "cep": "69000000"}
+    emitente = {**c.EMITENTE, **manaus}
+    item = {
+        "descricao": "Produto",
+        "ncm": "39241000",
+        "cfop": "5102",
+        "unidade": "UN",
+        "quantidade": "1",
+        "valor_unitario": "10",
+    }
+
+    def montar(suframa: str | None):
+        corpo = {
+            "emitente": {**emitente, "inscricao_suframa": suframa},
+            "destinatario": c.DESTINATARIO,
+            "itens": [item],
+        }
+        return montar_nota(PedidoNfeIn.model_validate(corpo))
+
+    xml = etree.fromstring(gerar_nfe(montar("201234017")))
+    assert xml.findtext(".//{*}emit/{*}ISUFEmit") == "201234017"
+    assert etree.fromstring(gerar_nfe(montar(None))).find(".//{*}ISUFEmit") is None
+    with pytest.raises(ErroDeCliente) as exc:
+        montar("201234018")
+    assert exc.value.codigo is CodigoErro.REGRA_LEIAUTE
+    assert "1186" in str(exc.value.extras["detalhes"])
 
 
 ERRADO = {"cst": "410", "c_class_trib": "410004"}

@@ -552,40 +552,19 @@ def _validar_valores(dados: DadosCTe, tomador: Pessoa) -> None:
             "ICMSUFFim (partilha com a UF de término) só na prestação interestadual a tomador não contribuinte "
             "(indIEToma 9): Anexo I, item 236"
         )
-    emissao = _emissao(dados)
-    tributos = dados.ibscbs
-    reforma.validar_regime(tributos, crt=dados.emitente.crt, regime=dados.emitente.regime_ibscbs)
-    if tributos is not None:
-        reforma.validar(
-            tributos,
-            emissao=emissao.date(),
-            homologacao=ambiente_fiscal(dados.ambiente) is AmbienteFiscal.HOMOLOGACAO,
-            crt=dados.emitente.crt,
-            regime=dados.emitente.regime_ibscbs,
-            uf_emitente=dados.emitente.endereco.uf,
-        )
-        if tributos.doacao and dados.emitente.cnpj == tomador.documento:
-            raise ValueError(
-                "NT CT-e 2026.004 §3, rejeição 1055: doação com CNPJ/CPF do emitente igual ao do tomador"
-            )
-        if dados.valor_total_dfe is None:
-            raise ValueError(
-                f"{reforma.NT}, rejeição 360: vTotDFe (valor_total_dfe) é obrigatório com o grupo IBSCBS"
-            )
-    if dados.valor_total_dfe is not None:
-        # NT 2026.004 §4: em 2026 o total do DF-e é o vTPrest; a partir de 2027 soma IBS e CBS.
-        esperado = dados.valor_total
-        if tributos is not None and emissao.year >= 2027:
-            esperado += tributos.valor_ibs + tributos.valor_cbs
-        if dados.valor_total_dfe != esperado:
-            raise ValueError(
-                f"rejeição 365: vTotDFe ({dados.valor_total_dfe}) difere de vTPrest + IBS + CBS ({esperado})"
-            )
-    teto = dados.valor_total_dfe if dados.valor_total_dfe is not None else dados.valor_total
-    if dados.valor_receber > teto:
-        raise ValueError(
-            "rejeição 531: valor a receber deve ser menor ou igual ao valor da prestação (ou ao vTotDFe)"
-        )
+    reforma.conferir_documento(
+        dados.ibscbs,
+        emissao=_emissao(dados).date(),
+        homologacao=ambiente_fiscal(dados.ambiente) is AmbienteFiscal.HOMOLOGACAO,
+        crt=dados.emitente.crt,
+        regime=dados.emitente.regime_ibscbs,
+        uf_emitente=dados.emitente.endereco.uf,
+        cnpj_emitente=dados.emitente.cnpj,
+        tomador=tomador.documento,
+        valor_total=dados.valor_total,
+        valor_total_dfe=dados.valor_total_dfe,
+        valor_receber=dados.valor_receber,
+    )
 
 
 def _validar_autorizados(dados: DadosCTe) -> None:

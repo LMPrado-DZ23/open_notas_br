@@ -8,22 +8,35 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from datetime import datetime
+from typing import Protocol
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.fiscal import em_brasilia
 from app.cte import ibscbs as reforma
-from app.cte.schemas import EmitenteIn, IbsCbsIn
+from app.cte.schemas import IbsCbsIn
 from app.db.models.enums import AmbienteFiscal
+
+
+class EmitenteDoPedido(Protocol):
+    """O que as regras usam do emitente, igual no CT-e, no Simplificado e no CT-e OS."""
+
+    @property
+    def crt(self) -> str: ...
+    @property
+    def regime_ibscbs(self) -> str | None: ...
+    @property
+    def uf(self) -> str: ...
 
 
 def conferir(
     itens: Iterable[tuple[int | None, IbsCbsIn | None]],
     *,
-    emitente: EmitenteIn,
+    emitente: EmitenteDoPedido,
     data_emissao: datetime,
     ambiente: AmbienteFiscal,
+    modelo: str = "cte",
 ) -> None:
-    """`itens`: (nItem, grupo); `None` no nItem para o CT-e, que tem um grupo só."""
+    """`itens`: (nItem, grupo); `None` no nItem para o CT-e e o CT-e OS, que têm um grupo só."""
     detalhes: list[dict[str, object]] = []
     for numero, grupo in itens:
         if grupo is None:
@@ -36,6 +49,7 @@ def conferir(
                 crt=emitente.crt,
                 regime=emitente.regime_ibscbs,
                 uf_emitente=emitente.uf,
+                modelo=modelo,
             )
         except reforma.RecusaPelasTabelas as exc:
             item = {} if numero is None else {"item": numero}

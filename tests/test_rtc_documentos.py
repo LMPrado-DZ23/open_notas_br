@@ -171,7 +171,11 @@ def _nfe(
     achadas: list[str] = []
 
     def registrar(codigo: CodigoErro, **d: Any) -> None:
-        assert codigo is CodigoErro.REGRA_LEIAUTE and d["item"] == 7
+        da_conta = d["regra"].endswith("(rejeição 1218)")
+        assert codigo is (
+            CodigoErro.TRIBUTO_INCONSISTENTE if da_conta else CodigoErro.REGRA_LEIAUTE
+        )
+        assert d["item"] == 7
         assert set(d) >= {"tag", "regra", "esperado", "recebido"}
         assert d["tag"].startswith("IBSCBS/") and "." not in d["tag"]
         achado = re.fullmatch(r"NT 2025\.002-RTC v1\.61, (\S+) \(rejeição (\d+)\)", d["regra"])
@@ -332,6 +336,75 @@ def test_cbs_zero_de_2026_em_area_incentivada(ncm, emit, dest, aceita) -> None:
     assert achadas == ([] if aceita else [CBS])
 
 
+def _alc(cbs: int = 0, **extra: Any) -> dict[str, Any]:
+    """Item de 2027 com CBS zero em área incentivada: sem o incentivo, 0,9 % de 100,00 = 0,90."""
+    g = _g(uf=500, mun=500, cbs=cbs)
+    g["gCBS"]["gALCZFMCBS"] = {
+        "tpALCZFMCBS": "1",
+        "pAliqEfetRegCBS_ppm": 9000,
+        "vTribRegCBS_cents": 90,
+        **extra,
+    }
+    return _item(VENDA, g)
+
+
+#: Setor 20, número 1234, localidade 01: 1x2 + 0x3 + 4x4 + 3x5 + 2x6 + 1x7 + 0x8 + 2x9 = 70; 70 mod 11 = 4; DV 7.
+SUFRAMA = "201234017"
+NA_ZFM = {"cmun_emit": MANAUS, "cmun_dest": ITACOATIARA, "isuf_emit": SUFRAMA, **EM_2027}
+
+
+@pytest.mark.parametrize(
+    ("item", "mudar", "esperadas"),
+    [
+        (_alc(), {}, []),
+        (_alc(), {"isuf_emit": None}, ["UB66a-10/1190"]),
+        (_alc(), {"ncm": "22030000"}, ["UB66a-20/1191"]),
+        (_alc(), {"cmun_dest": GOIANIA}, ["UB66a-20/1191"]),
+        (_alc(), {"cmun_dest": "1304062"}, ["UB66a-20/1191"]),
+        (_alc(), {"cmun_emit": GOIANIA}, ["UB66a-20/1191"]),
+        # NFC-e sem destinatário: com o emitente na área, não dá para dizer que a operação está fora
+        (_alc(), {"cmun_dest": None, "modelo": "65"}, []),
+        (_alc(), {"cmun_dest": None, "modelo": "65", "cmun_emit": GOIANIA}, ["UB66a-20/1191"]),
+        (_alc(tpALCZFMCBS="2"), {}, ["UB66c-10/1192"]),
+        (_alc(tpALCZFMCBS="2", nProcSuframa="000"), {}, ["UB66c-10/1192"]),
+        (_alc(tpALCZFMCBS="2", nProcSuframa="1200"), {}, []),
+        (_alc(vTribRegCBS_cents=91), {}, []),
+        (_alc(vTribRegCBS_cents=89), {}, []),
+        (_alc(vTribRegCBS_cents=92), {}, ["UB66e-10/1218"]),
+        (_alc(vTribRegCBS_cents=88), {}, ["UB66e-10/1218"]),
+    ],
+)
+def test_galczfmcbs_com_suframa_area_processo_e_conta(item, mudar, esperadas) -> None:
+    assert _nfe(item, **{"ncm": "39241000", **NA_ZFM, **mudar}) == esperadas
+
+
+@pytest.mark.parametrize(
+    ("isuf", "municipio", "esperadas"),
+    [
+        (None, GOIANIA, []),
+        (SUFRAMA, MANAUS, []),
+        (SUFRAMA, GOIANIA, ["C22-10"]),
+        ("201234018", MANAUS, ["C22-20"]),
+        # exemplo do MOC 7.0, Anexo XI.01: 12345678 tem DV 9
+        ("123456789", "1600303", []),
+        # setor "01" informado com oito dígitos, sem o zero: 60 mod 11 = 5, DV 6
+        ("11234016", MANAUS, []),
+        # setor "00" não existe, ainda que o dígito feche (52 mod 11 = 8, DV 3)
+        ("001234013", MANAUS, ["C22-20"]),
+        ("001234013", GOIANIA, ["C22-10", "C22-20"]),
+    ],
+)
+def test_inscricao_do_emitente_na_suframa(isuf, municipio, esperadas) -> None:
+    achadas: list[str] = []
+
+    def registrar(codigo: CodigoErro, **d: Any) -> None:
+        assert codigo is CodigoErro.REGRA_LEIAUTE and d["tag"] == "emit/ISUFEmit"
+        achadas.append(d["regra"].split(", ")[1].split(" ")[0])
+
+    nfe.conferir_suframa_do_emitente(registrar, isuf, municipio)
+    assert achadas == esperadas
+
+
 def test_cbs_com_indtransicao408_e_com_galczfmcbs() -> None:
     """Exceção 5: com `indTransicao408` a CBS é zero ou a do ano. UB56-20, exceção 3: com `gALCZFMCBS`, desde 2027, só
     zero."""
@@ -340,13 +413,7 @@ def test_cbs_com_indtransicao408_e_com_galczfmcbs() -> None:
         g["gCBS"]["indTransicao408"] = "1"
         assert _nfe(_item(VENDA, g)) == esperadas
     for cbs, esperadas in ((0, []), (9000, [CBS])):
-        g = _g(uf=500, mun=500, cbs=cbs)
-        g["gCBS"]["gALCZFMCBS"] = {
-            "tpALCZFMCBS": "1",
-            "pAliqEfetRegCBS_ppm": 9000,
-            "vTribRegCBS_cents": 90,
-        }
-        assert _nfe(_item(VENDA, g), **EM_2027) == esperadas
+        assert _nfe(_alc(cbs=cbs), ncm="39241000", **NA_ZFM) == esperadas
 
 
 CREDITO = {"pCredPres_ppm": 1, "vCredPres_cents": 1}
@@ -373,6 +440,10 @@ OS_DOIS = ("IBS", "CBS")
         (VENDA, _oper("05", "CBS"), "2", {}, ["UB120-20/1175"]),
         (VENDA, _oper("04", *OS_DOIS), "1", {}, []),
         (VENDA, _oper("04", *OS_DOIS), "1", NFCE, ["UB120-10/1049"]),
+        # exceção 2: emitente com ISUFEmit e crédito de ZFM/ALC (07, 10, 11 e 13)
+        (VENDA, _oper("07", "IBS"), None, {"isuf_emit": SUFRAMA}, []),
+        (VENDA, _oper("07", "IBS"), None, {}, ["UB120-20/1175"]),
+        (VENDA, _oper("05", "CBS"), None, {"isuf_emit": SUFRAMA}, ["UB120-20/1175"]),
         (REGIME_AUTOMOTIVO, _oper("99"), None, {}, ["UB122-10/1055"]),
         (REGIME_AUTOMOTIVO, _oper("03", *OS_DOIS), None, {}, ["UB122-12/1368"]),
         (REGIME_AUTOMOTIVO, _oper("05", *OS_DOIS), None, {}, ["UB123-10/1053"]),

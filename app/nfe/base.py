@@ -58,6 +58,8 @@ class Emitente:
     uf: str
     cep: str
     telefone: str | None = None
+    #: `ISUFEmit` (C22): inscrição do emitente na SUFRAMA.
+    inscricao_suframa: str | None = None
 
 
 @dataclass(slots=True)

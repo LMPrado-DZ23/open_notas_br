@@ -28,6 +28,7 @@ from app.nfe.base import ConteudoPronto, Destinatario, Emitente, ErroDeNFe, Item
 from app.nfe.csc import CscAberto
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from app.nfe.validacao import ErroValidacaoNFe, validar_xsd
+from app.rtc.nfe import conferir_suframa_do_emitente
 
 
 class _Endereco(BaseModel):
@@ -47,6 +48,14 @@ class EmitenteIn(_Endereco):
     #: 1=Simples, 2=Simples com excesso, 3=Normal.
     crt: str = Field(min_length=1, max_length=1)
     telefone: str | None = Field(default=None, max_length=14)
+    inscricao_suframa: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{8,9}$",
+        description=(
+            "ISUFEmit (C22): inscrição do emitente na SUFRAMA, só de município da ZFM ou de ALC (1185) e com dígito "
+            "válido (1186); exigida com gALCZFMCBS (1190)"
+        ),
+    )
 
 
 class DestinatarioIn(_Endereco):
@@ -248,6 +257,18 @@ def _recusar_extras(pedido: PedidoNfeIn, *, permitir_nfce: bool = False) -> None
                 "de vigência com hash em sources/manifest.yaml"
             ),
         )
+    detalhes: list[dict[str, object]] = []
+    conferir_suframa_do_emitente(
+        lambda _codigo, **detalhe: detalhes.append(detalhe),
+        pedido.emitente.inscricao_suframa,
+        pedido.emitente.codigo_municipio,
+    )
+    if detalhes:
+        raise ErroDeCliente(
+            CodigoErro.REGRA_LEIAUTE,
+            detalhe="inscrição do emitente na SUFRAMA recusada; veja `detalhes`",
+            detalhes=detalhes,
+        )
 
 
 def montar_nota(
@@ -292,6 +313,7 @@ def montar_nota(
             uf=pedido.emitente.uf,
             cep=pedido.emitente.cep,
             telefone=pedido.emitente.telefone,
+            inscricao_suframa=pedido.emitente.inscricao_suframa,
         ),
         destinatario=destinatario,
         itens=[
