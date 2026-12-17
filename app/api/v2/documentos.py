@@ -357,17 +357,15 @@ def _saida(
     )
 
 
-async def _certificado_do_emitente(db: AsyncSession, tenant: Tenant, emitente: Identidade):
-    """A1 ativo do titular do emitente: CNPJ-base para o CNPJ (MOC 7.0, regra 213), CPF inteiro para o CPF (F03A)."""
+async def _certificado_ativo(db: AsyncSession, tenant: Tenant):
+    """A1 ativo do tenant, aberto para assinar; quem chama confere o titular com o emitente."""
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_AUSENTE,
             detalhe="nenhum certificado A1 ativo: o documento precisa ser assinado pelo emitente",
         )
-    certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
-    exigir_certificado_do_emitente(certificado, emitente)
-    return certificado
+    return await certificados.abrir_para_uso(db, registro, operacao="assinatura")
 
 
 async def _verificar_cota(cota: EmissaoCota, tenant: Tenant) -> None:
@@ -537,13 +535,7 @@ async def emitir_documento(
             descartados = await numeracao_v2.documentos_descartados_da_cadeia(db, anterior)
 
     await _verificar_cota(cota, tenant)
-    certificado = await _certificado_do_emitente(
-        db,
-        tenant,
-        Identidade("CPF", pedido.emitente.cpf)
-        if pedido.emitente.cpf is not None
-        else Identidade("CNPJ", pedido.emitente.cnpj or ""),
-    )
+    certificado = await _certificado_ativo(db, tenant)
     # Depois do certificado: abri-lo pode esperar a LCR pela rede, e a trava da série não fica segura nessa espera.
     await exigir_emitente_pf(
         db,
@@ -554,6 +546,13 @@ async def emitir_documento(
         serie=pedido.serie,
         tipo_emissao="1",  # o contrato v2 só emite em tpEmis 1
         modelo=int(cfg.codigo or 0),
+    )
+    # CNPJ-base para o CNPJ (MOC 7.0, regra 213), CPF inteiro para o CPF (F03A, 227).
+    exigir_certificado_do_emitente(
+        certificado,
+        Identidade("CPF", pedido.emitente.cpf)
+        if pedido.emitente.cpf is not None
+        else Identidade("CNPJ", pedido.emitente.cnpj or ""),
     )
     uf = pedido.emitente.uf.upper()
     url = await _url(
@@ -1123,7 +1122,8 @@ async def pedir_evento(
         uf=uf,
         servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
     )
-    certificado = await _certificado_do_emitente(db, tenant, emitente)
+    certificado = await _certificado_ativo(db, tenant)
+    exigir_certificado_do_emitente(certificado, emitente)
     transporte = SefazSimulada() if registro.ambiente == "simulacao" else transporte_real
     try:
         # Prova do cancelamento que volta 573 (`evento_servico.registrar`). Sem endpoint, o evento fica incerto, e

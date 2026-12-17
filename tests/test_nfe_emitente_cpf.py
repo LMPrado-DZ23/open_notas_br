@@ -214,8 +214,8 @@ async def _nada_gravado(sessao_db) -> None:
 NFCE = {
     **PEDIDO,
     "modelo": "65",
-    "url_qrcode": "https://nfce.example.invalid/qrcode",
-    "url_consulta": "https://nfce.example.invalid/consulta",
+    "url_qrcode": "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+    "url_consulta": "www.sefaz.go.gov.br/nfce/consulta",
 }
 
 
@@ -234,6 +234,8 @@ async def test_rotas_v1_recusam_o_emitente_cpf_sem_gravar(
     cab = dict(tenant_pronto["cabecalho"])
     if idempotente:
         cab["Idempotency-Key"] = "emitente-cpf-1"
+    if rota == "/v1/nfce/emitir":
+        await _endpoint_nfce(sessao_db)
     _recusa(await cliente.post(rota, json=_emitente_cpf(base), headers=cab))
     await _nada_gravado(sessao_db)
 
@@ -362,7 +364,7 @@ def test_evento_com_cpf_de_autor_invalido_nao_repete_o_cpf() -> None:
         evento.cancelamento(
             chave=chave, cnpj=CPF_INVALIDO, protocolo="1", justificativa="x" * 20, tp_amb="2"
         )
-    assert str(erro.value) == "CPF do autor do evento inválido"
+    assert str(erro.value) == ("CPF do autor do evento inválido (dígito verificador ou formato)")
     valido = evento.cancelamento(
         chave=chave, cnpj=CPF, protocolo="1", justificativa="x" * 20, tp_amb="2"
     )
