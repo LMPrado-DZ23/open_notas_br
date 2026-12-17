@@ -109,8 +109,8 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "bpe_variantes.emitir": ("bpe-tm/bpe-ta", PROVA_BPE),
     "bpe_variantes.registrar_evento": ("bpe-tm/bpe-ta", PROVA_BPE),
     # `/v2/bpe*`: `exigir_ambiente` → `_exigir_producao` (409 até a homologação real) e, no evento, o serviço.
-    "bpe.emitir": ("bpe/bpe-tm/bpe-ta", PROVA_V2),
-    "bpe.pedir_evento": ("bpe/bpe-tm/bpe-ta", PROVA_BPE),
+    "v2.bpe.emitir": ("bpe/bpe-tm/bpe-ta", PROVA_V2),
+    "v2.bpe.pedir_evento": ("bpe/bpe-tm/bpe-ta", PROVA_BPE),
     "nf3e.emitir_nf3e": ("nf3e", AQUI),
     "nf3e.cancelar_nf3e": ("nf3e", AQUI),
     # NFS-e: a trava está no serviço (`servico.emitir`, `cancelamento`, `eventos`).
@@ -153,7 +153,7 @@ TRAVADAS: dict[str, tuple[str, str]] = {
         for slug in ("nfcom", "nfag", "nfgas")
     },
     **{
-        f"{slug}.{funcao}": (slug, "test_nucleo_dfe_v2_chega_as_travas")
+        f"v2.{slug}.{funcao}": (slug, "test_nucleo_dfe_v2_chega_as_travas")
         for slug in ("nfcom", "nfag", "nfgas")
         for funcao in ("emitir", "pedir_evento")
     },
@@ -207,7 +207,7 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
     "bpe.status_bpe": "status do serviço do BP-e: consulta (produção exige escopo de emissão, `exigir_escopo_de_consulta`)",
     "bpe.consultar_bpe": "situação do BP-e: consulta (produção exige escopo de emissão, `exigir_escopo_de_consulta`)",
     "bpe_variantes.consultar": "situação do BP-e TM/TA: consulta (produção exige escopo de emissão)",
-    "bpe.reconsultar": "consulta a situação do BP-e v2 gravado (produção exige escopo de emissão)",
+    "v2.bpe.reconsultar": "consulta a situação do BP-e v2 gravado (produção exige escopo de emissão)",
     "documentos.reconsultar_documento": "consulta a situação do documento v2 gravado",
     "documentos.reconsultar_evento": "consulta a situação do evento v2 gravado",
     "operacoes.status_servico": "status do serviço: consulta",
@@ -221,6 +221,13 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
                 "consulta a chave e grava o veredito local (escopo de transmissão)",
             ),
             (f"status_{slug}", "status do serviço: consulta"),
+        )
+    },
+    # O /v2 dos três tem módulo homônimo no /v1: o inventário os distingue pelo prefixo `v2.`.
+    **{
+        f"v2.{slug}.{funcao}": motivo
+        for slug in ("nfcom", "nfag", "nfgas")
+        for funcao, motivo in (
             ("reconsultar", "consulta a situação do documento v2 gravado"),
             ("status_servico", "status do serviço: consulta"),
         )
