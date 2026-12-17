@@ -149,3 +149,60 @@ class TestConsultaIsolada:
             ClienteSefaz(transporte), url=URL_RECIBO, xml_consulta=b"<x/>"
         )
         assert resultado.autorizada is True
+
+
+class TestCotaDoRecibo:
+    """Cada consulta de recibo gasta cota da SEFAZ (consumo indevido, 656): nem uma a mais."""
+
+    @staticmethod
+    async def _autorizar(transporte: TransporteSequencia, **extra):
+        return await autorizar(
+            ClienteSefaz(transporte),
+            url_envio=URL_ENVIO,
+            url_recibo=URL_RECIBO,
+            xml_lote=b"<enviNFe/>",
+            montar_consulta=lambda r: b"<x/>",
+            **extra,
+        )
+
+    async def test_sem_pedir_mais_e_uma_consulta_so(self) -> None:
+        transporte = TransporteSequencia(
+            [retorno("103", recibo="521"), *[retorno("105", raiz="retConsReciNFe")] * 2]
+        )
+        resultado = await self._autorizar(transporte)
+        assert resultado.autorizada is False
+        assert transporte.urls == [URL_ENVIO, URL_RECIBO]
+
+    async def test_para_na_primeira_resposta_com_desfecho(self) -> None:
+        pronto = retorno("104", prot="100", raiz="retConsReciNFe")
+        transporte = TransporteSequencia(
+            [
+                retorno("103", recibo="521"),
+                retorno("103", raiz="retConsReciNFe"),
+                pronto,
+                pronto,
+            ]
+        )
+        resultado = await self._autorizar(transporte, tentativas_recibo=3)
+        assert resultado.autorizada is True
+        assert transporte.urls == [URL_ENVIO, URL_RECIBO, URL_RECIBO]
+
+    async def test_103_sem_recibo_nao_tem_o_que_consultar(self) -> None:
+        transporte = TransporteSequencia([retorno("103")])
+        resultado = await self._autorizar(transporte)
+        assert resultado.situacao is Situacao.LOTE_RECEBIDO
+        assert resultado.precisa_consultar_recibo is False
+        assert transporte.urls == [URL_ENVIO]
+
+
+async def test_protocolo_e_so_o_de_nota_autorizada() -> None:
+    """O protocolo da rejeição também traz número em alguns autorizadores e não prova autorização."""
+    for cstat, tem in (("539", False), ("100", True)):
+        resultado = await enviar_lote(
+            ClienteSefaz(TransporteSequencia([retorno("104", prot=cstat)])),
+            url=URL_ENVIO,
+            xml_lote=b"<enviNFe/>",
+        )
+        protocolo = resultado.protocolo
+        assert (protocolo is not None) is tem
+        assert protocolo is None or protocolo.numero_protocolo == "135000000000001"
