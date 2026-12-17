@@ -246,6 +246,36 @@ class TestGuia:
         detalhe = await cliente.get(f"/v1/apuracoes/{apuracao_id}", headers=cabecalho(tenant))
         assert detalhe.json()["guia_numero"] == corpo["numero"]
 
+    @pytest.mark.parametrize("provedor", ["man", "das"])
+    @pytest.mark.parametrize(
+        "conf",
+        [
+            Settings(_env_file=None, environment="production", simulacao_fiscal_habilitada=True),
+            Settings(_env_file=None, environment="test", simulacao_fiscal_habilitada=False),
+        ],
+        ids=["producao", "simulacao-desligada"],
+    )
+    async def test_guia_simulada_nunca_sai_em_producao(
+        self, cliente, app_teste, tenant, adapter_mock, provedor, conf
+    ) -> None:
+        """Número e linha digitável são inventados: em produção alguém pagaria um boleto falso."""
+        await preparar(cliente, tenant)
+        await emitir(cliente, tenant, "apuracao-guia-prod", "200.00")
+        criada = await cliente.post(
+            "/v1/apuracoes",
+            json={"competencia": COMPETENCIA, "provedor": provedor},
+            headers=cabecalho(tenant),
+        )
+        rota = f"/v1/apuracoes/{criada.json()['id']}"
+        app_teste.dependency_overrides[get_settings] = lambda: conf
+
+        guia = await cliente.post(f"{rota}/guia", headers=cabecalho(tenant))
+
+        assert guia.status_code == 403, guia.text
+        assert guia.json()["codigo"] == "SIMULACAO_FISCAL_DESABILITADA"
+        detalhe = (await cliente.get(rota, headers=cabecalho(tenant))).json()
+        assert detalhe["guia_numero"] is None and detalhe["linha_digitavel"] is None
+
     async def test_guia_das(self, cliente, tenant, adapter_mock) -> None:
         await preparar(cliente, tenant)
         await emitir(cliente, tenant, "apuracao-guia-das", "100.00")

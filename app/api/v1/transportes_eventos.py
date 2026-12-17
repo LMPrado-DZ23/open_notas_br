@@ -16,7 +16,6 @@ XML do evento fora do XSD é 422 `REGRA_LEIAUTE`; SOAP Fault é 502 `AUTORIZADOR
 from __future__ import annotations
 
 import base64
-import binascii
 from dataclasses import asdict
 from datetime import date
 from decimal import Decimal
@@ -187,9 +186,10 @@ def _posicao(posicao: PosicaoIn | None) -> ev.Posicao | None:
 
 def _imagem(valor: str) -> bytes:
     """A imagem chega em Base64 e só serve para calcular o hash do evento: não é guardada nem transmitida."""
+    # `binascii.Error` é um `ValueError`; texto com acento levanta o `ValueError` puro.
     try:
         return base64.b64decode(valor, validate=True)
-    except binascii.Error as exc:
+    except ValueError as exc:
         raise ValueError("imagem_base64 não é Base64 válido") from exc
 
 

@@ -16,7 +16,8 @@ Garantias, na mesma ordem do caminho síncrono (`app/nfse/emissao_municipal.py`)
    ao município (`ConsultarNfsePorRps`; o RPS já convertido em nota não é reenviado, manual 6.1.2). O que o
    município ainda não mostra fica `PROCESSANDO` com o evento `timeout_ambiguo` — o mesmo que a
    reconciliação da fatura usa — e o lote em `AMBIGUO`. Nunca há reenvio automático: a mesma
-   `Idempotency-Key` devolve o lote que já existe.
+   `Idempotency-Key` devolve o lote que já existe. A resposta definitiva que chega depois dessa consulta
+   (protocolo, notas do síncrono, recusa) ainda resolve o lote `AMBIGUO`, só nos itens pendentes.
 5. **Consulta até o fim**: `consultar` pergunta uma vez por chamada. Situação 1 ou 2 mantém o lote
    `ENVIADO`; 3 rejeita todos os itens; 4 persiste as notas conferidas contra os RPS enviados (nota de
    outro RPS ou de outro prestador vira `RETORNO_NAO_CORRESPONDE` e não conclui nada).
@@ -82,10 +83,15 @@ from notasbr.cadastros import normalizar_cnpj
 logger = logging.getLogger(__name__)
 
 #: Resumo da recusa de cada item: o município rejeita o lote inteiro por um único erro (manual 2.04, 5.2).
-MENSAGEM_ENVIO_INTERROMPIDO = (
-    "o envio foi interrompido antes de a resposta do município ser registrada; consultado por RPS"
-)
+MENSAGEM_ENVIO_INTERROMPIDO = "a resposta do envio ainda não estava registrada (envio interrompido ou ainda na rede); consultado por RPS"
 RESUMO_RECUSA = "o município recusou o lote: um único erro rejeita todos os RPS (manual 2.04, 5.2)"
+
+#: A resposta definitiva do envio (protocolo, notas do síncrono, recusa) resolve o lote que ainda não tem desfecho:
+#: `ENVIANDO` ou `AMBIGUO` (a consulta por RPS feita enquanto o envio estava na rede não achou todas as notas).
+#: Lote com protocolo (`ENVIADO`) ou concluído não é sobrescrito; resposta ambígua só mexe em `ENVIANDO`. Item que a
+#: consulta já concluiu fica como está: só os `PROCESSANDO` recebem o desfecho.
+_RESOLVIVEIS_PELA_RESPOSTA = (StatusLoteMunicipal.ENVIANDO, StatusLoteMunicipal.AMBIGUO)
+_RESOLVIVEIS_PELA_AMBIGUA = (StatusLoteMunicipal.ENVIANDO,)
 
 
 def _fatura(tenant: Tenant, dados: LoteRpsIn, indice: int, lote_id: uuid.UUID) -> Invoice:
@@ -466,7 +472,8 @@ async def enviar(
     # resposta atrasada sobrescreveria.
     lote = await _reler(sessao, lote)
     faturas = await _faturas(sessao, lote)
-    if lote.status is not StatusLoteMunicipal.ENVIANDO:
+    definitiva = resultado.sucesso or _rejeitado(resultado)
+    if lote.status not in (_RESOLVIVEIS_PELA_RESPOSTA if definitiva else _RESOLVIVEIS_PELA_AMBIGUA):
         logger.warning(
             "lote_municipal_resposta_atrasada",
             extra={"lote_id": str(lote.id), "status": lote.status.value},
@@ -480,7 +487,10 @@ async def enviar(
     elif resultado.sucesso:
         lote.status = StatusLoteMunicipal.ENVIADO
         lote.protocolo = resultado.protocolo
+        lote.mensagem = None
         for item, fatura in zip(lote.itens, faturas, strict=True):
+            if fatura.status is not StatusFatura.PROCESSANDO:
+                continue
             await _registrar_evento(
                 sessao,
                 fatura,

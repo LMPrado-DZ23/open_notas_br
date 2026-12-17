@@ -251,7 +251,7 @@
           }
         },
         {
-          "name": "Gera a guia da apuração com o provedor configurado",
+          "name": "Gera a guia **simulada** da apuração (recusada em produção)",
           "request": {
             "method": "POST",
             "header": [

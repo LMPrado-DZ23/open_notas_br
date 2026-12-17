@@ -873,6 +873,26 @@ class TestComprovante:
             assert (await enviar(cliente, cabecalho, "110180", **troca)).status_code == 422
         assert enviados == []
 
+    @pytest.mark.parametrize("imagem", ["isto não é base64!", "abcde"])
+    async def test_imagem_que_nao_e_base64_diz_o_motivo(
+        self, cliente, cabecalho, capturar, imagem: str
+    ) -> None:
+        _estado, enviados = capturar
+        for evento in ("110180", "110190"):
+            resposta = await enviar(cliente, cabecalho, evento, imagem_base64=imagem)
+            assert resposta.status_code == 422, resposta.text
+            assert "imagem_base64 não é Base64 válido" in resposta.text
+        assert enviados == []
+
+    async def test_imagem_nula_no_insucesso_e_como_nao_informar(
+        self, cliente, cabecalho, capturar
+    ) -> None:
+        estado, enviados = capturar
+        estado["resposta"] = ret("110190")
+        resposta = await enviar(cliente, cabecalho, "110190", imagem_base64=None)
+        assert resposta.status_code == 200, resposta.text
+        assert b"hashTentativaEntrega" not in enviados[-1]
+
     async def test_cte_gravado_sem_data_de_emissao_legivel_e_recusado(
         self, cliente, cabecalho, capturar, sessao_db
     ) -> None:
