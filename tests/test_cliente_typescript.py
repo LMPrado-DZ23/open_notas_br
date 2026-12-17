@@ -156,6 +156,14 @@ ROTAS_COM_METODO = {
     # CT-e (57) e MDF-e (58) — mesma lacuna, famílias diferentes.
     "/v1/transportes/cte/emitir": ("emitirCte", "/v1/transportes/cte/emitir"),
     "/v1/transportes/mdfe/emitir": ("emitirMdfe", "/v1/transportes/mdfe/emitir"),
+    "/v1/transportes/cte-simplificado": (
+        "gerarCteSimplificado",
+        "/v1/transportes/cte-simplificado",
+    ),
+    "/v1/transportes/cte-simplificado/emitir": (
+        "emitirCteSimplificado",
+        "/v1/transportes/cte-simplificado/emitir",
+    ),
     "/v1/transportes/cte-os": ("gerarCteOs", "/v1/transportes/cte-os"),
     "/v1/transportes/cte-os/emitir": ("emitirCteOs", "/v1/transportes/cte-os/emitir"),
     "/v1/transportes/cte-os/{chave}": (
@@ -181,6 +189,58 @@ ROTAS_COM_METODO = {
     "/v1/transportes/cte/{chave}/carta-correcao": (
         "cartaCorrecaoCte",
         "/v1/transportes/cte/${encodeURIComponent(chave)}/carta-correcao",
+    ),
+    "/v1/transportes/cte/{chave}/registro-multimodal": (
+        "registroMultimodalCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/registro-multimodal",
+    ),
+    "/v1/transportes/cte/{chave}/comprovante-entrega": (
+        "comprovanteEntregaCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/comprovante-entrega",
+    ),
+    "/v1/transportes/cte/{chave}/comprovante-entrega/cancelar": (
+        "cancelarComprovanteEntregaCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/comprovante-entrega/cancelar",
+    ),
+    "/v1/transportes/cte/{chave}/insucesso-entrega": (
+        "insucessoEntregaCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/insucesso-entrega",
+    ),
+    "/v1/transportes/cte/{chave}/insucesso-entrega/cancelar": (
+        "cancelarInsucessoEntregaCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/insucesso-entrega/cancelar",
+    ),
+    "/v1/transportes/cte-os/{chave}/gtv": (
+        "gtvCteOs",
+        "/v1/transportes/cte-os/${encodeURIComponent(chave)}/gtv",
+    ),
+    "/v1/transportes/cte/{chave}/desacordo": (
+        "desacordoCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/desacordo",
+    ),
+    "/v1/transportes/cte/{chave}/desacordo/cancelar": (
+        "cancelarDesacordoCte",
+        "/v1/transportes/cte/${encodeURIComponent(chave)}/desacordo/cancelar",
+    ),
+    "/v1/transportes/cte-os/{chave}/desacordo": (
+        "desacordoCteOs",
+        "/v1/transportes/cte-os/${encodeURIComponent(chave)}/desacordo",
+    ),
+    "/v1/transportes/cte-os/{chave}/desacordo/cancelar": (
+        "cancelarDesacordoCteOs",
+        "/v1/transportes/cte-os/${encodeURIComponent(chave)}/desacordo/cancelar",
+    ),
+    "/v1/transportes/mdfe/{chave}/pagamento-operacao": (
+        "pagamentoOperacaoMdfe",
+        "/v1/transportes/mdfe/${encodeURIComponent(chave)}/pagamento-operacao",
+    ),
+    "/v1/transportes/mdfe/{chave}/alteracao-pagamento": (
+        "alteracaoPagamentoMdfe",
+        "/v1/transportes/mdfe/${encodeURIComponent(chave)}/alteracao-pagamento",
+    ),
+    "/v1/transportes/mdfe/{chave}/confirmacao-servico": (
+        "confirmacaoServicoMdfe",
+        "/v1/transportes/mdfe/${encodeURIComponent(chave)}/confirmacao-servico",
     ),
     "/v1/transportes/mdfe/{chave}/cancelar": (
         "cancelarMdfe",

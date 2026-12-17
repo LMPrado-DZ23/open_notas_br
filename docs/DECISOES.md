@@ -775,3 +775,180 @@ republicado com a expressão do off-line.
 - Célula do DACTE do off-line com a pendência nomeada: confirmar a expressão quando o Anexo II for republicado.
 - `tipo_emissao` do pedido de CT-e só aceita 1, 2, 7 e 8: 4 ou 5 voltam 422 de validação antes de qualquer envio, e
   a descrição do campo no OpenAPI cita a NT.
+
+## ADR-022 — XSD do CT-e no pacote NT 2026.005 RTC SN 1.01 (2026-12-15)
+
+Status: aceita. Fonte: `sources/oficiais/cte-nts-2026-12-15/` (pacotes `PL_CTe_400_NT2026.004-RTC_1.02.zip` e
+`PL_CTe_400_NT2026.005-RTC-SN_1.01.zip`, NTs 2026.004 v1.02 e 2026.005 SN v1.01; SHA-256 em `ORIGEM.md` da pasta e
+em `sources/manifest.yaml`).
+
+### Contexto
+
+O repositório validava o CT-e, o CT-e OS e os eventos com os XSD do pacote NT 2026.005 RTC SN 1.00. O portal SVRS
+publicou a 1.01 desse pacote e a 1.02 do pacote da NT 2026.004. A NT 2026.005 SN v1.01 dá os campos e as regras do
+Simples como implantados em produção em 14/12/2026 (o evento de tributação do SN segue com implantação futura).
+
+### Decisão
+
+1. O pacote 2026.005 SN 1.01 é cumulativo (traz tudo do 2026.004 1.02) e passa a ser o instalado em
+   `src/notasbr/schemas/cte-4.00/`. Mudam `cteTiposBasico` (padrão do `TEmail`), `cteModalDutoviario` (`dRefPgto`),
+   `evTributacaoSN` (raiz `evTribSN`) e entra `evEstornoApropCredPres`; o resto é idêntico.
+2. A contingência do CT-e (ADR-021) não muda: o `tpEmis` 2 e o `dhCont`/`xJust` são os mesmos nas duas versões.
+3. Nenhum código usava `evTributacaoSN` nem o estorno da apropriação; os dois eventos continuam não emitidos.
+
+### Consequências
+
+- E-mail com espaço, ou com domínio de uma letra, passa a ser recusado pelo XSD (antes passava). As bordas do CT-e e
+  do CT-e OS alinham o padrão do campo de e-mail no lote do conteúdo do CT-e.
+- O manifesto `data/xsd_manifest.json` foi regenerado; `ORIGEM.md` do diretório registra a troca.
+
+
+## ADR-023 — CT-e 57 sem valor fiscal presumido: pedido completo e erro claro no pedido reduzido (2026-12-15)
+
+Status: aceita. Código: `app/cte/gerador.py`, `app/cte/schemas.py`, `app/cte/comum.py`, `app/cte/ibscbs.py`,
+`app/cte/pedido_comum.py`, `app/danfe/cte.py`. Fontes: MOC CT-e 4.00 (Visão Geral item 12; Anexo I item 2.1), NT CT-e
+2025.001 v1.14b, 2026.004 v1.02 e 2026.005 SN v1.01, XSD do pacote NT 2026.005 RTC SN 1.01 (ADR-022).
+
+### Contexto
+
+O gerador do CT-e escrevia em todo documento CFOP 5353, natureza fixa, ICMS00 a 12% sobre o frete, CRT 3, `retira` 1,
+`indIEToma` 1, início no município do emitente, valor da carga igual ao do frete, peso em kg como "PESO BRUTO",
+modal rodoviário, `tpCTe` 0 e `tpServ` 0, e o endereço das partes tinha valor padrão ("RUA A", CEP 74000000). A
+emissão (`/v1/transportes/cte/emitir`) usa esse gerador: CT-e de verdade sairia com imposto presumido.
+
+### Decisão
+
+1. Todo valor fiscal vem do pedido (`CTeIn`): tipo do CT-e, CFOP, natureza, modal, tipo de serviço, início e fim,
+   `retira`, indicador de IE e papel do tomador, emitente com CRT e endereço, remetente, expedidor, recebedor,
+   destinatário e tomador terceiro (`toma4`), valor a receber, componentes, ICMS (todos os grupos do `TImp`, com
+   desoneração), partilha com a UF de término, IBS/CBS (`IBSCBS`, `gTribSN`, estorno) e `vTotDFe`, carga com valor e
+   quantidades próprios, documentos (NF-e, outros, DC-e), documentos anteriores, CT-e multimodal vinculado,
+   observações e autorizados ao XML.
+2. O gerador confere as regras locais do Anexo I (cada mensagem cita a rejeição) e as do IBS/CBS; o que depende de
+   cadastro, de documento autorizado ou de tabela ausente fica com o autorizador (lista no docstring do gerador e de
+   `app/cte/ibscbs.py`).
+3. Compatibilidade: o pedido reduzido do contrato anterior **não** é aceito em silêncio. Faltando qualquer campo fiscal,
+   ou vindo `peso`/`produto`, o 422 traz uma mensagem só, com a lista do que informar e o que substituiu cada campo
+   antigo; campo desconhecido é recusado (`extra="forbid"`). Nada passa a ser presumido para preencher o que falta.
+4. O leiaute 4.00 não tem grupo de seguro no CT-e: `vCargaAverb` (`carga.valor_averbacao`) é o que existe. O CT-e
+   globalizado foi vedado (NT 2026.004 §9) e não é gerado.
+5. Endereço, componente e ICMS passam a ser comuns ao CT-e e ao CT-e OS (`app/cte/comum.py`, `app/cte/pedido_comum.py`);
+   o CT-e OS ganha `desoneracao` opcional nos grupos que a têm no XSD.
+
+### Consequências
+
+- `POST /v1/transportes/cte` e `/v1/transportes/cte/emitir` exigem o pedido completo (mudança incompatível, registrada no
+  commit `feat(cte)!` e no retrato do contrato `tests/fixtures/openapi-baseline.json`).
+- O DACTE imprime o que o XML traz: tomador com IE e endereço, quantidades, RNTRC, outros documentos, documentos
+  anteriores, desoneração, partilha, IBS/CBS, total do documento e observações; o golden passa a vir do gerador.
+- Tipos e modais (mesma decisão, segundo commit): `tpCTe` 1 (complementar, `infCteComp` com 1 a 10 chaves, sem
+  `infCTeNorm`) e 3 (substituição, `infCteSub`) passam a ser gerados com as regras locais 459, 849, 907, 269, 517, 505,
+  503, 847 e 510. CT-e Simplificado (`tpCTe` 5/6, documento `cteSimp`) e os modais 02 a 06 recebem 422 com o motivo e
+  têm célula própria `NOT_STARTED` na matriz.
+- Eventos da prestação (terceiro commit): 610110/610111 (desacordo, tomador, CT-e e CT-e OS), 110160 (multimodal),
+  110170 (GTV, CT-e OS), 110180/110181 (comprovante de entrega) e 110190/110191 (insucesso na entrega, NT CT-e
+  2023.002 v1.01) têm o `eventoCTe` montado, assinado e validado nos XSD oficiais, com as regras locais
+  (`app/cte/eventos_prestacao.py`). Rota, registro com prova e idempotência desses eventos ficam para o lote seguinte;
+  quando vierem, o roteamento segue o do cancelamento (a SVC só aceita cancelamento, NT 2026.004 §6, N09). MDF-e
+  110116/110117 (ONB-171): XSD presentes, não montados; célula `NOT_STARTED`.
+- Fechamento do bloco C (commits seguintes): as rotas desses eventos entram, sobre o registro comum
+  (`app/cte/evento_registro.py`), com as recusas locais 679, 889, 869, 870, 865, 871, 864, 866, 920 a 922. Corrige o
+  lote anterior: a sequência de 110180/110181/110190/110191 vai a 999 e a duplicidade de NF-e é 861 no comprovante e
+  924 no insucesso. O desacordo (610110/610111) é evento do **tomador** sobre o CT-e recebido: mora em
+  `eventos_recebido` (migration 0070), vai à SEFAZ autorizadora da UF da chave (a tabela §3.7.1 do MOC põe `SVRS` na
+  coluna do meio, o portal, e `SEFAZ Autoriz.` na do local; lido por coordenadas) e é assinado com certificado do
+  CNPJ base do tomador. MDF-e: o 110117 do MOC é a **confirmação do serviço** (contratante, `evConfirmaServMDFe`);
+  a alteração do pagamento é o 110118. Eventos novos passam por `exigir_producao_habilitada`; cancelamento, carta
+  de correção e os eventos antigos do MDF-e seguem só com escopo (mudar isso altera comportamento aceito).
+  Códigos das recusas conferidos pelas **coordenadas** do texto no PDF (a extração linear embaralha as colunas):
+  889 e 890 da GTV, 864 (facultativa), 861, 871. Cobertura com `--cov=<módulo dotted>` de módulo que o teste não
+  importa (ex.: `--cov=app.danfe.cte` num teste de rota) quebra o SQLAlchemy com `'InternalTraversal' object is not
+  callable`, sem relação com o código do repositório: use `--cov=app`.
+
+## 2026-12-15 — Eventos de transporte: trava fora da rede, retorno sem prova guardado, 110116 e 110118
+
+- **Trava de produção em todos os eventos** de CT-e, CT-e OS e MDF-e (cancelamento, CC-e, novos). Ela vem depois de
+  achar a repetição (que só devolve o gravado) e antes de número, certificado e rede.
+- **Nada fica travado durante a rede.** A trava do evento é tomada para ler e gravar a intenção; o commit a solta e ela
+  só é retomada **depois** da resposta, com a linha relida (`app/core/retorno_de_evento.py`). Se outra requisição
+  resolveu a linha nesse intervalo, o desfecho dela vale e esta responde `IDEMPOTENCIA_EM_ANDAMENTO`. Duas requisições
+  iguais em voo podem enviar as duas: a segunda recebe 631, que só vira aceite sobre tentativa pendente nossa.
+- **Retorno que o autorizador deu mas não serve de prova** (135/136 com `procEvento` fora do XSD, retorno de outro
+  evento, `retEvento` ilegível): não vira aceite, mas o retorno bruto é gravado na linha pendente (`motivo`, `cstat`
+  nulo, sem coluna nova nem migração). A resposta segue 504 `AUTORIZADOR_INACESSIVEL` (contrato mantido), com um
+  `detail` que diz que o autorizador respondeu. Pendência: o título do catálogo desse código ainda fala em
+  "inacessível"; um código próprio (502) exigiria mudar o contrato dos testes e do SDK e fica para decisão do dono.
+- **110116 (pagamento da operação)**: o segundo pedido com pagamento diferente do registrado é recusado
+  (`EVENTO_NAO_PERMITIDO_NO_ESTADO`, remete ao 110118); o igual devolve o gravado.
+- **110118 (alteração do pagamento do serviço)**, MOC MDF-e 3.00b §6.7: autor é o emitente; XSD
+  `evAlteracaoPagtoServMDFe_v3.00.xsd` (sem `infViagens`, sem `indAltoDesemp`); regras 749, K05 a K13 (724, 729, 727,
+  728, 746, 735 a 738). O MOC não exige o 110116 antes nem o TAC agregado; sequência de 1 a 99 (636). O 739 (F63, da
+  emissão) é aplicado por analogia, o §6.7.1 não o lista.
+- **XML gravado vazio, nulo ou ilegível** (documento do emitente ou recebido) é `PEDIDO_INVALIDO` (422), nunca 500.
+
+## 2026-12-15 — Reserva da tentativa de evento (sem trava durante a rede)
+
+- Sem a trava durante a rede, duas requisições iguais ao mesmo tempo achariam a mesma linha pendente e as duas
+  transmitiriam. Agora, sob a trava e antes da rede, a linha é **reservada** (`reservado_ate = agora + 3 min`, o
+  commit grava a reserva), no desenho de `RESERVA_DE_ENTREGA` dos webhooks. Um lugar só:
+  `app/core/retorno_de_evento.py`, usado por CT-e, CT-e OS, MDF-e, desacordo e confirmação do contratante.
+- Quem acha linha pendente com reserva vigente responde `IDEMPOTENCIA_EM_ANDAMENTO` sem enviar. A reserva é solta
+  quando a tentativa termina (resposta, erro de rede ou falha ao gravar o desfecho) e vence sozinha se o processo
+  cair: aí o MESMO evento é reenviado e o 631 resolve a dúvida. O prazo é 6 vezes o timeout do transporte (30 s, sem
+  nova tentativa).
+- Depois da rede a trava volta e a linha é relida: o desfecho gravado por outra requisição nunca é sobrescrito. A única
+  troca é a prova (135 com `procEvento` no XSD) no lugar de um 631 sem prova que um reenvio gravou antes.
+- Coluna nova `reservado_ate` em `nfe_eventos` e `eventos_recebido`, dentro da 0070 (ainda não integrada).
+- O CNPJ do autor não entra na identidade do pedido do contratante: `evConfirmaServMDFe_v3.00.xsd` tem só
+  `descEvento` e `nProt` no `detEvento`.
+
+## 2026-12-16 — CT-e Simplificado (tpCTe 5 e 6) e emissão de transporte sem trava durante a rede
+
+Fontes: NT CT-e 2024.002 v1.05 (§2 serviço `CTeRecepcaoSimpV4`, §2.1 `retCTeSimp`/`protCTe`/`cteSimpProc`, §2.3 regras do
+grupo G, §3 leiaute), NT CT-e 2026.004 v1.02 (§2 valor líquido e 1054, §6 formas de emissão, §8 IBS/CBS por item e
+`IBSCBSTot`, revogação da G101a), NT CT-e 2025.001 v1.14b (§5 e §7) e NT CT-e 2026.005 SN v1.01 (§4, §6, §7); XSD
+`cteSimp_v4.00.xsd`, `retCTeSimp_v4.00.xsd`, `procCTeSimp_v4.00.xsd`.
+
+- **Mesmo modelo, outro documento.** O simplificado é CT-e 57: gravado como `cte`, com a chave, a série e o número do
+  57 (numeração transacional comum), o mesmo `protCTe`, a mesma consulta e os mesmos eventos. Só a recepção e o gerador
+  são próprios (`app/ctesimp/`). Por isso `app/cte/autorizacao.py` lê `retCTe` e `retCTeSimp` e monta/valida o `proc`
+  pela raiz do documento (`cteProc` ou `cteSimpProc`): consulta, reconciliação e transmissão da contingência do
+  modelo 57 servem aos dois sem cópia. O DACTE (`cte/dacte`) escolhe o extrator pela raiz do XML.
+- **Rotas**: `POST /v1/transportes/cte-simplificado` (gera e assina) e `/cte-simplificado/emitir` (fluxo comum
+  `_fluxo`). Cancelamento, carta de correção, comprovante e insucesso de entrega são os do CT-e
+  (`/v1/transportes/cte/{chave}/...`); o comprovante e o insucesso leem as NF-e de `det/infNFe/chNFe`. A NT não veda
+  nenhum evento ao simplificado; a SVC só aceita cancelamento (N09) e só o `tpCTe` 5 (G009, 940).
+- **Conferido localmente** (com o código): 247, 732, 586/587/588, 670, 207, 940, 503, 505, 847, 510, 579/580, 712,
+  713, 456, 541, 414, 542, 676, 519, 524, 954, 938, 444, 445, 447, 536, 481, 482, 617, 251, 941, 942, 527, 843, 943,
+  543, 844, 944, 945, 946 a 950, 650, 675, 1054, as do IBS/CBS por item (NT 2025.001 §5 e NT 2026.005 §4/§6, com
+  `[nItem]`), 1055, 360, 365, 531, 699, 700, 715, 828, 836. As de "muito antiga" (943/945/950) comparam com a
+  emissão, que vem antes da autorização: só recusam o que o autorizador recusaria. A lista de UF do 617 é a da NT
+  2024.002 (11 UFs; a NT 2025.001 §15 ampliou a do CT-e e do CT-e OS sem citar o simplificado).
+- **Com o autorizador** (base, cadastro ou tabela ausente): 252, 212, 228, 410/513/114, 209, 614, 230, 231, 203,
+  585, 448, 489, 490, 719, 235, 661, 662, 652, 748 a 750, 832, 951 a 953, 539, 204, 218, 834, 563, 738, 742, 955,
+  553, 559, 560, 734, 956, 867 e 868. A NT não tem regra de soma `vTPrest = Σ vPrest`: não é conferida.
+- `IBSCBSTot` é montado pela soma dos itens (é o que as regras 003 a 014 e 1110 a 1112 exigem). Não montados (sem
+  campo no pedido): `gCompraGov`, `gPagAntecipado`, `gMultaJuros`, `fluxo`, `cobr`, `pgtoVinc`, unidades de carga e
+  transporte, `infSolicNFF`, `infPAA`. `infRespTec` sai com o contato do tenant; o CSRT do CT-e é "implementação
+  futura" (Anexo I itens 393/394, regra 868), e o telefone tem de caber nos 7 a 12 dígitos do CT-e (§3, item 226).
+- `infQ/tpMed` é código no simplificado (00 a 15 e 99), não texto livre como no CT-e: o pedido usa o código.
+- **DACTE**: a NT não traz modelo próprio; valem as regras gerais do Anexo II (campos do XML, chave em blocos,
+  emitente, folhas adicionais, QR Code, homologação) com um quadro por entrega.
+- **Nada travado durante a rede na emissão de transporte** (CT-e, CT-e Simplificado, CT-e OS, MDF-e): sob a trava, a
+  linha nasce `SEM_CONF` com a marca "transmissão em andamento" e o XML assinado; o commit solta a trava **antes** da
+  rede. A repetição que acha a marca vigente (3 min, o prazo da reserva dos eventos, medido no relógio do banco)
+  responde 409 `IDEMPOTENCIA_EM_ANDAMENTO` sem enviar; vencida, vale o `SEM_CONF` (504, consultar). Depois da rede a
+  trava volta e a linha é relida: prova gravada pela consulta nesse intervalo vale. Nada enviado (SVC fora de
+  operação, circuito aberto, SOAP Fault): a reserva é apagada e nada fica gravado, como antes. Sem migração.
+  Mudança de comportamento: `100` sem protocolo desta chave passa a deixar o documento `SEM_CONF` (antes nada ficava,
+  e a repetição reenviava às cegas); `tests/test_contingencia_cte.py` e `tests/test_transporte_corrida.py` foram
+  ajustados para o novo desfecho, com mais asserções.
+- Leitura do `cteSimpProc` recebido (`app/recebidos/leitura_cte.py`) continua lacuna: fica para lote próprio.
+- **Gerado e depois emitido** (revisão, vale para CT-e, CT-e Simplificado, CT-e OS e MDF-e): a linha das rotas que só
+  geram (`codigo_status` nulo, sem protocolo, sem cancelamento e sem linha de contingência) não é repetição de envio.
+  A emissão da mesma chave a transforma na própria reserva (XML assinado agora, ambiente do pedido, marca em voo),
+  sem segunda linha e sem novo número; a trava de produção vale antes. Nada enviado: a linha volta a ser a gerada
+  (ambiente, XML, número, série e emissão de antes). O off-line também reaproveita a linha gerada. Todo caminho que
+  envia grava `codigo_status` (o `cStat` ou `SEM_CONF`); o off-line, que não envia, tem a linha de contingência.
+- No CT-e Simplificado o `ide/modal` decide o grupo montado no `infModal` (fonte única); o rodoviário com
+  `modal_dados` é recusado, como no CT-e.

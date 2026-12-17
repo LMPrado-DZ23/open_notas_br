@@ -37,13 +37,14 @@ from app.api.v1 import admin, emissoes
 from app.core.catalogo_erros import CodigoErro
 from app.core.transmissao import MODELOS_HABILITAVEIS, modelo_do_codigo
 from app.db.models.contingencia import DocumentoContingencia
+from app.db.models.documento_recebido import DocumentoRecebido, EventoRecebido
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
 from app.db.models.nfce_cancelamento import NfceCancelamento
 from sqlalchemy import func, select
 
 from notasbr.chave import montar_chave
-from tests import cteos_comum
+from tests import cteos_comum, ctesimp_comum
 from tests.nfe_comum import retorno_nfe
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_nfe_emissao_servico import PEDIDO
@@ -78,6 +79,7 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "transportes_transmissao.emitir_cte": ("cte", AQUI),
     "transportes_transmissao.emitir_mdfe": ("mdfe", AQUI),
     "transportes_cteos.emitir_cteos": ("cteos", AQUI),
+    "transportes_ctesimp.emitir_cte_simplificado": ("cte", AQUI),
     "transportes_eventos.cancelar_cte": ("cte", AQUI),
     "transportes_eventos.carta_correcao_cte": ("cte", AQUI),
     "transportes_cteos.cancelar_cteos": ("cteos", AQUI),
@@ -86,6 +88,19 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "transportes_eventos_mdfe.encerrar_mdfe": ("mdfe", AQUI),
     "transportes_eventos_mdfe.incluir_condutor_mdfe": ("mdfe", AQUI),
     "transportes_eventos_mdfe.incluir_dfe_mdfe": ("mdfe", AQUI),
+    "transportes_eventos.registro_multimodal_cte": ("cte", AQUI),
+    "transportes_eventos.comprovante_entrega_cte": ("cte", AQUI),
+    "transportes_eventos.cancelar_comprovante_entrega_cte": ("cte", AQUI),
+    "transportes_eventos.insucesso_entrega_cte": ("cte", AQUI),
+    "transportes_eventos.cancelar_insucesso_entrega_cte": ("cte", AQUI),
+    "transportes_cteos.gtv_cteos": ("cteos", AQUI),
+    "transportes_tomador.desacordo_cte": ("cte", AQUI),
+    "transportes_tomador.cancelar_desacordo_cte": ("cte", AQUI),
+    "transportes_tomador.desacordo_cteos": ("cteos", AQUI),
+    "transportes_tomador.cancelar_desacordo_cteos": ("cteos", AQUI),
+    "transportes_eventos_mdfe.pagamento_operacao_mdfe": ("mdfe", AQUI),
+    "transportes_eventos_mdfe.alteracao_pagamento_mdfe": ("mdfe", AQUI),
+    "transportes_eventos_mdfe.confirmacao_servico_mdfe": ("mdfe", AQUI),
     # NFS-e: a trava está no serviço (`servico.emitir`, `cancelamento`, `eventos`).
     "emissoes.emitir": ("nfse-nacional/nfse-municipal", PROVA_NFSE),
     "emissoes.cancelar_emissao": ("nfse-nacional/nfse-municipal", PROVA_NFSE),
@@ -397,6 +412,21 @@ _NFCE = {
     "ambiente": "1",
 }
 
+_ENTREGA = {
+    "data_hora": "2020-01-02T10:00:00-03:00",
+    "documento_recebedor": "12345678",
+    "nome_recebedor": "RECEBEDOR TESTE",
+    "imagem_base64": "aW1hZ2Vt",
+    "data_hora_hash": "2020-01-02T10:05:00-03:00",
+}
+_PAGAMENTO = {
+    "cnpj": CNPJ,
+    "componentes": [{"tipo": "04", "valor": "10.00"}],
+    "valor_contrato": "10.00",
+    "forma_pagamento": "0",
+    "pix": "chave-pix-do-frete",
+}
+
 #: Rota → (método, caminho, corpo). Todas em produção.
 PEDIDOS: dict[str, tuple[str, str, dict[str, Any]]] = {
     "nfe_emissao.emitir_nfe": ("POST", "/v1/nfe/emitir", {**PEDIDO, "ambiente": "1"}),
@@ -466,6 +496,11 @@ PEDIDOS: dict[str, tuple[str, str, dict[str, Any]]] = {
         "/v1/transportes/mdfe/emitir",
         {**payload_mdfe(), "ambiente": "producao"},
     ),
+    "transportes_ctesimp.emitir_cte_simplificado": (
+        "POST",
+        "/v1/transportes/cte-simplificado/emitir",
+        ctesimp_comum.pedido(ambiente="producao", chave=_chave("57", 71), numero=71),
+    ),
     "transportes_cteos.emitir_cteos": (
         "POST",
         "/v1/transportes/cte-os/emitir",
@@ -521,6 +556,89 @@ PEDIDOS: dict[str, tuple[str, str, dict[str, Any]]] = {
             ],
         },
     ),
+    "transportes_eventos.registro_multimodal_cte": (
+        "POST",
+        f"/v1/transportes/cte/{CHAVES['cte']}/registro-multimodal",
+        {"registro": "TRANSBORDO NO PORTO DE SANTOS", "ambiente": "producao"},
+    ),
+    "transportes_eventos.comprovante_entrega_cte": (
+        "POST",
+        f"/v1/transportes/cte/{CHAVES['cte']}/comprovante-entrega",
+        {**_ENTREGA, "ambiente": "producao"},
+    ),
+    "transportes_eventos.cancelar_comprovante_entrega_cte": (
+        "POST",
+        f"/v1/transportes/cte/{CHAVES['cte']}/comprovante-entrega/cancelar",
+        {"protocolo_comprovante": "135260000000002", "ambiente": "producao"},
+    ),
+    "transportes_eventos.insucesso_entrega_cte": (
+        "POST",
+        f"/v1/transportes/cte/{CHAVES['cte']}/insucesso-entrega",
+        {
+            "data_hora_tentativa": "2020-01-02T10:00:00-03:00",
+            "motivo": "1",
+            "ambiente": "producao",
+        },
+    ),
+    "transportes_eventos.cancelar_insucesso_entrega_cte": (
+        "POST",
+        f"/v1/transportes/cte/{CHAVES['cte']}/insucesso-entrega/cancelar",
+        {"protocolo_insucesso": "135260000000002", "ambiente": "producao"},
+    ),
+    "transportes_cteos.gtv_cteos": (
+        "POST",
+        f"/v1/transportes/cte-os/{CHAVES['cteos']}/gtv",
+        {
+            "guias": [
+                {
+                    "numero": "1001",
+                    "identificador": "AIDF1",
+                    "data_emissao": "2020-01-01",
+                    "digito": "7",
+                    "quantidade": "3",
+                    "especies": [{"tipo": "1"}],
+                    "remetente": {"nome": "BANCO REMETENTE", "uf": "GO", "cnpj": CNPJ},
+                    "destinatario": {"nome": "LOJA DESTINO", "uf": "DF", "cpf": "11144477735"},
+                }
+            ],
+            "ambiente": "producao",
+        },
+    ),
+    "transportes_tomador.desacordo_cte": (
+        "POST",
+        f"/v1/transportes/cte/{CHAVES['cte']}/desacordo",
+        {"observacao": "MERCADORIA NAO FOI ENTREGUE", "ambiente": "producao"},
+    ),
+    "transportes_tomador.cancelar_desacordo_cte": (
+        "POST",
+        f"/v1/transportes/cte/{CHAVES['cte']}/desacordo/cancelar",
+        {"protocolo_desacordo": "135260000000002", "ambiente": "producao"},
+    ),
+    "transportes_tomador.desacordo_cteos": (
+        "POST",
+        f"/v1/transportes/cte-os/{CHAVES['cteos']}/desacordo",
+        {"observacao": "SERVICO NAO FOI PRESTADO", "ambiente": "producao"},
+    ),
+    "transportes_tomador.cancelar_desacordo_cteos": (
+        "POST",
+        f"/v1/transportes/cte-os/{CHAVES['cteos']}/desacordo/cancelar",
+        {"protocolo_desacordo": "135260000000002", "ambiente": "producao"},
+    ),
+    "transportes_eventos_mdfe.pagamento_operacao_mdfe": (
+        "POST",
+        f"/v1/transportes/mdfe/{CHAVES['mdfe']}/pagamento-operacao",
+        {"quantidade_viagens": 1, "numero_viagem": 1, "pagamentos": [_PAGAMENTO]},
+    ),
+    "transportes_eventos_mdfe.alteracao_pagamento_mdfe": (
+        "POST",
+        f"/v1/transportes/mdfe/{CHAVES['mdfe']}/alteracao-pagamento",
+        {"pagamento": _PAGAMENTO},
+    ),
+    "transportes_eventos_mdfe.confirmacao_servico_mdfe": (
+        "POST",
+        f"/v1/transportes/mdfe/{CHAVES['mdfe']}/confirmacao-servico",
+        {"ambiente": "producao"},
+    ),
 }
 
 
@@ -541,9 +659,17 @@ class _Espiao:
 
 #: CT-e e CT-e OS: o evento lê o CNPJ do emitente do XML assinado gravado (`infCte/emit/CNPJ`).
 _XML_CTE = (
-    '<CTe xmlns="http://www.portalfiscal.inf.br/cte"><infCte><emit>'
-    f"<CNPJ>{CNPJ}</CNPJ></emit></infCte></CTe>"
+    '<CTe xmlns="http://www.portalfiscal.inf.br/cte"><infCte><ide><dhEmi>2020-01-01T00:00:00-03:00</dhEmi>'
+    f"</ide><emit><CNPJ>{CNPJ}</CNPJ></emit></infCte></CTe>"
 )
+
+
+_NS_CTE = 'xmlns="http://www.portalfiscal.inf.br/cte"'
+_XML_RECEBIDO_CTE = (
+    f"<cteProc {_NS_CTE}><CTe><infCte><ide><toma3><toma>0</toma></toma3></ide>"
+    f"<rem><CNPJ>{CNPJ}</CNPJ></rem></infCte></CTe></cteProc>"
+)
+_XML_RECEBIDO_CTEOS = f"<cteOSProc {_NS_CTE}><CTeOS><infCte><toma><CNPJ>{CNPJ}</CNPJ></toma></infCte></CTeOS></cteOSProc>"
 
 
 def _documento(
@@ -564,13 +690,14 @@ def _documento(
     )
 
 
-async def _contar(sessao) -> tuple[int, int, int, int, int]:
+async def _contar(sessao) -> tuple[int, ...]:
     sessao.expire_all()
     return (
         await sessao.scalar(select(func.count()).select_from(FiscalDocument)),
         await sessao.scalar(select(func.count()).select_from(NfeEvento)),
         await sessao.scalar(select(func.count()).select_from(Invoice)),
         await sessao.scalar(select(func.count()).select_from(DocumentoContingencia)),
+        await sessao.scalar(select(func.count()).select_from(EventoRecebido)),
         # Nem a intenção do cancelamento da NFC-e é gravada antes da trava.
         await sessao.scalar(select(func.count()).select_from(NfceCancelamento)),
     )
@@ -651,6 +778,28 @@ async def tenant_de_producao(cliente, app_teste, sessao_db, monkeypatch):
                 autorizador="normal",
                 emitido_em=datetime(2026, 12, 1, 10, 0, tzinfo=UTC),
                 status="pendente",
+            )
+        )
+    # Documentos que o tenant recebeu pela distribuição DF-e (desacordo do tomador e confirmação do contratante).
+    for chave, xml, modelo in (
+        (CHAVES["cte"], _XML_RECEBIDO_CTE, "cte"),
+        (CHAVES["cteos"], _XML_RECEBIDO_CTEOS, "cte"),
+        (CHAVES["mdfe"], "<mdfeProc/>", "mdfe"),
+    ):
+        sessao_db.add(
+            DocumentoRecebido(
+                tenant_id=tenant_id,
+                modelo=modelo,
+                direcao="recebido",
+                cnpj=CNPJ,
+                ambiente="1",
+                chave=chave,
+                nsu=f"{int(chave[-9:]):015d}",
+                tipo="completo",
+                situacao="autorizada",
+                protocolo="135260000000001",
+                autorizado_em=datetime.now(UTC),
+                xml_completo=xml,
             )
         )
     await sessao_db.commit()
@@ -745,6 +894,7 @@ REPETICOES = {
     "transportes_transmissao.emitir_cte": "cte",
     "transportes_transmissao.emitir_mdfe": "mdfe",
     "transportes_cteos.emitir_cteos": "cteos",
+    "transportes_ctesimp.emitir_cte_simplificado": "cte",
     "transportes_eventos.cancelar_cte": "cancelamento",
     "transportes_cteos.cancelar_cteos": "cancelamento",
     "transportes_eventos_mdfe.cancelar_mdfe": "cancelamento",

@@ -21,10 +21,12 @@ pode contar com eles: ausentes, viram `None`, e quem confere o retorno compara s
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cache
 
 from lxml import etree
 
 from app.core import xml_seguro
+from app.core.schemas import raiz_schemas
 
 NS = "http://www.portalfiscal.inf.br/mdfe"
 VERSAO = "3.00"
@@ -100,6 +102,25 @@ def interpretar_retorno(dados: bytes | etree._Element) -> ResultadoEventoMDFe:
     )
 
 
+@cache
+def _schema_proc() -> etree.XMLSchema:
+    """Compila o XSD uma vez por processo. Trocar schema em runtime é deploy, não requisição."""
+    caminho = raiz_schemas() / "mdfe-3.00" / "procEventoMDFe_v3.00.xsd"
+    return etree.XMLSchema(
+        etree.parse(str(caminho), etree.XMLParser(resolve_entities=False, no_network=True))
+    )
+
+
+def validar_proc(xml: bytes) -> None:
+    """Valida o `procEventoMDFe` no XSD oficial; fora do leiaute não é prova de registro."""
+    schema = _schema_proc()
+    raiz = etree.fromstring(xml, etree.XMLParser(resolve_entities=False, no_network=True))
+    if not schema.validate(raiz):
+        raise ErroRetornoEventoMDFe(
+            f"procEventoMDFe fora do leiaute: {schema.error_log.last_error}"
+        )
+
+
 def montar_proc(evento_assinado: bytes, retorno: bytes | etree._Element) -> bytes:
     """Junta evento e retorno no `procEventoMDFe` (`TProcEvento`): o par que prova o registro."""
     proc = etree.Element(f"{{{NS}}}procEventoMDFe", nsmap={None: NS}, versao=VERSAO)
@@ -116,4 +137,5 @@ __all__ = [
     "ResultadoEventoMDFe",
     "interpretar_retorno",
     "montar_proc",
+    "validar_proc",
 ]

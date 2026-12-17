@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from notasbr.chave import montar_chave
+from tests.cte_comum import pedido as pedido_cte
 from tests.mdfe_comum import modal_minimo
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
@@ -74,32 +75,8 @@ async def enviar_certificado(cliente, tenant: dict[str, Any]) -> None:
     assert resposta.status_code == 201, resposta.text
 
 
-def parte(nome: str) -> dict[str, Any]:
-    return {
-        "nome": nome,
-        "cnpj": "11222333000181",
-        "ie": "123456789",
-        "municipio_ibge": "5208707",
-        "municipio": "GOIANIA",
-        "uf": "GO",
-    }
-
-
 def payload_cte() -> dict[str, Any]:
-    return {
-        "numero": 1,
-        "serie": 1,
-        "chave": CHAVE_CTE,
-        "emitente": parte("EMPRESA TESTE"),
-        "destinatario": parte("DESTINO TESTE"),
-        "papel_tomador": "3",
-        "valor_total": "100.00",
-        "peso": "10.00",
-        "produto": "CARGA",
-        "data_emissao": datetime(2026, 11, 26, 12, 0).isoformat(),
-        "rntrc": "12345678",
-        "chaves_documentos": [CHAVE_DOC],
-    }
+    return pedido_cte(chave=CHAVE_CTE)
 
 
 def payload_mdfe() -> dict[str, Any]:

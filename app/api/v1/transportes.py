@@ -31,6 +31,7 @@ from app.cte.gerador import DadosCTe
 from app.cte.gerador import gerar_assinado as gerar_cte
 from app.cte.schemas import CTeIn
 from app.cteos.gerador import DadosCTeOS
+from app.ctesimp.gerador import DadosCTeSimp
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument
 from app.db.models.tenant import Tenant
@@ -86,10 +87,10 @@ async def _identidade_documento(payload, *, tenant: Tenant, sessao: AsyncSession
     return payload.model_copy(update={"numero": numero, "chave": chave})
 
 
-async def com_responsavel_tecnico[D: (DadosCTe, DadosCTeOS, DadosMDFe)](
+async def com_responsavel_tecnico[D: (DadosCTe, DadosCTeOS, DadosCTeSimp, DadosMDFe)](
     dados: D, *, sessao: AsyncSession, tenant: Tenant
 ) -> D:
-    """`infRespTec` do tenant no CT-e, CT-e OS e MDF-e (V7 §10.10): CNPJ, contato, e-mail e telefone, sem CSRT.
+    """`infRespTec` do tenant no CT-e, CT-e OS, CT-e Simplificado e MDF-e (V7 §10.10): CNPJ, contato, e-mail e telefone, sem CSRT.
 
     Tenant sem os dados (D23) segue sem o grupo. O cofre não é aberto: o XSD desses documentos não define o
     cálculo do `hashCSRT` (`app.nfe.responsavel_tecnico`).

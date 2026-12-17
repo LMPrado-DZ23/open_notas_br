@@ -8,14 +8,13 @@ vazio no XML, chave nula no dicionário nem telefone inventado.
 from __future__ import annotations
 
 import uuid
-from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
 from app.cnpj.client import BrasilApiCnpj
-from app.cte.gerador import Parte, gerar
+from app.cte.gerador import gerar
 from app.danfse.render import _linhas
 from app.nfe.gerador import gerar_nfe
 from app.nfse.errors import extrair_mensagens
@@ -117,17 +116,20 @@ class TestNfeTransportadora:
 
 
 class TestCteEmitente:
-    def test_emitente_sem_ie_nao_gera_elemento_ie(self) -> None:
-        """Emitente sem inscrição estadual não gera `emit/IE`: elemento vazio seria recusado
-        pelo schema do CT-e."""
-        dados = replace(
-            dados_cte(),
-            emitente=Parte(nome="EMPRESA TESTE", cnpj="11222333000181", ie=None),
-        )
+    def test_campos_opcionais_do_emitente_ausentes_nao_geram_elemento(self) -> None:
+        """IEST, nome fantasia e regime do IBS/CBS ausentes não viram elemento vazio (o schema recusaria)."""
+        dados = dados_cte()
+        assert dados.emitente.ie_st is None and dados.emitente.nome_fantasia is None
 
         raiz = gerar(dados)  # `gerar` devolve o elemento; serializar é do chamador
         emitente = next(elemento for elemento in raiz.iter() if local(elemento.tag) == "emit")
-        assert [local(filho.tag) for filho in emitente] == ["CNPJ", "xNome", "enderEmit", "CRT"]
+        assert [local(filho.tag) for filho in emitente] == [
+            "CNPJ",
+            "IE",
+            "xNome",
+            "enderEmit",
+            "CRT",
+        ]
 
 
 # ----------------------------------------------------------------------

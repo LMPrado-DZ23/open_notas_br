@@ -1319,6 +1319,312 @@ _FONTE_SINCRONO_CTE = (
 )
 _EVIDENCIA_NAO_APLICAVEL_CTE = "tests/test_cte_nao_aplicavel.py"
 
+_EVIDENCIA_CONTEUDO_CTE = "tests/test_cte_conteudo.py"
+_EVIDENCIA_EMISSAO_CTE = "tests/test_cte_emissao_integracao.py"
+_NOTA_EMISSAO_CTE = (
+    "emitido por POST /v1/transportes/cte/emitir com PostgreSQL real e transporte simulado que autoriza a chave "
+    "enviada: XML enviado nos XSD do documento e do modal (com infRespTec), cteProc gravado no procCTe_v4.00.xsd, "
+    "consulta por chave e DACTE (extração e PDF); recusa local com 422 sem gravar nem chamar a rede"
+)
+#: Uma célula por tipo de CT-e e por modal: a falta aparece na matriz em vez de sumir no agregado.
+_CELULAS_CTE_TIPOS_E_MODAIS = (
+    _c(
+        "CT-e (57)",
+        "geração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_EMISSAO_CTE,
+        nota=(
+            "tpCTe 0 com infCTeNorm completo do pedido, validado no XSD do documento e do modal; "
+            + _NOTA_EMISSAO_CTE
+        ),
+        escopo=Escopo(operacao="tipo normal (tpCTe 0)"),
+    ),
+    _c(
+        "CT-e (57)",
+        "geração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_EMISSAO_CTE,
+        nota=(
+            "tpCTe 1: infCteComp com 1 a 10 chaves, sem infCTeNorm; regras 459, 849, 907, 269 e 517 locais; "
+            "800 a 812, 267, 491, 655, 657 e 520 dependem do CT-e complementado no autorizador; "
+            + _NOTA_EMISSAO_CTE
+        ),
+        escopo=Escopo(operacao="tipo complementar (tpCTe 1)"),
+    ),
+    _c(
+        "CT-e (57)",
+        "geração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_EMISSAO_CTE,
+        nota=(
+            "tpCTe 3: infCteSub (chCte, indAlteraToma) no infCTeNorm; regras 505, 503, 847 e 510 locais; "
+            "568 a 571, 659, 739, 511 a 563, 834 e 738 a 742 dependem do CT-e substituído no autorizador; "
+            + _NOTA_EMISSAO_CTE
+        ),
+        escopo=Escopo(operacao="tipo substituição (tpCTe 3)"),
+    ),
+    _c(
+        "CT-e (57)",
+        "geração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        evidencia="tests/test_ctesimp_rotas.py",
+        nota=(
+            "CT-e Simplificado (tpCTe 5 e 6, documento CTeSimp, NT CT-e 2024.002 v1.05 com NT 2026.004 §2, §6 e §8): "
+            "POST /v1/transportes/cte-simplificado (gera) e /cte-simplificado/emitir (CTeRecepcaoSimpV4, "
+            "cteSimpProc no procCTeSimp_v4.00.xsd); entregas em det com NF-e ou CT-e anteriores, IBS/CBS por item e "
+            "IBSCBSTot pela soma; regras locais do grupo G com o código; SVC só tpCTe 5 (940), off-line, consulta, "
+            "eventos e DACTE pelas rotas do CT-e; transporte falso. Ficam com o autorizador as regras de base e "
+            "cadastro (lista em app/ctesimp/gerador.py)"
+        ),
+        escopo=Escopo(operacao="CT-e Simplificado (tpCTe 5/6)"),
+    ),
+    _c(
+        "CT-e (57)",
+        "geração",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        evidencia=_EVIDENCIA_EMISSAO_CTE,
+        nota=(
+            "rodo com RNTRC validado em cteModalRodoviario_v4.00.xsd; ordens de coleta (occ) não expostas; "
+            + _NOTA_EMISSAO_CTE
+        ),
+        escopo=Escopo(operacao="modal rodoviário (01)"),
+    ),
+    *(
+        _c(
+            "CT-e (57)",
+            "geração",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            evidencia=_EVIDENCIA_EMISSAO_CTE,
+            nota=(
+                f"infModal/{tag} montado por app/cte/modais.py na ordem do XSD ({xsd}), validado nele e no do "
+                f"documento (580); Anexo I item {item}; recusas locais: {regras}; DACTE com os dados do modal e "
+                "golden (tests/test_cte_modais_golden.py); " + _NOTA_EMISSAO_CTE
+            ),
+            escopo=Escopo(operacao=f"modal {modal}"),
+        )
+        for modal, tag, xsd, item, regras in (
+            (
+                "aéreo (02)",
+                "aereo",
+                "cteModalAereo_v4.00.xsd",
+                "3.2",
+                "581 (vCarga); sem regra de negócio local além do XSD",
+            ),
+            (
+                "aquaviário (03)",
+                "aquav",
+                "cteModalAquaviario_v4.00.xsd",
+                "3.4",
+                "581, 526 (containers só no redespacho intermediário e no vinculado, e obrigatórios neles)",
+            ),
+            (
+                "ferroviário (04)",
+                "ferrov",
+                "cteModalFerroviario_v4.00.xsd",
+                "3.3",
+                "581, 582, 583, 584, 842; 709/710/711 (CT-e da ferrovia de origem) dependem do autorizador",
+            ),
+            (
+                "dutoviário (05)",
+                "duto",
+                "cteModalDutoviario_v4.00.xsd",
+                "3.5",
+                "vCarga dispensado (581 só para os outros modais)",
+            ),
+            (
+                "multimodal (06)",
+                "multimodal",
+                "cteMultiModal_v4.00.xsd",
+                "3.6",
+                "581; CNPJ da seguradora é obrigatório só no seguro do responsável pela contratação do "
+                "transporte (Anexo I 3.6), o que o pedido não distingue: o XSD aceita o elemento vazio e a "
+                "regra fica sem conferência local",
+            ),
+        )
+    ),
+)
+
+_EVIDENCIA_EVENTOS_CTE = "tests/test_cte_eventos_prestacao.py"
+_EVIDENCIA_ROTAS_EVENTOS_CTE = "tests/test_cte_eventos_prestacao_rotas.py"
+_NOTA_EVENTO_COM_ROTA = (
+    "{rota}: eventoCTe montado por app/cte/eventos_prestacao.py, assinado e validado em eventoCTe_v4.00.xsd e em "
+    "{xsd}; registro comum (app/cte/evento_registro.py): intenção gravada antes do envio, procEventoCTe no XSD só "
+    "com ambiente, chave, tipo e sequência conferidos, pedido repetido sem retransmitir, retomada depois de queda "
+    "(504 com a tentativa pendente; 631 só vale para tentativa pendente nossa), SOAP Fault 502; recusas locais do "
+    "MOC antes do envio ({regras}); protocolo do CT-e e CNPJ do emitente vêm do documento gravado; exige o escopo "
+    "de emissão e a trava de produção; falta credenciamento para homologar (D2)"
+)
+_NOTA_DESACORDO = (
+    "{rota}: evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, "
+    "DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em "
+    "eventoCTe_v4.00.xsd e em {xsd}; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; "
+    "pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave "
+    "(§3.7.1 p. 28: 'SVRS' está na coluna do meio, 'SEFAZ Autoriz.' na do local, lidos por coordenadas); registro "
+    "comum (intenção antes do envio, procEventoCTe no XSD, repetição sem reenviar, queda, 631, SOAP Fault); "
+    "recusas locais antes do envio ({regras}); exige escopo de emissão e produção habilitada; falta credenciamento "
+    "para homologar (D2)"
+)
+#: Uma célula por evento da prestação (item 6 do lote do conteúdo do CT-e).
+_CELULAS_EVENTOS_CTE = (
+    tuple(
+        _c(
+            documento,
+            "transmissão",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CREDENCIAMENTO,
+            evidencia=_EVIDENCIA_ROTAS_EVENTOS_CTE,
+            nota=_NOTA_EVENTO_COM_ROTA.format(rota=rota, xsd=xsd, regras=regras),
+            escopo=Escopo(operacao=f"evento {codigo} ({nome})"),
+        )
+        for documento, codigo, nome, rota, xsd, regras in (
+            (
+                "CT-e (57)",
+                "110160",
+                "registro do multimodal",
+                "POST /v1/transportes/cte/{chave}/registro-multimodal",
+                "evRegMultimodal_v4.00.xsd",
+                "679 CT-e multimodal; sequência até 20 (636)",
+            ),
+            (
+                "CT-e (57)",
+                "110180",
+                "comprovante de entrega",
+                "POST /v1/transportes/cte/{chave}/comprovante-entrega",
+                "evCECTe_v4.00.xsd",
+                "636 até 999, 872, 873, 869, 870, 865, 871, 864, 860, 861",
+            ),
+            (
+                "CT-e (57)",
+                "110181",
+                "cancelamento do comprovante",
+                "POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar",
+                "evCancCECTe_v4.00.xsd",
+                "636 até 999, 866 protocolo de comprovante ativo",
+            ),
+            (
+                "CT-e (57)",
+                "110190",
+                "insucesso na entrega",
+                "POST /v1/transportes/cte/{chave}/insucesso-entrega",
+                "evIECTe_v4.00.xsd",
+                "636 até 999, 918, 919, 869, 920, 921, 922, 864, 923, 924, 926",
+            ),
+            (
+                "CT-e (57)",
+                "110191",
+                "cancelamento do insucesso",
+                "POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar",
+                "evCancIECTe_v4.00.xsd",
+                "636 até 999, 866 protocolo de insucesso ativo",
+            ),
+            (
+                "CT-e OS (67)",
+                "110170",
+                "informações da GTV",
+                "POST /v1/transportes/cte-os/{chave}/gtv",
+                "evGTV_v4.00.xsd",
+                "636 até 99, 889 transporte de valores, 415, 416, 208, 237, GTV repetida",
+            ),
+        )
+    )
+    + tuple(
+        _c(
+            documento,
+            "transmissão",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CREDENCIAMENTO,
+            evidencia="tests/test_cte_evento_tomador.py",
+            nota=_NOTA_DESACORDO.format(rota=rota, xsd=xsd, regras=regras),
+            escopo=Escopo(operacao=f"evento {codigo} ({nome})"),
+        )
+        for documento, rota_base in (
+            ("CT-e (57)", "/v1/transportes/cte/{chave}/desacordo"),
+            ("CT-e OS (67)", "/v1/transportes/cte-os/{chave}/desacordo"),
+        )
+        for codigo, nome, xsd, rota, regras in (
+            (
+                "610110",
+                "prestação em desacordo",
+                "evPrestDesacordo_v4.00.xsd",
+                f"POST {rota_base}",
+                "636 até 20, 787 (45 dias da autorização), 205, 218 e 755 (autor é o tomador)",
+            ),
+            (
+                "610111",
+                "cancelamento do desacordo",
+                "evCancPrestDesacordo_v4.00.xsd",
+                f"POST {rota_base}/cancelar",
+                "636 até 20, 866 (protocolo de desacordo ativo), 218 e 755",
+            ),
+        )
+    )
+) + tuple(
+    _c(
+        "MDF-e (58)",
+        "transmissão",
+        implementacao,
+        validacao,
+        dependencia,
+        evidencia=evidencia,
+        nota=nota,
+        escopo=Escopo(operacao=f"evento {codigo} ({nome})"),
+    )
+    for codigo, nome, implementacao, validacao, dependencia, evidencia, nota in (
+        (
+            "110116",
+            "pagamento da operação",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CREDENCIAMENTO,
+            "tests/test_mdfe_evento_rotas.py",
+            "ONB-171, POST /v1/transportes/mdfe/{chave}/pagamento-operacao: autor é o emitente (MOC MDF-e 3.00b "
+            "§6.5); eventoMDFe validado em eventoMDFe_v3.00.xsd e evPagtoOperMDFe_v3.00.xsd; nSeqEvento 1 (636); "
+            "recusas locais 722 (modal rodoviário), 723 (proprietário TAC agregado) e K07 a K16 do infPag (724, "
+            "727, 728, 729, 735 a 739, 746); intenção antes do envio, procEventoMDFe no XSD, repetição sem "
+            "reenviar, 631, queda, SOAP Fault; exige escopo de emissão e produção habilitada; falta "
+            "credenciamento para homologar (D2)",
+        ),
+        (
+            "110117",
+            "confirmação do serviço",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CREDENCIAMENTO,
+            "tests/test_mdfe_evento_rotas.py",
+            "ONB-171, POST /v1/transportes/mdfe/{chave}/confirmacao-servico: autor é o contratante (MOC MDF-e "
+            "3.00b §6.6) sobre o MDF-e recebido pela distribuição DF-e (eventos_recebido, migration 0070); "
+            "evConfirmaServMDFe_v3.00.xsd; 636 (1 a 99), 747 (modal rodoviário), 748 (autor é um dos "
+            "contratantes), 218 e 222; registro com prova, repetição, 631, queda e SOAP Fault; exige escopo de "
+            "emissão e produção habilitada. O 110117 deste MOC é a confirmação, não a alteração do pagamento "
+            "(essa é o 110118, abaixo)",
+        ),
+        (
+            "110118",
+            "alteração do pagamento do serviço",
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
+            Dependencia.CREDENCIAMENTO,
+            "tests/test_mdfe_evento_rotas.py",
+            "ONB-171, POST /v1/transportes/mdfe/{chave}/alteracao-pagamento: autor é o emitente (MOC MDF-e "
+            "3.00b §6.7, como o 110116, mas sem TAC agregado, sem infViagens e sem indAltoDesemp, e com a "
+            "sequência de 1 a 99, K01/636); evAlteracaoPagtoServMDFe_v3.00.xsd; recusas locais 749 (modal "
+            "rodoviário), 724/729 (prazo), 727, 728, 746 e 735 a 738 (e 739, regra F63 da emissão aplicada por analogia: não consta do §6.7.1); o MOC não exige o 110116 antes; o mesmo "
+            "infPag repetido devolve o gravado, conteúdo novo sai na sequência seguinte; registro com prova, "
+            "631, queda e SOAP Fault; exige escopo de emissão e produção habilitada; falta credenciamento "
+            "para homologar (D2)",
+        ),
+    )
+)
+
 _CELULAS_CTE = (
     _c(
         "CT-e (57)",
@@ -1326,7 +1632,16 @@ _CELULAS_CTE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia=_EVIDENCIA_INTEGRACAO_TRANSPORTES,
-        nota=_NOTA_GERACAO_TRANSPORTE.format(rota="POST /v1/transportes/cte"),
+        nota=(
+            _NOTA_GERACAO_TRANSPORTE.format(rota="POST /v1/transportes/cte")
+            + "; nenhum valor fiscal presumido (ADR-023): CFOP, natureza, tpServ, início/fim, retira, indIEToma, "
+            "papéis (rem/exped/receb/dest/toma4), componentes, ICMS de todos os grupos do TImp com desoneração, "
+            "ICMSUFFim, IBS/CBS (gIBSCBS, gTribRegular, gTribSN, estorno) e vTotDFe, carga com valor próprio, "
+            "NF-e/outros/DC-e, docAnt, multimodal, observações e autXML vêm do pedido e são conferidos pelas "
+            "regras locais do Anexo I 2.1, da NT 2025.001 v1.14b §5 e da NT 2026.005 SN v1.01 "
+            "(tests/test_cte_conteudo.py); pedido reduzido do contrato anterior recebe 422 com a lista do que "
+            "informar"
+        ),
     ),
     _c(
         "CT-e (57)",
@@ -1469,7 +1784,7 @@ _CELULAS_CTE = (
         Implementacao.IMPLEMENTED,
         Validacao.TESTED_INTEGRATION,
         evidencia="tests/test_golden_representacoes.py",
-        nota="golden do DACTE conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência off-line, sem protocolo, o DACTE sai com 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC CT-e 4.00 §11.3.2, FS-DA; a NT 2026.004 v1.02 §6, G008/G009 e H004/H005, troca FS-DA por OffLine) sem 'SEM VALOR FISCAL', e o quadro do dhCont/xJust que o XML traz, titulado pelo tpEmis lido do XML; pendente só a confirmação por um Anexo II atualizado em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários",
+        nota="golden do DACTE montado pelo gerador de produção (tests/golden_documentos.py, cte_dacte) e conferido contra o anexo II do MOC 4.00: chave, protocolo com data, tomador com IE, endereço e indicador, quantidades, RNTRC, outros documentos, documentos anteriores, desoneração, partilha com a UF de término, IBS/CBS, vTotDFe e observações (tests/test_cte_conteudo.py), tomador toma3/toma4, ICMS por variante, tipo do CT-e, listas de chaves com paginação e marca de homologação; QR Code só sai se o XML trouxer infCTeSupl/qrCodCTe; em contingência off-line, sem protocolo, o DACTE sai com 'DACTE em Contingência - impresso em decorrência de problemas técnicos' (MOC CT-e 4.00 §11.3.2, FS-DA; a NT 2026.004 v1.02 §6, G008/G009 e H004/H005, troca FS-DA por OffLine) sem 'SEM VALOR FISCAL', e o quadro do dhCont/xJust que o XML traz, titulado pelo tpEmis lido do XML; pendente só a confirmação por um Anexo II atualizado em tests/test_contingencia_cte.py; fora: quadros dos modais não rodoviários",
     ),
     _c(
         "CT-e (57)",
@@ -2831,6 +3146,8 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_NFE,
     *_CELULAS_NFCE,
     *_CELULAS_CTE,
+    *_CELULAS_CTE_TIPOS_E_MODAIS,
+    *_CELULAS_EVENTOS_CTE,
     *_CELULAS_CTE_OS,
     *_CELULAS_CONTINGENCIA_CTE,
     *_CELULAS_MDFE,

@@ -1135,7 +1135,7 @@ Substitui a NFS-e por outra (DPS com `subst` no nacional, SubstituirNfse no muni
 | `invoice_id` | path | sim | string |  |
 | `Idempotency-Key` | header | sim | string |  |
 
-Corpo: `application/json`: SubstituicaoIn
+Corpo: `application/json`: app__nfse__schemas__SubstituicaoIn
 
 - `201`: Successful Response
 - `200`: A Idempotency-Key já havia criado a substituta
@@ -2337,6 +2337,71 @@ Corpo: `application/json`: app__api__v1__transportes_eventos__CartaCorrecaoIn
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `POST /v1/transportes/cte/{chave}/registro-multimodal`
+
+Registra informações do multimodal num CT-e multimodal autorizado (evento 110160)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+
+Corpo: `application/json`: RegistroMultimodalIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/{chave}/comprovante-entrega`
+
+Registra o comprovante de entrega de um CT-e autorizado (evento 110180)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+
+Corpo: `application/json`: ComprovanteEntregaIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/{chave}/comprovante-entrega/cancelar`
+
+Cancela o comprovante de entrega de um CT-e (evento 110181)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+
+Corpo: `application/json`: CancelamentoComprovanteIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/{chave}/insucesso-entrega`
+
+Registra o insucesso na entrega de um CT-e autorizado (evento 110190)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+
+Corpo: `application/json`: InsucessoEntregaIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/{chave}/insucesso-entrega/cancelar`
+
+Cancela o insucesso na entrega de um CT-e (evento 110191)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+
+Corpo: `application/json`: CancelamentoInsucessoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `POST /v1/transportes/mdfe/{chave}/cancelar`
 
 Cancela um MDF-e autorizado (evento 110111)
@@ -2385,6 +2450,45 @@ Inclui DF-e em um MDF-e com carregamento posterior (evento 110115)
 | `chave` | path | sim | string | chave de acesso do MDF-e (44 posições) |
 
 Corpo: `application/json`: InclusaoDFeMDFeIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/mdfe/{chave}/pagamento-operacao`
+
+Informa o pagamento da operação de um MDF-e autorizado (evento 110116)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do MDF-e (44 posições) |
+
+Corpo: `application/json`: PagamentoOperacaoMDFeIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/mdfe/{chave}/alteracao-pagamento`
+
+Altera o pagamento do serviço de um MDF-e autorizado (evento 110118)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do MDF-e (44 posições) |
+
+Corpo: `application/json`: AlteracaoPagamentoMDFeIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/mdfe/{chave}/confirmacao-servico`
+
+Contratante confirma o serviço de um MDF-e recebido (evento 110117)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do MDF-e (44 posições) |
+
+Corpo: `application/json`: ConfirmacaoServicoMDFeIn
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -2451,6 +2555,19 @@ Corpo: `application/json`: app__api__v1__transportes_eventos__CartaCorrecaoIn
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `POST /v1/transportes/cte-os/{chave}/gtv`
+
+Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso do CT-e OS (44 dígitos) |
+
+Corpo: `application/json`: GTVIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `GET /v1/transportes/cte-os/{chave}`
 
 Situação do CT-e OS gravado neste tenant, com os eventos
@@ -2473,6 +2590,76 @@ XML do CT-e OS gravado neste tenant (cteOSProc quando autorizado)
 - `200`: cteOSProc (CT-e OS assinado + protCTe) quando autorizado; senão, o CT-e OS assinado
 - `404`: chave sem CT-e OS neste tenant (`DOCUMENTO_NAO_ENCONTRADO`)
 - `409`: CT-e OS gravado sem XML nenhum (`DOCUMENTO_SEM_XML_AUTORIZADO`)
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte-simplificado`
+
+Gera e assina um CT-e Simplificado (modelo 57, tpCTe 5 ou 6; não transmite)
+
+Corpo: `application/json`: CTeSimplificadoIn
+
+- `200`: XML do CTeSimp assinado e validado
+- `422`: Dados inválidos (regra da NT CT-e 2024.002 com o código de rejeição), certificado ausente ou CT-e Simplificado fora do leiaute (`REGRA_LEIAUTE`: XSD do documento ou do modal)
+
+### `POST /v1/transportes/cte-simplificado/emitir`
+
+Emite CT-e Simplificado: gera, assina, valida, transmite (CTeRecepcaoSimpV4) e persiste o protocolo
+
+Corpo: `application/json`: CTeSimplificadoTransmissaoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/{chave}/desacordo`
+
+Tomador declara a prestação do CT-e recebido em desacordo (evento 610110)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+
+Corpo: `application/json`: DesacordoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte/{chave}/desacordo/cancelar`
+
+Tomador cancela o desacordo do CT-e recebido (evento 610111)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+
+Corpo: `application/json`: CancelamentoDesacordoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte-os/{chave}/desacordo`
+
+Tomador declara a prestação do CT-e OS recebido em desacordo (evento 610110)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+
+Corpo: `application/json`: DesacordoIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/transportes/cte-os/{chave}/desacordo/cancelar`
+
+Tomador cancela o desacordo do CT-e OS recebido (evento 610111)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+
+Corpo: `application/json`: CancelamentoDesacordoIn
+
+- `200`: Successful Response
 - `422`: Validation Error
 
 ### `GET /v1/transportes/status`

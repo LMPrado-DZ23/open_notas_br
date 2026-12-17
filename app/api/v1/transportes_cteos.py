@@ -51,7 +51,12 @@ from app.api.v1.transportes import (
     exigir_certificado_do_emitente,
     recusa_de_leiaute,
 )
-from app.api.v1.transportes_eventos import CancelamentoIn, CartaCorrecaoIn
+from app.api.v1.transportes_eventos import (
+    CancelamentoIn,
+    CartaCorrecaoIn,
+    GTVIn,
+    registrar_prestacao,
+)
 from app.api.v1.transportes_transmissao import (
     DocumentoEmitidoOut,
     _ambiente,
@@ -65,6 +70,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as evento_cte
+from app.cte import evento_prestacao
 from app.cteos import MODELO, REGRA_XSD, ErroCTeOS, evento_servico
 from app.cteos import autorizacao as cteos_autorizacao
 from app.cteos.gerador import gerar_assinado
@@ -315,6 +321,30 @@ async def carta_correcao_cteos(
         db=db,
         transporte=transporte,
     )
+
+
+@router.post(
+    "/cte-os/{chave}/gtv",
+    response_model=EventoCTeOSOut,
+    summary="Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)",
+)
+async def gtv_cteos(
+    chave: ChaveCTeOS,
+    pedido: GTVIn,
+    tenant: Tenant = Depends(tenant_atual),
+    db: AsyncSession = Depends(get_session),
+    transporte: TransporteSOAP = Depends(obter_transporte),
+) -> EventoCTeOSOut:
+    resultado = await registrar_prestacao(
+        perfil=evento_servico.PERFIL,
+        db=db,
+        tenant=tenant,
+        transporte=transporte,
+        chave=chave,
+        pedido=evento_prestacao.gtv(tuple(item.dominio() for item in pedido.guias)),
+        ambiente=pedido.ambiente,
+    )
+    return EventoCTeOSOut(**asdict(resultado))
 
 
 SituacaoCTeOS = Literal["gerado", "sem_confirmacao", "autorizado", "nao_autorizado", "cancelado"]
