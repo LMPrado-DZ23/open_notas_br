@@ -241,17 +241,17 @@ def test_sexta_faixa_sem_icms_e_ibs_e_recusa() -> None:
     ("competencia", "teto"),
     [("2027-01", "5"), ("2029-01", "4.5"), ("2030-01", "4"), ("2031-01", "3.5"), ("2032-01", "3")],
 )
-def test_teto_do_iss_do_ano_vem_da_nota_e_recusa_acima(competencia: str, teto: str) -> None:
+def test_teto_do_iss_do_ano_vem_da_nota_e_redistribui(competencia: str, teto: str) -> None:
     """Anexo III, 5ª faixa, RBT12 2.100.000: efetiva (441.000 - 125.640) / 2.100.000 = 15,017%, acima de
-    14,92537%: o ISS efetivo passa do teto do ano, e a redistribuição não foi extraída."""
+    14,92537%: o ISS para no teto do ano e a soma continua sendo a alíquota efetiva."""
     tabela = tabela_vigente(competencia_de(competencia)).partilhas["III"]
     assert (tabela.tributo_com_teto, tabela.teto_percentual) == ("ISS", Decimal(teto))
-    with pytest.raises(NaoSuportado) as erro:
-        calcular_previa(
-            anexo="III", competencia=competencia, rbt12="2100000.00", receita_mes="1000.00"
-        )
-    assert erro.value.codigo == "SIMPLES_ISS_ACIMA_DO_TETO"
-    assert f"teto de {teto}%" in str(erro.value)
+    previa = calcular_previa(
+        anexo="III", competencia=competencia, rbt12="2100000.00", receita_mes="1000.00"
+    )
+    partes = {parte.tributo: parte.valor for parte in previa.partilha}
+    assert partes["ISS"] == Decimal(teto) * 10
+    assert sum(partes.values()) == previa.valor_devido == Decimal("150.17")
 
 
 def test_2033_sem_iss_nao_tem_teto() -> None:

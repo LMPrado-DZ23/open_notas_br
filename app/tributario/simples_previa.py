@@ -27,11 +27,18 @@ Arredondamento (a regra é nossa, não da lei, e por isso é declarada no result
    cada parte com `ROUND_HALF_UP` deixaria a soma diferente do total; jogar o resíduo sempre no mesmo
    tributo enviesaria esse tributo.
 
-O que é recusado com erro estável (nunca resultado silencioso nem zero no lugar de ausência): anexo
-inexistente, competência fora da vigência carregada, RBT12 acima do teto, faixa com tributo sem percentual
-(traço na tabela: na 6ª faixa o ICMS/ISS sai do Simples pelo sublimite), fator R, sublimite estadual,
-ISS acima do teto de 5% (a tabela de redistribuição da nota (*) não foi extraída), substituição tributária e
-tributação monofásica (a segregação de receitas não foi extraída).
+O ISS acima do teto do ano segue a nota (*) do anexo: teto no ISS, diferença nos outros tributos. Com `fator_r`, o
+anexo sai do fator (III ou V). `substituicao_tributaria` e `monofasico` valem para a receita inteira e tiram o ICMS e
+os tributos concentrados. Com `receita_acumulada_ano` e `sublimite_estadual`, a parcela acima do sublimite e do
+limite segue o art. 24 da Resolução CGSN 140/2018 (ADR 0044). Nesses casos o percentual de cada parte é a fração dela
+no total devido, e não a da tabela.
+
+Aqui há um anexo e uma receita. Vários tipos de receita, exportação, início de atividade e ano anterior ficam em
+`simples_apuracao`, que também arredonda por tributo, como o PGDAS-D.
+
+Recusa com erro estável (nunca resultado silencioso nem zero no lugar de ausência): anexo inexistente, competência
+fora da vigência carregada, RBT12 na 6ª faixa ou acima do teto sem a receita acumulada no ano, sublimite sem ela,
+ST ou monofásica em anexo de serviço, e o que de 2027 em diante depende de texto não versionado.
 """
 
 from __future__ import annotations
@@ -58,9 +65,10 @@ from app.tributario.simples import (
     NaoSuportado,
     SemTabelaVigente,
     SimplesInvalido,
-    aliquota_efetiva_fracao,
+    arredondar,
     arredondar_centavo,
     decimal_da_fracao,
+    decimal_de,
     dinheiro_de,
     efetiva_exibida,
     faixa_de,
@@ -69,6 +77,19 @@ from app.tributario.simples import (
 )
 from app.tributario.simples import (
     ARQUIVO as ARQUIVO_ANEXOS,
+)
+from app.tributario.simples_regras import (
+    LIMITE_ANUAL,
+    REFORMA,
+    SUBLIMITE_FACULTATIVO,
+    SUBLIMITE_OBRIGATORIO,
+    Percentuais,
+    Trecho,
+    anexo_do_fator,
+    percentuais_efetivos,
+    situacao_do_teto,
+    somar_meses,
+    trechos_do_mes,
 )
 
 PASTA: Final = ARQUIVO_ANEXOS.parent
@@ -96,15 +117,17 @@ _RE_COMPETENCIA: Final = re.compile(r"^(\d{4})-(0[1-9]|1[0-2])$")
 _RE_TETO: Final = re.compile(r"percentual efetivo máximo devido ao (\w+) será de (\d+(?:,\d+)?)%")
 _MARCA_NOTA: Final = "(*)"
 
-FONTE_FATOR_R: Final = "LC 123/2006, art. 18 §§5º-J e 5º-M (fator R): regra de escolha entre Anexo III e V não extraída"
-FONTE_SUBLIMITE: Final = (
-    "LC 123/2006, arts. 13-A, 19 e 20 (sublimite estadual/municipal): regra não extraída"
+FONTE_FATOR_R: Final = (
+    "LC 123/2006, art. 18 §§5º-J e 5º-M: o fator R só decide entre os Anexos III e V"
 )
-FONTE_ISS_EXCEDENTE: Final = "LC 123/2006, nota (*) dos Anexos III e IV: tabela de redistribuição do ISS excedente a 5% não extraída"
-FONTE_SEGREGACAO: Final = "LC 123/2006, art. 18 §4º-A (segregação de receitas com ST ou tributação monofásica): regra não extraída"
+FONTE_SUBLIMITE: Final = (
+    "receita_acumulada_ano (do início do ano até o mês, inclusive): sem ela não há como aplicar o sublimite (LC "
+    "123/2006, art. 13-A; Res. CGSN 140/2018, art. 24)"
+)
+FONTE_SEGREGACAO: Final = "LC 123/2006, art. 18 §4º-A, I: ST do ICMS e tributação monofásica são de mercadoria (Anexos I e II)"
 FONTE_FAIXA_SEM_PERCENTUAL: Final = (
-    "LC 123/2006, art. 13-A e arts. 19-20 (recolhimento fora do Simples do tributo sem percentual na faixa): "
-    "regra não extraída"
+    "receita_acumulada_ano e sublimite_estadual: a 6ª faixa não traz percentual, e o cálculo depende de o sublimite "
+    "da LC 123/2006, art. 13-A, ter sido excedido ou não"
 )
 
 
@@ -449,43 +472,118 @@ def tabela_vigente(competencia: date) -> TabelaSimples:
     )
 
 
-def _recusar_combinacoes(
-    *,
-    fator_r: Decimal | str | None,
-    sublimite_estadual: Decimal | str | None,
-    substituicao_tributaria: bool,
-    monofasico: bool,
-) -> None:
-    if fator_r is not None:
+def _anexo_pelo_fator(anexo: str, fator_r: Decimal | str) -> str:
+    """Anexo III ou V pelo Fator R já calculado (Res. CGSN 140/2018, art. 25, §1º, V)."""
+    fator = decimal_de(fator_r, rotulo="fator R")
+    if fator < 0:
+        raise SimplesInvalido(f"fator R não pode ser negativo: {fator}")
+    if anexo not in ("III", "V"):
         raise NaoSuportado(
-            f"não suportado: falta fonte do fator R ({FONTE_FATOR_R})",
+            f"não suportado: fator R com o Anexo {anexo} ({FONTE_FATOR_R})",
             codigo="SIMPLES_FATOR_R_NAO_SUPORTADO",
             fonte_faltante=FONTE_FATOR_R,
         )
-    if sublimite_estadual is not None:
+    return anexo_do_fator(Fraction(fator))
+
+
+def _tributos_fora(
+    anexo: str, *, substituicao_tributaria: bool, monofasico: bool, reforma: bool
+) -> frozenset[str]:
+    """Tributos que a ST do ICMS e a tributação monofásica tiram do DAS."""
+    fora: set[str] = set()
+    for pedido, codigo, nomes in (
+        (substituicao_tributaria, "SIMPLES_ST_NAO_SUPORTADA", {"ICMS"}),
+        (
+            monofasico,
+            "SIMPLES_MONOFASICO_NAO_SUPORTADO",
+            {"CBS", "IBS"} if reforma else {"PIS/Pasep", "Cofins"},
+        ),
+    ):
+        if not pedido:
+            continue
+        if anexo not in ("I", "II"):
+            raise NaoSuportado(
+                f"não suportado: substituição tributária do ICMS ou receita monofásica no Anexo {anexo} "
+                f"({FONTE_SEGREGACAO})",
+                codigo=codigo,
+                fonte_faltante=FONTE_SEGREGACAO,
+            )
+        fora |= nomes
+    return frozenset(fora)
+
+
+@dataclass(frozen=True, slots=True)
+class _Excesso:
+    """Trechos da receita do mês diante do sublimite e do limite."""
+
+    trechos: tuple[tuple[Trecho, Fraction], ...] = ((Trecho.NORMAL, Fraction(1)),)
+    sublimite: Decimal = SUBLIMITE_OBRIGATORIO
+    impedido: bool = False
+
+
+def _excesso(
+    competencia: date,
+    receita_mes: Decimal,
+    *,
+    sublimite_estadual: Decimal | str | None,
+    receita_acumulada_ano: Decimal | str | None,
+) -> _Excesso | None:
+    """Posição do ano pela receita acumulada; `None` sem ela. O ano anterior e o de início são da apuração."""
+    if receita_acumulada_ano is None:
+        if sublimite_estadual is None:
+            return None
         raise NaoSuportado(
-            f"não suportado: falta fonte do sublimite estadual ({FONTE_SUBLIMITE})",
+            f"não suportado: sublimite sem {FONTE_SUBLIMITE}",
             codigo="SIMPLES_SUBLIMITE_NAO_SUPORTADO",
             fonte_faltante=FONTE_SUBLIMITE,
         )
-    if substituicao_tributaria:
-        raise NaoSuportado(
-            f"não suportado: falta fonte da segregação com substituição tributária ({FONTE_SEGREGACAO})",
-            codigo="SIMPLES_ST_NAO_SUPORTADA",
-            fonte_faltante=FONTE_SEGREGACAO,
+    reforma = competencia >= REFORMA
+    aceitos = (
+        (SUBLIMITE_OBRIGATORIO,) if reforma else (SUBLIMITE_OBRIGATORIO, SUBLIMITE_FACULTATIVO)
+    )
+    if (
+        sublimite_estadual is None
+        or (sublimite := decimal_de(sublimite_estadual, rotulo="sublimite estadual")) not in aceitos
+    ):
+        raise SimplesInvalido(
+            f"sublimite_estadual {sublimite_estadual}: informe {' ou '.join(map(str, aceitos))} (LC 123/2006, arts. "
+            "13-A e 19)",
+            codigo="SIMPLES_SUBLIMITE_INVALIDO",
         )
-    if monofasico:
-        raise NaoSuportado(
-            f"não suportado: falta fonte da segregação de receita monofásica ({FONTE_SEGREGACAO})",
-            codigo="SIMPLES_MONOFASICO_NAO_SUPORTADO",
-            fonte_faltante=FONTE_SEGREGACAO,
+    acumulado = dinheiro_de(receita_acumulada_ano, rotulo="receita acumulada no ano")
+    antes = acumulado - receita_mes
+    if antes < 0 or (competencia.month == 1 and antes != 0):
+        raise SimplesInvalido(
+            f"receita acumulada no ano {acumulado} não fecha com a receita do mês {receita_mes}",
+            codigo="SIMPLES_RECEITA_ACUMULADA_INVALIDA",
         )
+    limite, teto = (
+        situacao_do_teto(
+            valor,
+            competencia=competencia,
+            inicio=date(competencia.year - 2, 1, 1),
+            no_ano=[(somar_meses(competencia, -1), antes), (competencia, receita_mes)],
+            ano_anterior=Decimal("0"),
+        )
+        for valor in (LIMITE_ANUAL, sublimite)
+    )
+    if limite.vigente:
+        raise SimplesInvalido(
+            f"excluída do Simples Nacional: {limite.motivo} (Res. CGSN 140/2018, art. 2º, §3º, I)",
+            codigo="SIMPLES_EXCLUIDA_PELO_LIMITE",
+        )
+    return _Excesso(
+        trechos=trechos_do_mes(receita_mes, limite=limite, sublimite=teto, reforma=reforma),
+        sublimite=sublimite,
+        impedido=teto.vigente,
+    )
 
 
 def percentuais_da_faixa(
     anexo: str, faixa: int, tabela: AnexoPartilha
 ) -> tuple[tuple[str, Decimal], ...]:
-    """Percentuais da faixa; traço ou célula vazia na tabela (null) é recusa, nunca zero.
+    """Percentuais da faixa; traço ou célula vazia na tabela (null) é recusa, nunca zero: quem tem a receita
+    acumulada no ano usa `percentuais_efetivos`.
 
     `tabela` é a partilha do anexo na vigência da competência (obrigatória: não há tabela implícita).
     """
@@ -494,7 +592,7 @@ def percentuais_da_faixa(
     if ausentes:
         raise NaoSuportado(
             f"não suportado: Anexo {anexo}, faixa {faixa} não tem percentual para {ausentes} na tabela da "
-            f"lei (traço); falta fonte do recolhimento fora do Simples ({FONTE_FAIXA_SEM_PERCENTUAL})",
+            f"lei (traço); falta informar {FONTE_FAIXA_SEM_PERCENTUAL}",
             codigo="SIMPLES_FAIXA_SEM_PERCENTUAL",
             fonte_faltante=FONTE_FAIXA_SEM_PERCENTUAL,
         )
@@ -505,7 +603,12 @@ def repartir(
     total: Decimal, percentuais: Sequence[tuple[str, Decimal]]
 ) -> tuple[ParteTributo, ...]:
     """Maior resto: trunca cada parte ao centavo e dá o resíduo, um centavo por vez, às maiores frações."""
-    exatos = [(nome, pct, total * pct / PERCENTUAL) for nome, pct in percentuais]
+    return _maior_resto(total, [(nome, pct, total * pct / PERCENTUAL) for nome, pct in percentuais])
+
+
+def _maior_resto(
+    total: Decimal, exatos: Sequence[tuple[str, Decimal, Decimal]]
+) -> tuple[ParteTributo, ...]:
     pisos = [exato.quantize(CENTAVO, rounding=ROUND_DOWN) for _, _, exato in exatos]
     centavos = int((total - sum(pisos, Decimal("0"))) / CENTAVO)
     ordem = sorted(range(len(exatos)), key=lambda i: (-(exatos[i][2] - pisos[i]), i))
@@ -522,6 +625,25 @@ def repartir(
     )
 
 
+def _por_percentual_efetivo(
+    mensal: Decimal, trechos: Sequence[tuple[Fraction, Percentuais]], fora: frozenset[str]
+) -> tuple[Fraction, tuple[ParteTributo, ...]]:
+    """Valor exato e partilha quando o percentual não é o da tabela: redistribuição, ST, monofásica ou excesso."""
+    exatos: dict[str, Fraction] = {}
+    for razao, percentuais in trechos:
+        for nome, percentual in percentuais.tributos.items():
+            if nome not in fora:
+                exatos[nome] = exatos.get(nome, Fraction(0)) + percentual * razao
+    taxa = sum(exatos.values(), Fraction(0))
+    sem_arredondar = Fraction(mensal) * taxa / 100
+    valor = arredondar_centavo(sem_arredondar)
+    partes = [
+        (nome, arredondar(parte / taxa * 100, 4), decimal_da_fracao(Fraction(valor) * parte / taxa))
+        for nome, parte in exatos.items()
+    ]
+    return sem_arredondar, _maior_resto(valor, partes)
+
+
 def _texto(valor: Decimal) -> str:
     return format(valor, "f")
 
@@ -536,6 +658,7 @@ def calcular_previa(
     sublimite_estadual: Decimal | str | None = None,
     substituicao_tributaria: bool = False,
     monofasico: bool = False,
+    receita_acumulada_ano: Decimal | str | None = None,
 ) -> PreviaSimples:
     """Valor devido no mês e partilha por tributo, com memória, versão da regra e fontes."""
     identificador = anexo.upper()
@@ -548,34 +671,78 @@ def calcular_previa(
         raise SimplesInvalido(f"RBT12 precisa ser maior que zero (alíquota indefinida): {receita}")
     if mensal < 0:
         raise SimplesInvalido(f"receita do mês não pode ser negativa: {mensal}")
-    _recusar_combinacoes(
-        fator_r=fator_r,
-        sublimite_estadual=sublimite_estadual,
+    notas: list[str] = []
+    if fator_r is not None:
+        identificador = _anexo_pelo_fator(identificador, fator_r)
+        notas.append(
+            f"fator R {_texto(Decimal(fator_r))}: Anexo {identificador} (corte de 0,28; Res. CGSN 140/2018, art. 26)"
+        )
+    fora = _tributos_fora(
+        identificador,
         substituicao_tributaria=substituicao_tributaria,
         monofasico=monofasico,
+        reforma=data >= REFORMA,
     )
-    faixa = faixa_de(identificador, receita, janela.faixas[identificador])
-    tabela = janela.partilhas[identificador]
-    percentuais = percentuais_da_faixa(identificador, faixa.numero, tabela)
-    fracao = aliquota_efetiva_fracao(faixa, receita)
+    excesso = _excesso(
+        data,
+        mensal,
+        sublimite_estadual=sublimite_estadual,
+        receita_acumulada_ano=receita_acumulada_ano,
+    )
+    if excesso is None:
+        # Sem a receita do ano, a 6ª faixa e o que passa do teto são recusa: nada de supor que o ICMS continua no DAS.
+        numero = faixa_de(identificador, receita, janela.faixas[identificador]).numero
+        percentuais_da_faixa(identificador, numero, janela.partilhas[identificador])
+        excesso = _Excesso()
+    colunas = [nome for nome in janela.partilhas[identificador].colunas if nome not in fora]
+    trechos = [
+        (
+            razao,
+            percentuais_efetivos(
+                janela,
+                identificador,
+                Fraction(receita),
+                trecho=trecho,
+                sublimite=excesso.sublimite,
+                impedido=excesso.impedido,
+                exigidos=colunas,
+            ),
+        )
+        for trecho, razao in excesso.trechos
+    ]
+    faixa, fracao = trechos[0][1].faixa, trechos[0][1].aliquota_efetiva
     efetiva = decimal_da_fracao(fracao)
-    if tabela.tributo_com_teto is not None and tabela.teto_percentual is not None:
-        pct_teto = dict(percentuais)[tabela.tributo_com_teto]
-        efetivo_tributo = fracao * Fraction(pct_teto) / 100
-        if efetivo_tributo > Fraction(tabela.teto_percentual):
-            raise NaoSuportado(
-                f"não suportado: {tabela.tributo_com_teto} efetivo de "
-                f"{_texto(decimal_da_fracao(efetivo_tributo))}% passa do "
-                f"teto de {tabela.teto_percentual}% da nota (*) do Anexo {identificador}; falta fonte "
-                f"({FONTE_ISS_EXCEDENTE})",
-                codigo="SIMPLES_ISS_ACIMA_DO_TETO",
-                fonte_faltante=FONTE_ISS_EXCEDENTE,
-            )
-    sem_arredondar = Fraction(mensal) * fracao / 100
-    valor = arredondar_centavo(sem_arredondar)
-    # A partilha reparte o valor já arredondado: `valor x percentual / 100` é exato em `Decimal` (2 + 2 casas).
-    partes = repartir(valor, percentuais)
     exibida = efetiva_exibida(fracao)
+    pela_tabela = (
+        not fora
+        and excesso.trechos == _Excesso().trechos
+        and not excesso.impedido
+        and not trechos[0][1].iss_excedente
+        and faixa is not janela.faixas[identificador][-1]
+    )
+    if pela_tabela:
+        sem_arredondar = Fraction(mensal) * fracao / 100
+        # A partilha reparte o valor já arredondado: `valor x percentual / 100` é exato em `Decimal` (2 + 2 casas).
+        partes = repartir(
+            arredondar_centavo(sem_arredondar),
+            percentuais_da_faixa(identificador, faixa.numero, janela.partilhas[identificador]),
+        )
+        conta = f"{_texto(mensal)} x {_texto(efetiva)} / 100"
+    else:
+        sem_arredondar, partes = _por_percentual_efetivo(mensal, trechos, fora)
+        for razao, percentuais in trechos:
+            notas.append(
+                f"receita {_texto(arredondar_centavo(Fraction(mensal) * razao))}: "
+                + "; ".join(percentuais.passos)
+            )
+        if fora:
+            notas.append(f"fora do DAS: {', '.join(sorted(fora))} (LC 123/2006, art. 18, §4º-A, I)")
+        if excesso.impedido:
+            notas.append(
+                "sublimite excedido em mais de 20%: ICMS, ISS e IBS recolhidos direto ao ente"
+            )
+        conta = f"{_texto(mensal)} x soma dos percentuais efetivos"
+    valor = arredondar_centavo(sem_arredondar)
     centavos_residuo = sum((parte.ajuste_residuo for parte in partes), Decimal("0.00"))
 
     fim = "sem fim" if janela.fim_exclusivo is None else f"{janela.fim_exclusivo:%Y-%m}"
@@ -588,7 +755,8 @@ def calcular_previa(
         f"3. alíquota efetiva = ({_texto(receita)} x {_texto(faixa.aliquota_nominal)} / 100 - "
         f"{_texto(faixa.valor_a_deduzir)}) / {_texto(receita)} x 100 = {_texto(efetiva)}% "
         f"(exibida com 4 casas: {_texto(exibida)}%)",
-        f"4. valor devido = {_texto(mensal)} x {_texto(efetiva)} / 100 = "
+        *(f"3.{indice}. {nota}" for indice, nota in enumerate(notas, start=1)),
+        f"4. valor devido = {conta} = "
         f"{_texto(decimal_da_fracao(sem_arredondar))} (fração exata {sem_arredondar.numerator}/"
         f"{sem_arredondar.denominator}) -> {_texto(valor)} (ROUND_HALF_UP no centavo, sobre a fração)",
         *(

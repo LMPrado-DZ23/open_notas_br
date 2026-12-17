@@ -21,6 +21,7 @@ from app.tributario.simples import (
     Faixa,
     NaoSuportado,
     aliquota_efetiva_fracao,
+    arredondar,
     decimal_da_fracao,
 )
 
@@ -141,6 +142,9 @@ class FatorR:
     fator: Fraction
     anexo: str
     regra: str
+
+    def exibido(self) -> Decimal:
+        return arredondar(self.fator, 6)
 
 
 def anexo_do_fator(fator: Fraction) -> str:

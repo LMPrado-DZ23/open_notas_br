@@ -709,7 +709,7 @@ def _apurar_parcela(
     passos = [f"{atividade}: Anexo {anexo} ({R140}, {FUNDAMENTO_ATIVIDADE[atividade]})"]
     if atividade is Atividade.SERVICO_FATOR_R and fator is not None:
         passos.append(
-            f"Fator R = {fator.folha} / {fator.receita} = {arredondar(fator.fator, 6)}; {fator.regra}"
+            f"Fator R = {fator.folha} / {fator.receita} = {fator.exibido()}; {fator.regra}"
         )
     trechos = [
         (trecho, razao, _compor(mes, parcela, anexo, trecho, sublimite, exigidos))

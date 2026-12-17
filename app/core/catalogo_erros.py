@@ -373,10 +373,10 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         origem=OrigemErro.VALIDACAO,
         status=422,
         titulo="Combinação do Simples não suportada",
-        mensagem="a prévia do Simples não tem regra extraída da lei para esta combinação",
+        mensagem="falta a regra com fonte oficial, ou um dado, para calcular esta combinação do Simples",
         proxima_acao=(
             "leia `motivo` e `fonte_faltante`; não há cálculo alternativo nem valor zero no lugar. "
-            "Apure este caso fora da prévia até a regra ter fonte em sources/manifest.yaml"
+            "Se a prévia recusou, veja se POST /v1/tributario/simples/apuracao cobre o caso"
         ),
     ),
     CodigoErro.SIMPLES_SEM_TABELA_VIGENTE: Definicao(
@@ -385,8 +385,8 @@ CATALOGO: dict[CodigoErro, Definicao] = {
         titulo="Competência sem tabela do Simples",
         mensagem="não há tabela do Simples carregada para a competência informada",
         proxima_acao=(
-            "informe competência dentro da vigência devolvida em `detail`; a partir de 2027-01 os Anexos "
-            "da LC 214/2025 ainda não foram extraídos"
+            "informe competência dentro da vigência devolvida em `detail`; a primeira tabela carregada vale de "
+            "2018-01 em diante"
         ),
     ),
     CodigoErro.TRIBUTO_NAO_SUPORTADO: Definicao(

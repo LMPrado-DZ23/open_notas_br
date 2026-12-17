@@ -226,15 +226,23 @@ class TestAnexoIII:
         assert previa.aliquota_efetiva == Decimal("14.7180")
         assert previa.valor_devido == Decimal("14718.00")
 
-    def test_quinta_faixa_acima_do_teto_do_iss_recusa(self) -> None:
-        """RBT12 2.100.000: 315.360 / 2.100.000 = 15,0171%; ISS 5,0307% > 5%. A nota (*) manda redistribuir,
-        e a tabela da redistribuição não foi extraída: recusa, nunca reparte pela tabela normal."""
-        with pytest.raises(NaoSuportado) as erro:
-            _previa("III", "2100000.00", "100000.00")
-        assert erro.value.codigo == "SIMPLES_ISS_ACIMA_DO_TETO"
-        assert "5" in str(erro.value)
-        assert erro.value.fonte_faltante is not None
-        assert "redistribuição" in erro.value.fonte_faltante
+    def test_quinta_faixa_acima_do_teto_do_iss_redistribui(self) -> None:
+        """RBT12 2.100.000: 315.360 / 2.100.000 = 15,017142...%; ISS seria 5,0307%, acima de 5%.
+
+        Nota (*) do anexo: ISS fixo em 5% e (15,017142 - 5) = 10,017142% repartido. Em 100.000: IRPJ 6,02% =
+        603,032; CSLL 5,26% = 526,902; Cofins 19,28% = 1.931,305; PIS 4,18% = 418,717; CPP 65,26% = 6.537,187."""
+        previa = _previa("III", "2100000.00", "100000.00")
+        assert previa.valor_devido == Decimal("15017.14")
+        assert _partes(previa) == {
+            "IRPJ": "603.03",
+            "CSLL": "526.90",
+            "Cofins": "1931.30",
+            "PIS/Pasep": "418.72",
+            "CPP": "6537.19",
+            "ISS": "5000.00",
+        }
+        assert _soma(previa) == previa.valor_devido
+        assert any("ISS limitado a 5%" in passo for passo in previa.passos)
 
 
 class TestAnexoIV:
@@ -279,11 +287,18 @@ class TestAnexoIV:
             "ISS": "2465.47",
         }
 
-    def test_quinta_faixa_acima_do_teto_do_iss_recusa(self) -> None:
-        """RBT12 2.500.000: 366.220 / 2.500.000 = 14,6488% > 12,5% (nota do Anexo IV): ISS 5,86%."""
-        with pytest.raises(NaoSuportado) as erro:
-            _previa("IV", "2500000.00", "100000.00")
-        assert erro.value.codigo == "SIMPLES_ISS_ACIMA_DO_TETO"
+    def test_quinta_faixa_acima_do_teto_do_iss_redistribui(self) -> None:
+        """RBT12 2.500.000: 366.220 / 2.500.000 = 14,6488% > 12,5%. ISS 5% e 9,6488% repartido: IRPJ 31,33% =
+        3.022,969; CSLL 32% = 3.087,616; Cofins 30,13% = 2.907,183; PIS 6,54% = 631,032 (em 100.000)."""
+        previa = _previa("IV", "2500000.00", "100000.00")
+        assert previa.valor_devido == Decimal("14648.80")
+        assert _partes(previa) == {
+            "IRPJ": "3022.97",
+            "CSLL": "3087.62",
+            "Cofins": "2907.18",
+            "PIS/Pasep": "631.03",
+            "ISS": "5000.00",
+        }
 
 
 class TestAnexoV:
@@ -439,13 +454,13 @@ class TestRecusas:
             ({"monofasico": True}, "SIMPLES_MONOFASICO_NAO_SUPORTADO", "monofásica"),
         ],
     )
-    def test_combinacoes_sem_fonte(
+    def test_combinacoes_que_o_anexo_nao_admite(
         self, extras: dict[str, object], codigo: str, trecho: str
     ) -> None:
         with pytest.raises(NaoSuportado) as erro:
-            _previa("III", "300000.00", "1000", **extras)
+            _previa("IV", "300000.00", "1000", **extras)
         assert erro.value.codigo == codigo
-        assert str(erro.value).startswith("não suportado: falta fonte")
+        assert str(erro.value).startswith("não suportado: ")
         assert trecho in str(erro.value)
         assert erro.value.fonte_faltante
 
@@ -480,11 +495,7 @@ class TestRepartirPropriedades:
     def test_valor_devido_nunca_passa_da_nominal(self, anexo: str) -> None:
         for faixa in faixas(anexo)[:5]:
             for rbt12 in (max(faixa.de, Decimal("0.01")), (faixa.de + faixa.ate) / 2, faixa.ate):
-                try:
-                    previa = _previa(anexo, str(rbt12.quantize(Decimal("0.01"))), "10000.00")
-                except NaoSuportado as erro:
-                    assert erro.codigo == "SIMPLES_ISS_ACIMA_DO_TETO"
-                    continue
+                previa = _previa(anexo, str(rbt12.quantize(Decimal("0.01"))), "10000.00")
                 assert previa.valor_devido <= Decimal("10000.00") * faixa.aliquota_nominal / 100
                 assert _soma(previa) == previa.valor_devido
 
@@ -606,20 +617,13 @@ class TestEmpateDeMeioCentavo:
     def test_grade_gerada_pela_formula(self) -> None:
         casos = _casos_de_empate()
         assert len(casos) >= 40, len(casos)
-        conferidos = 0
         for anexo, numero, rbt12, mes in casos:
             exato = _exato(anexo, numero, rbt12, mes)
             esperado = Decimal(math.floor(exato * 100 + Fraction(1, 2))) / 100
-            try:
-                previa = _previa(anexo, str(rbt12), str(mes))
-            except NaoSuportado as erro:
-                assert erro.codigo == "SIMPLES_ISS_ACIMA_DO_TETO"
-                continue
+            previa = _previa(anexo, str(rbt12), str(mes))
             assert previa.faixa.numero == numero
             assert previa.valor_devido == esperado, (anexo, rbt12, mes, exato)
             assert _soma(previa) == esperado
-            conferidos += 1
-        assert conferidos >= 40
 
 
 class TestEntradasQuePassavamNoModelo:

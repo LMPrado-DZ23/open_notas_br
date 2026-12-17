@@ -13,9 +13,11 @@ Duas rotas, dois propósitos:
   volta `pendente`, nunca zero; o que a lei afasta volta `nao_aplicavel` com o dispositivo;
 - `POST /v1/tributario/simples/previa`: Simples Nacional com **tabela oficial** (LC 123, Anexos I a V, com
   sha256 no manifesto): valor do mês, partilha por tributo, memória, versão da regra e vigência. O anexo,
-  a RBT12 e a receita vêm do chamador; combinação sem regra extraída é recusa com código, nunca zero.
+  a RBT12 e a receita vêm do chamador; combinação sem regra extraída é recusa com código, nunca zero;
+- `POST /v1/tributario/simples/apuracao`: o mês do Simples com a receita segregada por estabelecimento, atividade e
+  qualificação de cada tributo. Acha RBT12, Fator R, sublimite e limite pelo histórico enviado; nada é gravado.
 
-Nenhuma das duas toca autorizador: são cálculo e consulta de referência. Continuam exigindo credencial porque
+Nenhuma toca autorizador: são cálculo e consulta de referência. Continuam exigindo credencial porque
 todo `/v1` exige, e porque o catálogo é ativo comercial.
 """
 
@@ -61,7 +63,9 @@ from app.tributario.regimes import (
 )
 from app.tributario.regimes import calcular as calcular_por_regime
 from app.tributario.simples import ErroSimples, NaoSuportado, SemTabelaVigente
+from app.tributario.simples_apuracao import apurar
 from app.tributario.simples_previa import FONTE_FORMULA, calcular_previa
+from app.tributario.simples_schemas import ApuracaoSimplesIn, ApuracaoSimplesOut
 from app.tributario.simulacao import RegraTributo, simular
 
 router = APIRouter(prefix="/tributario", tags=["tributario"])
@@ -179,17 +183,27 @@ class PreviaSimplesIn(BaseModel):
     rbt12: Decimal = Field(description="receita bruta acumulada dos 12 meses anteriores, em reais")
     receita_mes: Decimal = Field(description="receita bruta da competência, em reais")
     fator_r: Decimal | None = Field(
-        default=None, description="se informado, a prévia recusa: o fator R não tem regra extraída"
+        default=None,
+        description="folha / receita de 12 meses; com Anexo III ou V, decide entre os dois (corte de 0,28)",
     )
     sublimite_estadual: Decimal | None = Field(
         default=None,
-        description="se informado, a prévia recusa: o sublimite não tem regra extraída",
+        description="3600000 ou 1800000 (até 2026); exige receita_acumulada_ano",
+    )
+    receita_acumulada_ano: Decimal | None = Field(
+        default=None,
+        description=(
+            "receita do início do ano até a competência, inclusive; com sublimite_estadual, aplica o excesso do "
+            "sublimite e do limite. Supõe ano anterior sem excesso e empresa fora do ano de início: nesses casos, "
+            "use /simples/apuracao"
+        ),
     )
     substituicao_tributaria: bool = Field(
-        default=False, description="receita com ST: a prévia recusa (segregação não extraída)"
+        default=False, description="toda a receita com ICMS já recolhido por ST: o ICMS sai do DAS"
     )
     monofasico: bool = Field(
-        default=False, description="receita monofásica: a prévia recusa (segregação não extraída)"
+        default=False,
+        description="toda a receita monofásica: saem PIS e Cofins (CBS e IBS de 2027 em diante)",
     )
 
 
@@ -533,18 +547,48 @@ async def calcular_regime(
     )
 
 
+def _erro_simples(exc: ErroSimples) -> ErroDeCliente:
+    codigo = CodigoErro.PEDIDO_INVALIDO
+    if isinstance(exc, SemTabelaVigente):
+        codigo = CodigoErro.SIMPLES_SEM_TABELA_VIGENTE
+    elif isinstance(exc, NaoSuportado):
+        codigo = CodigoErro.SIMPLES_NAO_SUPORTADO
+    return ErroDeCliente(
+        codigo, detalhe=str(exc), motivo=exc.codigo, fonte_faltante=exc.fonte_faltante
+    )
+
+
+_RECUSAS_SIMPLES: Final[dict[int | str, dict[str, Any]]] = {
+    422: {
+        "description": (
+            "PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO ou SIMPLES_SEM_TABELA_VIGENTE, com `motivo` "
+            "e `fonte_faltante` no corpo"
+        )
+    }
+}
+
+
+@router.post(
+    "/simples/apuracao",
+    response_model=ApuracaoSimplesOut,
+    summary="Apuração do Simples no mês: receita segregada, Fator R, sublimite, limite e valor por tributo",
+    responses=_RECUSAS_SIMPLES,
+)
+async def apurar_simples(
+    pedido: ApuracaoSimplesIn,
+    tenant: Tenant = Depends(tenant_atual),
+) -> ApuracaoSimplesOut:
+    try:
+        return ApuracaoSimplesOut.de(apurar(pedido.para_apuracao()))
+    except ErroSimples as exc:
+        raise _erro_simples(exc) from exc
+
+
 @router.post(
     "/simples/previa",
     response_model=PreviaSimplesOut,
     summary="Prévia do Simples Nacional: valor do mês e partilha por tributo, com memória e fontes",
-    responses={
-        422: {
-            "description": (
-                "PEDIDO_INVALIDO, SIMPLES_NAO_SUPORTADO ou SIMPLES_SEM_TABELA_VIGENTE, com `motivo` "
-                "e `fonte_faltante` no corpo"
-            )
-        }
-    },
+    responses=_RECUSAS_SIMPLES,
 )
 async def previa_simples(
     pedido: PreviaSimplesIn,
@@ -560,16 +604,10 @@ async def previa_simples(
             sublimite_estadual=pedido.sublimite_estadual,
             substituicao_tributaria=pedido.substituicao_tributaria,
             monofasico=pedido.monofasico,
+            receita_acumulada_ano=pedido.receita_acumulada_ano,
         )
     except ErroSimples as exc:
-        codigo = CodigoErro.PEDIDO_INVALIDO
-        if isinstance(exc, SemTabelaVigente):
-            codigo = CodigoErro.SIMPLES_SEM_TABELA_VIGENTE
-        elif isinstance(exc, NaoSuportado):
-            codigo = CodigoErro.SIMPLES_NAO_SUPORTADO
-        raise ErroDeCliente(
-            codigo, detalhe=str(exc), motivo=exc.codigo, fonte_faltante=exc.fonte_faltante
-        ) from exc
+        raise _erro_simples(exc) from exc
 
     return PreviaSimplesOut(
         anexo=previa.anexo,

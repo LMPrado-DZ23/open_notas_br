@@ -71,15 +71,14 @@ class TestPrevia:
                 "SIMPLES_SUBLIMITE_NAO_SUPORTADO",
             ),
             (
-                {"substituicao_tributaria": True},
+                {"anexo": "III", "substituicao_tributaria": True},
                 "SIMPLES_NAO_SUPORTADO",
                 "SIMPLES_ST_NAO_SUPORTADA",
             ),
-            ({"monofasico": True}, "SIMPLES_NAO_SUPORTADO", "SIMPLES_MONOFASICO_NAO_SUPORTADO"),
             (
-                {"anexo": "III", "rbt12": "2100000.00"},
+                {"anexo": "III", "monofasico": True},
                 "SIMPLES_NAO_SUPORTADO",
-                "SIMPLES_ISS_ACIMA_DO_TETO",
+                "SIMPLES_MONOFASICO_NAO_SUPORTADO",
             ),
         ],
     )
