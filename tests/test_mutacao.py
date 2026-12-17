@@ -8,6 +8,8 @@ ou `if __name__ == "__main__"`, e o módulo importado durante o teste é o mutad
 from __future__ import annotations
 
 import ast
+import json
+import subprocess
 import sys
 import textwrap
 from pathlib import Path
@@ -154,7 +156,10 @@ def test_modulo_inexistente_e_recusado() -> None:
 def test_todo_modulo_mapeado_existe_e_tem_testes_que_existem() -> None:
     raiz = Path(mutacao.__file__).resolve().parents[1]
     for modulo, testes in {**mutacao.CRITICOS, **mutacao.RESTO}.items():
-        assert mutacao._arquivo_sem_importar(modulo).is_file(), modulo
+        arquivo, _, funcao = modulo.partition(":")
+        fonte = mutacao._arquivo_sem_importar(arquivo).read_text(encoding="utf-8")
+        if funcao:
+            assert mutacao._da_funcao(fonte, mutacao.pontos(fonte), funcao), modulo
         assert testes, modulo
         for teste in testes:
             assert (raiz / teste).is_file(), (modulo, teste)
@@ -165,3 +170,156 @@ def test_taxa_e_meta_por_grupo() -> None:
     resto = mutacao.Resultado("m", False, 0, 0, [], [], 1.0)
     assert (critico.taxa, critico.meta) == (0.8, 0.8)
     assert (resto.taxa, resto.meta) == (1.0, 0.6)
+
+
+# ---------------------------------------------------------------------------------------------
+# Bancadas, falha da máquina, retomada e amostra dos demais.
+# ---------------------------------------------------------------------------------------------
+def test_medicao_restrita_a_uma_funcao() -> None:
+    fonte = "X = 1\n\n\ndef a():\n    return 2\n\n\nasync def b():\n    return 3\n"
+    todos = mutacao.pontos(fonte)
+    assert {p.linha for p in mutacao._da_funcao(fonte, todos, "b")} == {9}
+    with pytest.raises(SystemExit, match="não encontrada"):
+        mutacao._da_funcao(fonte, todos, "c")
+
+
+def test_cada_bancada_tem_o_seu_banco_e_o_seu_redis(monkeypatch) -> None:
+    monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:6379/0")
+    bancadas = mutacao.Bancadas(3)
+    vistos = [bancadas._livres.get() for _ in range(3)]
+    assert [v["TEST_DATABASE_NAME"] for v in vistos] == [f"notasbr_mut_{k}" for k in (1, 2, 3)]
+    assert [v["REDIS_URL"] for v in vistos] == [f"redis://127.0.0.1:6379/{k}" for k in (1, 2, 3)]
+
+
+def test_bancada_unica_usa_o_banco_de_teste_e_volta_para_a_fila(monkeypatch) -> None:
+    monkeypatch.setenv("TEST_DATABASE_NAME", "so_meu")
+    usados: list[tuple[str, str]] = []
+
+    def rodar(testes, ambiente, prazo_s):
+        usados.append((ambiente["TEST_DATABASE_NAME"], ambiente[mutacao.VAR_INDICE]))
+        return 1
+
+    monkeypatch.setattr(mutacao, "_rodar_testes", rodar)
+    bancada = mutacao.Bancadas(1)
+    for indice in ("0", "1"):
+        assert bancada.rodar(["t"], prazo_s=1, **{mutacao.VAR_INDICE: indice}) == 1
+    assert usados == [("so_meu", "0"), ("so_meu", "1")]
+
+
+def _pytest_falso(monkeypatch, *saidas: tuple[int, bytes]) -> list[int]:
+    chamadas: list[int] = []
+
+    def run(comando, **_):
+        codigo, texto = saidas[len(chamadas)]
+        chamadas.append(codigo)
+        return subprocess.CompletedProcess(comando, codigo, stdout=texto)
+
+    monkeypatch.setattr(mutacao.subprocess, "run", run)
+    return chamadas
+
+
+def test_falha_da_maquina_nao_mata_mutante(monkeypatch) -> None:
+    chamadas = _pytest_falso(monkeypatch, (1, b"OSError: [WinError 121]"), (0, b"1 passed"))
+    assert mutacao._rodar_testes(["t"], {}, 1) == 0
+    assert chamadas == [1, 0]
+
+
+def test_falha_de_teste_mata_na_primeira(monkeypatch) -> None:
+    chamadas = _pytest_falso(monkeypatch, (1, b"AssertionError"))
+    assert mutacao._rodar_testes(["t"], {}, 1) == 1
+    assert chamadas == [1]
+
+
+def test_maquina_que_nao_volta_para_a_medicao(monkeypatch) -> None:
+    _pytest_falso(monkeypatch, *[(1, b"ConnectionDoesNotExistError")] * 3)
+    with pytest.raises(SystemExit, match="máquina falhou"):
+        mutacao._rodar_testes(["t"], {}, 1)
+
+
+def test_tempo_esgotado_conta_como_morto(monkeypatch) -> None:
+    def run(comando, **_):
+        raise subprocess.TimeoutExpired(comando, 1)
+
+    monkeypatch.setattr(mutacao.subprocess, "run", run)
+    assert mutacao._rodar_testes(["t"], {}, 1) == -1
+
+
+def test_retomada_nao_mede_de_novo_o_que_nao_mudou(monkeypatch, tmp_path: Path, capsys) -> None:
+    medidos: list[str] = []
+
+    def medir(alvo, testes, *, critico, limite, bancadas):
+        medidos.append(alvo)
+        sobra = [{"indice": 0, "linha": 7, "troca": "Eq -> NotEq"}]
+        return mutacao.Resultado(alvo, critico, 10, 9, sobra, testes, 1.0, mutacao._sha(alvo))
+
+    monkeypatch.setattr(mutacao, "medir", medir)
+    monkeypatch.setattr(mutacao, "CRITICOS", {"notasbr.chave": ("tests/test_chave.py",)})
+    destino = tmp_path / "r.json"
+    assert mutacao.main(["--grupo", "criticos", "--json", str(destino)]) == 0
+    assert mutacao.main(["--grupo", "criticos", "--json", str(destino)]) == 0
+    assert medidos == ["notasbr.chave"]
+    assert "linha 7: Eq -> NotEq" in capsys.readouterr().out
+    # Outro conjunto de testes (ou outro código) mede de novo.
+    monkeypatch.setattr(mutacao, "CRITICOS", {"notasbr.chave": ("tests/test_regras_chave.py",)})
+    mutacao.main(["--grupo", "criticos", "--json", str(destino)])
+    assert medidos == ["notasbr.chave"] * 2
+    (linha,) = json.loads(destino.read_text(encoding="utf-8"))
+    assert linha["taxa"] == 0.9 and linha["testes"] == ["tests/test_regras_chave.py"]
+
+
+def test_demais_sao_todos_os_modulos_com_decisao_fora_dos_criticos() -> None:
+    demais = mutacao.modulos_demais()
+    assert {"app.main", "app.nfse.servico", "notasbr.cliente"} <= set(demais)
+    assert not set(demais) & set(mutacao.CRITICOS)
+    assert not [m for m in demais if m.startswith("app.db.models") or m == "notasbr.rotas"]
+
+
+def test_todo_modulo_dos_demais_tem_teste_que_o_exercita() -> None:
+    sem = [
+        m
+        for m, arquivo in mutacao.modulos_demais().items()
+        if m not in mutacao.RESTO
+        and mutacao.pontos(arquivo.read_text(encoding="utf-8"))
+        and not mutacao.testes_que_citam(m, arquivo)
+    ]
+    assert sem == []
+
+
+def test_citacao_direta_por_rota_e_por_quem_usa_o_modulo() -> None:
+    demais = mutacao.modulos_demais()
+
+    def de(modulo: str) -> list[str]:
+        return mutacao.testes_que_citam(modulo, demais[modulo])
+
+    assert "tests/test_transporte_mtls.py" in de("app.nfe.transporte")
+    assert "tests/test_nfe_emitir_rota.py" in de("app.api.v1.nfe_emissao")
+    assert de("app.cte.pedido_comum"), "nenhum teste importa; quem o importa é testado"
+    assert len(de("app.main")) <= mutacao.TESTES_POR_MODULO
+
+
+def test_sorteio_e_reproduzivel_e_depende_da_semente() -> None:
+    assert mutacao.sortear(30) == mutacao.sortear(30)
+    assert mutacao.sortear(30) != mutacao.sortear(30, semente=1)
+    assert len(set(mutacao.sortear(30))) == 30
+
+
+def test_amostra_conta_modulo_sem_teste_contra_a_taxa(monkeypatch) -> None:
+    ponto = mutacao.Ponto(0, 1, "Eq -> NotEq")
+    sorteados = [("notasbr.cliente", ponto), ("app.main", ponto), ("app.main", ponto)]
+    monkeypatch.setattr(mutacao, "sortear", lambda _: sorteados)
+    monkeypatch.setattr(mutacao, "testes_que_citam", lambda m, _: ["t"] if m == "app.main" else [])
+    # A primeira rodada é a do código original (passa); as dos mutantes falham.
+    monkeypatch.setattr(
+        mutacao,
+        "_rodar_testes",
+        lambda testes, ambiente, prazo: int(mutacao.VAR_INDICE in ambiente),
+    )
+    r = mutacao.medir_amostra(3, mutacao.Bancadas(2))
+    assert (r["total"], r["mortos"]) == (3, 2)
+    assert [s["modulo"] for s in r["sobreviventes"]] == ["notasbr.cliente"]
+
+
+def test_intervalo_de_95_por_cento() -> None:
+    baixo, alto = mutacao.intervalo_95(80, 100)
+    assert (baixo, alto) == (0.711, 0.867)
+    assert mutacao.intervalo_95(10, 10)[1] == 1.0

@@ -166,3 +166,19 @@ class TestComportamentoDeRecusa:
     def test_erro_explica_em_texto_para_a_tela(self) -> None:
         with pytest.raises(AliquotaNaoFixadaEmLei, match="IBS"):
             aliquota_ibs(2033)
+
+
+class TestFronteiraDaDelegacao:
+    """Antes de 2026 o tributo não existe; depois, a lei delega. O motivo da recusa não pode trocar de lado."""
+
+    @pytest.mark.parametrize("consulta", [aliquota_cbs, ibs_por_ente])
+    def test_2025_nao_tem_o_tributo(self, consulta) -> None:
+        with pytest.raises(AliquotaNaoFixadaEmLei, match="antes disso não há"):
+            consulta(2025)
+
+    @pytest.mark.parametrize(
+        ("consulta", "ano"), [(aliquota_cbs, 2027), (aliquota_cbs, 2029), (ibs_por_ente, 2029)]
+    )
+    def test_depois_de_2026_a_lei_delega(self, consulta, ano: int) -> None:
+        with pytest.raises(AliquotaNaoFixadaEmLei, match=r"art\. (18|347)"):
+            consulta(ano)
