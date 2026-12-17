@@ -216,6 +216,11 @@ def _interpretar_bpe(
     )
 
 
+#: BP-e (e TM e TA): 100/150 sem o `protBPe` desta chave e ambiente, ou a duplicidade além do 204 (o 539), não é
+#: rejeição: o documento pode estar autorizado, e o desfecho é consultar a chave (como na transmissão normal).
+_SEM_PROVA_BPE = bpe_autorizacao.CSTAT_AUTORIZADA | bpe_autorizacao.CSTAT_INCERTA
+
+
 def _do_nucleo(perfil: Perfil) -> PerfilTransmissao:
     """Perfil de transmissão de um DF-e do núcleo comum (`app.dfe_servicos`): recepção compactada síncrona e o
     `*Proc` só com o `prot*` desta chave e deste ambiente, `nProt` de 16 dígitos e válido no XSD."""
@@ -358,6 +363,7 @@ PERFIS: dict[str, PerfilTransmissao] = {
         "bpe",
         lambda transporte, url, assinado: enviar_bpe(transporte, url=url, bpe_assinado=assinado),
         _interpretar_bpe,
+        autorizacao_sem_prova=_SEM_PROVA_BPE,
     ),
     **{modelo: _do_nucleo(perfil) for modelo, perfil in NUCLEO.items()},
     "66": PerfilTransmissao(
@@ -368,6 +374,7 @@ PERFIS: dict[str, PerfilTransmissao] = {
         "nf3e-autorizacao",
         _enviar_nf3e,
         _interpretar_nf3e,
+        autorizacao_sem_prova=nf3e_autorizacao.CSTAT_AUTORIZADA | nf3e_autorizacao.CSTAT_INCERTA,
     ),
 }
 
@@ -414,6 +421,7 @@ def _perfil_bpe(variante: Variante) -> PerfilTransmissao:
             rotulo=variante.nome,
         ),
         lambda resposta, assinado, chave: _interpretar_bpe(resposta, assinado, chave, variante),
+        autorizacao_sem_prova=_SEM_PROVA_BPE,
     )
 
 
