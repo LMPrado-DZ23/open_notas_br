@@ -108,7 +108,9 @@ async def test_duas_transmissoes_simultaneas(tenant_transporte, monkeypatch) -> 
                 serie=1,
                 uf="SP",
                 ambiente=AmbienteFiscal.HOMOLOGACAO,
-                assinar=lambda _d, _c: b"<cte/>",
+                assinar=lambda _d, _c: (
+                    b"<cte><ide><dhEmi>2026-12-16T10:00:00-03:00</dhEmi></ide></cte>"
+                ),
                 para_dominio=DadosMinimos(),
                 transmitir=transmitir,
                 interpretar=interpretar,

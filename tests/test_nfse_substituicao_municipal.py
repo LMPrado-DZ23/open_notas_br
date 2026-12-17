@@ -987,3 +987,79 @@ class TestTrocaAConfirmar:
         segunda = await _substituir(cliente, prestador, original, chave="subst-0006-ffff")
         assert segunda.status_code == 409
         assert transporte.operacoes().count("SubstituirNfse") == 1
+
+
+class TestVinculoComDuasTentativas:
+    """A tentativa A recusada pelo município (RPS 2) e a B que vale depois (RPS 3): cada fatura mostra a sua pelo GET.
+
+    O caminho municipal grava `substituta_invoice_id` nos eventos da original, e o vínculo lê só os da substituta.
+    """
+
+    async def _a_recusada(self, cliente, prestador, transporte) -> tuple[str, str]:
+        original = await _original(cliente, prestador)
+        transporte.respostas["SubstituirNfse"] = [
+            envelope_soap(
+                Operacao.SUBSTITUIR_NFSE, resposta("SubstituirNfseResposta", lista_erros("E80"))
+            ),
+            envelope_soap(
+                Operacao.SUBSTITUIR_NFSE,
+                retorno_substituicao(substituidora=numero_nfse(3), rps_substituta=3),
+            ),
+        ]
+        recusada = await _substituir(cliente, prestador, original)
+        assert recusada.status_code == 502, recusada.text
+        corpo = (await cliente.get(f"/v1/emissoes/{original}", headers=cabecalho(prestador))).json()
+        return original, str(corpo["substituicao"]["substituida_por_invoice_id"])
+
+    async def _vinculos(self, cliente, prestador, *ids: str) -> list[dict]:
+        return [
+            (await cliente.get(f"/v1/emissoes/{i}", headers=cabecalho(prestador))).json()[
+                "substituicao"
+            ]
+            for i in ids
+        ]
+
+    async def test_a_recusada_e_b_confirmada(self, cliente, prestador, transporte) -> None:
+        original, a = await self._a_recusada(cliente, prestador, transporte)
+        b = await _substituir(cliente, prestador, original, chave="subst-0002-bbbb")
+        assert b.status_code == 201, b.text
+        b = b.json()["invoice_id"]
+
+        vinculo_a, vinculo_b, vinculo_original = await self._vinculos(
+            cliente, prestador, a, b, original
+        )
+
+        assert (vinculo_a["substitui_invoice_id"], vinculo_a["situacao"]) == (
+            original,
+            "nao_substituida",
+        )
+        assert (vinculo_b["substitui_invoice_id"], vinculo_b["situacao"]) == (
+            original,
+            "substituida",
+        )
+        assert (vinculo_original["substituida_por_invoice_id"], vinculo_original["situacao"]) == (
+            b,
+            "substituida",
+        )
+
+    async def test_a_recusada_e_b_a_confirmar(self, cliente, prestador, transporte) -> None:
+        original, a = await self._a_recusada(cliente, prestador, transporte)
+        transporte.respostas["SubstituirNfse"] = [ErroTransporteAbrasf("conexão caiu")]
+        transporte.respostas["ConsultarNfsePorRps"] = [
+            consulta_ok(numero_nfse(3), rps=3),
+            consulta_ok(numero_nfse(1), rps=1),
+        ]
+        b = await _substituir(cliente, prestador, original, chave="subst-0002-bbbb")
+        assert b.status_code == 201, b.text
+        b = b.json()["invoice_id"]
+
+        vinculo_a, vinculo_b, vinculo_original = await self._vinculos(
+            cliente, prestador, a, b, original
+        )
+
+        assert vinculo_a["situacao"] == "nao_substituida"
+        assert vinculo_b["situacao"] == "a_confirmar"
+        assert (vinculo_original["substituida_por_invoice_id"], vinculo_original["situacao"]) == (
+            b,
+            "a_confirmar",
+        )

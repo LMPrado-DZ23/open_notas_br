@@ -24,6 +24,7 @@ from tests import (
 from tests.construir import cte, nfe
 from tests.icp_sintetica import PADRAO as ICP_SINTETICA
 from tests.nfe_comum import retorno_nfe, tenant_com_escopo
+from tests.rede_sem_trava import rede_sem_trava  # noqa: F401 - fixture automática: banco travado durante a rede
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 # ---------------------------------------------------------------------------

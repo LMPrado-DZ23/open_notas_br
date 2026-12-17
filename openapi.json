@@ -11602,7 +11602,7 @@
         "tags": [
           "apuracao"
         ],
-        "summary": "Gera a guia da apuração com o provedor configurado",
+        "summary": "Gera a guia **simulada** da apuração (recusada em produção)",
         "operationId": "gerar_guia_v1_apuracoes__apuracao_id__guia_post",
         "parameters": [
           {
@@ -11644,6 +11644,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "SIMULACAO_FISCAL_DESABILITADA: em produção, ou sem a simulação fiscal habilitada"
           },
           "409": {
             "description": "APURACAO_PENDENTE: apuração pendente não gera guia (`pendencias` no corpo)"

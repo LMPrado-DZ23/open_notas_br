@@ -57,7 +57,8 @@ from tests.test_fase2_certificado import SENHA
 URL_LCR = "http://lcr.ac-sintetica.example/ac.crl"
 URL_LCR_2 = "http://lcr2.ac-sintetica.example/ac.crl"
 URL_LCR_RAIZ = "http://lcr.ac-sintetica.example/raiz.crl"
-AGORA = datetime(2026, 12, 15, 12, tzinfo=UTC)
+#: O instante da rodada: os certificados sintéticos têm a validade contada dele, e uma data fixa vence.
+AGORA = datetime.now(UTC)
 
 
 def _conf(**campos: object) -> Settings:
@@ -1016,7 +1017,9 @@ class TestUso:
             ativo=True,
         )
         sessao.add(registro)
-        await sessao.flush()
+        # Confirmado: o uso audita a conferência indeterminada em transação própria (`registrar_a_parte`), que enxerga
+        # o tenant só depois do commit (como numa requisição, em que o tenant já existe).
+        await sessao.commit()
         return registro
 
     async def _usos(self, sessao, registro) -> list[tuple[bool, str | None]]:

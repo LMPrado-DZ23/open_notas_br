@@ -296,7 +296,7 @@ def test_a_regularizacao_da_nfce_chega_a_trava() -> None:
     assert _chama(main.regularizar_nfce_offline, "processar_pendentes")
     assert _chama(regularizacao_nfce.processar_pendentes, "_uma")
     assert _chama(regularizacao_nfce._uma, "exigir_producao_habilitada")
-    assert _chama(regularizacao_nfce._uma, "exigir_escopo_de_transmissao")
+    assert _chama(regularizacao_nfce._uma, "exigir_escopo_de_emissao")
 
 
 def test_substituicao_lote_rps_e_consultas_abrasf_chegam_as_travas() -> None:

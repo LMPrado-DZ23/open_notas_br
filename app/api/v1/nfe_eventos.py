@@ -293,6 +293,8 @@ async def _registrar(
         # A nota já está cancelada (pedido repetido ou concorrente): nada sai de novo. A repetição do mesmo evento
         # devolve o registro gravado; cancelada por outro evento (110112), não há o que cancelar.
         await db.rollback()
+        # O rollback expira os objetos da sessão; quem chamou ainda usa o tenant (webhook, escopo).
+        await db.refresh(tenant)
         gravado = await cancelamento_com_prova(db, documento_id, tipo)
         if gravado is None:
             raise ErroDeCliente(
