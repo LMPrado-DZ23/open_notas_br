@@ -43,6 +43,7 @@ class TestFontes:
             "nfe",
             "cte",
             "mdfe",
+            "bpe",
             "nfcom",
             "nfag",
             "nfgas",
@@ -82,6 +83,17 @@ class TestFontes:
             ("67", "204", "Duplicidade de CTe"),
             ("58", "204", "Duplicidade de MDFe"),
             ("58", "247", "Sigla da UF do Emitente diverge da UF autorizadora"),
+            # BP-e (MOC 1.00b §8.2), lido pela posição: sem ela, 218 e 215 saíam trocadas (pdftotext).
+            ("63", "215", "Falha no schema XML"),
+            ("63", "218", "BP-e já está cancelado na base de dados da SEFAZ."),
+            ("63", "224", "BP-e já está substituído na base de dados da SEFAZ."),
+            (
+                "63",
+                "458",
+                "UF e Município de início e fim da viagem do BP-e substituto devem ser iguais aos "
+                "informados no BP-e substituído",
+            ),
+            ("63", "539", "Duplicidade de BP-e, com diferença na Chave de Acesso"),
             ("62", "204", "Duplicidade de NFCom"),
             ("62", "203", "Emissor não habilitado para emissão da NFCom"),
             ("76", "204", "Duplicidade de NFGas"),
@@ -156,8 +168,8 @@ class TestRegras:
         chaves = [(r["fonte"], r["codigo"]) for r in dados["rejeicoes"]]
         assert len(chaves) == len(set(chaves))
         por_fonte = {r["fonte"]: r["mensagem"] for r in dados["rejeicoes"] if r["codigo"] == "204"}
-        assert set(por_fonte) == {"nfe", "cte", "mdfe", "nfcom", "nfag", "nfgas"}
-        assert len(set(por_fonte.values())) == 6
+        assert set(por_fonte) == {"nfe", "cte", "mdfe", "bpe", "nfcom", "nfag", "nfgas"}
+        assert len(set(por_fonte.values())) == 7
 
     def test_codigo_com_regras_diferentes_nao_perde_nenhuma(self) -> None:
         dados = json.loads(extrair_rejeicoes.SAIDA.read_text(encoding="utf-8"))
@@ -198,7 +210,7 @@ class TestOrientacao:
         consultar = [r for r in rejeicoes.listar() if r.classe is rejeicoes.CONSULTAR]
         assert {(r.fonte, r.codigo) for r in consultar} == {
             (fonte, codigo)
-            for fonte in ("nfe", "cte", "mdfe", "nfcom", "nfag", "nfgas")
+            for fonte in ("nfe", "cte", "mdfe", "bpe", "nfcom", "nfag", "nfgas")
             for codigo in ("204", "539")
         } | {("dce", "451"), ("dce", "452"), ("dce", "453")}
         # 453 da DC-e não diz "Duplicidade": é a mesma DC-e já cancelada na base (Anexo I, B06-30).
@@ -357,3 +369,46 @@ def test_schemas_novos_nao_renomeiam_os_publicados_por_colisao() -> None:
         if n.startswith(("app__api__v1__rejeicoes", "app__api__v1__capacidades"))
     ]
     assert "FonteOut" in esquemas and not colididos, colididos
+
+
+class TestTabelaDoBpe:
+    """MOC BP-e 1.00b, Visão Geral, §8.2: tabela lida pela posição na página, com contagem e amostra conferidas."""
+
+    ARQUIVO = RAIZ / "sources/oficiais/insumos-2026-12-03/bpe/manuais/MOC-BPe-VisaoGeral-v1.00b.pdf"
+
+    def test_contagem_confere_com_o_layout_e_cada_codigo_aparece_uma_vez(self) -> None:
+        itens = extrair_rejeicoes.extrair_tabela_bpe(self.ARQUIVO)
+        codigos = [item["codigo"] for item in itens]
+        assert len(itens) == extrair_rejeicoes.contar_tabela_bpe(self.ARQUIVO) == 182
+        assert len(set(codigos)) == len(codigos) and codigos == sorted(codigos)
+        resultados = [i["codigo"] for i in itens if i["tipo"] == "resultado"]
+        assert resultados == [
+            "100", "101", "102", "107", "108", "109", "134", "135", "136", "137", "138", "150"
+        ]  # fmt: skip
+
+    def test_mensagem_de_duas_linhas_e_complemento_fora(self) -> None:
+        por_codigo = {
+            i["codigo"]: i["mensagem"] for i in extrair_rejeicoes.extrair_tabela_bpe(self.ARQUIVO)
+        }
+        assert por_codigo["460"] == (
+            "Passageiro do BP-e substituto deve ser igual ao informado no BP-e substituído para "
+            "operação de remarcação"
+        )
+        assert por_codigo["204"] == "Duplicidade de BP-e"
+        assert por_codigo["205"] == "Emitente em situação irregular perante o Fisco"
+
+    def test_classes_do_bpe(self) -> None:
+        assert rejeicoes.buscar("63", "100").classe.nome == "RESULTADO"
+        assert rejeicoes.buscar("63", "204").classe.nome == "CONSULTAR_SITUACAO"
+        assert rejeicoes.buscar("63", "999").classe.nome == "NAO_CATALOGADO"
+        assert rejeicoes.buscar("63", "215").classe.nome == "CORRIGIR_PEDIDO"
+
+    def test_pdf_sem_o_fim_da_secao_e_recusado(self, monkeypatch) -> None:
+        monkeypatch.setattr(extrair_rejeicoes, "_FIM_BPE", __import__("re").compile("^nunca$"))
+        with pytest.raises(ValueError, match=r"8\.3"):
+            extrair_rejeicoes.extrair_tabela_bpe(self.ARQUIVO)
+
+    def test_contagem_divergente_derruba_a_extracao(self, monkeypatch) -> None:
+        monkeypatch.setattr(extrair_rejeicoes, "contar_tabela_bpe", lambda arquivo: 0)
+        with pytest.raises(ValueError, match="não confere"):
+            extrair_rejeicoes.montar()

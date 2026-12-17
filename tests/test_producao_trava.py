@@ -59,6 +59,7 @@ JUSTIFICATIVA = "Cliente desistiu da compra antes da entrega"
 #: os testes que já provavam a trava daquela família.
 AQUI = "aqui"
 PROVA_NFSE = "tests/test_nfse_producao_habilitada.py"
+PROVA_BPE = "tests/test_bpe_producao.py"
 PROVA_V2 = "tests/test_contrato_v2_credenciais.py (_exigir_producao: habilitação, escopo e 409 até ONB-106)"
 
 #: Rota (`módulo.função`) que transmite com efeito fiscal → (modelo, prova).
@@ -101,6 +102,15 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "transportes_eventos_mdfe.pagamento_operacao_mdfe": ("mdfe", AQUI),
     "transportes_eventos_mdfe.alteracao_pagamento_mdfe": ("mdfe", AQUI),
     "transportes_eventos_mdfe.confirmacao_servico_mdfe": ("mdfe", AQUI),
+    # BP-e (normal, TM e TA): a trava está na rota, antes do certificado, do número, da linha e da rede, e no serviço
+    # do evento (pelo ambiente do documento gravado); a prova pela API é `tests/test_bpe_producao.py`.
+    "bpe.emitir_bpe": ("bpe", PROVA_BPE),
+    "bpe.registrar_evento_bpe": ("bpe", PROVA_BPE),
+    "bpe_variantes.emitir": ("bpe-tm/bpe-ta", PROVA_BPE),
+    "bpe_variantes.registrar_evento": ("bpe-tm/bpe-ta", PROVA_BPE),
+    # `/v2/bpe*`: `exigir_ambiente` → `_exigir_producao` (409 até a homologação real) e, no evento, o serviço.
+    "v2.bpe.emitir": ("bpe/bpe-tm/bpe-ta", PROVA_V2),
+    "v2.bpe.pedir_evento": ("bpe/bpe-tm/bpe-ta", PROVA_BPE),
     "nf3e.emitir_nf3e": ("nf3e", AQUI),
     "nf3e.cancelar_nf3e": ("nf3e", AQUI),
     "dce.emitir_dce": ("dce", AQUI),
@@ -202,6 +212,10 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
     "lotes.ver_webhook": "leitura local",
     "lotes.confirmar_rotacao_webhook": "configuração de webhook do tenant",
     "lotes.listar_entregas": "leitura local",
+    "bpe.status_bpe": "status do serviço do BP-e: consulta (produção exige escopo de emissão, `exigir_escopo_de_consulta`)",
+    "bpe.consultar_bpe": "situação do BP-e: consulta (produção exige escopo de emissão, `exigir_escopo_de_consulta`)",
+    "bpe_variantes.consultar": "situação do BP-e TM/TA: consulta (produção exige escopo de emissão)",
+    "v2.bpe.reconsultar": "consulta a situação do BP-e v2 gravado (produção exige escopo de emissão)",
     "documentos.reconsultar_documento": "consulta a situação do documento v2 gravado",
     "documentos.reconsultar_evento": "consulta a situação do evento v2 gravado",
     "operacoes.status_servico": "status do serviço: consulta",
@@ -451,6 +465,7 @@ def test_catalogo_orienta_com_a_mesma_lista() -> None:
         ("57", "cte"),
         ("67", "cteos"),
         ("58", "mdfe"),
+        ("63", "bpe"),
         ("66", "nf3e"),
         ("99", "dce"),
         ("98", "98"),

@@ -1,4 +1,5 @@
-"""Extrai os códigos de rejeição dos Anexos I oficiais (NF-e/NFC-e, CT-e/CT-e OS, MDF-e e DC-e) para `data/rejeicoes.json`.
+"""Extrai os códigos de rejeição dos Anexos I oficiais (NF-e/NFC-e, CT-e/CT-e OS, MDF-e e DC-e) e do MOC do BP-e para
+`data/rejeicoes.json`.
 
 Cada código sai com a mensagem literal do autorizador (`xMotivo`), o arquivo de origem e o SHA-256 dele. O
 motor não escreve código, mensagem nem regra: o que não está no PDF oficial não entra.
@@ -7,6 +8,10 @@ motor não escreve código, mensagem nem regra: o que não está no PDF oficial 
 - **CT-e e CT-e OS** (MOC 4.00, Anexo I) e **MDF-e** (MOC 3.00b, Anexo I): as tabelas de regras de validação,
   que trazem o identificador da regra, a condição que a dispara, o código e a mensagem. A coluna da mensagem é
   lida pelo layout do PDF, porque o texto corrido embaralha a quebra de linha da célula.
+- **BP-e** (MOC 1.00b, Visão Geral, §8.2 "Mensagens de Erro"): tabela código e mensagem. Nem o texto corrido nem o
+  layout do `pypdf` a reproduzem (as linhas de continuação das mensagens de duas linhas saem agrupadas no fim da
+  página); ela é lida pela **posição** de cada trecho na página: a linha é o `y`, o código está na primeira coluna e
+  a mensagem (com a continuação) na segunda. A contagem é conferida com a do layout do `pypdf`.
 
 Uso::
 
@@ -51,6 +56,12 @@ FONTES: tuple[dict[str, Any], ...] = (
         "modelos": ["58"],
         "titulo": "MOC MDF-e 3.00b, Anexo I, regras de validação",
         "arquivo": f"{_BASE}/mdfe/manuais/MDFe-Anexo-I-Leiaute-RV.pdf",
+    },
+    {
+        "id": "bpe",
+        "modelos": ["63"],
+        "titulo": "MOC BP-e 1.00b, Visão Geral, §8.2 Mensagens de Erro",
+        "arquivo": f"{_BASE}/bpe/manuais/MOC-BPe-VisaoGeral-v1.00b.pdf",
     },
     {
         "id": "nfcom",
@@ -277,6 +288,80 @@ def extrair_regras(texto: str) -> list[dict[str, Any]]:
     return itens
 
 
+_INICIO_BPE = "Tabela de códigos de erros e descrições das mensagens de erro específicas do BP-e"
+_FIM_BPE = re.compile(r"^8\.3\s")
+_CODIGO_BPE = re.compile(r"^[0-9]{3}$")
+_CABECALHO_BPE = ("Projeto", "Bilhete de Passagem Eletr", "MOC 1.00b", "Página")
+#: Distância máxima, em pontos, entre o `y` do código e o da mensagem da mesma linha da tabela.
+_MESMA_LINHA = 2.0
+
+
+def _linhas_posicionadas(pagina: Any) -> list[list[tuple[float, str]]]:
+    """Trechos de texto da página agrupados por linha (`y`), de cima para baixo e da esquerda para a direita."""
+    trechos: list[tuple[float, float, str]] = []
+
+    def visitar(texto: str, cm: list[float], tm: list[float], _fd: Any, _fs: Any) -> None:
+        if texto.strip():
+            trechos.append((tm[5] * cm[3] + cm[5], tm[4] * cm[0] + cm[4], texto))
+
+    pagina.extract_text(visitor_text=visitar)
+    linhas: dict[float, list[tuple[float, str]]] = {}
+    for y, x, texto in trechos:
+        chave = next((k for k in linhas if abs(k - y) < _MESMA_LINHA), y)
+        linhas.setdefault(chave, []).append((x, texto))
+    return [sorted(linhas[y]) for y in sorted(linhas, reverse=True)]
+
+
+def extrair_tabela_bpe(arquivo: Path) -> list[dict[str, Any]]:
+    """§8.2 do MOC BP-e: `RESULTADO DO PROCESSAMENTO` (tipo resultado) e `MOTIVOS DE NÃO ATENDIMENTO` (rejeição).
+
+    A continuação da mensagem é a linha seguinte só com a segunda coluna; a que começa com `[` é o modelo do
+    complemento (`[nProt:...]`) e não entra, como nas regras do CT-e e do MDF-e.
+    """
+    itens: list[dict[str, Any]] = []
+    dentro, tipo, aberta = False, "resultado", False
+    for pagina in PdfReader(str(arquivo)).pages:
+        for linha in _linhas_posicionadas(pagina):
+            texto = "".join(t for _, t in linha).strip()
+            if not dentro:
+                dentro = texto.startswith(_INICIO_BPE)
+                continue
+            if _FIM_BPE.match(texto):
+                return itens
+            if texto.startswith(_CABECALHO_BPE):
+                continue
+            if "MOTIVOS DE NÃO ATENDIMENTO" in texto:
+                tipo = "rejeicao"
+                continue
+            primeiro = linha[0][1].strip()
+            if _CODIGO_BPE.match(primeiro) and len(linha) > 1:
+                mensagem = "".join(t for _, t in linha[1:])
+                itens.append(
+                    {
+                        "codigo": primeiro,
+                        "tipo": tipo,
+                        "mensagem": _REJEICAO.sub("", mensagem.strip(), count=1),
+                        "regra": None,
+                        "condicao": None,
+                    }
+                )
+                aberta = True
+            elif itens and not texto.startswith("CÓDIGO"):
+                if texto.startswith("["):
+                    aberta = False
+                elif aberta:
+                    itens[-1]["mensagem"] += " " + texto
+    raise ValueError("§8.3 não encontrado depois da tabela de mensagens de erro do BP-e")
+
+
+def contar_tabela_bpe(arquivo: Path) -> int:
+    """Conferência independente: linhas `NNN  texto` do §8.2 no layout do `pypdf` (sem as posições)."""
+    texto = _texto(arquivo, layout=True)
+    inicio = texto.index(_INICIO_BPE)
+    fim = texto.index("8.3  Tratamento de caracteres", inicio)
+    return len(re.findall(r"(?m)^\s+[0-9]{3}\s{2,}\S", texto[inicio:fim]))
+
+
 def _reunir(itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Um registro por código **de uma fonte**: a primeira ocorrência dá `mensagem`, `regra` e `condicao`.
 
@@ -315,6 +400,10 @@ def montar() -> dict[str, Any]:
             itens = extrair_tabelas_nfe(_texto(arquivo, layout=False))
         elif fonte["id"] == "nfse":
             itens = extrair_planilha_nfse(arquivo)
+        elif fonte["id"] == "bpe":
+            itens = extrair_tabela_bpe(arquivo)
+            if len(itens) != contar_tabela_bpe(arquivo):
+                raise ValueError("a tabela do §8.2 do BP-e não confere com a contagem do layout")
         else:
             itens = extrair_regras(_texto(arquivo, layout=True))
         complementos = [RAIZ / caminho for caminho in fonte.get("complementos", ())]

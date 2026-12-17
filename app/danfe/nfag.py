@@ -43,7 +43,7 @@ from app.danfe.comum import (
     protocolo_com_data,
     qr_para_imagem,
 )
-from app.danfe.nfcom import _cnpj_cpf, _data, _endereco, _valor, moeda
+from app.danfe.nfcom import _cnpj_cpf, _data, _endereco, _valor, moeda, total_do_dfe
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from notasbr.xml_util import filhos, local, navegar, parse_seguro, primeiro, texto
 
@@ -155,6 +155,7 @@ def extrair_danfag(xml: bytes) -> DadosDanfag:
             ("NRO. DA FATURA", _valor(fatura, "nFat")),
             ("VENCIMENTO", _data(_valor(fatura, "dVencFat"))),
             ("TOTAL A PAGAR", moeda(_valor(total, "vNF"))),
+            *total_do_dfe(total),
             ("MÊS DE REFERÊNCIA", _valor(fatura, "CompetFat")),
             ("TIPO DE LIGAÇÃO", _valor(ligacao, "tpLigacao")),
         ],

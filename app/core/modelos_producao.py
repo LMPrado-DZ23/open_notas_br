@@ -18,6 +18,9 @@ MODELO_NFCE = "nfce"
 MODELO_CTE = "cte"
 MODELO_CTEOS = "cteos"
 MODELO_MDFE = "mdfe"
+MODELO_BPE = "bpe"
+MODELO_BPE_TM = "bpe-tm"
+MODELO_BPE_TA = "bpe-ta"
 MODELO_NF3E = "nf3e"
 MODELO_DCE = "dce"
 MODELO_NFSE_NACIONAL = "nfse-nacional"
@@ -33,6 +36,9 @@ MODELOS_HABILITAVEIS: tuple[str, ...] = (
     MODELO_CTE,
     MODELO_CTEOS,
     MODELO_MDFE,
+    MODELO_BPE,
+    MODELO_BPE_TM,
+    MODELO_BPE_TA,
     MODELO_NFSE_NACIONAL,
     MODELO_NFSE_MUNICIPAL,
     MODELO_NFCOM,
@@ -50,6 +56,9 @@ else:
 
 __all__ = [
     "MODELOS_HABILITAVEIS",
+    "MODELO_BPE",
+    "MODELO_BPE_TA",
+    "MODELO_BPE_TM",
     "MODELO_CTE",
     "MODELO_CTEOS",
     "MODELO_DCE",

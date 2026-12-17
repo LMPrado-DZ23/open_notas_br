@@ -32,6 +32,15 @@
       "sha256": "823ca492144eb928821c8ac6d5440f7625397d7b90a770003256559c6d6abe78"
     },
     {
+      "id": "bpe",
+      "modelos": [
+        "63"
+      ],
+      "titulo": "MOC BP-e 1.00b, Visão Geral, §8.2 Mensagens de Erro",
+      "arquivo": "sources/oficiais/insumos-2026-12-03/bpe/manuais/MOC-BPe-VisaoGeral-v1.00b.pdf",
+      "sha256": "bfa96ed9a3b5633ec2082d00a4058db1a282ada45e471479206ed2629221d147"
+    },
+    {
       "id": "nfcom",
       "modelos": [
         "62"
@@ -12516,6 +12525,1826 @@
           "condicao": "Se MDFe for gerado por um Provedor de Assinatura e Autorização (PAA) (grupo:infPAA):"
         }
       ],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "100",
+      "tipo": "resultado",
+      "mensagem": "Autorizado o uso do BP-e",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "101",
+      "tipo": "resultado",
+      "mensagem": "Cancelamento de BP-e homologado",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "102",
+      "tipo": "resultado",
+      "mensagem": "Substituição de BP-e homologada",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "107",
+      "tipo": "resultado",
+      "mensagem": "Serviço em Operação",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "108",
+      "tipo": "resultado",
+      "mensagem": "Serviço Paralisado Momentaneamente (curto prazo)",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "109",
+      "tipo": "resultado",
+      "mensagem": "Serviço Paralisado sem Previsão",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "134",
+      "tipo": "resultado",
+      "mensagem": "Evento registrado com alerta para situação",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "135",
+      "tipo": "resultado",
+      "mensagem": "Evento registrado e vinculado a BP-e",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "136",
+      "tipo": "resultado",
+      "mensagem": "Evento registrado, mas não vinculado a BP-e",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "137",
+      "tipo": "resultado",
+      "mensagem": "Nenhum documento localizado",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "138",
+      "tipo": "resultado",
+      "mensagem": "Documento localizado",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "150",
+      "tipo": "resultado",
+      "mensagem": "Autorizado o uso do BP-e, autorização fora do prazo",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "203",
+      "tipo": "rejeicao",
+      "mensagem": "Emissor não habilitado para emissão do BP-e",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "204",
+      "tipo": "rejeicao",
+      "mensagem": "Duplicidade de BP-e",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "205",
+      "tipo": "rejeicao",
+      "mensagem": "Emitente em situação irregular perante o Fisco",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "207",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ do emitente inválido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "209",
+      "tipo": "rejeicao",
+      "mensagem": "IE do emitente inválida",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "211",
+      "tipo": "rejeicao",
+      "mensagem": "Dados de identificação do passageiro devem ser informados para interestadual",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "212",
+      "tipo": "rejeicao",
+      "mensagem": "Data/hora de emissão BP-e posterior a data/hora de recebimento",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "213",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ-Base do Emitente difere do CNPJ-Base do Certificado Digital",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "214",
+      "tipo": "rejeicao",
+      "mensagem": "Tamanho da mensagem excedeu o limite estabelecido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "215",
+      "tipo": "rejeicao",
+      "mensagem": "Falha no schema XML",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "216",
+      "tipo": "rejeicao",
+      "mensagem": "Chave de Acesso difere da cadastrada",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "217",
+      "tipo": "rejeicao",
+      "mensagem": "BP-e não consta na base de dados da SEFAZ",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "218",
+      "tipo": "rejeicao",
+      "mensagem": "BP-e já está cancelado na base de dados da SEFAZ.",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "219",
+      "tipo": "rejeicao",
+      "mensagem": "Data-hora do embarque não pode ser superior a 1 ano da data de emissão",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "220",
+      "tipo": "rejeicao",
+      "mensagem": "Vedado cancelamento de BP-e com data/hora de embarque maior que data/hora atual",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "221",
+      "tipo": "rejeicao",
+      "mensagem": "Prazo para geração do evento de não embarque superior ao limite tolerado em relação a data- hora do embarque",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "222",
+      "tipo": "rejeicao",
+      "mensagem": "Protocolo de Autorização de Uso difere do cadastrado",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "223",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ do transmissor do arquivo difere do CNPJ do transmissor da consulta",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "224",
+      "tipo": "rejeicao",
+      "mensagem": "BP-e já está substituído na base de dados da SEFAZ.",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "226",
+      "tipo": "rejeicao",
+      "mensagem": "Código da UF do Emitente diverge da UF autorizadora",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "227",
+      "tipo": "rejeicao",
+      "mensagem": "Erro na composição do Campo ID",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "228",
+      "tipo": "rejeicao",
+      "mensagem": "BP-e com Data-Hora de Emissão muito atrasada",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "229",
+      "tipo": "rejeicao",
+      "mensagem": "IE do emitente não informada",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "230",
+      "tipo": "rejeicao",
+      "mensagem": "IE do emitente não cadastrada",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "231",
+      "tipo": "rejeicao",
+      "mensagem": "IE do emitente não vinculada ao CNPJ",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "233",
+      "tipo": "rejeicao",
+      "mensagem": "Código da UF do emitente difere da Sigla da UF do Emitente",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "234",
+      "tipo": "rejeicao",
+      "mensagem": "Evento de não embarque deve ser posterior a data-hora do embarque",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "235",
+      "tipo": "rejeicao",
+      "mensagem": "Prazo para alteração de poltrona excedido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "236",
+      "tipo": "rejeicao",
+      "mensagem": "Chave de Acesso inválida",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "237",
+      "tipo": "rejeicao",
+      "mensagem": "Poltrona indicada na alteração deve ser diferente da declarada no BP-e",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "239",
+      "tipo": "rejeicao",
+      "mensagem": "Versão informada para o BP-e não suportada",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "240",
+      "tipo": "rejeicao",
+      "mensagem": "Cancelamento - Irregularidade Fiscal do Emitente",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "243",
+      "tipo": "rejeicao",
+      "mensagem": "XML Mal Formado",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "244",
+      "tipo": "rejeicao",
+      "mensagem": "Falha na descompactação da área de dados",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "247",
+      "tipo": "rejeicao",
+      "mensagem": "Sigla da UF do Emitente diverge da UF autorizadora",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "249",
+      "tipo": "rejeicao",
+      "mensagem": "UF da Chave de Acesso diverge da UF autorizadora",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "252",
+      "tipo": "rejeicao",
+      "mensagem": "Ambiente informado diverge do Ambiente de recebimento",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "253",
+      "tipo": "rejeicao",
+      "mensagem": "Digito Verificador da chave de acesso composta inválido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "254",
+      "tipo": "rejeicao",
+      "mensagem": "Data-hora do embarque deve ser maior ou igual data de emissão",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "280",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor inválido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "281",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor Data Validade",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "282",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor sem CNPJ",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "283",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor - erro Cadeia de Certificação",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "284",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor revogado",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "285",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor difere ICP-Brasil",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "286",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor erro no acesso a LCR",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "287",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Transmissor sem CNPJ ou CPF",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "290",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura inválido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "291",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura Data Validade",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "292",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura sem CNPJ",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "293",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura - erro Cadeia de Certificação",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "294",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura revogado",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "295",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura difere ICP-Brasil",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "296",
+      "tipo": "rejeicao",
+      "mensagem": "Certificado Assinatura erro no acesso a LCR",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "297",
+      "tipo": "rejeicao",
+      "mensagem": "Assinatura difere do calculado",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "298",
+      "tipo": "rejeicao",
+      "mensagem": "Assinatura difere do padrão do Projeto",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "401",
+      "tipo": "rejeicao",
+      "mensagem": "Valor de desconto deve ser informado quando indicado o tipo de benefício",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "402",
+      "tipo": "rejeicao",
+      "mensagem": "XML da área de dados com codificação diferente de UTF-8",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "403",
+      "tipo": "rejeicao",
+      "mensagem": "Valor pago difere do Valor Total menos o desconto concedido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "404",
+      "tipo": "rejeicao",
+      "mensagem": "Uso de prefixo de namespace não permitido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "405",
+      "tipo": "rejeicao",
+      "mensagem": "Município de início da viagem inexistente",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "406",
+      "tipo": "rejeicao",
+      "mensagem": "Município de fim da viagem inexistente",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "407",
+      "tipo": "rejeicao",
+      "mensagem": "Código de Município diverge da UF do Emitente do BP-e",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "408",
+      "tipo": "rejeicao",
+      "mensagem": "Município do Emitente inexistente",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "409",
+      "tipo": "rejeicao",
+      "mensagem": "Código de Município diverge da UF de início da viagem do BP-e",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "410",
+      "tipo": "rejeicao",
+      "mensagem": "Código de Município diverge da UF de fim da viagem do BP-e",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "411",
+      "tipo": "rejeicao",
+      "mensagem": "Código de Município inválido para viagem ao exterior",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "412",
+      "tipo": "rejeicao",
+      "mensagem": "Documento autorizado ao XML duplicado no BP-e",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "413",
+      "tipo": "rejeicao",
+      "mensagem": "Consulta a uma Chave de Acesso muito antiga",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "414",
+      "tipo": "rejeicao",
+      "mensagem": "O Termo de Autorização de Serviço Regular (TAR) deve ser informado para modal rodoviário",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "415",
+      "tipo": "rejeicao",
+      "mensagem": "Data e Justificativa de entrada em contingência não devem ser informadas para tipo de emissão igual a Normal.",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "416",
+      "tipo": "rejeicao",
+      "mensagem": "Data e Justificativa de entrada em contingência devem ser informadas",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "417",
+      "tipo": "rejeicao",
+      "mensagem": "Data de entrada em contingência posterior ou igual a data de emissão.",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "418",
+      "tipo": "rejeicao",
+      "mensagem": "UF do Emitente não permite emissão Off-line",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "419",
+      "tipo": "rejeicao",
+      "mensagem": "Viagem sem conexão com trecho inválido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "420",
+      "tipo": "rejeicao",
+      "mensagem": "Viagem com conexão com um dos trechos inválido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "421",
+      "tipo": "rejeicao",
+      "mensagem": "Ano do BP-e informado na chave de acesso inválido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "422",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ do comprador inválido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "423",
+      "tipo": "rejeicao",
+      "mensagem": "CPF do comprador inválido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "424",
+      "tipo": "rejeicao",
+      "mensagem": "Código de Município diverge da UF de localização comprador",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "425",
+      "tipo": "rejeicao",
+      "mensagem": "Município do comprador inexistente",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "426",
+      "tipo": "rejeicao",
+      "mensagem": "Código de Município inválido para comprador residente no exterior",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "427",
+      "tipo": "rejeicao",
+      "mensagem": "IE do comprador inválida",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "428",
+      "tipo": "rejeicao",
+      "mensagem": "IE do comprador não cadastrada",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "429",
+      "tipo": "rejeicao",
+      "mensagem": "IE do comprador não vinculada ao CNPJ",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "430",
+      "tipo": "rejeicao",
+      "mensagem": "IE do Comprador não informada",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "431",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ da Agência inválido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "432",
+      "tipo": "rejeicao",
+      "mensagem": "Código de Município diverge da UF de localização da Agência",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "433",
+      "tipo": "rejeicao",
+      "mensagem": "Município da Agência inexistente",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "434",
+      "tipo": "rejeicao",
+      "mensagem": "Valor total do bilhete superior ao limite permitido (R$ 999.999,99)",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "435",
+      "tipo": "rejeicao",
+      "mensagem": "Valor do imposto não corresponde à base de cálculo X alíquota",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "436",
+      "tipo": "rejeicao",
+      "mensagem": "Valor da soma dos componentes não corresponde ao valor total do bilhete",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "437",
+      "tipo": "rejeicao",
+      "mensagem": "Descrição do Tipo do desconto deve ser informada",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "438",
+      "tipo": "rejeicao",
+      "mensagem": "BP-e com somatório dos pagamentos diferente do total pago",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "439",
+      "tipo": "rejeicao",
+      "mensagem": "Grupo BP-e de Substituição deve ser informado para o BP-e de Substituição",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "440",
+      "tipo": "rejeicao",
+      "mensagem": "Grupo BP-e de Substituição não deve informado para o BP-e Normal",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "449",
+      "tipo": "rejeicao",
+      "mensagem": "BP-e a ser substituído inexistente",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "450",
+      "tipo": "rejeicao",
+      "mensagem": "BP-e substituído com diferença de Chave de Acesso",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "451",
+      "tipo": "rejeicao",
+      "mensagem": "BP-e a ser substituído deve estar na situação Autorizado o Uso",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "452",
+      "tipo": "rejeicao",
+      "mensagem": "BP-e a ser substituído não pode ter sido substituído anteriormente",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "453",
+      "tipo": "rejeicao",
+      "mensagem": "BP-e a ser substituído com data/hora de embarque anterior a data-hora atual sem evento de Não Embarque associado",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "454",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ do emitente do BP-e substituto deve ser igual ao informado no BP-e substituído",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "455",
+      "tipo": "rejeicao",
+      "mensagem": "IE do emitente do BP-e substituto deve ser igual à informada no BP-e substituído",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "456",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ/CPF do comprador do BP-e substituto deve ser igual ao informado no BP-e substituído",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "457",
+      "tipo": "rejeicao",
+      "mensagem": "IE do comprador do BP-e substituto deve ser igual à informada no BP-e substituído",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "458",
+      "tipo": "rejeicao",
+      "mensagem": "UF e Município de início e fim da viagem do BP-e substituto devem ser iguais aos informados no BP-e substituído",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "459",
+      "tipo": "rejeicao",
+      "mensagem": "Não é permitido transferir titularidade de BP-e com desconto/benefício concedido no bilhete",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "460",
+      "tipo": "rejeicao",
+      "mensagem": "Passageiro do BP-e substituto deve ser igual ao informado no BP-e substituído para operação de remarcação",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "461",
+      "tipo": "rejeicao",
+      "mensagem": "Passageiro do BP-e substituto deve ser diferente ao informado no BP-e substituído para operação de transferência",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "462",
+      "tipo": "rejeicao",
+      "mensagem": "Data/hora do embarque do BP-e substituto deve ser diferente do informado no BP-e substituído para operação de remarcação",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "463",
+      "tipo": "rejeicao",
+      "mensagem": "Data/hora do embarque do BP-e substituto deve ser igual ao informado no BP-e substituído para operação de transferência",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "464",
+      "tipo": "rejeicao",
+      "mensagem": "Data/hora do embarque e Passageiro do BP-e substituto devem ser diferentes aos informados no BP-e substituído em operação de transferência e remarcação",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "465",
+      "tipo": "rejeicao",
+      "mensagem": "A autorização do BP-e de substituição deve ocorrer em até 1 ano da data de autorização do BP-e Normal originalmente autorizado",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "466",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ autorizado para download inválido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "467",
+      "tipo": "rejeicao",
+      "mensagem": "CPF autorizado para download inválido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "475",
+      "tipo": "rejeicao",
+      "mensagem": "Não informados os dados do cartão de crédito/débito nas formas de pagamento",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "477",
+      "tipo": "rejeicao",
+      "mensagem": "Pagamento com cartão de crédito em sistema de automação não integrado",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "478",
+      "tipo": "rejeicao",
+      "mensagem": "Não informados os dados da operação de pagamento por cartão de crédito / débito",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "479",
+      "tipo": "rejeicao",
+      "mensagem": "Endereço do site da UF da Consulta via QR Code diverge do previsto",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "481",
+      "tipo": "rejeicao",
+      "mensagem": "Parâmetro chave de acesso do QR Code divergente do BP-e",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "482",
+      "tipo": "rejeicao",
+      "mensagem": "Parâmetro sign não informado no QR Code para emissão em contingência",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "484",
+      "tipo": "rejeicao",
+      "mensagem": "A data-hora da conexão deve ser informada para viagem conexão",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "485",
+      "tipo": "rejeicao",
+      "mensagem": "A data-hora da conexão não deve ser informada para viagem normal ou trecho inicial",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "486",
+      "tipo": "rejeicao",
+      "mensagem": "A data-hora da conexão deve ser maior que a data-hora do embarque",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "487",
+      "tipo": "rejeicao",
+      "mensagem": "O BP-e de substituto de transferência deve informar os dados do passageiro",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "488",
+      "tipo": "rejeicao",
+      "mensagem": "Parâmetro sign não deve ser informado no QR Code para emissão Normal",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "491",
+      "tipo": "rejeicao",
+      "mensagem": "A identificação do passageiro é obrigatória na substituição por transferência",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "492",
+      "tipo": "rejeicao",
+      "mensagem": "CPF do Passageiro do BP-e substituto deve ser igual ao informado no BP-e substituído para operação de remarcação",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "493",
+      "tipo": "rejeicao",
+      "mensagem": "Documento do Passageiro do BP-e substituto deve ser igual ao informado no BP-e substituído para operação de remarcação",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "494",
+      "tipo": "rejeicao",
+      "mensagem": "CPF do Passageiro do BP-e substituto deve ser diferente ao informado no BP-e substituído para operação de transferência",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "495",
+      "tipo": "rejeicao",
+      "mensagem": "Documento do Passageiro do BP-e substituto deve ser diferente ao informado no BP-e substituído para operação de transferência",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "496",
+      "tipo": "rejeicao",
+      "mensagem": "Assinatura do QR-Code difere do calculado",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "497",
+      "tipo": "rejeicao",
+      "mensagem": "CPF do passageiro inválido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "498",
+      "tipo": "rejeicao",
+      "mensagem": "Tipo de serviço inválido para o modal de transporte",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "499",
+      "tipo": "rejeicao",
+      "mensagem": "Valor do imposto superior ao valor do BP-e",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "500",
+      "tipo": "rejeicao",
+      "mensagem": "O tipo desconto deve ser informado",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "501",
+      "tipo": "rejeicao",
+      "mensagem": "Valor do BP-e sem desconto deve ser maior que zero",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "502",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ da credenciadora do cartão inválido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "503",
+      "tipo": "rejeicao",
+      "mensagem": "Código de Município inválido para Agência do exterior",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "504",
+      "tipo": "rejeicao",
+      "mensagem": "Cancelamento não permitido, BP-e possui evento de não embarque",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "505",
+      "tipo": "rejeicao",
+      "mensagem": "UF de início da viagem deve ser igual a UF do emitente do BP-e",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "506",
+      "tipo": "rejeicao",
+      "mensagem": "BP-e Normal com data de validade diferente de 1 ano da data de emissão",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "507",
+      "tipo": "rejeicao",
+      "mensagem": "BP-e Substituição com data de validade diferente do BP-e Normal",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "508",
+      "tipo": "rejeicao",
+      "mensagem": "Chave de acesso do BP-e substituído inválida",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "510",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ do responsável técnico inválido (zerado ou dígito inválido)",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "511",
+      "tipo": "rejeicao",
+      "mensagem": "Código do desconto deve ser informado para tipo 99 - Outros",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "539",
+      "tipo": "rejeicao",
+      "mensagem": "Duplicidade de BP-e, com diferença na Chave de Acesso",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "598",
+      "tipo": "rejeicao",
+      "mensagem": "Usar somente o namespace padrão do BP-e",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "599",
+      "tipo": "rejeicao",
+      "mensagem": "Não é permitida a presença de caracteres de edição no início/fim da mensagem ou entre as tags da mensagem",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "600",
+      "tipo": "rejeicao",
+      "mensagem": "Chave de Acesso difere da existente em BD",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "627",
+      "tipo": "rejeicao",
+      "mensagem": "CNPJ do autor do evento inválido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "628",
+      "tipo": "rejeicao",
+      "mensagem": "Erro Atributo ID do evento não corresponde à concatenação dos campos (“ID” + tpEvento + chBPe + nSeqEvento)",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "629",
+      "tipo": "rejeicao",
+      "mensagem": "O tpEvento informado inválido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "630",
+      "tipo": "rejeicao",
+      "mensagem": "Falha no Schema XML específico para o evento",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "631",
+      "tipo": "rejeicao",
+      "mensagem": "Duplicidade de evento",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "632",
+      "tipo": "rejeicao",
+      "mensagem": "O autor do evento diverge do emissor do BP-e",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "633",
+      "tipo": "rejeicao",
+      "mensagem": "O autor do evento não é um órgão autorizado a gerar o evento",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "634",
+      "tipo": "rejeicao",
+      "mensagem": "A data do evento não pode ser menor que a data de emissão do BP-e",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "635",
+      "tipo": "rejeicao",
+      "mensagem": "A data do evento não pode ser maior que a data do processamento",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "636",
+      "tipo": "rejeicao",
+      "mensagem": "O número sequencial do evento é maior que o permitido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "637",
+      "tipo": "rejeicao",
+      "mensagem": "A data do evento não pode ser menor que a data de autorização do BP-e",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "638",
+      "tipo": "rejeicao",
+      "mensagem": "Conexão não permitida para o modal",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "639",
+      "tipo": "rejeicao",
+      "mensagem": "As informações da travessia devem ser preenchidas para modal Aquaviário e tipo de serviço Travessia",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "678",
+      "tipo": "rejeicao",
+      "mensagem": "Uso Indevido",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "679",
+      "tipo": "rejeicao",
+      "mensagem": "Obrigatória as informações do responsável técnico",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "680",
+      "tipo": "rejeicao",
+      "mensagem": "Obrigatória a informação do identificador do CSRT e do Hash do CSRT",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "681",
+      "tipo": "rejeicao",
+      "mensagem": "Alteração de Poltrona não permitida, BP-e possui evento de não embarque",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "682",
+      "tipo": "rejeicao",
+      "mensagem": "Usuário não possui autorização para desconto no Bilhete de Passagem",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "997",
+      "tipo": "rejeicao",
+      "mensagem": "XML do BP-e referenciado indisponível no momento da validação (Existem situações em que o ambiente de autorização trabalha com um banco de dados separado para o arquivo XML)",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
+      "variantes": []
+    },
+    {
+      "fonte": "bpe",
+      "codigo": "999",
+      "tipo": "rejeicao",
+      "mensagem": "Erro não catalogado (informar a msg de erro capturado no tratamento da exceção)",
+      "regra": null,
+      "condicao": null,
+      "regras": [],
       "variantes": []
     },
     {

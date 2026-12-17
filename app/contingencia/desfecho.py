@@ -15,6 +15,7 @@ import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.bpe.variante import da_raiz
 from app.contingencia import servico as contingencia
 from app.contingencia.transmissao import (
     CSTAT_DUPLICIDADE,
@@ -36,17 +37,21 @@ _CONSULTA_TRANSPORTE = {"57": "cte", "67": "cteos", "58": "mdfe"}
 _CONSULTA_PROPRIA = {"66": "nf3e", **{modelo: perfil.slug for modelo, perfil in NUCLEO.items()}}
 
 
-def como_consultar(linha: DocumentoContingencia) -> str:
+def como_consultar(linha: DocumentoContingencia, documento: FiscalDocument | None = None) -> str:
     """Rota que consulta a chave e grava o `proc` quando o autorizador acusa duplicidade."""
     proprio = _CONSULTA_PROPRIA.get(linha.modelo)
     if proprio is not None:
         return f"POST /v1/{proprio}/{linha.chave}/consultar"
-    documento = _CONSULTA_TRANSPORTE.get(linha.modelo)
-    if documento is not None:
+    transporte = _CONSULTA_TRANSPORTE.get(linha.modelo)
+    if transporte is not None:
         return (
-            f"GET /v1/transportes/consulta?documento={documento}&chave={linha.chave}&uf={linha.uf}"
+            f"GET /v1/transportes/consulta?documento={transporte}&chave={linha.chave}&uf={linha.uf}"
             f"&ambiente={linha.ambiente}"
         )
+    if linha.modelo == "63":
+        # BP-e normal, TM e TA têm rota própria; a variante sai da raiz do XML gravado.
+        slug = da_raiz(documento.xml_assinado if documento is not None else None).slug
+        return f"POST /v1/{slug}/{linha.chave}/consultar"
     if linha.modelo == "99":
         return f"POST /v1/dce/{linha.chave}/consultar"
     rota = "nfce" if linha.modelo == "65" else "nfe"
@@ -124,7 +129,7 @@ async def gravar_retorno(
         # I G158; MOC NFCom Anexo I G40; na DC-e, 451 a 453, Anexo I B06-10 a B06-30) — o documento pode estar AUTORIZADO lá. Autorização sem prova que confere
         # também (núcleo: 100/150 sem protocolo desta chave e ambiente). Não é rejeição: consultar a chave e gravar
         # o `proc`.
-        proxima_acao = f"consulte a situação e grave a prova: {como_consultar(linha)}"
+        proxima_acao = f"consulte a situação e grave a prova: {como_consultar(linha, documento)}"
         contingencia.anotar_duplicidade(linha, cstat=retorno.cstat, motivo=retorno.motivo)
     else:
         contingencia.anotar_tentativa(

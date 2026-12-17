@@ -94,7 +94,8 @@ def classe_de(fonte: str, codigo: str, tipo: str) -> Classe:
     nfe = fonte == "nfe"
     if nfe and codigo in ESPERA_NFE:
         return ESPERAR
-    if nfe and codigo == CSTAT_NAO_CATALOGADO:
+    # 999 "Erro não catalogado" na NF-e (Anexo I 4.4.2) e no BP-e (MOC 1.00b §8.2).
+    if fonte in ("nfe", "bpe") and codigo == CSTAT_NAO_CATALOGADO:
         return NAO_CATALOGADO
     if nfe and codigo in CSTAT_PROCESSANDO:
         return PROCESSANDO

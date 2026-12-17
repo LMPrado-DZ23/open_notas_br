@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 import pytest
 from app.core import servicos_soap
 from app.core.servicos_soap import (
+    NS_BPE,
     NS_CTE,
     NS_DCE,
     NS_MDFE,
@@ -46,6 +47,7 @@ _PREFIXO = {
     NS_NFAG: "nfag",
     NS_NFGAS: "nfgas",
     NS_NF3E: "nf3e",
+    NS_BPE: "bpe",
     NS_DCE: "dce",
 }
 #: Namespace do WSDL quando difere do prefixo do elemento de dados: NFAg e NFGás escrevem `nfagDadosMsg`, mas o
@@ -102,6 +104,9 @@ def test_compactacao_so_nas_recepcoes() -> None:
         "cteos.recepcao",
         "ctesimp.recepcao",
         "mdfe.recepcao_sinc",
+        "bpe.recepcao",
+        "bpe.recepcao_tm",
+        "bpe.recepcao_ta",
         "nfcom.recepcao",
         "nfag.recepcao",
         "nfgas.recepcao",

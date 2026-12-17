@@ -1,11 +1,11 @@
 """DC-e (modelo 99): numeração por identidade e documentos em contingência
 
 Revision ID: 0055
-Revises: 0054
+Revises: 0052
 Create Date: 2026-12-15
 
 Dois `CHECK` de modelo ganham o 99, **lidos do catálogo** (`pg_get_constraintdef`) e só acrescidos dele, como a 0054:
-outro lote que amplie os mesmos `CHECK` (o BP-e, feito em paralelo) não perde nada, em qualquer ordem.
+o que outro lote acrescentou (o 63 do BP-e, na 0052) não se perde.
 
 1. `numeracao_identidade.modelo`: o contador da DC-e por tenant, CNPJ, modelo, série e ambiente. O CNPJ é o de **quem
    assina** (marketplace, transportadora ou usuário emitente), que é o da chave (NT 2024.001 §3.1);
@@ -27,7 +27,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0055"
-down_revision: str | None = "0054"
+down_revision: str | None = "0052"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

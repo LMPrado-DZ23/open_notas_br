@@ -994,9 +994,93 @@ grupo G, §3 leiaute), NT CT-e 2026.004 v1.02 (§2 valor líquido e 1054, §6 fo
   aceitam as letras. O CNPJ do emitente e o do destinatário com letras são recusados com `CNPJ_ALFANUMERICO_NAO_ACEITO`
   se a emissão (data de Brasília) for anterior a 06/04/2026 em homologação ou a 06/07/2026 em produção, antes de gastar
   número, como na NF3e. O CNPJ do recebedor segue a vigência do próprio evento de vinculação (NT NFCom 2026.001).
+
+## 2026-12-17 — Junção do BP-e, do BP-e TM e do BP-e TA com o núcleo comum
+
+- **Só as funções comuns, sem segunda implementação.** Idempotência do corpo (`app.core.idempotencia_corpo`: impressão da
+  rota e do pedido, `conferir`, `marca`), cota de emissão (`exigir_cota`), numeração por identidade
+  (`app.dfe_servicos.numeracao`, tabela `numeracao_identidade`, modelo 63), CNPJ e chave (`notasbr.cadastros` e
+  `notasbr.chave`, `Cnpj` e `chave_da_rota` de `app.core.identificadores`), cofre, trilha e contingência.
+- **Numeração: a tabela `numeracao_bpe` sai.** O BP-e, o TM e o TA dividem a sequência da identidade (tenant, CNPJ do
+  emitente, modelo 63, série e ambiente), como já dividiam. A migration 0052 deixou de criar tabela: acrescenta o 63 aos
+  três CHECK de modelo (`webservices_sefaz`, `numeracao_identidade` e `documentos_contingencia`), lidos do catálogo, e
+  vem depois da 0054. A descida recusa com número reservado ou com BP-e em contingência. Nada a migrar: o BP-e não estava
+  no main.
+- **Mesma venda refeita em contingência** (`/v1/bpe`, `/v1/bpe-tm` e `/v1/bpe-ta`): o modo de emissão (`contingencia`)
+  sai da impressão da `Idempotency-Key`, como na NF-e, na NF3e e na NFCom. A repetição devolve o bilhete gravado (pendente
+  de regularização, se foi off-line), sem numerar de novo. Outro corpo, outra variante ou outro documento com a mesma chave
+  é `IDEMPOTENCIA_CONFLITO`, com mensagem fixa.
+- **CNPJ com letras: aceito da emissão ao cancelamento no BP-e e no TM, com a data da NT Conjunta.** A NT Conjunta DF-e
+  2025.001 v1.00 (§1, p. 4) abrange "BPe, BPe TM": o CNPJ de qualquer nível do pedido (emitente, componentes, agência,
+  autorizados, cartão) com letra é recusado com `CNPJ_ALFANUMERICO_NAO_ACEITO` se a emissão (data de Brasília) for anterior
+  a 06/04/2026 em homologação ou a 06/07/2026 em produção, antes de gastar número e de abrir o certificado. A chave
+  carrega as letras nas posições 7 a 20, a consulta aceita a chave em qualquer caixa e o evento sai com o CNPJ do XML.
+- **CNPJ com letras no BP-e TA: aceito, sem data de implantação.** O TA não está na lista da NT Conjunta, e a NT BP-e TA
+  2025.002 v2.00 (§8.2) traz só o cálculo do dígito verificador, sem cronograma; nenhuma outra fonte versionada o trata
+  (as NTs do BP-e, do TM e do TA e o MOC Visão Geral foram lidos). O `TCnpj` do pacote do TA aceita as letras. Como a NFAg
+  e a NFGás, o motor as aceita e não recusa por data: não há data a aplicar, e nenhuma foi inventada.
+- **Vigia da rede sem trava** (`tests/rede_sem_trava.py`): sem violação no modo padrão nem no sensível. A única falha do
+  modo sensível foi de um teste meu, que trocava a auditoria inteira e quebrava também a do certificado.
+- **Fatura do BP-e e a varredura da NFS-e:** a fatura nasce `PROCESSANDO` e a varredura de emissões presas só olha fatura
+  de NFS-e (`tipo_documento`), como em `5cdf65bf`.
+- **O fluxo do BP-e continua o dele** (`app/bpe/servico.py` e as rotas): estados, reserva da emissão em voo, prova do
+  `protBPe` de 15 posições e eventos 1101xx são contrato e leiaute diferentes dos do núcleo (`prot*` de 16 posições).
+  Migrar para `app/dfe_servicos` mudaria o contrato; o que poderia migrar: reserva e prova de evento, emissão em voo, o
+  desfecho `SEM_CONF`/`FAULT`, a reconsulta, o simulador e o parser endurecido.
+- **Evento lido pela consulta passa pela mesma conferência da resposta direta** (BP-e, TM e TA; v1, v2, reconsulta e
+  regularização da contingência, que usam a mesma função). O `procEventoBPe` que a consulta lista só grava a prova da
+  linha pendente se: o retorno é de registro vinculado (135) com `nProt` de 15 dígitos, no XSD, com a chave, o tipo, a
+  sequência e o ambiente do bilhete e da linha; **o pedido** (`eventoBPe`) é do mesmo bilhete e do mesmo ambiente; e traz
+  o mesmo `detEvento` que enviamos. O que não prova não é gravado e não muda o status: o cancelamento só vale com a prova.
+  Antes, só o retorno era conferido: um pedido de outra chave, de outro ambiente ou com outra justificativa, com um
+  retorno que dizia o certo, cancelava o bilhete.
+- **DABPE com IBS e CBS por fora.** O total impresso segue o MOC BP-e 1.00b (Anexo II §2.2.4: "Valor Total R$" é o
+  somatório dos componentes, `vBP`); nenhuma norma versionada (as NTs do BP-e e do TA, e o Anexo II) trata do papel com IBS
+  e CBS por fora. Quando `vTotDFe` difere do valor total (de 2027 em diante: `vBP - vDesconto + vIBS + vCBS`, NT
+  2026.004 v1.02 §4), o DABPE imprime também **IBS R$**, **CBS R$** e **TOTAL DO DF-E (COM IBS E CBS) R$** com rótulo
+  próprio, depois do desconto; em 2026 (`vTotDFe` = `vBP`) nada muda. Quando o Anexo II ganhar a divisão, o rótulo e a
+  posição seguem a norma.
+- **Evento da consulta (BP-e, TM e TA): fora do leiaute é ignorado com rastro, e a recusa diz só o campo.**
+  (a) Um `procEventoBPe` da lista com `nSeqEvento` que não é número, ou fora do `procEventoBPe_v1.00.xsd`, não derruba a
+  consulta: é ignorado, com `bpe_evento_da_consulta_ignorado` no log (o motivo, nunca o valor), e os válidos da mesma
+  lista seguem. (b) Dois eventos com o mesmo `Id` (tipo, chave e sequência) na lista: o segundo, válido, é gravado; não
+  havia defeito. (c) No v2, retorno que não prova o evento mantém o pedido `situacao_incerta` e o mesmo pedido,
+  repetido, registra; o estado `nao_registrado` não existe no BP-e e a recusa de verdade (rejeição) segue `rejeitado`; não
+  havia defeito. (d) A mensagem da recusa, a linha gravada (`motivo`, que a listagem devolve ao cliente) e a mensagem
+  da chave fora da largura nomeiam só o campo que não bateu (chave, ambiente, tipo, sequência, protocolo, cBP...): o
+  valor recebido pode ser de outro bilhete, e a chave embute o CNPJ de outro emitente. O retorno bruto deixou de ir para a
+  linha: o rastro está no log e na consulta, que traz o `procEventoBPe` completo.
+
 - **Esquemas do núcleo com nome próprio no OpenAPI.** Classe de mesmo nome em dois módulos faz o FastAPI renomear as duas, e
   onze esquemas já publicados (`PisIn`, `CofinsIn`, `EnderecoIn`, `Icms00In` e outros) mudariam de nome no cliente gerado.
   As classes da NFCom, da NFAg, da NFGás e do núcleo levam o documento no nome (`tests/test_dfe_servicos_esquemas.py`).
+- **Total impresso com IBS e CBS por fora (2027 em diante).** O Anexo II da NFCom (v1.00) e o da NFAg (v1.02) mandam
+  imprimir o `vNF` como total, e a NT 2026.004 v1.02 (§4) passa a somar o IBS e a CBS no `vTotDFe`. Nenhuma NT versionada
+  dos três documentos trata do papel. O total do manual continua como está e, só quando os dois diferem, saem também
+  "IBS (TOTAL)", "CBS (TOTAL)" e "TOTAL DO DF-E (COM IBS E CBS)". Na NFGás nada muda: o Anexo II (v1.00a) já manda
+  imprimir o `vTotDFe`. Uma NT que trate do papel substitui esta regra.
+- **Evento lido pela consulta.** Um leitor só (`app.dfe_servicos.servico.prova_listada`) para v1, v2 e notas vindas da
+  contingência, com a mesma identidade da resposta direta: chave, tipo, sequência e ambiente no pedido e no retorno,
+  registro vinculado e protocolo de 16 dígitos. Os eventos são lidos dentro do invólucro `procEvento*` do XSD da consulta
+  (um `xs:any`) ou sem ele; um evento fora do leiaute não impede a leitura dos outros. O que não prova não é gravado nem
+  muda o estado
+  (`tests/test_dfe_servicos_evento_consultado.py`).
+
+## 2026-12-17 — NF3e: prova do evento numa conferência só, e o total com IBS e CBS no DANF3E
+
+- **Evento lido pela consulta prova como o da resposta direta** (`app.nf3e.evento.conferir_prova`): retorno de registro
+  (135, 134 ou 136) com protocolo, e ambiente, chave, tipo e sequência iguais no pedido e no retorno, com ambiente e
+  chave os da nota. Antes a consulta conferia só o tipo e o `cStat`, e um evento de outra chave, de outro ambiente ou sem
+  `nProt` marcava a nota como cancelada. O que não prova não é gravado nem muda a nota; a consulta segue com o resto e
+  registra `nf3e_evento_da_consulta_sem_prova` com o id interno e o campo, sem valor (a chave embute o CNPJ). Um evento
+  fora do leiaute deixa de derrubar a consulta inteira.
+- **Listado sem prova não é ausente.** No /v2, o evento incerto só vira `nao_registrado` (e pode ir de novo) quando a
+  consulta não fala dele.
+- **DANF3E: dois totais de 2027 em diante.** O MOC NF3e 1.00a, Anexo II, §2.3 (p. 7) manda `total/vNF` no "Total a Pagar".
+  A NT 2026.004 v1.02 §4 criou o `vTotDFe` (`vNF` + IBS + CBS; igual ao `vNF` em 2026) e não trata do DANF3E; as NT
+  2024.002 e 2026.001 também não. "Total a pagar" continua o `vNF`, e quando o `vTotDFe` vem no XML e difere, sai ao lado
+  "Total do documento com IBS e CBS", com os dois tributos. O Anexo II veda no papel só o que não consta do XML, e as
+  posições da Divisão II não são reguladas. Rever quando sair nota ou versão nova do Anexo II.
 
 ## 2026-12-17 — Junção da DC-e com o núcleo
 

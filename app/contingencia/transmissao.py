@@ -20,6 +20,10 @@ from dataclasses import dataclass
 
 from lxml import etree
 
+from app.bpe import autorizacao as bpe_autorizacao
+from app.bpe import xsd as bpe_xsd
+from app.bpe.transmissao import enviar as enviar_bpe
+from app.bpe.variante import COMUM, VARIANTES, Variante, da_raiz
 from app.core import recepcao_compactada, servicos_soap
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.cte import autorizacao as cte_autorizacao
@@ -202,6 +206,25 @@ def _interpretar_cte(resposta: RespostaSefaz, assinado: bytes, chave: str) -> Re
     )
 
 
+def _interpretar_bpe(
+    resposta: RespostaSefaz, assinado: bytes, chave: str, variante: Variante = COMUM
+) -> RetornoTransmissao:
+    resultado = bpe_autorizacao.interpretar_retorno(resposta.elemento)
+    xsd_proc = variante.xsd_proc
+    return _protocolo_da_chave(
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        chave_retorno=resultado.chave,
+        protocolo=resultado.protocolo if resultado.autorizada else None,
+        protocolo_xml=resultado.protocolo_xml if resultado.autorizada else None,
+        proc=lambda: variante.montar_proc(assinado, resultado.protocolo_xml or b""),
+        # O BP-e TA não tem XSD de processado: a prova é o `protBPe`, já validado no retorno.
+        validar_proc=lambda proc: bpe_xsd.validar(proc, xsd_proc) if xsd_proc else None,
+        assinado=assinado,
+        chave=chave,
+    )
+
+
 def _do_nucleo(perfil: Perfil) -> PerfilTransmissao:
     """Perfil de transmissão de um DF-e do núcleo comum (`app.dfe_servicos`): recepção compactada síncrona e o
     `*Proc` só com o `prot*` desta chave e deste ambiente, `nProt` de 16 dígitos e válido no XSD."""
@@ -367,6 +390,17 @@ PERFIS: dict[str, PerfilTransmissao] = {
         lambda transporte, url, assinado: enviar_mdfe(transporte, url=url, mdfe_assinado=assinado),
         _interpretar_mdfe,
     ),
+    # BP-e off-line (MOC BP-e 1.00b §12.1): "deve-se manter a mesma chave de acesso, inclusive com a manutenção do
+    # mesmo código numérico original (campo cBP)".
+    "63": PerfilTransmissao(
+        "63",
+        TipoDocumento.BPE.value,
+        "BP-e",
+        ServicoSefaz.BPE_RECEPCAO,
+        "bpe",
+        lambda transporte, url, assinado: enviar_bpe(transporte, url=url, bpe_assinado=assinado),
+        _interpretar_bpe,
+    ),
     **{modelo: _do_nucleo(perfil) for modelo, perfil in NUCLEO.items()},
     "66": PerfilTransmissao(
         "66",
@@ -416,10 +450,34 @@ PERFIL_CTE_SIMPLIFICADO = PerfilTransmissao(
 #: documento pode estar autorizado:
 #: o desfecho é por consulta da chave, nunca rejeição. 539 (mesmo número, outra chave) é rejeição de verdade.
 CSTAT_DUPLICIDADE = frozenset({"204"})
+#: BP-e: "204 Duplicidade de BP-e [nProt][dhAut]" (MOC BP-e 1.00b §5.3, "Validações de Banco de Dados"), a mesma
+#: leitura: consultar a chave.
+
+
+def _perfil_bpe(variante: Variante) -> PerfilTransmissao:
+    return PerfilTransmissao(
+        "63",
+        TipoDocumento.BPE.value,
+        variante.nome,
+        variante.servico_sefaz,
+        variante.slug,
+        lambda transporte, url, assinado: enviar_bpe(
+            transporte,
+            url=url,
+            bpe_assinado=assinado,
+            servico=variante.recepcao,
+            rotulo=variante.nome,
+        ),
+        lambda resposta, assinado, chave: _interpretar_bpe(resposta, assinado, chave, variante),
+    )
+
+
+#: O modelo 63 tem um perfil por variante (o serviço de recepção e o processado mudam): o do documento sai da raiz.
+PERFIS_BPE = {variante.slug: _perfil_bpe(variante) for variante in VARIANTES}
 
 
 def perfil_de(modelo: str) -> PerfilTransmissao:
-    """Perfil do modelo, ou erro de domínio: 55, 57, 58, 62, 65, 66, 67, 75, 76 e 99 têm transmissão posterior aqui."""
+    """Perfil do modelo, ou erro de domínio: 55, 57, 58, 62, 63, 65, 66, 67, 75, 76 e 99 têm transmissão posterior aqui."""
     perfil = PERFIS.get(modelo)
     if perfil is None:
         raise ErroDeCliente(
@@ -430,8 +488,11 @@ def perfil_de(modelo: str) -> PerfilTransmissao:
 
 
 def perfil_do_documento(modelo: str, assinado: bytes) -> PerfilTransmissao:
-    """`perfil_de`, com o modelo 57 separado pela raiz do XML assinado: CT-e e CT-e Simplificado vão a serviços
-    diferentes."""
+    """`perfil_de`, com os modelos 57 e 63 separados pela raiz do XML assinado: CT-e e CT-e Simplificado, e BP-e
+    normal, TM e TA, vão a serviços diferentes."""
+    if modelo == "63":
+        # O modelo 63 tem um perfil por variante (BP-e normal, TM ou TA): o do documento sai da raiz do XML.
+        return PERFIS_BPE[da_raiz(assinado.decode("utf-8")).slug]
     raiz = etree.fromstring(assinado, etree.XMLParser(resolve_entities=False, no_network=True))
     if modelo == "57" and raiz.tag == cte_autorizacao.TAG_CTE_SIMP:
         return PERFIL_CTE_SIMPLIFICADO
@@ -443,6 +504,7 @@ __all__ = [
     "NUCLEO",
     "PERFIL_CTE_SIMPLIFICADO",
     "PERFIS",
+    "PERFIS_BPE",
     "PerfilTransmissao",
     "RetornoTransmissao",
     "perfil_de",

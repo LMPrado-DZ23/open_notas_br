@@ -22,7 +22,7 @@ from app.db.models.tenant import Tenant
 
 router = APIRouter(prefix="/rejeicoes", tags=["rejeicoes"])
 
-MODELOS = "55, 65, 57, 67, 58, 62, 75, 76, 99 ou nfse-nacional"
+MODELOS = "55, 65, 57, 67, 58, 62, 63, 75, 76, 99 ou nfse-nacional"
 
 
 class FonteRejeicaoOut(BaseModel):

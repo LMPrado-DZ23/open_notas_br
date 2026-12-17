@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from typing import ClassVar
 
 import pytest
 
@@ -498,6 +499,166 @@ class TestCoberturaDeRotas:
 
     def test_metodo_existe_na_classe(self) -> None:
         for metodo in self._metodos_para_rota().values():
+            assert callable(getattr(Cliente, metodo, None)), f"{metodo}() ausente no SDK"
+
+
+class TestBpe:
+    """BP-e, TM e TA: um método por operação, com a variante como parâmetro."""
+
+    CHAVE = "4" * 44
+
+    @pytest.mark.parametrize("variante", ["bpe", "bpe-tm", "bpe-ta"])
+    def test_emitir_exige_a_chave_e_a_envia(self, variante: str) -> None:
+        transporte = TransporteFalso(corpo={"chave": self.CHAVE})
+        cliente = _cliente(transporte)
+        for vazia in ("", None):
+            with pytest.raises(ValueError, match="idempotency_key"):
+                cliente.emitir_bpe(variante, {"serie": 1}, vazia)  # type: ignore[arg-type]
+        assert transporte.chamadas == []
+
+        assert cliente.emitir_bpe(variante, {"serie": 1}, "pedido-0001") == {"chave": self.CHAVE}
+
+        assert transporte.ultima["metodo"] == "POST"
+        assert transporte.ultima["url"].endswith(f"/v1/{variante}/emitir")
+        assert transporte.ultima["cabecalhos"]["Idempotency-Key"] == "pedido-0001"
+        assert json.loads(transporte.ultima["corpo"]) == {"serie": 1}
+
+    @pytest.mark.parametrize("variante", ["bpe", "bpe-tm", "bpe-ta"])
+    def test_operacoes_comuns_chamam_o_verbo_e_o_caminho_da_variante(self, variante: str) -> None:
+        transporte = TransporteFalso(corpo={"ok": True})
+        cliente = _cliente(transporte)
+        base = f"/v1/{variante}/{self.CHAVE}"
+
+        cliente.obter_bpe(variante, self.CHAVE)
+        cliente.consultar_bpe(variante, self.CHAVE)
+        cliente.evento_bpe(variante, self.CHAVE, "cancelamento", {"justificativa": "x" * 15})
+        cliente.evento_bpe(variante, self.CHAVE, "cancelamento")
+
+        assert [
+            (c["metodo"], c["url"].split("api.exemplo.com")[1]) for c in transporte.chamadas
+        ] == [
+            ("GET", base),
+            ("POST", f"{base}/consultar"),
+            ("POST", f"{base}/eventos"),
+            ("POST", f"{base}/eventos"),
+        ]
+        assert json.loads(transporte.chamadas[2]["corpo"]) == {
+            "tipo": "cancelamento",
+            "dados": {"justificativa": "x" * 15},
+        }
+        assert json.loads(transporte.chamadas[3]["corpo"]) == {"tipo": "cancelamento", "dados": {}}
+
+    @pytest.mark.parametrize("variante", ["bpe", "bpe-tm", "bpe-ta"])
+    def test_eventos_gravados_e_lista(self, variante: str) -> None:
+        transporte = TransporteFalso(corpo=[{"tipo_evento": "110111"}])  # type: ignore[arg-type]
+        assert _cliente(transporte).eventos_bpe(variante, self.CHAVE) == [{"tipo_evento": "110111"}]
+        assert transporte.ultima["url"].endswith(f"/v1/{variante}/{self.CHAVE}/eventos")
+        with pytest.raises(ErroDeRede, match="lista"):
+            _cliente(TransporteFalso(corpo={})).eventos_bpe(variante, self.CHAVE)
+
+    def test_gerar_devolve_o_xml_e_recusa_outro_conteudo(self) -> None:
+        transporte = TransporteFalso(corpo=b"<BPe/>")
+        for variante in ("bpe", "bpe-tm", "bpe-ta"):
+            assert _cliente(transporte).gerar_bpe(variante, {"serie": 1}) == b"<BPe/>"
+            assert transporte.ultima["url"].endswith(f"/v1/{variante}")
+        with pytest.raises(ErroDeRede, match="XML"):
+            _cliente(TransporteFalso(corpo=b"{}")).gerar_bpe("bpe", {})
+
+    def test_status_e_xml_pdf_protocolo_por_variante(self) -> None:
+        status = TransporteFalso(corpo={"cstat": "107"})
+        assert _cliente(status).status_bpe("RS") == {"cstat": "107"}
+        _cliente(status).status_bpe("RS", "producao")
+        assert status.chamadas[0]["url"].endswith("/v1/bpe/status?uf=RS&ambiente=homologacao")
+        assert status.chamadas[1]["url"].endswith("/v1/bpe/status?uf=RS&ambiente=producao")
+
+        xml = TransporteFalso(corpo=b"<bpeProc/>")
+        for variante in ("bpe", "bpe-tm"):
+            assert _cliente(xml).xml_bpe(variante, self.CHAVE) == b"<bpeProc/>"
+        assert xml.ultima["url"].endswith(f"/v1/bpe-tm/{self.CHAVE}/xml")
+        assert _cliente(xml).protocolo_bpe(self.CHAVE) == b"<bpeProc/>"
+        assert xml.ultima["url"].endswith(f"/v1/bpe-ta/{self.CHAVE}/protocolo")
+        assert _cliente(xml).xml_assinado_bpe(self.CHAVE) == b"<bpeProc/>"
+        assert xml.ultima["url"].endswith(f"/v1/bpe-ta/{self.CHAVE}/xml-assinado")
+        for chamada in (
+            lambda c: c.xml_bpe("bpe", self.CHAVE),
+            lambda c: c.protocolo_bpe(self.CHAVE),
+            lambda c: c.xml_assinado_bpe(self.CHAVE),
+        ):
+            with pytest.raises(ErroDeRede, match="XML"):
+                chamada(_cliente(TransporteFalso(corpo=b"{}")))
+
+        pdf = TransporteFalso(corpo=b"%PDF-1")
+        for variante in ("bpe", "bpe-ta"):
+            assert _cliente(pdf).dabpe(variante, self.CHAVE) == b"%PDF-1"
+            assert pdf.ultima["url"].endswith(f"/v1/{variante}/{self.CHAVE}/dabpe")
+        with pytest.raises(ErroDeRede, match="PDF"):
+            _cliente(TransporteFalso(corpo=b"{}")).dabpe("bpe", self.CHAVE)
+
+    def test_variante_desconhecida_ou_operacao_que_a_variante_nao_tem_nao_chega_a_rede(
+        self,
+    ) -> None:
+        transporte = TransporteFalso()
+        cliente = _cliente(transporte)
+        with pytest.raises(ValueError, match="desconhecida"):
+            cliente.obter_bpe("bpe-xx", self.CHAVE)
+        with pytest.raises(ValueError, match="XML processado"):
+            cliente.xml_bpe("bpe-ta", self.CHAVE)
+        with pytest.raises(ValueError, match="DABPE"):
+            cliente.dabpe("bpe-tm", self.CHAVE)
+        assert transporte.chamadas == []
+
+    def test_erro_da_api_vira_erro_api_com_o_codigo(self) -> None:
+        transporte = TransporteFalso(
+            status=409, corpo={"codigo": "IDEMPOTENCIA_CONFLITO", "detail": "outro corpo"}
+        )
+        with pytest.raises(ErroApi) as erro:
+            _cliente(transporte).emitir_bpe("bpe", {}, "pedido-0001")
+        assert erro.value.codigo == "IDEMPOTENCIA_CONFLITO" and erro.value.status == 409
+
+
+class TestCoberturaDeRotasBpe:
+    """Toda rota `/v1/bpe*` do OpenAPI tem método no cliente, e a variante é parâmetro (não três cópias)."""
+
+    METODOS: ClassVar[dict[str, str]] = {
+        "POST /v1/{variante}": "gerar_bpe",
+        "POST /v1/{variante}/emitir": "emitir_bpe",
+        "GET /v1/bpe/status": "status_bpe",
+        "GET /v1/{variante}/{chave}": "obter_bpe",
+        "POST /v1/{variante}/{chave}/consultar": "consultar_bpe",
+        "POST /v1/{variante}/{chave}/eventos": "evento_bpe",
+        "GET /v1/{variante}/{chave}/eventos": "eventos_bpe",
+        "GET /v1/{variante}/{chave}/xml": "xml_bpe",
+        "GET /v1/{variante}/{chave}/protocolo": "protocolo_bpe",
+        "GET /v1/{variante}/{chave}/xml-assinado": "xml_assinado_bpe",
+        "GET /v1/{variante}/{chave}/dabpe": "dabpe",
+    }
+
+    @staticmethod
+    def _rotas() -> set[str]:
+        import re
+
+        from app.main import criar_app
+
+        achadas = set()
+        for caminho, operacoes in criar_app().openapi()["paths"].items():
+            if re.match(r"^/v1/bpe(-tm|-ta)?(/|$)", caminho):
+                generico = re.sub(r"^/v1/bpe(-tm|-ta)?(?=/|$)", "/v1/{variante}", caminho)
+                if generico == "/v1/{variante}/status":
+                    generico = "/v1/bpe/status"
+                achadas |= {f"{metodo.upper()} {generico}" for metodo in operacoes}
+        return achadas
+
+    def test_toda_rota_de_bpe_tem_metodo_e_todo_metodo_tem_rota(self) -> None:
+        rotas = self._rotas()
+        assert not rotas - set(self.METODOS), (
+            f"rotas sem método no SDK: {sorted(rotas - set(self.METODOS))}"
+        )
+        assert not set(self.METODOS) - rotas, (
+            f"métodos sem rota: {sorted(set(self.METODOS) - rotas)}"
+        )
+
+    def test_metodo_existe_na_classe(self) -> None:
+        for metodo in self.METODOS.values():
             assert callable(getattr(Cliente, metodo, None)), f"{metodo}() ausente no SDK"
 
 

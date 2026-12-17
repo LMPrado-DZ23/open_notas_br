@@ -370,7 +370,7 @@ class TestDeteccao:
     def test_as_dez_paginas_reais(self) -> None:
         """O que o governo publicou e o repositório não tem, conferido por amostra em cada documento."""
         esperados = {
-            "bpe": {("BP-e", NT, "2026.006", "1.00"), ("BP-e", XSD, "2025.001", "1.14a")},
+            "bpe": {("BP-e", XSD, "2026.002", "1.01"), ("BP-e", XSD, "2025.001", "1.14a")},
             "cte": {("CT-e", XSD, "2024.001", None), ("CT-e", NT, "2024.003", "1.01")},
             "dce": set(),
             "mdfe": {("MDF-e", NT, "2022.002", "1.02"), ("MDF-e", XSD, "2024.002", "1.02")},
@@ -387,8 +387,9 @@ class TestDeteccao:
             # A NT conjunta e os informes de DF-e já estão no manifesto: nenhuma página os aponta.
             assert not any(doc == "DF-e" for doc, *_ in avaliacao), documento
         assert _avaliacao(_pagina_do("dce")) == {}
-        # As notas que o lote da NFCom, da NFAg e da NFGás versionou deixam de ser novidade.
+        # As notas que os lotes do BP-e, da NFCom, da NFAg e da NFGás versionaram deixam de ser novidade.
         for documento, versionada in (
+            ("bpe", ("BP-e", NT, "2026.006", "1.00")),
             ("nfcom", ("NFCom", NT, "2026.002", "1.01a")),
             ("nfag", ("NFAg", NT, "2026.002", "1.00")),
             ("nfag", ("NFAg", XSD, "2026.004", "1.02")),
@@ -471,7 +472,7 @@ class TestBacklog:
         assert (
             len(itens)
             == len({(i["documento"], i["nt"], i["arquivo_publicado"]) for i in itens})
-            > 90
+            > 80
         )
         assert detectar_nt.principal(argumentos) == 0
         assert backlog.read_bytes() == primeiro

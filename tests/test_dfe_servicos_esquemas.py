@@ -1,7 +1,7 @@
 """Nomes no contrato e chave de acesso do núcleo dos DF-e de serviços.
 
 Classe de mesmo nome em dois módulos faz o FastAPI trocar o nome das duas no OpenAPI, e o cliente gerado do contrato
-já publicado quebra: as da NFCom, da NFAg, da NFGás e do núcleo têm nome próprio.
+já publicado quebra: as da NFCom, da NFAg, da NFGás, da DC-e e do núcleo têm nome próprio.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ PUBLICADOS = {
 
 def test_esquemas_publicados_mantem_o_nome(app_teste) -> None:
     nomes = set(app_teste.openapi()["components"]["schemas"])
-    pacotes = ("nfcom__", "nfag__", "nfgas__", "dfe_servicos__")
+    pacotes = ("nfcom__", "nfag__", "nfgas__", "dfe_servicos__", "dce__")
     assert [n for n in nomes if any(p in n for p in pacotes)] == []
     assert nomes >= PUBLICADOS
 

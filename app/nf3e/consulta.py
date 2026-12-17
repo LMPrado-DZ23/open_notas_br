@@ -9,7 +9,8 @@ Retorno `retConsSitNF3e` (DR01 a DR09), validado no XSD ao chegar: `cStat` 100/1
 `xs:any` ("Retornar procEventoNF3e da versão correspondente do evento NF-3e autorizado"). O conteúdo aceito como
 prova é o que o XSD permite e o documenta: um `procEventoNF3e` (`TProcEvento`) dentro do invólucro, validado no
 `procEventoNF3e_v1.00.xsd`; outro conteúdo não é prova e é ignorado. Sem retorno real versionado, esta leitura do
-XSD não foi conferida contra o autorizador.
+XSD não foi conferida contra o autorizador. Estar no leiaute não basta: quem grava confere a identidade do evento com
+`app.nf3e.evento.conferir_prova`, a mesma da resposta direta.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from app.nf3e import (
     SCHEMA_RET_CONS_SIT,
     VERSAO,
     ErroNF3e,
+    ler_xml,
     validar_no_schema,
 )
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
@@ -57,6 +59,14 @@ class Situacao:
     protocolo: str | None
     chave_protocolo: str | None
     eventos: tuple[EventoConsultado, ...] = field(default_factory=tuple)
+    #: Eventos listados fora do leiaute oficial: não provam nada, mas também não permitem dizer que um evento falta.
+    ilegiveis: int = 0
+
+    def pode_listar(self, tipo: str, sequencia: int) -> bool:
+        """A resposta fala deste evento, com prova ou sem, ou tem um que não se lê: ele não está ausente."""
+        return self.ilegiveis > 0 or any(
+            (e.tipo, e.sequencia) == (tipo, sequencia) for e in self.eventos
+        )
 
 
 def montar_cons_sit(*, chave: str, tp_amb: str) -> bytes:
@@ -74,7 +84,11 @@ def _texto(pai: etree._Element, caminho: str) -> str | None:
 
 
 def _evento(proc: etree._Element) -> EventoConsultado:
-    """`procEventoNF3e` (`TProcEvento`) validado no XSD; os campos lidos são obrigatórios nele."""
+    """`procEventoNF3e` (`TProcEvento`) validado no XSD; os campos lidos são obrigatórios nele.
+
+    Lido à parte do retorno: `Id` é `xs:ID`, e dois eventos com o mesmo no documento fariam o segundo ser recusado.
+    """
+    proc = ler_xml(etree.tostring(proc, with_tail=False))
     validar_no_schema(proc, SCHEMA_PROC_EVENTO, rotulo="procEventoNF3e")
     return EventoConsultado(
         tipo=_texto(proc, "n:eventoNF3e/n:infEvento/n:tpEvento") or "",
@@ -91,17 +105,21 @@ def interpretar(elemento: etree._Element) -> Situacao:
     validar_no_schema(elemento, SCHEMA_RET_CONS_SIT, rotulo="retConsSitNF3e")
     protocolo = elemento.find(f"{{{NS}}}protNF3e")
     # O `TProcEvento` procurado pelo nome dentro do invólucro: outro elemento (ou comentário) não é prova.
-    eventos = tuple(
-        _evento(proc)
-        for proc in elemento.iterfind(f"{{{NS}}}procEventoNF3e/{{{NS}}}procEventoNF3e")
-    )
+    eventos: list[EventoConsultado] = []
+    ilegiveis = 0
+    for proc in elemento.iterfind(f"{{{NS}}}procEventoNF3e/{{{NS}}}procEventoNF3e"):
+        try:
+            eventos.append(_evento(proc))
+        except ErroNF3e:
+            ilegiveis += 1
     return Situacao(
         cstat=_texto(elemento, "n:cStat") or "",
         motivo=_texto(elemento, "n:xMotivo"),
         protocolo_xml=etree.tostring(protocolo) if protocolo is not None else None,
         protocolo=_texto(protocolo, "n:infProt/n:nProt") if protocolo is not None else None,
         chave_protocolo=_texto(protocolo, "n:infProt/n:chNF3e") if protocolo is not None else None,
-        eventos=eventos,
+        eventos=tuple(eventos),
+        ilegiveis=ilegiveis,
     )
 
 

@@ -1,7 +1,7 @@
 """Migration 0055 (DC-e): os dois CHECK de modelo ganham o 99 lendo o atual, e voltam; o downgrade recusa com dado.
 
 Banco dedicado, como `tests/test_migration_nfgas.py`. A subida acrescenta o 99 à `numeracao_identidade` e aos
-`documentos_contingencia` sem perder o que outro lote pôs lá (o 63 do BP-e, aqui de mentira); a descida tira só o 99;
+`documentos_contingencia` sem perder o que outro lote pôs lá (um 60, aqui de mentira); a descida tira só o 99;
 com número reservado ou DC-e em contingência, ela recusa.
 """
 
@@ -72,8 +72,8 @@ def test_migration_0055_le_os_checks_e_e_reversivel() -> None:
         assert _alembic("downgrade", anterior).returncode == 0
         antes = _modelos()
         assert all("99" not in modelos for modelos in antes.values())
-        # Outro lote pôs o 63 no CHECK de contingência antes da 0055.
-        lista = ",".join(f"'{m}'" for m in sorted(antes["documentos_contingencia"] | {"63"}))
+        # Outro lote pôs o 60 no CHECK de contingência antes da 0055.
+        lista = ",".join(f"'{m}'" for m in sorted(antes["documentos_contingencia"] | {"60"}))
         _rodar(
             _executar(
                 "alter table documentos_contingencia drop constraint ck_documentos_contingencia_modelo; "
@@ -85,7 +85,7 @@ def test_migration_0055_le_os_checks_e_e_reversivel() -> None:
         assert _alembic("upgrade", "0055").returncode == 0
         depois = _modelos()
         assert depois["numeracao_identidade"] == antes["numeracao_identidade"] | {"99"}
-        assert depois["documentos_contingencia"] == antes["documentos_contingencia"] | {"63", "99"}
+        assert depois["documentos_contingencia"] == antes["documentos_contingencia"] | {"60", "99"}
 
         tenant = (
             "insert into tenants (id, slug, nome, api_key_prefix, api_key_hash) "
@@ -114,7 +114,7 @@ def test_migration_0055_le_os_checks_e_e_reversivel() -> None:
         _recusa(anterior)
         _rodar(_limpar())
         assert _alembic("downgrade", anterior).returncode == 0
-        assert _modelos()["documentos_contingencia"] == antes["documentos_contingencia"] | {"63"}
+        assert _modelos()["documentos_contingencia"] == antes["documentos_contingencia"] | {"60"}
     finally:
         _rodar(_limpar())
         final = _alembic("upgrade", "head")
