@@ -3139,11 +3139,14 @@ _CELULAS_OPERACAO: tuple[Celula, ...] = tuple(
             "suíte",
         ),
         CAPACIDADES_OPERACAO[8]: (
-            Implementacao.NOT_STARTED,
-            Validacao.NONE,
+            Implementacao.IMPLEMENTED,
+            Validacao.TESTED_INTEGRATION,
             Dependencia.NONE,
-            "",
-            "",
+            "docs/MUTACAO.md",
+            "scripts/mutacao.py, medição de 17/12/2026: 34 alvos críticos por critério escrito, cada um com 80% ou mais "
+            "(1090 de 1234 mutantes mortos; módulo com mais de 60 pontos medido por amostra espalhada); demais módulos por "
+            "sorteio com semente fixa, 104 de 150 mortos (69,3%; intervalo de 95% de 61,5% a 76,2%), taxa do conjunto e não de "
+            "cada módulo. Contra PostgreSQL e Redis reais. scripts.gerar_mutacao --check reprova meta não atingida",
         ),
     }.items()
 )

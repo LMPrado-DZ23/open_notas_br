@@ -43,7 +43,7 @@ produção; (7) o que está guardado: cofre, cifra e trilha de auditoria. A list
 
 ```bash
 python -m scripts.mutacao --grupo criticos --limite 60 --paralelo 3 --json docs/mutacao/criticos.json
-python -m scripts.mutacao --amostra 200 --paralelo 3 --json docs/mutacao/demais.json
+python -m scripts.mutacao --amostra 150 --paralelo 3 --json docs/mutacao/demais.json
 python -m scripts.gerar_mutacao
 ```
 """

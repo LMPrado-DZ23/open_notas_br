@@ -185,6 +185,10 @@ jobs:
       - name: Cobertura em três eixos em dia com a matriz
         run: python -m scripts.gerar_cobertura --check
 
+      # Não mede (leva horas): confere que a página sai das medições versionadas e que elas atingem as metas.
+      - name: Mutação (metas das medições versionadas)
+        run: python -m scripts.gerar_mutacao --check
+
       - name: Mapa ONB -> teste
         run: python -m scripts.gerar_mapa_onb --check
 
