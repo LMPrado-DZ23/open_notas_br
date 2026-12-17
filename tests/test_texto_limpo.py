@@ -348,6 +348,16 @@ class TestCorpoIlegivel:
             assert resposta.status_code in (400, status), (rota, niveis, resposta.text)
             assert resposta.status_code != 500
 
+    async def test_json_fundo_demais_com_outro_tipo_de_conteudo(self, emissor) -> None:
+        """Fora de `application/json` o FastAPI não lê o JSON; a conferência lê, e o fundo demais é a mesma recusa."""
+        resposta = await emissor["cliente"].post(
+            "/v1/nfe/emitir",
+            content="[" * 100_000 + "]" * 100_000,
+            headers={"Content-Type": "text/plain", "Idempotency-Key": "texto-fundo-03"},
+        )
+        assert resposta.status_code == 422, resposta.text
+        assert resposta.json()["detalhes"][0]["campo"] == "corpo"
+
     async def test_no_limite_da_profundidade_passa_para_a_rota(self, emissor) -> None:
         corpo: Any = {"x": 1}
         for _ in range(PROFUNDIDADE_MAXIMA - 1):
