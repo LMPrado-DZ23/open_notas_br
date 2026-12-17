@@ -147,3 +147,22 @@ class TestDocumentoIntegro:
         xml = _assinado(outro)
         with pytest.raises(ErroAssinatura):
             exigir_documento_integro(xml, certificado, alvo="infDPS")
+
+
+def test_so_o_certificado_folha_vai_no_keyinfo(certificado: CertificadoA1) -> None:
+    """E0714 na Produção Restrita: o A1 ICP-Brasil traz a cadeia, e a SEFIN recusa mais de um X509Certificate."""
+    assert len(certificado.material_para_assinatura()[1]) > 1, "o A1 de teste precisa ter cadeia"
+    raiz = etree.fromstring(_assinado(certificado))
+    assert len(raiz.findall(f".//{DS}X509Certificate")) == 1
+
+
+def test_verificar_sem_certificado_e_erro_e_nao_falso(certificado: CertificadoA1) -> None:
+    """Sem o certificado esperado não há o que confirmar: nem "confere" nem "não confere"."""
+    with pytest.raises(ErroAssinatura, match="exige o certificado"):
+        signer.verificar(_assinado(certificado), None)
+
+
+def test_verificar_diz_verdadeiro_so_para_o_documento_intacto(certificado: CertificadoA1) -> None:
+    xml = _assinado(certificado)
+    assert signer.verificar(xml, certificado) is True
+    assert signer.verificar(xml.replace(b"legitimo", b"forjado!"), certificado) is False
