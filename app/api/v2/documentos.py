@@ -216,10 +216,11 @@ def _exigir_producao(tenant: Tenant, modelo: ModeloV2) -> None:
     Com as duas, a resposta ainda é `409 CAPACIDADE_INDISPONIVEL`: o v2 só transmite produção depois da
     homologação real com protocolo (ONB-106), que depende de credenciamento na SEFAZ.
     """
-    if str(modelo) not in (tenant.producao_modelos or []):
+    habilitado = MODELOS[modelo].modelo_de_producao
+    if habilitado not in (tenant.producao_modelos or []):
         raise ErroDeCliente(
             CodigoErro.AMBIENTE_PRODUCAO_NAO_HABILITADO,
-            detalhe=f"produção do modelo {modelo} não está habilitada para este tenant",
+            detalhe=f"produção do modelo {habilitado} não está habilitada para este tenant",
         )
     if "producao" not in (tenant.api_key_escopos or []):
         raise ErroDeCliente(
@@ -418,7 +419,7 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                 "motor_v2": cfg.motor_v2,
                 "motor_v1": cfg.motor_v1,
                 "ambientes": ["simulacao", "homologacao"] if cfg.motor_v2 else [],
-                "producao_habilitada": str(cfg.slug) in (tenant.producao_modelos or []),
+                "producao_habilitada": cfg.modelo_de_producao in (tenant.producao_modelos or []),
                 "leiaute": cfg.leiaute or (LEIAUTE_NFE if cfg.motor_v2 else None),
                 # ONB-042/043: serviços do modelo no v2. Contingência: as modalidades e o que o motor faz
                 # em cada uma estão em GET /v2/{modelo}/contingencia; nenhuma é transmitida ainda.

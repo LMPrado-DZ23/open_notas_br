@@ -62,6 +62,11 @@ class Modelo:
     #: todos os pedidos e ninguém o altera por referência.
     conteudo_fiscal: BaseModel | None = None
 
+    @property
+    def modelo_de_producao(self) -> str:
+        """O nome que o operador habilita. O CT-e Simplificado é CT-e modelo 57: vale a habilitação do `cte`, como na v1."""
+        return str(ModeloV2.CTE if self.slug is ModeloV2.CTE_SIMPLIFICADO else self.slug)
+
     def evento(self, tipo: str) -> EventoModelo | None:
         return next((item for item in self.eventos if item.tipo == tipo), None)
 

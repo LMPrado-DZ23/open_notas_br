@@ -1070,5 +1070,6 @@ Código: `app/api/v2/transportes.py`, `app/api/v2/nfse.py`, `app/contrato_v2/sim
   cabeça da trilha ficavam travadas durante a rede, também na v1.
 - **NFS-e: "não consta" encerra a fatura.** Depois da janela do envio, o 404 da DPS na reconsulta do v2 marca a fatura
   `error`, para a v1 não reenviar a DPS de uma referência já substituída.
+- **Produção do CT-e Simplificado** é a do modelo `cte` (`Modelo.modelo_de_producao`), como na v1.
 - **Fora deste lote:** rota municipal ABRASF, substituição da NFS-e e tributos da DPS no pedido (ONB-120, 122, 130 a 133),
   escalas e nomes da ONB-011/012 nestes modelos, séries e status do serviço no v2.

@@ -468,7 +468,7 @@ async def test_onb_074_106_producao_travada_por_modelo(
 
     await sessao_db.execute(
         update(Tenant).values(
-            producao_modelos=[modelo],
+            producao_modelos=[CATALOGO[ModeloV2(modelo)].modelo_de_producao],
             api_key_escopos=["leitura", "emissao", "producao"],
         )
     )
@@ -1015,6 +1015,7 @@ async def test_onb_040_reconsulta_decide_enquanto_o_envio_espera(
         ("retEventoCTe", "tpAmb", "1"),
         ("retEventoCTe", "cStat", "220"),
         ("retEventoCTe", "nProt", ""),
+        ("retEventoCTe", "nProt", None),
         ("eventoCTe", "xJust", "Outra justificativa qualquer aqui"),
         ("retEventoCTe", "verAplic", ""),
     ],
@@ -1030,7 +1031,11 @@ async def test_onb_031_prova_da_consulta_que_nao_e_deste_evento_nao_vale(
 
     def trocar(raiz: etree._Element) -> None:
         proc = next(raiz.iter("{*}procEventoCTe"))
-        next(proc.find(f"{{*}}{parte}").iter(f"{{*}}{tag}")).text = valor
+        no = next(proc.find(f"{{*}}{parte}").iter(f"{{*}}{tag}"))
+        if valor is None:  # a tag é opcional no XSD: sem ela o retorno é válido e não prova nada
+            no.getparent().remove(no)
+        else:
+            no.text = valor
 
     sefaz.troca_na_consulta = trocar
     resposta = await ler(
