@@ -1015,7 +1015,12 @@ Continuação da decisão anterior, com o mesmo desenho e sem migration.
   emissão. Na substituição, a substituta fica `processing` em vez de `error`.
 - Na substituição municipal, o A1 que não abre para o mTLS deixa a substituta em `error`; antes ela ficava em dúvida e
   bloqueava outra substituição da mesma nota.
-- O varredor não retoma cancelamento: quem fecha é a repetição do pedido.
+- **Limite conhecido:** o cancelamento interrompido (processo que caiu, ou resposta que não chegou) só fecha quando o
+  pedido é repetido; o varredor não o retoma. Até lá a nota aparece como autorizada, com o evento `cancelamento_iniciado`
+  ou `cancelamento_falhou` na trilha. O integrador resolve repetindo `POST /v1/emissoes/{id}/cancelamento` com o mesmo
+  corpo: dentro de 10 min do envio interrompido a resposta é 409 `IDEMPOTENCIA_EM_ANDAMENTO`; depois, o motor consulta o
+  autorizador e grava o cancelamento com a prova, ou envia se ele não existe. Depois de um 502 de desfecho desconhecido,
+  pode repetir na hora.
 
 **EPEC** (`POST /v1/contingencia/{chave}/epec` e a emissão com tpEmis 4)
 
@@ -1031,8 +1036,17 @@ Continuação da decisão anterior, com o mesmo desenho e sem migration.
   de correção, só vale a prova com o mesmo texto.
 - Recusa, lote recusado, SOAP Fault e A1 que não abre não deixam linha: a sequência fica livre, como antes. Recusa de um
   cancelamento depois de outro sem desfecho é conferida na consulta.
-- O 155 (cancelamento homologado fora de prazo) continua respondendo 422, mas deixa a linha pendente: repetir o pedido
-  traz o 573 e a prova.
+- **Mudança de comportamento:** o 155 ("Cancelamento homologado fora de prazo") cancela a nota como o 135, no v1 e no v2,
+  com o `cStat` literal na resposta. Antes o v1 respondia 422 com a nota cancelada no autorizador. Exige a prova completa:
+  chave, tipo, sequência e ambiente iguais aos enviados, protocolo, data do registro e `procEventoNFe` válido no XSD. Sem
+  ela, a situação é consultada; sem a prova também ali, a resposta é `cancelamento_a_confirmar` (v2: `situacao_incerta`)
+  e repetir o pedido consulta de novo.
+  - Vale para o 110111 e o 110112: MOC 7.0 Visão Geral, §5.9.4, p. 109; NT 2018.004 v1.00, §2.8, p. 11.
+  - Na NFC-e, a mesma página do MOC prevê a rejeição 501 para o cancelamento fora do prazo. A rejeição continua rejeição;
+    se o autorizador responder 155 com a prova, vale a resposta dele.
+  - O 136 não é cancelamento: é o registro sem a NF-e na base (MOC 7.0, §5.8.5, p. 104), e o cancelamento de chave
+    inexistente é rejeitado com 494 (regra 2P12-10, p. 107). Se vier, fica a confirmar, e não conta como prova na
+    consulta. Nos outros eventos, 136 continua registrado.
 - **Mudança de comportamento:** SOAP Fault nos eventos de NF-e e NFC-e, no v1 e no v2, responde 502 `AUTORIZADOR_RECUSOU`
   (antes era erro interno).
 - No v2, o evento que não chegou ao autorizador vira `nao_registrado` na reconsulta, e a linha pendente sai.
