@@ -75,7 +75,7 @@ class EnderEmitIn(Estrito):
     email: str | None = Field(default=None, max_length=60, pattern=EMAIL)
 
 
-class EnderecoIn(Estrito):
+class EnderecoBpeIn(Estrito):
     """`TEndereco` (comprador e agência): UF "EX" com município 9999999 para o exterior."""
 
     xLgr: str = Field(min_length=1, max_length=255)
@@ -136,7 +136,7 @@ class CompradorIn(Estrito):
     CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     idEstrangeiro: str | None = Field(default=None, min_length=5, max_length=20)
     IE: str | None = Field(default=None, pattern=r"^([0-9]{0,14}|ISENTO)$")
-    enderComp: EnderecoIn
+    enderComp: EnderecoBpeIn
 
     @model_validator(mode="after")
     def _um_identificador(self) -> CompradorIn:
@@ -149,7 +149,7 @@ class AgenciaIn(Estrito):
     xNome: str = Field(min_length=2, max_length=60)
     #: F47: agência do exterior pode ter CNPJ zerado.
     CNPJ: Cnpj
-    enderAgencia: EnderecoIn
+    enderAgencia: EnderecoBpeIn
 
 
 class PassageiroIn(Estrito):
@@ -345,18 +345,18 @@ class PagamentoIn(Estrito):
     card: CartaoIn | None = None
 
 
-class AutXmlIn(Estrito):
+class AutXmlBpeIn(Estrito):
     CNPJ: Cnpj | None = None
     CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
 
     @model_validator(mode="after")
-    def _um(self) -> AutXmlIn:
+    def _um(self) -> AutXmlBpeIn:
         if (self.CNPJ is None) == (self.CPF is None):
             raise ValueError("autXML: informe exatamente um de CNPJ e CPF")
         return self
 
 
-class InfAdicIn(Estrito):
+class InfAdicBpeIn(Estrito):
     infAdFisco: str | None = Field(default=None, min_length=1, max_length=2000)
     infCpl: str | None = Field(default=None, min_length=1, max_length=5000)
 
@@ -372,8 +372,8 @@ class DocumentoBPeIn(Estrito):
     infValorBPe: ValorBPeIn
     imp: ImpBPeIn
     pag: list[PagamentoIn] = Field(min_length=1, max_length=10)
-    autXML: list[AutXmlIn] | None = Field(default=None, max_length=10)
-    infAdic: InfAdicIn | None = None
+    autXML: list[AutXmlBpeIn] | None = Field(default=None, max_length=10)
+    infAdic: InfAdicBpeIn | None = None
 
 
 class ContingenciaBPeIn(Estrito):

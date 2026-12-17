@@ -25,12 +25,12 @@ from app.bpe.pedido import (
     UF,
     UF_OU_EX,
     AgenciaIn,
-    AutXmlIn,
+    AutXmlBpeIn,
     ContingenciaBPeIn,
-    EnderecoIn,
+    EnderecoBpeIn,
     EnderEmitIn,
     IbsCbsIn,
-    InfAdicIn,
+    InfAdicBpeIn,
     PagamentoIn,
     PassageiroIn,
 )
@@ -82,7 +82,7 @@ class CompradorTAIn(Estrito):
     CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     idEstrangeiro: str | None = Field(default=None, min_length=5, max_length=20)
     IE: str | None = Field(default=None, pattern=r"^([0-9]{0,14}|ISENTO)$")
-    enderComp: EnderecoIn | None = None
+    enderComp: EnderecoBpeIn | None = None
 
     @model_validator(mode="after")
     def _um_identificador(self) -> CompradorTAIn:
@@ -148,8 +148,8 @@ class DocumentoTAIn(Estrito):
     infValorBPe: ValorTAIn
     imp: ImpTAIn
     pag: list[PagamentoIn] = Field(min_length=1, max_length=10)
-    autXML: list[AutXmlIn] | None = Field(default=None, max_length=10)
-    infAdic: InfAdicIn | None = None
+    autXML: list[AutXmlBpeIn] | None = Field(default=None, max_length=10)
+    infAdic: InfAdicBpeIn | None = None
 
 
 @dataclass(frozen=True, slots=True)

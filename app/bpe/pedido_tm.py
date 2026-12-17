@@ -22,7 +22,7 @@ from pydantic import Field, model_validator
 from app.bpe.conferencia import Coletor, aritmetica, municipio_confere, total
 from app.bpe.pedido import (
     UF,
-    AutXmlIn,
+    AutXmlBpeIn,
     ContingenciaBPeIn,
     Data,
     EmitenteBPeIn,
@@ -31,7 +31,7 @@ from app.bpe.pedido import (
     Icms45In,
     Icms90In,
     IcmsSnIn,
-    InfAdicIn,
+    InfAdicBpeIn,
 )
 from app.contrato_v2.grupos import Centavos, Estrito
 from app.core.fiscal import FUSO_BRASILIA
@@ -138,8 +138,8 @@ class DocumentoTMIn(Estrito):
     ide: IdeTMIn
     detBPeTM: list[ViagemTMIn] = Field(min_length=1, max_length=99)
     total: TotalTMIn
-    autXML: list[AutXmlIn] | None = Field(default=None, max_length=10)
-    infAdic: InfAdicIn | None = None
+    autXML: list[AutXmlBpeIn] | None = Field(default=None, max_length=10)
+    infAdic: InfAdicBpeIn | None = None
 
     @model_validator(mode="after")
     def _equipamentos_distintos(self) -> DocumentoTMIn:

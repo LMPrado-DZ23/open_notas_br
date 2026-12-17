@@ -26324,7 +26324,7 @@
             "description": "CNPJ (14 posições; letras aceitas)"
           },
           "enderAgencia": {
-            "$ref": "#/components/schemas/app__bpe__pedido__EnderecoIn"
+            "$ref": "#/components/schemas/EnderecoBpeIn"
           }
         },
         "additionalProperties": false,
@@ -27706,6 +27706,71 @@
         ],
         "title": "AtividadeEventoIn",
         "description": "`serv/atvEvento`: `id_atv_evt` **ou** `endereco`; `c_mun` só nos subitens 12.13 e 17.10 (item 2.14)."
+      },
+      "AutXmlBpeIn": {
+        "properties": {
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AutXmlBpeIn"
+      },
+      "AutXmlIn": {
+        "properties": {
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AutXmlIn",
+        "description": "`autXML`: CNPJ ou CPF autorizado ao download do XML."
       },
       "AutorizacaoOut": {
         "properties": {
@@ -33166,7 +33231,7 @@
             "title": "Ie"
           },
           "enderComp": {
-            "$ref": "#/components/schemas/app__bpe__pedido__EnderecoIn"
+            "$ref": "#/components/schemas/EnderecoBpeIn"
           }
         },
         "additionalProperties": false,
@@ -33239,7 +33304,7 @@
           "enderComp": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__bpe__pedido__EnderecoIn"
+                "$ref": "#/components/schemas/EnderecoBpeIn"
               },
               {
                 "type": "null"
@@ -37209,7 +37274,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/app__bpe__pedido__AutXmlIn"
+                  "$ref": "#/components/schemas/AutXmlBpeIn"
                 },
                 "type": "array",
                 "maxItems": 10
@@ -37223,7 +37288,7 @@
           "infAdic": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__bpe__pedido__InfAdicIn"
+                "$ref": "#/components/schemas/InfAdicBpeIn"
               },
               {
                 "type": "null"
@@ -37623,7 +37688,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/app__dfe_servicos__leiaute__AutXmlIn"
+                  "$ref": "#/components/schemas/AutXmlIn"
                 },
                 "type": "array",
                 "maxItems": 10
@@ -37637,7 +37702,7 @@
           "infAdic": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__dfe_servicos__leiaute__InfAdicIn"
+                "$ref": "#/components/schemas/InfAdicIn"
               },
               {
                 "type": "null"
@@ -37712,7 +37777,7 @@
           "infAdic": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__nfcom__pedido__InfAdicIn"
+                "$ref": "#/components/schemas/InfAdicIn"
               },
               {
                 "type": "null"
@@ -37843,7 +37908,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/app__dfe_servicos__leiaute__AutXmlIn"
+                  "$ref": "#/components/schemas/AutXmlIn"
                 },
                 "type": "array",
                 "maxItems": 10
@@ -37857,7 +37922,7 @@
           "infAdic": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__dfe_servicos__leiaute__InfAdicIn"
+                "$ref": "#/components/schemas/InfAdicIn"
               },
               {
                 "type": "null"
@@ -38099,7 +38164,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/app__bpe__pedido__AutXmlIn"
+                  "$ref": "#/components/schemas/AutXmlBpeIn"
                 },
                 "type": "array",
                 "maxItems": 10
@@ -38113,7 +38178,7 @@
           "infAdic": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__bpe__pedido__InfAdicIn"
+                "$ref": "#/components/schemas/InfAdicBpeIn"
               },
               {
                 "type": "null"
@@ -38155,7 +38220,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/app__bpe__pedido__AutXmlIn"
+                  "$ref": "#/components/schemas/AutXmlBpeIn"
                 },
                 "type": "array",
                 "maxItems": 10
@@ -38169,7 +38234,7 @@
           "infAdic": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/app__bpe__pedido__InfAdicIn"
+                "$ref": "#/components/schemas/InfAdicBpeIn"
               },
               {
                 "type": "null"
@@ -39286,7 +39351,7 @@
             "title": "Crt"
           },
           "endereco": {
-            "$ref": "#/components/schemas/app__cte__pedido_comum__EnderecoIn"
+            "$ref": "#/components/schemas/EnderecoIn"
           },
           "fone": {
             "anyOf": [
@@ -39632,6 +39697,137 @@
         "title": "EnderEmitIn",
         "description": "`TEndeEmi`. `xMun` ausente sai da tabela do IBGE pelo `cMun`."
       },
+      "EnderecoBpeIn": {
+        "properties": {
+          "xLgr": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Xlgr"
+          },
+          "nro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nro"
+          },
+          "xCpl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xcpl"
+          },
+          "xBairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Xbairro"
+          },
+          "cMun": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmun"
+          },
+          "xMun": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmun"
+          },
+          "CEP": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{8}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cep"
+          },
+          "UF": {
+            "type": "string",
+            "pattern": "^(AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO|EX)$",
+            "title": "Uf"
+          },
+          "cPais": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,4}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpais"
+          },
+          "xPais": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xpais"
+          },
+          "fone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{7,12}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fone"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xLgr",
+          "nro",
+          "xBairro",
+          "cMun",
+          "UF"
+        ],
+        "title": "EnderecoBpeIn",
+        "description": "`TEndereco` (comprador e agência): UF \"EX\" com município 9999999 para o exterior."
+      },
       "EnderecoDfeIn": {
         "properties": {
           "xLgr": {
@@ -39962,6 +40158,107 @@
           "numero"
         ],
         "title": "EnderecoImovelIn"
+      },
+      "EnderecoIn": {
+        "properties": {
+          "logradouro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Logradouro"
+          },
+          "numero": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Numero"
+          },
+          "complemento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complemento"
+          },
+          "bairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Bairro"
+          },
+          "municipio_ibge": {
+            "type": "string",
+            "pattern": "^\\d{7}$",
+            "title": "Municipio Ibge"
+          },
+          "municipio": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Municipio"
+          },
+          "uf": {
+            "type": "string",
+            "enum": [
+              "AC",
+              "AL",
+              "AM",
+              "AP",
+              "BA",
+              "CE",
+              "DF",
+              "ES",
+              "GO",
+              "MA",
+              "MG",
+              "MS",
+              "MT",
+              "PA",
+              "PB",
+              "PE",
+              "PI",
+              "PR",
+              "RJ",
+              "RN",
+              "RO",
+              "RR",
+              "RS",
+              "SC",
+              "SE",
+              "SP",
+              "TO"
+            ],
+            "title": "Uf"
+          },
+          "cep": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{8}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cep"
+          }
+        },
+        "type": "object",
+        "required": [
+          "logradouro",
+          "numero",
+          "bairro",
+          "municipio_ibge",
+          "municipio",
+          "uf"
+        ],
+        "title": "EnderecoIn"
       },
       "EnderecoNF3eIn": {
         "properties": {
@@ -48411,6 +48708,76 @@
           "documentos"
         ],
         "title": "InclusaoDFeMDFeIn"
+      },
+      "InfAdicBpeIn": {
+        "properties": {
+          "infAdFisco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infadfisco"
+          },
+          "infCpl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infcpl"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "InfAdicBpeIn"
+      },
+      "InfAdicIn": {
+        "properties": {
+          "infAdFisco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infadfisco"
+          },
+          "infCpl": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 3000,
+                  "minLength": 1
+                },
+                "type": "array",
+                "maxItems": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infcpl"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "InfAdicIn"
       },
       "InfAdicNF3eIn": {
         "properties": {
@@ -63450,7 +63817,7 @@
             "title": "Fone"
           },
           "endereco": {
-            "$ref": "#/components/schemas/app__cte__pedido_comum__EnderecoIn"
+            "$ref": "#/components/schemas/EnderecoIn"
           },
           "email": {
             "anyOf": [
@@ -68049,38 +68416,6 @@
         ],
         "title": "ContingenciaOut"
       },
-      "app__bpe__pedido__AutXmlIn": {
-        "properties": {
-          "CNPJ": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
-                "description": "CNPJ (14 posições; letras aceitas)"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cnpj"
-          },
-          "CPF": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]{11}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cpf"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "AutXmlIn"
-      },
       "app__bpe__pedido__CbsIn": {
         "properties": {
           "pCBS_ppm": {
@@ -68133,137 +68468,6 @@
           "vComp_cents"
         ],
         "title": "ComponenteIn"
-      },
-      "app__bpe__pedido__EnderecoIn": {
-        "properties": {
-          "xLgr": {
-            "type": "string",
-            "maxLength": 255,
-            "minLength": 1,
-            "title": "Xlgr"
-          },
-          "nro": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Nro"
-          },
-          "xCpl": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 60,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Xcpl"
-          },
-          "xBairro": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Xbairro"
-          },
-          "cMun": {
-            "type": "string",
-            "pattern": "^[0-9]{7}$",
-            "title": "Cmun"
-          },
-          "xMun": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 60,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Xmun"
-          },
-          "CEP": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]{8}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cep"
-          },
-          "UF": {
-            "type": "string",
-            "pattern": "^(AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO|EX)$",
-            "title": "Uf"
-          },
-          "cPais": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]{1,4}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cpais"
-          },
-          "xPais": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 60,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Xpais"
-          },
-          "fone": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]{7,12}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Fone"
-          },
-          "email": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 60,
-                "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Email"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "xLgr",
-          "nro",
-          "xBairro",
-          "cMun",
-          "UF"
-        ],
-        "title": "EnderecoIn",
-        "description": "`TEndereco` (comprador e agência): UF \"EX\" com município 9999999 para o exterior."
       },
       "app__bpe__pedido__IbsCbsIn": {
         "properties": {
@@ -68589,39 +68793,6 @@
           "vICMS_cents"
         ],
         "title": "Icms90In"
-      },
-      "app__bpe__pedido__InfAdicIn": {
-        "properties": {
-          "infAdFisco": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 2000,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Infadfisco"
-          },
-          "infCpl": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 5000,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Infcpl"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "InfAdicIn"
       },
       "app__bpe__pedido__PagamentoIn": {
         "properties": {
@@ -69262,107 +69433,6 @@
         ],
         "title": "ComponenteIn"
       },
-      "app__cte__pedido_comum__EnderecoIn": {
-        "properties": {
-          "logradouro": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 2,
-            "title": "Logradouro"
-          },
-          "numero": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
-            "title": "Numero"
-          },
-          "complemento": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 60,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Complemento"
-          },
-          "bairro": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 2,
-            "title": "Bairro"
-          },
-          "municipio_ibge": {
-            "type": "string",
-            "pattern": "^\\d{7}$",
-            "title": "Municipio Ibge"
-          },
-          "municipio": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 2,
-            "title": "Municipio"
-          },
-          "uf": {
-            "type": "string",
-            "enum": [
-              "AC",
-              "AL",
-              "AM",
-              "AP",
-              "BA",
-              "CE",
-              "DF",
-              "ES",
-              "GO",
-              "MA",
-              "MG",
-              "MS",
-              "MT",
-              "PA",
-              "PB",
-              "PE",
-              "PI",
-              "PR",
-              "RJ",
-              "RN",
-              "RO",
-              "RR",
-              "RS",
-              "SC",
-              "SE",
-              "SP",
-              "TO"
-            ],
-            "title": "Uf"
-          },
-          "cep": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^\\d{8}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cep"
-          }
-        },
-        "type": "object",
-        "required": [
-          "logradouro",
-          "numero",
-          "bairro",
-          "municipio_ibge",
-          "municipio",
-          "uf"
-        ],
-        "title": "EnderecoIn"
-      },
       "app__cte__pedido_comum__Icms00In": {
         "properties": {
           "grupo": {
@@ -69691,7 +69761,7 @@
             "title": "Regime Ibscbs"
           },
           "endereco": {
-            "$ref": "#/components/schemas/app__cte__pedido_comum__EnderecoIn"
+            "$ref": "#/components/schemas/EnderecoIn"
           },
           "fone": {
             "anyOf": [
@@ -70050,76 +70120,6 @@
         ],
         "title": "VeiculoIn"
       },
-      "app__dfe_servicos__leiaute__AutXmlIn": {
-        "properties": {
-          "CNPJ": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
-                "description": "CNPJ (14 posições; letras aceitas)"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cnpj"
-          },
-          "CPF": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]{11}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cpf"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "AutXmlIn",
-        "description": "`autXML`: CNPJ ou CPF autorizado ao download do XML."
-      },
-      "app__dfe_servicos__leiaute__InfAdicIn": {
-        "properties": {
-          "infAdFisco": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 2000,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Infadfisco"
-          },
-          "infCpl": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string",
-                  "maxLength": 3000,
-                  "minLength": 1
-                },
-                "type": "array",
-                "maxItems": 5
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Infcpl"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "InfAdicIn"
-      },
       "app__mdfe__schemas__EmitenteIn": {
         "properties": {
           "cnpj": {
@@ -70403,43 +70403,6 @@
           "valor"
         ],
         "title": "ParcelaIn"
-      },
-      "app__nfcom__pedido__InfAdicIn": {
-        "properties": {
-          "infAdFisco": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 2000,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Infadfisco"
-          },
-          "infCpl": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string",
-                  "maxLength": 3000,
-                  "minLength": 1
-                },
-                "type": "array",
-                "maxItems": 5
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Infcpl"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "InfAdicIn"
       },
       "app__nfe__pedido__EmitenteIn": {
         "properties": {

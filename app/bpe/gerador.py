@@ -28,7 +28,7 @@ from app.bpe.pedido import (
     ContingenciaBPeIn,
     DocumentoBPeIn,
     EmitenteBPeIn,
-    EnderecoIn,
+    EnderecoBpeIn,
     EnderEmitIn,
     IbsCbsIn,
     Totais,
@@ -126,7 +126,7 @@ def percentual(ppm: int) -> str:
     return f"{valor:.2f}" if valor == valor.quantize(Decimal("0.01")) else f"{valor:.4f}"
 
 
-def endereco(pai: etree._Element, tag: str, endereco: EnderEmitIn | EnderecoIn) -> None:
+def endereco(pai: etree._Element, tag: str, endereco: EnderEmitIn | EnderecoBpeIn) -> None:
     grupo = sub(pai, tag)
     sub(grupo, "xLgr", endereco.xLgr)
     sub(grupo, "nro", endereco.nro)
@@ -140,7 +140,7 @@ def endereco(pai: etree._Element, tag: str, endereco: EnderEmitIn | EnderecoIn) 
     sub(grupo, "xMun", nome)
     opcional(grupo, "CEP", endereco.CEP)
     sub(grupo, "UF", endereco.UF)
-    if isinstance(endereco, EnderecoIn):
+    if isinstance(endereco, EnderecoBpeIn):
         opcional(grupo, "cPais", endereco.cPais)
         opcional(grupo, "xPais", endereco.xPais)
     opcional(grupo, "fone", endereco.fone)
