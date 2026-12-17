@@ -25,7 +25,6 @@ O schema não expressa essas regras.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import Any
@@ -50,6 +49,8 @@ from app.nfse.eventos_tipos import (
     construir_evento,
     obter_tipo,
 )
+from app.nfse.executor import em_thread
+from app.nfse.leiaute import versao_do_xml
 
 logger = logging.getLogger(__name__)
 
@@ -167,6 +168,8 @@ async def registrar(
         # de estado e faria o cliente tentar de novo a mesma coisa.
         raise
 
+    # O uso do certificado é um fato e fica gravado já: a SEFIN responde a seguir, e nada fica travado enquanto isso.
+    await sessao.commit()
     cliente = adapter
     if cliente is None:
         from app.nfse.adapter import SefinNacionalClient
@@ -183,7 +186,7 @@ async def registrar(
     try:
         # `registrar_evento` é httpx síncrono: em thread separada o loop do worker segue
         # atendendo as outras requisições durante o round-trip com a SEFIN.
-        resposta = await asyncio.to_thread(
+        resposta = await em_thread(
             cliente.registrar_evento, chave, assinado, operacao=f"evento {codigo}"
         )
     except ErroSefin as erro:
@@ -221,6 +224,60 @@ async def registrar(
         extra={"invoice_id": str(invoice.id), "codigo": codigo},
     )
     return resposta
+
+
+async def consultar_registro(
+    sessao: AsyncSession,
+    tenant: Tenant,
+    documento: FiscalDocument,
+    *,
+    codigo: str,
+    sequencia: int,
+    adapter: SefinAdapter | None = None,
+    settings: Settings | None = None,
+) -> bytes | None:
+    """O XML do evento como a SEFIN o tem, ou `None` quando ela afirma que ele não existe (404).
+
+    Só pergunta: nada é gravado nem reenviado, e nenhuma trava fica no banco durante a rede. `ErroSefin` quando a
+    consulta não é conclusiva.
+    """
+    from app.nfse.servico import CertificadoAusente, _cliente_da_reconciliacao
+
+    chave = documento.chave or ""
+    try:
+        cliente, proprio = await _cliente_da_reconciliacao(
+            sessao,
+            tenant,
+            documento.ambiente,
+            adapter,
+            settings or get_settings(),
+            versao_do_xml(documento.xml_autorizado),
+        )
+    except CertificadoAusente as exc:
+        raise ErroDeEvento(str(exc)) from exc
+    try:
+        return await em_thread(cliente.consultar_evento, chave, codigo, sequencia)
+    finally:
+        if proprio:
+            cliente.fechar()
+
+
+def linha_da_consulta(
+    invoice: Invoice, documento: FiscalDocument, *, codigo: str, sequencia: int, xml: bytes
+) -> InvoiceEvent:
+    """A linha da trilha de um evento que a consulta provou (o envio não teve resposta)."""
+    return InvoiceEvent(
+        tenant_id=invoice.tenant_id,
+        invoice_id=invoice.id,
+        fiscal_document_id=documento.id,
+        tipo="cancelamento" if codigo == CANCELAMENTO else f"evento_{codigo}",
+        sequencia=sequencia,
+        status="registrado",
+        mensagem=f"evento {codigo} confirmado pela consulta à SEFIN",
+        xml_evento=xml.decode("utf-8", errors="replace")[:20000],
+        requisicao={"codigo": codigo, "chave": documento.chave},
+        resposta={"confirmado_por": "consultar_evento"},
+    )
 
 
 async def _proxima_sequencia(sessao: AsyncSession, invoice: Invoice, codigo: str) -> int:

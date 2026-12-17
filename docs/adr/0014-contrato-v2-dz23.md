@@ -34,3 +34,11 @@ rateado, contingência, inutilização, PDF e recebidos pelo `/v2` ficam para as
 ## Evidência
 
 `pytest tests/test_contrato_v2.py tests/test_contrato_v2_pedido.py -q` — sem rede, certificado sintético.
+
+## Emenda (2026-12-17) — modelos com motor próprio
+
+CT-e, CT-e OS, CT-e Simplificado, MDF-e e NFS-e nacional entram com rotas literais (`/v2/cte/documentos`), incluídas antes
+das genéricas, porque o corpo é do modelo. `Modelo.motor_proprio` faz a rota genérica recusar o que o motor próprio não
+tem (409 `CAPACIDADE_INDISPONIVEL`). A emissão, os eventos e a consulta são os serviços da v1: o v2 só acrescenta
+referência, estado com prova e avisos, e lê o estado do documento fiscal em vez de guardar uma segunda verdade. O item 2
+(centavos, ppm e nomes de tag) não vale para eles: o corpo é o da v1, com valores em texto decimal.

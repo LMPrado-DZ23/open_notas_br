@@ -754,6 +754,30 @@
           "nota": "POST /v1/transportes/cte/{chave}/desacordo/cancelar: evento do tomador sobre o CT-e recebido pela distribuição DF-e (documentos_recebidos; sem ele, DOCUMENTO_RECEBIDO_NAO_ENCONTRADO), gravado em eventos_recebido (migration 0070); eventoCTe validado em eventoCTe_v4.00.xsd e em evCancPrestDesacordo_v4.00.xsd; certificado do CNPJ base do tomador lido do XML (MOC CT-e 4.00 §6.5 e §6.6; pessoa física é pelo portal da SVRS e não passa por aqui); órgão receptor = SEFAZ autorizadora da UF da chave (§3.7.1 p. 28: 'SVRS' está na coluna do meio, 'SEFAZ Autoriz.' na do local, lidos por coordenadas); registro comum (intenção antes do envio, procEventoCTe no XSD, repetição sem reenviar, queda, 631, SOAP Fault); recusas locais antes do envio (636 até 20, 866 (protocolo de desacordo ativo), 218 e 755); exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
         },
         {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "contrato v2: CT-e"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_contrato_v2_transportes.py",
+          "fonte": "",
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "contrato v2: CT-e Simplificado (tpCTe 5/6)"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_contrato_v2_transportes.py",
+          "fonte": "",
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+        },
+        {
           "capacidade": "contingência",
           "escopo": {
             "operacao": "FS-DA (tpEmis 5)"
@@ -1001,6 +1025,18 @@
           "nota": "reserva por tenant, série e modelo 67, separada do CT-e 57; sem duplicidade sob 5 requisições simultâneas"
         },
         {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "contrato v2: CT-e OS"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_contrato_v2_transportes.py",
+          "fonte": "",
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
+        },
+        {
           "capacidade": "contingência",
           "escopo": {
             "operacao": "EPEC (tpEmis 4)"
@@ -1076,6 +1112,18 @@
           "evidencia": "tests/test_mdfe_evento_rotas.py",
           "fonte": "",
           "nota": "ONB-171, POST /v1/transportes/mdfe/{chave}/alteracao-pagamento: autor é o emitente (MOC MDF-e 3.00b §6.7, como o 110116, mas sem TAC agregado, sem infViagens e sem indAltoDesemp, e com a sequência de 1 a 99, K01/636); evAlteracaoPagtoServMDFe_v3.00.xsd; recusas locais 749 (modal rodoviário), 724/729 (prazo), 727, 728, 746 e 735 a 738 (e 739, regra F63 da emissão aplicada por analogia: não consta do §6.7.1); o MOC não exige o 110116 antes; o mesmo infPag repetido devolve o gravado, conteúdo novo sai na sequência seguinte; registro com prova, 631, queda e SOAP Fault; exige escopo de emissão e produção habilitada; falta credenciamento para homologar (D2)"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "contrato v2: MDF-e"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_contrato_v2_transportes.py",
+          "fonte": "",
+          "nota": "POST /v2/{modelo}/documentos sobre o mesmo fluxo da v1, PostgreSQL real e autorizador falso: referência idempotente com hash do corpo (duas requisições simultâneas, um envio), número e chave do serviço, número da rejeitada reaproveitado só por substitui_referencia (218/539/609 prendem), estado derivado do que o documento prova, reconsulta que nunca reenvia, contingência por tipo_emissao, XML e PDF com hash, eventos com a linha gravada antes da rede e prova do procEvento lida também da consulta, simulação sem rede, produção recusada até a homologação real. Valores em texto decimal e campos da v1: as escalas da ONB-011 e os nomes da ONB-012 não foram aplicados"
         },
         {
           "capacidade": "geração",
@@ -1519,6 +1567,18 @@
           "evidencia": "",
           "fonte": "",
           "nota": "Release 4 (Simples Nacional, NT 009 v1.02 item 2.4; produção em 24/12/2026): opSimpNac 4, regApIBSCBSSN, cAtvSN, vReceitaBrutaSN e gTribSN estão no texto da NT, mas não no XSD v1.02 (08/12/2026) nem no Anexo I v1.02 (10/12/2026) — TSOpSimpNac só tem 1, 2 e 3. Depende da publicação do XSD/Anexo da Release 4"
+        },
+        {
+          "capacidade": "transmissão",
+          "escopo": {
+            "operacao": "contrato v2: NFS-e nacional"
+          },
+          "implementacao": "IMPLEMENTED",
+          "validacao": "TESTED_INTEGRATION",
+          "dependencia": "CREDENCIAMENTO",
+          "evidencia": "tests/test_contrato_v2_nfse.py",
+          "fonte": "",
+          "nota": "POST /v2/nfse-nacional/documentos sobre a emissão de POST /v1/emissoes, PostgreSQL real e SEFIN falsa: referência idempotente, prova da ONB-031 (chave de 50 no padrão do leiaute, número, dhProc e tpAmb), rejeição como estado, reconsulta pela DPS (404 só encerra a tentativa depois da janela do envio), XML, DANFSe, cancelamento e manifestação do prestador com XML por rota e reconsulta do evento incerto. Código do serviço e tributos vêm da configuração do tenant (a ONB-120 os pede no pedido); substituição (105102) e rota municipal ABRASF só na v1"
         }
       ]
     },

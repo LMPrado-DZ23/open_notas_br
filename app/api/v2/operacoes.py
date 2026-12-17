@@ -580,6 +580,8 @@ _MODALIDADES: dict[str, tuple[tuple[contingencia.ModoEmissao, str, str], ...]] =
 _TRANSPORTE: dict[ModeloV2, str] = {
     ModeloV2.CTE: "POST /v1/transportes/cte/emitir",
     ModeloV2.CTEOS: "POST /v1/transportes/cte-os/emitir",
+    ModeloV2.CTE_SIMPLIFICADO: "POST /v1/transportes/cte-simplificado/emitir",
+    ModeloV2.MDFE: "POST /v1/transportes/mdfe/emitir",
 }
 #: Identificador estável da capacidade por `tpEmis` (o mesmo vocabulário da NF-e/NFC-e acima), nunca o nome de
 #: exibição da modalidade.
@@ -662,7 +664,7 @@ def _contingencia_de_transporte(modelo: ModeloV2, uf: str) -> ContingenciaOut:
             capacidade=f"contingencia.{_CAPACIDADE_TRANSPORTE[regra.tp_emis]}",
             transmite=True,
             no_motor=(
-                f"{rota} com tipo_emissao {regra.tp_emis}"
+                f"{rota} ou POST /v2/{modelo}/documentos com tipo_emissao {regra.tp_emis}"
                 + (
                     ": dhCont/xJust e sign no QR Code, sem transmitir; transmissão posterior por "
                     "POST /v1/contingencia/{chave}/transmitir"

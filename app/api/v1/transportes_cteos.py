@@ -58,7 +58,7 @@ from app.api.v1.transportes_eventos import (
     GTVIn,
     registrar_prestacao,
 )
-from app.api.v1.transportes_idempotencia import ChaveOpcional
+from app.api.v1.transportes_idempotencia import ChaveOpcional, Idempotencia
 from app.api.v1.transportes_transmissao import (
     DocumentoEmitidoOut,
     _ambiente,
@@ -73,7 +73,6 @@ from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as evento_cte
-from app.cte import evento_prestacao
 from app.cteos import MODELO, REGRA_XSD, ErroCTeOS, evento_servico
 from app.cteos import autorizacao as cteos_autorizacao
 from app.cteos.gerador import gerar_assinado
@@ -226,6 +225,22 @@ async def emitir_cteos(
         rota="POST /v1/transportes/cte-os/emitir",
         corpo=pedido,
     )
+    return await transmitir_cteos(
+        pedido, db=db, tenant=tenant, transporte=transporte, cota=cota, idem=idem
+    )
+
+
+async def transmitir_cteos(
+    pedido: CTeOSTransmissaoIn,
+    *,
+    db: AsyncSession,
+    tenant: Tenant,
+    transporte: TransporteSOAP,
+    cota: EmissaoCota,
+    idem: Idempotencia | None = None,
+    simulado: bool = False,
+) -> DocumentoEmitidoOut:
+    """Transmite o CT-e OS com número e chave já decididos: o que a rota v1 e o v2 têm em comum."""
     ambiente = _ambiente(pedido.ambiente)
     return await _fluxo(
         db=db,
@@ -249,6 +264,7 @@ async def emitir_cteos(
         validar_proc=cteos_autorizacao.validar_proc,
         cota=cota,
         idem=idem,
+        simulado=simulado,
     )
 
 
@@ -315,7 +331,7 @@ async def cancelar_cteos(
 ) -> EventoCTeOSOut:
     return await _registrar_evento(
         chave=chave,
-        pedido=evento_servico.Cancelamento(justificativa=pedido.justificativa),
+        pedido=pedido.para_servico(),
         ambiente=pedido.ambiente,
         tenant=tenant,
         db=db,
@@ -337,14 +353,7 @@ async def carta_correcao_cteos(
 ) -> EventoCTeOSOut:
     return await _registrar_evento(
         chave=chave,
-        pedido=evento_servico.CartaCorrecao(
-            correcoes=tuple(
-                evento_cte.Correcao(
-                    grupo=item.grupo, campo=item.campo, valor=item.valor, item=item.item
-                )
-                for item in pedido.correcoes
-            )
-        ),
+        pedido=pedido.para_servico(),
         ambiente=pedido.ambiente,
         tenant=tenant,
         db=db,
@@ -370,7 +379,7 @@ async def gtv_cteos(
         tenant=tenant,
         transporte=transporte,
         chave=chave,
-        pedido=evento_prestacao.gtv(tuple(item.dominio() for item in pedido.guias)),
+        pedido=pedido.para_servico(),
         ambiente=pedido.ambiente,
     )
     return EventoCTeOSOut(**asdict(resultado))

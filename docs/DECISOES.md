@@ -1047,3 +1047,28 @@ dela, a trava volta e a linha é relida. Sem migration: os campos existentes bas
 - A reconciliação usa a tentativa mais recente da fatura, o ambiente da própria fatura (antes exigia configuração fiscal
   única, e falhava com mais de um município) e devolve ao documento o XML enviado. O varredor manda para o fim da fila a
   fatura que continua sem desfecho e sobrevive à falha de uma delas.
+
+## 2026-12-17 — Contrato v2 de CT-e, CT-e OS, CT-e Simplificado, MDF-e e NFS-e nacional
+
+Código: `app/api/v2/transportes.py`, `app/api/v2/nfse.py`, `app/contrato_v2/simulador_transporte.py`. Sem migration.
+
+- **Sem segundo fluxo.** A emissão é a de `transportes_transmissao._fluxo` (as rotas v1 abrem a `Idempotency-Key` e chamam
+  `transmitir_cte`, `transmitir_cteos`, `transmitir_cte_simplificado` ou `transmitir_mdfe`; o v2 chama as mesmas), os
+  eventos são os do registro de eventos, e a consulta foi separada em `destino`, `perguntar` e `aplicar`.
+- **A linha fiscal nasce antes do fluxo, como a das rotas que só geram.** Se nada sair (SOAP Fault, circuito aberto), o
+  fluxo a devolve ao que era e o número fica nela para a tentativa que a substituir.
+- **Estado derivado.** O v2 lê o documento fiscal a cada resposta. Regularização da contingência, cancelamento ou
+  reconciliação feitos pela v1 aparecem sem sincronizar; o registro (e o aviso) acompanha na próxima escrita.
+- **Número.** Rejeitado volta só por `substitui_referencia` e na mesma série. 218, 539 e 609 prendem o número. 204 seguido
+  de 217 o libera (a chave era a nossa), como na NF-e.
+- **`rejeitado` só com código do catálogo oficial do modelo.** Código fora dele (por exemplo 215 no CT-e, que não está na
+  tabela do MOC) fica `situacao_incerta`: a consulta decide. É a regra da v1 (`rejeicoes.decide_o_documento`).
+- **Evento.** `EventoV2` é gravado na transação que confirma a intenção, pelo gancho `ao_reservar`. 631 sem protocolo é
+  incerto; a prova pode vir do `procEvento` da consulta da chave, conferida por chave, ambiente, tipo, sequência,
+  conteúdo do `detEvento`, `cStat` e XSD. Com 631 gravado o evento nunca vira `nao_registrado`.
+- **NFS-e: cancelar e registrar evento confirmam o uso do certificado antes da SEFIN.** A linha de `certificado_usos` e a
+  cabeça da trilha ficavam travadas durante a rede, também na v1.
+- **NFS-e: "não consta" encerra a fatura.** Depois da janela do envio, o 404 da DPS na reconsulta do v2 marca a fatura
+  `error`, para a v1 não reenviar a DPS de uma referência já substituída.
+- **Fora deste lote:** rota municipal ABRASF, substituição da NFS-e e tributos da DPS no pedido (ONB-120, 122, 130 a 133),
+  escalas e nomes da ONB-011/012 nestes modelos, séries e status do serviço no v2.

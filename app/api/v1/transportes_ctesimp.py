@@ -39,7 +39,7 @@ from app.api.v1.transportes import (
     exigir_certificado_do_emitente,
     recusa_de_leiaute,
 )
-from app.api.v1.transportes_idempotencia import ChaveObrigatoria
+from app.api.v1.transportes_idempotencia import ChaveObrigatoria, Idempotencia
 from app.api.v1.transportes_transmissao import (
     DocumentoEmitidoOut,
     _ambiente,
@@ -208,6 +208,22 @@ async def emitir_cte_simplificado(
         rota="POST /v1/transportes/cte-simplificado/emitir",
         corpo=pedido,
     )
+    return await transmitir_cte_simplificado(
+        pedido, db=db, tenant=tenant, transporte=transporte, cota=cota, idem=idem
+    )
+
+
+async def transmitir_cte_simplificado(
+    pedido: CTeSimplificadoTransmissaoIn,
+    *,
+    db: AsyncSession,
+    tenant: Tenant,
+    transporte: TransporteSOAP,
+    cota: EmissaoCota,
+    idem: Idempotencia | None = None,
+    simulado: bool = False,
+) -> DocumentoEmitidoOut:
+    """Transmite o CT-e Simplificado com número e chave já decididos: o que a rota v1 e o v2 têm em comum."""
     ambiente = _ambiente(pedido.ambiente)
     dados = pedido.para_dominio(ambiente=tp_amb(ambiente))
     return await _fluxo(
@@ -230,6 +246,7 @@ async def emitir_cte_simplificado(
         validar_proc=cte_autorizacao.validar_proc,
         cota=cota,
         idem=idem,
+        simulado=simulado,
     )
 
 

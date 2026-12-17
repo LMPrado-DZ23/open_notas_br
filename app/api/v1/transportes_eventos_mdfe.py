@@ -57,6 +57,9 @@ class CancelamentoMDFeIn(BaseModel):
         description="motivo do cancelamento, de 15 a 255 caracteres",
     )
 
+    def para_servico(self) -> construtor.Cancelamento:
+        return construtor.Cancelamento(justificativa=self.justificativa)
+
 
 class EncerramentoMDFeIn(BaseModel):
     municipio_ibge: str = Field(
@@ -70,10 +73,20 @@ class EncerramentoMDFeIn(BaseModel):
         default=None, description="data do encerramento; omitida, vale o dia corrente em Brasília"
     )
 
+    def para_servico(self) -> construtor.Encerramento:
+        return construtor.Encerramento(
+            data=self.data_encerramento or _hoje_em_brasilia(),
+            c_uf=_uf_do_municipio(self.municipio_ibge),
+            c_mun=self.municipio_ibge,
+        )
+
 
 class CondutorMDFeIn(BaseModel):
     nome: str = Field(min_length=construtor.NOME_MIN, max_length=construtor.NOME_MAX)
     cpf: str = Field(pattern=f"^{construtor.PADRAO_CPF}$", description="CPF com 11 dígitos")
+
+    def para_servico(self) -> construtor.InclusaoCondutor:
+        return construtor.InclusaoCondutor(nome=self.nome, cpf=self.cpf)
 
 
 class DocumentoDFeIn(BaseModel):
@@ -90,6 +103,20 @@ class InclusaoDFeMDFeIn(BaseModel):
         min_length=construtor.NOME_MIN, max_length=construtor.NOME_MAX
     )
     documentos: list[DocumentoDFeIn] = Field(min_length=1)
+
+    def para_servico(self) -> construtor.InclusaoDFe:
+        return construtor.InclusaoDFe(
+            c_mun_carrega=self.municipio_carregamento_ibge,
+            x_mun_carrega=self.municipio_carregamento,
+            documentos=tuple(
+                construtor.DocumentoIncluido(
+                    c_mun_descarga=item.municipio_descarga_ibge,
+                    x_mun_descarga=item.municipio_descarga,
+                    chave_nfe=item.chave_nfe,
+                )
+                for item in self.documentos
+            ),
+        )
 
 
 class PagamentoDaOperacaoIn(PagamentoIn):
@@ -109,11 +136,21 @@ class PagamentoOperacaoMDFeIn(BaseModel):
     )
     pagamentos: list[PagamentoDaOperacaoIn] = Field(min_length=1, description="infPag, de 1 a n")
 
+    def para_servico(self) -> construtor.PagamentoOperacao:
+        return construtor.PagamentoOperacao(
+            quantidade_viagens=self.quantidade_viagens,
+            numero_viagem=self.numero_viagem,
+            pagamentos=tuple(item.para_dominio() for item in self.pagamentos),
+        )
+
 
 class AlteracaoPagamentoMDFeIn(BaseModel):
     pagamento: PagamentoDaOperacaoIn = Field(
         description="infPag: um só por evento (MOC MDF-e 3.00b §6.7, HP04 1-1); dados novos do contratante"
     )
+
+    def para_servico(self) -> construtor.AlteracaoPagamento:
+        return construtor.AlteracaoPagamento(pagamento=self.pagamento.para_dominio())
 
 
 class ConfirmacaoServicoMDFeIn(BaseModel):
@@ -191,7 +228,7 @@ async def cancelar_mdfe(
 ) -> EventoMDFeOut:
     return await _registrar(
         chave=chave,
-        pedido=construtor.Cancelamento(justificativa=pedido.justificativa),
+        pedido=pedido.para_servico(),
         tenant=tenant,
         db=db,
         transporte=transporte,
@@ -212,11 +249,7 @@ async def encerrar_mdfe(
 ) -> EventoMDFeOut:
     return await _registrar(
         chave=chave,
-        pedido=construtor.Encerramento(
-            data=pedido.data_encerramento or _hoje_em_brasilia(),
-            c_uf=_uf_do_municipio(pedido.municipio_ibge),
-            c_mun=pedido.municipio_ibge,
-        ),
+        pedido=pedido.para_servico(),
         tenant=tenant,
         db=db,
         transporte=transporte,
@@ -237,7 +270,7 @@ async def incluir_condutor_mdfe(
 ) -> EventoMDFeOut:
     return await _registrar(
         chave=chave,
-        pedido=construtor.InclusaoCondutor(nome=pedido.nome, cpf=pedido.cpf),
+        pedido=pedido.para_servico(),
         tenant=tenant,
         db=db,
         transporte=transporte,
@@ -258,18 +291,7 @@ async def incluir_dfe_mdfe(
 ) -> EventoMDFeOut:
     return await _registrar(
         chave=chave,
-        pedido=construtor.InclusaoDFe(
-            c_mun_carrega=pedido.municipio_carregamento_ibge,
-            x_mun_carrega=pedido.municipio_carregamento,
-            documentos=tuple(
-                construtor.DocumentoIncluido(
-                    c_mun_descarga=item.municipio_descarga_ibge,
-                    x_mun_descarga=item.municipio_descarga,
-                    chave_nfe=item.chave_nfe,
-                )
-                for item in pedido.documentos
-            ),
-        ),
+        pedido=pedido.para_servico(),
         tenant=tenant,
         db=db,
         transporte=transporte,
@@ -290,11 +312,7 @@ async def pagamento_operacao_mdfe(
 ) -> EventoMDFeOut:
     return await _registrar(
         chave=chave,
-        pedido=construtor.PagamentoOperacao(
-            quantidade_viagens=pedido.quantidade_viagens,
-            numero_viagem=pedido.numero_viagem,
-            pagamentos=tuple(item.para_dominio() for item in pedido.pagamentos),
-        ),
+        pedido=pedido.para_servico(),
         tenant=tenant,
         db=db,
         transporte=transporte,
@@ -315,7 +333,7 @@ async def alteracao_pagamento_mdfe(
 ) -> EventoMDFeOut:
     return await _registrar(
         chave=chave,
-        pedido=construtor.AlteracaoPagamento(pagamento=pedido.pagamento.para_dominio()),
+        pedido=pedido.para_servico(),
         tenant=tenant,
         db=db,
         transporte=transporte,

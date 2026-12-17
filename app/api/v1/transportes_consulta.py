@@ -19,15 +19,19 @@ real exige certificado A1 do tenant, mas esta implementação não executa chama
 from __future__ import annotations
 
 import logging
-from typing import Annotated, Literal
+import uuid
+from dataclasses import dataclass
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query
+from lxml import etree
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
 from app.contingencia import cte as contingencia_cte
+from app.contrato_v2.simulador_transporte import URL_SIMULADOR
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
@@ -90,21 +94,29 @@ async def obter_transporte_consulta(
     )
 
 
-@router.get(
-    "/consulta",
-    response_model=TransporteConsultaOut,
-    summary="Consulta por chave de CT-e, CT-e OS ou MDF-e e reconcilia o documento",
-)
-async def consultar_por_chave(
-    tenant: Annotated[Tenant, Depends(tenant_atual)],
-    sessao: Annotated[AsyncSession, Depends(get_session)],
-    transporte: Annotated[TransporteSOAP, Depends(obter_transporte_consulta)],
-    documento: Annotated[Literal["cte", "cteos", "mdfe"], Query(description="Documento")],
-    chave: Annotated[str, Query(min_length=44, max_length=44, pattern=r"^[0-9]{44}$")],
-    uf: Annotated[str, Query(min_length=2, max_length=2)],
-    ambiente: Annotated[Literal["1", "2"], Query(description="1 produção, 2 homologação")] = "2",
-) -> TransporteConsultaOut:
-    modelo, servico, modulo, autorizacao = _PERFIS[documento]
+@dataclass(frozen=True, slots=True)
+class Destino:
+    """Para onde vai a pergunta, decidido antes da rede (a tabela oficial é lida com a transação aberta)."""
+
+    documento: Literal["cte", "cteos", "mdfe"]
+    chave: str
+    ambiente: str
+    url: str
+    circuito: str
+
+
+async def destino(
+    sessao: AsyncSession,
+    *,
+    documento: Literal["cte", "cteos", "mdfe"],
+    chave: str,
+    uf: str,
+    ambiente: str,
+    simulado: bool = False,
+) -> Destino:
+    if simulado:
+        return Destino(documento, chave, ambiente, URL_SIMULADOR, "simulador:consulta_situacao")
+    modelo, servico, _, _ = _PERFIS[documento]
     # Documento da SVC é consultado na SVC: o autorizador normal pode estar fora do ar ou ainda não o conhecer.
     svc = contingencia_cte.svc_da_chave(chave)
     url = (
@@ -126,23 +138,29 @@ async def consultar_por_chave(
             CodigoErro.TRANSMISSAO_NAO_DISPONIVEL,
             detalhe=f"sem endpoint de consulta de {documento.upper()} para {uf.upper()} no ambiente {ambiente}",
         )
+    return Destino(
+        documento, chave, ambiente, url, chave_sefaz(svc or uf.upper(), "consulta_situacao")
+    )
 
+
+async def perguntar(alvo: Destino, transporte: TransporteSOAP) -> etree._Element:
+    """A chamada ao autorizador, sem tocar no banco; a resposta volta desenvelopada e sem interpretar."""
+    modulo = _PERFIS[alvo.documento][2]
     cliente = ClienteSefaz(transporte)
 
     async def chamada():
-        return await modulo.consultar_situacao(cliente, url=url, chave=chave, ambiente=ambiente)
+        return await modulo.consultar_situacao(
+            cliente, url=alvo.url, chave=alvo.chave, ambiente=alvo.ambiente
+        )
 
     try:
         resposta = await executar(
-            registro_padrao,
-            chave_sefaz(svc or uf.upper(), "consulta_situacao"),
-            chamada,
-            erros_transitorios=(ErroTransporte,),
+            registro_padrao, alvo.circuito, chamada, erros_transitorios=(ErroTransporte,)
         )
     except ErroSefazDefinitivo as exc:
         raise ErroDeCliente(
             CodigoErro.AUTORIZADOR_RECUSOU,
-            detalhe=f"o autorizador recusou a consulta de {documento.upper()} ({exc}); nada foi gravado",
+            detalhe=f"o autorizador recusou a consulta de {alvo.documento.upper()} ({exc}); nada foi gravado",
             motivo=str(exc),
         ) from exc
     except ErroTransporte as exc:
@@ -150,28 +168,63 @@ async def consultar_por_chave(
     except ValueError as exc:
         # Pedido de consulta recusado pelo próprio leiaute antes de sair (ex.: chave fora do `TChDFe`).
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
+    return resposta.elemento
 
-    try:
-        situacao = modulo.interpretar_retorno(resposta.elemento, chave=chave)
-    except ValueError as exc:
-        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 
+def interpretar(
+    documento: Literal["cte", "cteos", "mdfe"], elemento: etree._Element, *, chave: str
+) -> Any:
+    """A situação lida do retorno; `ValueError` quando ele não é da consulta ou fala de outra chave."""
+    return _PERFIS[documento][2].interpretar_retorno(elemento, chave=chave)
+
+
+async def aplicar(
+    sessao: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    documento: Literal["cte", "cteos", "mdfe"],
+    chave: str,
+    elemento: etree._Element,
+) -> reconciliacao.ResultadoReconciliacaoLocal:
+    """Grava no documento deste tenant o que o retorno prova (`app.transportes.reconciliacao`)."""
+    autorizacao = _PERFIS[documento][3]
+    return await reconciliacao.aplicar_retorno(
+        sessao,
+        tenant_id=tenant_id,
+        tipo_documento=documento,
+        chave=chave,
+        retorno=interpretar(documento, elemento, chave=chave),
+        montar_proc=autorizacao.montar_proc,
+        validar_proc=autorizacao.validar_proc,
+    )
+
+
+@router.get(
+    "/consulta",
+    response_model=TransporteConsultaOut,
+    summary="Consulta por chave de CT-e, CT-e OS ou MDF-e e reconcilia o documento",
+)
+async def consultar_por_chave(
+    tenant: Annotated[Tenant, Depends(tenant_atual)],
+    sessao: Annotated[AsyncSession, Depends(get_session)],
+    transporte: Annotated[TransporteSOAP, Depends(obter_transporte_consulta)],
+    documento: Annotated[Literal["cte", "cteos", "mdfe"], Query(description="Documento")],
+    chave: Annotated[str, Query(min_length=44, max_length=44, pattern=r"^[0-9]{44}$")],
+    uf: Annotated[str, Query(min_length=2, max_length=2)],
+    ambiente: Annotated[Literal["1", "2"], Query(description="1 produção, 2 homologação")] = "2",
+) -> TransporteConsultaOut:
+    alvo = await destino(sessao, documento=documento, chave=chave, uf=uf, ambiente=ambiente)
+    elemento = await perguntar(alvo, transporte)
     try:
-        resultado = await reconciliacao.aplicar_retorno(
-            sessao,
-            tenant_id=tenant.id,
-            tipo_documento=documento,
-            chave=chave,
-            retorno=situacao,
-            montar_proc=autorizacao.montar_proc,
-            validar_proc=autorizacao.validar_proc,
+        resultado = await aplicar(
+            sessao, tenant_id=tenant.id, documento=documento, chave=chave, elemento=elemento
         )
     except reconciliacao.DocumentoNaoEncontrado as exc:
         raise ErroDeCliente(
             CodigoErro.DOCUMENTO_NAO_ENCONTRADO,
             detalhe="a chave não pertence a documento deste tenant",
         ) from exc
-    except reconciliacao.RetornoInconsistente as exc:
+    except (ValueError, reconciliacao.RetornoInconsistente) as exc:
         raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
 
     logger.info(
@@ -195,4 +248,14 @@ async def consultar_por_chave(
     )
 
 
-__all__ = ["TransporteConsultaOut", "consultar_por_chave", "obter_transporte_consulta", "router"]
+__all__ = [
+    "Destino",
+    "TransporteConsultaOut",
+    "aplicar",
+    "consultar_por_chave",
+    "destino",
+    "interpretar",
+    "obter_transporte_consulta",
+    "perguntar",
+    "router",
+]

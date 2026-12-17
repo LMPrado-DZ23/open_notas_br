@@ -15124,6 +15124,3047 @@
         }
       }
     },
+    "/v2/cte/documentos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Emite CT-e: numera, monta, assina, valida no XSD e transmite",
+        "operationId": "emitir_v2_cte_documentos_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CTeV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"
+          },
+          "409": {
+            "description": "Referência com outro corpo, ou tentativa anterior não final"
+          },
+          "422": {
+            "description": "Pedido inválido ou fora do leiaute"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          }
+        }
+      }
+    },
+    "/v2/cte/documentos/{referencia}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Estado do CT-e com prova, sem ir à autoridade",
+        "operationId": "consultar_v2_cte_documentos__referencia__get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cte/documentos/{referencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Consulta a autoridade pela chave do CT-e e grava o veredito com prova (nunca reenvia)",
+        "operationId": "reconsultar_v2_cte_documentos__referencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cte/documentos/{referencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML autorizado com o protocolo (cteProc); em contingência, o assinado",
+        "operationId": "xml_v2_cte_documentos__referencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem prova"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cte/documentos/{referencia}/pdf": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Representação impressa do CT-e; sem prova, com a marca de sem valor fiscal",
+        "operationId": "pdf_v2_cte_documentos__referencia__pdf_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "304": {
+            "description": "If-None-Match igual ao ETag: o PDF não mudou"
+          },
+          "409": {
+            "description": "Documento sem XML gerado"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cte/documentos/{referencia}/eventos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Pede um evento do CT-e, com prova: cancelamento, carta_correcao, registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso",
+        "operationId": "pedir_evento_v2_cte_documentos__referencia__eventos_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoTransporteV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoTransporteV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar"
+          },
+          "409": {
+            "description": "Idempotência com outro corpo, ou estado que não permite evento"
+          },
+          "422": {
+            "description": "Evento inexistente no modelo ou `dados` inválido"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Linha do tempo de eventos com prova",
+        "operationId": "listar_eventos_v2_cte_documentos__referencia__eventos_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoTransporteV2Out"
+                  },
+                  "title": "Response Listar Eventos V2 Cte Documentos  Referencia  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cte/documentos/{referencia}/eventos/{idempotencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)",
+        "operationId": "reconsultar_evento_v2_cte_documentos__referencia__eventos__idempotencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "idempotencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Idempotencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoTransporteV2Out"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Referência ou evento inexistente para este tenant"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cte/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML do evento com o protocolo (procEventoCTe)",
+        "operationId": "xml_evento_v2_cte_documentos__referencia__eventos__tipo___sequencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Sequencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cteos/documentos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Emite CT-e OS: numera, monta, assina, valida no XSD e transmite",
+        "operationId": "emitir_v2_cteos_documentos_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CTeOSV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"
+          },
+          "409": {
+            "description": "Referência com outro corpo, ou tentativa anterior não final"
+          },
+          "422": {
+            "description": "Pedido inválido ou fora do leiaute"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          }
+        }
+      }
+    },
+    "/v2/cteos/documentos/{referencia}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Estado do CT-e OS com prova, sem ir à autoridade",
+        "operationId": "consultar_v2_cteos_documentos__referencia__get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cteos/documentos/{referencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Consulta a autoridade pela chave do CT-e OS e grava o veredito com prova (nunca reenvia)",
+        "operationId": "reconsultar_v2_cteos_documentos__referencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cteos/documentos/{referencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML autorizado com o protocolo (cteOSProc); em contingência, o assinado",
+        "operationId": "xml_v2_cteos_documentos__referencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem prova"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cteos/documentos/{referencia}/pdf": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Representação impressa do CT-e OS; sem prova, com a marca de sem valor fiscal",
+        "operationId": "pdf_v2_cteos_documentos__referencia__pdf_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "304": {
+            "description": "If-None-Match igual ao ETag: o PDF não mudou"
+          },
+          "409": {
+            "description": "Documento sem XML gerado"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cteos/documentos/{referencia}/eventos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Pede um evento do CT-e OS, com prova: cancelamento, carta_correcao, gtv",
+        "operationId": "pedir_evento_v2_cteos_documentos__referencia__eventos_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoTransporteV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoTransporteV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar"
+          },
+          "409": {
+            "description": "Idempotência com outro corpo, ou estado que não permite evento"
+          },
+          "422": {
+            "description": "Evento inexistente no modelo ou `dados` inválido"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Linha do tempo de eventos com prova",
+        "operationId": "listar_eventos_v2_cteos_documentos__referencia__eventos_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoTransporteV2Out"
+                  },
+                  "title": "Response Listar Eventos V2 Cteos Documentos  Referencia  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cteos/documentos/{referencia}/eventos/{idempotencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)",
+        "operationId": "reconsultar_evento_v2_cteos_documentos__referencia__eventos__idempotencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "idempotencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Idempotencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoTransporteV2Out"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Referência ou evento inexistente para este tenant"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cteos/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML do evento com o protocolo (procEventoCTe)",
+        "operationId": "xml_evento_v2_cteos_documentos__referencia__eventos__tipo___sequencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Sequencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cte-simplificado/documentos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Emite CT-e Simplificado: numera, monta, assina, valida no XSD e transmite",
+        "operationId": "emitir_v2_cte_simplificado_documentos_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CTeSimplificadoV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"
+          },
+          "409": {
+            "description": "Referência com outro corpo, ou tentativa anterior não final"
+          },
+          "422": {
+            "description": "Pedido inválido ou fora do leiaute"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          }
+        }
+      }
+    },
+    "/v2/cte-simplificado/documentos/{referencia}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Estado do CT-e Simplificado com prova, sem ir à autoridade",
+        "operationId": "consultar_v2_cte_simplificado_documentos__referencia__get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cte-simplificado/documentos/{referencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Consulta a autoridade pela chave do CT-e Simplificado e grava o veredito com prova (nunca reenvia)",
+        "operationId": "reconsultar_v2_cte_simplificado_documentos__referencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cte-simplificado/documentos/{referencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML autorizado com o protocolo (cteSimpProc); em contingência, o assinado",
+        "operationId": "xml_v2_cte_simplificado_documentos__referencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem prova"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cte-simplificado/documentos/{referencia}/pdf": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Representação impressa do CT-e Simplificado; sem prova, com a marca de sem valor fiscal",
+        "operationId": "pdf_v2_cte_simplificado_documentos__referencia__pdf_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "304": {
+            "description": "If-None-Match igual ao ETag: o PDF não mudou"
+          },
+          "409": {
+            "description": "Documento sem XML gerado"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cte-simplificado/documentos/{referencia}/eventos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Pede um evento do CT-e Simplificado, com prova: cancelamento, carta_correcao, registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso",
+        "operationId": "pedir_evento_v2_cte_simplificado_documentos__referencia__eventos_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoTransporteV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoTransporteV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar"
+          },
+          "409": {
+            "description": "Idempotência com outro corpo, ou estado que não permite evento"
+          },
+          "422": {
+            "description": "Evento inexistente no modelo ou `dados` inválido"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Linha do tempo de eventos com prova",
+        "operationId": "listar_eventos_v2_cte_simplificado_documentos__referencia__eventos_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoTransporteV2Out"
+                  },
+                  "title": "Response Listar Eventos V2 Cte Simplificado Documentos  Referencia  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cte-simplificado/documentos/{referencia}/eventos/{idempotencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)",
+        "operationId": "reconsultar_evento_v2_cte_simplificado_documentos__referencia__eventos__idempotencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "idempotencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Idempotencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoTransporteV2Out"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Referência ou evento inexistente para este tenant"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/cte-simplificado/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML do evento com o protocolo (procEventoCTe)",
+        "operationId": "xml_evento_v2_cte_simplificado_documentos__referencia__eventos__tipo___sequencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Sequencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/mdfe/documentos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Emite MDF-e: numera, monta, assina, valida no XSD e transmite",
+        "operationId": "emitir_v2_mdfe_documentos_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MDFeV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"
+          },
+          "409": {
+            "description": "Referência com outro corpo, ou tentativa anterior não final"
+          },
+          "422": {
+            "description": "Pedido inválido ou fora do leiaute"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          }
+        }
+      }
+    },
+    "/v2/mdfe/documentos/{referencia}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Estado do MDF-e com prova, sem ir à autoridade",
+        "operationId": "consultar_v2_mdfe_documentos__referencia__get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/mdfe/documentos/{referencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Consulta a autoridade pela chave do MDF-e e grava o veredito com prova (nunca reenvia)",
+        "operationId": "reconsultar_v2_mdfe_documentos__referencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/mdfe/documentos/{referencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML autorizado com o protocolo (mdfeProc); em contingência, o assinado",
+        "operationId": "xml_v2_mdfe_documentos__referencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem prova"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/mdfe/documentos/{referencia}/pdf": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Representação impressa do MDF-e; sem prova, com a marca de sem valor fiscal",
+        "operationId": "pdf_v2_mdfe_documentos__referencia__pdf_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "304": {
+            "description": "If-None-Match igual ao ETag: o PDF não mudou"
+          },
+          "409": {
+            "description": "Documento sem XML gerado"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/mdfe/documentos/{referencia}/eventos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Pede um evento do MDF-e, com prova: cancelamento, encerramento, inclusao_condutor, inclusao_dfe, pagamento_operacao, alteracao_pagamento",
+        "operationId": "pedir_evento_v2_mdfe_documentos__referencia__eventos_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoTransporteV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoTransporteV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar"
+          },
+          "409": {
+            "description": "Idempotência com outro corpo, ou estado que não permite evento"
+          },
+          "422": {
+            "description": "Evento inexistente no modelo ou `dados` inválido"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Linha do tempo de eventos com prova",
+        "operationId": "listar_eventos_v2_mdfe_documentos__referencia__eventos_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoTransporteV2Out"
+                  },
+                  "title": "Response Listar Eventos V2 Mdfe Documentos  Referencia  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/mdfe/documentos/{referencia}/eventos/{idempotencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)",
+        "operationId": "reconsultar_evento_v2_mdfe_documentos__referencia__eventos__idempotencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "idempotencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Idempotencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoTransporteV2Out"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Referência ou evento inexistente para este tenant"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/mdfe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML do evento com o protocolo (procEventoMDFe)",
+        "operationId": "xml_evento_v2_mdfe_documentos__referencia__eventos__tipo___sequencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Sequencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-nacional/documentos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite à SEFIN",
+        "operationId": "emitir_nfse_v2_v2_nfse_nacional_documentos_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NfseNacionalV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoNfseV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"
+          },
+          "409": {
+            "description": "Referência com outro corpo, ou tentativa anterior não final"
+          },
+          "422": {
+            "description": "Pedido inválido, configuração fiscal ou certificado ausente"
+          },
+          "504": {
+            "description": "SEFIN sem resposta: reconsulte antes de qualquer reenvio"
+          }
+        }
+      }
+    },
+    "/v2/nfse-nacional/documentos/{referencia}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Estado da NFS-e com prova, sem ir à autoridade",
+        "operationId": "consultar_nfse_v2_v2_nfse_nacional_documentos__referencia__get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoNfseV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-nacional/documentos/{referencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Pergunta à SEFIN pela DPS e grava o veredito com prova (nunca reenvia)",
+        "operationId": "reconsultar_nfse_v2_v2_nfse_nacional_documentos__referencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoNfseV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-nacional/documentos/{referencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML da NFS-e autorizada",
+        "operationId": "xml_nfse_v2_v2_nfse_nacional_documentos__referencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem prova"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-nacional/documentos/{referencia}/pdf": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "DANFSe gerado do XML autorizado",
+        "operationId": "pdf_nfse_v2_v2_nfse_nacional_documentos__referencia__pdf_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-None-Match"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "304": {
+            "description": "If-None-Match igual ao ETag: o PDF não mudou"
+          },
+          "409": {
+            "description": "Sem XML autorizado"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-nacional/documentos/{referencia}/eventos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Pede um evento da NFS-e, com prova: cancelamento, confirmação ou rejeição do prestador",
+        "operationId": "pedir_evento_nfse_v2_v2_nfse_nacional_documentos__referencia__eventos_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoTransporteV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoTransporteV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma idempotência e mesmo corpo: o mesmo evento, sem reenviar"
+          },
+          "409": {
+            "description": "Idempotência com outro corpo, ou estado que não permite evento"
+          },
+          "422": {
+            "description": "Evento inexistente no modelo ou `dados` inválido"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Linha do tempo de eventos com prova",
+        "operationId": "listar_eventos_nfse_v2_v2_nfse_nacional_documentos__referencia__eventos_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoTransporteV2Out"
+                  },
+                  "title": "Response Listar Eventos Nfse V2 V2 Nfse Nacional Documentos  Referencia  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-nacional/documentos/{referencia}/eventos/{idempotencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Pergunta à SEFIN por um evento incerto e grava o veredito com prova (nunca reenvia)",
+        "description": "ONB-040: a SEFIN devolve o XML do evento → `registrado`; diz que não o tem e a transmissão já terminou →\n`nao_registrado` (a mesma `idempotencia` pode ir de novo); qualquer outra resposta mantém `situacao_incerta`.",
+        "operationId": "reconsultar_evento_nfse_v2_v2_nfse_nacional_documentos__referencia__eventos__idempotencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "idempotencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Idempotencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoTransporteV2Out"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Referência ou evento inexistente para este tenant"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nfse-nacional/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML do evento da NFS-e como a SEFIN o devolveu",
+        "operationId": "xml_evento_nfse_v2_v2_nfse_nacional_documentos__referencia__eventos__tipo___sequencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Sequencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/version": {
       "get": {
         "tags": [
@@ -20299,6 +23340,382 @@
         ],
         "title": "CTeOSTransmissaoIn"
       },
+      "CTeOSV2In": {
+        "properties": {
+          "numero": {
+            "type": "null",
+            "title": "Numero",
+            "description": "o número é do serviço (ONB-023): não envie"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 1.0,
+            "title": "Serie"
+          },
+          "chave": {
+            "type": "null",
+            "title": "Chave",
+            "description": "a chave é do serviço (ONB-023): não envie"
+          },
+          "tipo_servico": {
+            "$ref": "#/components/schemas/TipoServicoOS"
+          },
+          "cfop": {
+            "type": "string",
+            "pattern": "^[123567][0-9]([0-9][1-9]|[1-9][0-9])$",
+            "title": "Cfop"
+          },
+          "natureza_operacao": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Natureza Operacao"
+          },
+          "data_emissao": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Data Emissao"
+          },
+          "ind_ie_tomador": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "9"
+            ],
+            "title": "Ind Ie Tomador"
+          },
+          "formato_impressao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Formato Impressao",
+            "default": "1"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteOSIn"
+          },
+          "tomador": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TomadorIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "inicio": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fim": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "percurso": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "AC",
+                    "AL",
+                    "AM",
+                    "AP",
+                    "BA",
+                    "CE",
+                    "DF",
+                    "ES",
+                    "GO",
+                    "MA",
+                    "MG",
+                    "MS",
+                    "MT",
+                    "PA",
+                    "PB",
+                    "PE",
+                    "PI",
+                    "PR",
+                    "RJ",
+                    "RN",
+                    "RO",
+                    "RR",
+                    "RS",
+                    "SC",
+                    "SE",
+                    "SP",
+                    "TO"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "EX"
+                }
+              ]
+            },
+            "type": "array",
+            "maxItems": 25,
+            "title": "Percurso"
+          },
+          "valor_total": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Total"
+          },
+          "valor_receber": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Receber"
+          },
+          "componentes": {
+            "items": {
+              "$ref": "#/components/schemas/ComponenteIn"
+            },
+            "type": "array",
+            "title": "Componentes"
+          },
+          "icms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Icms00In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms20In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms45In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms90In"
+              },
+              {
+                "$ref": "#/components/schemas/IcmsOutraUFIn"
+              },
+              {
+                "$ref": "#/components/schemas/IcmsSNIn"
+              }
+            ],
+            "title": "Icms",
+            "discriminator": {
+              "propertyName": "grupo",
+              "mapping": {
+                "ICMS00": "#/components/schemas/Icms00In",
+                "ICMS20": "#/components/schemas/Icms20In",
+                "ICMS45": "#/components/schemas/Icms45In",
+                "ICMS90": "#/components/schemas/Icms90In",
+                "ICMSOutraUF": "#/components/schemas/IcmsOutraUFIn",
+                "ICMSSN": "#/components/schemas/IcmsSNIn"
+              }
+            }
+          },
+          "valor_total_tributos": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Total Tributos"
+          },
+          "informacoes_fisco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Informacoes Fisco"
+          },
+          "tributos_federais": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TributosFederaisIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "descricao_servico": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Descricao Servico"
+          },
+          "quantidade": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantidade"
+          },
+          "modal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModalRodoviarioOSIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "documentos_referenciados": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentoReferenciadoIn"
+            },
+            "type": "array",
+            "title": "Documentos Referenciados"
+          },
+          "observacoes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observacoes"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "tipo_emissao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "7",
+              "8"
+            ],
+            "title": "Tipo Emissao",
+            "description": "tpEmis: 1 normal; 2 contingência off-line (NT CT-e 2026.004 v1.02 §6): emite sem transmitir, com contingencia (dhCont/xJust) e sign no QR Code, e transmite por POST /v1/contingencia/{chave}/transmitir; 7 SVC-RS e 8 SVC-SP (MOC CT-e 4.00 §11.3.3): a SVC da UF, em operação (113), autoriza. Sem EPEC no CT-e OS (§11.3.4, 'Apenas modelo 57'). A chave tem de trazer o mesmo tpEmis",
+            "default": "1"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "dhCont/xJust: obrigatório com tipo_emissao 2 e só nele (NT CT-e 2026.004 §6, H004/H005)"
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia"
+          },
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia"
+          },
+          "cenario_simulacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "autorizar",
+                  "rejeitar",
+                  "sem_resposta"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cenario Simulacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "serie",
+          "tipo_servico",
+          "cfop",
+          "natureza_operacao",
+          "data_emissao",
+          "ind_ie_tomador",
+          "emitente",
+          "valor_total",
+          "valor_receber",
+          "icms",
+          "descricao_servico",
+          "ambiente",
+          "referencia",
+          "calculo"
+        ],
+        "title": "CTeOSV2In"
+      },
       "CTeSimplificadoIn": {
         "properties": {
           "numero": {
@@ -21301,6 +24718,553 @@
         ],
         "title": "CTeSimplificadoTransmissaoIn"
       },
+      "CTeSimplificadoV2In": {
+        "properties": {
+          "numero": {
+            "type": "null",
+            "title": "Numero",
+            "description": "o número é do serviço (ONB-023): não envie"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie"
+          },
+          "chave": {
+            "type": "null",
+            "title": "Chave",
+            "description": "a chave é do serviço (ONB-023): não envie"
+          },
+          "tipo_cte": {
+            "type": "string",
+            "enum": [
+              "5",
+              "6"
+            ],
+            "title": "Tipo Cte",
+            "description": "5 CT-e Simplificado; 6 substituição do simplificado (exige substituicao)"
+          },
+          "cfop": {
+            "type": "string",
+            "pattern": "^[123567][0-9]([0-9][1-9]|[1-9][0-9])$",
+            "title": "Cfop"
+          },
+          "natureza_operacao": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Natureza Operacao"
+          },
+          "data_emissao": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Data Emissao"
+          },
+          "formato_impressao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Formato Impressao",
+            "default": "1"
+          },
+          "modal": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03"
+            ],
+            "title": "Modal",
+            "description": "01 rodoviário (rntrc), 02 aéreo (aereo), 03 aquaviário (aquaviario): TModTranspSimp"
+          },
+          "tipo_servico": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1",
+              "2"
+            ],
+            "title": "Tipo Servico",
+            "description": "0 normal (entregas com NF-e), 1 subcontratação e 2 redespacho (entregas com CT-e anterior)"
+          },
+          "uf_inicio": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AC",
+                  "AL",
+                  "AM",
+                  "AP",
+                  "BA",
+                  "CE",
+                  "DF",
+                  "ES",
+                  "GO",
+                  "MA",
+                  "MG",
+                  "MS",
+                  "MT",
+                  "PA",
+                  "PB",
+                  "PE",
+                  "PI",
+                  "PR",
+                  "RJ",
+                  "RN",
+                  "RO",
+                  "RR",
+                  "RS",
+                  "SC",
+                  "SE",
+                  "SP",
+                  "TO"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "EX"
+              }
+            ],
+            "title": "Uf Inicio",
+            "description": "UFIni: UF de início de todas as entregas"
+          },
+          "uf_fim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "AC",
+                  "AL",
+                  "AM",
+                  "AP",
+                  "BA",
+                  "CE",
+                  "DF",
+                  "ES",
+                  "GO",
+                  "MA",
+                  "MG",
+                  "MS",
+                  "MT",
+                  "PA",
+                  "PB",
+                  "PE",
+                  "PI",
+                  "PR",
+                  "RJ",
+                  "RN",
+                  "RO",
+                  "RR",
+                  "RS",
+                  "SC",
+                  "SE",
+                  "SP",
+                  "TO"
+                ]
+              },
+              {
+                "type": "string",
+                "const": "EX"
+              }
+            ],
+            "title": "Uf Fim",
+            "description": "UFFim: UF de término de todas as entregas"
+          },
+          "retira": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1"
+            ],
+            "title": "Retira"
+          },
+          "detalhe_retira": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detalhe Retira"
+          },
+          "ind_ie_tomador": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "9"
+            ],
+            "title": "Ind Ie Tomador"
+          },
+          "papel_tomador": {
+            "$ref": "#/components/schemas/PapelTomador",
+            "description": "toma: 0 remetente, 1 expedidor, 2 recebedor, 3 destinatário, 4 outros"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/app__cte__schemas__EmitenteIn"
+          },
+          "tomador": {
+            "$ref": "#/components/schemas/TomadorSimplificadoIn"
+          },
+          "carga": {
+            "$ref": "#/components/schemas/CargaSimplificadoIn"
+          },
+          "entregas": {
+            "items": {
+              "$ref": "#/components/schemas/EntregaIn"
+            },
+            "type": "array",
+            "maxItems": 990,
+            "minItems": 1,
+            "title": "Entregas"
+          },
+          "valor_total": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Total",
+            "description": "total/vTPrest"
+          },
+          "valor_liquido": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Liquido",
+            "description": "total/vTPrestLiq: soma do vPrestLiq dos itens (1054)"
+          },
+          "valor_receber": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Receber",
+            "description": "total/vTRec"
+          },
+          "icms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Icms00In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms20In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms45In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms60In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms90In"
+              },
+              {
+                "$ref": "#/components/schemas/IcmsOutraUFIn"
+              },
+              {
+                "$ref": "#/components/schemas/IcmsSNIn"
+              }
+            ],
+            "title": "Icms",
+            "discriminator": {
+              "propertyName": "grupo",
+              "mapping": {
+                "ICMS00": "#/components/schemas/Icms00In",
+                "ICMS20": "#/components/schemas/Icms20In",
+                "ICMS45": "#/components/schemas/Icms45In",
+                "ICMS60": "#/components/schemas/Icms60In",
+                "ICMS90": "#/components/schemas/Icms90In",
+                "ICMSOutraUF": "#/components/schemas/IcmsOutraUFIn",
+                "ICMSSN": "#/components/schemas/IcmsSNIn"
+              }
+            }
+          },
+          "icms_uf_fim": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IcmsUFFimIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valor_total_tributos": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Total Tributos"
+          },
+          "informacoes_fisco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Informacoes Fisco"
+          },
+          "valor_total_dfe": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Total Dfe",
+            "description": "total/vTotDFe: obrigatório com IBS/CBS nos itens (360)"
+          },
+          "rntrc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 8,
+                "minLength": 8,
+                "pattern": "^\\d{8}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rntrc"
+          },
+          "aereo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AereoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aquaviario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AquaviarioIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "substituicao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__cte__schemas__SubstituicaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "caracteristica_transporte": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caracteristica Transporte"
+          },
+          "caracteristica_servico": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caracteristica Servico"
+          },
+          "observacoes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observacoes"
+          },
+          "observacoes_contribuinte": {
+            "items": {
+              "$ref": "#/components/schemas/ObservacaoIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Observacoes Contribuinte"
+          },
+          "observacoes_fisco": {
+            "items": {
+              "$ref": "#/components/schemas/ObservacaoIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Observacoes Fisco"
+          },
+          "autorizados_xml": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Autorizados Xml"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "tipo_emissao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "7",
+              "8"
+            ],
+            "title": "Tipo Emissao",
+            "description": "tpEmis: 1 normal; 2 contingência off-line (NT CT-e 2026.004 v1.02 §6): emite sem transmitir, com contingencia (dhCont/xJust) e sign no QR Code, e transmite por POST /v1/contingencia/{chave}/transmitir; 7 SVC-RS e 8 SVC-SP (MOC CT-e 4.00 §11.3.3): a SVC da UF, em operação (113), autoriza, só o tpCTe 5 (NT 2024.002 G009, 940). A substituição (tpCTe 6) é só normal (G048, 503). A chave tem de trazer o mesmo tpEmis",
+            "default": "1"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "dhCont/xJust: obrigatório com tipo_emissao 2 e só nele (NT CT-e 2026.004 §6, G008/G009)"
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia"
+          },
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia"
+          },
+          "cenario_simulacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "autorizar",
+                  "rejeitar",
+                  "sem_resposta"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cenario Simulacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "serie",
+          "tipo_cte",
+          "cfop",
+          "natureza_operacao",
+          "data_emissao",
+          "modal",
+          "tipo_servico",
+          "uf_inicio",
+          "uf_fim",
+          "retira",
+          "ind_ie_tomador",
+          "papel_tomador",
+          "emitente",
+          "tomador",
+          "carga",
+          "entregas",
+          "valor_total",
+          "valor_receber",
+          "icms",
+          "ambiente",
+          "referencia",
+          "calculo"
+        ],
+        "title": "CTeSimplificadoV2In"
+      },
       "CTeTransmissaoIn": {
         "properties": {
           "numero": {
@@ -21913,6 +25877,655 @@
           "icms"
         ],
         "title": "CTeTransmissaoIn"
+      },
+      "CTeV2In": {
+        "properties": {
+          "numero": {
+            "type": "null",
+            "title": "Numero",
+            "description": "o número é do serviço (ONB-023): não envie"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie"
+          },
+          "chave": {
+            "type": "null",
+            "title": "Chave",
+            "description": "a chave é do serviço (ONB-023): não envie"
+          },
+          "tipo_cte": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1",
+              "3"
+            ],
+            "title": "Tipo Cte"
+          },
+          "cfop": {
+            "type": "string",
+            "pattern": "^[123567][0-9]([0-9][1-9]|[1-9][0-9])$",
+            "title": "Cfop"
+          },
+          "natureza_operacao": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Natureza Operacao"
+          },
+          "data_emissao": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Data Emissao"
+          },
+          "formato_impressao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Formato Impressao",
+            "default": "1"
+          },
+          "modal": {
+            "type": "string",
+            "enum": [
+              "01",
+              "02",
+              "03",
+              "04",
+              "05",
+              "06"
+            ],
+            "title": "Modal"
+          },
+          "tipo_servico": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1",
+              "2",
+              "3",
+              "4"
+            ],
+            "title": "Tipo Servico"
+          },
+          "inicio": {
+            "$ref": "#/components/schemas/LocalIn"
+          },
+          "fim": {
+            "$ref": "#/components/schemas/LocalIn"
+          },
+          "retira": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1"
+            ],
+            "title": "Retira"
+          },
+          "detalhe_retira": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detalhe Retira"
+          },
+          "ind_ie_tomador": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "9"
+            ],
+            "title": "Ind Ie Tomador"
+          },
+          "papel_tomador": {
+            "$ref": "#/components/schemas/PapelTomador"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/app__cte__schemas__EmitenteIn"
+          },
+          "remetente": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expedidor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recebedor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "destinatario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tomador": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PessoaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valor_total": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Total"
+          },
+          "valor_liquido": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Liquido"
+          },
+          "valor_receber": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Receber"
+          },
+          "componentes": {
+            "items": {
+              "$ref": "#/components/schemas/ComponenteIn"
+            },
+            "type": "array",
+            "title": "Componentes"
+          },
+          "icms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Icms00In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms20In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms45In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms60In"
+              },
+              {
+                "$ref": "#/components/schemas/Icms90In"
+              },
+              {
+                "$ref": "#/components/schemas/IcmsOutraUFIn"
+              },
+              {
+                "$ref": "#/components/schemas/IcmsSNIn"
+              }
+            ],
+            "title": "Icms",
+            "discriminator": {
+              "propertyName": "grupo",
+              "mapping": {
+                "ICMS00": "#/components/schemas/Icms00In",
+                "ICMS20": "#/components/schemas/Icms20In",
+                "ICMS45": "#/components/schemas/Icms45In",
+                "ICMS60": "#/components/schemas/Icms60In",
+                "ICMS90": "#/components/schemas/Icms90In",
+                "ICMSOutraUF": "#/components/schemas/IcmsOutraUFIn",
+                "ICMSSN": "#/components/schemas/IcmsSNIn"
+              }
+            }
+          },
+          "icms_uf_fim": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IcmsUFFimIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ibscbs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__cte__schemas__IbsCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "valor_total_tributos": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Total Tributos"
+          },
+          "informacoes_fisco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Informacoes Fisco"
+          },
+          "valor_total_dfe": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Total Dfe"
+          },
+          "carga": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CargaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rntrc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 8,
+                "minLength": 8,
+                "pattern": "^\\d{8}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rntrc"
+          },
+          "aereo": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AereoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "aquaviario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AquaviarioIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ferroviario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FerroviarioIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dutoviario": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DutoviarioIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "multimodal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MultimodalIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "chaves_documentos": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$"
+            },
+            "type": "array",
+            "title": "Chaves Documentos"
+          },
+          "documentos_nfe": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentoNFeIn"
+            },
+            "type": "array",
+            "title": "Documentos Nfe"
+          },
+          "outros_documentos": {
+            "items": {
+              "$ref": "#/components/schemas/OutroDocumentoIn"
+            },
+            "type": "array",
+            "title": "Outros Documentos"
+          },
+          "chaves_dce": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$"
+            },
+            "type": "array",
+            "title": "Chaves Dce"
+          },
+          "documentos_anteriores": {
+            "items": {
+              "$ref": "#/components/schemas/EmissorDocumentoAnteriorIn"
+            },
+            "type": "array",
+            "title": "Documentos Anteriores"
+          },
+          "chaves_multimodal": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$"
+            },
+            "type": "array",
+            "title": "Chaves Multimodal"
+          },
+          "caracteristica_transporte": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 15,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caracteristica Transporte"
+          },
+          "caracteristica_servico": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caracteristica Servico"
+          },
+          "funcionario_emissor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Funcionario Emissor"
+          },
+          "origem_calculo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origem Calculo"
+          },
+          "destino_calculo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destino Calculo"
+          },
+          "observacoes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observacoes"
+          },
+          "observacoes_contribuinte": {
+            "items": {
+              "$ref": "#/components/schemas/ObservacaoIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Observacoes Contribuinte"
+          },
+          "observacoes_fisco": {
+            "items": {
+              "$ref": "#/components/schemas/ObservacaoIn"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Observacoes Fisco"
+          },
+          "autorizados_xml": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Autorizados Xml"
+          },
+          "chaves_complementadas": {
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{44}$"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Chaves Complementadas"
+          },
+          "substituicao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__cte__schemas__SubstituicaoIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "tipo_emissao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "7",
+              "8"
+            ],
+            "title": "Tipo Emissao",
+            "description": "tpEmis: 1 normal; 2 contingência off-line (NT CT-e 2026.004 v1.02 §6): emite e assina sem transmitir, com contingencia (dhCont/xJust) e sign no QR Code; transmita por POST /v1/contingencia/{chave}/transmitir (depois de 168 h a autorização sai fora de prazo, 150); 7 SVC-RS e 8 SVC-SP (MOC CT-e 4.00 §11.3.3): a SVC da UF, em operação (113), autoriza. A chave tem de trazer o mesmo tpEmis. EPEC (4) e FS-DA (5) deixaram de ser aceitos (NT 2026.004 §6)",
+            "default": "1"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "dhCont/xJust: obrigatório com tipo_emissao 2 e só nele (NT CT-e 2026.004 §6, G008/G009)"
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia"
+          },
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia"
+          },
+          "cenario_simulacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "autorizar",
+                  "rejeitar",
+                  "sem_resposta"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cenario Simulacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "serie",
+          "tipo_cte",
+          "cfop",
+          "natureza_operacao",
+          "data_emissao",
+          "modal",
+          "tipo_servico",
+          "inicio",
+          "fim",
+          "retira",
+          "ind_ie_tomador",
+          "papel_tomador",
+          "emitente",
+          "valor_total",
+          "valor_receber",
+          "icms",
+          "ambiente",
+          "referencia",
+          "calculo"
+        ],
+        "title": "CTeV2In"
       },
       "CalculoOut": {
         "properties": {
@@ -26909,6 +31522,129 @@
         ],
         "title": "DocumentoNFeIn"
       },
+      "DocumentoNfseV2Out": {
+        "properties": {
+          "modelo": {
+            "type": "string",
+            "title": "Modelo"
+          },
+          "referencia": {
+            "type": "string",
+            "title": "Referencia"
+          },
+          "estado": {
+            "type": "string",
+            "title": "Estado",
+            "description": "vocabulário da ONB-030"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "default": false
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "autoridade": {
+            "type": "string",
+            "enum": [
+              "sefin_nacional",
+              "simulador"
+            ],
+            "title": "Autoridade"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "serie": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serie"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "prova": {
+            "$ref": "#/components/schemas/ProvaNfseOut"
+          },
+          "rejeicao": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejeicao",
+            "description": "cStat e xMotivo literais da autoridade"
+          },
+          "leiaute": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Leiaute"
+          },
+          "calculo": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Calculo"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia"
+          },
+          "sequencia_aviso": {
+            "type": "integer",
+            "title": "Sequencia Aviso"
+          }
+        },
+        "type": "object",
+        "required": [
+          "modelo",
+          "referencia",
+          "estado",
+          "ambiente",
+          "autoridade",
+          "prova",
+          "leiaute",
+          "calculo",
+          "sequencia_aviso"
+        ],
+        "title": "DocumentoNfseV2Out"
+      },
       "DocumentoRecebidoOut": {
         "properties": {
           "nsu": {
@@ -29756,6 +34492,96 @@
           "status"
         ],
         "title": "EventoRegistradoOut"
+      },
+      "EventoTransporteV2In": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Tipo"
+          },
+          "idempotencia": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Idempotencia"
+          },
+          "dados": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Dados",
+            "description": "os campos do evento, os mesmos da rota v1 dele"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tipo",
+          "idempotencia"
+        ],
+        "title": "EventoTransporteV2In"
+      },
+      "EventoTransporteV2Out": {
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "title": "Tipo"
+          },
+          "idempotencia": {
+            "type": "string",
+            "title": "Idempotencia"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "registrado",
+              "rejeitado",
+              "situacao_incerta",
+              "nao_registrado"
+            ],
+            "title": "Estado"
+          },
+          "ja_existia": {
+            "type": "boolean",
+            "title": "Ja Existia",
+            "default": false
+          },
+          "sequencia": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sequencia"
+          },
+          "prova_evento": {
+            "$ref": "#/components/schemas/ProvaEventoTransporteOut"
+          },
+          "rejeicao": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejeicao"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tipo",
+          "idempotencia",
+          "estado",
+          "prova_evento"
+        ],
+        "title": "EventoTransporteV2Out"
       },
       "EventoV2In": {
         "properties": {
@@ -36097,6 +40923,250 @@
         ],
         "title": "MDFeTransmissaoIn"
       },
+      "MDFeV2In": {
+        "properties": {
+          "numero": {
+            "type": "null",
+            "title": "Numero",
+            "description": "o número é do serviço (ONB-023): não envie"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie"
+          },
+          "chave": {
+            "type": "null",
+            "title": "Chave",
+            "description": "a chave é do serviço (ONB-023): não envie"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/app__mdfe__schemas__EmitenteIn"
+          },
+          "uf_inicio": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Uf Inicio"
+          },
+          "uf_fim": {
+            "type": "string",
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Uf Fim"
+          },
+          "municipios_carregamento": {
+            "items": {
+              "$ref": "#/components/schemas/MunicipioCarregamentoIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Municipios Carregamento"
+          },
+          "valor_carga": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Carga"
+          },
+          "peso": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Peso"
+          },
+          "data_emissao": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Data Emissao"
+          },
+          "descargas": {
+            "items": {
+              "$ref": "#/components/schemas/DescargaIn"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Descargas"
+          },
+          "modal_rodoviario": {
+            "$ref": "#/components/schemas/ModalRodoviarioIn"
+          },
+          "tipo_emitente": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "title": "Tipo Emitente",
+            "description": "tpEmit: 1 prestador de serviço de transporte (relaciona CT-e), 2 transportador de carga própria (relaciona NF-e), 3 prestador que emitirá CT-e globalizado (relaciona NF-e; só operação interna)"
+          },
+          "tipo_transportador": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tipo Transportador",
+            "description": "tpTransp: 1 ETC, 2 TAC, 3 CTC. Só com proprietário do veículo de tração: TAC para CPF, ETC ou CTC para CNPJ (MOC, F18 a F20)"
+          },
+          "ufs_percurso": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "AC",
+                "AL",
+                "AM",
+                "AP",
+                "BA",
+                "CE",
+                "DF",
+                "ES",
+                "GO",
+                "MA",
+                "MG",
+                "MS",
+                "MT",
+                "PA",
+                "PB",
+                "PE",
+                "PI",
+                "PR",
+                "RJ",
+                "RN",
+                "RO",
+                "RR",
+                "RS",
+                "SC",
+                "SE",
+                "SP",
+                "TO",
+                "EX"
+              ]
+            },
+            "type": "array",
+            "maxItems": 25,
+            "title": "Ufs Percurso",
+            "description": "infPercurso: UFs entre a de início e a de fim, na ordem da viagem (MOC, F90)",
+            "default": []
+          },
+          "seguros": {
+            "items": {
+              "$ref": "#/components/schemas/SeguroIn"
+            },
+            "type": "array",
+            "title": "Seguros",
+            "description": "seg: obrigatório e completo para tipo_emitente 1 e 3 (MOC, F91 a F93)",
+            "default": []
+          },
+          "produto_predominante": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProdutoPredominanteIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "prodPred: obrigatório para tipo_emitente 1 e 3 e para 2 com tipo_transportador (MOC, F54); com um único DF-e, também lotação, NCM e pagamento (F55, NT 2025.001 F55a e F55b)"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "tipo_emissao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Tipo Emissao",
+            "description": "tpEmis: 1 normal (transmite agora); 2 contingência off-line (MOC MDF-e 3.00b §11): emite e assina sem transmitir, com sign no QR Code; a chave tem de trazer o mesmo tpEmis. Transmita em até 168 h por POST /v1/contingencia/{chave}/transmitir",
+            "default": "1"
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia"
+          },
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia"
+          },
+          "cenario_simulacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "autorizar",
+                  "rejeitar",
+                  "sem_resposta"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cenario Simulacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "serie",
+          "emitente",
+          "uf_inicio",
+          "uf_fim",
+          "municipios_carregamento",
+          "valor_carga",
+          "peso",
+          "data_emissao",
+          "descargas",
+          "modal_rodoviario",
+          "tipo_emitente",
+          "ambiente",
+          "referencia",
+          "calculo"
+        ],
+        "title": "MDFeV2In"
+      },
       "ManifestacaoIn": {
         "properties": {
           "tipo": {
@@ -37230,6 +42300,211 @@
         ],
         "title": "NfeStatusOut",
         "description": "Status do serviço de autorização. `cStat 107` NÃO é autorização (A5)."
+      },
+      "NfseNacionalV2In": {
+        "properties": {
+          "ajuste_bc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AjusteBCIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`valores/vAjusteBC` (itens 2.3 e 2.13)"
+          },
+          "atividade_evento": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AtividadeEventoIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`serv/atvEvento` (item 2.14)"
+          },
+          "imovel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImovelIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`IBSCBS/imovel` (item 2.6)"
+          },
+          "bens_moveis": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BemMovelIn"
+                },
+                "type": "array",
+                "maxItems": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bens Moveis",
+            "description": "`IBSCBS/bensMoveis` (item 2.7)"
+          },
+          "condominios": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CondominiosIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`IBSCBS/condominios` (itens 2.15 e 2.19)"
+          },
+          "idempotency_key": {
+            "type": "null",
+            "title": "Idempotency Key",
+            "description": "a chave é a `referencia`, no cabeçalho `Idempotency-Key`"
+          },
+          "valor": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor"
+          },
+          "descricao": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Descricao"
+          },
+          "competencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Competencia",
+            "description": "AAAA-MM; vazio usa a data atual"
+          },
+          "tomador_documento": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Documento"
+          },
+          "tomador_nome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Nome"
+          },
+          "tomador_email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "email"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tomador Email"
+          },
+          "referencia_externa": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencia Externa",
+            "description": "Id no sistema de origem (venda no DZ23, atendimento no Brizu)."
+          },
+          "origem": {
+            "$ref": "#/components/schemas/OrigemFatura",
+            "default": "api"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "municipio_ibge": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{7}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Municipio Ibge",
+            "description": "Município de incidência (7 dígitos). Obrigatório quando o tenant tem configuração fiscal para mais de um município no mesmo ambiente: a nota não escolhe município por conta própria."
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia"
+          },
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valor",
+          "descricao",
+          "ambiente",
+          "referencia",
+          "calculo"
+        ],
+        "title": "NfseNacionalV2In"
       },
       "NotaDoContainerIn": {
         "properties": {
@@ -39906,6 +45181,100 @@
         "type": "object",
         "title": "ProvaEventoOut"
       },
+      "ProvaEventoTransporteOut": {
+        "properties": {
+          "cStat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "xMotivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmotivo"
+          },
+          "nProt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nprot"
+          },
+          "tpEvento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpevento"
+          },
+          "nSeqEvento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nseqevento"
+          },
+          "dhRegEvento": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhregevento"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "tpAmb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpamb"
+          }
+        },
+        "type": "object",
+        "title": "ProvaEventoTransporteOut"
+      },
       "ProvaInutilizacaoOut": {
         "properties": {
           "cStat": {
@@ -39955,6 +45324,112 @@
         },
         "type": "object",
         "title": "ProvaInutilizacaoOut"
+      },
+      "ProvaNfseOut": {
+        "properties": {
+          "cStat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "xMotivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xmotivo"
+          },
+          "nProt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nprot"
+          },
+          "chave": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chave"
+          },
+          "tpAmb": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpamb"
+          },
+          "dhRecbto": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhrecbto"
+          },
+          "digVal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digval"
+          },
+          "nNFSe": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nnfse"
+          },
+          "dhProc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhproc"
+          }
+        },
+        "type": "object",
+        "title": "ProvaNfseOut",
+        "description": "A prova da NFS-e (ONB-031) não tem `nProt`: é a chave, o número, o instante do processamento e o `tpAmb`."
       },
       "ProvaOut": {
         "properties": {

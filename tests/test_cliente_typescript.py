@@ -302,6 +302,38 @@ ROTAS_COM_METODO = {
         "/v2/recebidos/${encodeURIComponent(chave)}/manifestacao",
     ),
     "/v2/vendas": ("registrarVenda", "/v2/vendas"),
+    "/v2/{modelo}/documentos": (
+        "emitirV2",
+        "/v2/${modelo}/documentos`",
+    ),
+    "/v2/{modelo}/documentos/{referencia}": (
+        "documentoV2",
+        "/v2/${modelo}/documentos/${encodeURIComponent(referencia)}`",
+    ),
+    "/v2/{modelo}/documentos/{referencia}/reconsultar": (
+        "reconsultarV2",
+        "/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/reconsultar",
+    ),
+    "/v2/{modelo}/documentos/{referencia}/xml": (
+        "xmlV2",
+        "/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/xml",
+    ),
+    "/v2/{modelo}/documentos/{referencia}/pdf": (
+        "pdfV2",
+        "/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/pdf",
+    ),
+    "/v2/{modelo}/documentos/{referencia}/eventos": (
+        "pedirEventoV2",
+        "/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/eventos`",
+    ),
+    "/v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar": (
+        "reconsultarEventoV2",
+        "/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(idempotencia)}/reconsultar",
+    ),
+    "/v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": (
+        "xmlEventoV2",
+        "/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(tipo)}/${sequencia}/xml",
+    ),
     "/v2/vendas/{referencia}": ("venda", "/v2/vendas/${encodeURIComponent(referencia)}"),
     "/v2/vendas/{referencia}/pagamento-confirmado": (
         "confirmarPagamento",

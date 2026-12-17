@@ -410,6 +410,59 @@ export type CodigoErro =
   | "EXPORTACAO_EXPIRADA"
   | "EXPORTACAO_FORA_DA_DELEGACAO";
 
+/** Modelos com motor no contrato v2; o que cada um faz está em `GET /v2/capacidades`. */
+export type ModeloV2 =
+  | "nfe"
+  | "nfce"
+  | "nfse-nacional"
+  | "cte"
+  | "cteos"
+  | "cte-simplificado"
+  | "mdfe";
+
+/** Documento do contrato v2: o mesmo envelope para todo modelo (`/v2/{modelo}/documentos`). */
+export interface DocumentoV2 {
+  modelo: string;
+  referencia: string;
+  estado:
+    | "recebido"
+    | "processando"
+    | "autorizado"
+    | "rejeitado"
+    | "denegado"
+    | "em_contingencia"
+    | "cancelamento_pendente"
+    | "cancelado"
+    | "encerrado"
+    | "situacao_incerta"
+    | "erro_envio";
+  ja_existia: boolean;
+  ambiente: string;
+  autoridade: "sefaz" | "sefin_nacional" | "simulador";
+  numero: number | null;
+  serie: number | null;
+  chave: string | null;
+  /** Campo ausente é `null`. A NFS-e não tem `nProt`: traz `nNFSe` e `dhProc`. */
+  prova: Record<string, string | null>;
+  /** `cStat` e `xMotivo` literais da autoridade. */
+  rejeicao: Record<string, unknown> | null;
+  leiaute: Record<string, string>;
+  calculo: Record<string, unknown>;
+  substitui_referencia: string | null;
+  sequencia_aviso: number;
+}
+
+/** Evento do contrato v2 (cancelamento, carta de correção, encerramento...). */
+export interface EventoV2 {
+  tipo: string;
+  idempotencia: string;
+  estado: "registrado" | "rejeitado" | "situacao_incerta" | "nao_registrado";
+  ja_existia: boolean;
+  sequencia: number | null;
+  prova_evento: Record<string, string | null>;
+  rejeicao: Record<string, unknown> | null;
+}
+
 /** `VendaOut` — a venda, a regra que decidiu e o documento pedido (`/v2/vendas`). */
 export interface Venda {
   referencia: string;
@@ -2515,6 +2568,92 @@ export class ClienteNotas {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pedido),
     });
+  }
+
+  /**
+   * `POST /v2/{modelo}/documentos` — emite pelo contrato v2. A `referencia` do pedido é a chave de idempotência:
+   * repetir o mesmo corpo devolve o mesmo documento, sem novo envio. A rejeição da autoridade não é erro: vem em
+   * `estado` e `rejeicao`.
+   */
+  emitirV2(
+    modelo: ModeloV2,
+    pedido: { referencia: string } & Record<string, unknown>,
+  ): Promise<DocumentoV2> {
+    return this.pedir<DocumentoV2>(`/v2/${modelo}/documentos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": pedido.referencia },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}` — estado com a prova, sem ir à autoridade. */
+  documentoV2(modelo: ModeloV2, referencia: string): Promise<DocumentoV2> {
+    return this.pedir<DocumentoV2>(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}`);
+  }
+
+  /** `POST /v2/{modelo}/documentos/{referencia}/reconsultar` — pergunta à autoridade; nunca reenvia. */
+  reconsultarV2(modelo: ModeloV2, referencia: string): Promise<DocumentoV2> {
+    return this.pedir<DocumentoV2>(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/reconsultar`, {
+      method: "POST",
+    });
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}/xml` — o XML com a prova; sem ela é 409. */
+  async xmlV2(modelo: ModeloV2, referencia: string): Promise<string> {
+    const resposta = await this.obterBruto(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/xml`);
+    return resposta.text();
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}/pdf` — a representação impressa do modelo. */
+  async pdfV2(modelo: ModeloV2, referencia: string): Promise<ArrayBuffer> {
+    const resposta = await this.obterBruto(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/pdf`);
+    return resposta.arrayBuffer();
+  }
+
+  /**
+   * `POST /v2/{modelo}/documentos/{referencia}/eventos` — cancelamento, carta de correção, encerramento... (os tipos
+   * de cada modelo estão em `GET /v2/capacidades`). Repetir a mesma `idempotencia` não reenvia.
+   */
+  pedirEventoV2(
+    modelo: ModeloV2,
+    referencia: string,
+    evento: { tipo: string; idempotencia: string; dados?: Record<string, unknown> },
+  ): Promise<EventoV2> {
+    return this.pedir<EventoV2>(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/eventos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(evento),
+    });
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}/eventos` — linha do tempo, com prova e recusas. */
+  eventosV2(modelo: ModeloV2, referencia: string): Promise<EventoV2[]> {
+    return this.pedir<EventoV2[]>(`/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/eventos`);
+  }
+
+  /** `POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar` — decide o evento incerto. */
+  reconsultarEventoV2(
+    modelo: ModeloV2,
+    referencia: string,
+    idempotencia: string,
+  ): Promise<EventoV2> {
+    return this.pedir<EventoV2>(
+      `/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(idempotencia)}/reconsultar`,
+      { method: "POST" },
+    );
+  }
+
+  /** `GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — o evento com o protocolo. */
+  async xmlEventoV2(
+    modelo: ModeloV2,
+    referencia: string,
+    tipo: string,
+    sequencia = 1,
+  ): Promise<string> {
+    const resposta = await this.obterBruto(
+      `/v2/${modelo}/documentos/${encodeURIComponent(referencia)}/eventos/${encodeURIComponent(tipo)}/${sequencia}/xml`,
+    );
+    return resposta.text();
   }
 
   /**

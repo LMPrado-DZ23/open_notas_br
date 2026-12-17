@@ -8,8 +8,53 @@
 | Método | Rota | Para quê | Parâmetros |
 |---|---|---|---|
 | `GET` | `/v2/capacidades` | O que cada modelo faz no contrato v2 | — |
+| `POST` | `/v2/cte-simplificado/documentos` | Emite CT-e Simplificado: numera, monta, assina, valida no XSD e transmite | `Idempotency-Key` (header, obrigatório) |
+| `GET` | `/v2/cte-simplificado/documentos/{referencia}` | Estado do CT-e Simplificado com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
+| `GET` | `/v2/cte-simplificado/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `referencia` (path, obrigatório) |
+| `POST` | `/v2/cte-simplificado/documentos/{referencia}/eventos` | Pede um evento do CT-e Simplificado, com prova: cancelamento, carta_correcao, registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso | `referencia` (path, obrigatório) |
+| `POST` | `/v2/cte-simplificado/documentos/{referencia}/eventos/{idempotencia}/reconsultar` | Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório), `idempotencia` (path, obrigatório) |
+| `GET` | `/v2/cte-simplificado/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoCTe) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
+| `GET` | `/v2/cte-simplificado/documentos/{referencia}/pdf` | Representação impressa do CT-e Simplificado; sem prova, com a marca de sem valor fiscal | `referencia` (path, obrigatório), `If-None-Match` (header) |
+| `POST` | `/v2/cte-simplificado/documentos/{referencia}/reconsultar` | Consulta a autoridade pela chave do CT-e Simplificado e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/cte-simplificado/documentos/{referencia}/xml` | XML autorizado com o protocolo (cteSimpProc); em contingência, o assinado | `referencia` (path, obrigatório) |
+| `POST` | `/v2/cte/documentos` | Emite CT-e: numera, monta, assina, valida no XSD e transmite | `Idempotency-Key` (header, obrigatório) |
+| `GET` | `/v2/cte/documentos/{referencia}` | Estado do CT-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
+| `GET` | `/v2/cte/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `referencia` (path, obrigatório) |
+| `POST` | `/v2/cte/documentos/{referencia}/eventos` | Pede um evento do CT-e, com prova: cancelamento, carta_correcao, registro_multimodal, comprovante_entrega, cancelamento_comprovante, insucesso_entrega, cancelamento_insucesso | `referencia` (path, obrigatório) |
+| `POST` | `/v2/cte/documentos/{referencia}/eventos/{idempotencia}/reconsultar` | Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório), `idempotencia` (path, obrigatório) |
+| `GET` | `/v2/cte/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoCTe) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
+| `GET` | `/v2/cte/documentos/{referencia}/pdf` | Representação impressa do CT-e; sem prova, com a marca de sem valor fiscal | `referencia` (path, obrigatório), `If-None-Match` (header) |
+| `POST` | `/v2/cte/documentos/{referencia}/reconsultar` | Consulta a autoridade pela chave do CT-e e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/cte/documentos/{referencia}/xml` | XML autorizado com o protocolo (cteProc); em contingência, o assinado | `referencia` (path, obrigatório) |
+| `POST` | `/v2/cteos/documentos` | Emite CT-e OS: numera, monta, assina, valida no XSD e transmite | `Idempotency-Key` (header, obrigatório) |
+| `GET` | `/v2/cteos/documentos/{referencia}` | Estado do CT-e OS com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
+| `GET` | `/v2/cteos/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `referencia` (path, obrigatório) |
+| `POST` | `/v2/cteos/documentos/{referencia}/eventos` | Pede um evento do CT-e OS, com prova: cancelamento, carta_correcao, gtv | `referencia` (path, obrigatório) |
+| `POST` | `/v2/cteos/documentos/{referencia}/eventos/{idempotencia}/reconsultar` | Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório), `idempotencia` (path, obrigatório) |
+| `GET` | `/v2/cteos/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoCTe) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
+| `GET` | `/v2/cteos/documentos/{referencia}/pdf` | Representação impressa do CT-e OS; sem prova, com a marca de sem valor fiscal | `referencia` (path, obrigatório), `If-None-Match` (header) |
+| `POST` | `/v2/cteos/documentos/{referencia}/reconsultar` | Consulta a autoridade pela chave do CT-e OS e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/cteos/documentos/{referencia}/xml` | XML autorizado com o protocolo (cteOSProc); em contingência, o assinado | `referencia` (path, obrigatório) |
+| `POST` | `/v2/mdfe/documentos` | Emite MDF-e: numera, monta, assina, valida no XSD e transmite | `Idempotency-Key` (header, obrigatório) |
+| `GET` | `/v2/mdfe/documentos/{referencia}` | Estado do MDF-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
+| `GET` | `/v2/mdfe/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `referencia` (path, obrigatório) |
+| `POST` | `/v2/mdfe/documentos/{referencia}/eventos` | Pede um evento do MDF-e, com prova: cancelamento, encerramento, inclusao_condutor, inclusao_dfe, pagamento_operacao, alteracao_pagamento | `referencia` (path, obrigatório) |
+| `POST` | `/v2/mdfe/documentos/{referencia}/eventos/{idempotencia}/reconsultar` | Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório), `idempotencia` (path, obrigatório) |
+| `GET` | `/v2/mdfe/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoMDFe) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
+| `GET` | `/v2/mdfe/documentos/{referencia}/pdf` | Representação impressa do MDF-e; sem prova, com a marca de sem valor fiscal | `referencia` (path, obrigatório), `If-None-Match` (header) |
+| `POST` | `/v2/mdfe/documentos/{referencia}/reconsultar` | Consulta a autoridade pela chave do MDF-e e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/mdfe/documentos/{referencia}/xml` | XML autorizado com o protocolo (mdfeProc); em contingência, o assinado | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfce/credenciais/csc` | CSC configurados da NFC-e: só metadados (existe, idToken, datas) | — |
 | `PUT` | `/v2/nfce/credenciais/csc` | Grava (ou troca) o CSC e o idToken da NFC-e de uma UF e ambiente; o CSC nunca volta | — |
+| `POST` | `/v2/nfse-nacional/documentos` | Emite a NFS-e nacional: numera a DPS, monta, assina, valida no XSD e transmite à SEFIN | `Idempotency-Key` (header, obrigatório) |
+| `GET` | `/v2/nfse-nacional/documentos/{referencia}` | Estado da NFS-e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfse-nacional/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nfse-nacional/documentos/{referencia}/eventos` | Pede um evento da NFS-e, com prova: cancelamento, confirmação ou rejeição do prestador | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nfse-nacional/documentos/{referencia}/eventos/{idempotencia}/reconsultar` | Pergunta à SEFIN por um evento incerto e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório), `idempotencia` (path, obrigatório) |
+| `GET` | `/v2/nfse-nacional/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento da NFS-e como a SEFIN o devolveu | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
+| `GET` | `/v2/nfse-nacional/documentos/{referencia}/pdf` | DANFSe gerado do XML autorizado | `referencia` (path, obrigatório), `If-None-Match` (header) |
+| `POST` | `/v2/nfse-nacional/documentos/{referencia}/reconsultar` | Pergunta à SEFIN pela DPS e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nfse-nacional/documentos/{referencia}/xml` | XML da NFS-e autorizada | `referencia` (path, obrigatório) |
 | `GET` | `/v2/preflight` | O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, série, ambiente | `modelo` (query, obrigatório), `ambiente` (query, obrigatório), `cnpj` (query, obrigatório), `uf` (query), `municipio` (query), `serie` (query), `versao_qrcode` (query) |
 | `GET` | `/v2/recebidos` | Documentos recebidos, um por chave, em ordem de NSU, com cursor, filtros e lacunas | `modelo` (query), `cursor` (query), `limite` (query), `ambiente` (query), `interessado` (query), `emitente` (query), `situacao` (query), `manifestacao` (query), `tipo` (query), `emitido_de` (query), `emitido_ate` (query) |
 | `GET` | `/v2/recebidos/controle` | Último NSU, maior NSU, lacunas e espera da distribuição, por interessado e ambiente | `modelo` (query), `ambiente` (query), `interessado` (query) |
@@ -39,6 +84,198 @@
 
 ## Corpos de entrada
 
+### `CTeSimplificadoV2In` — `POST /v2/cte-simplificado/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `numero` | null | não |
+| `serie` | integer | sim |
+| `chave` | null | não |
+| `tipo_cte` | `5` \| `6` | sim |
+| `cfop` | string | sim |
+| `natureza_operacao` | string | sim |
+| `data_emissao` | string | sim |
+| `formato_impressao` | `1` \| `2` | não |
+| `modal` | `01` \| `02` \| `03` | sim |
+| `tipo_servico` | `0` \| `1` \| `2` | sim |
+| `uf_inicio` | `AC` \| `AL` \| `AM` \| `AP` \| `BA` \| `CE` \| `DF` \| `ES` \| `GO` \| `MA` \| `MG` \| `MS` \| `MT` \| `PA` \| `PB` \| `PE` \| `PI` \| `PR` \| `RJ` \| `RN` \| `RO` \| `RR` \| `RS` \| `SC` \| `SE` \| `SP` \| `TO` ou `EX` | sim |
+| `uf_fim` | `AC` \| `AL` \| `AM` \| `AP` \| `BA` \| `CE` \| `DF` \| `ES` \| `GO` \| `MA` \| `MG` \| `MS` \| `MT` \| `PA` \| `PB` \| `PE` \| `PI` \| `PR` \| `RJ` \| `RN` \| `RO` \| `RR` \| `RS` \| `SC` \| `SE` \| `SP` \| `TO` ou `EX` | sim |
+| `retira` | `0` \| `1` | sim |
+| `detalhe_retira` | string ou null | não |
+| `ind_ie_tomador` | `1` \| `2` \| `9` | sim |
+| `papel_tomador` | PapelTomador | sim |
+| `emitente` | app__cte__schemas__EmitenteIn | sim |
+| `tomador` | TomadorSimplificadoIn | sim |
+| `carga` | CargaSimplificadoIn | sim |
+| `entregas` | lista de EntregaIn | sim |
+| `valor_total` | number ou string | sim |
+| `valor_liquido` | number ou string ou null | não |
+| `valor_receber` | number ou string | sim |
+| `icms` | objeto | sim |
+| `icms_uf_fim` | IcmsUFFimIn ou null | não |
+| `valor_total_tributos` | number ou string ou null | não |
+| `informacoes_fisco` | string ou null | não |
+| `valor_total_dfe` | number ou string ou null | não |
+| `rntrc` | string ou null | não |
+| `aereo` | AereoIn ou null | não |
+| `aquaviario` | AquaviarioIn ou null | não |
+| `substituicao` | app__cte__schemas__SubstituicaoIn ou null | não |
+| `caracteristica_transporte` | string ou null | não |
+| `caracteristica_servico` | string ou null | não |
+| `observacoes` | string ou null | não |
+| `observacoes_contribuinte` | lista de ObservacaoIn | não |
+| `observacoes_fisco` | lista de ObservacaoIn | não |
+| `autorizados_xml` | lista de string | não |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `tipo_emissao` | `1` \| `2` \| `7` \| `8` | não |
+| `contingencia` | ContingenciaIn ou null | não |
+| `referencia` | string | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `substitui_referencia` | string ou null | não |
+| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
+
+### `EventoTransporteV2In` — `POST /v2/cte-simplificado/documentos/{referencia}/eventos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `tipo` | string | sim |
+| `idempotencia` | string | sim |
+| `dados` | object | não |
+
+### `CTeV2In` — `POST /v2/cte/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `numero` | null | não |
+| `serie` | integer | sim |
+| `chave` | null | não |
+| `tipo_cte` | `0` \| `1` \| `3` | sim |
+| `cfop` | string | sim |
+| `natureza_operacao` | string | sim |
+| `data_emissao` | string | sim |
+| `formato_impressao` | `1` \| `2` | não |
+| `modal` | `01` \| `02` \| `03` \| `04` \| `05` \| `06` | sim |
+| `tipo_servico` | `0` \| `1` \| `2` \| `3` \| `4` | sim |
+| `inicio` | LocalIn | sim |
+| `fim` | LocalIn | sim |
+| `retira` | `0` \| `1` | sim |
+| `detalhe_retira` | string ou null | não |
+| `ind_ie_tomador` | `1` \| `2` \| `9` | sim |
+| `papel_tomador` | PapelTomador | sim |
+| `emitente` | app__cte__schemas__EmitenteIn | sim |
+| `remetente` | PessoaIn ou null | não |
+| `expedidor` | PessoaIn ou null | não |
+| `recebedor` | PessoaIn ou null | não |
+| `destinatario` | PessoaIn ou null | não |
+| `tomador` | PessoaIn ou null | não |
+| `valor_total` | number ou string | sim |
+| `valor_liquido` | number ou string ou null | não |
+| `valor_receber` | number ou string | sim |
+| `componentes` | lista de ComponenteIn | não |
+| `icms` | objeto | sim |
+| `icms_uf_fim` | IcmsUFFimIn ou null | não |
+| `ibscbs` | app__cte__schemas__IbsCbsIn ou null | não |
+| `valor_total_tributos` | number ou string ou null | não |
+| `informacoes_fisco` | string ou null | não |
+| `valor_total_dfe` | number ou string ou null | não |
+| `carga` | CargaIn ou null | não |
+| `rntrc` | string ou null | não |
+| `aereo` | AereoIn ou null | não |
+| `aquaviario` | AquaviarioIn ou null | não |
+| `ferroviario` | FerroviarioIn ou null | não |
+| `dutoviario` | DutoviarioIn ou null | não |
+| `multimodal` | MultimodalIn ou null | não |
+| `chaves_documentos` | lista de string | não |
+| `documentos_nfe` | lista de DocumentoNFeIn | não |
+| `outros_documentos` | lista de OutroDocumentoIn | não |
+| `chaves_dce` | lista de string | não |
+| `documentos_anteriores` | lista de EmissorDocumentoAnteriorIn | não |
+| `chaves_multimodal` | lista de string | não |
+| `caracteristica_transporte` | string ou null | não |
+| `caracteristica_servico` | string ou null | não |
+| `funcionario_emissor` | string ou null | não |
+| `origem_calculo` | string ou null | não |
+| `destino_calculo` | string ou null | não |
+| `observacoes` | string ou null | não |
+| `observacoes_contribuinte` | lista de ObservacaoIn | não |
+| `observacoes_fisco` | lista de ObservacaoIn | não |
+| `autorizados_xml` | lista de string | não |
+| `chaves_complementadas` | lista de string | não |
+| `substituicao` | app__cte__schemas__SubstituicaoIn ou null | não |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `tipo_emissao` | `1` \| `2` \| `7` \| `8` | não |
+| `contingencia` | ContingenciaIn ou null | não |
+| `referencia` | string | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `substitui_referencia` | string ou null | não |
+| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
+
+### `CTeOSV2In` — `POST /v2/cteos/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `numero` | null | não |
+| `serie` | integer | sim |
+| `chave` | null | não |
+| `tipo_servico` | TipoServicoOS | sim |
+| `cfop` | string | sim |
+| `natureza_operacao` | string | sim |
+| `data_emissao` | string | sim |
+| `ind_ie_tomador` | `1` \| `2` \| `9` | sim |
+| `formato_impressao` | `1` \| `2` | não |
+| `emitente` | EmitenteOSIn | sim |
+| `tomador` | TomadorIn ou null | não |
+| `inicio` | LocalIn ou null | não |
+| `fim` | LocalIn ou null | não |
+| `percurso` | lista de `AC` \| `AL` \| `AM` \| `AP` \| `BA` \| `CE` \| `DF` \| `ES` \| `GO` \| `MA` \| `MG` \| `MS` \| `MT` \| `PA` \| `PB` \| `PE` \| `PI` \| `PR` \| `RJ` \| `RN` \| `RO` \| `RR` \| `RS` \| `SC` \| `SE` \| `SP` \| `TO` ou `EX` | não |
+| `valor_total` | number ou string | sim |
+| `valor_receber` | number ou string | sim |
+| `componentes` | lista de ComponenteIn | não |
+| `icms` | objeto | sim |
+| `valor_total_tributos` | number ou string ou null | não |
+| `informacoes_fisco` | string ou null | não |
+| `tributos_federais` | TributosFederaisIn ou null | não |
+| `descricao_servico` | string | sim |
+| `quantidade` | number ou string ou null | não |
+| `modal` | ModalRodoviarioOSIn ou null | não |
+| `documentos_referenciados` | lista de DocumentoReferenciadoIn | não |
+| `observacoes` | string ou null | não |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `tipo_emissao` | `1` \| `2` \| `7` \| `8` | não |
+| `contingencia` | ContingenciaIn ou null | não |
+| `referencia` | string | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `substitui_referencia` | string ou null | não |
+| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
+
+### `MDFeV2In` — `POST /v2/mdfe/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `numero` | null | não |
+| `serie` | integer | sim |
+| `chave` | null | não |
+| `emitente` | app__mdfe__schemas__EmitenteIn | sim |
+| `uf_inicio` | string | sim |
+| `uf_fim` | string | sim |
+| `municipios_carregamento` | lista de MunicipioCarregamentoIn | sim |
+| `valor_carga` | number ou string | sim |
+| `peso` | number ou string | sim |
+| `data_emissao` | string | sim |
+| `descargas` | lista de DescargaIn | sim |
+| `modal_rodoviario` | ModalRodoviarioIn | sim |
+| `tipo_emitente` | `1` \| `2` \| `3` | sim |
+| `tipo_transportador` | `1` \| `2` \| `3` ou null | não |
+| `ufs_percurso` | lista de `AC` \| `AL` \| `AM` \| `AP` \| `BA` \| `CE` \| `DF` \| `ES` \| `GO` \| `MA` \| `MG` \| `MS` \| `MT` \| `PA` \| `PB` \| `PE` \| `PI` \| `PR` \| `RJ` \| `RN` \| `RO` \| `RR` \| `RS` \| `SC` \| `SE` \| `SP` \| `TO` \| `EX` | não |
+| `seguros` | lista de SeguroIn | não |
+| `produto_predominante` | ProdutoPredominanteIn ou null | não |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `tipo_emissao` | `1` \| `2` | não |
+| `referencia` | string | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `substitui_referencia` | string ou null | não |
+| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
+
 ### `CscIn` — `PUT /v2/nfce/credenciais/csc`
 
 | Campo | Tipo | Obrigatório |
@@ -47,6 +284,30 @@
 | `ambiente` | `homologacao` \| `producao` | sim |
 | `id_token` | string | sim |
 | `csc` | string | sim |
+
+### `NfseNacionalV2In` — `POST /v2/nfse-nacional/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `ajuste_bc` | AjusteBCIn ou null | não |
+| `atividade_evento` | AtividadeEventoIn ou null | não |
+| `imovel` | ImovelIn ou null | não |
+| `bens_moveis` | lista de BemMovelIn ou null | não |
+| `condominios` | CondominiosIn ou null | não |
+| `idempotency_key` | null | não |
+| `valor` | number ou string | sim |
+| `descricao` | string | sim |
+| `competencia` | string ou null | não |
+| `tomador_documento` | string ou null | não |
+| `tomador_nome` | string ou null | não |
+| `tomador_email` | string ou null | não |
+| `referencia_externa` | string ou null | não |
+| `origem` | OrigemFatura | não |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `municipio_ibge` | string ou null | não |
+| `referencia` | string | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `substitui_referencia` | string ou null | não |
 
 ### `SincronizarRecebidosIn` — `POST /v2/recebidos/sincronizar`
 
@@ -142,13 +403,13 @@
 
 ## Estados
 
-**Documento:** `recebido`, `processando`, `autorizado`, `rejeitado`, `denegado`, `cancelado`, `situacao_incerta`, `erro_envio`.
+**Documento:** `recebido`, `processando`, `autorizado`, `rejeitado`, `denegado`, `em_contingencia`, `cancelamento_pendente`, `cancelado`, `encerrado`, `situacao_incerta`, `erro_envio`.
 
 **Evento:** `registrado`, `rejeitado`, `situacao_incerta`, `nao_registrado`.
 
 ## Avisos de webhook
 
-Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.epec`, `contingencia.offline`, `contingencia.svc_an`, `contingencia.svc_rs`, `documento.estado_alterado`, `evento.registrado`, `evento.rejeitado`, `recebido.novo`, `servico.degradado`.
+Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `contingencia.epec`, `contingencia.offline`, `contingencia.svc_an`, `contingencia.svc_rs`, `documento.estado_alterado`, `evento.reconsultar`, `evento.registrado`, `evento.rejeitado`, `recebido.novo`, `servico.degradado`.
 
 ## Códigos de erro usados pelo v2
 
@@ -171,8 +432,10 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 | `EVENTO_INEXISTENTE_NO_MODELO` | 422 | não | confira o tipo de evento em GET /v2/capacidades |
 | `EVENTO_NAO_ENCONTRADO` | 404 | não | liste GET .../documentos/{referencia}/eventos e use a idempotência de um evento pedido |
 | `EVENTO_NAO_PERMITIDO_NO_ESTADO` | 409 | não | consulte o documento; só documento autorizado com prova recebe cancelamento |
+| `EVENTO_SEQUENCIA_EM_USO` | 409 | não | o evento NÃO foi registrado por este pedido; consulte o documento no autorizador e, se o evento ainda for necessário, repita o pedido: ele sairá na sequência seguinte |
 | `IDEMPOTENCIA_CABECALHO_DIVERGENTE` | 422 | não | envie o mesmo valor nos dois lugares |
 | `IDEMPOTENCIA_CONFLITO` | 409 | não | gere uma referência nova para um pedido diferente; para a tentativa nova de pedido rejeitado, envie `substitui_referencia` |
+| `IDEMPOTENCIA_EM_ANDAMENTO` | 409 | sim | aguarde e repita a mesma requisição; a chave de idempotência garante um só documento |
 | `LIMITADOR_INDISPONIVEL` | 503 | sim | repita em alguns segundos; se persistir, é incidente de infraestrutura, não cota |
 | `LOTE_DFE_INCONSISTENTE` | 422 | não | não repita a mesma consulta: o mesmo NSU devolve o mesmo lote. Respeite o intervalo mínimo, confira o NSU pedido e, se persistir, registre o caso com o autorizador; lacunas conhecidas se fecham com consNSU |
 | `MANIFESTACAO_RECUSADA` | 422 | não | leia `cstat` e `motivo`; corrija o pedido (tipo, justificativa, prazo) antes de repetir. Repetir o mesmo pedido devolve a mesma recusa |

@@ -774,6 +774,7 @@ def _nfse_de_dps(
     serie = buscar(["infDPS", "serie"])
     numero_dps = buscar(["infDPS", "nDPS"])
     dh_emi = buscar(["infDPS", "dhEmi"])
+    tp_amb = buscar(["infDPS", "tpAmb"])
 
     try:
         base = Decimal(valor)
@@ -815,7 +816,7 @@ def _nfse_de_dps(
         "<ambGer>2</ambGer><finNFSe>0</finNFSe>"
         f"<emit><CNPJ>{esc(prestador_doc)}</CNPJ><xNome>{esc(prestador_nome)}</xNome></emit>"
         f"{emit_repres}"
-        f"<DPS><infDPS><serie>{esc(serie)}</serie><nDPS>{esc(numero_dps)}</nDPS>"
+        f"<DPS><infDPS><tpAmb>{esc(tp_amb)}</tpAmb><serie>{esc(serie)}</serie><nDPS>{esc(numero_dps)}</nDPS>"
         f"<dCompet>{esc(competencia)}</dCompet><dhEmi>{esc(dh_emi)}</dhEmi>"
         f"<cLocEmi>{esc(municipio)}</cLocEmi>{subst}{prest}"
         f"<toma><CNPJ>{esc(tomador_doc)}</CNPJ><xNome>{esc(tomador_nome)}</xNome></toma>"

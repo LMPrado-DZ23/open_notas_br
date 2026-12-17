@@ -17,6 +17,8 @@ Este módulo só fixa o perfil do CT-e 57 (documento `cte`, endpoint do modelo 5
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -35,6 +37,7 @@ from app.cte.evento_registro import (
     Pedido,
 )
 from app.db.models.enums import AmbienteFiscal
+from app.db.models.invoice import NfeEvento
 from app.db.models.tenant import Tenant
 from app.nfe.transporte import TransporteSOAP
 
@@ -82,6 +85,23 @@ async def registrar(
 ) -> EventoRegistrado:
     """Registra o evento no autorizador e persiste a prova (evento assinado e `procEventoCTe`)."""
     pedido = _pedido(tipo_evento, justificativa=justificativa, correcoes=correcoes)
+    return await registrar_pedido(
+        db, tenant=tenant, transporte=transporte, chave=chave, pedido=pedido, ambiente=ambiente
+    )
+
+
+async def registrar_pedido(
+    db: AsyncSession,
+    *,
+    tenant: Tenant,
+    transporte: TransporteSOAP,
+    chave: str,
+    pedido: Pedido,
+    ambiente: str | None = None,
+    ao_reservar: Callable[[NfeEvento], None] | None = None,
+    simulado: bool = False,
+) -> EventoRegistrado:
+    """O registro com o pedido já montado (cancelamento, carta de correção ou evento da prestação)."""
     # `travar` e `executar` são lidos deste módulo na hora da chamada: quem os troca aqui (teste) vale.
     return await registro.registrar(
         db,
@@ -93,6 +113,8 @@ async def registrar(
         ambiente=ambiente,
         travar=travar,
         executar=executar,
+        ao_reservar=ao_reservar,
+        simulado=simulado,
     )
 
 
@@ -103,4 +125,5 @@ __all__ = [
     "TIPOS_DE_EVENTO",
     "EventoRegistrado",
     "registrar",
+    "registrar_pedido",
 ]

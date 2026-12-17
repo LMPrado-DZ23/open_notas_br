@@ -1038,6 +1038,91 @@ class Cliente:
             caminho += f"?ambiente={ambiente}"
         return self._json(self._pedir("GET", caminho))
 
+    # --- Contrato v2: o mesmo envelope para todo modelo com motor (`GET /v2/capacidades`) ----------
+
+    def emitir_v2(self, modelo: str, referencia: str, pedido: dict[str, Any]) -> dict[str, Any]:
+        """`POST /v2/{modelo}/documentos` — emite NF-e, NFC-e, NFS-e nacional, CT-e, CT-e OS, CT-e Simplificado ou MDF-e.
+
+        `modelo` é o do contrato (`nfe`, `nfce`, `nfse-nacional`, `cte`, `cteos`, `cte-simplificado`, `mdfe`). A
+        `referencia` (32 letras ou dígitos) vai no pedido e é a chave de idempotência: repetir o mesmo corpo devolve o
+        mesmo documento, sem novo envio. A rejeição da autoridade não é erro: vem em `estado` e `rejeicao`.
+        """
+        if not referencia:
+            raise ValueError("referencia é obrigatória: é o que impede emissão duplicada")
+        resposta = self._pedir(
+            "POST",
+            f"/v2/{modelo}/documentos",
+            corpo={**pedido, "referencia": referencia},
+            cabecalhos={"Idempotency-Key": referencia},
+        )
+        return self._json(resposta)
+
+    def documento_v2(self, modelo: str, referencia: str) -> dict[str, Any]:
+        """`GET /v2/{modelo}/documentos/{referencia}` — estado com a prova, sem ir à autoridade."""
+        return self._json(self._pedir("GET", f"/v2/{modelo}/documentos/{referencia}"))
+
+    def reconsultar_v2(self, modelo: str, referencia: str) -> dict[str, Any]:
+        """`POST /v2/{modelo}/documentos/{referencia}/reconsultar` — pergunta à autoridade; nunca reenvia."""
+        return self._json(self._pedir("POST", f"/v2/{modelo}/documentos/{referencia}/reconsultar"))
+
+    def xml_v2(self, modelo: str, referencia: str) -> bytes:
+        """`GET /v2/{modelo}/documentos/{referencia}/xml` — o XML com a prova; sem ela é 409."""
+        resposta = self._pedir("GET", f"/v2/{modelo}/documentos/{referencia}/xml")
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
+        return resposta.corpo
+
+    def pdf_v2(self, modelo: str, referencia: str) -> bytes:
+        """`GET /v2/{modelo}/documentos/{referencia}/pdf` — DANFE, DANFCe, DANFSe, DACTE, DACTE OS ou DAMDFE."""
+        resposta = self._pedir("GET", f"/v2/{modelo}/documentos/{referencia}/pdf")
+        if not resposta.corpo.startswith(b"%PDF"):
+            raise ErroDeRede("a API respondeu sem PDF")
+        return resposta.corpo
+
+    def pedir_evento_v2(
+        self,
+        modelo: str,
+        referencia: str,
+        tipo: str,
+        idempotencia: str,
+        dados: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """`POST /v2/{modelo}/documentos/{referencia}/eventos` — cancelamento, carta de correção, encerramento...
+
+        Os tipos de cada modelo estão em `GET /v2/capacidades`. Repetir a mesma `idempotencia` não reenvia.
+        """
+        corpo = {"tipo": tipo, "idempotencia": idempotencia, "dados": dados or {}}
+        return self._json(
+            self._pedir("POST", f"/v2/{modelo}/documentos/{referencia}/eventos", corpo=corpo)
+        )
+
+    def eventos_v2(self, modelo: str, referencia: str) -> list[dict[str, Any]]:
+        """`GET /v2/{modelo}/documentos/{referencia}/eventos` — linha do tempo, com prova e recusas."""
+        dados = self._decodificar(
+            self._pedir("GET", f"/v2/{modelo}/documentos/{referencia}/eventos")
+        )
+        return list(dados)
+
+    def reconsultar_evento_v2(
+        self, modelo: str, referencia: str, idempotencia: str
+    ) -> dict[str, Any]:
+        """`POST /v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar` — decide o evento incerto."""
+        return self._json(
+            self._pedir(
+                "POST",
+                f"/v2/{modelo}/documentos/{referencia}/eventos/{idempotencia}/reconsultar",
+            )
+        )
+
+    def xml_evento_v2(self, modelo: str, referencia: str, tipo: str, sequencia: int = 1) -> bytes:
+        """`GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` — o evento com o protocolo."""
+        resposta = self._pedir(
+            "GET", f"/v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml"
+        )
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
+        return resposta.corpo
+
     def nao_encerrados_mdfe(
         self, uf: str, ambiente: str = "2", cnpj: str | None = None
     ) -> dict[str, Any]:

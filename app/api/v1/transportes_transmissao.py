@@ -63,6 +63,7 @@ from app.contingencia import regras
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contingencia.transmissao import prova_da_chave
+from app.contrato_v2.simulador_transporte import URL_SIMULADOR
 from app.core import auditoria
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -347,7 +348,11 @@ async def _fluxo(
     cota: EmissaoCota,
     tp_emis: str = "1",
     idem: Idempotencia | None = None,
+    simulado: bool = False,
 ) -> DocumentoEmitidoOut:
+    """O fluxo comum. `simulado` (ambiente `simulacao` do v2) troca só o destino: o endereço do simulador em vez da
+    tabela oficial, e um circuito próprio, para a simulação não abrir nem fechar o do autorizador real.
+    """
     exigir_escopo_de_transmissao(tenant)
     tenant_id = tenant.id
     ator = tenant.api_key_prefix
@@ -439,7 +444,9 @@ async def _fluxo(
             idem=idem,
         )
 
-    if svc is None:
+    if simulado:
+        url = URL_SIMULADOR
+    elif svc is None:
         url = await _url_do_servico(db, perfil=perfil, uf=uf, ambiente=ambiente)
     else:
         url = await contingencia_cte.url_da_svc(
@@ -513,7 +520,7 @@ async def _fluxo(
     try:
         resposta = await executar(
             registro_padrao,
-            chave_sefaz(svc or uf.upper(), perfil.tipo),
+            f"simulador:{perfil.tipo}" if simulado else chave_sefaz(svc or uf.upper(), perfil.tipo),
             lambda: transmitir(assinado, url),
             erros_transitorios=(ErroTransporte,),
         )
@@ -780,6 +787,22 @@ async def emitir_cte(
         rota="POST /v1/transportes/cte/emitir",
         corpo=pedido,
     )
+    return await transmitir_cte(
+        pedido, db=db, tenant=tenant, transporte=transporte, cota=cota, idem=idem
+    )
+
+
+async def transmitir_cte(
+    pedido: CTeTransmissaoIn,
+    *,
+    db: AsyncSession,
+    tenant: Tenant,
+    transporte: TransporteSOAP,
+    cota: EmissaoCota,
+    idem: Idempotencia | None = None,
+    simulado: bool = False,
+) -> DocumentoEmitidoOut:
+    """Transmite o CT-e com número e chave já decididos: o que a rota v1 e o v2 têm em comum."""
     # Um só valor para o `tpAmb` do XML e do QR Code, o endpoint e o ambiente gravado.
     ambiente = _ambiente(pedido.ambiente)
     return await _fluxo(
@@ -804,6 +827,7 @@ async def emitir_cte(
         validar_proc=cte_autorizacao.validar_proc,
         cota=cota,
         idem=idem,
+        simulado=simulado,
     )
 
 
@@ -828,6 +852,22 @@ async def emitir_mdfe(
         rota="POST /v1/transportes/mdfe/emitir",
         corpo=pedido,
     )
+    return await transmitir_mdfe(
+        pedido, db=db, tenant=tenant, transporte=transporte, cota=cota, idem=idem
+    )
+
+
+async def transmitir_mdfe(
+    pedido: MDFeTransmissaoIn,
+    *,
+    db: AsyncSession,
+    tenant: Tenant,
+    transporte: TransporteSOAP,
+    cota: EmissaoCota,
+    idem: Idempotencia | None = None,
+    simulado: bool = False,
+) -> DocumentoEmitidoOut:
+    """Transmite o MDF-e com número e chave já decididos: o que a rota v1 e o v2 têm em comum."""
     ambiente = _ambiente(pedido.ambiente)
     return await _fluxo(
         db=db,
@@ -852,6 +892,7 @@ async def emitir_mdfe(
         validar_proc=mdfe_autorizacao.validar_proc,
         cota=cota,
         idem=idem,
+        simulado=simulado,
     )
 
 

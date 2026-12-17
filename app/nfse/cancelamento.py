@@ -190,6 +190,8 @@ async def cancelar(
     except ErroDeEvento as exc:
         raise MotivoInvalido(str(exc)) from exc
 
+    # O uso do certificado é um fato e fica gravado já: a SEFIN responde a seguir, e nada fica travado enquanto isso.
+    await sessao.commit()
     cliente = adapter
     if cliente is None:
         from app.nfse.adapter import SefinNacionalClient
