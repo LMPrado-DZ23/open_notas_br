@@ -1000,3 +1000,43 @@ dela, a trava volta e a linha é relida. Sem migration: os campos existentes bas
 - A reconciliação usa a tentativa mais recente da fatura, o ambiente da própria fatura (antes exigia configuração fiscal
   única, e falhava com mais de um município) e devolve ao documento o XML enviado. O varredor manda para o fim da fila a
   fatura que continua sem desfecho e sobrevive à falha de uma delas.
+
+## 2026-12-17 — Cancelamento de NFS-e, EPEC e eventos de NF-e sem trava durante a rede
+
+Continuação da decisão anterior, com o mesmo desenho e sem migration.
+
+**Cancelamento de NFS-e** (nacional e ABRASF; `app/nfse/cancelamento_em_voo.py`)
+
+- O pedido assinado é gravado no evento `cancelamento_iniciado` e confirmado antes do envio. Outro pedido com ele em voo
+  (10 min) recebe 409 `IDEMPOTENCIA_EM_ANDAMENTO`.
+- Pedido anterior sem desfecho: o seguinte consulta antes (evento de cancelamento no nacional; nota por RPS na ABRASF).
+  Achou, grava o cancelamento com a prova. Nota ativa ou evento inexistente, envia. Consulta sem resposta: 502, nada sai.
+- **Mudança de comportamento:** HTTP 500, 502, 503 e 504 no cancelamento e na substituição passam a ser dúvida, como na
+  emissão. Na substituição, a substituta fica `processing` em vez de `error`.
+- Na substituição municipal, o A1 que não abre para o mTLS deixa a substituta em `error`; antes ela ficava em dúvida e
+  bloqueava outra substituição da mesma nota.
+- O varredor não retoma cancelamento: quem fecha é a repetição do pedido.
+
+**EPEC** (`POST /v1/contingencia/{chave}/epec` e a emissão com tpEmis 4)
+
+- A linha é marcada em `epec_motivo` e `proxima_tentativa` (3 min), sem mudar o estado: EPEC não é autorização. Outro EPEC
+  ou a transmissão da mesma nota recebe 409. Sem resposta, a linha volta ao que era. Depois de uma queda, a repetição
+  continua sendo resolvida pelo 573 do autorizador.
+
+**Eventos de NF-e e NFC-e** (110110, 110111 e 110112; `app/nfe/evento_servico.py`)
+
+- A linha de `nfe_eventos` nasce pendente e reservada, com o XML assinado, antes do envio. O mesmo evento em voo é 409; os
+  dois cancelamentos dividem a reserva. Cartas de correção diferentes usam sequências diferentes sem esperar.
+- Depois de uma queda, a repetição manda o **mesmo** XML assinado, e o 573 busca a prova na consulta de situação. Na carta
+  de correção, só vale a prova com o mesmo texto.
+- Recusa, lote recusado, SOAP Fault e A1 que não abre não deixam linha: a sequência fica livre, como antes. Recusa de um
+  cancelamento depois de outro sem desfecho é conferida na consulta.
+- O 155 (cancelamento homologado fora de prazo) continua respondendo 422, mas deixa a linha pendente: repetir o pedido
+  traz o 573 e a prova.
+- **Mudança de comportamento:** SOAP Fault nos eventos de NF-e e NFC-e, no v1 e no v2, responde 502 `AUTORIZADOR_RECUSOU`
+  (antes era erro interno).
+- No v2, o evento que não chegou ao autorizador vira `nao_registrado` na reconsulta, e a linha pendente sai.
+
+**Consultas**: a reconsulta v2 (documento e evento) e as consultas municipais soltam a trava antes da rede. O status da SVC
+na emissão continua com a fatura e a trava de idempotência presas: soltá-las gravaria a fatura antes de saber se a SVC
+opera, ou mudaria a ordem da emissão. Nada é transmitido nesse ponto.

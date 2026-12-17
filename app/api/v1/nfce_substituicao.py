@@ -150,8 +150,14 @@ async def _url_consulta(db: AsyncSession, *, uf: str, ambiente: str) -> str | No
     responses={
         200: {"description": "Já estava registrado: nada foi enviado de novo"},
         404: {"description": "NFC-e inexistente para este tenant"},
-        409: {"description": "Prazo de 168 h vencido ou NFC-e sem autorização / já cancelada"},
+        409: {
+            "description": (
+                "Prazo de 168 h vencido, NFC-e sem autorização / já cancelada, ou IDEMPOTENCIA_EM_ANDAMENTO (outro "
+                "cancelamento desta nota está na rede)"
+            )
+        },
         422: {"description": "Regra da NT 2018.004 violada ou evento recusado pela autoridade"},
+        502: {"description": "SOAP Fault: o autorizador recusou o envelope; nada registrado"},
         504: {"description": "Autorizador inacessível; repetir é seguro"},
     },
 )

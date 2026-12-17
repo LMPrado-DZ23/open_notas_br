@@ -749,7 +749,12 @@ async def motivos_de_cancelamento() -> dict[str, str]:
             )
         },
         404: {"description": "Emissão não encontrada"},
-        409: {"description": "Emissão não está autorizada ou já está cancelada"},
+        409: {
+            "description": (
+                "Emissão não está autorizada ou já está cancelada; ou IDEMPOTENCIA_EM_ANDAMENTO: outro pedido de "
+                "cancelamento desta nota está na rede, e nada foi reenviado"
+            )
+        },
         422: {"description": "Motivo inválido"},
     },
 )
