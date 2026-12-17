@@ -98,7 +98,7 @@ def medir_estrutura() -> dict[str, int | str]:
     from app.db.base import Base
     from app.main import criar_app
 
-    from scripts import matriz
+    from scripts import cadeia_migrations, matriz
 
     rotas = len(criar_app().openapi()["paths"])
     migrations = sorted(p.name for p in (RAIZ / "alembic" / "versions").glob("*.py"))
@@ -112,7 +112,7 @@ def medir_estrutura() -> dict[str, int | str]:
         "rotas": rotas,
         "tabelas": len(Base.metadata.tables),
         "migrations": len(migrations),
-        "head": migrations[-1].split("_")[0],
+        "head": cadeia_migrations.ultima(RAIZ),
         "municipios": municipios,
         "ufs": ufs,
         "escopo_v7_concluidas": inventario_concluidas,
