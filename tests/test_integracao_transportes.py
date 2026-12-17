@@ -283,12 +283,12 @@ class TestGeracaoCampoACampo:
 _TIPOS_SERVICO_OS: dict[str, dict[str, Any]] = {
     # Transporte de pessoas: o pedido-base de tests/cteos_comum.py (modal rodoOS com TAF e fretamento).
     "6": {},
-    # Transporte de valores: sem modal (regra 829), sem percurso, com tomador (regra 757).
+    # Transporte de valores: sem modal (829), sem percurso, com tomador (757) e com o fim da prestação (380).
     "7": {
         "tipo_servico": "7",
         "modal": None,
         "inicio": None,
-        "fim": None,
+        "fim": {"municipio_ibge": "5208707", "municipio": "GOIANIA", "uf": "GO"},
         "tributos_federais": None,
         "cfop": "5357",
         "natureza_operacao": "TRANSPORTE DE VALORES",

@@ -286,6 +286,25 @@ def _validar_pessoas(dados: DadosCTeOS, modal: ModalRodoviarioOS) -> None:
             )
 
 
+#: H020a (rejeição 380), NT CT-e 2025.001 v1.14b §14, p. 20.
+REGRA_FIM_DA_PRESTACAO = "NT CT-e 2025.001 v1.14b, H020a, rejeição 380"
+#: "Esta regra será aplicada em produção somente a partir de 05/01/2026" (observação da própria regra).
+H020A_EM_PRODUCAO = date(2026, 1, 5)
+
+
+def falta_fim_da_prestacao(
+    tipo_servico: TipoServicoOS, *, tem_fim: bool, emissao: datetime, homologacao: bool
+) -> bool:
+    """H020a: UF e município de fim da prestação no transporte de valores, pela data de emissão em Brasília.
+
+    A NT só dá data para a produção. Em homologação a regra vale sem data: o cronograma (p. 3 e 4) a traz na versão 1.00,
+    já implantada.
+    """
+    if tipo_servico is not TipoServicoOS.VALORES or tem_fim:
+        return False
+    return homologacao or em_brasilia(emissao).date() >= H020A_EM_PRODUCAO
+
+
 def validar_regras(dados: DadosCTeOS) -> ChaveAcesso:
     """Aplica as regras locais e devolve a chave interpretada. Levanta `ValueError` com a rejeição."""
     if dados.ambiente not in ("1", "2"):
@@ -327,6 +346,15 @@ def validar_regras(dados: DadosCTeOS) -> ChaveAcesso:
         if servico is TipoServicoOS.PESSOAS:
             _validar_pessoas(dados, modal)
 
+    if falta_fim_da_prestacao(
+        servico,
+        tem_fim=dados.fim is not None,
+        emissao=dados.data_emissao,
+        homologacao=ambiente_fiscal(dados.ambiente) is AmbienteFiscal.HOMOLOGACAO,
+    ):
+        raise ValueError(
+            f"{REGRA_FIM_DA_PRESTACAO}: UF e município de fim da prestação são obrigatórios no transporte de valores"
+        )
     if servico is TipoServicoOS.EXCESSO_BAGAGEM and not dados.documentos_referenciados:
         raise ValueError("os documentos referenciados devem ser informados para excesso de bagagem")
     for documento in dados.documentos_referenciados:
@@ -539,6 +567,7 @@ def gerar_assinado(dados: DadosCTeOS, certificado) -> bytes:
 
 
 __all__ = [
+    "REGRA_FIM_DA_PRESTACAO",
     "Componente",
     "DadosCTeOS",
     "Desoneracao",
@@ -558,6 +587,7 @@ __all__ = [
     "Tomador",
     "TributosFederais",
     "Veiculo",
+    "falta_fim_da_prestacao",
     "gerar",
     "gerar_assinado",
     "validar_regras",

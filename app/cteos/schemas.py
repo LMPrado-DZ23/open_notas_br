@@ -197,7 +197,13 @@ class CTeOSIn(BaseModel):
     emitente: EmitenteOSIn
     tomador: TomadorIn | None = None
     inicio: LocalIn | None = None
-    fim: LocalIn | None = None
+    fim: LocalIn | None = Field(
+        default=None,
+        description=(
+            "fim da prestação: obrigatório no transporte de pessoas (751/752) e no de valores (H020a, 380; em produção "
+            "para emissão desde 05/01/2026)"
+        ),
+    )
     percurso: list[UF_OU_EXTERIOR] = Field(default_factory=list, max_length=25)
     valor_total: Dinheiro
     valor_receber: Dinheiro

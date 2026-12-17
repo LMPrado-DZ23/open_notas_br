@@ -66,12 +66,12 @@ def _texto(raiz: etree._Element, caminho: str) -> str | None:
 
 
 def _valores() -> dict:
-    """Transporte de valores: sem modal (regra 829) e com tomador (regra 757)."""
+    """Transporte de valores: sem modal (829), com tomador (757) e com o fim da prestação (380)."""
     return {
         "tipo_servico": TipoServicoOS.VALORES,
         "modal": None,
         "inicio": None,
-        "fim": None,
+        "fim": Local("5208707", "GOIANIA", "GO"),
         "tributos_federais": None,
         "cfop": "5357",
         "natureza_operacao": "TRANSPORTE DE VALORES",

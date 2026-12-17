@@ -73,7 +73,7 @@ from app.cte import evento as evento_cte
 from app.cte import evento_prestacao, ibscbs_pedido
 from app.cteos import MODELO, REGRA_XSD, ErroCTeOS, evento_servico
 from app.cteos import autorizacao as cteos_autorizacao
-from app.cteos.gerador import gerar_assinado
+from app.cteos.gerador import REGRA_FIM_DA_PRESTACAO, falta_fim_da_prestacao, gerar_assinado
 from app.cteos.schemas import CTeOSIn
 from app.cteos.transmissao import enviar
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
@@ -129,8 +129,20 @@ class CTeOSTransmissaoIn(CTeOSIn):
         return self
 
 
-def _conferir_ibscbs(pedido: CTeOSIn, ambiente: AmbienteFiscal) -> None:
-    """CST, `cClassTrib` e alíquotas pelas tabelas oficiais, com a coluna do CT-e OS (`app.cte.ibscbs_pedido`)."""
+def _conferir_pedido(pedido: CTeOSIn, ambiente: AmbienteFiscal) -> None:
+    """O que se recusa antes do certificado, do número e da rede: o fim da prestação no transporte de valores (H020a) e
+    CST, `cClassTrib` e alíquotas pelas tabelas oficiais, com a coluna do CT-e OS (`app.cte.ibscbs_pedido`)."""
+    if falta_fim_da_prestacao(
+        pedido.tipo_servico,
+        tem_fim=pedido.fim is not None,
+        emissao=pedido.data_emissao,
+        homologacao=ambiente is AmbienteFiscal.HOMOLOGACAO,
+    ):
+        raise ErroDeCliente(
+            CodigoErro.REGRA_LEIAUTE,
+            detalhe="transporte de valores sem UF e município de fim da prestação (`fim`)",
+            detalhes=[{"campo": "fim", "regra": REGRA_FIM_DA_PRESTACAO, "esperado": "informado"}],
+        )
     ibscbs_pedido.conferir(
         [(None, pedido.ibscbs)],
         emitente=pedido.emitente,
@@ -162,7 +174,7 @@ async def gerar_cteos_assinado(
 ) -> Response:
     # Geração local, sem transmissão: o documento sai e fica em homologação (`tpAmb=2`).
     ambiente = AmbienteFiscal.HOMOLOGACAO
-    _conferir_ibscbs(payload, ambiente)
+    _conferir_pedido(payload, ambiente)
     certificado = await _certificado_do_tenant(sessao, tenant, conf)
     # Antes de reservar número: assinar com A1 de outro CNPJ queimaria a sequência.
     exigir_certificado_do_emitente(certificado, payload.emitente.cnpj)
@@ -224,7 +236,7 @@ async def emitir_cteos(
         uf=pedido.emitente.endereco.uf,
         ambiente=ambiente,
         assinar=gerar_assinado,
-        conferir=lambda: _conferir_ibscbs(pedido, ambiente),
+        conferir=lambda: _conferir_pedido(pedido, ambiente),
         para_dominio=com_contingencia(
             pedido.para_dominio(ambiente=tp_amb(ambiente)), pedido.tipo_emissao, pedido.contingencia
         ),
