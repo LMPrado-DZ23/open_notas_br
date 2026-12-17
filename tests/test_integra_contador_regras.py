@@ -345,3 +345,12 @@ async def test_cnpj_alfanumerico_no_corpo_e_recusado_pelo_contrato(cliente, conf
         headers=_cab(tenant, **{"Idempotency-Key": "alfa-1"}),
     )
     assert resposta.status_code == 422
+
+
+def test_tipo_cnpj_recusa_valor_que_nao_e_texto() -> None:
+    from app.integra_contador.identificadores import Cnpj
+    from pydantic import TypeAdapter, ValidationError
+
+    with pytest.raises(ValidationError):
+        TypeAdapter(Cnpj).validate_python(11222333000181)
+    assert TypeAdapter(Cnpj).validate_python("11.222.333/0001-81") == "11222333000181"
