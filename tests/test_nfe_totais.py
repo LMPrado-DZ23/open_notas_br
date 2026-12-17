@@ -232,3 +232,10 @@ def test_soma_do_issqn_vinda_de_fora_e_recusada():
     servico = _det(imposto={"ISSQN": {"vBC": D("100.00")}})
     with pytest.raises(ValueError, match="vServ"):
         totais.calcular([servico], issqn={"dCompet": "2026-12-01", "vServ": D("1.00")})
+
+
+def test_item_sem_tributo_de_mercadoria_fica_fora_do_vprod():
+    """W07-10: só soma no vProd o item sujeito a ICMS, IBS/CBS ou IS; sem nenhum deles, não entra."""
+    com_icms = _det(imposto=_icms(vBC=D("100.00")))
+    sem_tributo = _det(vprod="30.00")
+    assert totais.calcular([com_icms, sem_tributo]).grupo["ICMSTot"]["vProd"] == D("100.00")
