@@ -203,7 +203,7 @@ def faixa_de(
     raise ExcedeTeto(
         f"não suportado: RBT12 {receita} acima do teto do anexo {anexo.upper()} ({ultima.ate}); o valor depende "
         "da receita acumulada no ano (LC 123/2006, art. 18; Res. CGSN 140/2018, art. 22, §5º)",
-        fonte_faltante="receita_acumulada_ano e sublimite_estadual (Res. CGSN 140/2018, arts. 22, §5º, e 24)",
+        fonte_faltante="receita_acumulada_ano e sublimite_estadual, que decidem o excesso (Res. CGSN 140/2018, arts. 22, §5º, e 24)",
     )
 
 
