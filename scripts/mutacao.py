@@ -180,6 +180,7 @@ CRITICOS: dict[str, tuple[str, ...]] = {
         "tests/test_fase2_certificado.py",
         "tests/test_cofre_geradores_ramos.py",
         "tests/test_cofre_envelope.py",
+        "tests/test_ramos_cofre.py",
         "tests/test_transporte_mtls.py",
         "tests/test_cofre_icp_brasil.py",
     ),
