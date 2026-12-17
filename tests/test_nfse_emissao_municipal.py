@@ -203,7 +203,7 @@ class TestEmissao:
         assert "<CompNfse" in documento.xml_autorizado
         assert "GerarNfseEnvio" in documento.xml_assinado
         tipos = [evento.tipo for evento in await _eventos(sessao_db, corpo["invoice_id"])]
-        assert tipos == ["autorizada"]
+        assert tipos == ["envio_iniciado", "autorizada"]
         assert (await _config(sessao_db, prestador)).proximo_numero_dps == 2
 
         detalhe = await cliente.get(
@@ -499,7 +499,8 @@ class TestDesfechoDoMunicipio:
             "ConsultarNfsePorRps",
         ]
         documento = await _documento(sessao_db, str(invoice_id))
-        assert documento.xml_assinado is None
+        # A tentativa guardou o XML enviado: a nota reconciliada o leva, como a emissão direta.
+        assert "GerarNfseEnvio" in documento.xml_assinado
 
 
 class TestCancelamento:

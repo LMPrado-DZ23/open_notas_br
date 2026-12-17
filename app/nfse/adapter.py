@@ -333,7 +333,16 @@ class SefinNacionalClient:
             return None
         if resultado.status_code != 200:
             raise erro_http(resultado, "falha ao consultar a DPS", ambiente=self.ambiente_tpamb)
-        return _get(resultado.json, "chaveAcesso")
+        chave = _get(resultado.json, "chaveAcesso")
+        if not chave:
+            # Só o 404 diz que a DPS não gerou nota; 200 sem a chave não diz nada, e ninguém pode reenviar por ele.
+            raise ErroSefin(
+                TipoErroFiscal.RESPOSTA_INVALIDA,
+                "a SEFIN respondeu à consulta da DPS sem a chave de acesso",
+                corpo=resultado.texto[:2000],
+                ambiente=self.ambiente_tpamb,
+            )
+        return str(chave)
 
     def dps_existe(self, id_dps: str) -> bool:
         """``HEAD /dps/{id}``: verificação barata de existência."""

@@ -1433,6 +1433,25 @@ class TestWebhook:
 # ---------------------------------------------------------------------------
 # Serviço: `emitir` de ponta a ponta com dublês
 # ---------------------------------------------------------------------------
+def releitura_dublada(monkeypatch) -> None:
+    """Sessão falsa não relê a fatura depois da rede: devolve a mesma, ainda desta tentativa.
+
+    A releitura travada de verdade é provada com PostgreSQL em `tests/test_nfse_rede_livre.py`.
+    """
+    enviadas: list[Invoice] = []
+    iniciar = emissao_service.tentativa.iniciar
+
+    async def iniciar_e_guardar(sessao, invoice, **campos: Any):
+        enviadas.append(invoice)
+        return await iniciar(sessao, invoice, **campos)
+
+    async def depois_da_rede(*_a: Any, **_k: Any):
+        return enviadas[-1], None, True
+
+    monkeypatch.setattr(emissao_service.tentativa, "iniciar", iniciar_e_guardar)
+    monkeypatch.setattr(emissao_service, "depois_da_rede", depois_da_rede)
+
+
 @pytest.fixture
 def servico_dublado(monkeypatch):
     """Serialização, assinatura e certificado dublados; o resto do serviço é real."""
@@ -1453,6 +1472,7 @@ def servico_dublado(monkeypatch):
     monkeypatch.setattr(emissao_service, "assinar_dps", lambda xml, cert: b"<DPS assinada/>")
     monkeypatch.setattr(emissao_service, "extrair_id", lambda xml: "DPS123")
     monkeypatch.setattr(webhook_service, "enfileirar", sem_webhook)
+    releitura_dublada(monkeypatch)
     return monkeypatch
 
 

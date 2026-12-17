@@ -47,6 +47,7 @@ from app.nfse import cancelamento as cancelamento_service
 from app.nfse import eventos as eventos_service
 from app.nfse import servico as emissao_service
 from app.nfse import substituicao as substituicao_service
+from app.nfse import tentativa
 from app.nfse.abrasf204.driver import TransporteSoapAbrasf
 from app.nfse.abrasf204.transporte import TransporteAbrasfDoTenant
 from app.nfse.adapter import SefinMockAdapter
@@ -204,6 +205,12 @@ async def _documento_da_fatura(db: AsyncSession, invoice: Invoice) -> FiscalDocu
                 "tenant) ou ESCOPO_INSUFICIENTE (chave sem o escopo `producao`); recusado antes de qualquer envio"
             )
         },
+        409: {
+            "description": (
+                "IDEMPOTENCIA_EM_ANDAMENTO (a mesma chave já foi enviada e a resposta da SEFIN ou do município ainda não "
+                "chegou: nada é reenviado), a chave com outro corpo, ou representação bloqueada"
+            )
+        },
         422: {
             "description": (
                 "Configuração fiscal ou certificado ausente, ou NFSE_CINDOP_INVALIDO (`c_ind_op` fora "
@@ -279,6 +286,11 @@ async def emitir_nfse(
     de erro; quem chama dentro de uma transação maior (a venda, `app/api/v2/vendas.py`) passa `False` e a
     transação inteira volta, para o mesmo pedido poder ser repetido. Recusa ou falha do autorizador
     (`ErroSefin`) é sempre confirmada: o documento pode ter saído.
+
+    A emissão confirma a transação **antes** de transmitir (fatura, número e documento assinado, com a venda junto):
+    nada fica travado durante a rede, e a queda do processo não apaga o registro. Repetição com a tentativa em voo é
+    `IDEMPOTENCIA_EM_ANDAMENTO`; com a tentativa vencida, consulta antes de qualquer reenvio
+    (`app/nfse/tentativa.py`).
     """
     if len(chave) < 8 or len(chave) > 128:
         raise HTTPException(
@@ -300,8 +312,14 @@ async def emitir_nfse(
     await travar(db, tenant.id, chave)
 
     existente = await _buscar_por_idempotencia(db, tenant.id, chave)
+    anterior: tentativa.Tentativa | None = None
     if existente is not None:
         _recusar_payload_divergente(existente, dados)
+        if existente.status is StatusFatura.PROCESSANDO:
+            anterior = await tentativa.ultima(db, existente.id)
+            if anterior is not None and anterior.em_voo:
+                tentativa.exigir_vencida(anterior)
+    if existente is not None and (anterior is None or anterior.recente):
         documento = await _documento_da_fatura(db, existente)
         if existente.status is StatusFatura.AUTORIZADA and documento is not None:
             corpo = _emissao_out(existente, documento, ja_existia=True)
@@ -314,6 +332,21 @@ async def emitir_nfse(
         return JSONResponse(  # type: ignore[return-value]
             status_code=200,
             content=_emissao_out(existente, documento, ja_existia=True).model_dump(mode="json"),
+        )
+    if existente is not None:
+        # Tentativa vencida sem desfecho: o serviço consulta e só reenvia o que o autorizador não conhece.
+        saida = await _transmitir(
+            dados,
+            existente,
+            tenant=tenant,
+            db=db,
+            settings=settings,
+            transporte_municipal=transporte_municipal,
+            confirmar_falha_local=confirmar_falha_local,
+            retomada=True,
+        )
+        return JSONResponse(  # type: ignore[return-value]
+            status_code=200, content=saida.model_dump(mode="json")
         )
 
     invoice = Invoice(
@@ -355,7 +388,33 @@ async def emitir_nfse(
     # que falhasse depois deixaria laudo de um cálculo que nunca virou nota — prova
     # de algo que não existiu.
     await registrar_laudo(db, tenant, invoice, municipio_ibge=dados.municipio_ibge)
+    return await _transmitir(
+        dados,
+        invoice,
+        tenant=tenant,
+        db=db,
+        settings=settings,
+        transporte_municipal=transporte_municipal,
+        confirmar_falha_local=confirmar_falha_local,
+        retomada=False,
+    )
 
+
+async def _transmitir(
+    dados: EmissaoIn,
+    invoice: Invoice,
+    *,
+    tenant: Tenant,
+    db: AsyncSession,
+    settings: Settings,
+    transporte_municipal: TransporteSoapAbrasf,
+    confirmar_falha_local: bool,
+    retomada: bool,
+) -> EmissaoOut:
+    """Emite a fatura (nova ou com tentativa vencida) sob o circuito e traduz cada recusa para a resposta da API.
+
+    Na retomada, desfecho ainda desconhecido é o estado da fatura (200, `processing`), como em toda repetição.
+    """
     adaptador = SefinMockAdapter(dados.ambiente) if settings.nfse_adapter == "mock" else None
 
     try:
@@ -429,11 +488,14 @@ async def emitir_nfse(
             autorizador=UF_NACIONAL,
             resultado="ambigua" if exc.pode_ter_sido_processada else exc.tipo.value,
         )
+        if retomada and exc.pode_ter_sido_processada:
+            await db.refresh(invoice)
+            return _emissao_out(invoice, None, ja_existia=True)
         raise HTTPException(status_code=HTTP_502, detail=exc.as_dict()) from exc
 
     await db.refresh(invoice)
     await db.refresh(documento)
-    return _emissao_out(invoice, documento, ja_existia=False)
+    return _emissao_out(invoice, documento, ja_existia=retomada)
 
 
 async def _detalhe(db: AsyncSession, invoice: Invoice) -> EmissaoDetalheOut:
