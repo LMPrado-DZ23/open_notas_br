@@ -185,11 +185,10 @@ def _posicao(posicao: PosicaoIn | None) -> ev.Posicao | None:
 
 def _imagem(valor: str) -> bytes:
     """A imagem chega em Base64 e só serve para calcular o hash do evento: não é guardada nem transmitida."""
+    # `binascii.Error` é um `ValueError`; texto com acento levanta o `ValueError` puro.
     try:
         return base64.b64decode(valor, validate=True)
-    except (
-        ValueError
-    ) as exc:  # `binascii.Error` é um deles; texto com acento levanta o `ValueError` puro
+    except ValueError as exc:
         raise ValueError("imagem_base64 não é Base64 válido") from exc
 
 
