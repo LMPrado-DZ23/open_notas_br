@@ -4,7 +4,7 @@ A reserva é a mesma instrução atômica da `app.nfe.numeracao` (`INSERT .. 2 /
 chave completa da tabela (migration 0049): duas emissões concorrentes recebem números distintos sem `SELECT` antes,
 e um rollback devolve o número. Homologação e produção não compartilham sequência (§7.1 dos MOC: bases separadas),
 e duas filiais do mesmo tenant também não (chave natural UF + CNPJ + modelo + série + número, §2.1.4). Serve à NFCom, à
-NF3e, à NFAg e à NFGás.
+NF3e, à NFAg, à NFGás e à DC-e (nela, o CNPJ é o de quem assina: NT 2024.001 §3.1).
 
 Série esgotada: o `UPDATE` do conflito só acontece abaixo do teto (`TNF`, `[1-9][0-9]{0,8}`), então nada é gravado e não
 há linha de volta: recusa antes de escrever.

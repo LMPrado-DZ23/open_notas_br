@@ -542,6 +542,18 @@ async def calcular_regime(
     )
 
 
+def erro_do_simples(exc: ErroSimples) -> ErroDeCliente:
+    """Erro da prévia do Simples no catálogo: também serve à conferência do PGDAS-D (Integra Contador)."""
+    codigo = CodigoErro.PEDIDO_INVALIDO
+    if isinstance(exc, SemTabelaVigente):
+        codigo = CodigoErro.SIMPLES_SEM_TABELA_VIGENTE
+    elif isinstance(exc, NaoSuportado):
+        codigo = CodigoErro.SIMPLES_NAO_SUPORTADO
+    return ErroDeCliente(
+        codigo, detalhe=str(exc), motivo=exc.codigo, fonte_faltante=exc.fonte_faltante
+    )
+
+
 @router.post(
     "/simples/previa",
     response_model=PreviaSimplesOut,
@@ -572,14 +584,7 @@ async def previa_simples(
             monofasico=pedido.monofasico,
         )
     except ErroSimples as exc:
-        codigo = CodigoErro.PEDIDO_INVALIDO
-        if isinstance(exc, SemTabelaVigente):
-            codigo = CodigoErro.SIMPLES_SEM_TABELA_VIGENTE
-        elif isinstance(exc, NaoSuportado):
-            codigo = CodigoErro.SIMPLES_NAO_SUPORTADO
-        raise ErroDeCliente(
-            codigo, detalhe=str(exc), motivo=exc.codigo, fonte_faltante=exc.fonte_faltante
-        ) from exc
+        raise erro_do_simples(exc) from exc
 
     return PreviaSimplesOut(
         anexo=previa.anexo,

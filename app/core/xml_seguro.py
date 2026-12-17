@@ -63,14 +63,19 @@ def _achou_raiz(*_args: object) -> None:
     raise _RaizAlcancada
 
 
-def parser_endurecido() -> etree.XMLParser:
-    """Parser novo a cada chamada (um `XMLParser` do lxml guarda estado de erro e não é para compartilhar)."""
+def parser_endurecido(*, manter_cdata: bool = False) -> etree.XMLParser:
+    """Parser novo a cada chamada (um `XMLParser` do lxml guarda estado de erro e não é para compartilhar).
+
+    `manter_cdata`: o QR Code da DC-e vai em CDATA (Manual DC-e, Anexo I, regra ZX02-10, rejeição 813), e o padrão do
+    lxml converte o CDATA em texto escapado ao reserializar.
+    """
     return etree.XMLParser(
         resolve_entities=False,
         no_network=True,
         load_dtd=False,
         dtd_validation=False,
         huge_tree=False,
+        strip_cdata=not manter_cdata,
     )
 
 

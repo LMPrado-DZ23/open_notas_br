@@ -110,6 +110,15 @@ ROTAS_COM_METODO = {
         "/v1/nfe/${encodeURIComponent(chave)}/carta-correcao",
     ),
     # NFC-e (modelo 65) — passou a existir na F3 e o cliente ficou sem método até aqui.
+    # DC-e (modelo 99).
+    "/v1/dce": ("gerarDce", 'this.obterBruto("/v1/dce"'),
+    "/v1/dce/emitir": ("emitirDce", "/v1/dce/emitir"),
+    "/v1/dce/status": ("statusDce", "/v1/dce/status?"),
+    "/v1/dce/{chave}": ("obterDce", "`/v1/dce/${encodeURIComponent(chave)}`"),
+    "/v1/dce/{chave}/xml": ("xmlDce", "/v1/dce/${encodeURIComponent(chave)}/xml"),
+    "/v1/dce/{chave}/dace": ("daceDce", "/v1/dce/${encodeURIComponent(chave)}/dace"),
+    "/v1/dce/{chave}/consultar": ("consultarDce", "/v1/dce/${encodeURIComponent(chave)}/consultar"),
+    "/v1/dce/{chave}/cancelar": ("cancelarDce", "/v1/dce/${encodeURIComponent(chave)}/cancelar"),
     "/v1/nfce/gerar": ("gerarNfce", "/v1/nfce/gerar"),
     "/v1/nfce/emitir": ("emitirNfce", "/v1/nfce/emitir"),
     "/v1/nfce/{chave}/situacao": (
@@ -308,6 +317,52 @@ ROTAS_COM_METODO = {
         "/v2/vendas/${encodeURIComponent(referencia)}/pagamento-confirmado",
     ),
     "/v2/preflight": ("preflight", "/v2/preflight?"),
+    # Integra Contador (ADR 0042).
+    "/v1/me/integra-contador/credencial": (
+        "gravarCredencialIntegra",
+        "/v1/me/integra-contador/credencial",
+    ),
+    "/v1/integra-contador/pgdasd/declaracoes": (
+        "declararPgdasd",
+        "/v1/integra-contador/pgdasd/declaracoes",
+    ),
+    "/v1/integra-contador/pgdasd/declaracoes/ultima": (
+        "ultimaDeclaracaoPgdasd",
+        "/v1/integra-contador/pgdasd/declaracoes/ultima?",
+    ),
+    "/v1/integra-contador/pgdasd/declaracoes/{numero_declaracao}": (
+        "declaracaoPgdasd",
+        "/v1/integra-contador/pgdasd/declaracoes/${encodeURIComponent(numero_declaracao)}?",
+    ),
+    "/v1/integra-contador/pgdasd/das/{numero_das}/extrato": (
+        "extratoDasPgdasd",
+        "/v1/integra-contador/pgdasd/das/${encodeURIComponent(numero_das)}/extrato?",
+    ),
+    "/v1/integra-contador/pgdasd/declaracoes/calculo": (
+        "calcularDeclaracaoPgdasd",
+        "/v1/integra-contador/pgdasd/declaracoes/calculo",
+    ),
+    "/v1/integra-contador/pgdasd/das": ("gerarDasPgdasd", "/v1/integra-contador/pgdasd/das"),
+    "/v1/integra-contador/operacoes/{operacao_id}": (
+        "operacaoIntegra",
+        "/v1/integra-contador/operacoes/${encodeURIComponent(operacao_id)}",
+    ),
+    "/v1/integra-contador/operacoes/{operacao_id}/reconciliar": (
+        "reconciliarOperacaoIntegra",
+        "/v1/integra-contador/operacoes/${encodeURIComponent(operacao_id)}/reconciliar",
+    ),
+    "/v1/me/integra-contador/limites": ("gravarLimitesIntegra", "/v1/me/integra-contador/limites"),
+    "/v1/integra-contador/consumo": ("consumoIntegra", "/v1/integra-contador/consumo"),
+    "/v1/integra-contador/procuradores/termo": (
+        "enviarTermoProcuradorIntegra",
+        "/v1/integra-contador/procuradores/termo",
+    ),
+    "/v1/integra-contador/consultas": ("consultarIntegra", "/v1/integra-contador/consultas"),
+    "/v1/integra-contador/emissoes": ("emitirIntegra", "/v1/integra-contador/emissoes"),
+    "/v1/integra-contador/transmissoes": (
+        "transmitirIntegra",
+        "/v1/integra-contador/transmissoes",
+    ),
     "/v1/exportacoes": ("solicitarExportacao", "/v1/exportacoes"),
     "/v1/exportacoes/{exportacao_id}": (
         "exportacao",
@@ -320,7 +375,25 @@ ROTAS_COM_METODO = {
 }
 
 #: Famílias cujas rotas o cliente tipado precisa cobrir. NF-e era a única verificada.
-FAMILIAS = ("/v1/nfe/", "/v1/nfce/", "/v1/transportes/", "/v2/recebidos", "/v1/exportacoes")
+FAMILIAS = (
+    "/v1/nfe/",
+    "/v1/nfce/",
+    "/v1/dce",
+    "/v1/transportes/",
+    "/v2/recebidos",
+    "/v1/exportacoes",
+)
+
+
+def _metodo(fonte: str, nome: str) -> tuple[str, str]:
+    """Assinatura (parâmetros e retorno) e corpo do método do cliente."""
+    achado = re.search(
+        rf"\n  (?:async )?{nome}\(([^{{]*?)\): (Promise<[^{{]+>) \{{\n(.*?)\n  \}}\n",
+        fonte,
+        re.DOTALL,
+    )
+    assert achado is not None, f"{nome}() não encontrado no cliente TS"
+    return f"({achado.group(1)}): {achado.group(2)}", achado.group(3)
 
 
 class TestRotas:
@@ -353,9 +426,68 @@ class TestRotas:
 
     def test_metodo_de_emissao_exige_idempotency_key(self, fonte: str) -> None:
         """Repetir a mesma chave é o único retry seguro de emissão: o contrato tem de deixar isso óbvio."""
-        bloco = re.search(r"emitirNfe\(([^)]*)\)", fonte)
-        assert bloco is not None
-        assert "idempotencyKey" in bloco.group(1)
+        for metodo in (
+            "emitirNfe",
+            "declararPgdasd",
+            "gerarDasPgdasd",
+            "transmitirIntegra",
+            "emitirIntegra",
+        ):
+            bloco = re.search(rf"{metodo}\(([^)]*)\)", fonte)
+            assert bloco is not None, metodo
+            assert "idempotencyKey" in bloco.group(1), metodo
+
+    def test_emissao_da_dce_exige_e_envia_a_idempotency_key(self, fonte: str) -> None:
+        """`POST /v1/dce/emitir` recusa (422) sem o cabeçalho: o parâmetro é obrigatório e vai na chamada."""
+        assinatura, corpo = _metodo(fonte, "emitirDce")
+        assert "idempotencyKey: string" in assinatura
+        assert '"Idempotency-Key": idempotencyKey' in corpo
+
+    @pytest.mark.parametrize(
+        ("metodo", "verbo", "retorno"),
+        [
+            ("gerarDce", "POST", "Promise<string>"),
+            ("emitirDce", "POST", "Promise<DCeOut>"),
+            ("statusDce", "GET", "Promise<StatusDCe>"),
+            ("obterDce", "GET", "Promise<DCeOut>"),
+            ("xmlDce", "GET", "Promise<string>"),
+            ("daceDce", "GET", "Promise<ArrayBuffer>"),
+            ("consultarDce", "POST", "Promise<DCeOut>"),
+            ("cancelarDce", "POST", "Promise<EventoDCe>"),
+        ],
+    )
+    def test_chamadas_da_dce_usam_o_verbo_e_o_retorno_da_rota(
+        self, fonte: str, metodo: str, verbo: str, retorno: str
+    ) -> None:
+        from app.main import criar_app
+
+        rota = next(r for r, (nome, _) in ROTAS_COM_METODO.items() if nome == metodo)
+        assert verbo.lower() in criar_app().openapi()["paths"][rota]
+        assinatura, corpo = _metodo(fonte, metodo)
+        assert assinatura.endswith(retorno), assinatura
+        assert ('method: "POST"' in corpo) is (verbo == "POST"), corpo
+
+    @pytest.mark.parametrize(
+        ("interface", "esquema"),
+        [("DCeOut", "DCeOut"), ("EventoDCe", "EventoDCeOut"), ("StatusDCe", "StatusDCeOut")],
+    )
+    def test_respostas_da_dce_tem_os_campos_do_contrato(
+        self, fonte: str, interface: str, esquema: str
+    ) -> None:
+        from app.main import criar_app
+
+        bloco = re.search(rf"export interface {interface} \{{(.*?)\n\}}", fonte, re.DOTALL)
+        assert bloco is not None, interface
+        campos = set(re.findall(r"^  (\w+)\??:", bloco.group(1), re.MULTILINE))
+        contrato = criar_app().openapi()["components"]["schemas"][esquema]
+        assert campos == set(contrato["properties"])
+
+    def test_cancelamento_da_dce_manda_o_corpo_da_rota(self, fonte: str) -> None:
+        from app.main import criar_app
+
+        esquema = criar_app().openapi()["components"]["schemas"]["CancelamentoDCeIn"]
+        assert set(esquema["properties"]) == {"justificativa"}
+        assert "JSON.stringify({ justificativa })" in _metodo(fonte, "cancelarDce")[1]
 
     def test_docstring_de_gerar_nao_finge_transmitir(self, fonte: str) -> None:
         """A docstring já disse "não há rota de transmissão" depois da F1 — mentira em contrato."""

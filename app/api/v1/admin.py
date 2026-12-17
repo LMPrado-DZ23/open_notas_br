@@ -160,8 +160,9 @@ class ProducaoIn(BaseModel):
 
     Vale para toda transmissão com efeito fiscal em produção, no `/v1` e no `/v2`: emissão, eventos,
     cancelamento, inutilização, contingência (EPEC, transmissão posterior) e manifestação. `nfe`, `nfce`,
-    `cte`, `cteos`, `mdfe` e `nf3e` para os documentos da SEFAZ; `nfse-nacional`/`nfse-municipal` para a NFS-e
-    (`/v1/emissoes`, integrações, lotes, cancelamento e eventos). Sem o modelo aqui, a produção dele é recusada
+    `cte`, `cteos`, `mdfe`, `nf3e` e `dce` para os documentos da SEFAZ; `nfse-nacional`/`nfse-municipal` para a NFS-e
+    (`/v1/emissoes`, integrações, lotes, cancelamento e eventos); `integra-contador` para toda chamada ao
+    Integra Contador real (`ambiente=producao` em `/v1/integra-contador`; ADR 0042). Sem o modelo aqui, a produção dele é recusada
     com `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de reservar número, abrir o certificado ou conectar.
     """
 

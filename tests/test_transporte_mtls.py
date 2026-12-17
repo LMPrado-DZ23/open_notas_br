@@ -43,6 +43,7 @@ from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteHTTP
 from app.nfe.transporte_tenant import TransporteDoTenant, transporte_do_tenant
 from sqlalchemy import select, update
 
+from tests import bpe_comum
 from tests.cteos_comum import pedido as pedido_cteos
 from tests.dfe_servicos_comum import DOCUMENTOS
 from tests.envelope_comum import conferir_envelope
@@ -113,9 +114,16 @@ _LINHAS = [
 
 
 @pytest.fixture
-async def endpoints(sessao_db, servidor) -> None:
+async def endpoints(sessao_db, servidor, monkeypatch) -> None:
+    from app.dce import servicos as dce_servicos
+
+    # A DC-e não usa `webservices_sefaz` (autorizador nacional único): o endereço sai de `data/dce_servicos.json`.
+    monkeypatch.setattr(
+        dce_servicos, "url", lambda servico, *, tp_amb: servidor.url(f"ws/{servico}")
+    )
     # Status da NFCom, da NFAg e da NFGás: o RS é atendido pela SVRS, a UF com fonte oficial nos três.
     nucleo = [(doc.perfil.modelo, "RS", doc.perfil.ws_status) for doc in DOCUMENTOS]
+    nucleo.append(("63", "RS", ServicoSefaz.BPE_STATUS))  # BP-e: o RS também é atendido pela SVRS
     for modelo, uf, servico in (*_LINHAS, *nucleo):
         sessao_db.add(
             WebserviceSefaz(
@@ -1254,6 +1262,18 @@ LEITURAS = [
         ),
         200,
     ),
+    (
+        "dce_status",
+        "/dce/status",
+        "/v1/dce/status?uf=PR",
+        _soap(
+            b'<retConsStatServDCe xmlns="http://www.portalfiscal.inf.br/dce" versao="1.00">'
+            b"<tpAmb>2</tpAmb><verAplic>PR</verAplic><cStat>107</cStat>"
+            b"<xMotivo>Servico em Operacao</xMotivo><cUF>41</cUF>"
+            b"<dhRecbto>2026-12-15T10:00:05-03:00</dhRecbto></retConsStatServDCe>"
+        ),
+        200,
+    ),
     *(
         (
             f"{doc.slug}_status",
@@ -1263,6 +1283,13 @@ LEITURAS = [
             200,
         )
         for doc in DOCUMENTOS
+    ),
+    (
+        "bpe_status",
+        "/bpe/status",
+        "/v1/bpe/status?uf=RS&ambiente=homologacao",
+        bpe_comum.ret_status(),
+        200,
     ),
 ]
 
@@ -1323,6 +1350,8 @@ _SOAP_DAS_LEITURAS = {
     "mdfe_nao_encerrados": servicos_soap.MDFE_CONS_NAO_ENC,
     "v2_status_servico": servicos_soap.NFE_STATUS,
     **{f"{doc.slug}_status": doc.perfil.status for doc in DOCUMENTOS},
+    "bpe_status": servicos_soap.BPE_STATUS,
+    "dce_status": servicos_soap.DCE_STATUS,
 }
 
 
