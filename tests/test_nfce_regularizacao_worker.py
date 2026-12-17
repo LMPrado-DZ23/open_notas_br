@@ -624,15 +624,17 @@ async def test_producao_desligada_nao_transmite(
     assert linha.status == "pendente" and linha.proxima_tentativa == agora + timedelta(hours=1)
 
 
-async def test_chave_sem_escopo_declarado_nao_transmite(
-    cliente, tenant_pronto, endpoints_nfce, sefaz
+@pytest.mark.parametrize("escopos", [None, ["leitura"], ["leitura", "producao"], []])
+async def test_chave_sem_escopo_de_emissao_nao_transmite(
+    cliente, tenant_pronto, endpoints_nfce, sefaz, escopos
 ) -> None:
+    """Sem lista, ou trocada por uma chave só de leitura enquanto a nota off-line esperava."""
     (chave,) = await _emitir(cliente, tenant_pronto["cabecalho"])
     async with obter_sessionmaker()() as outra:
         await outra.execute(
             update(Tenant)
             .where(Tenant.id == tenant_pronto["tenant"]["id"])
-            .values(api_key_escopos=None)
+            .values(api_key_escopos=escopos)
         )
         await outra.commit()
 
