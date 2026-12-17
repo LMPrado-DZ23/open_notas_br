@@ -695,7 +695,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/app__api__v1__bpe_variantes__montar_router___locals___PedidoIn__1"
+                "$ref": "#/components/schemas/PedidoBpeTmIn"
               }
             }
           }
@@ -759,7 +759,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/app__api__v1__bpe_variantes__montar_router___locals___EmitirIn__1"
+                "$ref": "#/components/schemas/EmitirBpeTmIn"
               }
             }
           }
@@ -1142,7 +1142,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/app__api__v1__bpe_variantes__montar_router___locals___PedidoIn__2"
+                "$ref": "#/components/schemas/PedidoBpeTaIn"
               }
             }
           }
@@ -1206,7 +1206,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/app__api__v1__bpe_variantes__montar_router___locals___EmitirIn__2"
+                "$ref": "#/components/schemas/EmitirBpeTaIn"
               }
             }
           }
@@ -10809,6 +10809,7 @@
                     "57",
                     "58",
                     "62",
+                    "63",
                     "65",
                     "66",
                     "67",
@@ -18806,10 +18807,10 @@
                   "type": "null"
                 }
               ],
-              "description": "55, 65, 57, 67, 58, 62, 66, 75, 76, nfse-nacional, nfse-municipal",
+              "description": "55, 65, 57, 67, 58, 62, 63, 66, 75, 76, bpe-tm, bpe-ta, nfse-nacional, nfse-municipal",
               "title": "Modelo"
             },
-            "description": "55, 65, 57, 67, 58, 62, 66, 75, 76, nfse-nacional, nfse-municipal"
+            "description": "55, 65, 57, 67, 58, 62, 63, 66, 75, 76, bpe-tm, bpe-ta, nfse-nacional, nfse-municipal"
           },
           {
             "name": "uf",
@@ -19229,7 +19230,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__1"
+                "$ref": "#/components/schemas/PedidoBPeV2In"
               }
             }
           }
@@ -19791,7 +19792,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__2"
+                "$ref": "#/components/schemas/PedidoBPeTMV2In"
               }
             }
           }
@@ -20256,7 +20257,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__3"
+                "$ref": "#/components/schemas/PedidoBPeTAV2In"
               }
             }
           }
@@ -39657,6 +39658,122 @@
         "title": "EmitenteTAIn",
         "description": "Grupo `emit` do TA: IE opcional, sem IEST, IM, CNAE nem TAR. CNPJ numérico ou alfanumérico (`TCnpj` do pacote)."
       },
+      "EmitirBpeTaIn": {
+        "properties": {
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, agora"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteTAIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoTAIn"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente",
+            "description": "produção: modelo bpe-ta habilitado no tenant e escopo `producao`",
+            "default": "homologacao"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaBPeIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "contingência off-line (tpEmis 2): o documento é gerado com dhCont e xJust e NÃO é transmitido; a transmissão é a posterior, por POST /v1/contingencia/{chave}/transmitir"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "emitente",
+          "documento"
+        ],
+        "title": "EmitirBpeTaIn"
+      },
+      "EmitirBpeTmIn": {
+        "properties": {
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, agora"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteBPeIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoTMIn"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente",
+            "description": "produção: modelo bpe-tm habilitado no tenant e escopo `producao`",
+            "default": "homologacao"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaBPeIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "contingência off-line (tpEmis 2): o documento é gerado com dhCont e xJust e NÃO é transmitido; a transmissão é a posterior, por POST /v1/contingencia/{chave}/transmitir"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "emitente",
+          "documento"
+        ],
+        "title": "EmitirBpeTmIn"
+      },
       "EmpresaIn": {
         "properties": {
           "cnpj_raiz": {
@@ -57451,6 +57568,341 @@
         ],
         "title": "PassoOut"
       },
+      "PedidoBPeTAV2In": {
+        "properties": {
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia",
+            "description": "32 caracteres [A-Za-z0-9] gerados pelo cliente"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia",
+            "description": "tentativa anterior que terminou sem bilhete (rejeitado ou erro de envio)"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteTAIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoTAIn"
+          },
+          "cenario_simulacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "autorizar",
+                  "rejeitar",
+                  "sem_resposta"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cenario Simulacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "referencia",
+          "ambiente",
+          "calculo",
+          "emitente",
+          "documento"
+        ],
+        "title": "PedidoBPeTAV2In"
+      },
+      "PedidoBPeTMV2In": {
+        "properties": {
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia",
+            "description": "32 caracteres [A-Za-z0-9] gerados pelo cliente"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia",
+            "description": "tentativa anterior que terminou sem bilhete (rejeitado ou erro de envio)"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteBPeIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoTMIn"
+          },
+          "cenario_simulacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "autorizar",
+                  "rejeitar",
+                  "sem_resposta"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cenario Simulacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "referencia",
+          "ambiente",
+          "calculo",
+          "emitente",
+          "documento"
+        ],
+        "title": "PedidoBPeTMV2In"
+      },
+      "PedidoBPeV2In": {
+        "properties": {
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia",
+            "description": "32 caracteres [A-Za-z0-9] gerados pelo cliente"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia",
+            "description": "tentativa anterior que terminou sem bilhete (rejeitado ou erro de envio)"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso"
+          },
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteBPeIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoBPeIn"
+          },
+          "cenario_simulacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "autorizar",
+                  "rejeitar",
+                  "sem_resposta"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cenario Simulacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "referencia",
+          "ambiente",
+          "calculo",
+          "emitente",
+          "documento"
+        ],
+        "title": "PedidoBPeV2In"
+      },
+      "PedidoBpeTaIn": {
+        "properties": {
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, agora"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteTAIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoTAIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "emitente",
+          "documento"
+        ],
+        "title": "PedidoBpeTaIn"
+      },
+      "PedidoBpeTmIn": {
+        "properties": {
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie",
+            "default": 1
+          },
+          "dhEmi": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dhemi",
+            "description": "ISO 8601 com fuso; sem valor, agora"
+          },
+          "emitente": {
+            "$ref": "#/components/schemas/EmitenteBPeIn"
+          },
+          "documento": {
+            "$ref": "#/components/schemas/DocumentoTMIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "emitente",
+          "documento"
+        ],
+        "title": "PedidoBpeTmIn"
+      },
       "PedidoNFAgV2In": {
         "properties": {
           "referencia": {
@@ -68429,196 +68881,6 @@
         ],
         "title": "WebhookConfigOut"
       },
-      "app__api__v1__bpe_variantes__montar_router___locals___EmitirIn__1": {
-        "properties": {
-          "serie": {
-            "type": "integer",
-            "maximum": 999.0,
-            "minimum": 0.0,
-            "title": "Serie",
-            "default": 1
-          },
-          "dhEmi": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dhemi",
-            "description": "ISO 8601 com fuso; sem valor, agora"
-          },
-          "emitente": {
-            "$ref": "#/components/schemas/EmitenteBPeIn"
-          },
-          "documento": {
-            "$ref": "#/components/schemas/DocumentoTMIn"
-          },
-          "ambiente": {
-            "type": "string",
-            "enum": [
-              "homologacao",
-              "producao"
-            ],
-            "title": "Ambiente",
-            "description": "produção: modelo bpe-tm habilitado no tenant e escopo `producao`",
-            "default": "homologacao"
-          },
-          "contingencia": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ContingenciaBPeIn"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "contingência off-line (tpEmis 2): o documento é gerado com dhCont e xJust e NÃO é transmitido; a transmissão é a posterior, por POST /v1/contingencia/{chave}/transmitir"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "emitente",
-          "documento"
-        ],
-        "title": "EmitirIn"
-      },
-      "app__api__v1__bpe_variantes__montar_router___locals___EmitirIn__2": {
-        "properties": {
-          "serie": {
-            "type": "integer",
-            "maximum": 999.0,
-            "minimum": 0.0,
-            "title": "Serie",
-            "default": 1
-          },
-          "dhEmi": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dhemi",
-            "description": "ISO 8601 com fuso; sem valor, agora"
-          },
-          "emitente": {
-            "$ref": "#/components/schemas/EmitenteTAIn"
-          },
-          "documento": {
-            "$ref": "#/components/schemas/DocumentoTAIn"
-          },
-          "ambiente": {
-            "type": "string",
-            "enum": [
-              "homologacao",
-              "producao"
-            ],
-            "title": "Ambiente",
-            "description": "produção: modelo bpe-ta habilitado no tenant e escopo `producao`",
-            "default": "homologacao"
-          },
-          "contingencia": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ContingenciaBPeIn"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "contingência off-line (tpEmis 2): o documento é gerado com dhCont e xJust e NÃO é transmitido; a transmissão é a posterior, por POST /v1/contingencia/{chave}/transmitir"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "emitente",
-          "documento"
-        ],
-        "title": "EmitirIn"
-      },
-      "app__api__v1__bpe_variantes__montar_router___locals___PedidoIn__1": {
-        "properties": {
-          "serie": {
-            "type": "integer",
-            "maximum": 999.0,
-            "minimum": 0.0,
-            "title": "Serie",
-            "default": 1
-          },
-          "dhEmi": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dhemi",
-            "description": "ISO 8601 com fuso; sem valor, agora"
-          },
-          "emitente": {
-            "$ref": "#/components/schemas/EmitenteBPeIn"
-          },
-          "documento": {
-            "$ref": "#/components/schemas/DocumentoTMIn"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "emitente",
-          "documento"
-        ],
-        "title": "PedidoIn"
-      },
-      "app__api__v1__bpe_variantes__montar_router___locals___PedidoIn__2": {
-        "properties": {
-          "serie": {
-            "type": "integer",
-            "maximum": 999.0,
-            "minimum": 0.0,
-            "title": "Serie",
-            "default": 1
-          },
-          "dhEmi": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dhemi",
-            "description": "ISO 8601 com fuso; sem valor, agora"
-          },
-          "emitente": {
-            "$ref": "#/components/schemas/EmitenteTAIn"
-          },
-          "documento": {
-            "$ref": "#/components/schemas/DocumentoTAIn"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "emitente",
-          "documento"
-        ],
-        "title": "PedidoIn"
-      },
       "app__api__v1__emissoes__CancelamentoIn": {
         "properties": {
           "c_motivo": {
@@ -69204,267 +69466,6 @@
           "fonte_faltante"
         ],
         "title": "SimulacaoOut"
-      },
-      "app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__1": {
-        "properties": {
-          "referencia": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9]{32}$",
-            "title": "Referencia",
-            "description": "32 caracteres [A-Za-z0-9] gerados pelo cliente"
-          },
-          "substitui_referencia": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9]{32}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Substitui Referencia",
-            "description": "tentativa anterior que terminou sem bilhete (rejeitado ou erro de envio)"
-          },
-          "ambiente": {
-            "type": "string",
-            "enum": [
-              "simulacao",
-              "homologacao",
-              "producao"
-            ],
-            "title": "Ambiente"
-          },
-          "calculo": {
-            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
-          },
-          "dhEmi": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dhemi",
-            "description": "ISO 8601 com fuso"
-          },
-          "serie": {
-            "type": "integer",
-            "maximum": 999.0,
-            "minimum": 0.0,
-            "title": "Serie",
-            "default": 1
-          },
-          "emitente": {
-            "$ref": "#/components/schemas/EmitenteBPeIn"
-          },
-          "documento": {
-            "$ref": "#/components/schemas/DocumentoBPeIn"
-          },
-          "cenario_simulacao": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "autorizar",
-                  "rejeitar",
-                  "sem_resposta"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cenario Simulacao"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "referencia",
-          "ambiente",
-          "calculo",
-          "emitente",
-          "documento"
-        ],
-        "title": "PedidoBPeV2In"
-      },
-      "app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__2": {
-        "properties": {
-          "referencia": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9]{32}$",
-            "title": "Referencia",
-            "description": "32 caracteres [A-Za-z0-9] gerados pelo cliente"
-          },
-          "substitui_referencia": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9]{32}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Substitui Referencia",
-            "description": "tentativa anterior que terminou sem bilhete (rejeitado ou erro de envio)"
-          },
-          "ambiente": {
-            "type": "string",
-            "enum": [
-              "simulacao",
-              "homologacao",
-              "producao"
-            ],
-            "title": "Ambiente"
-          },
-          "calculo": {
-            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
-          },
-          "dhEmi": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dhemi",
-            "description": "ISO 8601 com fuso"
-          },
-          "serie": {
-            "type": "integer",
-            "maximum": 999.0,
-            "minimum": 0.0,
-            "title": "Serie",
-            "default": 1
-          },
-          "emitente": {
-            "$ref": "#/components/schemas/EmitenteBPeIn"
-          },
-          "documento": {
-            "$ref": "#/components/schemas/DocumentoTMIn"
-          },
-          "cenario_simulacao": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "autorizar",
-                  "rejeitar",
-                  "sem_resposta"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cenario Simulacao"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "referencia",
-          "ambiente",
-          "calculo",
-          "emitente",
-          "documento"
-        ],
-        "title": "PedidoBPeTMV2In"
-      },
-      "app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__3": {
-        "properties": {
-          "referencia": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9]{32}$",
-            "title": "Referencia",
-            "description": "32 caracteres [A-Za-z0-9] gerados pelo cliente"
-          },
-          "substitui_referencia": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9]{32}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Substitui Referencia",
-            "description": "tentativa anterior que terminou sem bilhete (rejeitado ou erro de envio)"
-          },
-          "ambiente": {
-            "type": "string",
-            "enum": [
-              "simulacao",
-              "homologacao",
-              "producao"
-            ],
-            "title": "Ambiente"
-          },
-          "calculo": {
-            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
-          },
-          "dhEmi": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Dhemi",
-            "description": "ISO 8601 com fuso"
-          },
-          "serie": {
-            "type": "integer",
-            "maximum": 999.0,
-            "minimum": 0.0,
-            "title": "Serie",
-            "default": 1
-          },
-          "emitente": {
-            "$ref": "#/components/schemas/EmitenteTAIn"
-          },
-          "documento": {
-            "$ref": "#/components/schemas/DocumentoTAIn"
-          },
-          "cenario_simulacao": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "autorizar",
-                  "rejeitar",
-                  "sem_resposta"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cenario Simulacao"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "referencia",
-          "ambiente",
-          "calculo",
-          "emitente",
-          "documento"
-        ],
-        "title": "PedidoBPeTAV2In"
       },
       "app__api__v2__operacoes__ContingenciaOut": {
         "properties": {

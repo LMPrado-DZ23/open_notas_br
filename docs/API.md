@@ -262,7 +262,7 @@ Eventos do BP-e gravados aqui, com a prova (procEventoBPe) quando houver
 
 Gera e assina um BP-e TA em homologação (não transmite)
 
-Corpo: `application/json`: app__api__v1__bpe_variantes__montar_router___locals___PedidoIn__2
+Corpo: `application/json`: PedidoBpeTaIn
 
 - `200`: BP-e TA assinado e validado no XSD oficial
 - `409`: Capacidade fora desta entrega ou UF sem autorizador publicado
@@ -276,7 +276,7 @@ Emite BP-e TA: confere, numera, gera, assina, valida, transmite e grava o protoc
 |---|---|---|---|---|
 | `Idempotency-Key` | header | sim | string |  |
 
-Corpo: `application/json`: app__api__v1__bpe_variantes__montar_router___locals___EmitirIn__2
+Corpo: `application/json`: EmitirBpeTaIn
 
 - `200`: Repetição da mesma Idempotency-Key e do mesmo corpo: o bilhete já gravado
 - `409`: Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)
@@ -373,7 +373,7 @@ Eventos do BP-e TA gravados aqui, com a prova (procEventoBPe) quando houver
 
 Gera e assina um BP-e TM em homologação (não transmite)
 
-Corpo: `application/json`: app__api__v1__bpe_variantes__montar_router___locals___PedidoIn__1
+Corpo: `application/json`: PedidoBpeTmIn
 
 - `200`: BP-e TM assinado e validado no XSD oficial
 - `409`: Capacidade fora desta entrega ou UF sem autorizador publicado
@@ -387,7 +387,7 @@ Emite BP-e TM: confere, numera, gera, assina, valida, transmite e grava o protoc
 |---|---|---|---|---|
 | `Idempotency-Key` | header | sim | string |  |
 
-Corpo: `application/json`: app__api__v1__bpe_variantes__montar_router___locals___EmitirIn__1
+Corpo: `application/json`: EmitirBpeTmIn
 
 - `200`: Repetição da mesma Idempotency-Key e do mesmo corpo: o bilhete já gravado
 - `409`: Produção não habilitada, capacidade fora desta entrega, Idempotency-Key com outro corpo (IDEMPOTENCIA_CONFLITO) ou envio da mesma chave em andamento (IDEMPOTENCIA_EM_ANDAMENTO)
@@ -504,7 +504,7 @@ Operações que o motor oferece por documento, UF e ambiente, com o estado de ca
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `modelo` | query | não | string | 55, 65, 57, 67, 58, 62, 66, 75, 76, nfse-nacional, nfse-municipal |
+| `modelo` | query | não | string | 55, 65, 57, 67, 58, 62, 63, 66, 75, 76, bpe-tm, bpe-ta, nfse-nacional, nfse-municipal |
 | `uf` | query | não | string | sigla da UF |
 | `ambiente` | query | não | homologacao\|producao |  |
 
@@ -894,7 +894,7 @@ Documentos emitidos em contingência, com prazo de transmissão e situação
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `status` | query | não | pendente\|autorizada\|rejeitada\|sem_confirmacao\|epec_recusado |  |
-| `modelo` | query | não | 55\|57\|58\|62\|65\|66\|67\|75\|76 |  |
+| `modelo` | query | não | 55\|57\|58\|62\|63\|65\|66\|67\|75\|76 |  |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -960,7 +960,7 @@ Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190
 |---|---|---|---|---|
 | `Idempotency-Key` | header | sim | string |  |
 
-Corpo: `application/json`: app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__1
+Corpo: `application/json`: PedidoBPeV2In
 
 - `201`: Successful Response
 - `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
@@ -1062,7 +1062,7 @@ Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190
 |---|---|---|---|---|
 | `Idempotency-Key` | header | sim | string |  |
 
-Corpo: `application/json`: app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__2
+Corpo: `application/json`: PedidoBPeTMV2In
 
 - `201`: Successful Response
 - `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
@@ -1149,7 +1149,7 @@ Emite o BP-e: confere, numera, monta, assina, valida no XSD e transmite (ONB-190
 |---|---|---|---|---|
 | `Idempotency-Key` | header | sim | string |  |
 
-Corpo: `application/json`: app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__3
+Corpo: `application/json`: PedidoBPeTAV2In
 
 - `201`: Successful Response
 - `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir

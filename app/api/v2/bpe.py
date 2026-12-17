@@ -35,7 +35,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Response
 from lxml import etree
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime, Field, create_model
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -118,12 +118,14 @@ def pedido_v2_in(
 ) -> type[PedidoV2Base]:
     """Corpo do pedido de emissão de cada variante: o envelope do contrato v2 com o leiaute dela."""
 
-    class PedidoV2In(PedidoV2Base):
-        emitente: emitente_in  # type: ignore[valid-type]
-        documento: documento_in  # type: ignore[valid-type]
-
-    PedidoV2In.__name__ = PedidoV2In.__qualname__ = nome
-    return PedidoV2In
+    # `create_model` com o nome final: classe criada aqui dentro sairia no OpenAPI com o nome interno da função.
+    return create_model(
+        nome,
+        __base__=PedidoV2Base,
+        __module__=__name__,
+        emitente=(emitente_in, ...),
+        documento=(documento_in, ...),
+    )
 
 
 PedidoBPeV2In = pedido_v2_in("PedidoBPeV2In", EmitenteBPeIn, DocumentoBPeIn)

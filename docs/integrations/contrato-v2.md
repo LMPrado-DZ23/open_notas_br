@@ -102,7 +102,7 @@
 
 ## Corpos de entrada
 
-### `app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__3` — `POST /v2/bpe-ta/documentos`
+### `PedidoBPeTAV2In` — `POST /v2/bpe-ta/documentos`
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
@@ -124,7 +124,7 @@
 | `idempotencia` | string | sim |
 | `dados` | object | não |
 
-### `app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__2` — `POST /v2/bpe-tm/documentos`
+### `PedidoBPeTMV2In` — `POST /v2/bpe-tm/documentos`
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
@@ -138,7 +138,7 @@
 | `documento` | DocumentoTMIn | sim |
 | `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
 
-### `app__api__v2__bpe__pedido_v2_in___locals___PedidoV2In__1` — `POST /v2/bpe/documentos`
+### `PedidoBPeV2In` — `POST /v2/bpe/documentos`
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|

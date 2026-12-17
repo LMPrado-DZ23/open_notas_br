@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Response
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime, Field, create_model
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -81,28 +81,44 @@ def montar_router(
     router = APIRouter(prefix=f"/{variante.slug}", tags=[variante.slug])
     nome = variante.nome
 
-    # Em tempo de execução o corpo tem o leiaute da variante; para o mypy, o envelope comum.
+    # Em tempo de execução o corpo tem o leiaute da variante; para o mypy, o envelope comum. Os esquemas levam o nome da
+    # variante (`PedidoBpeTmIn`, `EmitirBpeTmIn`...): classe criada dentro da função sairia no OpenAPI com o nome interno.
+    camel = "".join(parte.capitalize() for parte in variante.slug.split("-"))
+    descricao_ambiente = (
+        f"produção: modelo {variante.slug} habilitado no tenant e escopo `producao`"
+    )
+    descricao_contingencia = (
+        "contingência off-line (tpEmis 2): o documento é gerado com dhCont e xJust e NÃO é transmitido; "
+        "a transmissão é a posterior, por POST /v1/contingencia/{chave}/transmitir"
+    )
     if TYPE_CHECKING:
 
         class PedidoIn(PedidoBase):
             pass
 
+        class EmitirIn(PedidoIn):
+            ambiente: Literal["homologacao", "producao"] = "homologacao"
+            contingencia: ContingenciaBPeIn | None = None
+
     else:
-
-        class PedidoIn(PedidoBase):
-            emitente: emitente_in
-            documento: documento_in
-
-    class EmitirIn(PedidoIn):
-        ambiente: Literal["homologacao", "producao"] = Field(
-            default="homologacao",
-            description=f"produção: modelo {variante.slug} habilitado no tenant e escopo `producao`",
+        PedidoIn = create_model(
+            f"Pedido{camel}In",
+            __base__=PedidoBase,
+            __module__=__name__,
+            emitente=(emitente_in, ...),
+            documento=(documento_in, ...),
         )
-        contingencia: ContingenciaBPeIn | None = Field(
-            default=None,
-            description=(
-                "contingência off-line (tpEmis 2): o documento é gerado com dhCont e xJust e NÃO é transmitido; "
-                "a transmissão é a posterior, por POST /v1/contingencia/{chave}/transmitir"
+        EmitirIn = create_model(
+            f"Emitir{camel}In",
+            __base__=PedidoIn,
+            __module__=__name__,
+            ambiente=(
+                Literal["homologacao", "producao"],
+                Field(default="homologacao", description=descricao_ambiente),
+            ),
+            contingencia=(
+                ContingenciaBPeIn | None,
+                Field(default=None, description=descricao_contingencia),
             ),
         )
 
