@@ -158,15 +158,23 @@ CRITICOS: dict[str, tuple[str, ...]] = {
         "tests/test_respostas_repeticao.py",
     ),
     # 6. quem pode
-    "app.api.deps": ("tests/test_seguranca_bola.py", "tests/test_consumidores_isolamento.py"),
+    "app.api.deps": (
+        "tests/test_correcoes_escopos.py",
+        "tests/test_fase1_tenants.py",
+        "tests/test_consumidores_suspensao.py",
+        "tests/test_consumidores_vinculo.py",
+        "tests/test_consumidores_isolamento.py",
+        "tests/test_exportacao_delegacao.py",
+        "tests/test_transporte_inventario.py",
+    ),
     "app.core.transmissao": ("tests/test_transmissao_regras.py",),
     "app.core.ambiente": (
         "tests/test_ambiente_fonte_unica.py",
         "tests/test_ambiente_contraprova.py",
     ),
     # 7. o que está guardado
-    "app.core.crypto": ("tests/test_cofre_envelope.py", "tests/test_cofre_geradores_ramos.py"),
-    "app.core.vault": ("tests/test_servicos_ramos.py", "tests/test_cofre_envelope.py"),
+    "app.core.crypto": ("tests/test_fase1_crypto.py", "tests/test_cofre_envelope.py"),
+    "app.core.vault": ("tests/test_fase1_crypto.py", "tests/test_servicos_ramos.py"),
     "app.certificates.cofre": (
         "tests/test_fase2_certificado.py",
         "tests/test_cofre_geradores_ramos.py",
