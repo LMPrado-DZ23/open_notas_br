@@ -1,11 +1,12 @@
 # ADR 0044 — Simples Nacional completo: regras, vigência e fonte de cada uma
 
 - **Estado:** aceito
-- **Escopo:** `app/tributario/simples_regras.py` (regras do mês), `app/tributario/simples_apuracao.py` (receita
-  segregada e memória), `app/tributario/simples_previa.py` (prévia de um anexo), rotas
+- **Escopo:** `app/tributario/simples_receita.py` (receita segregada), `app/tributario/simples_regras.py` (regras do
+  mês), `app/tributario/simples_apuracao.py` (cálculo e memória), `app/tributario/simples_schemas.py` (contrato
+  HTTP), `app/tributario/simples_previa.py` (prévia de um anexo), rotas
   `POST /v1/tributario/simples/apuracao` e `POST /v1/tributario/simples/previa`
 - **Data:** 2026-12-17
-- **Origem:** Emenda 03, etapa A0. Estende o ADR-019
+- **Origem:** Emenda 03, etapa A0. Estende o ADR-019 e substitui a recusa do ISS acima do teto que ele mantinha
 
 ## Fontes
 
@@ -93,7 +94,11 @@ R$ 3,6 milhões em todas as UFs (NOT). De 2019 a 2025 não há fonte no reposit�
 5. **Caixa com excesso.** A razão do art. 24, §§2º e 4º, sai da receita de competência, que é a dos limites (art. 19,
    parágrafo único), e se aplica à receita recebida.
 6. **Fator R.** Compara a fração exata com 0,28. O PGDAS-D trunca em duas casas desde 04/2018: o anexo é o mesmo.
-7. **Ordem**: a qualificação se confere contra os tributos da atividade; o impedimento do sublimite vem depois.
+7. **Receita líquida.** Cancelamento, devolução e desconto incondicional já vêm deduzidos por quem envia (R140, arts.
+   2º, II, 17 e 18).
+8. **Sem gravação.** A rota calcula e não persiste: não há tabela, migration nem dado a isolar. `/v1/apuracoes`, que
+   consolida NFS-e gravada, não muda; juntar as duas é da base da apuração (etapa A1).
+9. **Ordem**: a qualificação se confere contra os tributos da atividade; o impedimento do sublimite vem depois.
 
 ## O que continua recusado, e o que falta
 
