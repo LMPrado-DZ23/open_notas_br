@@ -408,7 +408,11 @@ async def test_a_que_nunca_saiu_segue_em_contingencia_com_o_mesmo_numero(
     assert repetida.json()["chave"] == offline.json()["chave"] and enviados == []
     antiga = await cliente.get(f"/v1/{doc.slug}/{nao_enviada.chave}", headers=tenant["cabecalho"])
     assert "não chegou ao autorizador" in antiga.json()["motivo"]
-    assert [f.status for f in await _todos(Invoice)] == [StatusFatura.PROCESSANDO]
+    fatura = (await _todos(Invoice))[0]
+    assert fatura.status is StatusFatura.PROCESSANDO
+    # A fatura é só da off-line: com as duas presas a ela, a repetição devolveria qualquer uma.
+    donos = {d.chave: d.invoice_id for d in await _todos(FiscalDocument)}
+    assert donos == {nao_enviada.chave: None, offline.json()["chave"]: fatura.id}
     seguinte = await _emitir(cliente, tenant, doc, "venda-seguinte")
     assert seguinte.json()["numero"] == int(nao_enviada.numero) + 1
 
