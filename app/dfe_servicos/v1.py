@@ -31,6 +31,7 @@ from pydantic import AwareDatetime, BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.nfe_emissao import MODO_DE_EMISSAO
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.grupos import Estrito
@@ -207,6 +208,8 @@ async def gerar(
     ambiente: AmbienteFiscal,
     quando: datetime,
     dados: ContingenciaOfflineIn | None = None,
+    *,
+    numero: int | None = None,
 ) -> FiscalDocument:
     totais = motor.conferir(pedido.emitente, pedido.documento, dh_emissao=quando)
     if dados is not None and dados.dh_cont > quando:
@@ -228,6 +231,7 @@ async def gerar(
         ambiente=ambiente,
         dh_emissao=quando,
         certificado=certificado,
+        numero=numero,
         contingencia=(
             (dados.dh_cont.astimezone(FUSO_BRASILIA), dados.justificativa.strip())
             if dados is not None
@@ -352,8 +356,8 @@ async def emitir(
     """
     perfil = motor.perfil
     exigir_escopo_de_transmissao(tenant)
-    # O corpo inteiro conta, também a forma de emissão: a mesma chave com outro `tipo_emissao` é outro pedido.
-    assinatura = idempotencia_corpo.impressao(_rota_emitir(perfil), pedido)
+    # Como emitir (normal ou off-line) não muda a venda: a mesma chave refeita em contingência vale (como na NF-e).
+    assinatura = idempotencia_corpo.impressao(_rota_emitir(perfil), pedido, fora=MODO_DE_EMISSAO)
     await travar(db, tenant.id, idempotency_key)
     anterior = await _emissao_da_chave(perfil, db, tenant, idempotency_key, assinatura)
     if anterior is not None and anterior[0].status is not StatusFatura.ERRO:
@@ -367,7 +371,7 @@ async def emitir(
     quando = momento(pedido)
     if pedido.contingencia is not None:
         return await _emitir_offline(
-            motor, db, tenant, pedido, ambiente, quando, idempotency_key, assinatura
+            motor, db, tenant, pedido, ambiente, quando, idempotency_key, assinatura, anterior
         )
     url = await servico.url_servico(
         perfil, db, uf=uf, ambiente=tp_amb(ambiente), servico=perfil.ws_recepcao
@@ -453,12 +457,27 @@ async def _emitir_offline(
     quando: datetime,
     idempotency_key: str,
     assinatura: str,
+    anterior: tuple[Invoice, FiscalDocument] | None,
 ) -> Emissao:
-    """Documento emitido sem autorização prévia (§11 dos MOC): grava o assinado e o prazo, e não transmite."""
+    """Documento emitido sem autorização prévia (§11 dos MOC): grava o assinado e o prazo, e não transmite.
+
+    `anterior`: a tentativa normal da mesma venda que comprovadamente não chegou ao autorizador. A off-line fica com a
+    fatura e com o número dela (a chave de acesso muda pelo `tpEmis`), e a que não saiu deixa de valer.
+    """
     perfil = motor.perfil
     dados: ContingenciaOfflineIn = pedido.contingencia
-    gerado = await gerar(motor, db, tenant, pedido, ambiente, quando, dados)
-    await _abrir_fatura(perfil, db, tenant, gerado, idempotency_key, assinatura)
+    numero = int(anterior[1].numero or 0) if anterior is not None else None
+    gerado = await gerar(motor, db, tenant, pedido, ambiente, quando, dados, numero=numero)
+    if anterior is None:
+        await _abrir_fatura(perfil, db, tenant, gerado, idempotency_key, assinatura)
+    else:
+        fatura, nao_enviada = anterior
+        nao_enviada.invoice_id = None
+        nao_enviada.mensagem_status = (
+            f"não chegou ao autorizador; a venda seguiu em contingência off-line na {gerado.chave}"
+        )
+        gerado.invoice_id = fatura.id
+        fatura.status = StatusFatura.PROCESSANDO
     uf = pedido.emitente.enderEmit.UF
     linha = contingencia.registrar(
         db,
