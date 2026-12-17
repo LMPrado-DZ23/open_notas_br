@@ -897,6 +897,8 @@ async def reconsultar_evento_nf3e(
         await _marcar_registrado(db, tenant, registro, evento, gravado)
     elif (
         situacao.cstat in CSTAT_COM_AUTORIZACAO
+        # Listado sem prova não é ausente: continua incerto, e a mesma `idempotencia` não vai de novo.
+        and not situacao.pode_listar(gravado.tipo_evento, gravado.sequencia)
         and datetime.now(UTC) - evento.created_at >= EVENTO_ATIVO_MAXIMO
     ):
         evento.estado = "nao_registrado"

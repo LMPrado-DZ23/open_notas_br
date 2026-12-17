@@ -273,21 +273,51 @@ async def enviar(transporte: TransporteSOAP, *, url: str, evento_assinado: bytes
     return resposta.elemento
 
 
-def montar_proc(evento_assinado: bytes, retorno: bytes) -> bytes:
-    """`procEventoNF3e` = evento assinado + `retEventoNF3e` **deste** evento, validado no XSD oficial.
+class EventoSemProva(ErroNF3e):
+    """O par pedido e retorno não prova o registro do evento desta nota. `campo` diz qual dado não bate, sem o valor:
+    é o que pode ir para o log."""
 
-    Prova exige os quatro campos no retorno, iguais aos enviados: ambiente, chave, tipo e sequência. Retorno que
-    não os traz não diz de que evento fala, e não prova o registro deste.
+    def __init__(self, campo: str, mensagem: str) -> None:
+        super().__init__(mensagem)
+        self.campo = campo
+
+
+def conferir_prova(
+    evento: etree._Element, retorno: etree._Element, *, chave: str, tp_amb: str
+) -> None:
+    """Conferência única da prova de um evento, na resposta direta e no que a consulta lista.
+
+    O retorno é de registro (135, 134 ou 136) com protocolo, e traz os quatro campos iguais aos do pedido: ambiente,
+    chave, tipo e sequência. Ambiente e chave são os da nota. Retorno que não traz um deles não diz de que evento fala.
     """
+
+    def campo(raiz: etree._Element, tag: str) -> str | None:
+        return (raiz.findtext(f"{{{NS}}}infEvento/{{{NS}}}{tag}") or "").strip() or None
+
+    for tag, da_nota in (
+        ("tpAmb", tp_amb),
+        ("chNF3e", chave),
+        ("tpEvento", None),
+        ("nSeqEvento", None),
+    ):
+        pedido, recebido = campo(evento, tag), campo(retorno, tag)
+        if recebido != pedido:
+            raise EventoSemProva(
+                tag, f"retorno de outro evento: {tag} {recebido or 'ausente'}, enviado {pedido}"
+            )
+        if da_nota is not None and pedido != da_nota:
+            raise EventoSemProva(tag, f"evento de outra NF3e: {tag} {pedido}, a nota tem {da_nota}")
+    if campo(retorno, "cStat") not in CSTAT_REGISTRADO:
+        raise EventoSemProva("cStat", "o retorno do evento não é de registro")
+    if campo(retorno, "nProt") is None:
+        raise EventoSemProva("nProt", "o retorno do evento não traz o protocolo")
+
+
+def montar_proc(evento_assinado: bytes, retorno: bytes, *, chave: str, tp_amb: str) -> bytes:
+    """`procEventoNF3e` = evento assinado + `retEventoNF3e` **deste** evento (`conferir_prova`), validado no XSD."""
     evento = ler_xml(evento_assinado)
     resposta = ler_xml(retorno)
-    for tag in ("tpAmb", "chNF3e", "tpEvento", "nSeqEvento"):
-        enviado = evento.findtext(f"{{{NS}}}infEvento/{{{NS}}}{tag}")
-        recebido = resposta.findtext(f"{{{NS}}}infEvento/{{{NS}}}{tag}")
-        if recebido != enviado:
-            raise ErroNF3e(
-                f"retorno de outro evento: {tag} {recebido or 'ausente'}, enviado {enviado}"
-            )
+    conferir_prova(evento, resposta, chave=chave, tp_amb=tp_amb)
     raiz = etree.Element(f"{{{NS}}}procEventoNF3e", nsmap={None: NS})
     raiz.set("versao", VERSAO)
     raiz.append(evento)
@@ -308,8 +338,10 @@ __all__ = [
     "TIPO_CANCELAMENTO_VINCULACAO",
     "TIPO_VINCULACAO",
     "VIGENCIA_VINCULACAO",
+    "EventoSemProva",
     "Pagamento",
     "RetornoEvento",
+    "conferir_prova",
     "enviar",
     "exigir_vigencia",
     "interpretar",
