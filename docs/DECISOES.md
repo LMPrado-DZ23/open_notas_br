@@ -1104,3 +1104,17 @@ grupo G, §3 leiaute), NT CT-e 2026.004 v1.02 (§2 valor líquido e 1054, §6 fo
 - **Mesma declaração refeita em contingência:** `contingencia_offline` fica fora da impressão da `Idempotency-Key`, e a
   repetição devolve a DC-e gravada. Com circuito aberto nada fica gravado no `/v1`, e a mesma chave emite off-line. O
   SOAP Fault não libera outra emissão (decisão da revisão do lote: não prova que a DC-e ficou de fora); a consulta decide.
+
+## 2026-12-17 — Texto que o XML 1.0 não aceita é recusado na entrada da API
+
+- **Uma conferência só** (`app/core/texto_limpo.py`), para toda rota: NUL, controles fora de tab, LF e CR, U+FFFE, U+FFFF e
+  substituto solto (XML 1.0, §2.2, produção `Char`) são 422 `PEDIDO_INVALIDO`, com o caminho do campo e sem o valor. Vale
+  para o corpo JSON (valor e nome de campo, em qualquer profundidade), os parâmetros de caminho e de consulta e os campos
+  de formulário, inclusive o nome do arquivo. Antes, NF-e, NFC-e, NF3e, NFCom, NFAg, NFGás e BP-e respondiam 500 no
+  meio da geração (CT-e, MDF-e, NFS-e e DC-e, 422 sem dizer o campo), e o NUL em parâmetro derrubava a instrução no PostgreSQL.
+- **Por que dependência da aplicação**, e não middleware nem tipo de campo: o FastAPI já guardou o corpo lido na requisição,
+  então nada é lido duas vezes; ela roda antes das dependências da rota (credencial, cota, banco); e alcança os
+  dicionários livres, como o `dados` do evento v2, que um tipo de campo não alcança.
+- **Corpo que não é JSON segue igual.** O CSV do lote confere as próprias linhas: a linha ruim vai recusada ao relatório,
+  com a coluna vazia, e as outras seguem.
+- **O que o leiaute recusa a mais** (quebra de linha, caractere acima de `ÿ`) continua com o XSD e as regras do documento.

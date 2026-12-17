@@ -1,0 +1,312 @@
+"""Texto que o XML 1.0 não aceita é 422 na entrada da API, com o campo e sem o valor, e nada fica gravado.
+
+Sem a dependência `exigir_texto_limpo`, cada emissão de `EMISSOES` respondia 500 (o `lxml` levanta `ValueError` no meio da
+geração) ou, no CT-e e no MDF-e, um 422 com o texto da exceção; o NUL em parâmetro de consulta ou em campo de formulário
+derrubava a instrução no PostgreSQL. Rotas reais, PostgreSQL real, transporte espião.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+import uuid
+from typing import Any
+
+import pytest
+from app.batches.csv import ler_csv
+from app.core.modelos_producao import MODELOS_HABILITAVEIS
+from app.core.texto_limpo import campo_invalido, texto_invalido
+from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
+from app.db.models.tenant import Tenant
+from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import func, select, update
+
+from tests import bpe_comum, test_producao_trava
+from tests.test_emissoes_ramos import pronto as pronto_nfse
+from tests.test_lotes import csv_de
+from tests.test_producao_trava import PEDIDOS, _contar
+
+__all__ = ["pronto_nfse"]
+
+tenant_de_producao = test_producao_trava.tenant_de_producao
+
+RUIM = "Texto\x08 livre"
+#: Um de cada classe que a produção `Char` deixa de fora.
+INVALIDOS = ["\x00", "\x08", "\x0b", "\x1f", "\ufffe", "\uffff", "\ud800", "\udfff"]
+VALIDOS = ["", "\t\n\r", "\x7f\x85", "ação — ok", "\ud7ff\ue000\ufffd", "\U00010000\U0010ffff"]
+
+
+def _homologacao(rota: str) -> tuple[str, dict[str, Any]]:
+    _, caminho, corpo = PEDIDOS[rota]
+    return caminho, {**corpo, "ambiente": "2"}
+
+
+#: Documento → (rota, corpo válido, caminho de um campo de texto livre que vai ao XML).
+EMISSOES: dict[str, tuple[tuple[str, dict[str, Any]], tuple[str | int, ...]]] = {
+    "nfe": (_homologacao("nfe_emissao.emitir_nfe"), ("emitente", "nome")),
+    "nfce": (_homologacao("nfce.emitir_nfce"), ("emitente", "nome")),
+    "cte": (PEDIDOS["transportes_transmissao.emitir_cte"][1:], ("natureza_operacao",)),
+    "mdfe": (PEDIDOS["transportes_transmissao.emitir_mdfe"][1:], ("emitente", "nome")),
+    "nf3e": (PEDIDOS["nf3e.emitir_nf3e"][1:], ("emit", "xNome")),
+    "nfcom": (PEDIDOS["nfcom.emitir_nfcom"][1:], ("emitente", "xNome")),
+    "nfag": (PEDIDOS["nfag.emitir_nfag"][1:], ("emitente", "xNome")),
+    "nfgas": (PEDIDOS["nfgas.emitir_nfgas"][1:], ("emitente", "xNome")),
+    "bpe": (
+        (
+            "/v1/bpe/emitir",
+            {
+                "serie": 1,
+                "dhEmi": bpe_comum.MOMENTO.isoformat(),
+                "emitente": bpe_comum.emitente(),
+                "documento": bpe_comum.documento(),
+            },
+        ),
+        ("emitente", "xNome"),
+    ),
+    "dce": (PEDIDOS["dce.emitir_dce"][1:], ("documento", "emit", "xNome")),
+}
+
+
+def _com(corpo: dict[str, Any], caminho: tuple[str | int, ...], valor: str) -> dict[str, Any]:
+    novo = copy.deepcopy(corpo)
+    alvo: Any = novo
+    for parte in caminho[:-1]:
+        alvo = alvo[parte]
+    assert isinstance(alvo[caminho[-1]], str)
+    alvo[caminho[-1]] = valor
+    return novo
+
+
+async def _gravado(sessao) -> tuple[int, ...]:
+    numeros = [
+        await sessao.scalar(select(func.count()).select_from(tabela))
+        for tabela in (NumeracaoIdentidade, NumeracaoNFe)
+    ]
+    return (*await _contar(sessao), *numeros)
+
+
+@pytest.fixture
+async def emissor(app_teste, sessao_db, tenant_de_producao):
+    """Tudo habilitado e com endereço: o que impede a emissão é só o texto. O 500 chega como resposta."""
+    await sessao_db.execute(update(Tenant).values(producao_modelos=list(MODELOS_HABILITAVEIS)))
+    sessao_db.add_all(
+        WebserviceSefaz(
+            uf=uf,
+            ambiente=ambiente,
+            modelo=modelo,
+            servico=servico,
+            url="https://autorizador.invalida/ws",
+            versao_soap="1.2",
+            versao_layout="4.00",
+            fonte_url="https://autorizador.invalida",
+        )
+        for modelo in ("55", "65", "57", "58", "62", "63", "66", "75", "76")
+        for uf in ("GO", "RS")
+        for servico in ServicoSefaz
+        for ambiente in "12"
+    )
+    await sessao_db.commit()
+    transporte = ASGITransport(app=app_teste, raise_app_exceptions=False)
+    async with AsyncClient(
+        transport=transporte, base_url="http://teste", headers=tenant_de_producao["cabecalho"]
+    ) as cliente:
+        yield {**tenant_de_producao, "cliente": cliente}
+
+
+def _recusado(resposta, campo: str, *, sem: str = RUIM) -> None:
+    assert resposta.status_code == 422, resposta.text
+    corpo = resposta.json()
+    assert corpo["codigo"] == "PEDIDO_INVALIDO", resposta.text
+    assert [d["campo"] for d in corpo["detalhes"]] == [campo], resposta.text
+    assert sem not in resposta.text and json.dumps(sem)[1:-1] not in resposta.text
+
+
+class TestConferencia:
+    @pytest.mark.parametrize("ruim", INVALIDOS, ids=lambda c: f"U+{ord(c):04X}")
+    def test_invalido_em_qualquer_posicao(self, ruim: str) -> None:
+        assert all(texto_invalido(t) for t in (ruim, f"a{ruim}", f"{ruim}a", f"a{ruim}b"))
+
+    @pytest.mark.parametrize("texto", VALIDOS, ids=range(len(VALIDOS)))
+    def test_valido(self, texto: str) -> None:
+        assert not texto_invalido(texto)
+
+    @pytest.mark.parametrize(
+        ("valor", "campo"),
+        [
+            ("\x00", "corpo"),
+            ({"a": 1, "b": None, "c": True, "d": 1.5, "e": "ok"}, None),
+            ({"a": [{"b": "ok"}, {"b": "x\x01"}]}, "corpo.a[1].b"),
+            ([["ok", ["\x00"]]], "corpo[0][1][0]"),
+            ({"a": {"b\x00": 1}}, "corpo.a (nome de campo)"),
+            ({"a": "x\x00", "b": "y\x00"}, "corpo.a"),
+            (["x\x00", "y\x00"], "corpo[0]"),
+            ({"n" * 300: "\x00"}, "corpo." + "n" * 194),
+        ],
+    )
+    def test_caminho_do_primeiro(self, valor: Any, campo: str | None) -> None:
+        assert campo_invalido(valor, "corpo") == campo
+
+    def test_profundidade_do_cliente_nao_estoura_a_pilha(self) -> None:
+        fundo: Any = "\x00"
+        for _ in range(50_000):
+            fundo = [fundo]
+        campo = campo_invalido(fundo, "corpo")
+        assert campo is not None and campo.startswith("corpo[0][0]") and len(campo) == 200
+
+
+class TestInventario:
+    async def test_toda_rota_recusa_antes_de_credencial_e_de_banco(
+        self, app_teste, monkeypatch
+    ) -> None:
+        """Cada operação do app vivo, sem credencial e com o banco fora: a recusa é a do texto, não 401, 404 nem 500."""
+
+        def sem_banco(*_a: object, **_k: object) -> None:
+            raise AssertionError("a conferência do texto vem antes do banco")
+
+        monkeypatch.setattr("app.db.session.obter_sessionmaker", sem_banco)
+        operacoes = [
+            (metodo.upper(), re.sub(r"\{[^}]+\}", "1", caminho))
+            for caminho, metodos in app_teste.openapi()["paths"].items()
+            for metodo in metodos
+        ]
+        assert len(operacoes) > 300
+        transporte = ASGITransport(app=app_teste, raise_app_exceptions=False)
+        async with AsyncClient(transport=transporte, base_url="http://teste") as cliente:
+            for metodo, caminho in operacoes:
+                resposta = await cliente.request(metodo, f"{caminho}?x=a%00b")
+                assert resposta.status_code == 422, (metodo, caminho, resposta.text)
+                assert resposta.json()["detalhes"][0]["campo"] == "consulta.x", (metodo, caminho)
+
+
+class TestEmissao:
+    @pytest.mark.parametrize("documento", EMISSOES)
+    async def test_recusa_antes_de_numero_certificado_banco_e_rede(
+        self, emissor, sessao_db, documento: str
+    ) -> None:
+        (rota, corpo), campo = EMISSOES[documento]
+        antes = await _gravado(sessao_db)
+        resposta = await emissor["cliente"].post(
+            rota,
+            json=_com(corpo, campo, RUIM),
+            headers={"Idempotency-Key": f"texto-{uuid.uuid4().hex}"},
+        )
+        _recusado(resposta, "corpo." + ".".join(map(str, campo)))
+        assert await _gravado(sessao_db) == antes
+        assert (emissor["espiao"].chamadas, emissor["abertos"]) == ([], [])
+
+    async def test_nfse(self, cliente, pronto_nfse, sessao_db) -> None:
+        antes = await _gravado(sessao_db)
+        resposta = await cliente.post(
+            "/v1/emissoes",
+            json={"valor": 10, "descricao": RUIM},
+            headers={**pronto_nfse["cabecalho"], "Idempotency-Key": "texto-nfse-0001"},
+        )
+        _recusado(resposta, "corpo.descricao")
+        assert await _gravado(sessao_db) == antes
+
+    async def test_controle_positivo_o_mesmo_pedido_sem_o_caractere_vai_a_rede(
+        self, emissor
+    ) -> None:
+        (rota, corpo), campo = EMISSOES["nfcom"]
+        await emissor["cliente"].post(
+            rota,
+            json=_com(corpo, campo, "Texto livre"),
+            headers={"Idempotency-Key": "texto-limpo-0001"},
+        )
+        assert emissor["espiao"].chamadas
+
+    async def test_corpo_livre_e_nome_de_campo(self, emissor) -> None:
+        rota = f"/v2/nfe/documentos/{uuid.uuid4().hex}/eventos"
+        base = {"tipo": "cancelamento", "idempotencia": "texto-0001"}
+        valor = await emissor["cliente"].post(rota, json={**base, "dados": {"x": RUIM}})
+        _recusado(valor, "corpo.dados.x")
+        nome = await emissor["cliente"].post(rota, json={**base, "dados": {RUIM: "x"}})
+        _recusado(nome, "corpo.dados (nome de campo)")
+
+
+class TestForaDoCorpoJson:
+    async def test_caminho_e_consulta(self, emissor) -> None:
+        cliente = emissor["cliente"]
+        # O `instance` de todo erro é o caminho pedido; a mensagem e os detalhes dizem só o nome do parâmetro.
+        caminho = await cliente.get("/v2/nfe/documentos/abc%00def")
+        assert caminho.status_code == 422, caminho.text
+        assert caminho.json()["detalhes"][0]["campo"] == "caminho.referencia"
+        assert "abc" not in caminho.json()["detail"]
+        _recusado(await cliente.get("/v1/lotes?cursor=a%00b"), "consulta.cursor", sem="a\x00b")
+        _recusado(await cliente.get("/v1/lotes?a%00b=1"), "consulta (nome de campo)", sem="a\x00b")
+
+    async def test_campo_de_formulario_e_nome_de_arquivo(self, emissor) -> None:
+        cliente = emissor["cliente"]
+        apelido = await cliente.post(
+            "/v1/me/certificados",
+            files={"arquivo": ("c.pfx", b"x", "application/x-pkcs12")},
+            data={"senha": "senha", "apelido": RUIM},
+        )
+        _recusado(apelido, "formulario.apelido")
+        limite = "limite"
+        corpo = (
+            f'--{limite}\r\nContent-Disposition: form-data; name="arquivo"; filename="a\x01.csv"\r\n'
+            f"Content-Type: text/csv\r\n\r\nx\r\n--{limite}--\r\n"
+        )
+        nome = await cliente.post(
+            "/v1/lotes",
+            content=corpo.encode(),
+            headers={"Content-Type": f"multipart/form-data; boundary={limite}"},
+        )
+        _recusado(nome, "formulario.arquivo", sem="a\x01")
+
+    async def test_mcp_recebe_a_mesma_recusa(self, emissor) -> None:
+        resposta = await emissor["cliente"].post(
+            "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": RUIM}
+        )
+        _recusado(resposta, "corpo.method")
+
+    @pytest.mark.parametrize(
+        ("conteudo", "tipo"),
+        [
+            (b"{", "application/json"),
+            (b"", "application/json"),
+            (b"texto", "application/octet-stream"),
+            (b"[" * 200_000, "application/json"),
+        ],
+        ids=["json-quebrado", "vazio", "outro-tipo", "fundo-demais"],
+    )
+    async def test_corpo_que_nao_e_json_segue_com_a_rota(
+        self, emissor, conteudo: bytes, tipo: str
+    ) -> None:
+        resposta = await emissor["cliente"].post(
+            "/v1/nfe/emitir",
+            content=conteudo,
+            headers={"Content-Type": tipo, "Idempotency-Key": "texto-nao-json"},
+        )
+        assert resposta.status_code in (400, 422), resposta.text
+        assert "detalhes" not in resposta.json()
+
+    @pytest.mark.parametrize("corpo", [b"{", b"[" * 200_000], ids=["quebrado", "fundo-demais"])
+    async def test_rota_sem_corpo_ignora_o_corpo_que_nao_se_le(self, emissor, corpo: bytes) -> None:
+        resposta = await emissor["cliente"].request(
+            "GET", "/health/live", content=corpo, headers={"Content-Type": "application/json"}
+        )
+        assert resposta.status_code == 200, resposta.text
+
+
+class TestLoteCsv:
+    def test_linha_com_caractere_invalido_sai_sem_a_coluna(self) -> None:
+        lote = ler_csv(csv_de("lote-000\x001,40.00,Corte\x08,,,", "lote-0002,40.00,Corte,,,"))
+        ruim, boa = lote.linhas
+        assert ruim.erro == "caractere que o XML 1.0 não aceita em: idempotency_key, descricao"
+        assert (ruim.idempotency_key, ruim.descricao, ruim.valor) == ("", "", 40)
+        assert boa.valida
+
+    async def test_o_lote_entra_com_a_linha_recusada_no_relatorio(self, emissor) -> None:
+        resposta = await emissor["cliente"].post(
+            "/v1/lotes?processar_agora=false",
+            files={
+                "arquivo": ("lote.csv", csv_de("lote-0001,40.00,Cor\x00te,Fulano,,"), "text/csv")
+            },
+        )
+        assert resposta.status_code == 200, resposta.text
+        (linha,) = resposta.json()["relatorio"]
+        assert linha["status"] == "ignorada" and "descricao" in linha["erro"], linha

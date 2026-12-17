@@ -22,7 +22,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Request, Response
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -52,6 +52,7 @@ from app.core.logging import configurar_logging
 from app.core.metrics import ROTA_DESCONHECIDA
 from app.core.middleware_ratelimit import resposta_de_limite
 from app.core.redis import fechar_redis
+from app.core.texto_limpo import exigir_texto_limpo
 from app.db.session import dispose_engine
 from app.nfse.abrasf204.roteamento import ErroRotaMunicipal
 from app.versao import APP_VERSION
@@ -290,6 +291,8 @@ def criar_app() -> FastAPI:
         openapi_tags=TAGS_METADATA,
         license_info={"name": "MIT"},
         lifespan=lifespan,
+        # Antes de qualquer dependência de rota: texto que o XML e o PostgreSQL recusam não passa da entrada.
+        dependencies=[Depends(exigir_texto_limpo)],
     )
 
     # Rate limit por tenant. **Registrado sempre**; o próprio middleware não faz nada quando

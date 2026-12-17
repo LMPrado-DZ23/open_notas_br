@@ -1,0 +1,112 @@
+"""Texto que o XML 1.0 não aceita é recusado na entrada da API, antes de cota, banco, número, certificado e rede.
+
+O XML 1.0 (§2.2, produção `Char`) só admite tab, LF, CR, U+0020 a U+D7FF, U+E000 a U+FFFD e U+10000 a U+10FFFF. O resto
+(NUL, os outros controles, U+FFFE, U+FFFF e substituto solto) não existe em documento fiscal nenhum: o `lxml` levanta
+`ValueError` no meio da emissão, e o PostgreSQL recusa NUL em qualquer texto. Sem esta conferência, cada um virava 500.
+
+É uma dependência da aplicação (`FastAPI(dependencies=...)`), resolvida **antes** das da rota, e não um middleware nem um
+tipo de campo:
+
+- o FastAPI já leu o corpo e o guardou na requisição: `request.json()` aqui não lê nem interpreta de novo;
+- vale para toda rota, inclusive a que aceita dicionário livre (`dados` do evento v2), que um tipo de campo não alcança;
+- a recusa é `ErroDeCliente`, com o formato e a métrica de sempre.
+
+A mensagem diz o campo, nunca o valor: ele pode ser segredo ou dado pessoal.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable
+from typing import Any
+
+from fastapi import Request
+
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+
+_FORA_DO_XML = re.compile("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+_FORMULARIO = ("multipart/form-data", "application/x-www-form-urlencoded")
+#: O caminho leva nomes de campo mandados pelo cliente: só o começo, para a mensagem não crescer com eles.
+_MAIOR_CAMINHO = 200
+
+#: Elo do caminho: (elo de cima, nome ou índice). Encadeado, e não copiado a cada nível: o custo não cresce com a
+#: profundidade, que é do cliente.
+type Elo = tuple[Elo | None, str | int]
+
+
+def texto_invalido(texto: str) -> bool:
+    """O texto tem algum caractere que o XML 1.0 não aceita?"""
+    return _FORA_DO_XML.search(texto) is not None
+
+
+def campo_invalido(valor: Any, raiz: str) -> str | None:
+    """Caminho do primeiro texto inválido do JSON (`corpo.itens[2].descricao`), em qualquer profundidade, ou `None`.
+
+    Percorre com pilha, não com recursão. Nome de campo inválido é dito pelo objeto que o contém.
+    """
+    pilha: list[tuple[Any, Elo]] = [(valor, (None, raiz))]
+    while pilha:
+        atual, elo = pilha.pop()
+        if isinstance(atual, str):
+            if texto_invalido(atual):
+                return _escrito(elo)
+        elif isinstance(atual, dict):
+            for nome in atual:
+                if texto_invalido(nome):
+                    return f"{_escrito(elo)} (nome de campo)"
+            pilha.extend((item, (elo, nome)) for nome, item in reversed(atual.items()))
+        elif isinstance(atual, list):
+            pilha.extend((atual[i], (elo, i)) for i in range(len(atual) - 1, -1, -1))
+    return None
+
+
+def _escrito(elo: Elo) -> str:
+    partes: list[str] = []
+    atual: Elo | None = elo
+    while atual is not None:
+        atual, parte = atual
+        if isinstance(parte, int):
+            partes.append(f"[{parte}]")
+        else:
+            partes.append(parte if atual is None else f".{parte}")
+    return "".join(reversed(partes))[:_MAIOR_CAMINHO]
+
+
+def _recusar(campo: str) -> ErroDeCliente:
+    return ErroDeCliente(
+        CodigoErro.PEDIDO_INVALIDO,
+        detalhe=(
+            f"`{campo}` tem caractere que o XML 1.0 não aceita (NUL, controle fora de tab, LF e CR, U+FFFE, U+FFFF ou "
+            "substituto solto); nada foi gravado nem enviado"
+        ),
+        detalhes=[{"campo": campo, "regra": "XML 1.0, §2.2 (Char)"}],
+    )
+
+
+def _exigir(raiz: str, pares: Iterable[tuple[str, Any]]) -> None:
+    for nome, valor in pares:
+        if texto_invalido(nome):
+            raise _recusar(f"{raiz} (nome de campo)")
+        if isinstance(valor, str) and texto_invalido(valor):
+            raise _recusar(_escrito(((None, raiz), nome)))
+
+
+async def exigir_texto_limpo(request: Request) -> None:
+    """Dependência da aplicação: caminho, consulta e corpo (JSON ou campos de formulário)."""
+    _exigir("caminho", request.path_params.items())
+    _exigir("consulta", request.query_params.multi_items())
+    if request.headers.get("content-type", "").lower().startswith(_FORMULARIO):
+        # O arquivo é de quem o lê (o CSV do lote confere as próprias linhas); o nome dele é texto do pedido.
+        for nome, valor in (await request.form()).multi_items():
+            _exigir("formulario", [(nome, getattr(valor, "filename", None) or valor)])
+        return
+    try:
+        corpo = await request.json()
+    except (ValueError, RecursionError):
+        return  # sem corpo, ou corpo que não é JSON: quem responde é a rota, como sempre
+    campo = campo_invalido(corpo, "corpo")
+    if campo is not None:
+        raise _recusar(campo)
+
+
+__all__ = ["campo_invalido", "exigir_texto_limpo", "texto_invalido"]
