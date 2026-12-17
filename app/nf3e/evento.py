@@ -303,10 +303,10 @@ def conferir_prova(
         pedido, recebido = campo(evento, tag), campo(retorno, tag)
         if recebido != pedido:
             raise EventoSemProva(
-                tag, f"retorno de outro evento: {tag} {recebido or 'ausente'}, enviado {pedido}"
+                tag, f"retorno de outro evento: {tag} ausente ou diferente do enviado"
             )
         if da_nota is not None and pedido != da_nota:
-            raise EventoSemProva(tag, f"evento de outra NF3e: {tag} {pedido}, a nota tem {da_nota}")
+            raise EventoSemProva(tag, f"evento de outra NF3e: {tag} diferente do da nota")
     if campo(retorno, "cStat") not in CSTAT_REGISTRADO:
         raise EventoSemProva("cStat", "o retorno do evento não é de registro")
     if campo(retorno, "nProt") is None:

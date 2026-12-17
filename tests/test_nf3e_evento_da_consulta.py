@@ -12,7 +12,9 @@ from uuid import uuid4
 import pytest
 from app.db.models.contrato_v2 import EventoV2
 from app.db.session import obter_sessionmaker
+from app.nf3e import evento as evento_nf3e
 from app.nfe.transporte import ErroTransporte
+from lxml import etree
 from sqlalchemy import update
 
 from tests import test_nf3e_contrato_v2 as v2
@@ -219,3 +221,20 @@ class TestV2:
             autorizador.respostas["consulta"] = lambda c, e=eventos: ret_cons_sit(c, eventos=e)
             resposta = await cliente.post(reconsultar, headers=cabecalho)
             assert resposta.json()["estado"] == estado, resposta.text
+
+
+@pytest.mark.parametrize("trocar_pedido", [False, True], ids=["retorno", "os dois"])
+def test_mensagem_da_recusa_nao_leva_chave_nem_cnpj(trocar_pedido: bool) -> None:
+    """Na resposta direta o texto chega ao cliente: a chave de outra nota embute o CNPJ de outro emitente."""
+    ns, da_nota, alheia = "http://www.portalfiscal.inf.br/nf3e", "1" * 44, "2" * 44
+
+    def lado(tag: str, chave: str) -> etree._Element:
+        campos = f"<tpAmb>2</tpAmb><chNF3e>{chave}</chNF3e>"
+        return etree.fromstring(f'<{tag} xmlns="{ns}"><infEvento>{campos}</infEvento></{tag}>')
+
+    pedido = lado("eventoNF3e", alheia if trocar_pedido else da_nota)
+    with pytest.raises(evento_nf3e.EventoSemProva) as recusa:
+        evento_nf3e.conferir_prova(pedido, lado("retEventoNF3e", alheia), chave=da_nota, tp_amb="2")
+
+    assert recusa.value.campo == "chNF3e"
+    assert alheia not in str(recusa.value) and da_nota not in str(recusa.value)
