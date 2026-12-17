@@ -283,8 +283,8 @@ async def _disparar(
     registro.regras_versao = versao
     # A trilha entra **depois** da emissão: `registrar` trava a cabeça da cadeia do tenant até o commit, e a emissão
     # chama a rede (SEFAZ, SEFIN ou prefeitura). Registrar antes seguraria a trava durante a espera, e um autorizador
-    # lento pararia toda operação do tenant que audita. A atomicidade é a mesma: recusa local da emissão desfaz a
-    # transação inteira, a venda e este evento juntos.
+    # lento pararia toda operação do tenant que audita. Recusa local da emissão desfaz a venda e este evento juntos;
+    # nota autorizada já foi confirmada no banco pela própria emissão, e falha daqui em diante não a desfaz.
     await _emitir(db, tenant, venda, modelo, emissao)
     await auditoria.registrar(
         db,

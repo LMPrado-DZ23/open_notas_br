@@ -418,6 +418,53 @@ class TestIdempotencia:
 
 
 class TestFalhas:
+    @pytest.mark.parametrize("modelo", ["nfse", "nfce"])
+    async def test_auditoria_que_falha_depois_da_autorizacao_nao_perde_a_nota(
+        self, cliente, sessao_db, tenant_pronto, monkeypatch, modelo: str
+    ) -> None:
+        """A emissão confirma a nota no banco antes de a venda ser auditada: a falha ali não desfaz a nota, e repetir o
+        pedido devolve a mesma, sem outro envio nem outro número."""
+        from app.api.v2 import vendas as rota
+
+        if modelo == "nfse":
+            dados = await tenant_com_escopo(cliente)
+            cab = dados["cabecalho"]
+            await preparar_emissao_nfse(cliente, cab)
+            await _regras(cliente, cab, REGRA_NFSE)
+            corpo = venda(natureza="servico", mercadoria=False, nfce=False, servico=True)
+            assert (await _registrar(cliente, cab, corpo)).status_code == 201
+
+            async def disparar():
+                return await _pagar(cliente, cab, corpo["referencia"])
+        else:
+            cab = tenant_pronto["cabecalho"]
+            await _regras(cliente, cab, REGRA_BALCAO)
+            corpo = venda()
+
+            async def disparar():
+                return await _registrar(cliente, cab, corpo)
+
+        registrar = rota.auditoria.registrar
+
+        async def falha(sessao, *, acao: str, **campos):
+            if acao == "v2.venda.documento":
+                raise RuntimeError("trilha indisponível")
+            return await registrar(sessao, acao=acao, **campos)
+
+        monkeypatch.setattr(rota.auditoria, "registrar", falha)
+        with pytest.raises(RuntimeError, match="trilha indisponível"):
+            await disparar()
+        monkeypatch.setattr(rota.auditoria, "registrar", registrar)
+        (nota,) = (await sessao_db.execute(select(FiscalDocument.id, FiscalDocument.chave))).all()
+        assert nota.chave
+
+        repetida = await disparar()
+
+        assert repetida.status_code == 200, repetida.text
+        assert repetida.json()["estado"] == "documento_solicitado"
+        assert repetida.json()["documento"]["chave"] == nota.chave
+        assert await _contar(sessao_db, FiscalDocument) == 1
+
     async def test_falha_antes_do_documento_desfaz_a_venda(self, cliente, sessao_db) -> None:
         """Sem A1 a emissão recusa antes de gravar: a venda não fica registrada pela metade."""
         dados = await tenant_com_escopo(cliente)

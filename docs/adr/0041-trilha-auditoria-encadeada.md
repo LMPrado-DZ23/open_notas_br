@@ -71,7 +71,7 @@ física; `motivo`, texto livre).
    `seq_duplicado`, `encadeamento_quebrado` (reordenado), `versao_desconhecida`, `chave_diferente`, `sal_ausente`,
    `conteudo_alterado` (dado pessoal mexido), `eliminacao_inconsistente`, `hash_invalido` (qualquer outro campo, ou
    elo forjado sem a chave), `cauda_divergente` (a cabeça não bate com o último elo: cauda apagada).
-9. **Migration 0064** (`down_revision` 0047): colunas novas nulas sem default e `ator` nulo são só catálogo; a etapa
+9. **Migration 0064** (`down_revision` 0075): colunas novas nulas sem default e `ator` nulo são só catálogo; a etapa
    em transação usa `lock_timeout` de 5 s; o índice único `(cadeia_id, seq)` sai com `CREATE INDEX CONCURRENTLY` e o
    marco com uma contagem simples, ambos fora de transação, sem bloquear escrita. O downgrade **recusa** se houver
    evento encadeado (perderia a prova) ou evento com dado eliminado (não cabe no `NOT NULL` antigo).
