@@ -78,6 +78,7 @@ from app.core.transmissao import (
     exigir_escopo_de_transmissao,
     exigir_producao_habilitada,
 )
+from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.invoice import FiscalDocument, NfeEvento
@@ -575,9 +576,14 @@ async def pdf_documento(
             CodigoErro.DOCUMENTO_SEM_XML_AUTORIZADO,
             detalhe=f"nenhum XML foi gerado para o documento (estado: {registro.estado})",
         )
-    pdf = gerar_representacao(
-        "dce", xml.encode("utf-8"), formato=formato or "dace", simulacao=_simulacao(registro)
-    )
+    try:
+        pdf = gerar_representacao(
+            "dce", xml.encode("utf-8"), formato=formato or "dace", simulacao=_simulacao(registro)
+        )
+    except ErroRepresentacao as exc:
+        raise ErroDeCliente(
+            CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
+        ) from exc
     resumo = hashlib.sha256(pdf).hexdigest()
     cabecalhos = {"ETag": f'"{resumo}"', "X-Sha256": resumo, "Cache-Control": "no-cache"}
     if if_none_match == cabecalhos["ETag"]:

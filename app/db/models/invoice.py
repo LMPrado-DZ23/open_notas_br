@@ -259,7 +259,7 @@ class NfeEvento(Base, MixinId):
     sequencia: Mapped[int] = mapped_column(Integer, nullable=False)
     cstat: Mapped[str | None] = mapped_column(String(4))
     motivo: Mapped[str | None] = mapped_column(Text)
-    #: 15 dígitos na NF-e, CT-e e MDF-e; 16 na DC-e (`TProt` do `tiposGeralDCe_v1.00.xsd`) — migration 0055.
+    #: 15 posições na NF-e, CT-e e MDF-e; 16 na NF3e, NFCom, NFAg, NFGás e DC-e (`TProt` `[0-9]{16}`, migration 0050).
     protocolo_evento: Mapped[str | None] = mapped_column(String(16))
     xml_evento: Mapped[str | None] = mapped_column(Text)
     proc_evento: Mapped[str | None] = mapped_column(Text)

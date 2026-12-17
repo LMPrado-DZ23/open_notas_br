@@ -343,6 +343,8 @@ deliberado — renumerar ADR aceita reescreveria histórico — mas é preciso s
 | [`0016-venda-preflight-responsavel-tecnico`](adr/0016-venda-preflight-responsavel-tecnico.md) | Venda → documento por regra da empresa, preflight por UF/município e infRespTec com CSRT no cofre | 2026-12-13 | aceita (V7 §10.2, §10.3 e §10.10) |
 | [`0017-nfse-leiaute-102-transicao`](adr/0017-nfse-leiaute-102-transicao.md) | NFS-e nacional: leiaute 1.02 por envio (endpoints v2 em produção), 1.01 só como escolha explícita na transição; Release 4 pendente de XSD | 2026-12-14 | aceita |
 | [`0018-teste-de-propriedade-hypothesis`](adr/0018-teste-de-propriedade-hypothesis.md) | Teste de propriedade e fuzz com `hypothesis` (dev), perfil `ci` determinístico e perfil `longo` manual | 2026-12-15 | aceita |
+| [`0019-nfcom-substituicao-e-ajuste`](adr/0019-nfcom-substituicao-e-ajuste.md) | NFCom: substituição, ajuste, cancelamento com prova e eventos do Simples Nacional | 2026-12-15 | aceita |
+| [`0035-nfag-nfgas-pacotes-e-vigencia`](adr/0035-nfag-nfgas-pacotes-e-vigencia.md) | NFAg e NFGás: PL NT2026.004 RTC 1.02, regras por data, SVRS para as 27 UFs e núcleo comum dos DF-e da SVRS | 2026-12-15 | aceita e implementada |
 | [`0040-cofre-cadeia-icp-brasil-e-revogacao`](adr/0040-cofre-cadeia-icp-brasil-e-revogacao.md) | Cofre do A1: cadeia ICP-Brasil com pacote oficial de hash conferido, revogação por LCR com proteção contra SSRF; indisponibilidade segue com aviso e trilha | 2026-12-15 | aceita (V7 §11) |
 | [`0041-trilha-auditoria-encadeada`](adr/0041-trilha-auditoria-encadeada.md) | Trilha de auditoria encadeada por HMAC por tenant, marco para o legado, dado pessoal fora do HMAC (compromisso com sal) para a eliminação da LGPD | 2026-12-15 | aceita (V7 §11) |
 
@@ -952,3 +954,66 @@ grupo G, §3 leiaute), NT CT-e 2026.004 v1.02 (§2 valor líquido e 1054, §6 fo
   envia grava `codigo_status` (o `cStat` ou `SEM_CONF`); o off-line, que não envia, tem a linha de contingência.
 - No CT-e Simplificado o `ide/modal` decide o grupo montado no `infModal` (fonte única); o rodoviário com
   `modal_dados` é recusado, como no CT-e.
+
+## 2026-12-17 — `Idempotency-Key` confere o corpo, e a cota vem depois da repetição
+
+- **`Idempotency-Key` confere o corpo e o tipo** (`POST /v1/nfe/emitir`, `POST /v1/nfce/emitir`, integrações DZ23/Brizu e
+  lote CSV; `POST /v1/emissoes` passa a conferir também o tipo): a chave repetida com outro corpo, ou usada por outro
+  tipo de documento, devolvia o documento do primeiro pedido (`ja_existia`), e a segunda venda ficava sem nota enquanto o
+  cliente achava que fora emitida. Agora é 409 `IDEMPOTENCIA_CONFLITO`, sem gravar nem enviar, e a mensagem é fixa (não
+  expõe dado do documento). Implementação comum em `app/core/idempotencia_corpo.py` (impressão SHA-256 do pedido
+  recebido em `Invoice.payload["hash"]`, sem migração; `conferir`, `conferir_campos`). A impressão é do pedido como veio:
+  fora dela ficam o modo de emissão (`tipo_emissao`, `contingencia`, `assinatura_qrcode`, `versao_qrcode`) e o que o
+  servidor completa (`url_qrcode`, `url_consulta`, CSC, data de emissão), então a mesma venda refeita em contingência
+  (PDV com circuito aberto) segue valendo. Fatura antiga, sem impressão: só o tipo é conferido, o corpo segue como
+  antes. A fatura sem documento (circuito aberto, `ERRO`) só é retomada com o mesmo corpo; a da NF-e passa a ser
+  marcada `ERRO` no circuito aberto e retomada, como a da NFC-e (antes, a repetição tentava inserir segunda fatura).
+- **Cota de emissão depois da repetição** (NF-e e NFC-e): repetir pela `Idempotency-Key` ou recusar o corpo diferente não
+  gasta cota nem leva 429; a cota vem antes da produção, do número, do certificado e da rede. Função comum
+  `app.core.cota_emissao.exigir_cota`.
+
+## 2026-12-17 — Junção da NF3e com o núcleo da NFCom, NFAg e NFGás
+
+- **Numeração por identidade num lugar só:** a NF3e passa a usar `app.dfe_servicos.numeracao` e a tabela
+  `numeracao_identidade`. A migration 0049 leva as linhas de `numeracao_nf3e` (0050) com o modelo 66 e retira a tabela
+  antiga; a descida as devolve. A recusa da série esgotada, que só a NF3e tinha, vale agora para os quatro documentos.
+- **O fluxo da NF3e continua o dela** (`app/nf3e/servico.py`): estados, respostas e reserva da emissão em voo são
+  contrato publicado e diferentes dos do núcleo. Passá-la para `app/dfe_servicos` mudaria o contrato; fica como está.
+- **Mesma venda refeita em contingência** (NFCom, NFAg e NFGás): o modo de emissão sai da impressão da
+  `Idempotency-Key`, como na NF-e, na NFC-e e na NF3e, e a repetição devolve a nota gravada. Se a primeira tentativa
+  comprovadamente não chegou ao autorizador (circuito aberto ou SOAP Fault), a off-line segue com a mesma fatura e o
+  mesmo número. Sem desfecho, a resposta continua mandando consultar.
+- **CNPJ com letras na NFAg e na NFGás não tem data de implantação na fonte.** A NT Conjunta DF-e 2025.001 v1.00 (§1,
+  p. 4) diz que abrange "NFe, NFCe, CTe, CTe OS, GTVe, MDFe, BPe, BPe TM, NF3e e NFCom", com homologação em 06/04/2026 e
+  produção em 06/07/2026; NFAg e NFGás não estão na lista. Os MOC das duas (NFAg 1.00l e NFGas 1.00g) trazem o cálculo
+  do dígito com letras sem cronograma. O motor aceita as letras nelas e não recusa por data: não há data a aplicar.
+- **CNPJ com letras na NFCom: aceito, com a data da NT Conjunta.** A NT NFCom 2025.001 RTC v1.14a (§15) mandava não usar
+  as letras "até que seja publicada uma Nota Técnica que modifica as validações desses campos". Essa condição está
+  cumprida: a NT Conjunta DF-e 2025.001 v1.00 (p. 4) abrange a NFCom, e a NT NFCom 2026.001 v1.01 (p. 6 e 8) já manda
+  conferir o CNPJ do recebedor com "validação CNPJ Alfanumérico". Os XSD do pacote (`TCnpj`, `TChDFe`, `Id` e QR Code)
+  aceitam as letras. O CNPJ do emitente e o do destinatário com letras são recusados com `CNPJ_ALFANUMERICO_NAO_ACEITO`
+  se a emissão (data de Brasília) for anterior a 06/04/2026 em homologação ou a 06/07/2026 em produção, antes de gastar
+  número, como na NF3e. O CNPJ do recebedor segue a vigência do próprio evento de vinculação (NT NFCom 2026.001).
+- **Esquemas do núcleo com nome próprio no OpenAPI.** Classe de mesmo nome em dois módulos faz o FastAPI renomear as duas, e
+  onze esquemas já publicados (`PisIn`, `CofinsIn`, `EnderecoIn`, `Icms00In` e outros) mudariam de nome no cliente gerado.
+  As classes da NFCom, da NFAg, da NFGás e do núcleo levam o documento no nome (`tests/test_dfe_servicos_esquemas.py`).
+
+## 2026-12-17 — Junção da DC-e com o núcleo
+
+- **Numeração por identidade num lugar só:** a DC-e usa `app.dfe_servicos.numeracao` e a `numeracao_identidade` com o
+  modelo 99 (migration 0055). A tabela `numeracao_dce`, que nunca saiu desta branch, deixa de existir. O CNPJ do
+  contador é o de **quem assina** (NT 2024.001 §3.1), que pode não ser o do remetente.
+- **CNPJ com letras na DC-e: recusado, sem data.** A NT Conjunta DF-e 2025.001 v1.00 (§1, p. 4) abrange "NFe, NFCe, CTe,
+  CTe OS, GTVe, MDFe, BPe, BPe TM, NF3e e NFCom"; a DC-e não está na lista, e nem o Manual DC-e nem a NT 2024.001 v1.40
+  falam do CNPJ com letras. O XSD vigente fecha a questão: `TCnpj` é `[0-9]{14}` e `TChDFe` só tem dígitos
+  (`tiposGeralDCe_v1.00.xsd`). Diferente da NFAg e da NFGás, cujo XSD aceita as letras. A recusa é 422
+  `CNPJ_ALFANUMERICO_NAO_ACEITO`, com o campo e sem o valor, antes de número e certificado. Cai quando sair o
+  pacote da DC-e com o CNPJ novo.
+- **O fluxo da DC-e continua o dela** (`app/dce/servico.py`), como o da NF3e: o registro do evento não tem `cStat` na
+  fonte (ADR 0030, item 4.5), e o leitor do núcleo (`prova_listada`) exige o 135. O da DC-e (`app.dce.evento.prova_listada`)
+  confere o mesmo e mais: pedido e retorno com a chave, o tipo, a sequência e o ambiente desta DC-e, o autor da chave e o
+  protocolo da autorização gravada no `evCancDCe`. Antes, só o retorno era conferido, e um pedido de outra DC-e dentro do
+  `xs:any` da consulta bastava para cancelar.
+- **Mesma declaração refeita em contingência:** `contingencia_offline` fica fora da impressão da `Idempotency-Key`, e a
+  repetição devolve a DC-e gravada. Com circuito aberto nada fica gravado no `/v1`, e a mesma chave emite off-line. O
+  SOAP Fault não libera outra emissão (decisão da revisão do lote: não prova que a DC-e ficou de fora); a consulta decide.

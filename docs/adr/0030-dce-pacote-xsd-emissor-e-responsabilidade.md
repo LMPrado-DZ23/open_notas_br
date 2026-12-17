@@ -95,7 +95,7 @@ leiaute (sem preço de venda, CFOP ou tributo), e o texto da declaração é fix
    frequentemente um CPF, não vai para a imagem impressa).
 3. **`tpEmis` da contingência**: 9 no manual, 2 no XSD e na NT v1.10. Vale 2.
 4. **`nProt`**: o manual diz 15 posições (P23), o `TProt` do XSD diz 16. Vale o XSD: `nfe_eventos.protocolo_evento` vai
-   a 16 posições (migration 0055, como a 0049 da NFCom).
+   a 16 posições (desde a migration 0050, da NF3e).
 5. **Código de sucesso do evento**: as fontes dão o 155 (cancelamento fora de prazo, §5.5.4) e o 101 da consulta
    (cancelada), mas **não** o código do registro no prazo. O motor não inventa: o registro é provado pelo `nProt` de
    16 dígitos do `retEventoDCe` (R24, que o autorizador só preenche no registro), conferido contra chave, tipo,

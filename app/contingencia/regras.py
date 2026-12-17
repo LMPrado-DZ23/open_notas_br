@@ -9,6 +9,10 @@
 | 57, 67 | 2 | off-line | SEFAZ autorizadora, depois | 168 h; depois disso a autorização sai "fora de prazo" (150) | NT CT-e 2026.004 v1.02 §6 |
 | 57, 67 | 7 / 8 | SVC-RS / SVC-SP | a própria SVC | não há: a SVC já autoriza | MOC CT-e 4.00 §11.2 c) e §11.3.3 |
 | 58 | 2 | off-line | SEFAZ (SVRS), depois | 168 h a partir da emissão | MOC MDF-e 3.00b §11.1 |
+| 62 | 2 | off-line | autorizador da UF, depois | fim do 1º dia útil seguinte à emissão | MOC NFCom 1.00a §11 e §11.1 |
+| 75 | 2 | off-line | SVRS, depois | fim do 1º dia útil seguinte à emissão | MOC NFAg 1.00l §11 e §11.1 |
+| 76 | 2 | off-line | SVRS, depois | fim do 1º dia útil seguinte à emissão | MOC NFGas 1.00g §11 e "Detalhes técnicos" |
+| 66 | 2 | off-line | SEFAZ autorizadora, depois | fim do 1º dia útil seguinte à emissão | MOC NF3e 1.00a Visão Geral §11 e §11.1 |
 | 99 | 2 | off-line | Ambiente Nacional da DCe, depois | fim do 1º dia útil seguinte à emissão | Manual DC-e, Visão Geral §7 e §7.1 |
 
 O que fica **fora**, com motivo:
@@ -26,7 +30,7 @@ O que fica **fora**, com motivo:
   modelo 57"). Este motor não registrou EPEC de CT-e antes da NT, então não há CT-e em EPEC a conciliar.
 - `dhCont`/`xJust` só no off-line (NT 2026.004 §6, regras G008/G009 e H004/H005, rejeições 586 e 587); na SVC não.
 
-**Dia útil (NFC-e e DC-e):** o manual não traz calendário de feriados, e o repositório não tem tabela oficial de feriados
+**Dia útil (NFC-e, NFCom, NF3e, NFAg, NFGás e DC-e):** o manual não traz calendário de feriados, e o repositório não tem tabela oficial de feriados
 por UF. O prazo conta só sábado e domingo como dias não úteis — isso **antecipa** o limite em véspera de feriado,
 nunca o atrasa, então o alerta sai cedo e não tarde.
 """
@@ -215,6 +219,19 @@ _MODALIDADES: tuple[Modalidade, ...] = (
         exige_justificativa=False,
     ),
     Modalidade(
+        "66",
+        "2",
+        "off-line",
+        "MOC NF3e 1.00a Visão Geral §11 e §11.1",
+        transmissao_posterior=True,
+        exige_justificativa=True,
+        prazo=fim_do_primeiro_dia_util_seguinte,
+        prazo_regra=(
+            "fim do primeiro dia útil subsequente à emissão (MOC NF3e 1.00a Visão Geral §11); depois de 120 h a "
+            "autorização, a critério da UF, sai fora de prazo, cStat 150 (Anexo I, G42)"
+        ),
+    ),
+    Modalidade(
         "58",
         "2",
         "off-line",
@@ -223,6 +240,45 @@ _MODALIDADES: tuple[Modalidade, ...] = (
         exige_justificativa=False,
         prazo=mais_168_horas,
         prazo_regra="168 h a partir da emissão (MOC MDF-e 3.00b §11.1)",
+    ),
+    Modalidade(
+        "62",
+        "2",
+        "off-line",
+        "MOC NFCom 1.00a, Visão Geral, §11, §11.1 e §11.2",
+        transmissao_posterior=True,
+        exige_justificativa=True,
+        prazo=fim_do_primeiro_dia_util_seguinte,
+        prazo_regra=(
+            "fim do primeiro dia útil subsequente à emissão (MOC NFCom 1.00a §11 e §11.1); transmitida depois de "
+            "120 h, a autorização sai fora de prazo, cStat 150 (Anexo I, regra G38)"
+        ),
+    ),
+    Modalidade(
+        "75",
+        "2",
+        "off-line",
+        "MOC NFAg 1.00l, Visão Geral, §11, §11.1 e §11.2",
+        transmissao_posterior=True,
+        exige_justificativa=True,
+        prazo=fim_do_primeiro_dia_util_seguinte,
+        prazo_regra=(
+            "fim do primeiro dia útil subsequente à emissão (MOC NFAg 1.00l §11 e §11.1); transmitida depois de "
+            "120 h, a autorização sai fora de prazo, cStat 150 (Anexo I, regra G32)"
+        ),
+    ),
+    Modalidade(
+        "76",
+        "2",
+        "off-line",
+        "MOC NFGas 1.00g, Visão Geral, §11 (Contingência Off-line para NFGas) e Detalhes técnicos",
+        transmissao_posterior=True,
+        exige_justificativa=True,
+        prazo=fim_do_primeiro_dia_util_seguinte,
+        prazo_regra=(
+            "fim do primeiro dia útil subsequente à emissão (MOC NFGas 1.00g §11, Detalhes técnicos); transmitida "
+            "depois de 120 h, a autorização sai fora de prazo, cStat 150 (Anexo I, regra G31)"
+        ),
     ),
     # DC-e: o manual diz 9 e o XSD vigente, 2 (NT 2024.001 v1.10: "conforme está no SCHEMA"; ADR 0030). O leiaute não
     # tem dhCont/xJust.

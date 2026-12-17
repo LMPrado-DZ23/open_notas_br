@@ -2,7 +2,7 @@
 
 Daqui saem as constantes que as travas usam (`app.core.transmissao`), o tipo aceito em
 `PUT /v1/admin/tenants/{id}/producao` (enum e tamanho máximo no OpenAPI) e a orientação do
-`AMBIENTE_PRODUCAO_NAO_HABILITADO` no catálogo de erros. Documento novo (NFCom, NF3e, BP-e, NFAg, NFGás)
+`AMBIENTE_PRODUCAO_NAO_HABILITADO` no catálogo de erros. Documento novo (NFCom, BP-e, NFAg, NFGás)
 entra só aqui, com o slug de `ModeloV2`; `tests/test_producao_trava.py` falha se um modelo com motor em `ModeloV2`
 não puder ser habilitado.
 
@@ -18,9 +18,13 @@ MODELO_NFCE = "nfce"
 MODELO_CTE = "cte"
 MODELO_CTEOS = "cteos"
 MODELO_MDFE = "mdfe"
+MODELO_NF3E = "nf3e"
 MODELO_DCE = "dce"
 MODELO_NFSE_NACIONAL = "nfse-nacional"
 MODELO_NFSE_MUNICIPAL = "nfse-municipal"
+MODELO_NFCOM = "nfcom"
+MODELO_NFAG = "nfag"
+MODELO_NFGAS = "nfgas"
 
 #: Todos os slugs habilitáveis, na ordem em que aparecem no contrato.
 MODELOS_HABILITAVEIS: tuple[str, ...] = (
@@ -31,6 +35,10 @@ MODELOS_HABILITAVEIS: tuple[str, ...] = (
     MODELO_MDFE,
     MODELO_NFSE_NACIONAL,
     MODELO_NFSE_MUNICIPAL,
+    MODELO_NFCOM,
+    MODELO_NFAG,
+    MODELO_NFGAS,
+    MODELO_NF3E,
     MODELO_DCE,
 )
 
@@ -46,8 +54,12 @@ __all__ = [
     "MODELO_CTEOS",
     "MODELO_DCE",
     "MODELO_MDFE",
+    "MODELO_NF3E",
+    "MODELO_NFAG",
     "MODELO_NFCE",
+    "MODELO_NFCOM",
     "MODELO_NFE",
+    "MODELO_NFGAS",
     "MODELO_NFSE_MUNICIPAL",
     "MODELO_NFSE_NACIONAL",
     "ModeloHabilitavel",

@@ -9,9 +9,10 @@ Conferências, todas juntas antes de recusar (o cliente corrige tudo de uma vez)
 1. `PEDIDO_INVALIDO` — esquema (Pydantic, campo desconhecido recusado) e escolhas do leiaute (um identificador por
    grupo, campos de cada emissor);
 2. `CAPACIDADE_INDISPONIVEL` — emissor fisco (`tpEmit` 0) ou ECT (4) (ADR 0030, item 2);
-3. `REGRA_LEIAUTE` — regras do Anexo I e da NT 2024.001 conferíveis sem o autorizador, cada uma com a regra e a
+3. `CNPJ_ALFANUMERICO_NAO_ACEITO` — CNPJ com letras: o `TCnpj` e o `TChDFe` vigentes da DC-e só têm dígitos;
+4. `REGRA_LEIAUTE` — regras do Anexo I e da NT 2024.001 conferíveis sem o autorizador, cada uma com a regra e a
    rejeição, inclusive a de **aplicabilidade** (C02-30: CNPJ contribuinte de ICMS não emite DC-e);
-4. `TOTAL_DIVERGENTE` — `vDC` diferente da soma dos `vProd` (W16-20).
+5. `TOTAL_DIVERGENTE` — `vDC` diferente da soma dos `vProd` (W16-20).
 
 **Dado pessoal**: remetente e destinatário costumam ser pessoas físicas. Nenhum detalhe de recusa repete CPF, CNPJ do
 usuário, nome, endereço ou e-mail: cada um diz o campo e a regra (`tests/test_dce_pedido.py`).
@@ -29,10 +30,11 @@ from pydantic import Field, model_validator
 from app.contrato_v2.grupos import Centavos, Estrito
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.identificadores import Cnpj
 from app.core.ufs import UfDesconhecida, codigo_de
 from app.danfse.localidades import municipio
 from app.db.models.enums import AmbienteFiscal
-from notasbr.cadastros import cnpj_valido, cpf_valido
+from notasbr.cadastros import cnpj_alfanumerico, cnpj_valido, cpf_valido
 
 QUANTIDADE = r"^[0-9]{1,11}(\.[0-9]{1,4})?$"
 VALOR_UNITARIO = r"^[0-9]{1,13}(\.[0-9]{1,8})?$"
@@ -96,7 +98,7 @@ class EmitDCeIn(Estrito):
     `condicao` não vai ao XML: é a declaração do enquadramento que a regra C02-30 exige (ADR 0030, item 3).
     """
 
-    CNPJ: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
+    CNPJ: Cnpj | None = None
     CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     idOutros: str | None = Field(default=None, pattern=ID_OUTROS)
     xNome: str = Field(min_length=2, max_length=60)
@@ -125,7 +127,7 @@ class EmissorDCeIn(Estrito):
     """
 
     tipo: Literal["marketplace", "emissao_propria", "transportadora", "fisco", "ect"]
-    CNPJ: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
+    CNPJ: Cnpj | None = None
     xNome: str | None = Field(default=None, min_length=2, max_length=60)
     Site: str | None = Field(default=None, min_length=2, max_length=120)
 
@@ -151,7 +153,7 @@ class EmissorDCeIn(Estrito):
 class DestDCeIn(Estrito):
     """Grupo `dest`: exatamente um de CNPJ, CPF e idOutros. Em homologação o `xNome` sai com a literal da E04-20."""
 
-    CNPJ: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
+    CNPJ: Cnpj | None = None
     CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     idOutros: str | None = Field(default=None, pattern=ID_OUTROS)
     xNome: str = Field(min_length=2, max_length=60)
@@ -165,7 +167,7 @@ class DestDCeIn(Estrito):
 
 
 class AutXmlDCeIn(Estrito):
-    CNPJ: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
+    CNPJ: Cnpj | None = None
     CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
 
     @model_validator(mode="after")
@@ -199,7 +201,7 @@ class TranspDCeIn(Estrito):
     modTrans: Literal["0", "1", "2"] = Field(
         description="0 correios; 1 conta própria; 2 empresa transportadora (Anexo I X02)"
     )
-    CNPJTransp: str | None = Field(default=None, pattern=r"^[0-9]{14}$")
+    CNPJTransp: Cnpj | None = None
 
 
 class ObsDCeIn(Estrito):
@@ -243,6 +245,7 @@ class _Coletor:
     def levantar(self) -> None:
         for codigo in (
             CodigoErro.CAPACIDADE_INDISPONIVEL,
+            CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO,
             CodigoErro.REGRA_LEIAUTE,
             CodigoErro.TOTAL_DIVERGENTE,
         ):
@@ -292,6 +295,27 @@ def _conferir_emissor(erros: _Coletor, emissor: EmissorDCeIn, emit: EmitDCeIn) -
             else "D13-10 (rejeição 267): CNPJ da transportadora inválido"
         )
         _regra(erros, "emissor.CNPJ", regra)
+
+
+def _conferir_cnpj_numerico(
+    erros: _Coletor, emissor: EmissorDCeIn, documento: DocumentoDCeIn
+) -> None:
+    """CNPJ com letras não cabe no leiaute vigente da DC-e: `TCnpj` `[0-9]{14}` e `TChDFe` só de dígitos
+    (`tiposGeralDCe_v1.00.xsd`). A NT Conjunta DF-e 2025.001 v1.00 (p. 4), que implanta as letras, não lista a DC-e."""
+    campos = {
+        "emissor.CNPJ": emissor.CNPJ,
+        "emit.CNPJ": documento.emit.CNPJ,
+        "dest.CNPJ": documento.dest.CNPJ,
+        "transp.CNPJTransp": documento.transp.CNPJTransp,
+        **{f"autXML[{n}].CNPJ": item.CNPJ for n, item in enumerate(documento.autXML, start=1)},
+    }
+    for campo, valor in campos.items():
+        if cnpj_alfanumerico(valor):
+            erros.add(
+                CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO,
+                campo=campo,
+                regra="TCnpj do tiposGeralDCe_v1.00.xsd: só dígitos",
+            )
 
 
 def _conferir_aplicabilidade(
@@ -439,6 +463,7 @@ def conferir(
     `ambiente` é o `tpAmb` ("1" ou "2"); `dh_emissao` no fuso de Brasília.
     """
     erros = _Coletor()
+    _conferir_cnpj_numerico(erros, emissor, documento)
     _conferir_emissor(erros, emissor, documento.emit)
     _conferir_aplicabilidade(erros, documento, dh_emissao=dh_emissao, ambiente=ambiente)
     _conferir_partes(erros, emissor, documento)

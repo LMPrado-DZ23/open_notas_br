@@ -18,7 +18,6 @@ from app.db.models.consumidor import (
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
 from app.db.models.credencial_municipal import CredencialMunicipalTenant
-from app.db.models.dce import NumeracaoDCe
 from app.db.models.distribuicao_dfe import DistribuicaoDfeControle, DistribuicaoDfeDocumento
 from app.db.models.dlq import ItemDLQ
 from app.db.models.documento_recebido import DocumentoRecebido, EventoRecebido
@@ -51,9 +50,10 @@ from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
 from app.db.models.nfce_regularizacao import NfceRegularizacao
 from app.db.models.nfse_lote_municipal import NfseLoteMunicipal, StatusLoteMunicipal
-from app.db.models.numeracao import NumeracaoNFe
+from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
 from app.db.models.ops import BatchJob, TaxAssessment, WebhookDelivery
 from app.db.models.procuracao import Procuracao
+from app.db.models.produtor_rural import ProdutorRural
 from app.db.models.rbac import (
     CredencialServico,
     Papel,
@@ -102,12 +102,13 @@ __all__ = [
     "NfeEventoRTC",
     "NfeManifestacao",
     "NfseLoteMunicipal",
-    "NumeracaoDCe",
+    "NumeracaoIdentidade",
     "NumeracaoNFe",
     "OrigemFatura",
     "Papel",
     "PapelPermissao",
     "Procuracao",
+    "ProdutorRural",
     "ProvedorFiscal",
     "ProvedorGuia",
     "RegrasDocumento",

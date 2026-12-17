@@ -24,14 +24,14 @@ import re
 from dataclasses import dataclass
 from io import BytesIO
 
-from reportlab.graphics.barcode import code128
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 
 from app.danfe.base import TipoRepresentacao
-from app.danfe.comum import avisos_sem_valor_fiscal, desenhar_avisos
+from app.danfe.comum import CodigoDeBarrasChave, avisos_sem_valor_fiscal, desenhar_avisos
 from app.danfe.deterministico import novo_canvas
+from notasbr.cadastros import formatar_documento
 from notasbr.chave import ChaveAcesso, chave_valida
 from notasbr.xml_util import local, parse_seguro, texto
 
@@ -90,11 +90,7 @@ def _procurar(raiz, *caminhos: str) -> str | None:
 
 
 def _formatar_documento(valor: str) -> str:
-    if len(valor) == 14:
-        return f"{valor[:2]}.{valor[2:5]}.{valor[5:8]}/{valor[8:12]}-{valor[12:]}"
-    if len(valor) == 11:
-        return f"{valor[:3]}.{valor[3:6]}.{valor[6:9]}-{valor[9:]}"
-    return valor
+    return formatar_documento(valor)
 
 
 def _formatar_data(valor: str) -> str:
@@ -231,7 +227,7 @@ def gerar_danfe_simplificado(dados: DadosNfe) -> bytes:
     if dados.chave:
         pdf.setStrokeColor(LINHA)
         pdf.rect(MARGEM, y - 13 * mm, largura_util, 15 * mm, fill=0, stroke=1)
-        codigo = code128.Code128(dados.chave, barHeight=10 * mm, barWidth=0.42)
+        codigo = CodigoDeBarrasChave(dados.chave, barHeight=10 * mm, barWidth=0.42)
         codigo.drawOn(pdf, MARGEM + 3 * mm, y - 11.5 * mm)
         pdf.setFont("Times-Roman", 7)
         pdf.drawCentredString(LARGURA / 2, y - 14 * mm, _chave_formatada(dados.chave))
@@ -411,6 +407,39 @@ class DacteOS:
         return gerar_dacte_os(extrair_dacte_os(xml))
 
 
+class DanfeCom:
+    """Representação `nfcom/danfecom` — DANFE-COM (MOC NFCom, Anexo II v1.00)."""
+
+    tipo = TipoRepresentacao(documento="nfcom", formato="danfecom")
+
+    def gerar(self, xml: bytes) -> bytes:
+        from app.danfe.nfcom import extrair_danfecom, gerar_danfecom
+
+        return gerar_danfecom(extrair_danfecom(xml))
+
+
+class Danfag:
+    """Representação `nfag/danfag` — DANFAG (MOC NFAg, Anexo II v1.02)."""
+
+    tipo = TipoRepresentacao(documento="nfag", formato="danfag")
+
+    def gerar(self, xml: bytes) -> bytes:
+        from app.danfe.nfag import extrair_danfag, gerar_danfag
+
+        return gerar_danfag(extrair_danfag(xml))
+
+
+class Danfgas:
+    """Representação `nfgas/danfgas` — DANFGas (MOC NFGas, Anexo II v1.00a)."""
+
+    tipo = TipoRepresentacao(documento="nfgas", formato="danfgas")
+
+    def gerar(self, xml: bytes) -> bytes:
+        from app.danfe.nfgas import extrair_danfgas, gerar_danfgas
+
+        return gerar_danfgas(extrair_danfgas(xml))
+
+
 class Dace:
     """Representação `dce/dace` — DACE completa (Manual DC-e, Anexo II §2.5.1)."""
 
@@ -468,6 +497,9 @@ def registrar_todas() -> None:
     registrar(DacteOS())
     registrar(Damdfe())
     registrar(Danfse())
+    registrar(DanfeCom())
+    registrar(Danfag())
+    registrar(Danfgas())
     registrar(Dace())
     registrar(DaceResumida())
 

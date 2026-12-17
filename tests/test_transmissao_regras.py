@@ -76,6 +76,9 @@ def test_rotas_que_transmitem_usam_a_regra_publica() -> None:
         "app/api/v1/transportes_transmissao.py",
         "app/api/v2/documentos.py",
         "app/api/v2/operacoes.py",
+        # As rotas da NFCom, da NFAg e da NFGás delegam ao núcleo comum, que chama a regra.
+        "app/dfe_servicos/v1.py",
+        "app/dfe_servicos/v2.py",
     } <= chamadores
 
 

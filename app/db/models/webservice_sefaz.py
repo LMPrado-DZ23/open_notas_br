@@ -59,6 +59,29 @@ class ServicoSefaz(enum.StrEnum):
     MDFE_CONS_NAO_ENC = "MDFeConsNaoEnc"
     #: Distribuição de DF-e de interesse dos atores do MDF-e (NT MDF-e 2015.002 v1.03, `MDFeDistribuicaoDFe`).
     MDFE_DISTRIBUICAO = "MDFeDistribuicaoDFe"
+    #: NFCom (modelo 62), MOC NFCom 1.00a §4.2 a §4.4 e §5: recepção síncrona, consulta, eventos e status.
+    #: Linhas com `modelo='62'` (CHECK ampliado na migration 0049).
+    NFCOM_RECEPCAO = "NFComRecepcao"
+    NFCOM_CONSULTA = "NFComConsulta"
+    NFCOM_RECEPCAO_EVENTO = "NFComRecepcaoEvento"
+    NFCOM_STATUS = "NFComStatusServico"
+    #: NFAg (modelo 75), MOC NFAg 1.00l §4.2 a §4.4 e §5. Linhas com `modelo='75'` (CHECK ampliado na migration
+    #: 0053).
+    NFAG_RECEPCAO = "NFAgRecepcao"
+    NFAG_CONSULTA = "NFAgConsulta"
+    NFAG_RECEPCAO_EVENTO = "NFAgRecepcaoEvento"
+    NFAG_STATUS = "NFAgStatusServico"
+    #: NFGás (modelo 76), MOC NFGas 1.00g (serviços de recepção, consulta, status e §5). Linhas com `modelo='76'`
+    #: (CHECK ampliado na migration 0054).
+    NFGAS_RECEPCAO = "NFGasRecepcao"
+    NFGAS_CONSULTA = "NFGasConsulta"
+    NFGAS_RECEPCAO_EVENTO = "NFGasRecepcaoEvento"
+    NFGAS_STATUS = "NFGasStatusServico"
+    #: NF3e (modelo 66), MOC NF3e 1.00a, Visão Geral §4.3, §4.5 e §5. Sem migration para o nome: a coluna não tem
+    #: CHECK de valores; o `modelo='66'` é que exige a 0050.
+    NF3E_RECEPCAO_SINC = "NF3eRecepcaoSinc"
+    NF3E_CONSULTA = "NF3eConsulta"
+    NF3E_RECEPCAO_EVENTO = "NF3eRecepcaoEvento"
     #: DC-e (modelo 99): autorização, para o perfil de transmissão posterior da contingência. O endereço não fica
     #: nesta tabela (autorizador nacional único, ADR 0030): sai de `data/dce_servicos.json`.
     DCE_AUTORIZACAO = "DCeAutorizacao"
@@ -97,7 +120,8 @@ class WebserviceSefaz(Base, MixinTimestamps):
     #: Autorizador que responde de fato (ex.: "SVRS", "SP", "MG"). Útil na operação.
     autorizador: Mapped[str | None] = mapped_column(String(32))
 
-    #: Modelo do documento: "55" (NF-e), "65" (NFC-e), "57" (CT-e), "58" (MDF-e) ou "67" (CT-e OS). Entra na chave porque o mesmo
+    #: Modelo do documento: "55" (NF-e), "65" (NFC-e), "57" (CT-e), "58" (MDF-e), "67" (CT-e OS), "66" (NF3e), "62"
+    #: (NFCom), "75" (NFAg) ou "76" (NFGás); CHECK ampliado nas migrations 0050, 0049, 0053 e 0054. Entra na chave porque o mesmo
     #: serviço (`NFeAutorizacao`) tem hosts **diferentes** em algumas UFs: em SP, NF-e usa
     #: `nfe.fazenda.sp.gov.br` e NFC-e usa `nfce.fazenda.sp.gov.br`. Sem esta coluna,
     #: cadastrar NFC-e sobrescreveria o endpoint de NF-e e a nota iria para o host errado.
@@ -108,7 +132,10 @@ class WebserviceSefaz(Base, MixinTimestamps):
             "uf", "modelo", "ambiente", "servico", name="uq_webservices_sefaz_endpoint"
         ),
         CheckConstraint("ambiente IN ('1','2')", name="ck_webservices_sefaz_ambiente"),
-        CheckConstraint("modelo IN ('55','65','57','58','67')", name="ck_webservices_sefaz_modelo"),
+        CheckConstraint(
+            "modelo IN ('55','65','57','58','67','66','62','75','76')",
+            name="ck_webservices_sefaz_modelo",
+        ),
         CheckConstraint("url LIKE 'https://%'", name="ck_webservices_sefaz_url_https"),
         CheckConstraint("fonte_url LIKE 'https://%'", name="ck_webservices_sefaz_fonte_https"),
     )

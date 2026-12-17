@@ -20,9 +20,9 @@ from app.api.v1 import nfe_emissao
 from app.core.cota_emissao import EmissaoCota
 from app.db.models.contingencia import DocumentoContingencia
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
-from app.db.models.dce import NumeracaoDCe
-from app.db.models.enums import StatusFatura
+from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
+from app.db.models.numeracao import NumeracaoIdentidade
 from app.db.models.tenant import Tenant
 from app.db.session import obter_sessionmaker
 from sqlalchemy import select, text, update
@@ -166,7 +166,7 @@ class TestProducao:
         for extra in ({}, {"contingencia_offline": True}):
             resposta = await emitir(cliente, tenant, ambiente="producao", **extra)
             assert resposta.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO", resposta.text
-        assert await todos(NumeracaoDCe) == [] and await todos(Invoice) == []
+        assert await todos(NumeracaoIdentidade) == [] and await todos(Invoice) == []
 
     async def test_habilitada_vai_ao_endereco_de_producao(
         self, cliente, tenant, transporte_falso
@@ -312,6 +312,32 @@ class TestIdempotenciaEEnvioUnico:
         assert primeira.json()["proxima_acao"].startswith("POST /v1/contingencia/")
         assert len(await todos(DocumentoContingencia)) == 1
 
+    @pytest.mark.parametrize("primeiro_offline", [False, True])
+    async def test_o_modo_de_emissao_nao_faz_outro_pedido(
+        self, cliente, tenant, transporte_falso, primeiro_offline: bool
+    ) -> None:
+        """A mesma declaração refeita no outro modo é a mesma: devolve a gravada, sem emitir a segunda."""
+        enviados: list[bytes] = []
+        responder(transporte_falso, lambda corpo: c.ret_dce(c.chave_do_envio(corpo)), enviados)
+        primeira = await emitir(
+            cliente, tenant, "idem-dce-modo", contingencia_offline=primeiro_offline
+        )
+        segunda = await emitir(
+            cliente, tenant, "idem-dce-modo", contingencia_offline=not primeiro_offline
+        )
+        assert segunda.status_code == 200 and segunda.json() == primeira.json(), segunda.text
+        assert len(enviados) == (0 if primeiro_offline else 1)
+        assert len(await todos(FiscalDocument)) == 1
+
+    async def test_chave_de_outro_documento_e_conflito(
+        self, cliente, tenant, transporte_falso
+    ) -> None:
+        responder(transporte_falso, lambda corpo: c.ret_dce(c.chave_do_envio(corpo)))
+        assert (await emitir(cliente, tenant, "idem-dce-tipo")).status_code == 200
+        await mudar(Invoice, tipo_documento=TipoDocumento.NFE)
+        outro = await emitir(cliente, tenant, "idem-dce-tipo")
+        assert outro.status_code == 409 and outro.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
+
     async def test_gravada_em_voo_antes_da_rede_e_sem_trava_durante_ela(
         self, cliente, tenant, transporte_falso
     ) -> None:
@@ -387,7 +413,7 @@ class TestIdempotenciaEEnvioUnico:
         sem_efeito()
         repetida = await emitir(cliente, tenant, "idem-dce-prod", ambiente="producao")
         assert repetida.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO", repetida.text
-        assert await todos(NumeracaoDCe) == [] and await todos(FiscalDocument) == []
+        assert await todos(NumeracaoIdentidade) == [] and await todos(FiscalDocument) == []
 
     async def test_cancelamento_que_nunca_saiu_confere_a_producao_de_novo(
         self, cliente, tenant, transporte_falso, monkeypatch, sem_efeito
@@ -430,7 +456,7 @@ class TestCota:
             excedida = await emitir(cliente, tenant, **extra)
             assert excedida.status_code == 429, excedida.text
             assert excedida.json()["codigo"] == "COTA_EXCEDIDA"
-        assert (await unico(NumeracaoDCe)).proximo_numero == 2
+        assert (await unico(NumeracaoIdentidade)).proximo_numero == 2
         assert len(await todos(Invoice)) == 1
 
     async def test_limitador_fora_do_ar_falha_fechado(
@@ -447,7 +473,7 @@ class TestCota:
         assert resposta.status_code == 503, resposta.text
         assert resposta.json()["codigo"] == "LIMITADOR_INDISPONIVEL"
         assert "host-interno" not in resposta.text
-        assert await todos(NumeracaoDCe) == []
+        assert await todos(NumeracaoIdentidade) == []
 
     async def test_repeticao_nao_gasta_nem_e_barrada(
         self, cliente, tenant, usar_cota, transporte_falso

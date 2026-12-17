@@ -7,8 +7,9 @@ venda e não substitui NF-e/NFC-e (§2.3.1). O pedido declara o enquadramento do
 regra C02-30) e o motor recusa o que a fonte proíbe (ADR 0030).
 
 O corpo é o mesmo do `/v2/dce/documentos` (tags do leiaute + sufixo de unidade, `app.dce.pedido`). O número é do
-emissor (`app.dce.numeracao`, por CNPJ de quem assina, série e ambiente). `POST /v1/dce/emitir` exige
-`Idempotency-Key`: repetida com o mesmo corpo, devolve a DC-e gravada sem reenviar. A resposta traz `cStat`, motivo e
+emissor (`app.dfe_servicos.numeracao`, por CNPJ de quem assina, série e ambiente). `POST /v1/dce/emitir` exige
+`Idempotency-Key`: repetida com o mesmo corpo, devolve a DC-e gravada sem reenviar (a mesma
+declaração pedida de novo em contingência é o mesmo corpo); com outro corpo é 409 (`app.core.idempotencia_corpo`). A resposta traz `cStat`, motivo e
 protocolo como o autorizador os devolveu; a DC-e cancelada não devolve o 100 da autorização.
 
 **Nada vai a autorizador real nos testes**: o transporte é a dependência `obter_transporte`, substituída por um
@@ -23,10 +24,10 @@ from __future__ import annotations
 import hashlib
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query, Response
+from fastapi import APIRouter, Depends, Header, Path, Query, Response
 from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,14 +35,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.contrato_v2.grupos import Estrito
-from app.contrato_v2.pedido import hash_canonico
-from app.core import auditoria
+from app.core import auditoria, idempotencia_corpo
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
-from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorIndisponivel
+from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
+from app.core.identificadores import ChaveDeAcesso
 from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
 from app.core.transmissao import (
     exigir_escopo_de_consulta,
@@ -49,6 +50,7 @@ from app.core.transmissao import (
     exigir_producao_habilitada,
 )
 from app.core.ufs import UfDesconhecida, codigo_de
+from app.danfe import ErroRepresentacao
 from app.danfe import gerar as gerar_representacao
 from app.db.models.enums import AmbienteFiscal, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice
@@ -61,6 +63,11 @@ from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSO
 
 router = APIRouter(prefix="/dce", tags=["dce"])
 MEDIA_XML = "application/xml"
+ChaveDCe = Annotated[ChaveDeAcesso, Path(description="chave de acesso da DC-e (44 posições)")]
+#: Rota na impressão do corpo da `Idempotency-Key` (ver `app/core/idempotencia_corpo.py`).
+ROTA_EMITIR = "POST /v1/dce/emitir"
+#: Como emitir (normal ou off-line) não muda a declaração: fora da impressão, como nos outros documentos.
+MODO_DE_EMISSAO = ("contingencia_offline",)
 
 
 class DCeIn(Estrito):
@@ -232,7 +239,7 @@ async def _gerar(
 
 
 async def _ja_emitida(
-    db: AsyncSession, tenant: Tenant, idempotency_key: str, hash_pedido: str
+    db: AsyncSession, tenant: Tenant, idempotency_key: str, assinatura: str
 ) -> FiscalDocument | None:
     """A DC-e que esta `Idempotency-Key` já emitiu; 409 se o corpo é outro ou se o envio ainda está em voo."""
     fatura = await db.scalar(
@@ -242,11 +249,7 @@ async def _ja_emitida(
     )
     if fatura is None:
         return None
-    hash_guardado = (fatura.payload or {}).get("hash_pedido")
-    if hash_guardado != hash_pedido:
-        raise ErroDeCliente(
-            CodigoErro.IDEMPOTENCIA_CONFLITO, hash_guardado=hash_guardado, hash_recebido=hash_pedido
-        )
+    idempotencia_corpo.conferir(fatura, tipo=TipoDocumento.DCE, assinatura=assinatura)
     achado = (
         await db.execute(
             select(
@@ -268,29 +271,11 @@ async def _ja_emitida(
     return documento
 
 
-async def _verificar_cota(cota: EmissaoCota, tenant: Tenant) -> None:
-    try:
-        await cota.verificar(str(tenant.id))
-    except CotaDeEmissaoExcedida as exc:
-        raise ErroDeCliente(
-            CodigoErro.COTA_EXCEDIDA,
-            detalhe=f"cota de emissão excedida; tente de novo em {exc.retry_after_s}s",
-        ) from exc
-    except LimitadorIndisponivel as exc:
-        raise ErroDeCliente(
-            CodigoErro.LIMITADOR_INDISPONIVEL,
-            detalhe=(
-                "não foi possível contar a cota de emissão e a política é falhar fechada: "
-                f"repita em {exc.retry_after_s}s"
-            ),
-        ) from exc
-
-
 async def _abrir_fatura(
     db: AsyncSession,
     tenant: Tenant,
     idempotency_key: str,
-    hash_pedido: str,
+    assinatura: str,
     ambiente: AmbienteFiscal,
 ) -> UUID:
     """Registro da `Idempotency-Key`, como o da NF-e; sai no rollback se a emissão é recusada antes do envio."""
@@ -301,7 +286,7 @@ async def _abrir_fatura(
         ambiente=ambiente,
         valor_servico=Decimal(0),
         descricao_servico="DC-e emitida por /v1/dce/emitir",
-        payload={"hash_pedido": hash_pedido},
+        payload=idempotencia_corpo.marca(ROTA_EMITIR, assinatura),
     )
     db.add(fatura)
     await db.flush()
@@ -360,18 +345,18 @@ async def emitir_dce(
     cota: EmissaoCota = Depends(obter_cota),
 ) -> DCeOut:
     exigir_escopo_de_transmissao(tenant)
-    hash_pedido = hash_canonico(pedido.model_dump(mode="json"))
+    assinatura = idempotencia_corpo.impressao(ROTA_EMITIR, pedido, fora=MODO_DE_EMISSAO)
     # A trava cai no commit que grava a DC-e em voo, antes da rede: quem repete acha a linha e não envia.
     await travar(db, tenant.id, idempotency_key)
-    existente = await _ja_emitida(db, tenant, idempotency_key, hash_pedido)
+    existente = await _ja_emitida(db, tenant, idempotency_key, assinatura)
     if existente is not None:
         return _saida(existente)
     # Depois da repetição, que só devolve o gravado (não gasta cota nem é barrada por ela, como no /v2), e antes da
     # trava de produção, do certificado e do número, como na NF-e.
-    await _verificar_cota(cota, tenant)
+    await exigir_cota(cota, str(tenant.id))
     ambiente = AmbienteFiscal(pedido.ambiente)
     exigir_producao_habilitada(tenant, modelo=servico.SLUG, ambiente=ambiente)
-    invoice_id = await _abrir_fatura(db, tenant, idempotency_key, hash_pedido, ambiente)
+    invoice_id = await _abrir_fatura(db, tenant, idempotency_key, assinatura, ambiente)
     if pedido.contingencia_offline:
         # Off-line: nada vai ao autorizador agora (Visão Geral §7); a DC-e nasce com o prazo da regularização.
         documento = await _gerar(
@@ -488,7 +473,7 @@ async def status_dce(
     "/{chave}", response_model=DCeOut, summary="Situação gravada da DC-e (sem ir ao autorizador)"
 )
 async def situacao_dce(
-    chave: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
+    chave: ChaveDCe, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
 ) -> DCeOut:
     return _saida(await _documento(db, tenant, chave))
 
@@ -499,7 +484,7 @@ async def situacao_dce(
     summary="Consulta a situação no autorizador e completa a prova (protocolo, cancelamento)",
 )
 async def consultar_dce(
-    chave: str,
+    chave: ChaveDCe,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
@@ -531,7 +516,7 @@ async def consultar_dce(
     responses={200: {"content": {MEDIA_XML: {}}}, 409: {"description": "Sem protocolo"}},
 )
 async def xml_dce(
-    chave: str, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
+    chave: ChaveDCe, tenant: Tenant = Depends(tenant_atual), db: AsyncSession = Depends(get_session)
 ) -> Response:
     documento = await _documento(db, tenant, chave)
     if not documento.xml_autorizado:
@@ -553,7 +538,7 @@ async def xml_dce(
     responses={200: {"content": {"application/pdf": {}}}},
 )
 async def dace(
-    chave: str,
+    chave: ChaveDCe,
     modelo: Literal["completa", "resumida"] = Query(
         default="completa",
         description="Manual DC-e, Anexo II §2.5.1 (completa) e §2.5.2 (resumida)",
@@ -564,7 +549,12 @@ async def dace(
     documento = await _documento(db, tenant, chave)
     xml = documento.xml_autorizado or documento.xml_assinado or ""
     formato = "dace" if modelo == "completa" else "dace_resumida"
-    pdf = gerar_representacao("dce", xml.encode("utf-8"), formato=formato)
+    try:
+        pdf = gerar_representacao("dce", xml.encode("utf-8"), formato=formato)
+    except ErroRepresentacao as exc:
+        raise ErroDeCliente(
+            CodigoErro.REPRESENTACAO_BLOQUEADA, detalhe=f"não foi possível gerar o PDF: {exc}"
+        ) from exc
     return Response(content=pdf, media_type="application/pdf")
 
 
@@ -581,7 +571,7 @@ async def dace(
     },
 )
 async def cancelar_dce(
-    chave: str,
+    chave: ChaveDCe,
     pedido: CancelamentoDCeIn,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),

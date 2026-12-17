@@ -17,7 +17,7 @@ from notasbr import Cliente
 RAIZ = Path(__file__).resolve().parent.parent
 FONTE = RAIZ / "src" / "notasbr" / "cliente.py"
 
-FAMILIAS = ("/v1/nfe/", "/v1/nfce/", "/v1/dce", "/v1/transportes/")
+FAMILIAS = ("/v1/nfe/", "/v1/nfce/", "/v1/nf3e/", "/v1/dce", "/v1/transportes/")
 
 #: Rota do contrato → (método do cliente, trecho literal do caminho no código).
 ROTAS_COM_METODO = {
@@ -41,6 +41,12 @@ ROTAS_COM_METODO = {
     "/v1/nfe/{chave}/manifestar": ("manifestar", "/v1/nfe/{chave}/manifestar"),
     "/v1/nfe/{chave}/manifestacoes": ("manifestacoes", "/v1/nfe/{chave}/manifestacoes"),
     "/v1/nfe/{chave}/eventos-rtc": ("evento_rtc", "/v1/nfe/{chave}/eventos-rtc"),
+    "/v1/nf3e/emitir": ("emitir_nf3e", "/v1/nf3e/emitir"),
+    "/v1/nf3e/{chave}": ("obter_nf3e", "/v1/nf3e/{chave}"),
+    "/v1/nf3e/{chave}/xml": ("xml_nf3e", "/v1/nf3e/{chave}/xml"),
+    "/v1/nf3e/{chave}/pdf": ("danf3e", "/v1/nf3e/{chave}/pdf"),
+    "/v1/nf3e/{chave}/consultar": ("consultar_nf3e", "/v1/nf3e/{chave}/consultar"),
+    "/v1/nf3e/{chave}/cancelar": ("cancelar_nf3e", "/v1/nf3e/{chave}/cancelar"),
     "/v1/dce": ("gerar_dce", "/v1/dce"),
     "/v1/dce/emitir": ("emitir_dce", "/v1/dce/emitir"),
     "/v1/dce/status": ("status_dce", "/v1/dce/status"),

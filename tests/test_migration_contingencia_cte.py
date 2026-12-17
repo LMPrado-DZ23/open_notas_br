@@ -141,8 +141,8 @@ def test_migration_0047_le_o_check_atual_e_e_reversivel() -> None:
         assert _modelos() == antes | {"59"}
 
         _check(_lista(antes))
-        # Até a 0047, não até o head: migration posterior que também amplie o CHECK (a 0055 da DC-e) desce junto na
-        # mesma transação recusada e mudaria a conta abaixo.
+        # Até a 0047, não até o head: migration posterior que também amplie o CHECK (a 0059 da NF3e ou a 0055 da DC-e) desce
+        # junto na mesma transação recusada e mudaria a conta abaixo.
         assert _alembic("upgrade", "0047").returncode == 0
         _rodar(_semear_cte())
         recusada = _alembic("downgrade", anterior)

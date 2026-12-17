@@ -16,24 +16,32 @@ livre com a mesma convenção de nomes e sufixos; a estrutura é conferida intei
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
 
-MILHAO = 1_000_000
-
-Centavos = Annotated[int, Field(ge=0, le=10**15)]
-Ppm = Annotated[int, Field(ge=0, le=MILHAO)]
-#: MVA pode passar de 100 % (ONB-013, item 1: até 10 000 000 ppm).
-PpmMva = Annotated[int, Field(ge=0, le=10 * MILHAO)]
-Decimal_ = Annotated[str, Field(pattern=r"^\d{1,15}(\.\d{1,10})?$")]
-Codigo = Annotated[str, Field(min_length=1, max_length=60)]
-Texto = Annotated[str, Field(min_length=1, max_length=2000)]
-
-
-class Estrito(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+from app.contrato_v2.tipos import (
+    MILHAO,
+    Centavos,
+    Codigo,
+    Decimal_,
+    Estrito,
+    Ppm,
+    PpmMva,
+    Texto,
+)
+from app.core.identificadores import ChaveDeAcesso, Cnpj
+from app.rtc.grupos import (
+    CbsSnIn,
+    DevTribIn,
+    DifIn,
+    IbsMunIn,
+    IbsSnIn,
+    IbsUfIn,
+    RedIn,
+    TribCompraGovIn,
+    TribRegularIn,
+)
 
 # ----------------------------------------------------------------------------------- ICMS
 
@@ -131,7 +139,7 @@ class IcmsUfDestIn(Estrito):
 class IpiIn(Estrito):
     """IPI: o grupo `IPITrib` ou `IPINT` sai do `CST` (enumerações do XSD)."""
 
-    CNPJProd: str | None = Field(default=None, pattern=r"^[0-9A-Z]{12}\d{2}$")
+    CNPJProd: Cnpj | None = None
     cSelo: Codigo | None = None
     qSelo: str | None = Field(default=None, pattern=r"^\d{1,12}$")
     cEnq: str = Field(min_length=1, max_length=3)
@@ -226,37 +234,6 @@ class IsIn(Estrito):
     vIS_cents: Centavos | None = None
 
 
-class DifIn(Estrito):
-    pDif_ppm: Ppm
-    vDif_cents: Centavos
-
-
-class DevTribIn(Estrito):
-    pDevTrib_ppm: Ppm | None = None
-    vDevTrib_cents: Centavos
-
-
-class RedIn(Estrito):
-    pRedAliq_ppm: Ppm
-    pAliqEfet_ppm: Ppm
-
-
-class IbsUfIn(Estrito):
-    pIBSUF_ppm: Ppm
-    gDif: DifIn | None = None
-    gDevTrib: DevTribIn | None = None
-    gRed: RedIn | None = None
-    vIBSUF_cents: Centavos
-
-
-class IbsMunIn(Estrito):
-    pIBSMun_ppm: Ppm
-    gDif: DifIn | None = None
-    gDevTrib: DevTribIn | None = None
-    gRed: RedIn | None = None
-    vIBSMun_cents: Centavos
-
-
 class AlcZfmCbsIn(Estrito):
     tpALCZFMCBS: str = Field(pattern=r"^\d$")
     nProcSuframa: Codigo | None = None
@@ -273,26 +250,6 @@ class CbsIn(Estrito):
     gRed: RedIn | None = None
     gALCZFMCBS: AlcZfmCbsIn | None = None
     vCBS_cents: Centavos
-
-
-class TribRegularIn(Estrito):
-    CSTReg: str = Field(pattern=r"^\d{3}$")
-    cClassTribReg: str = Field(pattern=r"^\d{6}$")
-    pAliqEfetRegIBSUF_ppm: Ppm
-    vTribRegIBSUF_cents: Centavos
-    pAliqEfetRegIBSMun_ppm: Ppm
-    vTribRegIBSMun_cents: Centavos
-    pAliqEfetRegCBS_ppm: Ppm
-    vTribRegCBS_cents: Centavos
-
-
-class TribCompraGovIn(Estrito):
-    pAliqIBSUF_ppm: Ppm
-    vTribIBSUF_cents: Centavos
-    pAliqIBSMun_ppm: Ppm
-    vTribIBSMun_cents: Centavos
-    pAliqCBS_ppm: Ppm
-    vTribCBS_cents: Centavos
 
 
 class RedBcIn(Estrito):
@@ -332,16 +289,6 @@ class AjusteCompetIn(Estrito):
     competApur: str = Field(pattern=r"^\d{4}-\d{2}$")
     vIBS_cents: Centavos
     vCBS_cents: Centavos
-
-
-class IbsSnIn(Estrito):
-    pIBSSN_ppm: Ppm
-    vIBSSN_cents: Centavos
-
-
-class CbsSnIn(Estrito):
-    pCBSSN_ppm: Ppm
-    vCBSSN_cents: Centavos
 
 
 class TribSnIn(Estrito):
@@ -424,8 +371,8 @@ class DiIn(Estrito):
     tpViaTransp: str = Field(pattern=r"^\d{1,2}$")
     vAFRMM_cents: Centavos | None = None
     tpIntermedio: str = Field(pattern=r"^\d$")
-    CNPJ: str | None = Field(default=None, pattern=r"^[0-9A-Z]{12}\d{2}$")
-    CPF: str | None = Field(default=None, pattern=r"^\d{11}$")
+    CNPJ: Cnpj | None = None
+    CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     UFTerceiro: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
     cExportador: Codigo
     adi: list[AdiIn] = Field(min_length=1, max_length=999)
@@ -437,7 +384,7 @@ class DiIn(Estrito):
 class RefNfIn(Estrito):
     cUF: str = Field(pattern=r"^\d{2}$")
     AAMM: str = Field(pattern=r"^\d{4}$")
-    CNPJ: str = Field(pattern=r"^[0-9A-Z]{12}\d{2}$")
+    CNPJ: Cnpj
     mod: str = Field(pattern=r"^\d{2}$")
     serie: str = Field(pattern=r"^\d{1,3}$")
     nNF: str = Field(pattern=r"^\d{1,9}$")
@@ -446,8 +393,8 @@ class RefNfIn(Estrito):
 class RefNfpIn(Estrito):
     cUF: str = Field(pattern=r"^\d{2}$")
     AAMM: str = Field(pattern=r"^\d{4}$")
-    CNPJ: str | None = Field(default=None, pattern=r"^[0-9A-Z]{12}\d{2}$")
-    CPF: str | None = Field(default=None, pattern=r"^\d{11}$")
+    CNPJ: Cnpj | None = None
+    CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     IE: str = Field(min_length=1, max_length=14)
     mod: str = Field(pattern=r"^\d{2}$")
     serie: str = Field(pattern=r"^\d{1,3}$")
@@ -463,17 +410,17 @@ class RefEcfIn(Estrito):
 class NfRefIn(Estrito):
     """Uma ocorrência de `NFref` (grupo BA): exatamente uma das referências (escolha do XSD)."""
 
-    refNFe: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
-    refNFeSig: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
+    refNFe: ChaveDeAcesso | None = None
+    refNFeSig: ChaveDeAcesso | None = None
     refNF: RefNfIn | None = None
     refNFP: RefNfpIn | None = None
-    refCTe: str | None = Field(default=None, pattern=r"^[0-9]{44}$")
+    refCTe: ChaveDeAcesso | None = None
     refECF: RefEcfIn | None = None
 
 
 class TransportaIn(Estrito):
-    CNPJ: str | None = Field(default=None, pattern=r"^[0-9A-Z]{12}\d{2}$")
-    CPF: str | None = Field(default=None, pattern=r"^\d{11}$")
+    CNPJ: Cnpj | None = None
+    CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     xNome: Codigo | None = None
     IE: str | None = Field(default=None, max_length=14)
     xEnder: Codigo | None = None
@@ -525,10 +472,10 @@ class TranspIn(Estrito):
 
 class CardIn(Estrito):
     tpIntegra: str = Field(pattern=r"^\d$")
-    CNPJ: str | None = Field(default=None, pattern=r"^[0-9A-Z]{12}\d{2}$")
+    CNPJ: Cnpj | None = None
     tBand: str | None = Field(default=None, pattern=r"^\d{2}$")
     cAut: Codigo | None = None
-    CNPJReceb: str | None = Field(default=None, pattern=r"^[0-9A-Z]{12}\d{2}$")
+    CNPJReceb: Cnpj | None = None
     idTermPag: Codigo | None = None
 
 
@@ -538,7 +485,7 @@ class DetPagIn(Estrito):
     xPag: Codigo | None = None
     vPag_cents: Centavos
     dPag: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
-    CNPJPag: str | None = Field(default=None, pattern=r"^[0-9A-Z]{12}\d{2}$")
+    CNPJPag: Cnpj | None = None
     UFPag: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
     card: CardIn | None = None
 
@@ -551,18 +498,27 @@ class PagIn(Estrito):
 
 
 class InfIntermedIn(Estrito):
-    CNPJ: str = Field(pattern=r"^[0-9A-Z]{12}\d{2}$")
+    CNPJ: Cnpj
     idCadIntTran: str = Field(min_length=2, max_length=60)
 
 
 __all__ = [
+    "MILHAO",
+    "CbsSnIn",
     "Centavos",
+    "Codigo",
     "CofinsIn",
     "CofinsStIn",
+    "Decimal_",
     "DetPagIn",
+    "DevTribIn",
     "DiIn",
+    "DifIn",
     "Estrito",
     "IbsCbsIn",
+    "IbsMunIn",
+    "IbsSnIn",
+    "IbsUfIn",
     "IcmsIn",
     "IcmsUfDestIn",
     "IiIn",
@@ -576,5 +532,10 @@ __all__ = [
     "PisIn",
     "PisStIn",
     "Ppm",
+    "PpmMva",
+    "RedIn",
+    "Texto",
     "TranspIn",
+    "TribCompraGovIn",
+    "TribRegularIn",
 ]

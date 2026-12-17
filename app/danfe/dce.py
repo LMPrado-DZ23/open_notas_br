@@ -41,6 +41,7 @@ from app.danfe.comum import (
     qr_para_imagem,
 )
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
+from notasbr.cadastros import formatar_cnpj
 from notasbr.xml_util import filhos, local, parse_seguro, primeiro, texto_em
 
 TITULO = "DECLARAÇÃO AUXILIAR DE CONTEÚDO ELETRÔNICA"
@@ -120,8 +121,8 @@ def quantidade(valor: str) -> str:
 def mascarar_documento(no) -> str:
     """CNPJ com máscara; CPF com a máscara da LGPD (NT 2024.001 §9: `NNN.***.***-NN`); `idOutros` como veio."""
     cnpj, cpf = _valor(no, "CNPJ"), _valor(no, "CPF")
-    if len(cnpj) == 14:
-        return f"{cnpj[:2]}.{cnpj[2:5]}.{cnpj[5:8]}/{cnpj[8:12]}-{cnpj[12:]}"
+    if cnpj:
+        return formatar_cnpj(cnpj)
     if len(cpf) == 11:
         return f"{cpf[:3]}.***.***-{cpf[9:]}"
     return _valor(no, "idOutros")

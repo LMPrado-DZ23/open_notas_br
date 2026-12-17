@@ -5,7 +5,7 @@ Ordem da emissão, e por que ela importa:
 1. **conferência** do pedido (`app.dce.pedido.conferir`), sem efeito colateral;
 2. **certificado** de quem assina: CNPJ-base igual ao do marketplace, da transportadora ou do usuário emitente na
    emissão própria (Anexo I, F03/F05/F05a, rejeições 213/224/223; ADR 0030, item 2);
-3. **número** reservado por CNPJ do assinante, série e ambiente (`app.dce.numeracao`), na mesma transação;
+3. **número** reservado por CNPJ do assinante, série e ambiente (`app.dfe_servicos.numeracao`), na mesma transação;
 4. **gera, assina e valida** no XSD; fora do leiaute é `REGRA_LEIAUTE` e o rollback devolve o número;
 5. o documento é gravado **em voo** (`SEM_CONF` e `EM_VOO`, com commit) imediatamente antes da rede, dentro do
    circuito: com o circuito aberto nada saiu e nada foi confirmado; se a conexão cai depois de enviar, a DC-e existe
@@ -36,7 +36,6 @@ Produção fica **desligada por padrão**, por tenant: exige o modelo `dce` habi
 
 from __future__ import annotations
 
-import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -65,12 +64,11 @@ from app.core.retorno_de_evento import (
 )
 from app.core.retorno_de_evento import transmitir as transmitir_reservado
 from app.core.ufs import codigo_de
-from app.core.xml_seguro import parser_endurecido
 from app.db.documento_travado import fechar_fatura, reler_com_trava
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
-from app.dce import MODELO, NS, ErroDCe, consulta, evento, gerador, numeracao, servicos, xsd
+from app.dce import MODELO, ErroDCe, consulta, evento, gerador, servicos, xsd
 from app.dce.autorizacao import (
     CSTAT_AUTORIZADA,
     CSTAT_INCERTA,
@@ -81,8 +79,11 @@ from app.dce.autorizacao import (
     montar_proc,
 )
 from app.dce.pedido import DocumentoDCeIn, EmissorDCeIn, Totais, cnpj_assinante
+from app.dfe_servicos import numeracao
 from app.nfe.reconciliacao import foi_cancelada, tem_autorizacao
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from notasbr.cadastros import mesma_raiz, mesmo_cnpj, raiz_cnpj
+from notasbr.chave import cnpj_da_chave
 
 #: Valor do modelo em `tenants.producao_modelos` (o mesmo slug do `/v2`).
 SLUG = "dce"
@@ -115,13 +116,13 @@ async def certificado_do_assinante(db: AsyncSession, tenant: Tenant, cnpj: str):
             detalhe="nenhum certificado A1 ativo: a DC-e é assinada por quem a emite",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
-    do_certificado = re.sub(r"[^0-9A-Z]", "", (getattr(certificado, "cnpj", None) or "").upper())
-    if do_certificado[:8] != cnpj[:8]:
+    do_certificado = getattr(certificado, "cnpj", None)
+    if not mesma_raiz(do_certificado, cnpj):
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
             detalhe=(
-                f"CNPJ-base do certificado {do_certificado[:8] or 'ausente'} ≠ CNPJ-base de quem assina a DC-e "
-                f"{cnpj[:8]} (Manual DC-e, Anexo I, F03/F05/F05a, rejeições 213/224/223)"
+                f"CNPJ-base do certificado {raiz_cnpj(do_certificado) or 'ausente'} ≠ CNPJ-base de quem assina a DC-e "
+                f"{raiz_cnpj(cnpj)} (Manual DC-e, Anexo I, F03/F05/F05a, rejeições 213/224/223)"
             ),
         )
     return certificado
@@ -148,7 +149,9 @@ async def gerar_documento(
     tp = tp_amb(ambiente)
     cnpj = cnpj_assinante(emissor, documento.emit)
     if numero is None:
-        numero = await numeracao.reservar(db, tenant.id, cnpj=cnpj, serie=serie, tp_amb=tp)
+        numero = await numeracao.reservar(
+            db, tenant.id, modelo=MODELO, cnpj=cnpj, serie=serie, ambiente=tp
+        )
     identificacao = gerador.Identificacao(
         serie=serie,
         numero=numero,
@@ -258,7 +261,7 @@ def numero_reaproveitavel(
             ),
         )
     mesma_identidade = (
-        (documento.chave or "")[6:20] == cnpj
+        mesmo_cnpj(cnpj_da_chave(documento.chave), cnpj)
         and documento.serie == str(serie)
         and AmbienteFiscal(documento.ambiente) == ambiente
     )
@@ -419,7 +422,7 @@ async def _prova_do_cancelamento(
 ) -> None:
     """O `procEventoDCe` do cancelamento que a consulta lista é gravado (também o pedido fora daqui) e marca a DC-e.
 
-    Só o do cancelamento desta chave, neste ambiente, com protocolo de 16 dígitos e válido no XSD.
+    Só o que passa pela conferência da resposta direta (`evento.prova_listada`): pedido e retorno desta DC-e.
     """
     registro = await db.scalar(
         select(NfeEvento)
@@ -432,8 +435,11 @@ async def _prova_do_cancelamento(
     if registro is not None and registro.proc_evento is not None:
         return
     for item in situacao.eventos:
-        resultado = _cancelamento_registrado(
-            item, chave=documento.chave or "", ambiente=_ambiente(documento)
+        resultado = evento.prova_listada(
+            item.xml,
+            chave=documento.chave or "",
+            ambiente=_ambiente(documento),
+            protocolo=documento.protocolo,
         )
         if resultado is None:
             continue
@@ -456,22 +462,6 @@ def _novo_cancelamento(documento: FiscalDocument) -> NfeEvento:
         tipo_evento=evento.TIPO_CANCELAMENTO,
         sequencia=evento.SEQUENCIA_CANCELAMENTO,
     )
-
-
-def _cancelamento_registrado(
-    item: consulta.EventoConsultado, *, chave: str, ambiente: str
-) -> evento.ResultadoEvento | None:
-    if item.tipo != evento.TIPO_CANCELAMENTO:
-        return None
-    proc = etree.fromstring(item.xml, parser_endurecido())
-    try:
-        xsd.validar(proc, "procEventoDCe_v1.00.xsd")
-    except ErroDCe:
-        return None
-    retorno = proc.find(f"{{{NS}}}retEventoDCe")
-    assert retorno is not None  # o procEventoDCe_v1.00.xsd exige o retEventoDCe
-    resultado = evento.interpretar_retorno(retorno)
-    return resultado if resultado.prova(chave=chave, ambiente=ambiente) else None
 
 
 async def status(

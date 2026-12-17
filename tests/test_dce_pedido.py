@@ -121,6 +121,35 @@ class TestEmissores:
         assert regra in _regras(erro)
 
 
+class TestCnpjComLetras:
+    """`TCnpj` `[0-9]{14}` no XSD vigente da DC-e, e a NT Conjunta 2025.001 (p. 4) não a lista: recusa clara."""
+
+    ALFA = "12ABC34501DE35"
+
+    @pytest.mark.parametrize("campo", ["emissor", "emit", "dest", "transp", "autXML"])
+    def test_recusado_em_cada_campo_sem_repetir_o_valor(self, campo: str) -> None:
+        documento, emissor = c.documento(), c.emissor()
+        if campo == "emissor":
+            emissor["CNPJ"] = self.ALFA
+        elif campo == "transp":
+            documento["transp"]["CNPJTransp"] = self.ALFA
+        elif campo == "autXML":
+            documento["autXML"] = [{"CNPJ": self.ALFA}]
+        else:
+            documento[campo] = {**documento[campo], "CPF": None, "CNPJ": self.ALFA}
+        erro = _recusa(emissor, documento)
+        assert erro.codigo == "CNPJ_ALFANUMERICO_NAO_ACEITO"
+        detalhes = erro.extras["detalhes"]
+        assert len(detalhes) == 1 and detalhes[0]["campo"].startswith(campo)
+        assert self.ALFA not in str(erro) and self.ALFA not in str(detalhes)
+
+    def test_a_mascara_do_cnpj_numerico_e_aceita(self) -> None:
+        documento = c.documento()
+        documento["dest"] = {**documento["dest"], "CPF": None, "CNPJ": "11.444.777/0001-61"}
+        assert p.DocumentoDCeIn.model_validate(documento).dest.CNPJ == c.CNPJ_OUTRO
+        assert _conferir(documento=documento).vDC == 5000
+
+
 class TestAplicabilidade:
     """C02-30 (rejeição 812): a DC-e é de não contribuinte; a exceção do MEI é da NT 2024.001 v1.40."""
 

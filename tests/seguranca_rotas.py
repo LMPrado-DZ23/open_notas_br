@@ -38,6 +38,7 @@ from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
 from app.db.models.nfce_regularizacao import NfceRegularizacao
 from app.db.models.nfse_lote_municipal import NfseLoteMunicipal, StatusLoteMunicipal
 from app.db.models.ops import WebhookDelivery
+from app.db.models.produtor_rural import ProdutorRural
 from app.db.models.responsavel_tecnico import CsrtTenant
 from app.db.models.vendas import Venda
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -244,6 +245,12 @@ CASOS: dict[str, Caso] = {
     ),
     "GET /v1/transportes/cte-os/{chave}": Caso("cteos"),
     "GET /v1/transportes/cte-os/{chave}/xml": Caso("cteos"),
+    # NF3e
+    "GET /v1/nf3e/{chave}": Caso("nf3e"),
+    "GET /v1/nf3e/{chave}/xml": Caso("nf3e"),
+    "GET /v1/nf3e/{chave}/pdf": Caso("nf3e"),
+    "POST /v1/nf3e/{chave}/consultar": Caso("nf3e"),
+    "POST /v1/nf3e/{chave}/cancelar": Caso("nf3e", json={"justificativa": _JUSTIFICATIVA}),
     # MDF-e
     "POST /v1/transportes/mdfe/{chave}/cancelar": Caso(
         "mdfe", json={"justificativa": _JUSTIFICATIVA}
@@ -321,11 +328,115 @@ CASOS.update(
         "GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
             "referencia_v2", fixos={**_NFE_V2, "tipo": "cancelamento", "sequencia": "1"}
         ),
+        # NF3e: motor próprio com rotas literais (`/v2/nf3e/...`), a referência é o recurso.
+        "GET /v2/nf3e/documentos/{referencia}": Caso("referencia_nf3e"),
+        "POST /v2/nf3e/documentos/{referencia}/reconsultar": Caso("referencia_nf3e"),
+        "GET /v2/nf3e/documentos/{referencia}/xml": Caso("referencia_nf3e"),
+        "GET /v2/nf3e/documentos/{referencia}/pdf": Caso("referencia_nf3e"),
+        "POST /v2/nf3e/documentos/{referencia}/eventos": Caso("referencia_nf3e", json=_EVENTO_V2),
+        "GET /v2/nf3e/documentos/{referencia}/eventos": Caso("referencia_nf3e"),
+        "POST /v2/nf3e/documentos/{referencia}/eventos/{idempotencia}/reconsultar": Caso(
+            "referencia_nf3e", fixos={"idempotencia": "evento-de-a-0001"}
+        ),
+        "GET /v2/nf3e/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
+            "referencia_nf3e", fixos={"tipo": "cancelamento", "sequencia": "1"}
+        ),
         # Recebidos: a chave identifica a nota recebida pelo tenant; a de outro tenant é igual a inexistente.
         "GET /v2/recebidos/{chave}": Caso("recebido"),
         "GET /v2/recebidos/{chave}/xml": Caso("recebido"),
         "GET /v2/recebidos/{chave}/pdf": Caso("recebido"),
         "POST /v2/recebidos/{chave}/manifestacao": Caso("recebido", json={"tipo": "ciencia"}),
+        # NFCom (modelo 62): a chave no v1 e a referência no v2 identificam o documento do tenant.
+        "GET /v1/nfcom/{chave}": Caso("nfcom"),
+        "GET /v1/nfcom/{chave}/xml": Caso("nfcom"),
+        "GET /v1/nfcom/{chave}/danfecom": Caso("nfcom"),
+        "POST /v1/nfcom/{chave}/consultar": Caso("nfcom"),
+        "POST /v1/nfcom/{chave}/cancelar": Caso("nfcom", json={"justificativa": _JUSTIFICATIVA}),
+        "POST /v1/nfcom/{chave}/vincular-pagamento": Caso(
+            "nfcom",
+            json={
+                "pgto": {
+                    "nPag": 1,
+                    "idTransacao": "PIX-0001",
+                    "tpMeioPgto": "17",
+                    "CNPJReceb": "11222333000181",
+                    "CNPJBasePSP": "00000000",
+                }
+            },
+        ),
+        "POST /v1/nfcom/{chave}/cancelar-vinculacao": Caso(
+            "nfcom", json={"protocolo_vinculacao": "3432600000000456"}
+        ),
+        "GET /v1/nfag/{chave}": Caso("nfag"),
+        "GET /v1/nfag/{chave}/xml": Caso("nfag"),
+        "GET /v1/nfag/{chave}/danfag": Caso("nfag"),
+        "POST /v1/nfag/{chave}/consultar": Caso("nfag"),
+        "POST /v1/nfag/{chave}/cancelar": Caso("nfag", json={"justificativa": _JUSTIFICATIVA}),
+        "POST /v1/nfag/{chave}/vincular-pagamento": Caso(
+            "nfag",
+            json={
+                "pgto": {
+                    "nPag": 1,
+                    "idTransacao": "PIX-0001",
+                    "tpMeioPgto": "17",
+                    "CNPJReceb": "11222333000181",
+                    "CNPJBasePSP": "00000000",
+                }
+            },
+        ),
+        "POST /v1/nfag/{chave}/cancelar-vinculacao": Caso(
+            "nfag", json={"protocolo_vinculacao": "3432600000000456"}
+        ),
+        "GET /v2/nfag/documentos/{referencia}": Caso("referencia_nfag"),
+        "POST /v2/nfag/documentos/{referencia}/reconsultar": Caso("referencia_nfag"),
+        "GET /v2/nfag/documentos/{referencia}/xml": Caso("referencia_nfag"),
+        "GET /v2/nfag/documentos/{referencia}/pdf": Caso("referencia_nfag"),
+        "POST /v2/nfag/documentos/{referencia}/eventos": Caso("referencia_nfag", json=_EVENTO_V2),
+        "GET /v2/nfag/documentos/{referencia}/eventos": Caso("referencia_nfag"),
+        "GET /v2/nfag/documentos/{referencia}/eventos-fisco": Caso("referencia_nfag"),
+        "GET /v2/nfag/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
+            "referencia_nfag", fixos={"tipo": "cancelamento", "sequencia": "1"}
+        ),
+        "GET /v1/nfgas/{chave}": Caso("nfgas"),
+        "GET /v1/nfgas/{chave}/xml": Caso("nfgas"),
+        "GET /v1/nfgas/{chave}/danfgas": Caso("nfgas"),
+        "POST /v1/nfgas/{chave}/consultar": Caso("nfgas"),
+        "POST /v1/nfgas/{chave}/cancelar": Caso("nfgas", json={"justificativa": _JUSTIFICATIVA}),
+        "POST /v1/nfgas/{chave}/vincular-pagamento": Caso(
+            "nfgas",
+            json={
+                "pgto": {
+                    "nPag": 1,
+                    "idTransacao": "PIX-0001",
+                    "tpMeioPgto": "17",
+                    "CNPJReceb": "11222333000181",
+                    "CNPJBasePSP": "00000000",
+                }
+            },
+        ),
+        "POST /v1/nfgas/{chave}/cancelar-vinculacao": Caso(
+            "nfgas", json={"protocolo_vinculacao": "3432600000000456"}
+        ),
+        "GET /v2/nfgas/documentos/{referencia}": Caso("referencia_nfgas"),
+        "POST /v2/nfgas/documentos/{referencia}/reconsultar": Caso("referencia_nfgas"),
+        "GET /v2/nfgas/documentos/{referencia}/xml": Caso("referencia_nfgas"),
+        "GET /v2/nfgas/documentos/{referencia}/pdf": Caso("referencia_nfgas"),
+        "POST /v2/nfgas/documentos/{referencia}/eventos": Caso("referencia_nfgas", json=_EVENTO_V2),
+        "GET /v2/nfgas/documentos/{referencia}/eventos": Caso("referencia_nfgas"),
+        "GET /v2/nfgas/documentos/{referencia}/eventos-fisco": Caso("referencia_nfgas"),
+        "GET /v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
+            "referencia_nfgas", fixos={"tipo": "cancelamento", "sequencia": "1"}
+        ),
+        "GET /v2/nfcom/documentos/{referencia}": Caso("referencia_nfcom"),
+        "POST /v2/nfcom/documentos/{referencia}/reconsultar": Caso("referencia_nfcom"),
+        "GET /v2/nfcom/documentos/{referencia}/xml": Caso("referencia_nfcom"),
+        "GET /v2/nfcom/documentos/{referencia}/pdf": Caso("referencia_nfcom"),
+        "POST /v2/nfcom/documentos/{referencia}/eventos": Caso("referencia_nfcom", json=_EVENTO_V2),
+        "GET /v2/nfcom/documentos/{referencia}/eventos": Caso("referencia_nfcom"),
+        "GET /v2/nfcom/documentos/{referencia}/eventos-fisco": Caso("referencia_nfcom"),
+        "GET /v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
+            "referencia_nfcom", fixos={"tipo": "cancelamento", "sequencia": "1"}
+        ),
         # DC-e (modelo 99): a chave no v1 e a referência no v2 identificam o documento do tenant.
         "GET /v1/dce/{chave}": Caso("dce"),
         "GET /v1/dce/{chave}/xml": Caso("dce"),
@@ -369,6 +480,18 @@ CASOS.update(
         "GET /v1/exportacoes/{exportacao_id}/arquivo": Caso("exportacao"),
         "DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}": Caso(
             "csrt", espera_404=False, fixos={"uf": "PR"}
+        ),
+        # Série do produtor rural (`/v1/me`): a série é endereço dentro do tenant de quem chama, não identificador
+        # global. B grava e apaga a 920 no próprio espaço (fixa nas duas chamadas); a foto prova que a série 920 de A
+        # continua amarrada ao CPF de A.
+        "PUT /v1/me/produtores-rurais/{serie}": Caso(
+            "produtor",
+            espera_404=False,
+            json={"cpf": "11144477735", "uf": "GO", "ie": "987654321"},
+            fixos={"serie": "920"},
+        ),
+        "DELETE /v1/me/produtores-rurais/{serie}": Caso(
+            "produtor", espera_404=False, fixos={"serie": "920"}
         ),
     }
 )
@@ -421,7 +544,7 @@ async def cenario(cliente, app_teste, sessao_db):
     # seguinte nem chega ao autorizador.
     registro_padrao.resetar()
     _sobrescrever_transportes(app_teste)
-    for modelo in ("55", "65", "57", "58", "67"):
+    for modelo in ("55", "65", "57", "58", "67", "62"):
         for servico in ServicoSefaz:
             sessao_db.add(
                 WebserviceSefaz(
@@ -535,7 +658,12 @@ async def cenario(cliente, app_teste, sessao_db):
 
     tenant_a = uuid.UUID(a["tenant"]["id"])
     chave_nfe, chave_nfce, chave_cte = _chave("55", 1), _chave("65", 2), _chave("57", 3)
-    chave_mdfe, chave_cteos, chave_dce = _chave("58", 4), _chave("67", 6), _chave("99", 8)
+    chave_mdfe, chave_cteos, chave_nfcom = _chave("58", 4), _chave("67", 6), _chave("62", 7)
+    chave_nfag = _chave("75", 8)
+    chave_nfgas = _chave("76", 9)
+    chave_nf3e = _chave("66", 97)
+    nf3e = _documento(tenant_a, TipoDocumento.NF3E, chave_nf3e)
+    chave_dce = _chave("99", 10)
     nfce = _documento(tenant_a, TipoDocumento.NFCE, chave_nfce)
     nfe = _documento(tenant_a, TipoDocumento.NFE, chave_nfe)
     sessao_db.add_all(
@@ -545,6 +673,10 @@ async def cenario(cliente, app_teste, sessao_db):
             _documento(tenant_a, TipoDocumento.CTE, chave_cte),
             _documento(tenant_a, TipoDocumento.MDFE, chave_mdfe),
             _documento(tenant_a, TipoDocumento.CTE_OS, chave_cteos),
+            nfcom := _documento(tenant_a, TipoDocumento.NFCOM, chave_nfcom),
+            nfag := _documento(tenant_a, TipoDocumento.NFAG, chave_nfag),
+            nfgas := _documento(tenant_a, TipoDocumento.NFGAS, chave_nfgas),
+            nf3e,
             dce := _documento(tenant_a, TipoDocumento.DCE, chave_dce),
         ]
     )
@@ -637,6 +769,54 @@ async def cenario(cliente, app_teste, sessao_db):
         situacao="autorizada",
         xml_completo="<nfeProc/>",
     )
+    referencia_nfcom = uuid.uuid4().hex
+    nfcom_v2 = DocumentoV2(
+        tenant_id=tenant_a,
+        modelo="nfcom",
+        referencia=referencia_nfcom,
+        hash_pedido="0" * 64,
+        ambiente="homologacao",
+        estado="autorizado",
+        fiscal_document_id=nfcom.id,
+        calculo={},
+        sequencia_aviso=0,
+    )
+    referencia_nfag = uuid.uuid4().hex
+    nfag_v2 = DocumentoV2(
+        tenant_id=tenant_a,
+        modelo="nfag",
+        referencia=referencia_nfag,
+        hash_pedido="0" * 64,
+        ambiente="homologacao",
+        estado="autorizado",
+        fiscal_document_id=nfag.id,
+        calculo={},
+        sequencia_aviso=0,
+    )
+    referencia_nfgas = uuid.uuid4().hex
+    nfgas_v2 = DocumentoV2(
+        tenant_id=tenant_a,
+        modelo="nfgas",
+        referencia=referencia_nfgas,
+        hash_pedido="0" * 64,
+        ambiente="homologacao",
+        estado="autorizado",
+        fiscal_document_id=nfgas.id,
+        calculo={},
+        sequencia_aviso=0,
+    )
+    referencia_nf3e = uuid.uuid4().hex
+    nf3e_v2 = DocumentoV2(
+        tenant_id=tenant_a,
+        modelo="nf3e",
+        referencia=referencia_nf3e,
+        hash_pedido="0" * 64,
+        ambiente="homologacao",
+        estado="autorizado",
+        fiscal_document_id=nf3e.id,
+        calculo={},
+        sequencia_aviso=0,
+    )
     referencia_dce = uuid.uuid4().hex
     dce_v2 = DocumentoV2(
         tenant_id=tenant_a,
@@ -704,6 +884,9 @@ async def cenario(cliente, app_teste, sessao_db):
         corpo={},
     )
     csrt_a = CsrtTenant(tenant_id=tenant_a, uf="PR", id_csrt="01", csrt_selado=b"\x00")
+    produtor_a = ProdutorRural(
+        tenant_id=tenant_a, serie=920, cpf="52998224725", uf="GO", ie="1234567890"
+    )
     exportacao_a = Exportacao(
         tenant_id=tenant_a,
         solicitante="nb_a",
@@ -725,15 +908,20 @@ async def cenario(cliente, app_teste, sessao_db):
     sessao_db.add_all(
         [
             documento_v2,
+            nfcom_v2,
+            nfag_v2,
+            nfgas_v2,
             dce_v2,
             nfe_evento,
             entrega_a,
             recebido_a,
-            *recebidos_cte_a,
             venda_a,
+            *recebidos_cte_a,
             csrt_a,
             lote_rps_a,
             exportacao_a,
+            nf3e_v2,
+            produtor_a,
         ]
     )
     await sessao_db.flush()
@@ -774,6 +962,14 @@ async def cenario(cliente, app_teste, sessao_db):
             "cte": (chave_cte, _chave("57", 93)),
             "mdfe": (chave_mdfe, _chave("58", 94)),
             "cteos": (chave_cteos, _chave("67", 97)),
+            "nfcom": (chave_nfcom, _chave("62", 98)),
+            "referencia_nfcom": (referencia_nfcom, uuid.uuid4().hex),
+            "nfag": (chave_nfag, _chave("75", 96)),
+            "referencia_nfag": (referencia_nfag, uuid.uuid4().hex),
+            "nfgas": (chave_nfgas, _chave("76", 95)),
+            "referencia_nfgas": (referencia_nfgas, uuid.uuid4().hex),
+            "nf3e": (chave_nf3e, _chave("66", 98)),
+            "referencia_nf3e": (referencia_nf3e, uuid.uuid4().hex),
             "dce": (chave_dce, _chave("99", 98)),
             "referencia_dce": (referencia_dce, uuid.uuid4().hex),
             "recibo": ("521234567890123", "529999999999999"),
@@ -787,6 +983,7 @@ async def cenario(cliente, app_teste, sessao_db):
             "recebido_mdfe": (chave_mdfe_recebido, _chave("58", 95)),
             "venda": (referencia_venda, uuid.uuid4().hex),
             "csrt": ("01", "99"),
+            "produtor": ("920", "969"),
             "exportacao": (str(exportacao_a.id), str(uuid.uuid4())),
         },
     }

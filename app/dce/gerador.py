@@ -44,7 +44,8 @@ from app.dce.pedido import (
     cnpj_assinante,
     identificador,
 )
-from notasbr.chave import calcular_dv
+from notasbr.cadastros import forma_cnpj
+from notasbr.chave import montar_chave as montar_chave_comum
 
 VERSAO_PROCESSO = "open-notas-br"
 TP_EMIS_NORMAL = "1"
@@ -109,27 +110,29 @@ def montar_chave(
     """Chave do §2.2.4; campo fora da largura (número além de 999.999.999, série além de 909) é recusado."""
     if not (
         len(cuf) == 2
-        and cuf.isdigit()
-        and len(cnpj) == 14
-        and cnpj.isdigit()
+        and forma_cnpj(cnpj)
         and 0 <= serie <= SERIE_MAXIMA
         and 1 <= numero <= NUMERO_MAXIMO
         and tp_emis in (TP_EMIS_NORMAL, TP_EMIS_OFFLINE)
         and len(tp_emit) == 1
-        and tp_emit.isdigit()
         and len(cdc) == 6
-        and cdc.isdigit()
     ):
         raise ErroDCe(
             f"campo da chave de acesso fora da largura (cUF {cuf}, série {serie}, número {numero}, "
             f"tpEmis {tp_emis}, tpEmit {tp_emit})",
             regra=REGRA_CHAVE,
         )
-    base = (
-        f"{cuf}{dh_emissao.strftime('%y%m')}{cnpj}{MODELO}{serie:03d}{numero:09d}"
-        f"{tp_emis}{tp_emit}{SITE_UNICO}{cdc}"
+    # tpEmit, site e cDC ocupam as 8 posições do `cNF` dos outros DF-e.
+    return montar_chave_comum(
+        c_uf=cuf,
+        aamm=dh_emissao.strftime("%y%m"),
+        cnpj=cnpj,
+        modelo=MODELO,
+        serie=serie,
+        numero=numero,
+        tp_emis=tp_emis,
+        c_nf=f"{tp_emit}{SITE_UNICO}{cdc}",
     )
-    return base + calcular_dv(base)
 
 
 def _sub(pai: etree._Element, tag: str, texto: object | None = None) -> etree._Element:

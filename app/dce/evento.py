@@ -32,8 +32,9 @@ from lxml import etree
 from app.core import servicos_soap
 from app.core.fiscal import dh_emi
 from app.core.xml_seguro import parser_endurecido
-from app.dce import NS, VERSAO, xsd
+from app.dce import NS, VERSAO, ErroDCe, xsd
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
+from notasbr.chave import cnpj_da_chave
 
 SERVICO = servicos_soap.DCE_RECEPCAO_EVENTO
 TIPO_CANCELAMENTO = "110111"
@@ -106,7 +107,7 @@ def autor_da_dce(xml_assinado: bytes) -> Autor:
     assert emit is not None
     identificador = emit[0]
     return Autor(
-        cnpj=chave[6:20],
+        cnpj=cnpj_da_chave(chave),
         tp_emit=inf.findtext("d:ide/d:tpEmit", namespaces=_NS) or "",
         tag_usuario=TAG_USUARIO[etree.QName(identificador).localname],
         usuario=identificador.text or "",
@@ -173,6 +174,45 @@ def interpretar_retorno(raiz: etree._Element) -> ResultadoEvento:
     )
 
 
+def prova_listada(
+    proc_evento: bytes, *, chave: str, ambiente: str, protocolo: str | None
+) -> ResultadoEvento | None:
+    """O `procEventoDCe` que a consulta lista prova o cancelamento **desta** DC-e? O retorno, ou `None`.
+
+    A mesma conferência da resposta direta: lá o pedido é o assinado aqui; na consulta ele vem junto, então também é
+    conferido. Válido no XSD, com o pedido **e** o retorno desta chave, deste ambiente, deste tipo e desta sequência,
+    o pedido do CNPJ da chave (P09-44, 574) e com o protocolo da autorização gravada (`evCancDCe/nProt`), e o retorno
+    com o protocolo do registro. `detEvento` é `xs:any` com `processContents="skip"`: o `evCancDCe` é validado no XSD
+    dele. Não usa o leitor do núcleo (`app.dfe_servicos.servico.prova_listada`), que exige o `cStat` 135: as fontes da
+    DC-e não dão o `cStat` do registro (ADR 0030, item 4.5).
+    """
+    proc = etree.fromstring(proc_evento, parser_endurecido())
+    try:
+        xsd.validar(proc, "procEventoDCe_v1.00.xsd")
+        inf = proc.find("d:eventoDCe/d:infEvento", _NS)
+        assert inf is not None  # obrigatório no `procEventoDCe`, validado acima
+        cancelamento = inf.find("d:detEvento/d:evCancDCe", _NS)
+        if cancelamento is None:
+            return None
+        xsd.validar(etree.tostring(cancelamento), "evCancDCe_v1.00.xsd")
+    except ErroDCe:
+        return None
+    esperado = {
+        "tpAmb": ambiente,
+        "CNPJAutor": cnpj_da_chave(chave),
+        "chDCe": chave,
+        "tpEvento": TIPO_CANCELAMENTO,
+        "nSeqEvento": str(SEQUENCIA_CANCELAMENTO),
+    }
+    do_pedido = {tag: inf.findtext(f"d:{tag}", namespaces=_NS) for tag in esperado}
+    if do_pedido != esperado or cancelamento.findtext("d:nProt", namespaces=_NS) != protocolo:
+        return None
+    retorno = proc.find("d:retEventoDCe", _NS)
+    assert retorno is not None  # idem
+    resultado = interpretar_retorno(retorno)
+    return resultado if resultado.prova(chave=chave, ambiente=ambiente) else None
+
+
 def montar_proc(evento_assinado: bytes, retorno: etree._Element) -> bytes:
     """`procEventoDCe` = evento assinado + `retEventoDCe`, validado no XSD."""
     raiz = etree.Element(f"{{{NS}}}procEventoDCe", nsmap={None: NS}, versao=VERSAO)
@@ -205,4 +245,5 @@ __all__ = [
     "interpretar_retorno",
     "montar_cancelamento",
     "montar_proc",
+    "prova_listada",
 ]

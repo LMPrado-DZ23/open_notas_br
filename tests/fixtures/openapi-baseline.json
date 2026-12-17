@@ -90,6 +90,22 @@
     ],
     "resposta": ""
   },
+  "DELETE /v1/me/produtores-rurais/{serie}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "serie",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
   "DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -1083,6 +1099,17 @@
     ],
     "resposta": "object"
   },
+  "GET /v1/me/produtores-rurais": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "array"
+  },
   "GET /v1/me/regras-documento": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -1190,6 +1217,123 @@
     ],
     "resposta": "object"
   },
+  "GET /v1/nf3e/{chave}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/NF3eOut"
+  },
+  "GET /v1/nf3e/{chave}/pdf": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
+  "GET /v1/nf3e/{chave}/xml": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
+  "GET /v1/nfag/status-servico": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        false
+      ],
+      [
+        "uf",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/StatusNFAgOut"
+  },
+  "GET /v1/nfag/{chave}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/NFAgOut"
+  },
+  "GET /v1/nfag/{chave}/danfag": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
+  "GET /v1/nfag/{chave}/xml": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
   "GET /v1/nfce/epec/servicos": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -1274,6 +1418,75 @@
       ]
     ],
     "resposta": "#/components/schemas/SituacaoOut"
+  },
+  "GET /v1/nfcom/status-servico": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        true
+      ],
+      [
+        "uf",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/StatusNFComOut"
+  },
+  "GET /v1/nfcom/{chave}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/NFComOut"
+  },
+  "GET /v1/nfcom/{chave}/danfecom": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
+  "GET /v1/nfcom/{chave}/xml": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
   },
   "GET /v1/nfe/dfe/controle": {
     "corpo_obrigatorio": [],
@@ -1422,6 +1635,75 @@
       ]
     ],
     "resposta": "#/components/schemas/SituacaoOut"
+  },
+  "GET /v1/nfgas/status-servico": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "ambiente",
+        "query",
+        false
+      ],
+      [
+        "uf",
+        "query",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/StatusNFGasOut"
+  },
+  "GET /v1/nfgas/{chave}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/NFGasOut"
+  },
+  "GET /v1/nfgas/{chave}/danfgas": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
+  "GET /v1/nfgas/{chave}/xml": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
   },
   "GET /v1/nfse/lotes-rps/{lote_id}": {
     "corpo_obrigatorio": [],
@@ -2734,6 +3016,170 @@
     ],
     "resposta": "#/components/schemas/RotacaoConfirmadaOut"
   },
+  "POST /v1/nf3e/emitir": {
+    "corpo_obrigatorio": [
+      "acessante",
+      "cMunFG",
+      "dest",
+      "dhEmi",
+      "emit",
+      "gFat",
+      "gHistFat",
+      "itens",
+      "serie",
+      "vNF_cents"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/NF3eOut"
+  },
+  "POST /v1/nf3e/{chave}/cancelar": {
+    "corpo_obrigatorio": [
+      "justificativa"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/NF3eOut"
+  },
+  "POST /v1/nf3e/{chave}/consultar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/NF3eOut"
+  },
+  "POST /v1/nfag": {
+    "corpo_obrigatorio": [
+      "documento",
+      "emitente"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/nfag/emitir": {
+    "corpo_obrigatorio": [
+      "documento",
+      "emitente"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/NFAgOut"
+  },
+  "POST /v1/nfag/{chave}/cancelar": {
+    "corpo_obrigatorio": [
+      "justificativa"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoNFAgOut"
+  },
+  "POST /v1/nfag/{chave}/cancelar-vinculacao": {
+    "corpo_obrigatorio": [
+      "protocolo_vinculacao"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoNFAgOut"
+  },
+  "POST /v1/nfag/{chave}/consultar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/NFAgOut"
+  },
+  "POST /v1/nfag/{chave}/vincular-pagamento": {
+    "corpo_obrigatorio": [
+      "pgto"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoNFAgOut"
+  },
   "POST /v1/nfce/emitir": {
     "corpo_obrigatorio": [
       "destinatario",
@@ -2935,6 +3381,109 @@
       ]
     ],
     "resposta": "#/components/schemas/RegularizacaoOut"
+  },
+  "POST /v1/nfcom": {
+    "corpo_obrigatorio": [
+      "documento",
+      "emitente"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/nfcom/emitir": {
+    "corpo_obrigatorio": [
+      "documento",
+      "emitente"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/NFComOut"
+  },
+  "POST /v1/nfcom/{chave}/cancelar": {
+    "corpo_obrigatorio": [
+      "justificativa"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoNFComOut"
+  },
+  "POST /v1/nfcom/{chave}/cancelar-vinculacao": {
+    "corpo_obrigatorio": [
+      "protocolo_vinculacao"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoNFComOut"
+  },
+  "POST /v1/nfcom/{chave}/consultar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/NFComOut"
+  },
+  "POST /v1/nfcom/{chave}/vincular-pagamento": {
+    "corpo_obrigatorio": [
+      "pgto"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoNFComOut"
   },
   "POST /v1/nfe/dfe/consultar": {
     "corpo_obrigatorio": [],
@@ -3143,6 +3692,109 @@
       ]
     ],
     "resposta": "#/components/schemas/ReconciliacaoOut"
+  },
+  "POST /v1/nfgas": {
+    "corpo_obrigatorio": [
+      "documento",
+      "emitente"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": ""
+  },
+  "POST /v1/nfgas/emitir": {
+    "corpo_obrigatorio": [
+      "documento",
+      "emitente"
+    ],
+    "parametros": [
+      [
+        "Idempotency-Key",
+        "header",
+        true
+      ],
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "#/components/schemas/NFGasOut"
+  },
+  "POST /v1/nfgas/{chave}/cancelar": {
+    "corpo_obrigatorio": [
+      "justificativa"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoNFGasOut"
+  },
+  "POST /v1/nfgas/{chave}/cancelar-vinculacao": {
+    "corpo_obrigatorio": [
+      "protocolo_vinculacao"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoNFGasOut"
+  },
+  "POST /v1/nfgas/{chave}/consultar": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/NFGasOut"
+  },
+  "POST /v1/nfgas/{chave}/vincular-pagamento": {
+    "corpo_obrigatorio": [
+      "pgto"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "chave",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/EventoNFGasOut"
   },
   "POST /v1/nfse/lotes-rps": {
     "corpo_obrigatorio": [
@@ -3963,6 +4615,26 @@
       ]
     ],
     "resposta": "#/components/schemas/TenantFiscalConfigOut"
+  },
+  "PUT /v1/me/produtores-rurais/{serie}": {
+    "corpo_obrigatorio": [
+      "cpf",
+      "ie",
+      "uf"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "serie",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ProdutorRuralOut"
   },
   "PUT /v1/me/regras-documento": {
     "corpo_obrigatorio": [
