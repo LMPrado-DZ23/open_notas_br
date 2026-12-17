@@ -169,8 +169,8 @@ async def test_nfce_mesma_chave_de_nf_e_e_recusada(
     nfce = await cliente.post("/v1/nfce/emitir", json=_pedido_nfce(), headers=cabecalho)
 
     assert nfe.status_code == 201
-    assert nfce.status_code == 422
-    assert nfce.json()["codigo"] == "PEDIDO_INVALIDO"
+    assert nfce.status_code == 409
+    assert nfce.json()["codigo"] == "IDEMPOTENCIA_CONFLITO"
 
 
 async def test_nfce_intencao_sem_documento_nao_reenvia_as_cegas(
