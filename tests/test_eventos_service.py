@@ -288,6 +288,7 @@ class TestRegistrar:
         adapter.registrar_evento = lambda *_a, **_k: RespostaEvento(
             evento_xml=evento_xml("9" * 50, CODIGO_CONTRIBUINTE, 3)
         )
+        adapter.consultar_evento = lambda *_a, **_k: None
         sessao = SessaoFila(ResultadoFalso(_documento()))
 
         with pytest.raises(ErroSefin) as erro:

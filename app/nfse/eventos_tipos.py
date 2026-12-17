@@ -28,6 +28,7 @@ from typing import TypedDict
 from lxml import etree
 
 from app.core.schemas import raiz_schemas
+from app.core.xml_seguro import parser_endurecido
 from app.nfse.constants import NS_NFSE, VersaoLeiaute
 from app.nfse.leiaute import perfil
 from notasbr.cadastros import forma_cnpj
@@ -313,9 +314,8 @@ def _escapar(valor: str) -> str:
 @cache
 def _schema_do_pedido(versao: VersaoLeiaute) -> etree.XMLSchema:
     regra = perfil(versao)
-    return etree.XMLSchema(
-        etree.parse(str(raiz_schemas() / regra.pasta_schemas / regra.xsd("pedRegEvento")))
-    )
+    caminho = raiz_schemas() / regra.pasta_schemas / regra.xsd("pedRegEvento")
+    return etree.XMLSchema(etree.parse(str(caminho), parser_endurecido()))
 
 
 def conferir_no_xsd(pedido_xml: bytes, versao: VersaoLeiaute) -> None:

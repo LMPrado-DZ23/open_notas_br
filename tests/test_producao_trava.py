@@ -128,8 +128,8 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "documentos.pedir_evento": ("v2", "test_v2_so_aceita_producao_com_trava_nos_eventos"),
     # CT-e, CT-e OS, CT-e Simplificado, MDF-e e NFS-e nacional no v2: a mesma recusa na emissão; nos eventos, a trava do
     # serviço da v1 que eles chamam (`evento_registro`, `mdfe.evento_servico`, `cancelamento`, `eventos`).
-    "transportes.emitir": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
-    "transportes.pedir_evento": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
+    "v2.transportes.emitir": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
+    "v2.transportes.pedir_evento": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
     "nfse.emitir_nfse_v2": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
     "nfse.pedir_evento_nfse_v2": ("v2", "test_v2_de_transporte_e_nfse_chega_as_travas"),
     # NFCom, NFAg e NFGás (núcleo `app.dfe_servicos`): a v1 prova aqui; a v2 pelo mesmo caminho do contrato v2.
@@ -203,8 +203,8 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
     "documentos.reconsultar_documento": "consulta a situação do documento v2 gravado",
     "documentos.reconsultar_evento": "consulta a situação do evento v2 gravado",
     "operacoes.status_servico": "status do serviço: consulta",
-    "transportes.reconsultar": "v2 de transporte: consulta a chave do documento gravado; nunca reenvia",
-    "transportes.reconsultar_evento": "v2 de transporte: lê a prova do evento na consulta da chave; nunca reenvia",
+    "v2.transportes.reconsultar": "v2 de transporte: consulta a chave do documento gravado; nunca reenvia",
+    "v2.transportes.reconsultar_evento": "v2 de transporte: lê a prova do evento na consulta da chave; nunca reenvia",
     "nfse.reconsultar_nfse_v2": "v2 da NFS-e: consulta a DPS gravada; nunca reenvia",
     "nfse.reconsultar_evento_nfse_v2": "v2 da NFS-e: consulta o evento na SEFIN; nunca reenvia",
     "nfse.consultar_nfse_v2": "leitura local",
