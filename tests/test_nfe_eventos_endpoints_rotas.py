@@ -32,7 +32,7 @@ from sqlalchemy import delete
 
 from notasbr.chave import montar_chave
 from tests.eventos_rtc_comum import retorno_evento as retorno_evento_rtc
-from tests.nfe_comum import habilitar_producao, retorno_evento
+from tests.nfe_comum import ecoar, habilitar_producao, retorno_evento
 from tests.test_nfe_manifestacao_rota import retorno_evento as retorno_manifestacao
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -154,7 +154,7 @@ def envios(transporte_falso):
         assert chave is not None
         tipo = re.search(rb"<tpEvento>(\d{6})</tpEvento>", corpo)
         assert tipo is not None
-        return retorno_evento(chave=chave.group(1).decode(), tipo=tipo.group(1).decode())
+        return ecoar(retorno_evento(chave=chave.group(1).decode()), corpo)
 
     transporte_falso["impl"] = capturar
     return registrados
@@ -272,7 +272,7 @@ def transporte_da_manifestacao(app_teste):
     class Duble:
         async def enviar(self, *, url: str, corpo: bytes, timeout_s: float) -> bytes:
             registrados.append(url)
-            return retorno_manifestacao()
+            return ecoar(retorno_manifestacao(), corpo)
 
     app_teste.dependency_overrides[nfe_manifestacao.obter_transporte] = lambda: Duble()
     yield registrados
@@ -333,7 +333,7 @@ def transporte_da_rtc(app_teste):
             registrados.append(url)
             tipo = re.search(rb"<tpEvento>(\d{6})</tpEvento>", corpo)
             assert tipo is not None
-            return retorno_evento_rtc(tipo=tipo.group(1).decode())
+            return ecoar(retorno_evento_rtc(), corpo)
 
     app_teste.dependency_overrides[nfe_eventos_rtc.obter_transporte] = lambda: Duble()
     yield registrados

@@ -1012,7 +1012,7 @@ grupo G, §3 leiaute), NT CT-e 2026.004 v1.02 (§2 valor líquido e 1054, §6 fo
 Mesmo desenho da emissão de transporte e da reserva do evento: a intenção é gravada e confirmada antes da rede; depois
 dela, a trava volta e a linha é relida. Sem migration: os campos existentes bastam.
 
-**`POST /v1/contingencia/{chave}/transmitir`** (modelos 55, 57, 58, 65 e 67)
+**`POST /v1/contingencia/{chave}/transmitir`** (modelos 55, 57, 58, 62, 65, 66, 67, 75 e 76)
 
 - Antes da rede a linha de `documentos_contingencia` fica `sem_confirmacao`, com o motivo "transmissão em andamento" e
   o prazo em `proxima_tentativa` (3 min). O prazo gravado é a identidade do dono do envio. É a coluna da reserva do worker
@@ -1025,7 +1025,11 @@ dela, a trava volta e a linha é relida. Sem migration: os campos existentes bas
   com a recusa da segunda autorização.
 - Nada enviado (circuito aberto, SOAP Fault, A1 que não abre): a linha volta a ser exatamente o que era.
 - O EPEC da NF-e responde 409 enquanto a transmissão dela está em voo, porque regrava o estado da linha. A rota do EPEC
-  continua com a trava durante a própria rede: fica para outro lote.
+  segue a decisão seguinte.
+- NFCom, NFAg, NFGás e NF3e: a mesma rota e a mesma marca, sem linha nem trava na mão durante a rede. Depois de um envio sem
+  desfecho, a pergunta vai ao serviço de consulta do próprio modelo, pela reconsulta do documento (que grava a prova). Com
+  isso sai o limite que o lote da NF3e declarava.
+- A reconsulta v2 da NFCom, NFAg e NFGás solta a trava da referência antes da rede e a retoma antes de gravar.
 
 **Emissão de NFS-e** (nacional e municipal ABRASF; `app/nfse/tentativa.py`)
 
@@ -1075,6 +1079,9 @@ Continuação da decisão anterior, com o mesmo desenho e sem migration.
   corpo: dentro de 10 min do envio interrompido a resposta é 409 `IDEMPOTENCIA_EM_ANDAMENTO`; depois, o motor consulta o
   autorizador e grava o cancelamento com a prova, ou envia se ele não existe. Depois de um 502 de desfecho desconhecido,
   pode repetir na hora.
+- **Mudança de comportamento:** o evento que a SEFIN devolve (no registro ou na consulta) só cancela a nota se o `infPedReg`
+  dele trouxer a chave, o ambiente e o grupo do cancelamento desta nota. Senão é dúvida, resolvida pela consulta. Nos demais
+  eventos da NFS-e nacional, o de outra nota é 502 `ambiguo`, e nada é registrado.
 
 **EPEC** (`POST /v1/contingencia/{chave}/epec` e a emissão com tpEmis 4)
 
@@ -1101,6 +1108,14 @@ Continuação da decisão anterior, com o mesmo desenho e sem migration.
   - O 136 não é cancelamento: é o registro sem a NF-e na base (MOC 7.0, §5.8.5, p. 104), e o cancelamento de chave
     inexistente é rejeitado com 494 (regra 2P12-10, p. 107). Se vier, fica a confirmar, e não conta como prova na
     consulta. Nos outros eventos, 136 continua registrado.
+- **Mudança de comportamento:** a prova completa vale para todo registro, não só para o 155. O 135 de um retorno sem a chave,
+  o tipo, a sequência, o ambiente ou o protocolo deste evento não cancela nem registra: a consulta decide. Sem a prova também
+  nela, o cancelamento fica a confirmar e a carta de correção responde 504 com a linha pendente; repetir o pedido resolve.
+  O protocolo que vier no 573 não é gravado.
+- Na consulta, o evento e o retorno listados têm de falar desta nota, tipo, sequência e ambiente. O que não confere não
+  prova e também não conta como evento ausente: no v2 continua `situacao_incerta`, sem liberar outro envio.
+- Eventos da reforma e manifestação do destinatário: retorno de outro evento é 504, e nada é gravado. Estes dois ainda
+  seguram a trava da chave durante a rede: não têm coluna de reserva, e criá-la pede migration.
 - **Mudança de comportamento:** SOAP Fault nos eventos de NF-e e NFC-e, no v1 e no v2, responde 502 `AUTORIZADOR_RECUSOU`
   (antes era erro interno).
 - No v2, o evento que não chegou ao autorizador vira `nao_registrado` na reconsulta, e a linha pendente sai.

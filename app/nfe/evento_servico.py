@@ -21,8 +21,11 @@ Fluxo, e por que cada passo está nesta ordem:
 falha nossa, e insistir com nova sequência só cria lixo — o resultado é devolvido como sucesso já registrado.
 
 155 (cancelamento homologado fora de prazo, MOC 7.0 Visão Geral §5.9.4, p. 109, e NT 2018.004 §2.8, p. 11) cancela a nota
-como o 135, desde que o retorno prove o evento por inteiro (`_prova_completa`). Sem a prova, o cancelamento fica a
-confirmar pela consulta de situação, nunca recusado: a nota pode estar cancelada no autorizador.
+como o 135.
+
+Nenhum registro vale só pelo `cStat`: o retorno tem de provar o evento por inteiro (`_prova_completa`: chave, tipo,
+sequência, ambiente e protocolo). Sem a prova, o desfecho sai da consulta de situação; se ela também não provar, o
+cancelamento fica a confirmar e a carta de correção responde 504, nunca recusados: o evento pode estar registrado.
 """
 
 from __future__ import annotations
@@ -54,6 +57,7 @@ from app.nfe.evento import (
     cancelamento,
     cancelamento_substituicao,
     carta_correcao,
+    fala_do_evento,
     interpretar_retorno,
     montar_env_evento,
     montar_evento,
@@ -72,7 +76,7 @@ from app.nfe.transporte import (
 from app.nfe.validacao import ErroValidacaoNFe
 
 NS = "http://www.portalfiscal.inf.br/nfe"
-#: "Cancelamento homologado fora de prazo": só vale para cancelamento, e só com a prova completa.
+#: "Cancelamento homologado fora de prazo": só vale para cancelamento.
 CSTAT_HOMOLOGADO_FORA_DE_PRAZO = "155"
 #: Lote de evento processado: o desfecho de cada evento está no `retEvento`.
 CSTAT_LOTE_PROCESSADO = "128"
@@ -126,7 +130,7 @@ class ResultadoRegistro:
     protocolo: str | None
     proc_evento: bytes | None
     ja_estava_registrado: bool
-    #: Cancelamento que o autorizador diz registrado (573, ou 155 sem prova completa) sem que a consulta traga a prova: a nota não foi
+    #: Cancelamento que o autorizador diz registrado (573, ou 135 e 155 sem prova completa) sem que a consulta traga a prova: a nota não foi
     #: marcada como cancelada, e repetir o pedido consulta de novo.
     cancelamento_a_confirmar: bool = False
 
@@ -195,14 +199,11 @@ def _prova_completa(
     if retorno is None:
         return False
     ret = etree.fromstring(retorno, xml_seguro.parser_endurecido())
-
-    def campo(tag: str) -> str:
-        return (ret.findtext(f"{{{NS}}}infEvento/{{{NS}}}{tag}") or "").strip()
-
-    recebido = (campo("chNFe"), campo("tpEvento"), campo("nSeqEvento"), campo("tpAmb"))
-    if recebido != (chave, tipo, str(sequencia), tp_amb):
+    if not fala_do_evento(
+        ret.find(f"{{{NS}}}infEvento"), chave=chave, tipo=tipo, sequencia=sequencia, tp_amb=tp_amb
+    ):
         return False
-    if not campo("nProt"):
+    if not (ret.findtext(f"{{{NS}}}infEvento/{{{NS}}}nProt") or "").strip():
         return False  # opcional no XSD, que confere o formato dele e a data do registro com fuso
     proc = etree.Element(f"{{{NS}}}procEventoNFe", nsmap={None: NS}, versao="1.00")
     proc.append(etree.fromstring(assinado, xml_seguro.parser_endurecido()))
@@ -552,23 +553,21 @@ async def registrar(
 
     cstat, motivo, protocolo = desfecho.cstat, desfecho.motivo, desfecho.protocolo
     ja_registrado = cstat in CSTAT_JA_REGISTRADO
-    comprovado = (
-        cancela
-        and cstat == CSTAT_HOMOLOGADO_FORA_DE_PRAZO
-        and _prova_completa(
-            assinado,
-            desfecho.evento_xml,
-            chave=chave,
-            tipo=tipo,
-            sequencia=sequencia,
-            tp_amb=tp_amb(documento.ambiente),
-        )
+    comprovado = cstat in (
+        reconsulta.CSTAT_CANCELAMENTO_HOMOLOGADO if cancela else CSTAT_SUCESSO
+    ) and _prova_completa(
+        assinado,
+        desfecho.evento_xml,
+        chave=chave,
+        tipo=tipo,
+        sequencia=sequencia,
+        tp_amb=tp_amb(documento.ambiente),
     )
-    #: O autorizador diz que registrou o cancelamento (155 sem prova completa, ou o 136, que não cabe aqui).
-    sem_prova = (
-        cancela and cstat in reconsulta.CSTAT_EVENTO_REGISTRADO - CSTAT_SUCESSO and not comprovado
+    #: O autorizador diz que registrou, e o retorno não prova este evento (no cancelamento, também o 136, que não cabe).
+    sem_prova = not comprovado and cstat in (
+        reconsulta.CSTAT_EVENTO_REGISTRADO if cancela else CSTAT_SUCESSO
     )
-    recusado = not (ja_registrado or comprovado or sem_prova or cstat in CSTAT_SUCESSO)
+    recusado = not (ja_registrado or comprovado or sem_prova)
 
     prova: reconsulta.EventoConsultado | None = None
     if ja_registrado or sem_prova or (recusado and em_duvida):
@@ -596,6 +595,15 @@ async def registrar(
     if sem_prova and prova is None:
         # Nem recusado nem registrado: a linha fica pendente, e a repetição do pedido (573) consulta de novo.
         await tentativa.soltar()
+        if not cancela:
+            raise ErroDeCliente(
+                CodigoErro.AUTORIZADOR_INACESSIVEL,
+                detalhe=(
+                    "o autorizador respondeu que registrou a carta de correção, mas o retorno não prova este evento "
+                    "(chave, tipo, sequência, ambiente ou protocolo), e a consulta da nota também não. Repita o mesmo "
+                    "pedido: nada é registrado em dobro"
+                ),
+            )
         return ResultadoRegistro(
             chave=chave,
             tipo_evento=tipo,
@@ -653,7 +661,8 @@ async def registrar(
         # Com protocolo, a prova já foi gravada por outra requisição (a reconsulta): ela vale.
         atual.cstat = cstat
         atual.motivo = motivo
-        atual.protocolo_evento = protocolo
+        # O 573 não prova nada, nem com `nProt`: o protocolo só entra com a prova.
+        atual.protocolo_evento = None if ja_registrado else protocolo
         atual.proc_evento = desfecho.evento_xml.decode("utf-8") if desfecho.evento_xml else None
         atual.reservado_ate = None
         if not ja_registrado:

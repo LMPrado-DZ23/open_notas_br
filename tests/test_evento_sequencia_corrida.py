@@ -87,6 +87,8 @@ def _dublês(
         )
 
     monkeypatch.setattr(evento_servico, "interpretar_retorno", interpretar)
+    # A prova do retorno tem teste próprio (`tests/test_prova_do_evento.py`); aqui importa quem envia.
+    monkeypatch.setattr(evento_servico, "_prova_completa", lambda *a, **k: True)
     return chamadas
 
 

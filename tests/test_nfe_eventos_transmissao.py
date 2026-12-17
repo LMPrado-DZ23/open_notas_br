@@ -264,9 +264,11 @@ class TestCartaCorrecao:
     ) -> None:
         tenant_id = uuid.UUID(tenant_pronto["tenant"]["id"])
         documento = await _documento(sessao_db, tenant_id)
-        transporte_falso["resposta"] = retorno_evento(chave=CHAVE, tipo="110110")
 
         for indice in range(2):
+            transporte_falso["resposta"] = retorno_evento(
+                chave=CHAVE, tipo="110110", sequencia=indice + 1
+            )
             resposta = await cliente.post(
                 f"/v1/nfe/{CHAVE}/carta-correcao",
                 json={"correcao": f"Correcao numero {indice} do endereco de entrega"},

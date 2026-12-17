@@ -86,7 +86,7 @@ class CancelamentoSubstituicaoOut(BaseModel):
     cancelamento_a_confirmar: bool = Field(
         default=False,
         description=(
-            "true quando o autorizador diz que o evento já consta (573), ou o homologa fora de prazo (155) sem a "
+            "true quando o autorizador diz que o evento já consta (573), ou o registra (135 ou 155) sem a "
             "prova completa, e a consulta de situação não a trouxe: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo"
         ),
     )

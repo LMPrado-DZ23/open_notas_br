@@ -28152,7 +28152,7 @@
           "cancelamento_a_confirmar": {
             "type": "boolean",
             "title": "Cancelamento A Confirmar",
-            "description": "true quando o autorizador respondeu 573, ou 155 sem a prova completa, e a consulta não a trouxe: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo",
+            "description": "true quando o autorizador respondeu 573, ou 135 ou 155 sem a prova completa, e a consulta não a trouxe: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo",
             "default": false
           }
         },
@@ -28320,7 +28320,7 @@
           "cancelamento_a_confirmar": {
             "type": "boolean",
             "title": "Cancelamento A Confirmar",
-            "description": "true quando o autorizador diz que o evento já consta (573), ou o homologa fora de prazo (155) sem a prova completa, e a consulta de situação não a trouxe: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo",
+            "description": "true quando o autorizador diz que o evento já consta (573), ou o registra (135 ou 155) sem a prova completa, e a consulta de situação não a trouxe: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo",
             "default": false
           }
         },
@@ -62123,7 +62123,7 @@
           "cancelamento_a_confirmar": {
             "type": "boolean",
             "title": "Cancelamento A Confirmar",
-            "description": "true quando o autorizador diz que o cancelamento já consta (573), ou o homologa fora de prazo (155) sem a prova completa, e a consulta de situação não trouxe a prova do evento: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo",
+            "description": "true quando o autorizador diz que o cancelamento já consta (573), ou o registra (135 ou 155) sem a prova completa, e a consulta de situação não trouxe a prova do evento: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo",
             "default": false
           }
         },

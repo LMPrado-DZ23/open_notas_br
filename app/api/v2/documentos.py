@@ -1519,7 +1519,8 @@ async def reconsultar_evento(
                 for item in situacao.eventos
                 if item.tp_evento == definicao.codigo and item.sequencia not in conhecidas
             ),
-            key=lambda item: item.sequencia,
+            # O que prova vem antes: um evento listado que não confere não esconde o que confere.
+            key=lambda item: (not item.com_prova, item.sequencia),
             default=None,
         )
         if candidato is not None and candidato.com_prova:

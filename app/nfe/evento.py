@@ -15,6 +15,7 @@ Regras que o código impõe (e que a MOC exige):
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Final
@@ -22,6 +23,7 @@ from typing import Final
 from lxml import etree
 
 from app.core import xml_seguro
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.identidade import tag_do_documento
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
@@ -308,6 +310,57 @@ def proc_evento_valido(xml: bytes, *, tipo: str) -> bool:
     return True
 
 
+def fala_do_evento(
+    inf_evento: etree._Element | None, *, chave: str, tipo: str, sequencia: int, tp_amb: str
+) -> bool:
+    """O `infEvento` (do pedido ou do `retEvento`) é deste evento: chave, tipo, sequência e ambiente vindos e iguais.
+
+    `chNFe`, `tpEvento` e `nSeqEvento` são opcionais no `retEvento` (`leiauteEvento_v1.00.xsd`): sem um deles, o retorno não
+    diz de que nota nem de que evento fala, e não prova nada.
+    """
+    if inf_evento is None:
+        return False
+
+    def campo(tag: str) -> str:
+        return (inf_evento.findtext(f"{{{NS}}}{tag}") or "").strip()
+
+    return (
+        (campo("chNFe"), campo("tpEvento"), campo("tpAmb")) == (chave, tipo, tp_amb)
+        and re.fullmatch(f"0*{sequencia}", campo("nSeqEvento")) is not None
+    )
+
+
+def exigir_retorno_do_evento(
+    retorno: etree._Element,
+    *,
+    chave: str,
+    tipo: str,
+    sequencia: int,
+    tp_amb: str,
+    com_protocolo: bool,
+) -> None:
+    """O `retEnvEvento` de um evento só tem de trazer o `retEvento` dele (`fala_do_evento`), e o registro, o protocolo.
+
+    Sem isso o desfecho é desconhecido (504): quem chama não grava nada, e a repetição do pedido usa a mesma sequência.
+    """
+    achados = retorno.findall(f".//{{{NS}}}retEvento/{{{NS}}}infEvento")
+    protocolo = (achados[0].findtext(f"{{{NS}}}nProt") or "").strip() if achados else ""
+    if (
+        len(achados) != 1
+        or not fala_do_evento(
+            achados[0], chave=chave, tipo=tipo, sequencia=sequencia, tp_amb=tp_amb
+        )
+        or (com_protocolo and not re.fullmatch(r"[0-9]{15}", protocolo))
+    ):
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                "o retorno não corresponde ao evento enviado (chave, tipo, sequência, ambiente ou protocolo ausente ou "
+                "divergente) e não o prova; nada foi gravado. Repita o mesmo pedido"
+            ),
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class ResultadoEvento:
     """Desfecho de um evento no retorno do lote."""
@@ -418,6 +471,8 @@ __all__ = [
     "cancelamento",
     "cancelamento_substituicao",
     "carta_correcao",
+    "exigir_retorno_do_evento",
+    "fala_do_evento",
     "interpretar_retorno",
     "montar_env_evento",
     "montar_evento",

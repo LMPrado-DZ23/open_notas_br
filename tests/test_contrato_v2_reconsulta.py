@@ -391,20 +391,22 @@ async def test_reconsulta_de_evento_inexistente_e_404(cliente, tenant_pronto, tr
     assert resposta.json()["codigo"] == "EVENTO_NAO_ENCONTRADO"
 
 
-def test_evento_de_outra_chave_na_consulta_e_ignorado():
+def test_evento_de_outra_chave_na_consulta_nao_prova():
     chave = "52261211222333000181550010000000011000000011"
     outra = "52261211222333000181550010000000021000000021"
     evento = (
         f'<evento xmlns="{NS}" versao="1.00"><infEvento Id="ID1101115226">'
-        f"<chNFe>{outra}</chNFe><tpEvento>110111</tpEvento><nSeqEvento>1</nSeqEvento>"
+        f"<tpAmb>2</tpAmb><chNFe>{outra}</chNFe><tpEvento>110111</tpEvento><nSeqEvento>1</nSeqEvento>"
         "</infEvento></evento>"
     )
     raiz = etree.fromstring(
         f'<retConsSitNFe xmlns="{NS}"><procEventoNFe versao="1.00">{evento}'
         f"{ret_evento(outra, nprot='135260000000001')}</procEventoNFe></retConsSitNFe>".encode()
     )
-    assert reconsulta._eventos(raiz, chave) == ()
-    assert len(reconsulta._eventos(raiz, outra)) == 1
+    [alheio] = reconsulta._eventos(raiz, chave=chave, tp_amb="2")
+    assert (alheio.confere, alheio.com_prova) == (False, False)
+    [proprio] = reconsulta._eventos(raiz, chave=outra, tp_amb="2")
+    assert proprio.com_prova is True
 
 
 # ------------------------------------------------------------------ prova incompleta já com protocolo (ONB-031)
