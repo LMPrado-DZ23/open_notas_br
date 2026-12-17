@@ -157,3 +157,16 @@ async def limpar_tabelas(url: str) -> None:
         )
     finally:
         await conexao.close()
+
+
+def soltar_aplicacoes() -> None:
+    """Esvazia os caches de classificação de funções do FastAPI, que seguram cada aplicação criada.
+
+    `fastapi.dependencies.models` guarda até 4.096 funções por identidade, e a rota do OpenAPI é uma função que
+    referencia a aplicação. Em produção há uma só; na suíte, cada teste cria a sua, e o processo passava de 6 GB.
+    """
+    from fastapi.dependencies import models
+
+    for valor in vars(models).values():
+        if hasattr(valor, "cache_clear"):
+            valor.cache_clear()

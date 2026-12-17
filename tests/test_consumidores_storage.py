@@ -69,6 +69,19 @@ DOWNLOADS = frozenset(
         "GET /v2/nfgas/documentos/{referencia}/xml",
     }
 )
+#: PDF montado do XML guardado, que no cenário é real: o controle positivo é o PDF, não um erro igual para os dois.
+PDF_DE_XML_REAL = frozenset(
+    {
+        "GET /v1/nf3e/{chave}/pdf",
+        "GET /v1/nfcom/{chave}/danfecom",
+        "GET /v1/nfag/{chave}/danfag",
+        "GET /v1/nfgas/{chave}/danfgas",
+        "GET /v2/nf3e/documentos/{referencia}/pdf",
+        "GET /v2/nfcom/documentos/{referencia}/pdf",
+        "GET /v2/nfag/documentos/{referencia}/pdf",
+        "GET /v2/nfgas/documentos/{referencia}/pdf",
+    }
+)
 _GERACAO = frozenset(
     {
         "POST /v1/representacoes",
@@ -134,6 +147,7 @@ class TestInventario:
 
     def test_todo_download_tem_ataque_no_cenario_bola(self) -> None:
         assert set(CASOS) >= DOWNLOADS | _POR_SOLICITANTE
+        assert DOWNLOADS >= PDF_DE_XML_REAL
 
 
 class TestDownloadPorConsumidor:
@@ -173,6 +187,9 @@ class TestDownloadPorConsumidor:
             f"{rota}: o vinculado de A deveria alcançar o arquivo de A"
         )
         assert do_vinculado.content == do_dono.content
+        if rota in PDF_DE_XML_REAL:
+            assert do_dono.status_code == 200, (rota, do_dono.text)
+            assert do_dono.content.startswith(b"%PDF")
 
 
 class TestExportacao:

@@ -16,6 +16,7 @@ import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import cache
 from typing import Any
 
 import pytest
@@ -518,6 +519,37 @@ def _documento(tenant_id: uuid.UUID, tipo: TipoDocumento, chave: str) -> FiscalD
     )
 
 
+@cache
+def _processados() -> dict[TipoDocumento, tuple[str, str]]:
+    """Chave e XML autorizado de verdade, montados pelo gerador de cada documento (os dos testes do auxiliar): com eles
+    a rota do PDF responde o PDF, e não o mesmo erro para o dono e para quem tem vínculo."""
+    from app.certificates.cofre import CertificadoA1
+
+    from tests import test_danfag, test_danfecom, test_danfgas, test_nf3e_danf3e
+
+    nf3e = test_nf3e_danf3e._proc(CertificadoA1.de_pfx(gerar_pfx(), SENHA))[1]
+    achados = {
+        TipoDocumento.NFCOM: test_danfecom._xml(),
+        TipoDocumento.NFAG: test_danfag._xml(protocolo=True),
+        TipoDocumento.NFGAS: test_danfgas._xml(protocolo=True),
+        TipoDocumento.NF3E: nf3e,
+    }
+    saida = {}
+    for tipo, xml in achados.items():
+        chave = re.search(rb'Id="[A-Za-z0-9]*?([0-9]{44})"', xml)
+        assert chave is not None, tipo
+        saida[tipo] = (chave[1].decode(), xml.decode("utf-8"))
+    return saida
+
+
+def _documento_real(tenant_id: uuid.UUID, tipo: TipoDocumento, chave: str) -> FiscalDocument:
+    """O documento do cenário com o XML real, na chave do cenário (a UF dela é a dos endpoints cadastrados)."""
+    documento = _documento(tenant_id, tipo, chave)
+    propria, xml = _processados()[tipo]
+    documento.xml_assinado = documento.xml_autorizado = xml.replace(propria, chave)
+    return documento
+
+
 @pytest.fixture
 async def cenario(cliente, app_teste, sessao_db):
     from app.core.resiliencia import registro_padrao
@@ -644,7 +676,7 @@ async def cenario(cliente, app_teste, sessao_db):
     chave_nfag = _chave("75", 8)
     chave_nfgas = _chave("76", 9)
     chave_nf3e = _chave("66", 97)
-    nf3e = _documento(tenant_a, TipoDocumento.NF3E, chave_nf3e)
+    nf3e = _documento_real(tenant_a, TipoDocumento.NF3E, chave_nf3e)
     nfce = _documento(tenant_a, TipoDocumento.NFCE, chave_nfce)
     nfe = _documento(tenant_a, TipoDocumento.NFE, chave_nfe)
     sessao_db.add_all(
@@ -654,9 +686,9 @@ async def cenario(cliente, app_teste, sessao_db):
             _documento(tenant_a, TipoDocumento.CTE, chave_cte),
             _documento(tenant_a, TipoDocumento.MDFE, chave_mdfe),
             _documento(tenant_a, TipoDocumento.CTE_OS, chave_cteos),
-            nfcom := _documento(tenant_a, TipoDocumento.NFCOM, chave_nfcom),
-            nfag := _documento(tenant_a, TipoDocumento.NFAG, chave_nfag),
-            nfgas := _documento(tenant_a, TipoDocumento.NFGAS, chave_nfgas),
+            nfcom := _documento_real(tenant_a, TipoDocumento.NFCOM, chave_nfcom),
+            nfag := _documento_real(tenant_a, TipoDocumento.NFAG, chave_nfag),
+            nfgas := _documento_real(tenant_a, TipoDocumento.NFGAS, chave_nfgas),
             nf3e,
         ]
     )
