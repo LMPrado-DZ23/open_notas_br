@@ -384,6 +384,34 @@ class TestEventos:
             f"/v2/bpe/documentos/{referencia}/eventos", json=corpo, headers=tenant["cabecalho"]
         )
 
+    async def test_evento_listado_sem_prova_continua_incerto_e_a_repeticao_registra(
+        self, cliente, tenant, transporte_falso
+    ) -> None:
+        """Retorno 135 que não prova este evento (a chave é de outro bilhete) não rejeita nem libera outro pedido: o
+        evento fica `situacao_incerta`, com o retorno bruto na linha, e o MESMO pedido, repetido, registra."""
+        _autorizador(transporte_falso, lambda corpo: c.ret_bpe(c.chave_do_envio(corpo)))
+        corpo = pedido(ambiente="homologacao")
+        assert (await _emitir(cliente, tenant, corpo)).json()["estado"] == "autorizado"
+        rota = f"/v2/bpe/documentos/{corpo['referencia']}"
+        chave_do_bilhete = (await cliente.get(rota, headers=tenant["cabecalho"])).json()["chave"]
+        outra = "43261211222333000181630010000000991999999990"
+
+        _autorizador(transporte_falso, lambda corpo: c.ret_evento(chave_do_bilhete, chBPe=outra))
+        sem_prova = await self._evento(cliente, tenant, corpo["referencia"])
+        assert sem_prova.status_code == 504, sem_prova.text
+        assert sem_prova.json()["codigo"] == "AUTORIZADOR_INACESSIVEL"
+        assert outra not in sem_prova.text
+        linha = await cliente.get(f"{rota}/eventos", headers=tenant["cabecalho"])
+        assert [item["estado"] for item in linha.json()] == ["situacao_incerta"]
+
+        _autorizador(transporte_falso, lambda corpo: c.ret_evento(chave_do_bilhete))
+        repetido = await self._evento(cliente, tenant, corpo["referencia"])
+        assert repetido.status_code == 201 and repetido.json()["estado"] == "registrado", (
+            repetido.text
+        )
+        linha = await cliente.get(f"{rota}/eventos", headers=tenant["cabecalho"])
+        assert [item["estado"] for item in linha.json()] == ["registrado"]
+
     async def test_fault_depois_de_perder_a_reserva_nao_le_objeto_expirado(
         self, cliente, tenant, transporte_falso, sessao_db
     ) -> None:

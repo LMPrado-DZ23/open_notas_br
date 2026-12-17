@@ -38,7 +38,8 @@ _RETORNO = "n:retEventoBPe/n:infEvento"
 @dataclass(frozen=True, slots=True)
 class EventoConsultado:
     tipo: str
-    sequencia: int
+    #: `None` quando o `nSeqEvento` não é número: evento fora do leiaute, que a consulta ignora com rastro.
+    sequencia: int | None
     cstat: str
     protocolo: str | None
     xml: bytes
@@ -81,11 +82,16 @@ def montar(*, chave: str, tp_amb: str) -> bytes:
     return xml
 
 
+def _sequencia(texto: str | None) -> int | None:
+    """`nSeqEvento` (1 a 3 dígitos); o que não é número não derruba a consulta inteira."""
+    return int(texto) if texto is not None and texto.isascii() and texto.isdigit() else None
+
+
 def interpretar(raiz: etree._Element) -> Situacao:
     eventos = [
         EventoConsultado(
             tipo=_texto(proc, f"{_PEDIDO}/n:tpEvento") or "",
-            sequencia=int(_texto(proc, f"{_PEDIDO}/n:nSeqEvento") or "0"),
+            sequencia=_sequencia(_texto(proc, f"{_PEDIDO}/n:nSeqEvento")),
             cstat=_texto(proc, f"{_RETORNO}/n:cStat") or "",
             protocolo=_texto(proc, f"{_RETORNO}/n:nProt"),
             xml=etree.tostring(proc),

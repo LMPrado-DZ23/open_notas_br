@@ -194,3 +194,150 @@ async def test_consulta_de_outra_chave_nao_grava_o_evento_de_um_bilhete_com_o_de
     linha, documento = await _estado(sessao_db, chave)
     assert linha.proc_evento is None and documento.cancelado_em is None
     assert uuid.UUID(tenant["id"])
+
+
+def _log(caplog) -> str:
+    return " ".join(r.getMessage() for r in caplog.records)
+
+
+@VARIANTES
+async def test_evento_fora_do_leiaute_e_ignorado_com_rastro_e_o_valido_segue(
+    cliente, tenant, transporte_falso, sessao_db, var, caplog
+) -> None:
+    """Um `procEventoBPe` da lista que não é do leiaute (sequência que não é número, sem retorno) não derruba a
+    consulta: é ignorado, com rastro no log (sem valor recebido), e o evento válido da mesma lista é gravado."""
+    import logging
+
+    chave, assinado = await _pendente(cliente, tenant, transporte_falso, sessao_db, var)
+    bom = _proc(assinado, chave)
+    sem_numero = bom.replace("<nSeqEvento>1</nSeqEvento>", "<nSeqEvento>XX</nSeqEvento>", 1)
+    sem_retorno = (
+        f'<procEventoBPe xmlns="{c.NS}" versao="1.00">'
+        + etree.tostring(etree.fromstring(assinado)).decode()
+        + "</procEventoBPe>"
+    )
+    caplog.set_level(logging.WARNING)
+
+    resposta = await _consultar(
+        cliente, tenant, transporte_falso, var, chave, sem_numero + sem_retorno + bom
+    )
+
+    linha, documento = await _estado(sessao_db, chave)
+    assert linha.cstat == "135" and linha.proc_evento is not None
+    assert documento.cancelado_em is not None and resposta.json()["cancelado"] is True
+    rastro = _log(caplog)
+    assert rastro.count("bpe_evento_da_consulta_ignorado") == 2
+    assert sorted(
+        r.motivo for r in caplog.records if r.getMessage() == "bpe_evento_da_consulta_ignorado"
+    ) == ["nSeqEvento", "procEventoBPe_v1.00.xsd"]
+    assert "XX" not in rastro and chave not in rastro
+
+
+@VARIANTES
+async def test_dois_eventos_com_o_mesmo_id_nao_recusam_o_segundo_valido(
+    cliente, tenant, transporte_falso, sessao_db, var
+) -> None:
+    """O `Id` do evento é tipo + chave + sequência: a lista pode trazer o mesmo `Id` duas vezes (uma tentativa que não
+    prova e a que prova). O segundo, válido, é gravado."""
+    chave, assinado = await _pendente(cliente, tenant, transporte_falso, sessao_db, var)
+    sem_prova = _proc(assinado, chave, cstat="220", protocolo=None)
+    com_prova = _proc(assinado, chave)
+
+    await _consultar(cliente, tenant, transporte_falso, var, chave, sem_prova + com_prova)
+
+    linha, documento = await _estado(sessao_db, chave)
+    assert linha.cstat == "135" and linha.proc_evento is not None
+    assert documento.cancelado_em is not None
+
+
+def _chave_de_outro_emitente() -> str:
+    from notasbr.chave import montar_chave
+
+    return montar_chave(
+        c_uf="43",
+        aamm="2612",
+        cnpj="12ABC34501DE35",
+        modelo="63",
+        serie=1,
+        numero=7,
+        c_nf="12345678",
+    )
+
+
+@VARIANTES
+@pytest.mark.parametrize(
+    ("campos", "nomeia"),
+    [
+        ({"chBPe": "OUTRA"}, "chave"),
+        ({"tp_amb": "1"}, "ambiente"),
+        ({"tpEvento": "110115"}, "tipo"),
+        ({"nSeqEvento": "2"}, "sequência"),
+        ({"protocolo": None}, "protocolo"),
+    ],
+)
+async def test_recusa_da_resposta_direta_diz_so_o_campo_que_nao_bateu(
+    cliente, tenant, transporte_falso, sessao_db, var, campos, nomeia
+) -> None:
+    """O retorno de um evento que não prova o pedido é recusado nomeando só o campo (chave, ambiente, tipo, sequência
+    ou protocolo): a chave de outro bilhete embute o CNPJ de outro emitente e não vai nem para a resposta, nem para a
+    linha gravada."""
+    if var == "bpe":
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+    else:
+        chave = await _autorizado_variante(cliente, tenant, transporte_falso, var)
+    outra = _chave_de_outro_emitente()
+    campos = {k: (outra if v == "OUTRA" else v) for k, v in campos.items()}
+    _autorizador(transporte_falso, evento=lambda corpo: c.ret_evento(chave, **campos))
+
+    resposta = await cliente.post(
+        f"{ROTA[var]}/{chave}/eventos",
+        json={"tipo": "cancelamento", "dados": {"justificativa": JUSTIFICATIVA}},
+        headers=tenant["cabecalho"],
+    )
+
+    assert resposta.status_code == 504, resposta.text
+    assert nomeia in resposta.json()["detail"]
+    sessao_db.expire_all()
+    linha = (await sessao_db.scalars(select(NfeEvento))).one()
+    assert linha.cstat is None and nomeia in (linha.motivo or "")
+    listada = await cliente.get(f"{ROTA[var]}/{chave}/eventos", headers=tenant["cabecalho"])
+    for texto in (resposta.text, linha.motivo or "", listada.text):
+        assert "12ABC34501DE35" not in texto and outra not in texto
+        assert "110115" not in texto
+
+
+def test_chave_fora_da_largura_diz_so_o_campo() -> None:
+    from datetime import datetime
+
+    from app.bpe import ErroBPe, gerador
+
+    with pytest.raises(ErroBPe) as erro:
+        gerador.montar_chave(
+            cuf="43",
+            dh_emissao=datetime(2026, 12, 15, 10, 0, tzinfo=c.MOMENTO.tzinfo),
+            cnpj="12ABC34501DE35",
+            serie=1,
+            numero=0,
+            tp_emis="1",
+            cbp="1234567",
+        )
+    mensagem = str(erro.value)
+    assert "número" in mensagem and "cBP" in mensagem
+    assert "12ABC34501DE35" not in mensagem and "1234567" not in mensagem and "cUF" not in mensagem
+
+
+def test_vtotdfe_do_evento_nao_repete_o_valor_recebido() -> None:
+    from datetime import datetime
+
+    from app.bpe import ErroBPe
+
+    dados = {
+        "qBagagem": 1,
+        "vTotBag_cents": 1000,
+        "vTotDFe_cents": 987654,
+    }
+    with pytest.raises(ErroBPe) as erro:
+        evento.POR_TIPO["excesso_bagagem"].conferir(
+            dados, datetime(2026, 12, 15, tzinfo=c.MOMENTO.tzinfo)
+        )
+    assert "987654" not in str(erro.value) and "vTotDFe_cents" in str(erro.value)

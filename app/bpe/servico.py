@@ -32,6 +32,7 @@ e da rede, na emissão e no evento. A consulta em produção exige o escopo de e
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -76,6 +77,8 @@ from notasbr.cadastros import (
     mesma_raiz,
     raiz_cnpj,
 )
+
+logger = logging.getLogger(__name__)
 
 #: Valor do modelo em `tenants.producao_modelos` (o mesmo slug do `/v2`).
 SLUG = "bpe"
@@ -422,12 +425,31 @@ def _confere(
     não diz de qual BP-e nem de qual evento fala. Num aceite (135, 134, 136 ou 631) sem eles, a tentativa fica
     pendente e o desfecho sai da consulta, que traz o `procEventoBPe` completo; a rejeição é gravada sem eles.
     """
-    return (
-        resultado.ambiente == ambiente
-        and resultado.chave == chave
-        and resultado.tipo == codigo
-        and resultado.sequencia == str(sequencia)
+    return not _divergencias(
+        resultado, chave=chave, ambiente=ambiente, codigo=codigo, sequencia=sequencia
     )
+
+
+def _divergencias(
+    resultado: evento.ResultadoEvento, *, chave: str, ambiente: str, codigo: str, sequencia: int
+) -> list[str]:
+    """Os campos do retorno que não batem com o pedido, **só pelo nome**: o valor recebido pode ser de outro bilhete
+    (a chave embute o CNPJ de outro emitente) e não vai para a mensagem, nem para a linha, nem para o cliente."""
+    return [
+        nome
+        for nome, bate in (
+            ("ambiente", resultado.ambiente == ambiente),
+            ("chave", resultado.chave == chave),
+            ("tipo", resultado.tipo == codigo),
+            ("sequência", resultado.sequencia == str(sequencia)),
+        )
+        if not bate
+    ]
+
+
+def _so_os_campos(*campos: str) -> etree._Element:
+    """O que a linha pendente guarda do retorno que não provou: o nome dos campos que não bateram, nunca o retorno."""
+    return etree.Element("semProva", campos=", ".join(campos))
 
 
 def _pedido_confere(proc: etree._Element, linha: NfeEvento, *, chave: str, ambiente: str) -> bool:
@@ -465,14 +487,10 @@ async def _provas_dos_eventos(
         )
     ).all()
     ambiente = _ambiente(documento)
+    validos = _eventos_do_leiaute(situacao)
     for linha in linhas:
-        for item in situacao.eventos:
+        for item, proc in validos:
             if item.tipo != linha.tipo_evento or item.sequencia != linha.sequencia:
-                continue
-            proc = etree.fromstring(item.xml, xsd.parser())
-            try:
-                xsd.validar(proc, "procEventoBPe_v1.00.xsd")
-            except ErroBPe:
                 continue
             retorno = proc.find(f"{{{NS}}}retEventoBPe")
             assert retorno is not None  # obrigatório no procEventoBPe validado
@@ -498,6 +516,28 @@ async def _provas_dos_eventos(
             if tipo is not None and tipo.cancela:
                 _marcar_cancelado(documento, resultado.motivo)
             break
+
+
+def _eventos_do_leiaute(
+    situacao: consulta.Situacao,
+) -> list[tuple[consulta.EventoConsultado, etree._Element]]:
+    """Os `procEventoBPe` da consulta que são do leiaute (número de sequência e `procEventoBPe_v1.00.xsd`). Os outros
+    não derrubam a consulta: são ignorados, com rastro no log (sem o valor recebido: ele pode ser de outro bilhete)."""
+    validos: list[tuple[consulta.EventoConsultado, etree._Element]] = []
+    for item in situacao.eventos:
+        if item.sequencia is None:
+            logger.warning("bpe_evento_da_consulta_ignorado", extra={"motivo": "nSeqEvento"})
+            continue
+        proc = etree.fromstring(item.xml, xsd.parser())
+        try:
+            xsd.validar(proc, "procEventoBPe_v1.00.xsd")
+        except ErroBPe:
+            logger.warning(
+                "bpe_evento_da_consulta_ignorado", extra={"motivo": "procEventoBPe_v1.00.xsd"}
+            )
+            continue
+        validos.append((item, proc))
+    return validos
 
 
 def _marcar_cancelado(documento: FiscalDocument, motivo: str | None) -> None:
@@ -809,26 +849,30 @@ def _prova_do_retorno(
                 "o autorizador acusou duplicidade (631) sem procEventoBPe: não é aceite; consulte a chave, que traz "
                 "a prova do evento, ou repita o mesmo pedido"
             ),
-            elemento=elemento,
+            elemento=_so_os_campos("cStat"),
         )
     if resultado.cstat not in evento.CSTAT_REGISTRADO:
         return None
-    if not resultado.registrado or not _confere(
-        resultado, chave=chave, ambiente=ambiente, codigo=codigo, sequencia=sequencia
-    ):
+    nao_bateram = [
+        *([] if resultado.registrado else ["protocolo"]),
+        *_divergencias(
+            resultado, chave=chave, ambiente=ambiente, codigo=codigo, sequencia=sequencia
+        ),
+    ]
+    if nao_bateram:
         raise RetornoSemProva(
             detalhe=(
-                "o retorno não prova este evento (protocolo de 15 dígitos, ambiente, chave, tipo e sequência); "
-                "o desfecho não foi gravado. Repita o mesmo pedido"
+                f"o retorno não prova este evento (não bateu: {', '.join(nao_bateram)}); o desfecho não foi "
+                "gravado. Repita o mesmo pedido"
             ),
-            elemento=elemento,
+            elemento=_so_os_campos(*nao_bateram),
         )
     try:
         return evento.montar_proc(assinado, elemento)
     except ErroBPe as exc:
         raise RetornoSemProva(
             detalhe="o retorno não forma um procEventoBPe válido no XSD; o desfecho não foi gravado. Repita o mesmo pedido",
-            elemento=elemento,
+            elemento=_so_os_campos("procEventoBPe"),
         ) from exc
 
 

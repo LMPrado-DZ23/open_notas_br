@@ -77,17 +77,20 @@ def montar_chave(
     *, cuf: str, dh_emissao: datetime, cnpj: str, serie: int, numero: int, tp_emis: str, cbp: str
 ) -> str:
     """Chave do §2.1; campo fora da largura (número além de 999.999.999, série além de 999) é recusado."""
-    if not (
-        re.fullmatch(r"[0-9]{2}", cuf)
-        and re.fullmatch(PADRAO_CNPJ, cnpj)
-        and 0 <= serie <= SERIE_MAXIMA
-        and 1 <= numero <= NUMERO_MAXIMO
-        and re.fullmatch(r"[0-9]{8}", cbp)
-    ):
+    fora = [
+        nome
+        for nome, cabe in (
+            ("cUF", re.fullmatch(r"[0-9]{2}", cuf)),
+            ("CNPJ", re.fullmatch(PADRAO_CNPJ, cnpj)),
+            ("série", 0 <= serie <= SERIE_MAXIMA),
+            ("número", 1 <= numero <= NUMERO_MAXIMO),
+            ("cBP", re.fullmatch(r"[0-9]{8}", cbp)),
+        )
+        if not cabe
+    ]
+    if fora:
         raise ErroBPe(
-            f"campo da chave de acesso fora da largura (cUF {cuf}, CNPJ {cnpj}, série {serie}, "
-            f"número {numero}, cBP {cbp})",
-            regra=REGRA_CHAVE,
+            f"campo da chave de acesso fora da largura: {', '.join(fora)}", regra=REGRA_CHAVE
         )
     return chave_44(
         c_uf=cuf,

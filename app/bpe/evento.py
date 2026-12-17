@@ -218,7 +218,7 @@ def conferir_bagagem(dados: dict[str, Any], momento: datetime) -> None:
         if valores is not None:
             total += valores.vIBS_cents + valores.gCBS.vCBS_cents
     if informado != total:
-        raise ErroBPe(f"`vTotDFe_cents` deveria ser {total} (recebido {informado})", regra=regra)
+        raise ErroBPe(f"`vTotDFe_cents` deveria ser {total}", regra=regra)
 
 
 def _vinculacao(dados: dict[str, Any]) -> list[Campo]:
