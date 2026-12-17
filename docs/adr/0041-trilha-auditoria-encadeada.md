@@ -68,7 +68,7 @@ física; `motivo`, texto livre).
 8. **Verificação** (`auditoria_cadeia.verificar`, usada pela rota `GET /v1/admin/auditoria/integridade` — chave de
    admin — e por `python -m scripts.verificar_auditoria`, que sai 1 quando há quebra): percorre cada cadeia por
    `seq`, em lotes, e aponta o **primeiro** elo quebrado com o motivo: `elo_ausente` (apagado no meio),
-   `seq_duplicado`, `encadeamento_quebrado` (reordenado), `versao_desconhecida`, `chave_diferente`, `sal_ausente`,
+   `seq_invalido` (zero ou negativo, só por SQL direto), `seq_duplicado`, `encadeamento_quebrado` (reordenado), `versao_desconhecida`, `chave_diferente`, `sal_ausente`,
    `conteudo_alterado` (dado pessoal mexido), `eliminacao_inconsistente`, `hash_invalido` (qualquer outro campo, ou
    elo forjado sem a chave), `cauda_divergente` (a cabeça não bate com o último elo: cauda apagada).
 9. **Migration 0064** (`down_revision` 0075): colunas novas nulas sem default e `ator` nulo são só catálogo; a etapa
