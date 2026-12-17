@@ -37,7 +37,7 @@ no mesmo banco. Falha de conexão da máquina não mata mutante: a rodada dele �
 Uso:
 
     python -m scripts.mutacao --modulo app.core.transmissao           # um módulo, com os testes do mapa
-    python -m scripts.mutacao --grupo criticos --limite 150 --paralelo 3 --json docs/mutacao/criticos.json
+    python -m scripts.mutacao --grupo criticos --limite 60 --paralelo 3 --json docs/mutacao/criticos.json
     python -m scripts.mutacao --amostra 200 --paralelo 3 --json docs/mutacao/demais.json
     python -m scripts.mutacao --modulo app.x --testes tests/test_x.py  # testes escolhidos à mão
 

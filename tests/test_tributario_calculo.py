@@ -126,6 +126,9 @@ class TestEntradasInvalidas:
         with pytest.raises(CalculoInvalido, match="passar de 100"):
             _icms(aliquota="101")
 
+    def test_aliquota_de_100_por_cento_e_o_limite_aceito(self) -> None:
+        assert calcular(tributo=Tributo.ICMS, base=BASE, aliquota="100").valor == BASE
+
     @pytest.mark.parametrize("aliquota", ["1.23456", "0.00001"])
     def test_aliquota_com_casas_demais(self, aliquota: str) -> None:
         with pytest.raises(CalculoInvalido, match=str(MAXIMO_DECIMAIS_ALIQUOTA)):
