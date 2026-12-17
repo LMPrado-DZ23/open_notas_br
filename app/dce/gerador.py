@@ -33,7 +33,7 @@ from app.core.fiscal import dh_emi
 from app.core.xml_seguro import parser_endurecido
 from app.danfse.localidades import municipio
 from app.db.models.enums import AmbienteFiscal
-from app.dce import MODELO, NS, VERSAO, ErroDCe, servicos, xsd
+from app.dce import MODELO, NS, REGRA_XSD, VERSAO, ErroDCe, servicos, xsd
 from app.dce.pedido import (
     UF_EXTERIOR,
     DocumentoDCeIn,
@@ -138,9 +138,14 @@ def montar_chave(
 def _sub(
     pai: etree._Element, tag: str, texto: object | None = None, **atributos: str
 ) -> etree._Element:
-    elemento = etree.SubElement(pai, tag, atributos)
-    if texto is not None:
-        elemento.text = str(texto)
+    try:
+        elemento = etree.SubElement(pai, tag, atributos)
+        if texto is not None:
+            elemento.text = str(texto)
+    except ValueError as exc:
+        # Defesa em profundidade: a entrada da API já recusa o texto que o XML não aceita (`app.core.texto_limpo`), mas
+        # o gerador também é chamado com dado relido do banco, gravado antes daquela conferência.
+        raise ErroDCe(f"{tag}: caractere fora do leiaute", regra=REGRA_XSD) from exc
     return elemento
 
 

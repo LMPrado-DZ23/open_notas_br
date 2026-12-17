@@ -575,7 +575,14 @@ def criar_app() -> FastAPI:
         """
         from fastapi.encoders import jsonable_encoder
 
-        erros = jsonable_encoder(exc.errors())
+        # Corpo que não é texto (bytes fora de UTF-8) chega aqui como `input` em bytes: o codificador tentaria decodificá-lo
+        # (500) e, decodificado, ecoaria o que o cliente mandou. Sai o `input`; ficam o campo e o motivo.
+        erros = jsonable_encoder(
+            [
+                {k: v for k, v in erro.items() if not isinstance(v, bytes | bytearray)}
+                for erro in exc.errors()
+            ]
+        )
         if request.url.path in ROTAS_COM_SEGREDO_NO_CORPO or request.url.path.startswith(
             PREFIXOS_COM_DADO_DO_CONSUMIDOR
         ):

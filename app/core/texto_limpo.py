@@ -7,7 +7,8 @@ O XML 1.0 (§2.2, produção `Char`) só admite tab, LF, CR, U+0020 a U+D7FF, U+
 É uma dependência da aplicação (`FastAPI(dependencies=...)`), resolvida **antes** das da rota, e não um middleware nem um
 tipo de campo:
 
-- o FastAPI já leu o corpo e o guardou na requisição: `request.json()` aqui não lê nem interpreta de novo;
+- só confere o corpo da rota que declara corpo ou formulário, que o FastAPI já leu e guardou na requisição: nada é
+  lido a mais, e a rota sem corpo não lê o que vier nele;
 - vale para toda rota, inclusive a que aceita dicionário livre (`dados` do evento v2), que um tipo de campo não alcança;
 - a recusa é `ErroDeCliente`, com o formato e a métrica de sempre.
 
@@ -28,10 +29,17 @@ _FORA_DO_XML = re.compile("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ff
 _FORMULARIO = ("multipart/form-data", "application/x-www-form-urlencoded")
 #: O caminho leva nomes de campo mandados pelo cliente: só o começo, para a mensagem não crescer com eles.
 _MAIOR_CAMINHO = 200
+#: Níveis de objeto e lista no corpo JSON. Nenhum pedido do motor passa de uma dezena; o `json` do Python estoura a
+#: pilha (`RecursionError`) alguns milhares abaixo, e o 500 que isso dava fica no limite daqui.
+PROFUNDIDADE_MAXIMA = 64
 
 #: Elo do caminho: (elo de cima, nome ou índice). Encadeado, e não copiado a cada nível: o custo não cresce com a
 #: profundidade, que é do cliente.
 type Elo = tuple[Elo | None, str | int]
+
+
+class ProfundidadeExcedida(ValueError):
+    """O corpo JSON passa de `PROFUNDIDADE_MAXIMA` níveis."""
 
 
 def texto_invalido(texto: str) -> bool:
@@ -42,11 +50,13 @@ def texto_invalido(texto: str) -> bool:
 def campo_invalido(valor: Any, raiz: str) -> str | None:
     """Caminho do primeiro texto inválido do JSON (`corpo.itens[2].descricao`), em qualquer profundidade, ou `None`.
 
-    Percorre com pilha, não com recursão. Nome de campo inválido é dito pelo objeto que o contém.
+    Percorre com pilha, não com recursão; mais de `PROFUNDIDADE_MAXIMA` níveis é `ProfundidadeExcedida`. Nome de campo inválido é dito pelo objeto que o contém.
     """
-    pilha: list[tuple[Any, Elo]] = [(valor, (None, raiz))]
+    pilha: list[tuple[Any, Elo, int]] = [(valor, (None, raiz), 0)]
     while pilha:
-        atual, elo = pilha.pop()
+        atual, elo, nivel = pilha.pop()
+        if isinstance(atual, dict | list) and nivel >= PROFUNDIDADE_MAXIMA:
+            raise ProfundidadeExcedida
         if isinstance(atual, str):
             if texto_invalido(atual):
                 return _escrito(elo)
@@ -54,9 +64,9 @@ def campo_invalido(valor: Any, raiz: str) -> str | None:
             for nome in atual:
                 if texto_invalido(nome):
                     return f"{_escrito(elo)} (nome de campo)"
-            pilha.extend((item, (elo, nome)) for nome, item in reversed(atual.items()))
+            pilha.extend((item, (elo, nome), nivel + 1) for nome, item in reversed(atual.items()))
         elif isinstance(atual, list):
-            pilha.extend((atual[i], (elo, i)) for i in range(len(atual) - 1, -1, -1))
+            pilha.extend((atual[i], (elo, i), nivel + 1) for i in range(len(atual) - 1, -1, -1))
     return None
 
 
@@ -83,6 +93,14 @@ def _recusar(campo: str) -> ErroDeCliente:
     )
 
 
+def _fundo_demais() -> ErroDeCliente:
+    return ErroDeCliente(
+        CodigoErro.PEDIDO_INVALIDO,
+        detalhe=f"o corpo JSON passa de {PROFUNDIDADE_MAXIMA} níveis de objeto e lista; nada foi gravado nem enviado",
+        detalhes=[{"campo": "corpo", "regra": f"no máximo {PROFUNDIDADE_MAXIMA} níveis"}],
+    )
+
+
 def _exigir(raiz: str, pares: Iterable[tuple[str, Any]]) -> None:
     for nome, valor in pares:
         if texto_invalido(nome):
@@ -95,6 +113,9 @@ async def exigir_texto_limpo(request: Request) -> None:
     """Dependência da aplicação: caminho, consulta e corpo (JSON ou campos de formulário)."""
     _exigir("caminho", request.path_params.items())
     _exigir("consulta", request.query_params.multi_items())
+    if getattr(request.scope.get("route"), "body_field", None) is None:
+        # A rota não recebe corpo: ele não é lido aqui (nem o upload que um anônimo mandasse para forçar a leitura).
+        return
     if request.headers.get("content-type", "").lower().startswith(_FORMULARIO):
         # O arquivo é de quem o lê (o CSV do lote confere as próprias linhas); o nome dele é texto do pedido.
         for nome, valor in (await request.form()).multi_items():
@@ -102,11 +123,22 @@ async def exigir_texto_limpo(request: Request) -> None:
         return
     try:
         corpo = await request.json()
-    except (ValueError, RecursionError):
+    except RecursionError:
+        raise _fundo_demais() from None
+    except ValueError:
         return  # sem corpo, ou corpo que não é JSON: quem responde é a rota, como sempre
-    campo = campo_invalido(corpo, "corpo")
+    try:
+        campo = campo_invalido(corpo, "corpo")
+    except ProfundidadeExcedida:
+        raise _fundo_demais() from None
     if campo is not None:
         raise _recusar(campo)
 
 
-__all__ = ["campo_invalido", "exigir_texto_limpo", "texto_invalido"]
+__all__ = [
+    "PROFUNDIDADE_MAXIMA",
+    "ProfundidadeExcedida",
+    "campo_invalido",
+    "exigir_texto_limpo",
+    "texto_invalido",
+]

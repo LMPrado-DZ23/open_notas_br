@@ -16,7 +16,12 @@ from typing import Any
 import pytest
 from app.batches.csv import ler_csv
 from app.core.modelos_producao import MODELOS_HABILITAVEIS
-from app.core.texto_limpo import campo_invalido, texto_invalido
+from app.core.texto_limpo import (
+    PROFUNDIDADE_MAXIMA,
+    ProfundidadeExcedida,
+    campo_invalido,
+    texto_invalido,
+)
 from app.db.models.numeracao import NumeracaoIdentidade, NumeracaoNFe
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -148,12 +153,15 @@ class TestConferencia:
     def test_caminho_do_primeiro(self, valor: Any, campo: str | None) -> None:
         assert campo_invalido(valor, "corpo") == campo
 
-    def test_profundidade_do_cliente_nao_estoura_a_pilha(self) -> None:
+    def test_profundidade_maxima(self) -> None:
         fundo: Any = "\x00"
-        for _ in range(50_000):
+        for _ in range(PROFUNDIDADE_MAXIMA):
             fundo = [fundo]
-        campo = campo_invalido(fundo, "corpo")
-        assert campo is not None and campo.startswith("corpo[0][0]") and len(campo) == 200
+        assert campo_invalido(fundo, "corpo") == "corpo" + "[0]" * PROFUNDIDADE_MAXIMA
+        with pytest.raises(ProfundidadeExcedida):
+            campo_invalido([fundo], "corpo")
+        with pytest.raises(ProfundidadeExcedida):
+            campo_invalido({"a": fundo}, "corpo")
 
 
 class TestInventario:
@@ -257,11 +265,12 @@ class TestForaDoCorpoJson:
         )
         _recusado(nome, "formulario.arquivo", sem="a\x01")
 
-    async def test_mcp_recebe_a_mesma_recusa(self, emissor) -> None:
+    async def test_mcp_responde_pelo_protocolo(self, emissor) -> None:
+        """O `/mcp` lê o próprio corpo; as rotas que ele chama por dentro passam pela conferência."""
         resposta = await emissor["cliente"].post(
             "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": RUIM}
         )
-        _recusado(resposta, "corpo.method")
+        assert resposta.status_code == 200 and resposta.json()["error"]["code"] == -32601
 
     @pytest.mark.parametrize(
         ("conteudo", "tipo"),
@@ -284,7 +293,7 @@ class TestForaDoCorpoJson:
         assert resposta.status_code in (400, 422), resposta.text
         assert "detalhes" not in resposta.json()
 
-    @pytest.mark.parametrize("corpo", [b"{", b"[" * 200_000], ids=["quebrado", "fundo-demais"])
+    @pytest.mark.parametrize("corpo", [b"{", b"[1, 2"], ids=["quebrado", "sem-fecho"])
     async def test_rota_sem_corpo_ignora_o_corpo_que_nao_se_le(self, emissor, corpo: bytes) -> None:
         resposta = await emissor["cliente"].request(
             "GET", "/health/live", content=corpo, headers={"Content-Type": "application/json"}
@@ -292,7 +301,96 @@ class TestForaDoCorpoJson:
         assert resposta.status_code == 200, resposta.text
 
 
+#: Rotas com corpo JSON, uma de cada regra de redação do 422 (`app/main.py`) e uma sem redação.
+ROTAS_DE_CORPO = [
+    ("POST", "/v1/nfe/emitir"),
+    ("POST", "/v1/bpe/emitir"),
+    ("POST", "/v1/dce/emitir"),
+    ("POST", "/v1/nfag/emitir"),
+    ("POST", "/v1/credenciais-municipais"),
+    ("PUT", "/v1/me/responsavel-tecnico/csrt"),
+    ("PUT", "/v2/nfce/credenciais/csc"),
+    ("POST", "/v1/emissoes"),
+]
+FORA_DO_UTF8 = b"\xff\xfe\x00CPF11144477735"
+
+
+class TestCorpoIlegivel:
+    @pytest.mark.parametrize(("metodo", "rota"), ROTAS_DE_CORPO, ids=[r for _, r in ROTAS_DE_CORPO])
+    @pytest.mark.parametrize("tipo", ["application/octet-stream", "text/plain", "application/json"])
+    async def test_fora_do_utf8_e_422_sem_ecoar_os_bytes(
+        self, emissor, metodo: str, rota: str, tipo: str
+    ) -> None:
+        resposta = await emissor["cliente"].request(
+            metodo,
+            rota,
+            content=FORA_DO_UTF8,
+            headers={"Content-Type": tipo, "Idempotency-Key": "texto-utf8-0001"},
+        )
+        assert resposta.status_code in (400, 422), resposta.text
+        assert "11144477735" not in resposta.text and "\\uff" not in resposta.text.lower()
+
+    @pytest.mark.parametrize(
+        ("metodo", "rota", "status"),
+        [("POST", "/v1/nfe/emitir", 422), ("POST", "/mcp", 400)],
+    )
+    async def test_json_fundo_demais_e_recusado_sem_500(
+        self, emissor, metodo: str, rota: str, status: int
+    ) -> None:
+        """Rota com corpo: o limite comum (422); o `/mcp`, que lê o próprio corpo: o erro de JSON do protocolo."""
+        for niveis in (PROFUNDIDADE_MAXIMA + 1, 100_000):
+            resposta = await emissor["cliente"].request(
+                metodo,
+                rota,
+                content="[" * niveis + "]" * niveis,
+                headers={"Content-Type": "application/json", "Idempotency-Key": "texto-fundo-01"},
+            )
+            assert resposta.status_code in (400, status), (rota, niveis, resposta.text)
+            assert resposta.status_code != 500
+
+    async def test_no_limite_da_profundidade_passa_para_a_rota(self, emissor) -> None:
+        corpo: Any = {"x": 1}
+        for _ in range(PROFUNDIDADE_MAXIMA - 1):
+            corpo = [corpo]
+        resposta = await emissor["cliente"].post(
+            "/v1/nfe/emitir", json=corpo, headers={"Idempotency-Key": "texto-fundo-02"}
+        )
+        assert resposta.status_code == 422 and "detalhes" not in resposta.json(), resposta.text
+
+
+class TestRotaSemCorpo:
+    async def test_corpo_de_rota_sem_corpo_nao_e_lido(self, emissor, monkeypatch) -> None:
+        """Um anônimo não força leitura nem spool em disco mandando upload para rota que não o recebe."""
+        from starlette.requests import Request
+
+        lidos: list[str] = []
+        for metodo in ("body", "json", "form"):
+            original = getattr(Request, metodo)
+
+            def espiao(self, *a: Any, _m: str = metodo, _o: Any = original, **k: Any) -> Any:
+                lidos.append(_m)
+                return _o(self, *a, **k)
+
+            monkeypatch.setattr(Request, metodo, espiao)
+        grande = b"x" * 2_000_000
+        for tipo, corpo in (
+            ("application/json", b"[" + b'"\\u0000",' * 1000 + b"1]"),
+            ("multipart/form-data; boundary=b", b"--b\r\n" + grande + b"\r\n--b--\r\n"),
+        ):
+            resposta = await emissor["cliente"].request(
+                "GET", "/health/live", content=corpo, headers={"Content-Type": tipo}
+            )
+            assert resposta.status_code == 200, resposta.text
+        assert lidos == []
+
+
 class TestLoteCsv:
+    def test_valor_invalido_recusa_a_linha_e_as_outras_seguem(self) -> None:
+        lote = ler_csv(csv_de("lote-0001,40.0\x000,Corte,,,", "lote-0002,40.00,Corte,,,"))
+        ruim, boa = lote.linhas
+        assert (ruim.erro, ruim.valor) == ("caractere que o XML 1.0 não aceita em: valor", None)
+        assert boa.valida and boa.valor == 40
+
     def test_linha_com_caractere_invalido_sai_sem_a_coluna(self) -> None:
         lote = ler_csv(csv_de("lote-000\x001,40.00,Corte\x08,,,", "lote-0002,40.00,Corte,,,"))
         ruim, boa = lote.linhas
