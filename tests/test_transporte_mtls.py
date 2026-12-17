@@ -44,6 +44,7 @@ from app.nfe.transporte_tenant import TransporteDoTenant, transporte_do_tenant
 from sqlalchemy import select, update
 
 from tests.cteos_comum import pedido as pedido_cteos
+from tests.dfe_servicos_comum import DOCUMENTOS
 from tests.envelope_comum import conferir_envelope
 from tests.mtls_local import CNPJ, SENHA, AcDeTeste, confiar_na_ac, confiar_no_cofre, iniciar
 from tests.nfe_comum import tenant_com_escopo
@@ -119,7 +120,9 @@ async def endpoints(sessao_db, servidor, monkeypatch) -> None:
     monkeypatch.setattr(
         dce_servicos, "url", lambda servico, *, tp_amb: servidor.url(f"ws/{servico}")
     )
-    for modelo, uf, servico in _LINHAS:
+    # Status da NFCom, da NFAg e da NFGás: o RS é atendido pela SVRS, a UF com fonte oficial nos três.
+    nucleo = [(doc.perfil.modelo, "RS", doc.perfil.ws_status) for doc in DOCUMENTOS]
+    for modelo, uf, servico in (*_LINHAS, *nucleo):
         sessao_db.add(
             WebserviceSefaz(
                 modelo=modelo,
@@ -1269,6 +1272,16 @@ LEITURAS = [
         ),
         200,
     ),
+    *(
+        (
+            f"{doc.slug}_status",
+            f"/{doc.slug}/status-servico",
+            f"/v1/{doc.slug}/status-servico?uf=RS&ambiente=homologacao",
+            doc.ret_status(),
+            200,
+        )
+        for doc in DOCUMENTOS
+    ),
 ]
 
 
@@ -1328,6 +1341,7 @@ _SOAP_DAS_LEITURAS = {
     "mdfe_nao_encerrados": servicos_soap.MDFE_CONS_NAO_ENC,
     "v2_status_servico": servicos_soap.NFE_STATUS,
     "dce_status": servicos_soap.DCE_STATUS,
+    **{f"{doc.slug}_status": doc.perfil.status for doc in DOCUMENTOS},
 }
 
 

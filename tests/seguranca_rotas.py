@@ -16,6 +16,7 @@ import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import cache
 from typing import Any
 
 import pytest
@@ -42,8 +43,10 @@ from app.db.models.produtor_rural import ProdutorRural
 from app.db.models.responsavel_tecnico import CsrtTenant
 from app.db.models.vendas import Venda
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
+from lxml import etree
 
 from notasbr.chave import montar_chave
+from tests import dce_comum
 from tests.nfe_comum import retorno_nfe, tenant_com_escopo
 from tests.test_apuracao import COMPETENCIA, preparar
 from tests.test_fase2_certificado import SENHA, gerar_pfx
@@ -536,6 +539,47 @@ def _documento(tenant_id: uuid.UUID, tipo: TipoDocumento, chave: str) -> FiscalD
     )
 
 
+@cache
+def _processados() -> dict[TipoDocumento, tuple[str, str]]:
+    """Chave e XML autorizado de verdade, montados pelo gerador de cada documento (os dos testes do auxiliar): com eles
+    a rota do PDF responde o PDF, e não o mesmo erro para o dono e para quem tem vínculo."""
+    from app.certificates.cofre import CertificadoA1
+    from app.dce.autorizacao import montar_proc
+
+    from tests import (
+        test_dace,
+        test_danfag,
+        test_danfecom,
+        test_danfgas,
+        test_nf3e_danf3e,
+    )
+
+    certificado = CertificadoA1.de_pfx(gerar_pfx(), SENHA)
+    nf3e = test_nf3e_danf3e._proc(certificado)[1]
+    chave_dce, dce = test_dace._xml(certificado, ambiente="2")
+    achados = {
+        TipoDocumento.NFCOM: test_danfecom._xml(),
+        TipoDocumento.NFAG: test_danfag._xml(protocolo=True),
+        TipoDocumento.NFGAS: test_danfgas._xml(protocolo=True),
+        TipoDocumento.NF3E: nf3e,
+        TipoDocumento.DCE: montar_proc(dce, dce_comum.prot_dce(chave_dce).encode()),
+    }
+    saida = {}
+    for tipo, xml in achados.items():
+        chave = re.search(rb'Id="[A-Za-z0-9]*?([0-9]{44})"', xml)
+        assert chave is not None, tipo
+        saida[tipo] = (chave[1].decode(), xml.decode("utf-8"))
+    return saida
+
+
+def _documento_real(tenant_id: uuid.UUID, tipo: TipoDocumento, chave: str) -> FiscalDocument:
+    """O documento do cenário com o XML real, na chave do cenário (a UF dela é a dos endpoints cadastrados)."""
+    documento = _documento(tenant_id, tipo, chave)
+    propria, xml = _processados()[tipo]
+    documento.xml_assinado = documento.xml_autorizado = xml.replace(propria, chave)
+    return documento
+
+
 @pytest.fixture
 async def cenario(cliente, app_teste, sessao_db):
     from app.core.resiliencia import registro_padrao
@@ -662,7 +706,7 @@ async def cenario(cliente, app_teste, sessao_db):
     chave_nfag = _chave("75", 8)
     chave_nfgas = _chave("76", 9)
     chave_nf3e = _chave("66", 97)
-    nf3e = _documento(tenant_a, TipoDocumento.NF3E, chave_nf3e)
+    nf3e = _documento_real(tenant_a, TipoDocumento.NF3E, chave_nf3e)
     chave_dce = _chave("99", 10)
     nfce = _documento(tenant_a, TipoDocumento.NFCE, chave_nfce)
     nfe = _documento(tenant_a, TipoDocumento.NFE, chave_nfe)
@@ -673,11 +717,11 @@ async def cenario(cliente, app_teste, sessao_db):
             _documento(tenant_a, TipoDocumento.CTE, chave_cte),
             _documento(tenant_a, TipoDocumento.MDFE, chave_mdfe),
             _documento(tenant_a, TipoDocumento.CTE_OS, chave_cteos),
-            nfcom := _documento(tenant_a, TipoDocumento.NFCOM, chave_nfcom),
-            nfag := _documento(tenant_a, TipoDocumento.NFAG, chave_nfag),
-            nfgas := _documento(tenant_a, TipoDocumento.NFGAS, chave_nfgas),
+            nfcom := _documento_real(tenant_a, TipoDocumento.NFCOM, chave_nfcom),
+            nfag := _documento_real(tenant_a, TipoDocumento.NFAG, chave_nfag),
+            nfgas := _documento_real(tenant_a, TipoDocumento.NFGAS, chave_nfgas),
             nf3e,
-            dce := _documento(tenant_a, TipoDocumento.DCE, chave_dce),
+            dce := _documento_real(tenant_a, TipoDocumento.DCE, chave_dce),
         ]
     )
     await sessao_db.flush()
@@ -747,6 +791,18 @@ async def cenario(cliente, app_teste, sessao_db):
             '<retEvento xmlns="http://www.portalfiscal.inf.br/nfe" versao="1.00"><infEvento>'
             "<cStat>135</cStat><nProt>135260000000002</nProt></infEvento></retEvento>"
         ),
+    )
+    dce_proc = etree.fromstring((dce.xml_autorizado or "").encode())
+    dce.xml_assinado = etree.tostring(dce_proc[0]).decode()
+    dce_evento = NfeEvento(
+        tenant_id=tenant_a,
+        fiscal_document_id=dce.id,
+        tipo_evento="110111",
+        sequencia=1,
+        cstat="135",
+        protocolo_evento=dce_comum.PROTOCOLO_EVENTO,
+        xml_evento="<eventoDCe/>",
+        proc_evento=dce_comum.proc_cancelamento(dce),
     )
     entrega_a = WebhookDelivery(
         tenant_id=tenant_a,
@@ -913,6 +969,7 @@ async def cenario(cliente, app_teste, sessao_db):
             nfgas_v2,
             dce_v2,
             nfe_evento,
+            dce_evento,
             entrega_a,
             recebido_a,
             venda_a,

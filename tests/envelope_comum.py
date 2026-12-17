@@ -23,9 +23,9 @@ _NS_FISCAIS = {
     "http://www.portalfiscal.inf.br/cte",
     "http://www.portalfiscal.inf.br/mdfe",
     "http://www.portalfiscal.inf.br/nfcom",
-    "http://www.portalfiscal.inf.br/nf3e",
     "http://www.portalfiscal.inf.br/nfag",
     "http://www.portalfiscal.inf.br/nfgas",
+    "http://www.portalfiscal.inf.br/nf3e",
     "http://www.portalfiscal.inf.br/dce",
 }
 
