@@ -53,6 +53,7 @@ from app.nfse.evento import (
     assinar_pedido_evento,
     construir_pedido_evento,
     id_pedido_evento,
+    prova_do_evento,
 )
 from app.nfse.executor import em_thread
 from app.nfse.servico import como_ambiguo, sem_veredito_da_sefin
@@ -223,7 +224,11 @@ async def cancelar(
         if em_voo is None:
             raise ErroDeCancelamento("esta fatura já está cancelada")
         resposta, erro = await _cancelar_na_sefin(
-            cliente, chave, assinado, consultar_antes=em_voo.consultar_antes
+            cliente,
+            chave,
+            assinado,
+            ambiente=tp_amb(documento.ambiente),
+            consultar_antes=em_voo.consultar_antes,
         )
     finally:
         if adapter is None:
@@ -271,16 +276,17 @@ async def cancelar(
 
 
 async def _cancelar_na_sefin(
-    cliente: SefinAdapter, chave: str, assinado: bytes, *, consultar_antes: bool
+    cliente: SefinAdapter, chave: str, assinado: bytes, *, ambiente: str, consultar_antes: bool
 ) -> tuple[RespostaEvento | None, ErroSefin | None]:
     """Toda a rede do cancelamento, sem trava nenhuma: `(evento registrado ou None, erro ou None)`.
 
     Com pedido anterior sem desfecho, a SEFIN é consultada antes. Só o 404 do evento libera um novo envio: consulta que
-    falhou não prova nada, e o erro devolvido é ambíguo, para o próximo pedido consultar de novo.
+    falhou não prova nada, e o erro devolvido é ambíguo, para o próximo pedido consultar de novo. O mesmo vale para o evento
+    de outra nota, tipo ou ambiente (`prova_do_evento`).
     """
     if consultar_antes:
         try:
-            registrado = await _evento_registrado(cliente, chave)
+            registrado = await _evento_registrado(cliente, chave, ambiente)
         except ErroSefin as erro:
             return None, ErroSefin(
                 TipoErroFiscal.AMBIGUO,
@@ -292,7 +298,9 @@ async def _cancelar_na_sefin(
         if registrado is not None:
             return registrado, None
     try:
-        return await em_thread(cliente.registrar_evento, chave, assinado), None
+        resposta = await em_thread(cliente.registrar_evento, chave, assinado)
+        _exigir_prova(resposta.evento_xml, chave, ambiente)
+        return resposta, None
     except ErroSefin as falha:
         # A conexão caiu depois do envio, ou a resposta não diz o que houve: o evento pode estar registrado. Depois de
         # um pedido sem desfecho, a recusa também é conferida: pode ser a de evento que já existe.
@@ -300,16 +308,30 @@ async def _cancelar_na_sefin(
         if not (sem_veredito or consultar_antes):
             return None, falha
         try:
-            registrado = await _evento_registrado(cliente, chave)
+            registrado = await _evento_registrado(cliente, chave, ambiente)
             return registrado, como_ambiguo(falha) if sem_veredito else falha
         except ErroSefin:
             return None, como_ambiguo(falha)
 
 
-async def _evento_registrado(cliente: SefinAdapter, chave: str) -> RespostaEvento | None:
+def _exigir_prova(xml: bytes, chave: str, ambiente: str) -> None:
+    if not prova_do_evento(xml, chave=chave, tipo=TIPO_CANCELAMENTO, ambiente=ambiente):
+        raise ErroSefin(
+            TipoErroFiscal.RESPOSTA_INVALIDA,
+            "o evento devolvido pela SEFIN não prova o cancelamento desta nota",
+            ambiente=ambiente,
+        )
+
+
+async def _evento_registrado(
+    cliente: SefinAdapter, chave: str, ambiente: str
+) -> RespostaEvento | None:
     """O evento de cancelamento que a SEFIN registrou; `None` se ela diz que não existe. `ErroSefin` não diz nada."""
     xml = await em_thread(cliente.consultar_evento, chave, TIPO_CANCELAMENTO, 1)
-    return RespostaEvento(evento_xml=xml) if xml else None
+    if not xml:
+        return None
+    _exigir_prova(xml, chave, ambiente)
+    return RespostaEvento(evento_xml=xml)
 
 
 async def _registrar_falha_de_cancelamento(

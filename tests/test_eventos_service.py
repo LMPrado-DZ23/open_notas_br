@@ -21,6 +21,8 @@ from app.nfse.adapter import RespostaEvento
 from app.nfse.errors import ErroSefin, TipoErroFiscal
 from app.nfse.eventos_tipos import ErroDeEventoCatalogo
 
+from tests.nfse_evento_comum import evento_registrado
+
 TENANT = SimpleNamespace(id=uuid.uuid4())
 CONF = SimpleNamespace(sefin_base_url="", sefin_permitir_host_nao_oficial=False)
 CODIGO_CONTRIBUINTE = "202201"
@@ -139,7 +141,10 @@ def _preparar(monkeypatch, *, certificado=None, erro=None):
             self.chamadas.append(operacao)
             if erro is not None:
                 raise erro
-            return RespostaEvento(evento_xml=b"<e/>", data_processamento="2026-11-28")
+            return RespostaEvento(
+                evento_xml=evento_registrado(chave, tipo=CODIGO_CONTRIBUINTE),
+                data_processamento="2026-11-28",
+            )
 
         def fechar(self) -> None:
             return None
@@ -249,6 +254,28 @@ class TestRegistrar:
         falhas = [e for e in sessao.adicionados if e.tipo == f"evento_{CODIGO_CONTRIBUINTE}_falhou"]
         assert falhas and falhas[0].status == "falhou"
 
+    async def test_evento_de_outra_nota_nao_e_gravado(self, monkeypatch) -> None:
+        """A SEFIN devolve o evento de outra nota: fica a falha ambígua na trilha, nunca o registro."""
+        adapter = _preparar(monkeypatch)
+        adapter.registrar_evento = lambda *_a, **_k: RespostaEvento(
+            evento_xml=evento_registrado("9" * 50, tipo=CODIGO_CONTRIBUINTE)
+        )
+        sessao = SessaoFila(ResultadoFalso(_documento()))
+
+        with pytest.raises(ErroSefin) as erro:
+            await servico.registrar(
+                sessao,
+                TENANT,
+                _invoice(),
+                codigo=CODIGO_CONTRIBUINTE,
+                campos={},
+                adapter=adapter,
+                settings=CONF,
+            )
+
+        assert erro.value.tipo is TipoErroFiscal.AMBIGUO
+        assert [e.tipo for e in sessao.adicionados] == [f"evento_{CODIGO_CONTRIBUINTE}_falhou"]
+
     async def test_sem_adapter_monta_e_fecha_cliente(self, monkeypatch) -> None:
         _preparar(monkeypatch)
         fechados: list[bool] = []
@@ -258,7 +285,10 @@ class TestRegistrar:
                 pass
 
             def registrar_evento(self, chave, xml, operacao=""):
-                return RespostaEvento(evento_xml=b"<e/>", data_processamento="2026-11-28")
+                return RespostaEvento(
+                    evento_xml=evento_registrado(chave, tipo=CODIGO_CONTRIBUINTE),
+                    data_processamento="2026-11-28",
+                )
 
             def fechar(self) -> None:
                 fechados.append(True)

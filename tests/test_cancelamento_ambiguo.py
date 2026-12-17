@@ -16,6 +16,7 @@ from app.nfse.adapter import SefinMockAdapter
 from app.nfse.errors import ErroSefin, TipoErroFiscal
 from app.nfse.resiliencia import registro_padrao
 
+from tests.nfse_evento_comum import evento_registrado
 from tests.test_emissoes_ramos import (
     cabecalho,
     configurar,
@@ -26,11 +27,6 @@ from tests.test_emissoes_ramos import (
 
 MOTIVO = "Cliente desistiu do servico antes da execucao"
 CORPO = {"c_motivo": "1", "x_motivo": MOTIVO}
-EVENTO = (
-    b'<?xml version="1.0" encoding="UTF-8"?>'
-    b'<evento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">'
-    b"<infEvento><chNFSe>chave</chNFSe></infEvento></evento>"
-)
 
 
 @pytest.fixture(autouse=True)
@@ -66,7 +62,7 @@ async def test_evento_registrado_e_recuperado_como_sucesso(cliente, pronto, monk
 
     def consultar_acha(self, chave, tipo, n_seq=1):
         consultas.append(tipo)
-        return EVENTO
+        return evento_registrado(chave)
 
     monkeypatch.setattr(SefinMockAdapter, "registrar_evento", registrar_cai)
     monkeypatch.setattr(SefinMockAdapter, "consultar_evento", consultar_acha)

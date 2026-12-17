@@ -28,6 +28,7 @@ como `AUTENTICACAO`, não como indisponibilidade.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Protocol, runtime_checkable
@@ -639,7 +640,9 @@ class SefinMockAdapter:
         xml = (
             b'<?xml version="1.0" encoding="UTF-8"?>'
             b'<evento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="' + versao + b'">'
-            b"<infEvento><chNFSe>" + chave.encode() + b"</chNFSe></infEvento></evento>"
+            b"<infEvento><nSeqEvento>1</nSeqEvento>"
+            + re.sub(rb"^\s*<\?xml[^>]*\?>", b"", pedido_assinado)
+            + b"</infEvento></evento>"
         )
         self._eventos[(chave, "CANCELAMENTO", 1)] = xml
         return RespostaEvento(evento_xml=xml, data_processamento="2026-11-25T12:01:00-03:00")
