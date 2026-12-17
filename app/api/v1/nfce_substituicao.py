@@ -30,7 +30,7 @@ from app.api.v1.nfe_emissao import obter_transporte
 from app.api.v1.nfe_eventos import _emitente
 from app.certificates import service as certificados
 from app.contingencia.servico import url_do_servico
-from app.contrato_v2.reconsulta import CSTAT_EVENTO_REGISTRADO
+from app.contrato_v2.reconsulta import CSTAT_CANCELAMENTO_HOMOLOGADO
 from app.core import auditoria, xml_seguro
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -85,8 +85,8 @@ class CancelamentoSubstituicaoOut(BaseModel):
     cancelamento_a_confirmar: bool = Field(
         default=False,
         description=(
-            "true quando o autorizador diz que o evento já consta (573), mas a consulta de situação não trouxe a "
-            "prova: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo"
+            "true quando o autorizador diz que o evento já consta (573), ou o homologa fora de prazo (155) sem a "
+            "prova completa, e a consulta de situação não a trouxe: a nota não foi marcada como cancelada. Repita o pedido para consultar de novo"
         ),
     )
 
@@ -101,13 +101,13 @@ def _chave_referenciada(evento: NfeEvento) -> str | None:
 async def _ja_registrado(
     db: AsyncSession, *, documento_id: uuid.UUID, chave: str, chave_substituta: str
 ) -> CancelamentoSubstituicaoOut | None:
-    """O mesmo cancelamento por substituição já registrado com prova (135): a repetição devolve o mesmo evento."""
+    """O mesmo cancelamento por substituição já registrado com prova (135 ou 155): a repetição devolve o mesmo evento."""
     registrados = (
         await db.scalars(
             select(NfeEvento).where(
                 NfeEvento.fiscal_document_id == documento_id,
                 NfeEvento.tipo_evento == TP_CANCELAMENTO_SUBSTITUICAO,
-                NfeEvento.cstat.in_(CSTAT_EVENTO_REGISTRADO),
+                NfeEvento.cstat.in_(CSTAT_CANCELAMENTO_HOMOLOGADO),
                 NfeEvento.protocolo_evento.is_not(None),
             )
         )

@@ -291,6 +291,17 @@ def validar_env_evento_substituicao(xml: bytes, *, schemas_dir=None) -> None:
     )
 
 
+def proc_evento_valido(xml: bytes, *, tipo: str) -> bool:
+    """`procEventoNFe` válido no schema oficial; o do 110112 também no próprio, que fecha o `detEvento`."""
+    try:
+        validar_xml(xml, arquivo="procEventoNFe_v1.00.xsd", versao="evento-1.00")
+        if tipo == TP_CANCELAMENTO_SUBSTITUICAO:
+            validar_xml(xml, arquivo="procEventoCancSubst_v1.00.xsd", versao=PASTA_CANCSUBST)
+    except ErroValidacaoNFe:
+        return False
+    return True
+
+
 @dataclass(frozen=True, slots=True)
 class ResultadoEvento:
     """Desfecho de um evento no retorno do lote."""
@@ -404,6 +415,7 @@ __all__ = [
     "interpretar_retorno",
     "montar_env_evento",
     "montar_evento",
+    "proc_evento_valido",
     "validar_env_evento",
     "validar_env_evento_substituicao",
 ]

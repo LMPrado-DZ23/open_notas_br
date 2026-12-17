@@ -297,14 +297,112 @@ async def test_retorno_sem_o_evento(lote, cliente, tenant_pronto, sefaz) -> None
     assert len(await _eventos()) == (1 if lote == "128" else 0)
 
 
-async def test_155_fica_pendente_e_a_repeticao_busca_a_prova(cliente, tenant_pronto, sefaz) -> None:
-    sefaz.resposta = retorno_evento(chave=CHAVE, cstat="155", motivo="Homologado fora de prazo")
-    assert (await _cancelar(cliente, tenant_pronto)).status_code == 422
-    [pendente] = await _eventos()
-    assert (pendente.cstat, pendente.reservado_ate) == (None, None)
-    sefaz.resposta = None
+FORA_DO_PRAZO = retorno_evento(
+    chave=CHAVE, cstat="155", motivo="Cancelamento homologado fora de prazo"
+)
+
+
+async def test_155_com_prova_cancela_como_o_135(cliente, tenant_pronto, sefaz) -> None:
+    """MOC 7.0 Visão Geral, §5.9.4, p. 109: a SEFAZ pode aceitar o cancelamento fora de prazo, com o 155."""
+    sefaz.resposta = FORA_DO_PRAZO
+    resposta = await _cancelar(cliente, tenant_pronto)
+    assert resposta.status_code == 200, resposta.text
+    corpo = resposta.json()
+    assert (corpo["cstat"], corpo["registrado"], corpo["protocolo"]) == ("155", True, PROTOCOLO)
+    assert corpo["ja_estava_registrado"] is False and corpo["cancelamento_a_confirmar"] is False
+    [gravado] = await _eventos()
+    assert (gravado.cstat, gravado.protocolo_evento) == ("155", PROTOCOLO)
+    assert await _status() == "CANCELADA" and sefaz.consultas == 0
+    # A repetição devolve o gravado, com o mesmo cStat, sem outro envio.
+    repetida = (await _cancelar(cliente, tenant_pronto)).json()
+    assert (repetida["cstat"], repetida["ja_estava_registrado"]) == ("155", True)
+    assert len(sefaz.envios) == 1
+
+
+@pytest.mark.parametrize(
+    ("de", "para"),
+    [
+        (b"<nSeqEvento>1<", b"<nSeqEvento>2<"),
+        (b"<infEvento><tpAmb>2<", b"<infEvento><tpAmb>1<"),
+        (PROTOCOLO.encode(), b"13526000000009"),
+        (b"-03:00</dhRegEvento>", b"</dhRegEvento>"),
+        (
+            b"<verAplic>SVRS</verAplic><cOrgao>52</cOrgao><cStat>155",
+            b"<cOrgao>52</cOrgao><cStat>155",
+        ),
+        (b"<cStat>155<", b"<cStat>136<"),
+    ],
+    ids=["sequencia", "ambiente", "protocolo", "data", "xsd", "136"],
+)
+@pytest.mark.parametrize("consulta", ["acha", "nao_lista"])
+async def test_homologacao_sem_prova_completa_fica_a_confirmar(
+    consulta, de, para, cliente, tenant_pronto, sefaz
+) -> None:
+    """O retorno diz que registrou, mas não prova: a consulta decide, e sem ela nada é cancelado nem recusado.
+
+    O 136 (registro sem a NF-e na base: MOC 7.0, §5.8.5, p. 104) não cabe em cancelamento, que exige a nota (494).
+    """
+    assert FORA_DO_PRAZO.count(de) == 1, "o retorno sintético mudou"
+    sefaz.resposta, sefaz.processa = FORA_DO_PRAZO.replace(de, para), consulta == "acha"
+    resposta = await _cancelar(cliente, tenant_pronto)
+    assert resposta.status_code == 200, resposta.text
+    corpo = resposta.json()
+    assert sefaz.consultas == 1
+    [linha] = await _eventos()
+    if consulta == "acha":
+        assert corpo["registrado"] is True and corpo["ja_estava_registrado"] is False
+        assert (corpo["cstat"], linha.cstat, linha.protocolo_evento) == ("135", "135", PROTOCOLO)
+        assert await _status() == "CANCELADA"
+        return
+    assert corpo["registrado"] is False and corpo["cancelamento_a_confirmar"] is True
+    assert corpo["cstat"] in {"155", "136"} and corpo["protocolo"] is None
+    assert (linha.cstat, linha.reservado_ate) == (None, None)
+    assert await _status() == "AUTORIZADA"
+    # Repetir o pedido resolve quando a consulta passa a mostrar o evento.
+    sefaz.processa, sefaz.resposta = True, None
     assert (await _cancelar(cliente, tenant_pronto)).json()["registrado"] is True
+
+
+def test_o_136_registra_evento_mas_nao_cancelamento() -> None:
+    from app.contrato_v2 import reconsulta
+
+    assert "136" in reconsulta.cstat_registrado("110110")
+    assert reconsulta.cstat_registrado("110111") == reconsulta.cstat_registrado("110112")
+    assert reconsulta.cstat_registrado("110112") == {"135", "155"}
+
+
+async def test_carta_com_155_nao_e_sucesso(cliente, tenant_pronto, sefaz) -> None:
+    """O 155 é de cancelamento: na carta, o retorno não diz o que houve, e a linha fica para a repetição."""
+    sefaz.resposta = retorno_evento(chave=CHAVE, tipo="110110", cstat="155")
+    assert (await _carta(cliente, tenant_pronto)).status_code == 422
+    assert [e.cstat for e in await _eventos()] == [None]
+
+
+async def test_110112_com_155_e_prova_cancela(sefaz) -> None:
+    """NT 2018.004 v1.00, §2.8, p. 11: o 155 vale também para o cancelamento por substituição."""
+    sefaz.resposta = retorno_evento(chave=CHAVE, tipo="110112", cstat="155")
+    resultado = await _registrar(sefaz, "110112")
+    assert (resultado.cstat, resultado.registrado) == ("155", True)
     assert await _status() == "CANCELADA"
+
+
+def test_prova_completa_sem_o_retorno() -> None:
+    campos = {"chave": CHAVE, "tipo": "110111", "sequencia": 1, "tp_amb": "2"}
+    assert evento_servico._prova_completa(b"<evento/>", None, **campos) is False
+
+
+async def test_schema_do_proc_por_tipo(cliente, tenant_pronto, sefaz) -> None:
+    """O schema genérico aceita qualquer `detEvento`; o próprio do 110112 recusa o `detEvento` do 110111."""
+    from app.nfe.evento import proc_evento_valido
+
+    await _cancelar(cliente, tenant_pronto)
+    [gravado] = await _eventos()
+    evento = (gravado.xml_evento or "").split("?>")[-1]
+    proc = (
+        f'<procEventoNFe xmlns="{NS}" versao="1.00">{evento}{gravado.proc_evento}</procEventoNFe>'
+    )
+    assert proc_evento_valido(proc.encode(), tipo="110111") is True
+    assert proc_evento_valido(proc.encode(), tipo="110112") is False
 
 
 async def test_recusa_da_carta_repetida_libera_a_sequencia(cliente, tenant_pronto, sefaz) -> None:
@@ -551,3 +649,57 @@ async def test_v2_soap_fault_nao_prende_a_idempotencia(
     assert await _eventos() == []
     async with obter_sessionmaker()() as sessao:
         assert (await sessao.scalars(select(EventoV2))).all() == []
+
+
+async def test_v2_cancelamento_155_com_prova_fica_registrado(
+    cliente, tenant_pronto, transporte_falso
+) -> None:
+    corpo, documento = await _emitido(cliente, tenant_pronto, transporte_falso)
+    com_prova = FORA_DO_PRAZO.replace(CHAVE.encode(), documento["chave"].encode())
+
+    async def responder(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        return com_prova
+
+    transporte_falso["impl"] = responder
+    rota = f"/v2/nfe/documentos/{corpo['referencia']}"
+    resposta = await cliente.post(
+        f"{rota}/eventos",
+        json={
+            "tipo": "cancelamento",
+            "idempotencia": uuid.uuid4().hex,
+            "dados": {"justificativa": MOTIVO},
+        },
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert resposta.status_code == 201, resposta.text
+    assert resposta.json()["estado"] == "registrado"
+    assert resposta.json()["prova_evento"]["cStat"] == "155"
+    estado = await cliente.get(rota, headers=tenant_pronto["cabecalho"])
+    assert estado.json()["estado"] == "cancelado"
+
+
+async def test_v2_cancelamento_155_sem_prova_fica_incerto(
+    cliente, tenant_pronto, transporte_falso
+) -> None:
+    corpo, documento = await _emitido(cliente, tenant_pronto, transporte_falso)
+    sem_prova = FORA_DO_PRAZO.replace(CHAVE.encode(), documento["chave"].encode()).replace(
+        b"<nSeqEvento>1<", b"<nSeqEvento>2<"
+    )
+
+    async def responder(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        return sem_prova
+
+    transporte_falso["impl"] = responder
+    rota = f"/v2/nfe/documentos/{corpo['referencia']}"
+    resposta = await cliente.post(
+        f"{rota}/eventos",
+        json={
+            "tipo": "cancelamento",
+            "idempotencia": uuid.uuid4().hex,
+            "dados": {"justificativa": MOTIVO},
+        },
+        headers=tenant_pronto["cabecalho"],
+    )
+    assert resposta.json()["estado"] == "situacao_incerta", resposta.text
+    estado = await cliente.get(rota, headers=tenant_pronto["cabecalho"])
+    assert estado.json()["estado"] == "autorizado"
