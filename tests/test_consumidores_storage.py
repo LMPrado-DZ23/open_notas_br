@@ -84,6 +84,37 @@ DOWNLOADS = frozenset(
         "GET /v2/bpe/documentos/{referencia}/xml",
     }
 )
+#: PDF montado do XML guardado, que no cenário é real: o controle positivo é o PDF, não um erro igual para os dois.
+PDF_DE_XML_REAL = frozenset(
+    {
+        "GET /v1/nf3e/{chave}/pdf",
+        "GET /v1/nfcom/{chave}/danfecom",
+        "GET /v1/nfag/{chave}/danfag",
+        "GET /v1/nfgas/{chave}/danfgas",
+        "GET /v2/nf3e/documentos/{referencia}/pdf",
+        "GET /v2/nfcom/documentos/{referencia}/pdf",
+        "GET /v2/nfag/documentos/{referencia}/pdf",
+        "GET /v2/nfgas/documentos/{referencia}/pdf",
+        "GET /v1/bpe/{chave}/dabpe",
+        "GET /v1/bpe-ta/{chave}/dabpe",
+        "GET /v2/bpe/documentos/{referencia}/pdf",
+        "GET /v2/bpe-ta/documentos/{referencia}/pdf",
+    }
+)
+#: XML guardado do BP-e, do TM e do TA (assinado, autorizado ou o `protBPe`): o documento do cenário traz a prova de
+#: autorização, então o controle positivo é o XML do dono e o mesmo para o vinculado.
+XML_DE_BPE = frozenset(
+    {
+        "GET /v1/bpe/{chave}/xml",
+        "GET /v1/bpe-tm/{chave}/xml",
+        "GET /v1/bpe-ta/{chave}/protocolo",
+        "GET /v1/bpe-ta/{chave}/xml-assinado",
+        "GET /v2/bpe/documentos/{referencia}/xml",
+        "GET /v2/bpe-tm/documentos/{referencia}/xml",
+        "GET /v2/bpe-ta/documentos/{referencia}/protocolo",
+        "GET /v2/bpe-ta/documentos/{referencia}/xml-assinado",
+    }
+)
 _GERACAO = frozenset(
     {
         "POST /v1/representacoes",
@@ -152,6 +183,7 @@ class TestInventario:
 
     def test_todo_download_tem_ataque_no_cenario_bola(self) -> None:
         assert set(CASOS) >= DOWNLOADS | _POR_SOLICITANTE
+        assert DOWNLOADS >= PDF_DE_XML_REAL | XML_DE_BPE
 
 
 class TestDownloadPorConsumidor:
@@ -191,6 +223,12 @@ class TestDownloadPorConsumidor:
             f"{rota}: o vinculado de A deveria alcançar o arquivo de A"
         )
         assert do_vinculado.content == do_dono.content
+        if rota in PDF_DE_XML_REAL:
+            assert do_dono.status_code == 200, (rota, do_dono.text)
+            assert do_dono.content.startswith(b"%PDF")
+        if rota in XML_DE_BPE:
+            assert do_dono.status_code == 200, (rota, do_dono.text)
+            assert do_dono.content.lstrip().startswith(b"<")
 
 
 class TestExportacao:

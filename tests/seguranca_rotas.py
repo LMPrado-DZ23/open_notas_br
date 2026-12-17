@@ -16,6 +16,7 @@ import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import cache
 from typing import Any
 
 import pytest
@@ -558,25 +559,6 @@ def _sobrescrever_transportes(app) -> None:
                     app.dependency_overrides[getattr(modulo, nome)] = lambda: _Duble()
 
 
-_NS_BPE = "http://www.portalfiscal.inf.br/bpe"
-#: XML mínimo que o DABPE aceita (as divisões saem vazias): o download do BP-e lê o gravado, então o dono de A precisa
-#: de um documento que gere PDF. TA: o processado não existe, a prova é o `protBPe`.
-BPE_ASSINADO = f'<BPe xmlns="{_NS_BPE}"><infBPe/></BPe>'
-BPE_AUTORIZADO = f'<bpeProc xmlns="{_NS_BPE}">{BPE_ASSINADO}</bpeProc>'
-BPE_TA_ASSINADO = f'<BPeTA xmlns="{_NS_BPE}"><infBPe/></BPeTA>'
-BPE_TA_AUTORIZADO = f'<protBPe xmlns="{_NS_BPE}"><infProt/></protBPe>'
-BPE_TM_ASSINADO = f'<BPeTM xmlns="{_NS_BPE}"><infBPe/></BPeTM>'
-BPE_TM_AUTORIZADO = f'<bpeTMProc xmlns="{_NS_BPE}">{BPE_TM_ASSINADO}</bpeTMProc>'
-#: NFCom, NFAg e NFGás: raiz e `inf*` do leiaute, o mínimo para o documento auxiliar não recusar o XML guardado.
-_NS_NUCLEO = "http://www.portalfiscal.inf.br"
-NFCOM_ASSINADO = f'<NFCom xmlns="{_NS_NUCLEO}/nfcom"><infNFCom/></NFCom>'
-NFCOM_AUTORIZADO = f'<nfcomProc xmlns="{_NS_NUCLEO}/nfcom">{NFCOM_ASSINADO}</nfcomProc>'
-NFAG_ASSINADO = f'<NFAg xmlns="{_NS_NUCLEO}/nfag"><infNFAg/></NFAg>'
-NFAG_AUTORIZADO = f'<nfagProc xmlns="{_NS_NUCLEO}/nfag">{NFAG_ASSINADO}</nfagProc>'
-NFGAS_ASSINADO = f'<NFGas xmlns="{_NS_NUCLEO}/nfgas"><infNFGas/></NFGas>'
-NFGAS_AUTORIZADO = f'<nfgasProc xmlns="{_NS_NUCLEO}/nfgas">{NFGAS_ASSINADO}</nfgasProc>'
-
-
 def _documento(
     tenant_id: uuid.UUID,
     tipo: TipoDocumento,
@@ -597,6 +579,88 @@ def _documento(
         protocolo="135260000000001",
         xml_assinado=xml,
         xml_autorizado=autorizado,
+    )
+
+
+@cache
+def _processados() -> dict[TipoDocumento, tuple[str, str]]:
+    """Chave e XML autorizado de verdade, montados pelo gerador de cada documento (os dos testes do auxiliar): com eles
+    a rota do PDF responde o PDF, e não o mesmo erro para o dono e para quem tem vínculo."""
+    from app.certificates.cofre import CertificadoA1
+
+    from tests import test_danfag, test_danfecom, test_danfgas, test_nf3e_danf3e
+
+    nf3e = test_nf3e_danf3e._proc(CertificadoA1.de_pfx(gerar_pfx(), SENHA))[1]
+    achados = {
+        TipoDocumento.NFCOM: test_danfecom._xml(),
+        TipoDocumento.NFAG: test_danfag._xml(protocolo=True),
+        TipoDocumento.NFGAS: test_danfgas._xml(protocolo=True),
+        TipoDocumento.NF3E: nf3e,
+    }
+    saida = {}
+    for tipo, xml in achados.items():
+        chave = re.search(rb'Id="[A-Za-z0-9]*?([0-9]{44})"', xml)
+        assert chave is not None, tipo
+        saida[tipo] = (chave[1].decode(), xml.decode("utf-8"))
+    return saida
+
+
+def _documento_real(tenant_id: uuid.UUID, tipo: TipoDocumento, chave: str) -> FiscalDocument:
+    """O documento do cenário com o XML real, na chave do cenário (a UF dela é a dos endpoints cadastrados)."""
+    documento = _documento(tenant_id, tipo, chave)
+    propria, xml = _processados()[tipo]
+    documento.xml_assinado = documento.xml_autorizado = xml.replace(propria, chave)
+    return documento
+
+
+def _com_prova(assinado: bytes, raiz_proc: str | None) -> str:
+    """O autorizado do BP-e: `bpeProc`/`bpeTMProc` (assinado + `protBPe`); no TA não há processado, a prova é o `protBPe`."""
+    from lxml import etree
+
+    from tests import bpe_comum as c
+
+    raiz = etree.fromstring(assinado)
+    chave = raiz.find(f"{{{c.NS}}}infBPe").get("Id")[3:]
+    prot = c.prot_bpe(chave).replace("<protBPe", f'<protBPe xmlns="{c.NS}"', 1)
+    if raiz_proc is None:
+        return prot
+    proc = etree.Element(f"{{{c.NS}}}{raiz_proc}", nsmap={None: c.NS}, versao="1.00")
+    proc.append(raiz)
+    proc.append(etree.fromstring(prot.encode()))
+    return etree.tostring(proc).decode("utf-8")
+
+
+@cache
+def _processados_bpe() -> dict[str, tuple[str, str, str]]:
+    """BP-e, TM e TA montados pelos geradores (os dos testes do DABPE), com a prova de autorização: o controle positivo do
+    download é o XML e o PDF de verdade, e não o mesmo erro para o dono e para quem tem vínculo. Chave, assinado, autorizado."""
+    from app.certificates.cofre import CertificadoA1
+
+    from tests import test_bpe_dabpe, test_bpe_variantes_dabpe
+
+    cert = CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())
+    xmls = {
+        "bpe": (test_bpe_dabpe._xml(cert), "bpeProc"),
+        "bpe_tm": (test_bpe_variantes_dabpe._tm(cert), "bpeTMProc"),
+        "bpe_ta": (test_bpe_variantes_dabpe._ta(cert), None),
+    }
+    saida = {}
+    for nome, (assinado, proc) in xmls.items():
+        chave = re.search(rb'Id="BPe([0-9]{44})"', assinado)
+        assert chave is not None, nome
+        saida[nome] = (chave[1].decode(), assinado.decode("utf-8"), _com_prova(assinado, proc))
+    return saida
+
+
+def _documento_bpe(tenant_id: uuid.UUID, variante: str, chave: str) -> FiscalDocument:
+    """O BP-e (ou o TM, ou o TA) do cenário com o XML real e a prova de autorização, na chave do cenário."""
+    propria, assinado, autorizado = _processados_bpe()[variante]
+    return _documento(
+        tenant_id,
+        TipoDocumento.BPE,
+        chave,
+        xml=assinado.replace(propria, chave),
+        autorizado=autorizado.replace(propria, chave),
     )
 
 
@@ -727,7 +791,7 @@ async def cenario(cliente, app_teste, sessao_db):
     chave_nfag = _chave("75", 8)
     chave_nfgas = _chave("76", 9)
     chave_nf3e = _chave("66", 97)
-    nf3e = _documento(tenant_a, TipoDocumento.NF3E, chave_nf3e)
+    nf3e = _documento_real(tenant_a, TipoDocumento.NF3E, chave_nf3e)
     nfce = _documento(tenant_a, TipoDocumento.NFCE, chave_nfce)
     nfe = _documento(tenant_a, TipoDocumento.NFE, chave_nfe)
     sessao_db.add_all(
@@ -737,44 +801,12 @@ async def cenario(cliente, app_teste, sessao_db):
             _documento(tenant_a, TipoDocumento.CTE, chave_cte),
             _documento(tenant_a, TipoDocumento.MDFE, chave_mdfe),
             _documento(tenant_a, TipoDocumento.CTE_OS, chave_cteos),
-            bpe := _documento(
-                tenant_a, TipoDocumento.BPE, chave_bpe, xml=BPE_ASSINADO, autorizado=BPE_AUTORIZADO
-            ),
-            bpe_tm := _documento(
-                tenant_a,
-                TipoDocumento.BPE,
-                chave_bpe_tm,
-                xml=BPE_TM_ASSINADO,
-                autorizado=BPE_TM_AUTORIZADO,
-            ),
-            bpe_ta := _documento(
-                tenant_a,
-                TipoDocumento.BPE,
-                chave_bpe_ta,
-                xml=BPE_TA_ASSINADO,
-                autorizado=BPE_TA_AUTORIZADO,
-            ),
-            nfcom := _documento(
-                tenant_a,
-                TipoDocumento.NFCOM,
-                chave_nfcom,
-                xml=NFCOM_ASSINADO,
-                autorizado=NFCOM_AUTORIZADO,
-            ),
-            nfag := _documento(
-                tenant_a,
-                TipoDocumento.NFAG,
-                chave_nfag,
-                xml=NFAG_ASSINADO,
-                autorizado=NFAG_AUTORIZADO,
-            ),
-            nfgas := _documento(
-                tenant_a,
-                TipoDocumento.NFGAS,
-                chave_nfgas,
-                xml=NFGAS_ASSINADO,
-                autorizado=NFGAS_AUTORIZADO,
-            ),
+            bpe := _documento_bpe(tenant_a, "bpe", chave_bpe),
+            bpe_tm := _documento_bpe(tenant_a, "bpe_tm", chave_bpe_tm),
+            bpe_ta := _documento_bpe(tenant_a, "bpe_ta", chave_bpe_ta),
+            nfcom := _documento_real(tenant_a, TipoDocumento.NFCOM, chave_nfcom),
+            nfag := _documento_real(tenant_a, TipoDocumento.NFAG, chave_nfag),
+            nfgas := _documento_real(tenant_a, TipoDocumento.NFGAS, chave_nfgas),
             nf3e,
         ]
     )

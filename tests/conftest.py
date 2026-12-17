@@ -156,7 +156,15 @@ def app_teste(banco_limpo: str):
     """Instância do app por teste, permitindo `dependency_overrides` isolado."""
     from app.main import criar_app
 
-    return criar_app()
+    yield criar_app()
+    suporte.soltar_aplicacoes()
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _aplicacoes_soltas():
+    """Os testes que chamam `criar_app()` direto: o cache do FastAPI é esvaziado ao fim de cada arquivo."""
+    yield
+    suporte.soltar_aplicacoes()
 
 
 @pytest.fixture
