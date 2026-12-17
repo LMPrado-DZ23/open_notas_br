@@ -24,6 +24,7 @@ recalculado (ONB-010/140/150/160/170).
 
 import copy
 import hashlib
+import re
 import secrets
 import uuid
 from collections.abc import Awaitable, Callable
@@ -53,17 +54,18 @@ from app.api.v2.documentos import (
     EVENTO_ATIVO_MAXIMO,
     HTTP_200,
     HTTP_201,
+    MOTORES_PROPRIOS,
     SUBSTITUIVEIS,
     DocumentoV2Out,
     EventoV2Out,
     ProvaEventoOut,
     ProvaOut,
-    _avisar,
     _documento,
-    _emissao_pode_estar_ativa,
-    _exigir_ambiente,
-    _registro,
-    _registro_obrigatorio,
+    avisar,
+    buscar_registro,
+    emissao_pode_estar_ativa,
+    exigir_ambiente,
+    registro_obrigatorio,
 )
 from app.contingencia import servico as contingencia
 from app.contrato_v2 import prova as provas
@@ -400,7 +402,7 @@ async def _saida(
             **provas.extrair_prova_de_transporte(documento.xml_autorizado if documento else None)
         ),
         rejeicao=com_orientacao(cfg.codigo, rejeicao),
-        leiaute=cfg.leiaute or {},
+        leiaute=MOTORES_PROPRIOS[cfg.slug].leiaute,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
         sequencia_aviso=registro.sequencia_aviso,
@@ -433,7 +435,7 @@ async def _gravar_estado(
         if documento is not None and estado in ("rejeitado", "situacao_incerta")
         else None
     )
-    await _avisar(db, tenant, registro)
+    await avisar(db, tenant, registro)
 
 
 # ---------------------------------------------------------------------------- emissão
@@ -444,7 +446,7 @@ async def _tentativa_anterior(
 ) -> int | None:
     """ONB-021/022: só tentativa terminada sem documento e ainda não substituída; devolve o número dela, se livre."""
     await travar(db, tenant.id, f"v2:{doc.modelo}:{substitui}")
-    anterior = await _registro(db, tenant, doc.modelo, substitui)
+    anterior = await buscar_registro(db, tenant, doc.modelo, substitui)
     if anterior is None:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO, detalhe=f"substitui_referencia {substitui} não existe"
@@ -489,7 +491,7 @@ async def _emitir(
 ) -> DocumentoV2Out:
     if idempotency_key != pedido.referencia:
         raise ErroDeCliente(CodigoErro.IDEMPOTENCIA_CABECALHO_DIVERGENTE)
-    _exigir_ambiente(pedido.ambiente, settings, tenant, doc.modelo)
+    exigir_ambiente(pedido.ambiente, settings, tenant, doc.modelo)
     exigir_escopo_de_transmissao(tenant)
     simulado = pedido.ambiente == "simulacao"
     if simulado and pedido.tipo_emissao not in ("1", "2"):
@@ -499,7 +501,7 @@ async def _emitir(
     hash_pedido = hash_canonico(pedido.model_dump(mode="json", exclude_none=True))
     tenant_id = tenant.id
     await travar(db, tenant_id, f"v2:{doc.modelo}:{pedido.referencia}")
-    existente = await _registro(db, tenant, doc.modelo, pedido.referencia)
+    existente = await buscar_registro(db, tenant, doc.modelo, pedido.referencia)
     if existente is not None:
         if existente.hash_pedido != hash_pedido:
             raise ErroDeCliente(
@@ -582,7 +584,7 @@ async def _emitir(
         await db.rollback()
         await db.refresh(tenant)
         falha = exc
-    registro = await _registro(db, tenant, doc.modelo, pedido.referencia)
+    registro = await buscar_registro(db, tenant, doc.modelo, pedido.referencia)
     if registro is None:
         assert falha is not None
         raise falha
@@ -592,7 +594,7 @@ async def _emitir(
     if nao_saiu:
         registro.estado = "erro_envio"
         registro.rejeicao = {"cStat": None, "xMotivo": str(falha)[:255]}
-        await _avisar(db, tenant, registro)
+        await avisar(db, tenant, registro)
     else:
         await _gravar_estado(db, tenant, registro, documento)
     await auditoria.registrar(
@@ -667,7 +669,7 @@ async def _reconsultar(
     doc: _Doc, referencia: str, *, tenant: Tenant, db: AsyncSession, transporte_real: TransporteSOAP
 ) -> DocumentoV2Out:
     await travar(db, tenant.id, f"v2:{doc.modelo}:{referencia}")
-    registro = await _registro_obrigatorio(db, tenant, doc.modelo, referencia)
+    registro = await registro_obrigatorio(db, tenant, doc.modelo, referencia)
     documento = await _reler(db, registro)
     # O que a v1 fez no documento (regularização, cancelamento) passa ao registro antes de perguntar.
     await _gravar_estado(db, tenant, registro, documento)
@@ -676,7 +678,7 @@ async def _reconsultar(
         return await _saida(db, registro, documento)
     exigir_escopo_de_consulta(tenant, ambiente=ambiente_do_contrato_v2(registro.ambiente))
     # Vale o estado de quando a pergunta sai: a emissão pode terminar antes de a resposta chegar.
-    emissao_ativa = _emissao_pode_estar_ativa(registro)
+    emissao_ativa = emissao_pode_estar_ativa(registro)
     chave = documento.chave or ""
     elemento = await _consultar(db, doc, registro, chave, transporte_real)
     try:
@@ -698,7 +700,7 @@ async def _reconsultar(
         registro.rejeicao = manter_marca_do_numero(
             registro.rejeicao, {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
         )
-        await _avisar(db, tenant, registro)
+        await avisar(db, tenant, registro)
     else:
         await _gravar_estado(db, tenant, registro, documento)
     await auditoria.registrar(
@@ -727,7 +729,7 @@ def com_sha(corpo: bytes, media: str, if_none_match: str | None = None) -> Respo
 async def _xml_do_documento(
     doc: _Doc, referencia: str, *, tenant: Tenant, db: AsyncSession, com_prova: bool
 ) -> tuple[str, DocumentoV2]:
-    registro = await _registro_obrigatorio(db, tenant, doc.modelo, referencia)
+    registro = await registro_obrigatorio(db, tenant, doc.modelo, referencia)
     documento = await _documento(db, registro)
     estado = await _estado(db, registro, documento)
     xml = (documento.xml_autorizado or documento.xml_assinado) if documento else None
@@ -801,6 +803,18 @@ async def _saida_evento(
     )
 
 
+#: Fora de `Char` do XML 1.0 (§2.2): controles menos tab, LF e CR, metades de par substituto e U+FFFE/U+FFFF.
+_FORA_DO_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
+
+def _tem_controle(valor: Any) -> bool:
+    if isinstance(valor, dict):
+        return any(_tem_controle(item) for par in valor.items() for item in par)
+    if isinstance(valor, list):
+        return any(_tem_controle(item) for item in valor)
+    return isinstance(valor, str) and _FORA_DO_XML.search(valor) is not None
+
+
 def conferir_dados(corpo: type[BaseModel], tipo: str, dados: dict[str, Any]) -> Any:
     """`dados` conferido com o corpo da rota v1 do evento; campo desconhecido é recusado, nunca ignorado."""
     aceitos = set(corpo.model_fields) - {"ambiente"}
@@ -809,6 +823,12 @@ def conferir_dados(corpo: type[BaseModel], tipo: str, dados: dict[str, Any]) -> 
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=f"`dados` do evento {tipo} não aceita {sobra}; aceita {sorted(aceitos)}",
+        )
+    if _tem_controle(dados):
+        # O XML 1.0 não tem como levar estes caracteres: sem a recusa aqui, a montagem do evento falharia depois.
+        raise ErroDeCliente(
+            CodigoErro.PEDIDO_INVALIDO,
+            detalhe=f"`dados` do evento {tipo} tem caractere de controle, que o XML não aceita",
         )
     try:
         return corpo.model_validate(dados)
@@ -883,7 +903,7 @@ async def _pedir_evento(
     exigir_escopo_de_transmissao(tenant)
     evento_implementado(doc.modelo, pedido.tipo)
     dados = conferir_dados(doc.eventos[pedido.tipo], pedido.tipo, pedido.dados)
-    registro = await _registro_obrigatorio(db, tenant, doc.modelo, referencia)
+    registro = await registro_obrigatorio(db, tenant, doc.modelo, referencia)
     tenant_id, registro_id = tenant.id, registro.id
     hash_pedido = hash_canonico(pedido.model_dump(mode="json"))
     await travar(db, tenant_id, f"v2ev:{registro_id}:{pedido.idempotencia}")
@@ -963,7 +983,7 @@ async def _pedir_evento(
         elif not resultado.aceito:
             evento.estado = "rejeitado"
             evento.rejeicao = {"cStat": gravado.cstat, "xMotivo": gravado.motivo}
-            await _avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
+            await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
         await _gravar_estado(db, tenant, registro, documento)
     await _auditar_evento(db, tenant, doc, evento, gravado, chave=chave, acao="evento")
     await db.commit()
@@ -1002,7 +1022,7 @@ async def _marcar_registrado(
 ) -> None:
     evento.estado = "registrado"
     evento.rejeicao = None
-    await _avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=evento.tipo)
+    await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=evento.tipo)
 
 
 async def _auditar_evento(
@@ -1087,7 +1107,7 @@ async def _reconsultar_evento(
     """ONB-040: a consulta da chave lista os eventos com prova → `registrado`; o autorizador conhece o documento, não
     lista o evento e a transmissão já terminou → `nao_registrado` (a mesma `idempotencia` pode ir de novo); qualquer
     outra resposta mantém `situacao_incerta`."""
-    registro = await _registro_obrigatorio(db, tenant, doc.modelo, referencia)
+    registro = await registro_obrigatorio(db, tenant, doc.modelo, referencia)
     await travar(db, tenant.id, f"v2ev:{registro.id}:{idempotencia}")
     evento = await evento_obrigatorio(db, registro, idempotencia)
     if evento.estado != "situacao_incerta":
@@ -1208,7 +1228,7 @@ def _rotas(doc: _Doc) -> APIRouter:
         tenant: Tenant = Depends(tenant_atual),
         db: AsyncSession = Depends(get_session),
     ) -> DocumentoV2Out:
-        registro = await _registro_obrigatorio(db, tenant, doc.modelo, referencia)
+        registro = await registro_obrigatorio(db, tenant, doc.modelo, referencia)
         return await _saida(db, registro, await _documento(db, registro))
 
     @router.post(
@@ -1314,7 +1334,7 @@ def _rotas(doc: _Doc) -> APIRouter:
         tenant: Tenant = Depends(tenant_atual),
         db: AsyncSession = Depends(get_session),
     ) -> list[EventoTransporteV2Out]:
-        registro = await _registro_obrigatorio(db, tenant, doc.modelo, referencia)
+        registro = await registro_obrigatorio(db, tenant, doc.modelo, referencia)
         eventos = await db.scalars(
             select(EventoV2)
             .where(EventoV2.documento_id == registro.id)
@@ -1335,7 +1355,7 @@ def _rotas(doc: _Doc) -> APIRouter:
         tenant: Tenant = Depends(tenant_atual),
         db: AsyncSession = Depends(get_session),
     ) -> Response:
-        registro = await _registro_obrigatorio(db, tenant, doc.modelo, referencia)
+        registro = await registro_obrigatorio(db, tenant, doc.modelo, referencia)
         definicao = MODELOS[doc.modelo].evento(tipo)
         proc = await db.scalar(
             select(NfeEvento.proc_evento).where(

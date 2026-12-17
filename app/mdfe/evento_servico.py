@@ -55,7 +55,6 @@ retomada antes do envio; se nesse intervalo outra requisição resolveu a mesma 
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -108,6 +107,7 @@ from app.nfe.transporte import (
     RespostaSefaz,
     TransporteSOAP,
 )
+from notasbr.cadastros import mesma_raiz, normalizar_cnpj
 
 MODELO_MDFE = "58"
 TIPO_DOCUMENTO = "mdfe"
@@ -286,8 +286,8 @@ def _cnpj_do_documento(documento: FiscalDocument) -> str:
 
 def _exigir_certificado_do_emitente(certificado, cnpj_emitente: str) -> None:
     """MOC 6.1 a 6.4: o evento é assinado com certificado do **CNPJ base** do emissor do MDF-e."""
-    do_certificado = re.sub(r"[^0-9A-Z]", "", (getattr(certificado, "cnpj", None) or "").upper())
-    if do_certificado[:8] != cnpj_emitente[:8]:
+    do_certificado = normalizar_cnpj(getattr(certificado, "cnpj", None))
+    if not mesma_raiz(do_certificado, cnpj_emitente):
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=(

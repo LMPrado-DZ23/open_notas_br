@@ -85,7 +85,9 @@ class Sefaz:
             raise self.resposta
         if self.resposta is not None:
             return self.resposta
-        return retorno_evento(chave=CHAVE, tipo=tipo, cstat=cstat, cstat_lote=self.cstat_lote)
+        return retorno_evento(
+            chave=CHAVE, tipo=tipo, cstat=cstat, cstat_lote=self.cstat_lote, sequencia=seq
+        )
 
 
 def _tipo_e_sequencia(evento: str) -> tuple[str, int]:

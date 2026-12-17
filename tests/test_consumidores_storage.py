@@ -41,11 +41,45 @@ DOWNLOADS = frozenset(
         "GET /v1/contingencia/{chave}/representacao",
         "GET /v1/nfe/{chave}/danfe",
         "GET /v1/transportes/cte-os/{chave}/xml",
+        "GET /v1/nf3e/{chave}/xml",
+        "GET /v1/nf3e/{chave}/pdf",
+        "GET /v2/nf3e/documentos/{referencia}/xml",
+        "GET /v2/nf3e/documentos/{referencia}/pdf",
+        "GET /v2/nf3e/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
         "GET /v2/{modelo}/documentos/{referencia}/xml",
         "GET /v2/{modelo}/documentos/{referencia}/pdf",
         "GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
         "GET /v2/recebidos/{chave}/xml",
         "GET /v2/recebidos/{chave}/pdf",
+        # NFCom, NFAg e NFGás (núcleo comum): XML e documento auxiliar guardados.
+        "GET /v1/nfcom/{chave}/danfecom",
+        "GET /v1/nfcom/{chave}/xml",
+        "GET /v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v2/nfcom/documentos/{referencia}/pdf",
+        "GET /v2/nfcom/documentos/{referencia}/xml",
+        "GET /v1/nfag/{chave}/danfag",
+        "GET /v1/nfag/{chave}/xml",
+        "GET /v2/nfag/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v2/nfag/documentos/{referencia}/pdf",
+        "GET /v2/nfag/documentos/{referencia}/xml",
+        "GET /v1/nfgas/{chave}/danfgas",
+        "GET /v1/nfgas/{chave}/xml",
+        "GET /v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v2/nfgas/documentos/{referencia}/pdf",
+        "GET /v2/nfgas/documentos/{referencia}/xml",
+    }
+)
+#: PDF montado do XML guardado, que no cenário é real: o controle positivo é o PDF, não um erro igual para os dois.
+PDF_DE_XML_REAL = frozenset(
+    {
+        "GET /v1/nf3e/{chave}/pdf",
+        "GET /v1/nfcom/{chave}/danfecom",
+        "GET /v1/nfag/{chave}/danfag",
+        "GET /v1/nfgas/{chave}/danfgas",
+        "GET /v2/nf3e/documentos/{referencia}/pdf",
+        "GET /v2/nfcom/documentos/{referencia}/pdf",
+        "GET /v2/nfag/documentos/{referencia}/pdf",
+        "GET /v2/nfgas/documentos/{referencia}/pdf",
     }
 )
 _GERACAO = frozenset(
@@ -55,6 +89,9 @@ _GERACAO = frozenset(
         "POST /v1/transportes/cte-os",
         "POST /v1/transportes/cte-simplificado",
         "POST /v1/transportes/mdfe",
+        "POST /v1/nfcom",
+        "POST /v1/nfag",
+        "POST /v1/nfgas",
     }
 )
 #: ZIP da exportação em lote (ADR 0025): isolado **por solicitante**, não só por tenant — o vinculado enxerga só o
@@ -110,6 +147,7 @@ class TestInventario:
 
     def test_todo_download_tem_ataque_no_cenario_bola(self) -> None:
         assert set(CASOS) >= DOWNLOADS | _POR_SOLICITANTE
+        assert DOWNLOADS >= PDF_DE_XML_REAL
 
 
 class TestDownloadPorConsumidor:
@@ -149,6 +187,9 @@ class TestDownloadPorConsumidor:
             f"{rota}: o vinculado de A deveria alcançar o arquivo de A"
         )
         assert do_vinculado.content == do_dono.content
+        if rota in PDF_DE_XML_REAL:
+            assert do_dono.status_code == 200, (rota, do_dono.text)
+            assert do_dono.content.startswith(b"%PDF")
 
 
 class TestExportacao:

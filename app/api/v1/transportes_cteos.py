@@ -71,6 +71,7 @@ from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.cota_emissao import EmissaoCota
+from app.core.identificadores import ChaveDeAcesso
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as evento_cte
 from app.cteos import MODELO, REGRA_XSD, ErroCTeOS, evento_servico
@@ -85,6 +86,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz
 from app.nfe.pedido import ContingenciaIn
 from app.nfe.reconciliacao import autorizacao_vigente, cstat_gravado, tem_autorizacao
 from app.nfe.transporte import ErroSefazDefinitivo, TransporteSOAP
+from notasbr.cadastros import CnpjAlfanumericoNaoAceito
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +107,7 @@ PERFIL_CTE_OS = _Perfil(
 
 class CTeOSTransmissaoIn(CTeOSIn):
     numero: int = Field(ge=1, le=999_999_999)
-    chave: str = Field(pattern=r"^[0-9]{44}$")
+    chave: ChaveDeAcesso
     ambiente: str = Field(
         default="homologacao",
         pattern="^(homologacao|producao)$",
@@ -177,6 +179,8 @@ async def gerar_cteos_assinado(
         xml = gerar_assinado(dados, certificado)
     except ErroCTeOS as exc:
         # XSD do documento ou do modal recusou: `REGRA_LEIAUTE`, e o número reservado volta com o rollback.
+        raise recusa_de_leiaute(exc, regra=REGRA_XSD) from exc
+    except CnpjAlfanumericoNaoAceito as exc:
         raise recusa_de_leiaute(exc, regra=REGRA_XSD) from exc
     except ValueError as exc:
         # Regra local recusou: é erro do pedido, e o número reservado volta com o rollback.
@@ -268,10 +272,8 @@ async def transmitir_cteos(
     )
 
 
-#: Chave de acesso do CT-e OS no caminho (44 dígitos, como na emissão).
-ChaveCTeOS = Annotated[
-    str, Path(pattern=r"^[0-9]{44}$", description="chave de acesso do CT-e OS (44 dígitos)")
-]
+#: Chave de acesso do CT-e OS no caminho (44 posições, CNPJ alfanumérico aceito, como na emissão).
+ChaveCTeOS = Annotated[ChaveDeAcesso, Path(description="chave de acesso do CT-e OS (44 posições)")]
 
 
 class EventoCTeOSOut(BaseModel):

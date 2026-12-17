@@ -62,13 +62,39 @@ def test_conferir_campos_compara_valor_como_numero_e_recusa_tipo_ou_coluna_difer
     conferir_campos(
         fatura,
         tipo=TipoDocumento.NFSE,
-        campos={"valor_servico": str(Decimal("40")), "descricao_servico": "Corte", "nome": None},
+        campos={"valor_servico": Decimal("40"), "descricao_servico": "Corte", "nome": None},
     )
     for campos, tipo in (
-        ({"valor_servico": "41.00"}, TipoDocumento.NFSE),
+        ({"valor_servico": Decimal("41.00")}, TipoDocumento.NFSE),
         ({"descricao_servico": "Outro"}, TipoDocumento.NFSE),
         ({"nome": "Alguém"}, TipoDocumento.NFSE),
-        ({"valor_servico": "40.00"}, TipoDocumento.NFE),
+        ({"valor_servico": Decimal("40.00")}, TipoDocumento.NFE),
     ):
         with pytest.raises(ErroDeCliente):
             conferir_campos(fatura, tipo=tipo, campos=campos)
+
+
+@pytest.mark.parametrize(
+    ("gravado", "recebido"),
+    [("1", "001"), ("10", "10.0"), ("1000", "1e3"), ("5", " 5"), (None, "")],
+)
+def test_texto_parecido_com_numero_compara_exato(gravado: str | None, recebido: str) -> None:
+    """`pedido_id` "001" e "1" são pedidos diferentes (revisão do PR #228)."""
+    fatura = _fatura(TipoDocumento.NFSE, referencia_externa=gravado)
+    with pytest.raises(ErroDeCliente):
+        conferir_campos(fatura, tipo=TipoDocumento.NFSE, campos={"referencia_externa": recebido})
+
+
+@pytest.mark.parametrize(
+    ("recebido", "igual"),
+    [("33.333", True), ("33.325", True), ("33.335", False), ("Infinity", False), ("NaN", False)],
+)
+def test_valor_compara_como_a_coluna_o_guarda(recebido: str, igual: bool) -> None:
+    """A coluna guarda centavos: o mesmo pedido de 33,333 repetido não é outro pedido."""
+    fatura = _fatura(TipoDocumento.NFSE, valor_servico=Decimal("33.33"))
+    campos = {"valor_servico": Decimal(recebido)}
+    if igual:
+        conferir_campos(fatura, tipo=TipoDocumento.NFSE, campos=campos)
+    else:
+        with pytest.raises(ErroDeCliente):
+            conferir_campos(fatura, tipo=TipoDocumento.NFSE, campos=campos)

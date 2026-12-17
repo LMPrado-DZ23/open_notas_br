@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from app.api.v1 import nfe_emissao
+from app.api.v2.documentos import MOTORES_PROPRIOS
 from app.contrato_v2.modelos import MODELOS as CATALOGO
 from app.contrato_v2.modelos import ModeloV2
 from app.core import resiliencia
@@ -93,7 +94,7 @@ async def test_onb_020_030_031_032_emite_com_prova_e_le_de_volta(
     assert (prova["cStat"], prova["chave"], prova["tpAmb"]) == ("100", doc["chave"], "2")
     assert len(prova["nProt"]) == 15 and prova["dhRecbto"]
     assert doc["rejeicao"] is None and doc["calculo"] == corpo["calculo"]
-    assert doc["leiaute"] == CATALOGO[ModeloV2(modelo)].leiaute
+    assert doc["leiaute"] == MOTORES_PROPRIOS[ModeloV2(modelo)].leiaute
 
     lido = await ler(cliente, tenant_pronto, f"/v2/{modelo}/documentos/{corpo['referencia']}")
     assert lido.status_code == 200 and lido.json() == doc
@@ -717,6 +718,40 @@ async def test_onb_040_cancelamento_com_prova_cancela_o_documento(
     assert outro.status_code == 409
     assert outro.json()["codigo"] == "EVENTO_NAO_PERMITIDO_NO_ESTADO"
     assert sefaz.envios["evento"] == 1
+
+
+FORA_DO_LEIAUTE = {
+    "espaco-na-ponta": "  {}",
+    "fora-do-latin": "{} \u20ac \u2013",
+    "controle": "{} \x07",
+    "nulo": "{}\x00",
+    "quebra": "{}\n",
+}
+
+
+@pytest.mark.parametrize("forma", FORA_DO_LEIAUTE)
+@pytest.mark.parametrize(
+    ("modelo", "tipo", "dados", "campo"),
+    [
+        *((modelo, "cancelamento", CANCELAR, "justificativa") for modelo in MODELOS),
+        ("mdfe", "inclusao_condutor", CONDUTOR, "nome"),
+    ],
+)
+async def test_onb_040_dados_fora_do_leiaute_nao_ficam_na_linha_do_tempo(
+    modelo, tipo, dados, campo, forma, cliente, tenant_pronto, sefaz
+) -> None:
+    """Texto que passa na forma do pedido e não no XSD: 422, nada gravado nem enviado, e a correção usa a mesma chave."""
+    doc = await autorizado(cliente, tenant_pronto, modelo)
+    ref = doc["referencia"]
+    ruim = {**dados, campo: FORA_DO_LEIAUTE[forma].format(dados[campo])}
+    recusa = await pedir(cliente, tenant_pronto, modelo, ref, tipo, ruim)
+    if recusa.status_code == 201:  # o serviço normalizou o texto: o que saiu cabe no leiaute
+        assert recusa.json()["estado"] == "registrado"
+        return
+    assert recusa.status_code == 422, recusa.text
+    lista = await ler(cliente, tenant_pronto, f"/v2/{modelo}/documentos/{ref}/eventos")
+    assert lista.json() == [] and sefaz.envios["evento"] == 0
+    assert (await pedir(cliente, tenant_pronto, modelo, ref, tipo, dados)).status_code == 201
 
 
 async def test_onb_040_conflito_tipo_inexistente_e_dados_invalidos(

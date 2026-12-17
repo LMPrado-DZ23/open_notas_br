@@ -68,6 +68,10 @@ def sem_prova(chave: str, codigo: str, grupo: str = "") -> dict[str, bytes]:
         "sequencia-ilegivel": evento_xml(chave, codigo, "x", grupo=grupo),
         "outro-ambiente": evento_xml(chave, codigo, tp_amb="1", grupo=grupo),
         "sem-ambiente": certo.replace(b"<tpAmb>2</tpAmb>", b""),
+        "fora-do-pedido": (
+            f'<evento xmlns="{NS}"><infEvento Id="EVT{chave}{codigo}001"><nSeqEvento>1</nSeqEvento>'
+            f"<tpAmb>2</tpAmb><chNFSe>{chave}</chNFSe><e{codigo}/></infEvento></evento>"
+        ).encode(),
         "dois-infevento": certo.replace(b"</infEvento>", b"</infEvento><infEvento/>"),
         "outra-raiz": certo.replace(b"<evento ", b"<retorno ").replace(b"</evento>", b"</retorno>"),
         "sem-namespace": certo.replace(f' xmlns="{NS}"'.encode(), b""),

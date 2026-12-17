@@ -53,14 +53,6 @@ class Modelo:
     #: Já existe rota v1 (gerar ou transmitir) para o modelo — informativo para o cliente.
     motor_v1: bool
     eventos: tuple[EventoModelo, ...] = field(default_factory=tuple)
-    #: Modelo com motor próprio no v2 (rotas literais `/v2/<modelo>/...`, incluídas antes das genéricas): as
-    #: rotas genéricas do motor da NF-e recusam o modelo, e a operação que o motor próprio não tem responde
-    #: `409 CAPACIDADE_INDISPONIVEL`.
-    motor_proprio: bool = False
-    leiaute: dict[str, str] | None = None
-    #: Conteúdo fiscal do motor próprio, como valor imutável (modelo pydantic `frozen`): o mesmo objeto serve a
-    #: todos os pedidos e ninguém o altera por referência.
-    conteudo_fiscal: BaseModel | None = None
 
     @property
     def modelo_de_producao(self) -> str:
@@ -105,12 +97,28 @@ _EVENTOS_CTE = (
     # Deixou de existir como forma de emissão (NT CT-e 2026.004 v1.02 §6).
     EventoModelo("epec", "110113", False),
 )
-_LEIAUTE_CTE = {"versao": "4.00", "pacote": "PL_CTe_400 NT 2026.005 RTC SN 1.01"}
-_CONTEUDO_DO_CTE = ConteudoFiscal(
+LEIAUTE_CTE = {"versao": "4.00", "pacote": "PL_CTe_400 NT 2026.005 RTC SN 1.01"}
+CONTEUDO_CTE = ConteudoFiscal(
     tributos="pedido",
     valores="texto decimal, como na v1",
     campos="os da rota v1 do documento",
     contingencia=("offline", "svc_rs", "svc_sp"),
+)
+LEIAUTE_MDFE = {"versao": "3.00", "pacote": "MDF-e 3.00b"}
+CONTEUDO_MDFE = ConteudoFiscal(
+    tributos="pedido",
+    valores="texto decimal, como na v1",
+    campos="os da rota v1 do documento",
+    contingencia=("offline",),
+)
+LEIAUTE_NFSE = {
+    "versao": "1.02",
+    "pacote": "DPS/NFS-e nacional 1.01 ou 1.02, pela data e pelo ambiente",
+}
+CONTEUDO_NFSE = ConteudoFiscal(
+    tributos="configuracao_do_tenant",
+    valores="texto decimal, como na v1",
+    campos="os de POST /v1/emissoes",
 )
 
 MODELOS: dict[ModeloV2, Modelo] = {
@@ -150,16 +158,6 @@ MODELOS: dict[ModeloV2, Modelo] = {
             # Registrado pelo Sistema Nacional ao gerar a substituta: só em POST /v1/emissoes/{id}/substituicao.
             EventoModelo("cancelamento_substituicao", "105102", False),
         ),
-        motor_proprio=True,
-        leiaute={
-            "versao": "1.02",
-            "pacote": "DPS/NFS-e nacional 1.01 ou 1.02, pela data e pelo ambiente",
-        },
-        conteudo_fiscal=ConteudoFiscal(
-            tributos="configuracao_do_tenant",
-            valores="texto decimal, como na v1",
-            campos="os de POST /v1/emissoes",
-        ),
     ),
     # A rota municipal ABRASF existe só na v1 (POST /v1/emissoes decide pela configuração do tenant).
     ModeloV2.NFSE_MUNICIPAL: Modelo(ModeloV2.NFSE_MUNICIPAL, None, False, True),
@@ -169,9 +167,6 @@ MODELOS: dict[ModeloV2, Modelo] = {
         True,
         True,
         _EVENTOS_CTE,
-        motor_proprio=True,
-        leiaute=_LEIAUTE_CTE,
-        conteudo_fiscal=_CONTEUDO_DO_CTE,
     ),
     ModeloV2.CTEOS: Modelo(
         ModeloV2.CTEOS,
@@ -183,9 +178,6 @@ MODELOS: dict[ModeloV2, Modelo] = {
             EventoModelo("carta_correcao", "110110", True),
             EventoModelo("gtv", "110170", True),
         ),
-        motor_proprio=True,
-        leiaute=_LEIAUTE_CTE,
-        conteudo_fiscal=_CONTEUDO_DO_CTE,
     ),
     ModeloV2.CTE_SIMPLIFICADO: Modelo(
         ModeloV2.CTE_SIMPLIFICADO,
@@ -193,9 +185,6 @@ MODELOS: dict[ModeloV2, Modelo] = {
         True,
         True,
         _EVENTOS_CTE,
-        motor_proprio=True,
-        leiaute=_LEIAUTE_CTE,
-        conteudo_fiscal=_CONTEUDO_DO_CTE,
     ),
     ModeloV2.MDFE: Modelo(
         ModeloV2.MDFE,
@@ -211,20 +200,62 @@ MODELOS: dict[ModeloV2, Modelo] = {
             EventoModelo("pagamento_operacao", "110116", True),
             EventoModelo("alteracao_pagamento", "110118", True),
         ),
-        motor_proprio=True,
-        leiaute={"versao": "3.00", "pacote": "MDF-e 3.00b"},
-        conteudo_fiscal=ConteudoFiscal(
-            tributos="pedido",
-            valores="texto decimal, como na v1",
-            campos="os da rota v1 do documento",
-            contingencia=("offline",),
-        ),
     ),
     ModeloV2.DCE: Modelo(ModeloV2.DCE, "99", False, False),
-    ModeloV2.NFCOM: Modelo(ModeloV2.NFCOM, "62", False, False),
-    ModeloV2.NFGAS: Modelo(ModeloV2.NFGAS, "76", False, False),
-    ModeloV2.NF3E: Modelo(ModeloV2.NF3E, None, False, False),
-    ModeloV2.NFAG: Modelo(ModeloV2.NFAG, None, False, False),
+    # MOC NFCom 1.00a §3.6.1: do emitente, o cancelamento (prazo do §6.1.1, L11, conferido pelo autorizador,
+    # rejeição 220); a NT 2026.001 v1.01 §3 e §4 acrescenta a vinculação do pagamento e o cancelamento dela
+    # (vigência por data em app.nfcom.evento).
+    ModeloV2.NFCOM: Modelo(
+        ModeloV2.NFCOM,
+        "62",
+        True,
+        True,
+        (
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
+        ),
+    ),
+    # MOC NFGas 1.00g §3.6.1: o evento do emitente é o cancelamento (110111); a NT 2026.001 v1.01 §3 e §4 cria a
+    # vinculação de pagamento (110300) e o cancelamento dela (110301), também do emitente.
+    ModeloV2.NFGAS: Modelo(
+        ModeloV2.NFGAS,
+        "76",
+        True,
+        True,
+        (
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
+        ),
+    ),
+    ModeloV2.NF3E: Modelo(
+        ModeloV2.NF3E,
+        "66",
+        True,
+        True,
+        (
+            # MOC NF3e 1.00a, Visão Geral §6.1. O prazo (L11: até o último dia do mês anterior, mais 120 h a
+            # critério da UF) é decidido pela autoridade.
+            EventoModelo("cancelamento", "110111", True),
+            # NT NF3e 2026.001 v1.01 §3 (evVincPgto) e §4 (evCancVincPgto); vigência por data em app.nf3e.evento.
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
+        ),
+    ),
+    # MOC NFAg 1.00l §3.6.1: o evento do emitente é o cancelamento (110111); a NT 2026.001 v1.01 §3 e §4 cria a
+    # vinculação de pagamento (110300) e o cancelamento dela (110301), também do emitente.
+    ModeloV2.NFAG: Modelo(
+        ModeloV2.NFAG,
+        "75",
+        True,
+        True,
+        (
+            EventoModelo("cancelamento", "110111", True),
+            EventoModelo("vinculacao_pagamento", "110300", True),
+            EventoModelo("cancelamento_vinculacao", "110301", True),
+        ),
+    ),
     ModeloV2.BPE: Modelo(ModeloV2.BPE, None, False, False),
     ModeloV2.GTVE: Modelo(ModeloV2.GTVE, "64", False, False),
 }

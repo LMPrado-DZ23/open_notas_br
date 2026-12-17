@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.ambiente import ambiente_fiscal
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.db.models.tenant import Tenant, TenantCertificate
+from app.nfe.identidade import mascarar
 from app.webhooks import service as webhooks
 
 #: Limiares em dias, do menos ao mais urgente (ONB-072).
@@ -97,6 +98,12 @@ async def avisar_circuito(
     )
 
 
+def _escopo_do_aviso(linha: DocumentoRecebido) -> str:
+    """Parte da chave de idempotência do aviso: o CNPJ como antes; o CPF não entra (a chave fica em banco e pode
+    aparecer em log de entrega), o id da linha é único por (tipo, documento, modelo, ambiente, chave)."""
+    return f"cpf-{linha.id}" if linha.tipo_interessado == "CPF" else linha.cnpj
+
+
 async def avisar_recebidos_novos(
     sessao: AsyncSession, tenant_id: uuid.UUID, linhas: Sequence[DocumentoRecebido]
 ) -> int:
@@ -118,12 +125,13 @@ async def avisar_recebidos_novos(
                 "modelo": linha.modelo,
                 "direcao": linha.direcao,
                 "ambiente": ambiente,
-                "interessado": linha.cnpj,
+                # CPF do destinatário pessoa física vai mascarado; o CNPJ, como veio.
+                "interessado": mascarar(linha.cnpj),
                 "tipo": linha.tipo,
                 "ocorrido_em": momento,
             },
             chave_evento=(
-                f"recebido:{linha.modelo}-{ambiente}-{linha.cnpj}-{linha.chave}:recebido.novo:novo"
+                f"recebido:{linha.modelo}-{ambiente}-{_escopo_do_aviso(linha)}-{linha.chave}:recebido.novo:novo"
             ),
         )
         enfileirados += entrega is not None

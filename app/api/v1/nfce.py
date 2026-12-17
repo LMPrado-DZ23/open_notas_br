@@ -82,7 +82,13 @@ from app.nfe import servico as emissao
 from app.nfe.consulta import montar_consSitNFe, validar_pedido
 from app.nfe.csc import CscAberto
 from app.nfe.evento import TP_CANCELAMENTO
-from app.nfe.pedido import NfeGeradaOut, PedidoNfceIn, erro_de_leiaute, gerar_nfce_assinado
+from app.nfe.identidade import exigir_certificado_do_cpf, exigir_emitente_pf, exigir_tpemis_do_cpf
+from app.nfe.pedido import (
+    NfeGeradaOut,
+    PedidoNfceIn,
+    erro_de_leiaute,
+    gerar_nfce_assinado,
+)
 from app.nfe.transporte import ClienteSefaz, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
 from app.webhooks import service as webhooks
@@ -182,7 +188,7 @@ class CancelamentoNfceOut(BaseModel):
     cancelamento_a_confirmar: bool = Field(
         default=False,
         description=(
-            "true quando o autorizador respondeu 573, ou 155 sem a prova completa, e a consulta não a trouxe: a nota não foi marcada como "
+            "true quando o autorizador respondeu 573, ou 135 ou 155 sem a prova completa, e a consulta não a trouxe: a nota não foi marcada como "
             "cancelada. Repita o pedido para consultar de novo"
         ),
     )
@@ -369,8 +375,8 @@ async def _qrcode_do_pedido(
             url_qrcode=pedido.url_qrcode,
             url_consulta=pedido.url_consulta,
             tp_emis=pedido.tipo_emissao,
-            # O emitente da NFC-e é CNPJ (`EmitenteIn.cnpj`); o CPF do produtor rural ainda não entra (ONB-113).
-            pessoa_fisica=False,
+            # Emitente pessoa física (NT 2023.002 v1.00 da NFC-e) só no QR Code v3.
+            pessoa_fisica=pedido.emitente.cpf is not None,
             hoje=datetime.now(FUSO_BRASILIA).date(),
         )
     except qrcode_uf.QrCodeRecusado as exc:
@@ -382,6 +388,25 @@ async def _qrcode_do_pedido(
         return pedido, None
     csc = await csc_nfce.do_cofre(db, tenant_id=tenant.id, uf=pedido.emitente.uf, tp_amb=codigo)
     return pedido, csc
+
+
+async def _exigir_titular_do_cpf(
+    db: AsyncSession, tenant: Tenant, pedido: PedidoNfceIn, certificado: object
+) -> None:
+    """Emitente pessoa física: série cadastrada para ele (com a trava da numeração) e e-CPF do mesmo CPF.
+
+    Depois de abrir o certificado: a abertura pode esperar a LCR pela rede, e a trava não fica segura nessa espera."""
+    await exigir_emitente_pf(
+        db,
+        tenant.id,
+        cpf=pedido.emitente.cpf,
+        uf=pedido.emitente.uf,
+        ie=pedido.emitente.ie,
+        serie=pedido.serie,
+        tipo_emissao=pedido.tipo_emissao,
+        modelo=65,
+    )
+    exigir_certificado_do_cpf(certificado, pedido.emitente.cpf)
 
 
 @router.post(
@@ -410,6 +435,7 @@ async def emitir_nfce(
 ) -> NfeEmitidaOut:
     """Emite NFC-e com contrato próprio, sem permitir que NF-e 55 atravesse o caminho."""
     exigir_escopo_de_transmissao(tenant)
+    exigir_tpemis_do_cpf(pedido.emitente.cpf, tipo_emissao=pedido.tipo_emissao, modelo=65)
     await travar(db, tenant.id, idempotency_key)
     # Impressão do pedido **como veio**: a URL do QR Code e o CSC que o servidor acrescenta depois não entram.
     assinatura = idempotencia_corpo.impressao(ROTA_EMITIR, pedido, fora=MODO_DE_EMISSAO)
@@ -492,6 +518,7 @@ async def emitir_nfce(
         )
     url = await _url_do_autorizador_nfce(db, uf=pedido.emitente.uf, ambiente=ambiente)
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+    await _exigir_titular_do_cpf(db, tenant, pedido, certificado)
 
     if fatura_existente is None:
         fatura = Invoice(
@@ -644,6 +671,7 @@ async def _emitir_offline(
     `POST /v1/contingencia/{chave}/transmitir`, com a mesma chave.
     """
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+    await _exigir_titular_do_cpf(db, tenant, pedido, certificado)
     if fatura is None:
         fatura = Invoice(
             tenant_id=tenant.id,
@@ -717,6 +745,7 @@ async def gerar_nfce_assinada(
     """Devolve o XML NFC-e assinado; não há chamada a autorizador."""
     # Antes de reservar número: ambiente fora do leiaute é 422, sem queimar a sequência.
     ambiente = _ambiente_do_pedido(pedido.ambiente)
+    exigir_tpemis_do_cpf(pedido.emitente.cpf, tipo_emissao=pedido.tipo_emissao, modelo=65)
     if pedido.tipo_emissao == TPEMIS_EPEC:
         # O DANFE do EPEC só existe com o protocolo do evento (NT 2014.003 §03.1a D): gerar sem registrar não serve.
         raise ErroDeCliente(
@@ -733,6 +762,7 @@ async def gerar_nfce_assinada(
             detalhe="nenhum certificado A1 ativo: a NFC-e precisa ser assinada pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+    await _exigir_titular_do_cpf(db, tenant, pedido, certificado)
     if pedido.tipo_emissao == TPEMIS_OFFLINE:
         # Off-line: além de gerar, registra a contingência (prazo) para a transmissão posterior.
         try:

@@ -97,6 +97,17 @@ if (nota.autorizada) {
 | `consultarReciboNfe(recibo, uf, modelo?)` | `POST /v1/nfe/recibos/{recibo}` | desfecho do lote assíncrono (`105`); `modelo` "65" para a NFC-e |
 | `danfeNfe(chave)` | `GET /v1/nfe/{chave}/danfe` | PDF do DANFE; só documento autorizado |
 
+## NFCom, NFAg e NFGás
+
+| Método | Rota | Quando usar |
+|---|---|---|
+| `emitirNfcom(pedido, chave)` | `POST /v1/nfcom/emitir` | transmitir; `Idempotency-Key` obrigatória, a mesma chave devolve o mesmo documento |
+| `emitirNfag(pedido, chave)` | `POST /v1/nfag/emitir` | idem |
+| `emitirNfgas(pedido, chave)` | `POST /v1/nfgas/emitir` | idem |
+
+A mesma chave com outro corpo é `409 IDEMPOTENCIA_CONFLITO`. Sem desfecho (`504`), consulte a chave de acesso que vem em
+`chave` antes de qualquer outra coisa.
+
 ## NFS-e: substituição e reconciliação
 
 | Método | Rota | Para quê |

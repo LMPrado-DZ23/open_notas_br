@@ -23,6 +23,7 @@ from app.core.fiscal import dh_emi
 from app.core.idempotencia import travar
 from app.db.models import NfeEventoRTC
 from app.nfe import eventos_rtc
+from app.nfe.evento import exigir_retorno_do_evento
 from app.nfe.evento_servico import CSTAT_JA_REGISTRADO, CSTAT_SUCESSO
 from app.nfe.eventos_rtc import (
     EVENTOS,
@@ -139,6 +140,15 @@ async def registrar(
 
     if cstat not in CSTAT_SUCESSO | CSTAT_JA_REGISTRADO:
         raise EventoRTCRecusado(cstat, motivo)
+
+    exigir_retorno_do_evento(
+        resposta.elemento,
+        chave=chave,
+        tipo=tipo,
+        sequencia=sequencia,
+        tp_amb=ambiente,
+        com_protocolo=cstat in CSTAT_SUCESSO,
+    )
 
     sessao.add(
         NfeEventoRTC(

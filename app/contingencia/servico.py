@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.contingencia import regras
 from app.core import retorno_de_evento
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.identificadores import ChaveDeAcesso
 from app.db.models.contingencia import (
     STATUS_AUTORIZADA,
     STATUS_EPEC_RECUSADO,
@@ -46,7 +47,7 @@ RESERVA_DO_ENVIO = retorno_de_evento.RESERVA_DO_EVENTO
 class ContingenciaOut(BaseModel):
     """Estado da contingência de um documento. `status=autorizada` só existe com protocolo no documento."""
 
-    chave: str = Field(min_length=44, max_length=44, pattern=r"^[0-9]{44}$")
+    chave: ChaveDeAcesso
     modelo: str
     tp_emis: str = Field(description="tpEmis do XML (faz parte da chave de acesso)")
     modalidade: str = Field(description="SVC-AN, SVC-RS, SVC-SP, EPEC, FS-DA ou off-line")

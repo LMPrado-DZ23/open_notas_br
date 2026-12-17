@@ -4,9 +4,15 @@ Suporta **CNPJ alfanumérico**, vigente para novas inscrições desde julho/2026
 12 posições alfanuméricas (0-9, A-Z) mais 2 dígitos verificadores numéricos.
 A regra de valor do caractere é a oficial: ``valor = código ASCII - 48``, o que
 mantém dígitos valendo o próprio algarismo e letras de A (17) a Z (42).
-Referência: IN RFB nº 2.229/2024.
+Referência: IN RFB nº 2.229/2024 e Nota Técnica Conjunta DF-e 2025.001 v1.00
+(``sources/oficiais/insumos-2026-12-03/tabelas-e-informes/notas-tecnicas-conjuntas/
+DFe-NTCJ-2025.001-CNPJ-Alfa-v1.00.pdf``), §2 (cálculo) e §4 (expressão ``[A-Z0-9]{12}[0-9]{2}``).
 
 O CPF continua numérico.
+
+Este módulo é o **único** lugar do projeto que interpreta CNPJ: normalizar, conferir a forma, conferir o DV,
+comparar, tirar a raiz e decidir se um leiaute numérico aceita o valor. `tests/test_cnpj_alfa_inventario.py`
+falha quando aparece expressão regular ou ``isdigit`` sobre CNPJ fora daqui e de `notasbr.chave`.
 
 Só confere a **forma** (posições e DV). Não consulta a Receita Federal e não
 prova que o documento existe, está ativo ou pertence a quem apresenta.
@@ -15,12 +21,46 @@ prova que o documento existe, está ativo ou pertence a quem apresenta.
 from __future__ import annotations
 
 import re
+from datetime import date
+
+#: Expressão do campo CNPJ nos XSD dos DF-e (NT 2025.001 §4; `TCnpj` do NF-e 4.00, CT-e 4.00, MDF-e 3.00):
+#: 12 posições alfanuméricas maiúsculas e 2 dígitos verificadores.
+PADRAO_CNPJ = "[0-9A-Z]{12}[0-9]{2}"
+#: CPF: 11 dígitos, sem mudança.
+PADRAO_CPF = "[0-9]{11}"
+#: CNPJ (alfanumérico ou não) ou CPF, já na forma canônica.
+PADRAO_CNPJ_OU_CPF = f"{PADRAO_CNPJ}|{PADRAO_CPF}"
+#: CNPJ dos leiautes que ainda não aceitam letras (XSD com `[0-9]{14}`).
+PADRAO_CNPJ_NUMERICO = "[0-9]{14}"
+
+#: Implantação do CNPJ alfanumérico nos ambientes de autorização dos DF-e coordenados pelo ENCAT (NF-e, NFC-e,
+#: CT-e, CT-e OS, MDF-e, ...): NT 2025.001, "Histórico de Alterações / Cronograma" (homologação 06/04/2026,
+#: produção 06/07/2026). Antes dessa data a SEFAZ rejeita o CNPJ alfanumérico por falha no DV (Nota aos
+#: Autorizadores do §4). Chave: `tpAmb` (1 produção, 2 homologação).
+VIGENCIA_CNPJ_ALFA_DFE: dict[str, date] = {"1": date(2026, 7, 6), "2": date(2026, 4, 6)}
+
+#: Mensagem única para CNPJ fora da forma.
+MENSAGEM_CNPJ_INVALIDO = (
+    "CNPJ deve ter 14 posições: 12 letras maiúsculas ou dígitos e 2 dígitos verificadores"
+)
 
 _NAO_ALNUM = re.compile(r"[^0-9A-Za-z]")
 #: Só os dígitos ASCII: o `\d` do `re` casa qualquer dígito Unicode (U+FF13, U+0663), e `int()` lê todos eles, então
 #: uma chave ou um CPF com dígitos de largura cheia passava como válido e chegava ao XML e ao banco assim.
 _SO_DIGITOS = re.compile(r"[^0-9]")
-_CNPJ_VALIDO = re.compile(r"^[0-9A-Z]{12}[0-9]{2}$")
+_CNPJ_VALIDO = re.compile(PADRAO_CNPJ)
+_CNPJ_NUMERICO = re.compile(PADRAO_CNPJ_NUMERICO)
+_CNPJ_OU_CPF = re.compile(PADRAO_CNPJ_OU_CPF)
+_CPF = re.compile(PADRAO_CPF)
+#: Candidato a CNPJ dentro de um texto livre (CN do certificado, por exemplo), com ou sem máscara.
+_CANDIDATO_CNPJ = re.compile(
+    r"(?<![0-9A-Za-z])[0-9A-Za-z]{2}\.?[0-9A-Za-z]{3}\.?[0-9A-Za-z]{3}/?[0-9A-Za-z]{4}-?[0-9]{2}(?![0-9A-Za-z])"
+)
+
+
+class CnpjAlfanumericoNaoAceito(ValueError):
+    """O leiaute vigente do documento ainda só aceita CNPJ (ou chave) numérico."""
+
 
 _PESOS_CNPJ_1 = (5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2)
 _PESOS_CNPJ_2 = (6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2)
@@ -100,9 +140,7 @@ def cnpj_valido(valor: str | None) -> bool:
     Aceita o formato numérico tradicional e o alfanumérico.
     """
     num = normalizar_cnpj(valor)
-    if len(num) != 14:
-        return False
-    if not _CNPJ_VALIDO.match(num):
+    if not _CNPJ_VALIDO.fullmatch(num):
         return False
     if len(set(num)) == 1:  # 00000000000000 e afins passam no cálculo, mas não existem
         return False
@@ -122,7 +160,96 @@ def cpf_valido(valor: str | None) -> bool:
 def cnpj_alfanumerico(valor: str | None) -> bool:
     """True se o CNPJ usa ao menos uma letra (formato novo)."""
     num = normalizar_cnpj(valor)
-    return len(num) == 14 and not num.isdigit()
+    return len(num) == 14 and not _CNPJ_NUMERICO.fullmatch(num)
+
+
+def forma_cnpj(valor: str | None) -> bool:
+    """True se `valor` já está na forma canônica de CNPJ (`[0-9A-Z]{12}[0-9]{2}`), sem conferir o DV.
+
+    É a mesma regra do `TCnpj` dos XSD. Não normaliza: quem recebe entrada do cliente normaliza antes com
+    :func:`normalizar_cnpj`; aqui se confere o que vai para o XML.
+    """
+    return bool(valor) and _CNPJ_VALIDO.fullmatch(valor or "") is not None
+
+
+def forma_cnpj_ou_cpf(valor: str | None) -> bool:
+    """True se `valor` é CNPJ (alfanumérico ou não) ou CPF na forma canônica, sem conferir o DV."""
+    return bool(valor) and _CNPJ_OU_CPF.fullmatch(valor or "") is not None
+
+
+def normalizar_documento(valor: str | None) -> str:
+    """Forma canônica de CNPJ ou CPF: sem máscara e em maiúsculas. CPF continua só com dígitos."""
+    return normalizar_cnpj(valor)
+
+
+def mesmo_cnpj(a: str | None, b: str | None) -> bool:
+    """True se os dois valores são o mesmo CNPJ (ou CPF), ignorando máscara e caixa. Vazio nunca é igual."""
+    na, nb = normalizar_cnpj(a), normalizar_cnpj(b)
+    return bool(na) and na == nb
+
+
+def raiz_cnpj(valor: str | None) -> str:
+    """Raiz (base) do CNPJ: as 8 primeiras posições da forma canônica, que podem ter letras."""
+    return normalizar_cnpj(valor)[:8]
+
+
+def mesma_raiz(a: str | None, b: str | None) -> bool:
+    """True se os dois CNPJ têm a mesma raiz (mesma empresa, estabelecimentos diferentes)."""
+    ra, rb = raiz_cnpj(a), raiz_cnpj(b)
+    return len(ra) == 8 and ra == rb
+
+
+def cnpj_alfa_vigente(valor: str | None, *, ambiente: str, quando: date) -> bool:
+    """False só para CNPJ alfanumérico usado antes da implantação no ambiente (NT 2025.001, cronograma).
+
+    CNPJ numérico (e CPF) é sempre aceito. Ambiente desconhecido usa a data de produção, a mais tardia.
+    """
+    if not cnpj_alfanumerico(valor):
+        return True
+    inicio = VIGENCIA_CNPJ_ALFA_DFE.get(ambiente, VIGENCIA_CNPJ_ALFA_DFE["1"])
+    return quando >= inicio
+
+
+def exigir_cnpj_alfa_vigente(
+    valor: str | None, *, ambiente: str, quando: date, documento: str
+) -> None:
+    """Levanta :class:`CnpjAlfanumericoNaoAceito` para CNPJ alfanumérico antes da implantação no ambiente."""
+    if cnpj_alfa_vigente(valor, ambiente=ambiente, quando=quando):
+        return
+    inicio = VIGENCIA_CNPJ_ALFA_DFE.get(ambiente, VIGENCIA_CNPJ_ALFA_DFE["1"])
+    raise CnpjAlfanumericoNaoAceito(
+        f"CNPJ alfanumérico {normalizar_cnpj(valor)} só é aceito em {documento} emitido a partir de "
+        f"{inicio:%d/%m/%Y} neste ambiente (NT Conjunta 2025.001, cronograma); emissão em {quando:%d/%m/%Y}"
+    )
+
+
+def exigir_cnpj_numerico(valor: str | None, *, leiaute: str) -> str:
+    """Devolve o CNPJ canônico quando o leiaute só aceita dígitos; levanta :class:`CnpjAlfanumericoNaoAceito`.
+
+    Para os leiautes cujo XSD vigente ainda tem `[0-9]{14}` no CNPJ (distribuição DF-e do CT-e e do MDF-e,
+    EPEC e manifestação do destinatário da NF-e). A mensagem diz o leiaute, para o cliente saber que a recusa
+    é do leiaute oficial e não do CNPJ.
+    """
+    num = normalizar_cnpj(valor)
+    if cnpj_alfanumerico(num):
+        raise CnpjAlfanumericoNaoAceito(
+            f"o leiaute {leiaute} ainda não aceita CNPJ alfanumérico (XSD vigente: {PADRAO_CNPJ_NUMERICO}); "
+            f"CNPJ recebido: {num}"
+        )
+    return num
+
+
+def buscar_cnpj(texto: str | None) -> str | None:
+    """Primeiro CNPJ de um texto livre (CN ou O do certificado, por exemplo), na forma canônica.
+
+    O numérico vale pela forma, como sempre valeu; o alfanumérico só vale com DV correto, para uma palavra de
+    14 letras e dígitos qualquer não virar CNPJ.
+    """
+    for achado in _CANDIDATO_CNPJ.finditer(texto or ""):
+        num = normalizar_cnpj(achado.group(0))
+        if _CNPJ_NUMERICO.fullmatch(num) or cnpj_valido(num):
+            return num
+    return None
 
 
 def documento_valido(valor: str | None) -> bool:
@@ -152,6 +279,16 @@ def formatar_cpf(valor: str | None) -> str:
     if len(num) != 11:
         return num
     return f"{num[:3]}.{num[3:6]}.{num[6:9]}-{num[9:]}"
+
+
+def formatar_documento(valor: str | None) -> str:
+    """Formata CNPJ (alfanumérico ou não) ou CPF para impressão; o que não for nenhum dos dois volta como veio."""
+    num = normalizar_cnpj(valor)
+    if _CNPJ_VALIDO.fullmatch(num):
+        return formatar_cnpj(num)
+    if _CPF.fullmatch(num):
+        return formatar_cpf(num)
+    return valor or ""
 
 
 def mascarar(valor: str | None) -> str:

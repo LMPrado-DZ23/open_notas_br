@@ -64,6 +64,8 @@ async def test_segundo_evento_rtc_usa_sequencia_dois(tenant_rtc, sessao_db, monk
         return SimpleNamespace(elemento=b"<ret/>")
 
     monkeypatch.setattr(eventos_rtc_servico.ClienteSefaz, "chamar", chamar)
+    # A identidade do retorno tem teste próprio; aqui importa a sequência enviada.
+    monkeypatch.setattr(eventos_rtc_servico, "exigir_retorno_do_evento", lambda *a, **k: None)
 
     for _ in range(2):
         await eventos_rtc_servico.registrar(
@@ -123,6 +125,8 @@ async def test_dois_eventos_rtc_simultaneos_nao_colidem(tenant_rtc, monkeypatch)
         return SimpleNamespace(elemento=b"<ret/>")
 
     monkeypatch.setattr(eventos_rtc_servico.ClienteSefaz, "chamar", chamar)
+    # A identidade do retorno tem teste próprio; aqui importa a sequência enviada.
+    monkeypatch.setattr(eventos_rtc_servico, "exigir_retorno_do_evento", lambda *a, **k: None)
 
     fabrica = obter_sessionmaker()
 

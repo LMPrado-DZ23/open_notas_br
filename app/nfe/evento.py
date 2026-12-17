@@ -15,15 +15,19 @@ Regras que o código impõe (e que a MOC exige):
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Final
 
 from lxml import etree
 
 from app.core import xml_seguro
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.nfe.assinatura import assinar_nfe
+from app.nfe.identidade import tag_do_documento
 from app.nfe.validacao import ErroValidacaoNFe, validar_xml
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, forma_chave
 
 NS: Final = "http://www.portalfiscal.inf.br/nfe"
 VERSAO_EVENTO: Final = "1.00"
@@ -65,7 +69,9 @@ class Evento:
     """Dados comuns aos dois eventos do emitente."""
 
     chave: str
-    cnpj: str
+    #: Autor do evento: CNPJ (14) ou, para o emitente pessoa física, CPF (11), que sai na tag `CPF` do XML (o único
+    #: lugar onde vai: não é gravado em coluna, logado nem devolvido fora do XML do evento). Fora do `repr`.
+    cnpj: str = field(repr=False)
     tp_amb: str
     tp_evento: str
     descricao: str
@@ -89,10 +95,10 @@ class Evento:
 
 
 def _validar_comum(chave: str, cnpj: str, sequencia: int, tp_amb: str) -> None:
-    if len(chave) != 44 or not chave.isdigit():
-        raise ErroValidacaoNFe(f"chave da NF-e inválida: {chave!r}")
-    if len(cnpj) != 14 or not cnpj.isdigit():
-        raise ErroValidacaoNFe(f"CNPJ do autor do evento inválido: {cnpj!r}")
+    if not forma_chave(chave):
+        raise ErroValidacaoNFe(f"chave da NF-e inválida ({MENSAGEM_CHAVE_INVALIDA}): {chave!r}")
+    # `leiauteEvento_v1.00.xsd`: o autor é CNPJ ou CPF (emitente pessoa física, NT 2018.001 v1.10, 10.1 e 11.1).
+    tag_do_documento(cnpj, ErroValidacaoNFe, "autor do evento")
     if not 1 <= sequencia <= MAX_SEQUENCIA:
         raise ErroValidacaoNFe(f"sequência do evento fora de 1..{MAX_SEQUENCIA}: {sequencia}")
     if tp_amb not in {"1", "2"}:
@@ -159,7 +165,7 @@ def cancelamento_substituicao(
         sequencia=sequencia,
         quando=quando,
     )
-    if len(chave_substituta) != 44 or not chave_substituta.isdigit():
+    if not forma_chave(chave_substituta):
         raise ErroValidacaoNFe(f"chave da NFC-e substituta inválida: {chave_substituta!r}")
     return Evento(
         chave=chave,
@@ -223,7 +229,9 @@ def montar_evento(evento: Evento) -> bytes:
     info = etree.SubElement(raiz, f"{{{NS}}}infEvento", Id=evento.id)
     etree.SubElement(info, f"{{{NS}}}cOrgao").text = evento.c_orgao
     etree.SubElement(info, f"{{{NS}}}tpAmb").text = evento.tp_amb
-    etree.SubElement(info, f"{{{NS}}}CNPJ").text = evento.cnpj
+    etree.SubElement(
+        info, f"{{{NS}}}{'CPF' if len(evento.cnpj) == 11 else 'CNPJ'}"
+    ).text = evento.cnpj
     etree.SubElement(info, f"{{{NS}}}chNFe").text = evento.chave
     etree.SubElement(info, f"{{{NS}}}dhEvento").text = _data_hora(evento.quando)
     etree.SubElement(info, f"{{{NS}}}tpEvento").text = evento.tp_evento
@@ -300,6 +308,59 @@ def proc_evento_valido(xml: bytes, *, tipo: str) -> bool:
     except ErroValidacaoNFe:
         return False
     return True
+
+
+def fala_do_evento(
+    inf_evento: etree._Element | None, *, chave: str, tipo: str, sequencia: int, tp_amb: str
+) -> bool:
+    """O `infEvento` (do pedido ou do `retEvento`) é deste evento: chave, tipo, sequência e ambiente vindos e iguais.
+
+    `chNFe`, `tpEvento` e `nSeqEvento` são opcionais no `retEvento` (`leiauteEvento_v1.00.xsd`): sem um deles, o retorno não
+    diz de que nota nem de que evento fala, e não prova nada.
+    """
+    if inf_evento is None:
+        return False
+
+    def campo(tag: str) -> str:
+        return (inf_evento.findtext(f"{{{NS}}}{tag}") or "").strip()
+
+    return (
+        campo("chNFe") == chave
+        and campo("tpEvento") == tipo
+        and campo("tpAmb") == tp_amb
+        and re.fullmatch(f"0*{sequencia}", campo("nSeqEvento")) is not None
+    )
+
+
+def exigir_retorno_do_evento(
+    retorno: etree._Element,
+    *,
+    chave: str,
+    tipo: str,
+    sequencia: int,
+    tp_amb: str,
+    com_protocolo: bool,
+) -> None:
+    """O `retEnvEvento` de um evento só tem de trazer o `retEvento` dele (`fala_do_evento`), e o registro, o protocolo.
+
+    Sem isso o desfecho é desconhecido (504): quem chama não grava nada, e a repetição do pedido usa a mesma sequência.
+    """
+    achados = retorno.findall(f".//{{{NS}}}retEvento/{{{NS}}}infEvento")
+    protocolo = (achados[0].findtext(f"{{{NS}}}nProt") or "").strip() if achados else ""
+    if (
+        len(achados) != 1
+        or not fala_do_evento(
+            achados[0], chave=chave, tipo=tipo, sequencia=sequencia, tp_amb=tp_amb
+        )
+        or (com_protocolo and not re.fullmatch(r"[0-9]{15}", protocolo))
+    ):
+        raise ErroDeCliente(
+            CodigoErro.AUTORIZADOR_INACESSIVEL,
+            detalhe=(
+                "o retorno não corresponde ao evento enviado (chave, tipo, sequência, ambiente ou protocolo ausente ou "
+                "divergente) e não o prova; nada foi gravado. Repita o mesmo pedido"
+            ),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -412,6 +473,8 @@ __all__ = [
     "cancelamento",
     "cancelamento_substituicao",
     "carta_correcao",
+    "exigir_retorno_do_evento",
+    "fala_do_evento",
     "interpretar_retorno",
     "montar_env_evento",
     "montar_evento",

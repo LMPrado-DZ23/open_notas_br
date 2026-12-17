@@ -36,14 +36,15 @@ from app.api.v2.documentos import (
     EVENTO_ATIVO_MAXIMO,
     HTTP_200,
     HTTP_201,
+    MOTORES_PROPRIOS,
     SUBSTITUIVEIS,
     DocumentoV2Out,
     ProvaOut,
-    _avisar,
-    _exigir_ambiente,
-    _registro,
-    _registro_obrigatorio,
-    _verificar_cota,
+    avisar,
+    buscar_registro,
+    exigir_ambiente,
+    registro_obrigatorio,
+    verificar_cota,
 )
 from app.api.v2.transportes import (
     REFERENCIA,
@@ -79,6 +80,7 @@ from app.nfse import eventos as eventos_nfse
 from app.nfse import servico as nfse
 from app.nfse.adapter import SefinAdapter, SefinMockAdapter
 from app.nfse.errors import ErroSefin
+from app.nfse.eventos_tipos import ErroDeEventoCatalogo
 from app.nfse.schemas import EmissaoIn
 
 router = APIRouter(prefix="/nfse-nacional", tags=["contrato-v2"])
@@ -192,7 +194,7 @@ async def _saida(
         chave=documento.chave if documento else None,
         prova=ProvaNfseOut(**prova),
         rejeicao=registro.rejeicao if estado in ("rejeitado", "erro_envio") else None,
-        leiaute=CONFIG.leiaute or {},
+        leiaute=MOTORES_PROPRIOS[MODELO].leiaute,
         calculo=registro.calculo,
         substitui_referencia=registro.substitui_referencia,
         sequencia_aviso=registro.sequencia_aviso,
@@ -211,7 +213,7 @@ async def _gravar_estado(
     if estado != registro.estado:
         registro.estado = estado
         registro.rejeicao = rejeicao
-        await _avisar(db, tenant, registro)
+        await avisar(db, tenant, registro)
     return fatura, documento
 
 
@@ -281,7 +283,7 @@ async def _conferir_rota(db: AsyncSession, tenant: Tenant, pedido: NfseNacionalV
 async def _conferir_anterior(db: AsyncSession, tenant: Tenant, substitui: str) -> None:
     """ONB-021/121: só tentativa terminada sem nota e ainda não substituída."""
     await travar(db, tenant.id, f"v2:{MODELO}:{substitui}")
-    anterior = await _registro(db, tenant, MODELO, substitui)
+    anterior = await buscar_registro(db, tenant, MODELO, substitui)
     if anterior is None:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO, detalhe=f"substitui_referencia {substitui} não existe"
@@ -328,18 +330,18 @@ async def emitir_nfse_v2(
 ) -> DocumentoNfseV2Out:
     if idempotency_key != pedido.referencia:
         raise ErroDeCliente(CodigoErro.IDEMPOTENCIA_CABECALHO_DIVERGENTE)
-    _exigir_ambiente(pedido.ambiente, settings, tenant, MODELO)
+    exigir_ambiente(pedido.ambiente, settings, tenant, MODELO)
     exigir_escopo_de_transmissao(tenant)
     hash_pedido = hash_canonico(pedido.model_dump(mode="json", exclude_none=True))
     await travar(db, tenant.id, f"v2:{MODELO}:{pedido.referencia}")
-    existente = await _registro(db, tenant, MODELO, pedido.referencia)
+    existente = await buscar_registro(db, tenant, MODELO, pedido.referencia)
     if existente is not None:
         conferir_hash(existente.hash_pedido, hash_pedido)
         response.status_code = HTTP_200
         return await _saida(db, existente, ja_existia=True)
     if pedido.substitui_referencia is not None:
         await _conferir_anterior(db, tenant, pedido.substitui_referencia)
-    await _verificar_cota(cota, tenant)
+    await verificar_cota(cota, tenant)
     await _conferir_rota(db, tenant, pedido)
     # Nasce `processando` e vai ao banco no commit que precede a rede, junto da fatura e da DPS assinada.
     db.add(
@@ -392,7 +394,7 @@ async def emitir_nfse_v2(
         # Recusa local volta inteira (número e registro); o que foi confirmado antes da rede continua gravado.
         await db.rollback()
         await db.refresh(tenant)
-    registro = await _registro(db, tenant, MODELO, pedido.referencia)
+    registro = await buscar_registro(db, tenant, MODELO, pedido.referencia)
     if registro is None:
         assert falha is not None
         if isinstance(falha, HTTPException) and falha.status_code == HTTP_422:
@@ -439,7 +441,7 @@ async def consultar_nfse_v2(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> DocumentoNfseV2Out:
-    return await _saida(db, await _registro_obrigatorio(db, tenant, MODELO, referencia))
+    return await _saida(db, await registro_obrigatorio(db, tenant, MODELO, referencia))
 
 
 @router.post(
@@ -454,7 +456,7 @@ async def reconsultar_nfse_v2(
     settings: Settings = Depends(get_settings),
 ) -> DocumentoNfseV2Out:
     await travar(db, tenant.id, f"v2:{MODELO}:{referencia}")
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     fatura, documento = await _gravar_estado(db, tenant, registro)
     if (
         registro.estado not in A_RECONSULTAR
@@ -511,7 +513,7 @@ async def reconsultar_nfse_v2(
 async def _autorizado(
     db: AsyncSession, tenant: Tenant, referencia: str
 ) -> tuple[FiscalDocument, DocumentoV2]:
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     fatura, documento = await _fatura(db, registro)
     estado = await _estado(db, registro, fatura, documento)
     if estado not in COM_XML or documento is None:
@@ -620,7 +622,7 @@ async def _marcar_registrado(
     }
     evento.estado = "registrado"
     evento.rejeicao = None
-    await _avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=evento.tipo)
+    await avisar(db, tenant, registro, tipo_evento="evento.registrado", evento=evento.tipo)
     await db.flush()
 
 
@@ -656,7 +658,7 @@ async def pedir_evento_nfse_v2(
             pedido.tipo,
             {"codigo": definicao.codigo, "campos": pedido.dados},
         )
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     registro_id = registro.id
     hash_pedido = hash_canonico(pedido.model_dump(mode="json"))
     await travar(db, tenant.id, f"v2ev:{registro_id}:{pedido.idempotencia}")
@@ -674,6 +676,12 @@ async def pedir_evento_nfse_v2(
             CodigoErro.EVENTO_NAO_PERMITIDO_NO_ESTADO,
             detalhe=f"{pedido.tipo} pede documento autorizado; estado atual: {estado}",
         )
+    campos = {"cMotivo": dados.c_motivo, "xMotivo": dados.x_motivo} if cancelando else dados.campos
+    try:
+        # Antes de gravar o `EventoV2`: o que o leiaute não aceita não fica na linha do tempo.
+        eventos_nfse.conferir_pedido(definicao.codigo, campos, documento)
+    except ErroDeEventoCatalogo as exc:
+        raise ErroDeCliente(CodigoErro.PEDIDO_INVALIDO, detalhe=str(exc)) from exc
     pendente = await db.scalar(
         select(EventoV2.idempotencia).where(
             EventoV2.documento_id == registro_id,
@@ -766,7 +774,7 @@ async def pedir_evento_nfse_v2(
     elif evento.estado == "situacao_incerta" and not incerto:
         evento.estado = "rejeitado"
         evento.rejeicao = _recusa(detalhe) or {"cStat": None, "xMotivo": detalhe.get("resumo")}
-        await _avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
+        await avisar(db, tenant, registro, tipo_evento="evento.rejeitado", evento=pedido.tipo)
     await _auditar(
         db,
         tenant,
@@ -825,7 +833,7 @@ async def reconsultar_evento_nfse_v2(
 ) -> EventoTransporteV2Out:
     """ONB-040: a SEFIN devolve o XML do evento → `registrado`; diz que não o tem e a transmissão já terminou →
     `nao_registrado` (a mesma `idempotencia` pode ir de novo); qualquer outra resposta mantém `situacao_incerta`."""
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     await travar(db, tenant.id, f"v2ev:{registro.id}:{idempotencia}")
     evento = await evento_obrigatorio(db, registro, idempotencia)
     if evento.estado != "situacao_incerta":
@@ -897,7 +905,7 @@ async def listar_eventos_nfse_v2(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> list[EventoTransporteV2Out]:
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     eventos = await db.scalars(
         select(EventoV2)
         .where(EventoV2.documento_id == registro.id)
@@ -919,7 +927,7 @@ async def xml_evento_nfse_v2(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> Response:
-    registro = await _registro_obrigatorio(db, tenant, MODELO, referencia)
+    registro = await registro_obrigatorio(db, tenant, MODELO, referencia)
     fatura, _ = await _fatura(db, registro)
     definicao = CONFIG.evento(tipo)
     linha = (

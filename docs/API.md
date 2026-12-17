@@ -192,7 +192,7 @@ Operações que o motor oferece por documento, UF e ambiente, com o estado de ca
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `modelo` | query | não | string | 55, 65, 57, 67, 58, nfse-nacional, nfse-municipal |
+| `modelo` | query | não | string | 55, 65, 57, 67, 58, 62, 66, 75, 76, nfse-nacional, nfse-municipal |
 | `uf` | query | não | string | sigla da UF |
 | `ambiente` | query | não | homologacao\|producao |  |
 
@@ -582,7 +582,7 @@ Documentos emitidos em contingência, com prazo de transmissão e situação
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `status` | query | não | pendente\|autorizada\|rejeitada\|sem_confirmacao\|epec_recusado |  |
-| `modelo` | query | não | 55\|57\|58\|65\|67 |  |
+| `modelo` | query | não | 55\|57\|58\|62\|65\|66\|67\|75\|76 |  |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -593,7 +593,7 @@ Situação da contingência de um documento
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -604,7 +604,7 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 
 - `200`: Successful Response
 - `409`: Documento autorizado na SVC: não se retransmite; ou IDEMPOTENCIA_EM_ANDAMENTO: outra requisição está transmitindo este documento, e nada foi reenviado
@@ -618,7 +618,7 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 
 - `200`: Successful Response
 - `409`: NF-e sem EPEC ou já autorizada; ou IDEMPOTENCIA_EM_ANDAMENTO: o EPEC ou a transmissão desta nota está na rede por outra requisição, e nada foi reenviado
@@ -628,11 +628,11 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 
 ### `GET /v1/contingencia/{chave}/representacao`
 
-DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência
+DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE, DANFE-COM, DANF3E, DANFAG ou DANFGas do documento em contingência
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 | `via` | query | não | consumidor\|estabelecimento | NFC-e off-line: `estabelecimento` imprime a 2ª via (MOC 7.0 Anexo IV §4) |
 
 - `200`: PDF
@@ -640,6 +640,117 @@ DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência
 - `422`: Validation Error
 
 ## contrato-v2
+
+### `POST /v2/nf3e/documentos`
+
+Emite a NF3e: confere, monta, assina, valida no XSD e transmite
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: NF3eV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, ou tentativa anterior não final
+- `422`: Pedido inválido, total ou tributo divergente, fora do leiaute
+- `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/nf3e/documentos/{referencia}`
+
+Estado da NF3e com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nf3e/documentos/{referencia}/reconsultar`
+
+Consulta a autoridade (NF3eConsulta) e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nf3e/documentos/{referencia}/xml`
+
+XML autorizado com o protocolo (nf3eProc)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/nf3e/documentos/{referencia}/pdf`
+
+DANF3E gerado do XML; sem prova, com a marca de sem valor fiscal
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem XML
+- `422`: Validation Error
+
+### `POST /v2/nf3e/documentos/{referencia}/eventos`
+
+Pede o cancelamento (110111) da NF3e, com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoV2In
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nf3e/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nf3e/documentos/{referencia}/eventos/{idempotencia}/reconsultar`
+
+Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `idempotencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nf3e/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoNF3e)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
 
 ### `POST /v2/cte/documentos`
 
@@ -1221,6 +1332,381 @@ XML do evento da NFS-e como a SEFIN o devolveu
 - `200`: Successful Response
 - `422`: Validation Error
 
+### `GET /v2/nfcom/status-servico`
+
+Status do serviço de autorização da NFCom na UF (NFComStatusServico); simulação responde 107
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | sim | string | UF do emitente |
+| `ambiente` | query | não | simulacao\|homologacao\|producao |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfcom/documentos`
+
+Emite a NFCom: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: PedidoNFComV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, capacidade fora desta entrega
+- `422`: Pedido inválido, regra do leiaute, tributo ou total divergente
+- `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/nfcom/documentos/{referencia}`
+
+Estado da NFCom com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfcom/documentos/{referencia}/reconsultar`
+
+Consulta a autoridade agora e grava o veredito (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfcom/documentos/{referencia}/eventos-fisco`
+
+Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFCom §3.6.2)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfcom/documentos/{referencia}/xml`
+
+XML autorizado com o protocolo (nfcomProc)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/nfcom/documentos/{referencia}/pdf`
+
+DANFE-COM gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `formato` | query | não | string | só danfecom |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: PDF
+- `304`: If-None-Match igual ao ETag: o PDF não mudou
+- `409`: Documento sem XML gerado
+- `422`: Validation Error
+
+### `POST /v2/nfcom/documentos/{referencia}/eventos`
+
+Eventos do emitente da NFCom com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoV2In
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfcom/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos da NFCom com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoNFCom, ONB-052)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfag/status-servico`
+
+Status do serviço de autorização da NFAg na UF (NFAgStatusServico); simulação responde 107
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | sim | string | UF do emitente |
+| `ambiente` | query | não | simulacao\|homologacao\|producao |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfag/documentos`
+
+Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: PedidoNFAgV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, capacidade fora desta entrega
+- `422`: Pedido inválido, regra do leiaute, tributo ou total divergente
+- `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/nfag/documentos/{referencia}`
+
+Estado da NFAg com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfag/documentos/{referencia}/reconsultar`
+
+Consulta a autoridade agora e grava o veredito (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfag/documentos/{referencia}/eventos-fisco`
+
+Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFAg §3.6.2)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfag/documentos/{referencia}/xml`
+
+XML autorizado com o protocolo (nfagProc)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/nfag/documentos/{referencia}/pdf`
+
+DANFAG gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `formato` | query | não | string | só danfag |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: PDF
+- `304`: If-None-Match igual ao ETag: o PDF não mudou
+- `409`: Documento sem XML gerado
+- `422`: Validation Error
+
+### `POST /v2/nfag/documentos/{referencia}/eventos`
+
+Eventos do emitente da NFAg com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoV2In
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfag/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos da NFAg com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfag/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoNFAg, ONB-052)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfgas/status-servico`
+
+Status do serviço de autorização da NFGás na UF (NFGasStatusServico); simulação responde 107
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | sim | string | UF do emitente |
+| `ambiente` | query | não | simulacao\|homologacao\|producao |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfgas/documentos`
+
+Emite a NFGás: confere, numera, monta, assina, valida no XSD e transmite (ONB-190)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: PedidoNFGasV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, capacidade fora desta entrega
+- `422`: Pedido inválido, regra do leiaute, tributo ou total divergente
+- `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/nfgas/documentos/{referencia}`
+
+Estado da NFGás com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nfgas/documentos/{referencia}/reconsultar`
+
+Consulta a autoridade agora e grava o veredito (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfgas/documentos/{referencia}/eventos-fisco`
+
+Eventos de marcação do Fisco gravados com prova pela reconsulta (ONB-191; MOC NFGás §3.6.2)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfgas/documentos/{referencia}/xml`
+
+XML autorizado com o protocolo (nfgasProc)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/nfgas/documentos/{referencia}/pdf`
+
+DANFGas gerado do XML; sem prova, com a marca de sem valor fiscal (ONB-051)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `formato` | query | não | string | só danfgas |
+| `If-None-Match` | header | não | string |  |
+
+- `200`: PDF
+- `304`: If-None-Match igual ao ETag: o PDF não mudou
+- `409`: Documento sem XML gerado
+- `422`: Validation Error
+
+### `POST /v2/nfgas/documentos/{referencia}/eventos`
+
+Eventos do emitente da NFGás com prova: cancelamento (110111), vinculação do pagamento (110300) e cancelamento da vinculação (110301); idempotente por `idempotencia` (ONB-040/041)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoV2In
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfgas/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos da NFGás com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoNFGas, ONB-052)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
 ### `GET /v2/version`
 
 Versão da API e do contrato
@@ -1490,9 +1976,9 @@ Detalhe estruturado do documento recebido, com os eventos distribuídos para a c
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 | `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
-| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -1503,9 +1989,9 @@ XML completo (nfeProc, mdfeProc, cteProc, cteOSProc) recebido, com ETag e X-Sha2
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 | `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
-| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
 | `If-None-Match` | header | não | string |  |
 
 - `200`: o XML como veio no docZip
@@ -1519,9 +2005,9 @@ DANFE, DAMDFE, DACTE ou DACTE OS do documento recebido, gerado do XML completo; 
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 | `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
-| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
 | `formato` | query | não | a4\|simplificado | simplificado = DANFE simplificado, só NF-e |
 | `If-None-Match` | header | não | string |  |
 
@@ -1536,9 +2022,9 @@ Manifestação do destinatário sobre a NF-e recebida (ciência, confirmação, 
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 | `ambiente` | query | não | homologacao\|producao | obrigatório só se a chave veio em mais de um ambiente |
-| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um CNPJ |
+| `interessado` | query | não | string | obrigatório só se a chave veio para mais de um interessado (CNPJ ou CPF) |
 
 Corpo: `application/json`: ManifestacaoRecebidoIn
 
@@ -2095,6 +2581,218 @@ Obter
 - `200`: Successful Response
 - `422`: Validation Error
 
+## nf3e
+
+### `POST /v1/nf3e/emitir`
+
+Emite a NF3e: numera, confere, assina, valida no XSD, transmite e grava a prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: NF3eEmissaoIn
+
+- `201`: Successful Response
+- `200`: A `Idempotency-Key` já emitiu esta NF3e: a situação gravada, sem reenvio
+- `409`: Mesma `Idempotency-Key` em transmissão, ou usada com outro corpo
+- `422`: Pedido inválido, tributo ou total divergente, fora do leiaute
+- `501`: Sem endpoint da NF3e para a UF e o ambiente
+- `502`: O autorizador recusou o envelope (SOAP Fault): o documento não foi recebido
+- `504`: Sem resposta válida (queda ou retorno fora do leiaute): consulte antes de reenviar; com `pode_ter_sido_processada: false`, circuito aberto e nada foi enviado
+
+### `GET /v1/nf3e/{chave}`
+
+Situação da NF3e gravada neste tenant
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso da NF3e (44 posições) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/nf3e/{chave}/xml`
+
+XML da NF3e gravada (nf3eProc quando autorizada; o assinado quando não)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso da NF3e (44 posições) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/nf3e/{chave}/pdf`
+
+DANF3E gerado do XML guardado (sem prova, com a marca de sem valor fiscal)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso da NF3e (44 posições) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nf3e/{chave}/consultar`
+
+Consulta a NF3e no autorizador (NF3eConsulta) e grava o veredito com prova; nunca reenvia
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso da NF3e (44 posições) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nf3e/{chave}/cancelar`
+
+Cancela a NF3e autorizada (evento 110111)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso da NF3e (44 posições) |
+
+Corpo: `application/json`: CancelamentoNF3eIn
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## nfag
+
+### `POST /v1/nfag`
+
+Gera e assina uma NFAg em homologação (não transmite)
+
+Corpo: `application/json`: NFAgIn
+
+- `200`: NFAg assinada e validada no XSD oficial
+- `409`: Capacidade fora desta entrega
+- `422`: Pedido, regra do leiaute, tributo ou total divergente
+
+### `POST /v1/nfag/emitir`
+
+Emite NFAg: confere, numera, gera, assina, valida, transmite e grava o protocolo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: NFAgEmitirIn
+
+- `200`: Successful Response
+- `409`: Produção não habilitada, capacidade fora desta entrega ou Idempotency-Key já usada com outro corpo
+- `422`: Sem Idempotency-Key (8 a 120 caracteres) ou pedido inválido
+- `429`: Cota de emissão excedida
+- `502`: O autorizador recusou o envelope (SOAP Fault)
+- `503`: Limitador da cota indisponível: nada foi emitido
+- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+
+### `GET /v1/nfag/status-servico`
+
+Status do serviço de autorização da NFAg na UF (NFAgStatusServico, MOC §4.4)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | sim | string | UF do emitente |
+| `ambiente` | query | não | homologacao\|producao |  |
+
+- `200`: Successful Response
+- `502`: SOAP Fault
+- `504`: Sem resposta
+- `422`: Validation Error
+
+### `GET /v1/nfag/{chave}`
+
+Situação gravada da NFAg (sem ir ao autorizador)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfag/{chave}/consultar`
+
+Consulta a situação no autorizador e completa a prova (protocolo, cancelamento)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/nfag/{chave}/xml`
+
+XML autorizado com o protocolo (nfagProc)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem protocolo
+- `422`: Validation Error
+
+### `GET /v1/nfag/{chave}/danfag`
+
+DANFAG em PDF; sem protocolo, com a marca de sem valor fiscal
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfag/{chave}/cancelar`
+
+Cancela a NFAg (evento 110111, sequência 1) e grava o procEventoNFAg
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: CancelamentoNFAgIn
+
+- `200`: Successful Response
+- `409`: NFAg sem protocolo ou já cancelada
+- `502`: O autorizador recusou o envelope (SOAP Fault)
+- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `422`: Validation Error
+
+### `POST /v1/nfag/{chave}/vincular-pagamento`
+
+Vincula pagamentos à NFAg autorizada (evento 110300, NT 2026.001 v1.01 §3)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: VinculacaoIn
+
+- `200`: Successful Response
+- `409`: NFAg não autorizada ou cancelada (L04, 218)
+- `422`: CNPJ do recebedor inválido (L11, 1001) ou antes da vigência da NT
+- `504`: Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)
+
+### `POST /v1/nfag/{chave}/cancelar-vinculacao`
+
+Cancela uma vinculação de pagamento registrada (evento 110301, NT 2026.001 v1.01 §4)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: CancelamentoVinculacaoIn
+
+- `200`: Successful Response
+- `409`: Sem vinculação registrada com esse protocolo (Q05)
+- `504`: Sem resposta: repita o mesmo pedido
+- `422`: Validation Error
+
 ## nfce
 
 ### `GET /v1/nfce/epec/servicos`
@@ -2300,6 +2998,142 @@ Corpo: `application/json`: CancelamentoSubstituicaoIn
 - `422`: Regra da NT 2018.004 violada ou evento recusado pela autoridade
 - `502`: SOAP Fault: o autorizador recusou o envelope; nada registrado
 - `504`: Autorizador inacessível; repetir é seguro
+
+## nfcom
+
+### `POST /v1/nfcom`
+
+Gera e assina uma NFCom em homologação (não transmite)
+
+Corpo: `application/json`: NFComIn
+
+- `200`: NFCom assinada e validada no XSD oficial
+- `409`: Capacidade fora desta entrega ou UF sem autorizador publicado
+- `422`: Pedido, regra do leiaute, tributo ou total divergente
+
+### `POST /v1/nfcom/emitir`
+
+Emite NFCom: confere, numera, gera, assina, valida, transmite e grava o protocolo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: NFComEmitirIn
+
+- `200`: Successful Response
+- `409`: Produção não habilitada, capacidade fora desta entrega ou Idempotency-Key já usada com outro corpo
+- `422`: Sem Idempotency-Key (8 a 120 caracteres) ou pedido inválido
+- `429`: Cota de emissão excedida
+- `502`: O autorizador recusou o envelope (SOAP Fault)
+- `503`: Limitador da cota indisponível: nada foi emitido
+- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+
+### `GET /v1/nfcom/status-servico`
+
+Status do serviço de autorização da NFCom na UF (NFComStatusServico; não emite)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | sim | string | UF do emitente |
+| `ambiente` | query | sim | AmbienteFiscal | ambiente do autorizador consultado |
+
+- `200`: Successful Response
+- `501`: UF sem endpoint de status publicado
+- `502`: O autorizador recusou o envelope (SOAP Fault)
+- `504`: Autorizador sem resposta
+- `422`: Validation Error
+
+### `GET /v1/nfcom/{chave}`
+
+Situação gravada da NFCom (sem ir ao autorizador)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfcom/{chave}/consultar`
+
+Consulta a situação no autorizador e completa a prova (protocolo, cancelamento)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/nfcom/{chave}/xml`
+
+XML autorizado com o protocolo (nfcomProc)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem protocolo
+- `422`: Validation Error
+
+### `GET /v1/nfcom/{chave}/danfecom`
+
+DANFE-COM em PDF; sem protocolo, com a marca de sem valor fiscal
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfcom/{chave}/cancelar`
+
+Cancela a NFCom (evento 110111, sequência 1) e grava o procEventoNFCom
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: CancelamentoNFComIn
+
+- `200`: Successful Response
+- `409`: NFCom sem protocolo ou já cancelada
+- `502`: O autorizador recusou o envelope (SOAP Fault)
+- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `422`: Validation Error
+
+### `POST /v1/nfcom/{chave}/vincular-pagamento`
+
+Vincula pagamentos à NFCom autorizada (evento 110300, NT NFCom 2026.001 v1.01 §3)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: VinculacaoIn
+
+- `200`: Successful Response
+- `409`: NFCom não autorizada ou cancelada (L04, 218)
+- `422`: CNPJ do recebedor inválido (L11, 1001) ou antes da vigência da NT
+- `504`: Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)
+
+### `POST /v1/nfcom/{chave}/cancelar-vinculacao`
+
+Cancela uma vinculação de pagamento registrada (evento 110301, NT NFCom 2026.001 v1.01 §4)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: CancelamentoVinculacaoIn
+
+- `200`: Successful Response
+- `409`: Sem vinculação registrada com esse protocolo (Q05)
+- `504`: Sem resposta: repita o mesmo pedido
+- `422`: Validation Error
 
 ## nfe
 
@@ -2522,6 +3356,141 @@ Consulta o status do serviço de autorização de NF-e (não emite)
 - `200`: Successful Response
 - `422`: Validation Error
 
+## nfgas
+
+### `POST /v1/nfgas`
+
+Gera e assina uma NFGás em homologação (não transmite)
+
+Corpo: `application/json`: NFGasIn
+
+- `200`: NFGás assinada e validada no XSD oficial
+- `409`: Capacidade fora desta entrega
+- `422`: Pedido, regra do leiaute, tributo ou total divergente
+
+### `POST /v1/nfgas/emitir`
+
+Emite NFGás: confere, numera, gera, assina, valida, transmite e grava o protocolo
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: NFGasEmitirIn
+
+- `200`: Successful Response
+- `409`: Produção não habilitada, capacidade fora desta entrega ou Idempotency-Key já usada com outro corpo
+- `422`: Sem Idempotency-Key (8 a 120 caracteres) ou pedido inválido
+- `429`: Cota de emissão excedida
+- `502`: O autorizador recusou o envelope (SOAP Fault)
+- `503`: Limitador da cota indisponível: nada foi emitido
+- `504`: Autorizador sem resposta: consulte a chave antes de reenviar
+
+### `GET /v1/nfgas/status-servico`
+
+Status do serviço de autorização da NFGás na UF (NFGasStatusServico, MOC §4.4)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `uf` | query | sim | string | UF do emitente |
+| `ambiente` | query | não | homologacao\|producao |  |
+
+- `200`: Successful Response
+- `502`: SOAP Fault
+- `504`: Sem resposta
+- `422`: Validation Error
+
+### `GET /v1/nfgas/{chave}`
+
+Situação gravada da NFGás (sem ir ao autorizador)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfgas/{chave}/consultar`
+
+Consulta a situação no autorizador e completa a prova (protocolo, cancelamento)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/nfgas/{chave}/xml`
+
+XML autorizado com o protocolo (nfgasProc)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem protocolo
+- `422`: Validation Error
+
+### `GET /v1/nfgas/{chave}/danfgas`
+
+DANFGas em PDF; sem protocolo, com a marca de sem valor fiscal
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nfgas/{chave}/cancelar`
+
+Cancela a NFGás (evento 110111, sequência 1) e grava o procEventoNFGas
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: CancelamentoNFGasIn
+
+- `200`: Successful Response
+- `409`: NFGás sem protocolo ou já cancelada
+- `502`: O autorizador recusou o envelope (SOAP Fault)
+- `504`: Sem resposta: repita o mesmo pedido para conferir o desfecho
+- `422`: Validation Error
+
+### `POST /v1/nfgas/{chave}/vincular-pagamento`
+
+Vincula pagamentos à NFGás autorizada (evento 110300, NT 2026.001 v1.01 §3)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: VinculacaoIn
+
+- `200`: Successful Response
+- `409`: NFGás não autorizada ou cancelada (L04, 218)
+- `422`: CNPJ do recebedor inválido (L11, 1001) ou antes da vigência da NT
+- `504`: Sem resposta: repita o mesmo pedido (a mesma intenção é reenviada)
+
+### `POST /v1/nfgas/{chave}/cancelar-vinculacao`
+
+Cancela uma vinculação de pagamento registrada (evento 110301, NT 2026.001 v1.01 §4)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string |  |
+
+Corpo: `application/json`: CancelamentoVinculacaoIn
+
+- `200`: Successful Response
+- `409`: Sem vinculação registrada com esse protocolo (Q05)
+- `504`: Sem resposta: repita o mesmo pedido
+- `422`: Validation Error
+
 ## nfse-municipal
 
 ### `POST /v1/nfse/lotes-rps`
@@ -2630,7 +3599,7 @@ O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, s
 |---|---|---|---|---|
 | `modelo` | query | sim | nfe\|nfce\|nfse |  |
 | `ambiente` | query | sim | simulacao\|homologacao\|producao |  |
-| `cnpj` | query | sim | string | CNPJ do emitente, 14 posições sem pontuação (alfanumérico aceito); tem de ser do tenant |
+| `cnpj` | query | sim | string | CNPJ do emitente, 14 posições (alfanumérico aceito; máscara e minúscula normalizadas); tem de ser do tenant |
 | `uf` | query | não | string | UF do emitente: obrigatória na NF-e/NFC-e; na NFS-e, se vier, tem de ser a do município |
 | `municipio` | query | não | string | código IBGE: obrigatório na NFS-e |
 | `serie` | query | não | integer | série da NF-e/NFC-e; na NFS-e a série é a da configuração fiscal do município |
@@ -2638,6 +3607,41 @@ O que falta para emitir: certificado, CSC, credenciamento, cadastro municipal, s
 
 - `200`: Successful Response
 - `422`: CNPJ, UF ou município inválido para o modelo
+
+## produtores-rurais
+
+### `PUT /v1/me/produtores-rurais/{serie}`
+
+Amarra a série 920-969 do tenant a um emitente pessoa física (CPF, UF e IE de produtor)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `serie` | path | sim | integer | série do estabelecimento rural: 920 a 969 (NT 2018.001 v1.10, 3.2) |
+
+Corpo: `application/json`: ProdutorRuralIn
+
+- `200`: Successful Response
+- `409`: SERIE_DO_PRODUTOR_EM_USO: a série já foi numerada e o emitente dela é outro
+- `422`: CPF, UF ou IE fora do leiaute (o valor recebido não é ecoado)
+
+### `DELETE /v1/me/produtores-rurais/{serie}`
+
+Desfaz o vínculo da série ainda não numerada com o emitente pessoa física; idempotente
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `serie` | path | sim | integer | série do estabelecimento rural: 920 a 969 (NT 2018.001 v1.10, 3.2) |
+
+- `204`: Successful Response
+- `409`: SERIE_DO_PRODUTOR_EM_USO: a série já foi numerada; o vínculo fica
+- `422`: Validation Error
+
+### `GET /v1/me/produtores-rurais`
+
+Séries de emitente pessoa física do tenant
+
+- `200`: Successful Response
+- `422`: Validation Error
 
 ## rejeicoes
 
@@ -2647,7 +3651,7 @@ Lista as rejeições do autorizador com causa, ação e se repetir adianta
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `modelo` | query | não | string | modelo: 55, 65, 57, 67, 58 ou nfse-nacional |
+| `modelo` | query | não | string | modelo: 55, 65, 57, 67, 58, 62, 75, 76 ou nfse-nacional |
 | `tipo` | query | não | string | rejeicao, resultado ou denegacao |
 | `retentavel` | query | não | boolean |  |
 | `limite` | query | não | integer |  |
@@ -2912,7 +3916,7 @@ Cancela um CT-e autorizado (evento 110111)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e (44 posições) |
 
 Corpo: `application/json`: app__api__v1__transportes_eventos__CancelamentoIn
 
@@ -2925,7 +3929,7 @@ Registra carta de correção de um CT-e autorizado (evento 110110)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e (44 posições) |
 
 Corpo: `application/json`: app__api__v1__transportes_eventos__CartaCorrecaoIn
 
@@ -2938,7 +3942,7 @@ Registra informações do multimodal num CT-e multimodal autorizado (evento 1101
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e (44 posições) |
 
 Corpo: `application/json`: RegistroMultimodalIn
 
@@ -2951,7 +3955,7 @@ Registra o comprovante de entrega de um CT-e autorizado (evento 110180)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e (44 posições) |
 
 Corpo: `application/json`: ComprovanteEntregaIn
 
@@ -2964,7 +3968,7 @@ Cancela o comprovante de entrega de um CT-e (evento 110181)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e (44 posições) |
 
 Corpo: `application/json`: CancelamentoComprovanteIn
 
@@ -2977,7 +3981,7 @@ Registra o insucesso na entrega de um CT-e autorizado (evento 110190)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e (44 posições) |
 
 Corpo: `application/json`: InsucessoEntregaIn
 
@@ -2990,7 +3994,7 @@ Cancela o insucesso na entrega de um CT-e (evento 110191)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e (44 posições) |
 
 Corpo: `application/json`: CancelamentoInsucessoIn
 
@@ -3146,7 +4150,7 @@ Cancela um CT-e OS autorizado (evento 110111)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e OS (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e OS (44 posições) |
 
 Corpo: `application/json`: app__api__v1__transportes_eventos__CancelamentoIn
 
@@ -3159,7 +4163,7 @@ Registra carta de correção de um CT-e OS autorizado (evento 110110)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e OS (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e OS (44 posições) |
 
 Corpo: `application/json`: app__api__v1__transportes_eventos__CartaCorrecaoIn
 
@@ -3172,7 +4176,7 @@ Informa as GTV de um CT-e OS de transporte de valores autorizado (evento 110170)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e OS (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e OS (44 posições) |
 
 Corpo: `application/json`: GTVIn
 
@@ -3185,7 +4189,7 @@ Situação do CT-e OS gravado neste tenant, com os eventos
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e OS (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e OS (44 posições) |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -3196,7 +4200,7 @@ XML do CT-e OS gravado neste tenant (cteOSProc quando autorizado)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso do CT-e OS (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso do CT-e OS (44 posições) |
 
 - `200`: cteOSProc (CT-e OS assinado + protCTe) quando autorizado; senão, o CT-e OS assinado
 - `404`: chave sem CT-e OS neste tenant (`DOCUMENTO_NAO_ENCONTRADO`)
@@ -3235,7 +4239,7 @@ Tomador declara a prestação do CT-e recebido em desacordo (evento 610110)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 
 Corpo: `application/json`: DesacordoIn
 
@@ -3248,7 +4252,7 @@ Tomador cancela o desacordo do CT-e recebido (evento 610111)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 
 Corpo: `application/json`: CancelamentoDesacordoIn
 
@@ -3261,7 +4265,7 @@ Tomador declara a prestação do CT-e OS recebido em desacordo (evento 610110)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 
 Corpo: `application/json`: DesacordoIn
 
@@ -3274,7 +4278,7 @@ Tomador cancela o desacordo do CT-e OS recebido (evento 610111)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `chave` | path | sim | string | chave de acesso (44 dígitos) |
+| `chave` | path | sim | string | chave de acesso (44 posições; CNPJ alfanumérico aceito) |
 
 Corpo: `application/json`: CancelamentoDesacordoIn
 
@@ -3318,7 +4322,7 @@ Consulta os MDF-e não encerrados do emitente no autorizador (MDFeConsNaoEnc)
 |---|---|---|---|---|
 | `uf` | query | sim | string | UF do emitente |
 | `ambiente` | query | não | 1\|2 | 1 produção, 2 homologação |
-| `cnpj` | query | não | string | omitido, vale o CNPJ do certificado ativo |
+| `cnpj` | query | não | string | omitido, vale o CNPJ do certificado ativo (`TCnpj` do MDF-e 3.00, letras aceitas) |
 
 - `200`: Successful Response
 - `422`: Validation Error

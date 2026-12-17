@@ -928,7 +928,7 @@ async def test_573_sem_prova_diz_que_o_cancelamento_esta_a_confirmar(
     # como veio (cStat 573, que não é prova de registro).
     assert (await _documento()).codigo_status == "100"
     assert await _fatura_do_documento() is StatusFatura.AUTORIZADA
-    assert await _eventos_gravados() == [(1, "573", "135260000000099", True)]
+    assert await _eventos_gravados() == [(1, "573", None, True)]
     assert (
         await sessao_db.scalar(
             select(AuditoriaEvento.resultado).where(

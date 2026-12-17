@@ -24,6 +24,7 @@ from app.core import servicos_soap
 from app.core.fiscal import dh_emi
 from app.core.idempotencia import travar
 from app.db.models.invoice import NfeManifestacao
+from app.nfe.evento import exigir_retorno_do_evento
 from app.nfe.evento_servico import CSTAT_JA_REGISTRADO, CSTAT_SUCESSO
 from app.nfe.manifestacao import (
     DESCRICOES,
@@ -118,6 +119,15 @@ async def manifestar(
 
     if cstat not in CSTAT_SUCESSO | CSTAT_JA_REGISTRADO:
         raise ManifestacaoRecusada(cstat, motivo)
+
+    exigir_retorno_do_evento(
+        resposta.elemento,
+        chave=chave,
+        tipo=tipo,
+        sequencia=sequencia,
+        tp_amb=ambiente,
+        com_protocolo=cstat in CSTAT_SUCESSO,
+    )
 
     sessao.add(
         NfeManifestacao(

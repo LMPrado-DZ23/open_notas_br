@@ -795,6 +795,53 @@ async def test_onb_052_xml_grande_e_servido_inteiro(tipo, dados, cliente, pronto
     assert xml.content == next(iter(sefin.eventos.values())) and len(xml.content) > 60_000
 
 
+@pytest.mark.parametrize("texto", ["  {}", "{} \u20ac", "{} \x07", "{}\x00", "{}\n"])
+@pytest.mark.parametrize(
+    ("tipo", "dados", "campo"),
+    [
+        ("cancelamento", CANCELAR, "x_motivo"),
+        ("rejeicao_prestador", {"cMotivo": "9", "xMotivo": "Servico nao foi prestado"}, "xMotivo"),
+    ],
+)
+async def test_onb_040_dados_fora_do_leiaute_nao_ficam_na_linha_do_tempo(
+    tipo, dados, campo, texto, cliente, pronto, sefin, monkeypatch
+) -> None:
+    """Recusado antes de gravar o `EventoV2`: o serviço nem é chamado, e a correção usa a mesma chave."""
+    from app.api.v1 import emissoes
+
+    doc = await autorizada(cliente, pronto)
+    ref = doc["referencia"]
+
+    async def nao_chega(*_a: Any, **_k: Any) -> None:
+        raise AssertionError("o v2 gravou o evento e chamou o serviço com dados fora do leiaute")
+
+    with monkeypatch.context() as trocado:
+        trocado.setattr(emissoes, "cancelar_emissao", nao_chega)
+        trocado.setattr(emissoes, "registrar_evento", nao_chega)
+        ruim = {**dados, campo: texto.format(dados[campo])}
+        recusa = await pedir(cliente, pronto, ref, tipo, ruim)
+    assert recusa.status_code == 422 and recusa.json()["codigo"] == "PEDIDO_INVALIDO", recusa.text
+    assert dados[campo] not in recusa.text
+    assert (await ler(cliente, pronto, f"{ref}/eventos")).json() == []
+    assert (await pedir(cliente, pronto, ref, tipo, dados)).status_code == 201
+
+
+@pytest.mark.parametrize("texto", ["{} \u20ac", "{} \x07"])
+async def test_v1_texto_fora_do_leiaute_e_422_sem_envio(texto, cliente, pronto, sefin) -> None:
+    await autorizada(cliente, pronto)
+    fatura = await linha(Invoice)
+    motivo = texto.format("Servico nao foi prestado")
+    for rota, corpo in (
+        ("cancelamento", {"c_motivo": "1", "x_motivo": motivo}),
+        ("eventos", {"codigo": "202205", "campos": {"cMotivo": "9", "xMotivo": motivo}}),
+    ):
+        resposta = await cliente.post(
+            f"/v1/emissoes/{fatura.id}/{rota}", json=corpo, headers=cabecalho(pronto)
+        )
+        assert resposta.status_code == 422, resposta.text
+    assert sefin.chamadas["evento"] == 0
+
+
 async def test_evento_simultaneo_envia_uma_vez(cliente, pronto, sefin) -> None:
     doc = await autorizada(cliente, pronto)
     sefin.espera = threading.Event()

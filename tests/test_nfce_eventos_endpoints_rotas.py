@@ -27,7 +27,7 @@ from lxml import etree
 from sqlalchemy import update
 
 from tests.contrato_v2_comum import DESTINATARIO, EMITENTE, cabecalho, pedido_nfce, referencia
-from tests.nfe_comum import retorno_evento
+from tests.nfe_comum import ecoar, retorno_evento
 from tests.test_contrato_v2 import _resposta_homologacao
 from tests.test_nfce_epec_sp import URLS_SP
 from tests.test_nfe_eventos_endpoints_rotas import catalogo
@@ -78,7 +78,7 @@ def envios(transporte_falso):
         registrados.append(("evento", url))
         chave = re.search(rb"<chNFe>(\d{44})</chNFe>", corpo)
         assert chave is not None
-        return retorno_evento(chave=chave.group(1).decode())
+        return ecoar(retorno_evento(chave=chave.group(1).decode()), corpo)
 
     transporte_falso["impl"] = sefaz
     return registrados

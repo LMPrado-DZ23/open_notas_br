@@ -260,7 +260,7 @@ class TestIntegracaoDeParceiro:
         self, monkeypatch
     ) -> None:
         tenant = tenant_falso()
-        db = _SessaoComAnterior(_fatura_pendente(tenant.id))
+        db = _SessaoComAnterior(_fatura_pendente(tenant.id, competencia="2026-12"))
 
         async def recusar(*_a: Any, **_k: Any) -> Any:
             raise emissao_service.IndicadorOperacaoRecusado(

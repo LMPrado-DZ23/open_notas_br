@@ -139,6 +139,8 @@ def _preparar(monkeypatch, *, certificado=None, erro=None):
         lambda *a, **k: _async(certificado or SimpleNamespace(cnpj="64339333000122")),
     )
     monkeypatch.setattr(servico, "construir_evento", _grupo)
+    # O pedido é só os campos; o XSD tem prova própria em `tests/test_contrato_v2_nfse.py`.
+    monkeypatch.setattr(servico, "conferir_no_xsd", lambda *_a: None)
     monkeypatch.setattr(servico, "assinar_pedido_evento", lambda xml, cert: xml)
 
     # A gravação antes da rede, a sequência e a releitura travada são provadas com PostgreSQL em
@@ -279,6 +281,28 @@ class TestRegistrar:
 
         falhas = [e for e in sessao.adicionados if e.tipo == f"evento_{CODIGO_CONTRIBUINTE}_falhou"]
         assert falhas and falhas[0].status == "falhou"
+
+    async def test_evento_de_outra_nota_nao_e_gravado(self, monkeypatch) -> None:
+        """A SEFIN devolve o evento de outra nota: fica a falha ambígua na trilha, nunca o registro."""
+        adapter = _preparar(monkeypatch)
+        adapter.registrar_evento = lambda *_a, **_k: RespostaEvento(
+            evento_xml=evento_xml("9" * 50, CODIGO_CONTRIBUINTE, 3)
+        )
+        sessao = SessaoFila(ResultadoFalso(_documento()))
+
+        with pytest.raises(ErroSefin) as erro:
+            await servico.registrar(
+                sessao,
+                TENANT,
+                _invoice(),
+                codigo=CODIGO_CONTRIBUINTE,
+                campos={},
+                adapter=adapter,
+                settings=CONF,
+            )
+
+        assert erro.value.tipo is TipoErroFiscal.AMBIGUO
+        assert [e.tipo for e in sessao.adicionados] == [f"evento_{CODIGO_CONTRIBUINTE}_falhou"]
 
     async def test_sem_adapter_monta_e_fecha_cliente(self, monkeypatch) -> None:
         _preparar(monkeypatch)

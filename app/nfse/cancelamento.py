@@ -53,6 +53,7 @@ from app.nfse.evento import (
     construir_pedido_evento,
     id_pedido_evento,
 )
+from app.nfse.eventos_tipos import ErroDeEventoCatalogo, conferir_no_xsd
 
 logger = logging.getLogger(__name__)
 
@@ -187,8 +188,9 @@ async def cancelar(
     )
     try:
         pedido_xml = construir_pedido_evento(pedido)
+        conferir_no_xsd(pedido_xml, versao)
         assinado = assinar_pedido_evento(pedido_xml, certificado)
-    except ErroDeEvento as exc:
+    except (ErroDeEvento, ErroDeEventoCatalogo) as exc:
         raise MotivoInvalido(str(exc)) from exc
 
     requisicao = {

@@ -48,6 +48,7 @@ from app.nfse.evento import assinar_pedido_evento
 from app.nfse.eventos_tipos import (
     TIPOS_DO_CONTRIBUINTE,
     ErroDeEventoCatalogo,
+    conferir_no_xsd,
     construir_evento,
     obter_tipo,
 )
@@ -115,6 +116,27 @@ def validar_tipo(codigo: str, *, permitir_oficio: bool = False) -> None:
         )
 
 
+def conferir_pedido(codigo: str, campos: dict[str, str], documento: FiscalDocument) -> None:
+    """`ErroDeEventoCatalogo` se o pedido não cabe no leiaute da nota. Não grava, não assina e não envia.
+
+    Para quem grava algo antes de chamar o serviço (o v2): o autor é só um CNPJ de forma válida, porque o certificado
+    ainda não foi aberto, e o serviço confere de novo com o autor de verdade.
+    """
+    versao = versao_do_xml(documento.xml_autorizado)
+    conferir_no_xsd(
+        construir_evento(
+            codigo,
+            chave=documento.chave or "",
+            cnpj_autor="0" * 14,
+            campos=campos,
+            ambiente=tp_amb(documento.ambiente),
+            dh_evento=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00"),
+            versao=versao,
+        ),
+        versao,
+    )
+
+
 async def registrar(
     sessao: AsyncSession,
     tenant: Tenant,
@@ -165,6 +187,7 @@ async def registrar(
             dh_evento=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S+00:00"),
             versao=versao,
         )
+        conferir_no_xsd(pedido_xml, versao)
         assinado = assinar_pedido_evento(pedido_xml, certificado)
     except ErroDeEventoCatalogo:
         # Erro de payload (campo ausente, valor fora do enum, motivo curto) é

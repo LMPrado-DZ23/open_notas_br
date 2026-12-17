@@ -935,7 +935,8 @@ def _extrair_id_dps(dps: bytes) -> str | None:
 def _chave_simulada(id_dps: str | None, versao: VersaoLeiaute = VersaoLeiaute.V1_01) -> str:
     """Chave de 50 posições determinística para o dublê.
 
-    1.01: 50 dígitos tirados do hash do `Id` da DPS, só para ter formato estável. 1.02: a chave é montada com as
+    1.01: 50 dígitos tirados do hash do `Id` da DPS, só para ter formato estável, com o tipo de inscrição (posição 9)
+    igual a 2, que o `Id` do pedido de evento exige (`TSIdPedRegEvt`). 1.02: a chave é montada com as
     partes do item 2.17 da NT 009 v1.02 — município, tipo de inscrição, inscrição e **série** vêm do `Id` da DPS
     (`DPS` + cMun (7) + tpInsc (1) + inscrição (14) + série (5) + nDPS (15)), e o código de 4 posições é
     alfanumérico (letras maiúsculas do hash). O DV não é o módulo 11 da SEFIN: não é chave válida.
@@ -946,7 +947,7 @@ def _chave_simulada(id_dps: str | None, versao: VersaoLeiaute = VersaoLeiaute.V1
     digest = hashlib.sha256(base).hexdigest()
     digitos = "".join(c for c in digest if c.isdigit()).ljust(50, "0")
     if versao is VersaoLeiaute.V1_01 or not id_dps or len(id_dps) != 45:
-        return digitos[:50]
+        return f"{digitos[:8]}2{digitos[9:50]}"
     c_mun, tp_insc, inscricao = id_dps[3:10], id_dps[10], id_dps[11:25]
     serie, n_dps = id_dps[25:30], id_dps[30:45]
     codigo = digest[:4].upper()

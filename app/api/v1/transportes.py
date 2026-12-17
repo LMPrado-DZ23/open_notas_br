@@ -11,7 +11,6 @@ assinar em nome de outro CNPJ.
 from __future__ import annotations
 
 import logging
-import re
 import secrets
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -43,6 +42,7 @@ from app.mdfe.gerador import DadosMDFe
 from app.mdfe.gerador import gerar_assinado as gerar_mdfe
 from app.mdfe.schemas import MDFeIn
 from app.nfe import numeracao, responsavel_tecnico_servico
+from notasbr.cadastros import CnpjAlfanumericoNaoAceito, normalizar_cnpj
 from notasbr.chave import ChaveAcesso, codigo_uf, montar_chave
 
 logger = logging.getLogger(__name__)
@@ -108,6 +108,13 @@ def recusa_de_leiaute(exc: Exception, *, regra: str) -> ErroDeCliente:
     (`ErroMDFe.regra`), que prevalece. Levantada **antes** de gravar e de transmitir: o `rollback` da sessão
     devolve o número reservado.
     """
+    if isinstance(exc, CnpjAlfanumericoNaoAceito):
+        # Não é erro do pedido: o leiaute oficial vigente ainda não aceita o CNPJ alfanumérico (ou a data).
+        return ErroDeCliente(
+            CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO,
+            detalhe=str(exc),
+            detalhes=[{"regra": regra, "recebido": str(exc)[:500]}],
+        )
     return ErroDeCliente(
         CodigoErro.REGRA_LEIAUTE,
         detalhe=str(exc),
@@ -122,8 +129,8 @@ def exigir_certificado_do_emitente(certificado: object, cnpj_emitente: str | Non
     certificado de outro titular produz documento que o autorizador recusa, e nas rotas de geração isso
     ainda queimaria número. Chamar **antes** de reservar a numeração.
     """
-    cnpj_certificado = re.sub(r"\D", "", getattr(certificado, "cnpj", None) or "")
-    cnpj_do_emitente = re.sub(r"\D", "", cnpj_emitente or "")
+    cnpj_certificado = normalizar_cnpj(getattr(certificado, "cnpj", None))
+    cnpj_do_emitente = normalizar_cnpj(cnpj_emitente)
     if cnpj_certificado != cnpj_do_emitente:
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
@@ -204,6 +211,8 @@ async def gerar_cte_assinado(
     except ErroCTe as exc:
         # O schema (documento ou modal) recusou: é erro do cliente (dados), não do servidor.
         raise recusa_de_leiaute(exc, regra=REGRA_XSD_CTE) from exc
+    except CnpjAlfanumericoNaoAceito as exc:
+        raise recusa_de_leiaute(exc, regra=REGRA_XSD_CTE) from exc
     except ValueError as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
@@ -277,6 +286,8 @@ async def gerar_mdfe_assinado(
         xml = gerar_mdfe(dados, certificado)
     except ErroMDFe as exc:
         # XSD do documento, XSD do modal ou regra do MOC: nada é gravado e o número volta com o rollback.
+        raise recusa_de_leiaute(exc, regra=REGRA_XSD_MDFE) from exc
+    except CnpjAlfanumericoNaoAceito as exc:
         raise recusa_de_leiaute(exc, regra=REGRA_XSD_MDFE) from exc
     except ValueError as exc:
         raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
