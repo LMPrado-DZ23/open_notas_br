@@ -46,7 +46,7 @@ class AlcZfmCbsDFeIn(Estrito):
     vTribRegCBS_cents: Centavos
 
 
-class CbsIn(Estrito):
+class CbsDfeIn(Estrito):
     pCBS_ppm: Ppm
     gDif: DifIn | None = None
     gDevTrib: DevTribIn | None = None
@@ -55,14 +55,14 @@ class CbsIn(Estrito):
     vCBS_cents: Centavos
 
 
-class GrupoIbsCbsIn(Estrito):
+class GrupoIbsCbsDfeIn(Estrito):
     """`gIBSCBS` (`TCIBS`)."""
 
     vBC_cents: Centavos
     gIBSUF: IbsUfIn
     gIBSMun: IbsMunIn
     vIBS_cents: Centavos
-    gCBS: CbsIn
+    gCBS: CbsDfeIn
     gTribRegular: TribRegularIn | None = None
     gTribCompraGov: TribCompraGovIn | None = None
 
@@ -79,17 +79,17 @@ class EstornoCredDFeIn(Estrito):
     vCBSEstCred_cents: Centavos
 
 
-class IbsCbsIn(Estrito):
+class IbsCbsDfeIn(Estrito):
     """Grupo `IBSCBS` do item (`TTribNFGas`). CST e cClassTrib vêm do cliente (ONB-010)."""
 
     CST: str = Field(pattern=r"^[0-9]{3}$")
     cClassTrib: str = Field(pattern=r"^[0-9]{6}$")
     indDoacao: Literal["1"] | None = None
-    gIBSCBS: GrupoIbsCbsIn | None = None
+    gIBSCBS: GrupoIbsCbsDfeIn | None = None
     gEstornoCred: EstornoCredDFeIn | None = None
 
 
-class IbsCbsComSnIn(IbsCbsIn):
+class IbsCbsComSnIn(IbsCbsDfeIn):
     """`TTribNFAg`: o da NFGás e o `gTribSN`."""
 
     gTribSN: TribSnDFeIn | None = None
@@ -112,7 +112,7 @@ class TotEstornoIn(Estrito):
     vCBSEstCred_cents: Centavos
 
 
-class IbsCbsTotIn(Estrito):
+class IbsCbsTotDfeIn(Estrito):
     """`IBSCBSTot` informado. `vDif` e `vDevTrib` ausentes valem zero; `gTribSN` e `gEstornoCred` só quando há item."""
 
     vBCIBSCBS_cents: Centavos
@@ -200,7 +200,7 @@ def aritmetica(
 def conferir_item(
     erros: Coletor,
     item: int,
-    ibscbs: IbsCbsIn,
+    ibscbs: IbsCbsDfeIn,
     *,
     contexto: regras.Contexto,
     rotulos: regras.Rotulos,
@@ -236,14 +236,14 @@ def _par(valores: Iterable[tuple[int, int]]) -> tuple[int, int] | None:
     return sum(a for a, _ in lista), sum(b for _, b in lista)
 
 
-def _dif_dev(sinal: int, parcela: IbsUfIn | IbsMunIn | CbsIn) -> tuple[int, int]:
+def _dif_dev(sinal: int, parcela: IbsUfIn | IbsMunIn | CbsDfeIn) -> tuple[int, int]:
     return (
         sinal * (parcela.gDif.vDif_cents if parcela.gDif is not None else 0),
         sinal * (parcela.gDevTrib.vDevTrib_cents if parcela.gDevTrib is not None else 0),
     )
 
 
-def somar(itens: Iterable[tuple[int, IbsCbsIn]]) -> TotaisIbsCbs:
+def somar(itens: Iterable[tuple[int, IbsCbsDfeIn]]) -> TotaisIbsCbs:
     """Totais pela soma dos itens com o sinal de cada um (cClass de dedução e `indDevolucao` subtraem, §7.6).
 
     O sinal vale para todas as parcelas, como já valia para `vBC`: o item que deduz desfaz também o diferimento e a
@@ -279,7 +279,9 @@ def somar(itens: Iterable[tuple[int, IbsCbsIn]]) -> TotaisIbsCbs:
     )
 
 
-def pares_total(informado: IbsCbsTotIn, totais: TotaisIbsCbs) -> list[tuple[str, int | None, int]]:
+def pares_total(
+    informado: IbsCbsTotDfeIn, totais: TotaisIbsCbs
+) -> list[tuple[str, int | None, int]]:
     """(tag, informado, calculado) do `IBSCBSTot`, para a conferência do total."""
     pares: list[tuple[str, int | None, int]] = [
         ("IBSCBSTot.vBCIBSCBS_cents", informado.vBCIBSCBS_cents, totais.vBC),
@@ -402,7 +404,7 @@ def _campos(pai: etree._Element, tag: str, grupo) -> None:
             _sub(g, nome, valor)
 
 
-def escrever_item(imposto: etree._Element, ibscbs: IbsCbsIn) -> None:
+def escrever_item(imposto: etree._Element, ibscbs: IbsCbsDfeIn) -> None:
     grupo = _sub(imposto, "IBSCBS")
     _sub(grupo, "CST", ibscbs.CST)
     _sub(grupo, "cClassTrib", ibscbs.cClassTrib)
@@ -462,13 +464,13 @@ def escrever_total(total: etree._Element, totais: TotaisIbsCbs) -> None:
 
 __all__ = [
     "AlcZfmCbsDFeIn",
-    "CbsIn",
+    "CbsDfeIn",
     "Coletor",
     "EstornoCredDFeIn",
-    "GrupoIbsCbsIn",
+    "GrupoIbsCbsDfeIn",
     "IbsCbsComSnIn",
-    "IbsCbsIn",
-    "IbsCbsTotIn",
+    "IbsCbsDfeIn",
+    "IbsCbsTotDfeIn",
     "TotaisIbsCbs",
     "TribSnDFeIn",
     "aritmetica",

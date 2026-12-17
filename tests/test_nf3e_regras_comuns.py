@@ -788,8 +788,10 @@ def test_so_as_rotas_travadas_transmitem_nf3e() -> None:
         "app/contingencia/transmissao.py",
     }
     perfis = {a for a, t in fontes.items() if re.search(r"\bperfil_(de|do_documento)\(", t)}
+    # `desfecho.py` não transmite: lê do perfil só os `cStat` de autorização sem prova.
     assert perfis == {
         "app/api/v1/contingencia.py",
+        "app/contingencia/desfecho.py",
         "app/contingencia/regularizacao_nfce.py",
         "app/contingencia/transmissao.py",
     }

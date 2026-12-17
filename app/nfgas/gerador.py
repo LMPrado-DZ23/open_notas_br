@@ -50,15 +50,15 @@ from app.dfe_servicos.leiaute import (
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
 from app.nfgas import MODELO, NS, VERSAO, ErroNFGas
 from app.nfgas.pedido import (
-    AgenciaIn,
+    AgenciaNFGasIn,
     DetAgregadoraNFGasIn,
     DetNFGasIn,
     DocumentoNFGasIn,
     EmitenteNFGasIn,
-    FaturaIn,
+    FaturaNFGasIn,
     InstalacaoIn,
-    MedidorIn,
-    SubstituicaoIn,
+    MedidorNFGasIn,
+    SubstituicaoNFGasIn,
     Totais,
 )
 from app.nfgas.perfil import PERFIL
@@ -172,7 +172,7 @@ def _det(inf: etree._Element, n: int, det_in: DetNFGasIn) -> None:
     opcional(normal, "infAdProd", det_in.infAdProd)
 
 
-def _substituicao(inf: etree._Element, grupo: SubstituicaoIn) -> None:
+def _substituicao(inf: etree._Element, grupo: SubstituicaoNFGasIn) -> None:
     """`gSub`: a chave da NFGás substituída ou o grupo da NF em papel (`gNF`), e o motivo."""
     g = sub(inf, "gSub")
     if grupo.gNF is None:
@@ -200,7 +200,7 @@ def _instalacao(inf: etree._Element, instalacao: InstalacaoIn) -> None:
         opcional(g, campo, getattr(instalacao, campo))
 
 
-def _medidor(inf: etree._Element, medidor: MedidorIn) -> None:
+def _medidor(inf: etree._Element, medidor: MedidorNFGasIn) -> None:
     g = sub(inf, "gMed")
     g.set("nMed", medidor.nMed)
     sub(g, "idEqp", medidor.idEqp)
@@ -249,7 +249,7 @@ def _total(inf: etree._Element, totais: Totais) -> None:
     sub(total, "vTotDFe", moeda(totais.vTotDFe))
 
 
-def _fatura(inf: etree._Element, fatura: FaturaIn) -> None:
+def _fatura(inf: etree._Element, fatura: FaturaNFGasIn) -> None:
     g = sub(inf, "gFat")
     sub(g, "CompetFat", fatura.CompetFat)
     sub(g, "dVencFat", fatura.dVencFat)
@@ -267,7 +267,7 @@ def _fatura(inf: etree._Element, fatura: FaturaIn) -> None:
     opcional(g, "infAdFat", fatura.infAdFat)
 
 
-def _agencia(inf: etree._Element, agencia: AgenciaIn) -> None:
+def _agencia(inf: etree._Element, agencia: AgenciaNFGasIn) -> None:
     g = sub(inf, "gAgencia")
     for tag in ("nomeAgenciaAtend", "enderAgenciaAtend", "sitioAgenciaAtend"):
         opcional(g, tag, getattr(agencia, tag))

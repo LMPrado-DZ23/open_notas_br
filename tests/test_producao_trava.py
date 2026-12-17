@@ -143,7 +143,7 @@ TRAVADAS: dict[str, tuple[str, str]] = {
         for slug in ("nfcom", "nfag", "nfgas")
     },
     **{
-        f"{slug}.{funcao}": (slug, "test_nucleo_dfe_v2_chega_as_travas")
+        f"v2.{slug}.{funcao}": (slug, "test_nucleo_dfe_v2_chega_as_travas")
         for slug in ("nfcom", "nfag", "nfgas")
         for funcao in ("emitir", "pedir_evento")
     },
@@ -199,16 +199,16 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
     "operacoes.status_servico": "status do serviço: consulta",
     "recebidos.sincronizar": "distribuição DF-e: leitura",
     **{
-        f"{slug}.{funcao}": motivo
+        rota: motivo
         for slug in ("nfcom", "nfag", "nfgas")
-        for funcao, motivo in (
+        for rota, motivo in (
             (
-                f"consultar_{slug}",
+                f"{slug}.consultar_{slug}",
                 "consulta a chave e grava o veredito local (escopo de transmissão)",
             ),
-            (f"status_{slug}", "status do serviço: consulta"),
-            ("reconsultar", "consulta a situação do documento v2 gravado"),
-            ("status_servico", "status do serviço: consulta"),
+            (f"{slug}.status_{slug}", "status do serviço: consulta"),
+            (f"v2.{slug}.reconsultar", "consulta a situação do documento v2 gravado"),
+            (f"v2.{slug}.status_servico", "status do serviço: consulta"),
         )
     },
 }

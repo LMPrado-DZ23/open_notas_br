@@ -2173,7 +2173,7 @@ Cancela a NFAg (evento 110111, sequência 1) e grava o procEventoNFAg
 |---|---|---|---|---|
 | `chave` | path | sim | string |  |
 
-Corpo: `application/json`: app__api__v1__nfag__CancelamentoIn
+Corpo: `application/json`: CancelamentoNFAgIn
 
 - `200`: Successful Response
 - `409`: NFAg sem protocolo ou já cancelada
@@ -2514,7 +2514,7 @@ Cancela a NFCom (evento 110111, sequência 1) e grava o procEventoNFCom
 |---|---|---|---|---|
 | `chave` | path | sim | string |  |
 
-Corpo: `application/json`: app__api__v1__nfcom__CancelamentoIn
+Corpo: `application/json`: CancelamentoNFComIn
 
 - `200`: Successful Response
 - `409`: NFCom sem protocolo ou já cancelada
@@ -2870,7 +2870,7 @@ Cancela a NFGás (evento 110111, sequência 1) e grava o procEventoNFGas
 |---|---|---|---|---|
 | `chave` | path | sim | string |  |
 
-Corpo: `application/json`: app__api__v1__nfgas__CancelamentoIn
+Corpo: `application/json`: CancelamentoNFGasIn
 
 - `200`: Successful Response
 - `409`: NFGás sem protocolo ou já cancelada
