@@ -28,6 +28,7 @@ como `AUTENTICACAO`, não como indisponibilidade.
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Protocol, runtime_checkable
@@ -98,8 +99,6 @@ class RespostaEvento:
 
     evento_xml: bytes
     data_processamento: str | None = None
-    #: Achada por consulta, não recebida do envio: pode ser de um pedido anterior.
-    da_consulta: bool = False
 
 
 @dataclass(slots=True)
@@ -611,7 +610,7 @@ class SefinMockAdapter:
             antiga, c_motivo, x_motivo = substituida
             self._substituidas.add(antiga)
             self._eventos[(antiga, "105102", 1)] = _evento_105102(
-                antiga, chave, c_motivo, x_motivo, versao
+                antiga, chave, c_motivo, x_motivo, versao, dps_assinada
             )
         return resposta
 
@@ -637,18 +636,16 @@ class SefinMockAdapter:
         # interface e a produção usa outra.
         self.chamadas.append(("registrar_evento", (chave, pedido_assinado)))
         # O evento registrado sai na versão do pedido, como a SEFIN do endpoint daquela versão faria.
-        versao = _versao_para_o_duble(pedido_assinado).value.encode()
-        xml = (
-            b'<?xml version="1.0" encoding="UTF-8"?>'
-            b'<evento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="' + versao + b'">'
-            b"<infEvento><chNFSe>" + chave.encode() + b"</chNFSe></infEvento></evento>"
-        )
-        self._eventos[(chave, "CANCELAMENTO", 1)] = xml
-        return RespostaEvento(evento_xml=xml, data_processamento="2026-11-25T12:01:00-03:00")
+        versao = _versao_para_o_duble(pedido_assinado)
+        codigo, pedido, assinatura = _pedido_para_o_duble(chave, pedido_assinado, versao)
+        sequencia = 1 + sum(item[:2] == (chave, codigo) for item in self._eventos)
+        xml = _evento_registrado(chave, codigo, sequencia, versao, pedido, assinatura)
+        self._eventos[(chave, codigo, sequencia)] = xml
+        return RespostaEvento(evento_xml=xml, data_processamento=DH_EVENTO_DO_DUBLE)
 
     def consultar_evento(self, chave: str, tipo: str, n_seq: int = 1) -> bytes | None:
         self.chamadas.append(("consultar_evento", (chave, tipo, n_seq)))
-        return self._eventos.get((chave, tipo.upper(), n_seq))
+        return self._eventos.get((chave, tipo, n_seq))
 
     def distribuicao_dfe(self, nsu: int, *, cnpj_consulta: str | None = None) -> LoteDistribuicao:
         self.chamadas.append(("distribuicao_dfe", nsu))
@@ -699,19 +696,88 @@ def _substituicao_da_dps(dps: bytes) -> tuple[str, str, str | None] | None:
     return chave, texto_em(grupo, "cMotivo") or "", texto_em(grupo, "xMotivo")
 
 
-def _evento_105102(
-    antiga: str, substituta: str, c_motivo: str, x_motivo: str | None, versao: VersaoLeiaute
+DH_EVENTO_DO_DUBLE = "2026-11-25T12:01:00-03:00"
+
+
+def _evento_registrado(
+    chave: str,
+    codigo: str,
+    sequencia: int,
+    versao: VersaoLeiaute,
+    pedido: str,
+    assinatura: str = "",
 ) -> bytes:
-    """Evento de cancelamento por substituição como o dublê o devolve na consulta de eventos da nota antiga."""
-    descricao = f"<xMotivo>{escape(x_motivo)}</xMotivo>" if x_motivo else ""
+    """O `evento` do XSD (`TCEvento`, `evento_v1.01.xsd` e `evento_v1.02.xsd`) em volta do `pedRegEvento`."""
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
-        f'<evento xmlns="{NS_NFSE_MOCK}" versao="{versao.value}"><infEvento>'
-        f"<pedRegEvento><infPedReg><chNFSe>{antiga}</chNFSe><e105102>"
-        "<xDesc>Cancelamento de NFS-e por Substituição</xDesc>"
-        f"<cMotivo>{c_motivo}</cMotivo>{descricao}<chSubstituta>{substituta}</chSubstituta>"
-        "</e105102></infPedReg></pedRegEvento></infEvento></evento>"
+        f'<evento xmlns="{NS_NFSE_MOCK}" versao="{versao.value}">'
+        f'<infEvento Id="EVT{chave}{codigo}{sequencia:03d}"><verAplic>duble</verAplic><ambGer>2</ambGer>'
+        f"<nSeqEvento>{sequencia:03d}</nSeqEvento><dhProc>{DH_EVENTO_DO_DUBLE}</dhProc><nDFSe>1</nDFSe>"
+        f"{pedido}</infEvento>{assinatura}</evento>"
     ).encode()
+
+
+def _pedido_para_o_duble(
+    chave: str, pedido_assinado: bytes, versao: VersaoLeiaute
+) -> tuple[str, str, str]:
+    """`(código, pedRegEvento, Signature)` do pedido recebido. A assinatura dele ocupa o lugar da do Sistema Nacional.
+
+    Pedido ilegível ou sem grupo de evento (testes de erro) vira um cancelamento mínimo: o dublê não recusa.
+    """
+    from lxml import etree
+
+    from app.core.xml_seguro import XmlComDtd, ler_xml_externo
+
+    minimo = (
+        "101101",
+        f'<pedRegEvento versao="{versao.value}"><infPedReg Id="PRE{chave}101101"><tpAmb>2</tpAmb>'
+        f"<chNFSe>{chave}</chNFSe><e101101/></infPedReg></pedRegEvento>",
+        "",
+    )
+    try:
+        raiz = ler_xml_externo(pedido_assinado)
+    except (etree.XMLSyntaxError, XmlComDtd):
+        return minimo
+    grupos = [etree.QName(no).localname for no in raiz.iterfind("{*}infPedReg/*")]
+    codigo = next((nome[1:] for nome in grupos if re.fullmatch(r"e\d{6}", nome)), None)
+    if codigo is None:
+        return minimo
+    assinaturas = [
+        etree.tostring(no, encoding="unicode", with_tail=False)
+        for no in raiz.iterfind("{*}Signature")
+    ]
+    return codigo, etree.tostring(raiz, encoding="unicode"), "".join(assinaturas)
+
+
+def _evento_105102(
+    antiga: str,
+    substituta: str,
+    c_motivo: str,
+    x_motivo: str | None,
+    versao: VersaoLeiaute,
+    dps: bytes,
+) -> bytes:
+    """Evento de cancelamento por substituição como o dublê o devolve na consulta de eventos da nota antiga.
+
+    Ambiente e autor são os da DPS. Sem `Signature`: não há pedido assinado de onde copiá-la.
+    """
+    from notasbr.xml_util import navegar, parse_seguro, texto_em
+
+    inf = navegar(parse_seguro(dps), "infDPS")
+    tp_amb = texto_em(inf, "tpAmb") or "2"
+    autor = texto_em(inf, "prest/CNPJ") or "0" * 14
+    descricao = f"<xMotivo>{escape(x_motivo)}</xMotivo>" if x_motivo else ""
+    return _evento_registrado(
+        antiga,
+        "105102",
+        1,
+        versao,
+        f'<pedRegEvento versao="{versao.value}"><infPedReg Id="PRE{antiga}105102"><tpAmb>{tp_amb}</tpAmb>'
+        f"<verAplic>duble</verAplic><dhEvento>{DH_EVENTO_DO_DUBLE}</dhEvento><CNPJAutor>{autor}</CNPJAutor>"
+        f"<chNFSe>{antiga}</chNFSe><e105102><xDesc>Cancelamento de NFS-e por Substituição</xDesc>"
+        f"<cMotivo>{c_motivo}</cMotivo>{descricao}<chSubstituta>{substituta}</chSubstituta>"
+        "</e105102></infPedReg></pedRegEvento>",
+    )
 
 
 def _versao_para_o_duble(xml: bytes) -> VersaoLeiaute:

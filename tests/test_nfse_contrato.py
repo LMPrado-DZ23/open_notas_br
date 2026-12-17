@@ -577,7 +577,7 @@ class TestMockAdapter:
 
         evento = adapter.registrar_evento(emissao.chave_acesso, b"<pedido/>")
         assert b"evento" in evento.evento_xml
-        assert adapter.consultar_evento(emissao.chave_acesso, "CANCELAMENTO") == evento.evento_xml
+        assert adapter.consultar_evento(emissao.chave_acesso, "101101") == evento.evento_xml
 
         lote = adapter.distribuicao_dfe(0)
         assert lote.status == "DOCUMENTOS_LOCALIZADOS"

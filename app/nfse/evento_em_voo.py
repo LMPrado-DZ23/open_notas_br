@@ -13,6 +13,7 @@ trilha (`cancelamento_*` ou `evento_<código>_*`):
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -27,6 +28,7 @@ from app.db.models.enums import StatusFatura
 from app.db.models.invoice import Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant
 from app.nfse.adapter import RespostaEvento, SefinAdapter
+from app.nfse.constants import NS_NFSE
 from app.nfse.errors import ErroSefin, TipoErroFiscal
 from app.nfse.executor import em_thread
 from app.nfse.tentativa import RESERVA
@@ -176,39 +178,113 @@ def concluido_por_outra(passos: Passos) -> ErroDeCliente:
     )
 
 
-def campos_do_evento(xml: bytes, codigo: str) -> dict[str, str] | None:
-    """Os campos que a SEFIN registrou no grupo do tipo (`e202205`...), sem o `xDesc`, que é do catálogo.
+class EventoSemProva(ErroSefin):
+    """O XML que a SEFIN devolveu não prova o evento pedido: nem sucesso nem recusa. O XML vai para a trilha."""
 
-    `None`: o XML não tem o grupo deste tipo, ou não é legível; não prova o evento.
+    def __init__(self, motivo: str, xml: bytes) -> None:
+        super().__init__(
+            TipoErroFiscal.AMBIGUO, f"o XML que a SEFIN devolveu não prova o evento: {motivo}"
+        )
+        self.xml = xml
+
+
+def texto_do_xml(xml: bytes) -> str:
+    """O XML inteiro, para coluna `Text`. Sem perda no que `conferir_prova` aceitou, que é UTF-8 válido."""
+    return xml.decode("utf-8", errors="replace").replace("\x00", "\ufffd")
+
+
+def campos_normais(campos: dict[str, Any] | None) -> dict[str, str]:
+    """Os campos do grupo sem a diferença que é só de forma: espaços nas pontas, repetidos ou quebra de linha."""
+    return {nome: " ".join(str(valor).split()) for nome, valor in (campos or {}).items()}
+
+
+def conferir_prova(
+    xml: bytes,
+    *,
+    chave: str,
+    codigo: str,
+    sequencia: int,
+    tp_amb: str,
+    campos: dict[str, str] | None = None,
+) -> dict[str, str]:
+    """Os campos do evento registrado, se o XML prova que é **este**; senão `EventoSemProva`.
+
+    Tudo o que é conferido é obrigatório nas duas versões do leiaute (`evento_v1.01.xsd` e `evento_v1.02.xsd`, tipos em
+    `tiposEventos_v1.0x.xsd`, em `src/notasbr/schemas/nfse-1.0x/`):
+
+    - raiz `evento` no namespace da NFS-e (`TCEvento`);
+    - `infEvento/nSeqEvento` (`TCInfEvento`), comparado como número: "1" e "001" são a mesma sequência;
+    - `infEvento/@Id` (`TSIdEvento`): "EVT" + chave + tipo + número do pedido. Os três últimos dígitos são o
+      `nPedRegEvento`, que o leiaute não iguala ao `nSeqEvento`, e não entram na conta;
+    - `pedRegEvento/infPedReg/tpAmb` e `chNFSe` (`TCInfPedReg`);
+    - um só grupo de evento (o `choice` do `TCInfPedReg`), o do tipo: `e<código>`;
+    - com `campos` (os do pedido), os do grupo, sem o `xDesc`, que é texto fixo do catálogo.
+
+    A assinatura e o restante do XSD não são conferidos: diferença que não toca a identidade não reprova.
     """
+
+    def exigir(condicao: bool, motivo: str) -> None:
+        if not condicao:
+            raise EventoSemProva(motivo, xml)
+
+    def unico(no: etree._Element, nome: str) -> etree._Element:
+        achados = no.findall(f"{{{NS_NFSE}}}{nome}")
+        exigir(len(achados) == 1, f"{len(achados)} elementos {nome}, esperado 1")
+        return achados[0]
+
+    def texto(no: etree._Element, nome: str) -> str:
+        return (unico(no, nome).text or "").strip()
+
     try:
-        grupo = next(ler_xml_externo(xml).iter(f"{{*}}e{codigo}"), None)
-    except (etree.XMLSyntaxError, XmlComDtd):
-        return None
-    if grupo is None:
-        return None
-    return {
-        etree.QName(no).localname: (no.text or "").strip()
-        for no in grupo.iterchildren(tag=etree.Element)
-        if etree.QName(no).localname != "xDesc"
-    }
+        xml.decode("utf-8")
+        raiz = ler_xml_externo(xml)
+    except (etree.XMLSyntaxError, XmlComDtd, ValueError) as exc:
+        raise EventoSemProva(f"ilegível ({type(exc).__name__})", xml) from exc
+    exigir(raiz.tag == f"{{{NS_NFSE}}}evento", "a raiz não é o evento da NFS-e")
+    inf = unico(raiz, "infEvento")
+    recebida = texto(inf, "nSeqEvento")
+    exigir(
+        recebida.isascii() and recebida.isdigit() and int(recebida) == sequencia,
+        f"nSeqEvento {recebida[:10]!r}, esperado {sequencia}",
+    )
+    pedido = unico(unico(inf, "pedRegEvento"), "infPedReg")
+    exigir(texto(pedido, "chNFSe") == chave, "chNFSe de outra nota")
+    exigir(
+        (inf.get("Id") or "").strip().startswith(f"EVT{chave}{codigo}"),
+        "infEvento/@Id de outra nota ou de outro tipo",
+    )
+    exigir(texto(pedido, "tpAmb") == tp_amb, "tpAmb de outro ambiente")
+    grupos = [
+        no
+        for no in pedido.iterchildren(tag=etree.Element)
+        if re.fullmatch(r"e\d{6}", etree.QName(no).localname)
+    ]
+    exigir(
+        [no.tag for no in grupos] == [f"{{{NS_NFSE}}}e{codigo}"], f"não traz só o grupo e{codigo}"
+    )
+    lidos = campos_normais(
+        {
+            etree.QName(no).localname: no.text or ""
+            for no in grupos[0].iterchildren(tag=etree.Element)
+            if etree.QName(no).localname != "xDesc"
+        }
+    )
+    exigir(campos is None or lidos == campos_normais(campos), "campos diferentes dos do pedido")
+    return lidos
 
 
 async def consultar(
-    cliente: SefinAdapter, chave: str, *, codigo: str, sequencia: int, passos: Passos
+    cliente: SefinAdapter, chave: str, *, codigo: str, sequencia: int, tp_amb: str
 ) -> RespostaEvento | None:
-    """O evento que a SEFIN registrou; `None` se ela diz que não existe (404). `ErroSefin` não diz nada.
+    """O evento que a SEFIN registrou, provado; `None` se ela diz que não existe (404). `ErroSefin` não diz nada.
 
-    Fora do cancelamento, o XML tem de trazer o grupo do tipo: é dele que saem os campos que dizem de qual pedido ele é.
+    Os campos não são conferidos aqui: o evento pode ser o de um pedido anterior, e quem grava compara.
     """
     xml = await em_thread(cliente.consultar_evento, chave, codigo, sequencia)
-    if not xml:
+    if xml is None:
         return None
-    if not passos.cancela and campos_do_evento(xml, codigo) is None:
-        raise ErroSefin(
-            TipoErroFiscal.RESPOSTA_INVALIDA, f"a SEFIN devolveu um XML que não é d{passos.assunto}"
-        )
-    return RespostaEvento(evento_xml=xml, da_consulta=True)
+    conferir_prova(xml, chave=chave, codigo=codigo, sequencia=sequencia, tp_amb=tp_amb)
+    return RespostaEvento(evento_xml=xml)
 
 
 async def pedir_a_sefin(
@@ -219,23 +295,31 @@ async def pedir_a_sefin(
     codigo: str,
     passos: Passos,
     em_voo: EmVoo,
+    tp_amb: str,
+    campos: dict[str, str] | None = None,
     operacao: str | None = None,
 ) -> tuple[RespostaEvento | None, ErroSefin | None]:
     """Toda a rede do pedido, sem trava nenhuma: `(evento registrado ou None, erro ou None)`.
 
     Com pedido anterior sem desfecho, a SEFIN é consultada antes. Só o 404 do evento libera um novo envio: consulta que
-    falhou não prova nada, e o erro devolvido é ambíguo, para o próximo pedido consultar de novo.
+    falhou não prova nada, e o erro devolvido é ambíguo, para o próximo pedido consultar de novo. O mesmo vale para o XML
+    que não prova o evento (`conferir_prova`), na consulta e na resposta do envio, aí também com os `campos` do pedido.
     """
     from app.nfse.servico import como_ambiguo, sem_veredito_da_sefin
 
     async def existente() -> RespostaEvento | None:
         return await consultar(
-            cliente, chave, codigo=codigo, sequencia=em_voo.sequencia, passos=passos
+            cliente, chave, codigo=codigo, sequencia=em_voo.sequencia, tp_amb=tp_amb
         )
+
+    def em_duvida(falha: ErroSefin) -> ErroSefin:
+        return falha if isinstance(falha, EventoSemProva) else como_ambiguo(falha)
 
     if em_voo.consultar_antes:
         try:
             achado = await existente()
+        except EventoSemProva as erro:
+            return None, erro
         except ErroSefin as erro:
             return None, ErroSefin(
                 TipoErroFiscal.AMBIGUO,
@@ -248,7 +332,16 @@ async def pedir_a_sefin(
             return achado, None
     nome = {} if operacao is None else {"operacao": operacao}
     try:
-        return await em_thread(cliente.registrar_evento, chave, assinado, **nome), None
+        resposta = await em_thread(cliente.registrar_evento, chave, assinado, **nome)
+        conferir_prova(
+            resposta.evento_xml,
+            chave=chave,
+            codigo=codigo,
+            sequencia=em_voo.sequencia,
+            tp_amb=tp_amb,
+            campos=campos,
+        )
+        return resposta, None
     except ErroSefin as falha:
         # A conexão caiu depois do envio, ou a resposta não diz o que houve: o evento pode estar registrado. Depois de
         # um pedido sem desfecho, a recusa também é conferida: pode ser a de evento que já existe.
@@ -257,9 +350,11 @@ async def pedir_a_sefin(
             return None, falha
         try:
             achado = await existente()
-            return achado, como_ambiguo(falha) if sem_veredito else falha
+            return achado, em_duvida(falha) if sem_veredito else falha
+        except EventoSemProva as sem_prova:
+            return None, sem_prova
         except ErroSefin:
-            return None, como_ambiguo(falha)
+            return None, em_duvida(falha)
 
 
 async def registrar_falha(
@@ -270,8 +365,15 @@ async def registrar_falha(
     passos: Passos,
     sequencia: int = 1,
     fiscal_document_id: uuid.UUID | None = None,
+    xml_recebido: bytes | None = None,
 ) -> None:
-    """Preserva a tentativa que falhou, sem mudar o status da nota."""
+    """Preserva a tentativa que falhou, sem mudar o status da nota.
+
+    O XML que não provou o evento fica em `resposta["xml_recebido"]`, e não em `xml_evento`, que é de prova.
+    """
+    if isinstance(erro, EventoSemProva):
+        xml_recebido = erro.xml
+    recebido = {} if xml_recebido is None else {"xml_recebido": texto_do_xml(xml_recebido)}
     sessao.add(
         InvoiceEvent(
             tenant_id=invoice.tenant_id,
@@ -286,7 +388,42 @@ async def registrar_falha(
                 "http_status": erro.http_status,
                 "mensagens": [m.texto() for m in erro.mensagens],
                 "transitorio": erro.transitorio,
+                **recebido,
             },
+        )
+    )
+    await sessao.flush()
+
+
+async def guardar_sem_prova(
+    sessao: AsyncSession,
+    invoice: Invoice,
+    erro: EventoSemProva,
+    *,
+    passos: Passos,
+    sequencia: int,
+    fiscal_document_id: uuid.UUID,
+) -> None:
+    """O XML sem prova que uma **reconsulta** recebeu, uma vez só por conteúdo. Com a fatura travada.
+
+    Passo fora da série: a reconsulta não é um pedido, e um pedido em voo continua sendo o último.
+    """
+    tipo, recebido = f"{passos.registrado}_sem_prova", texto_do_xml(erro.xml)
+    anteriores = await sessao.scalars(
+        select(InvoiceEvent).where(InvoiceEvent.invoice_id == invoice.id, InvoiceEvent.tipo == tipo)
+    )
+    if any((item.resposta or {}).get("xml_recebido") == recebido for item in anteriores):
+        return
+    sessao.add(
+        InvoiceEvent(
+            tenant_id=invoice.tenant_id,
+            invoice_id=invoice.id,
+            fiscal_document_id=fiscal_document_id,
+            tipo=tipo,
+            sequencia=sequencia,
+            status="sem_prova",
+            mensagem=str(erro)[:500],
+            resposta={"tipo": erro.tipo.value, "xml_recebido": recebido},
         )
     )
     await sessao.flush()
@@ -294,15 +431,19 @@ async def registrar_falha(
 
 __all__ = [
     "EmVoo",
+    "EventoSemProva",
     "Passos",
-    "campos_do_evento",
+    "campos_normais",
     "concluido_por_outra",
+    "conferir_prova",
     "consultar",
     "depois_da_rede",
     "do_evento",
+    "guardar_sem_prova",
     "iniciar",
     "pedir_a_sefin",
     "registrada",
     "registrar_falha",
+    "texto_do_xml",
     "travar",
 ]

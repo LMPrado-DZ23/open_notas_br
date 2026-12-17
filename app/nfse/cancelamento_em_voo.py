@@ -71,7 +71,7 @@ def gravar_cancelamento(
         sequencia=1,
         status="registrado",
         mensagem=f"cMotivo {requisicao.get('c_motivo')}: {requisicao.get('x_motivo')}"[:500],
-        xml_evento=resposta.evento_xml.decode("utf-8", errors="replace")[:20000],
+        xml_evento=evento_em_voo.texto_do_xml(resposta.evento_xml),
         requisicao=requisicao,
         resposta={"data_processamento": resposta.data_processamento},
     )

@@ -45,14 +45,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates import service as certificados
+from app.core.ambiente import tp_amb
 from app.core.config import Settings
 from app.core.transmissao import MODELO_NFSE_NACIONAL, exigir_producao_habilitada
 from app.core.xml_seguro import XmlComDtd, ler_xml_externo
 from app.db.models.enums import StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant, TenantFiscalConfig
+from app.nfse import evento_em_voo
 from app.nfse.adapter import RespostaEmissao, SefinAdapter, SefinNacionalClient
-from app.nfse.constants import FUSO_BR, NS_NFSE
+from app.nfse.constants import FUSO_BR
 from app.nfse.dps import (
     MOTIVOS_SUBSTITUICAO,
     ErroDps,
@@ -630,24 +632,32 @@ def _subst_da_substituta(nfse_xml: bytes, chave_substituta: str) -> str | None:
 
 
 def _evento_da_troca(
-    evento_xml: bytes | None, chave_antiga: str, chave_substituta: str
+    evento_xml: bytes | None, chave_antiga: str, chave_substituta: str, ambiente: str
 ) -> bool | None:
-    """O 105102 respondido: `False` sem evento, `True` se é o desta troca, `None` se ilegível ou de outra troca."""
+    """O 105102 respondido: `False` sem evento, `True` se prova esta troca (`evento_em_voo.conferir_prova`), `None` se
+    não prova nada. `ambiente` é o `tpAmb` da nota."""
     if evento_xml is None:
         return False
     try:
-        raiz = ler_xml_externo(evento_xml)
-    except (etree.XMLSyntaxError, XmlComDtd, ValueError):
+        campos = evento_em_voo.conferir_prova(
+            evento_xml,
+            chave=chave_antiga,
+            codigo=EVENTO_CANCELAMENTO_POR_SUBSTITUICAO,
+            sequencia=1,
+            tp_amb=ambiente,
+        )
+    except evento_em_voo.EventoSemProva:
         return None
-    grupo = next(raiz.iter(f"{{{NS_NFSE}}}e105102"), None)
-    nota = next(raiz.iter(f"{{{NS_NFSE}}}chNFSe"), None)
-    if grupo is None or nota is None or nota.text != chave_antiga:
-        return None
-    return texto_em(grupo, "chSubstituta") == chave_substituta or None
+    return campos.get("chSubstituta") == chave_substituta or None
 
 
 def desfecho_da_troca(
-    nfse_xml: bytes, evento_xml: bytes | None, *, chave_antiga: str, chave_substituta: str
+    nfse_xml: bytes,
+    evento_xml: bytes | None,
+    *,
+    chave_antiga: str,
+    chave_substituta: str,
+    ambiente: str,
 ) -> bool | None:
     """`True` a troca aconteceu, `False` provadamente não, `None` inconclusivo (nada muda).
 
@@ -655,7 +665,7 @@ def desfecho_da_troca(
     respondida sem o 105102. Qualquer leitura que não afirma nada é inconclusiva.
     """
     subst = _subst_da_substituta(nfse_xml, chave_substituta)
-    evento = _evento_da_troca(evento_xml, chave_antiga, chave_substituta)
+    evento = _evento_da_troca(evento_xml, chave_antiga, chave_substituta, ambiente)
     if subst == chave_antiga or evento is True:
         return True
     if subst == _SEM_SUBST and evento is False:
@@ -750,10 +760,15 @@ async def _cancelar_substituida(
 ) -> None:
     """A substituída, relida com trava, vira `CANCELADA` com o evento `substituicao` e o webhook.
 
-    O 105102 só é gravado e citado como prova se for o desta troca; senão, quem prova é `sem_evento`.
+    O 105102 só é gravado e citado como prova se for o desta troca; senão, quem prova é `sem_evento`, e o XML recebido
+    fica em `resposta["xml_recebido"]`, para diagnóstico.
     """
     chaves = (vinculo["chave"], vinculo["chave_substituta"])
-    if _evento_da_troca(evento_xml, *chaves) is not True:
+    recebido: dict[str, str] = {}
+    if evento_xml is not None and not _evento_da_troca(
+        evento_xml, *chaves, tp_amb(documento.ambiente)
+    ):
+        recebido = {"xml_recebido": evento_em_voo.texto_do_xml(evento_xml)}
         evento_xml = None
     original.status = StatusFatura.CANCELADA
     original.erro = None
@@ -769,14 +784,13 @@ async def _cancelar_substituida(
             mensagem=(
                 f"NFS-e {vinculo['chave']} cancelada por substituição pela {vinculo['chave_substituta']}"
             )[:500],
-            xml_evento=None
-            if evento_xml is None
-            else evento_xml.decode("utf-8", errors="replace")[:20000],
+            xml_evento=None if evento_xml is None else evento_em_voo.texto_do_xml(evento_xml),
             requisicao=vinculo,
             resposta={
                 "confirmado_por": f"evento {EVENTO_CANCELAMENTO_POR_SUBSTITUICAO}"
                 if evento_xml
-                else sem_evento
+                else sem_evento,
+                **recebido,
             },
         )
     )
@@ -922,7 +936,11 @@ async def reconciliar_confirmacao(
         )
         return substituta
     trocou = desfecho_da_troca(
-        nfse.nfse_xml, evento_xml, chave_antiga=chave_antiga, chave_substituta=chave_substituta
+        nfse.nfse_xml,
+        evento_xml,
+        chave_antiga=chave_antiga,
+        chave_substituta=chave_substituta,
+        ambiente=tp_amb(substituta.ambiente),
     )
     if trocou is None:
         logger.warning(

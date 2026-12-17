@@ -56,6 +56,7 @@ from app.nfse.emissao_municipal import eh_municipal
 from app.nfse.errors import ErroSefin
 from app.nfse.evento import MOTIVOS_CANCELAMENTO
 from app.nfse.eventos_tipos import TIPOS_DO_CONTRIBUINTE, TIPOS_EVENTO, ErroDeEventoCatalogo
+from app.nfse.factory import duble_da_nota
 from app.nfse.injecao import (
     OPERACAO_CANCELAMENTO,
     OPERACAO_EVENTO,
@@ -924,7 +925,7 @@ async def registrar_evento(
     if invoice is None:
         raise HTTPException(status_code=404, detail="emissão não encontrada")
 
-    adaptador = SefinMockAdapter(invoice.ambiente) if settings.nfse_adapter == "mock" else None
+    adaptador = await duble_da_nota(db, invoice) if settings.nfse_adapter == "mock" else None
 
     try:
         resposta = await executar_com_circuito(

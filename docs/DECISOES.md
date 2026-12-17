@@ -1077,7 +1077,17 @@ Código: `app/api/v2/transportes.py`, `app/api/v2/nfse.py`, `app/contrato_v2/sim
   libera. Antes, a queda perdia o evento aceito e dois pedidos iguais saíam os dois.
   - **Mudança de comportamento:** a repetição em dúvida pode achar, na sequência, um evento com outros campos (outro
     `cMotivo`). Ele é gravado com os campos que a SEFIN devolveu, e o pedido novo recebe 409 sem ser enviado.
-  - O XML da consulta só prova o evento se trouxer o grupo do tipo (`e202201`...).
+  - **Evento da NFS-e só com prova** (`evento_em_voo.conferir_prova`), na resposta do envio, na consulta, na reconsulta
+    do v2 e no 105102 da substituição, v1 e v2. Campos conferidos, todos obrigatórios em `tiposEventos_v1.01.xsd` e
+    `v1.02`: raiz `evento`, `infEvento/@Id` (`TSIdEvento`: chave e tipo), `nSeqEvento`, `infPedReg/chNFSe`, `tpAmb` e o
+    grupo `e<código>`; fora do cancelamento, também os campos do pedido.
+  - XML que não prova é dúvida, nem sucesso nem recusa: 502 ambíguo na v1 e 504 no v2, a nota não muda, o recebido fica
+    em `resposta.xml_recebido` da trilha (nunca em `xml_evento`), e a repetição consulta de novo.
+  - A assinatura do evento e o resto do XSD não são conferidos: diferença de forma (espaço, prefixo, zeros na sequência)
+    não reprova.
+  - O XML de prova é gravado inteiro (antes, cortado em 20.000 caracteres). As colunas são `Text`.
+  - **NFS-e municipal:** o retorno do `CancelarNfse` já exigia número, CNPJ e município da nota. A consulta por RPS
+    passou a exigir o número dela e que o `NfseCancelamento` seja o da própria nota.
   - No v2, o `EventoV2` é o pedido do cliente e a trilha continua uma só: a reconsulta usa `eventos.reconsultar` sobre a
     linha que o serviço gravou, sem registro próprio.
 - **`cStat` da NFS-e nacional:** a prova aceita 100, 102, 103 e 107, as "situações possíveis" do `TStat`

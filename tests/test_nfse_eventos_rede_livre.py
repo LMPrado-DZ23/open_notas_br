@@ -10,20 +10,23 @@ import asyncio
 import re
 import uuid
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
-from app.db.models.invoice import InvoiceEvent
+from app.db.models.invoice import FiscalDocument, InvoiceEvent
 from app.db.session import obter_sessionmaker
 from app.nfse.adapter import RespostaEvento, SefinMockAdapter
 from app.nfse.errors import ErroSefin, MensagemSefin, TipoErroFiscal
-from sqlalchemy import func, select
+from sqlalchemy import Text, func, select
 
 from tests.apoio_emissao_municipal import QuedaDoProcesso, cabecalho, derrubada, emitir
+from tests.apoio_evento_nfse import MOTIVOS_SEM_PROVA, evento_do_pedido, evento_xml, sem_prova
 from tests.test_integracoes import pronto, tenant
 from tests.test_nfse_rede_livre import (
     _circuitos_limpos,
     _conferir_banco_livre,
+    _documentos,
     _estrito,
     _executar,
     _fatura,
@@ -44,6 +47,7 @@ class Sefin:
         self.consultas: list[int] = []
         self.eventos: dict[tuple[str, int], bytes] = {}
         self.processa = True
+        self.devolve: bytes | None = None
         self.erro: BaseException | None = None
         self.erro_da_consulta: ErroSefin | None = None
         self.durante: Callable[[], Any] | None = None
@@ -51,15 +55,13 @@ class Sefin:
 
     def registrar(self, pedido: bytes) -> RespostaEvento:
         self.envios += 1
-        codigo = next(c for c in (CONFIRMACAO, REJEICAO) if f"e{c}".encode() in pedido)
-        motivo = re.search(rb"<cMotivo>.*?</cMotivo>", pedido)
-        xml = b"<evento><e%s>%s</e%s></evento>" % (
-            codigo.encode(),
-            motivo.group(0) if motivo else b"",
-            codigo.encode(),
-        )
+        codigo = evento_do_pedido(pedido)[0]
+        sequencia = sum(c == codigo for c, _ in self.eventos) + 1
+        xml = evento_do_pedido(pedido, sequencia)[1]
         if self.processa:
-            self.eventos[(codigo, sum(c == codigo for c, _ in self.eventos) + 1)] = xml
+            self.eventos[(codigo, sequencia)] = xml
+        if self.devolve is not None:
+            xml = self.devolve
         if self.durante is not None:
             asyncio.run_coroutine_threadsafe(self.durante(), self.loop).result(60)
         if self.erro is not None:
@@ -234,15 +236,75 @@ async def test_evento_anterior_de_outros_campos_e_gravado_como_dele(cliente, pro
     ]
 
 
-@pytest.mark.parametrize("xml", [b"<evento><e202205/></evento>", b"<quebrado", b"<!DOCTYPE a><a/>"])
-async def test_xml_de_outro_tipo_ou_ilegivel_nao_prova(xml, cliente, pronto, sefin) -> None:
-    sefin.erro = QuedaDoProcesso()
-    await derrubada(_pedir(cliente, pronto))
-    sefin.erro = None
-    await _vencer()
-    sefin.eventos[(CONFIRMACAO, 1)] = xml
-    assert (await _pedir(cliente, pronto)).status_code == 502
-    assert sefin.envios == 1 and await _registrados() == []
+@pytest.mark.parametrize("motivo", MOTIVOS_SEM_PROVA)
+@pytest.mark.parametrize("pela_consulta", [False, True])
+async def test_xml_que_nao_prova_o_evento_fica_em_duvida(
+    pela_consulta, motivo, cliente, pronto, sefin
+) -> None:
+    """Na resposta do envio ou na consulta: nada registrado, o XML na trilha, e a repetição consulta de novo."""
+    chave = (await _documentos())[0].chave
+    ruim = sem_prova(chave, CONFIRMACAO)[motivo]
+    if pela_consulta:
+        sefin.erro = QuedaDoProcesso()
+        await derrubada(_pedir(cliente, pronto))
+        sefin.erro = None
+        await _vencer()
+        sefin.eventos[(CONFIRMACAO, 1)] = ruim
+    else:
+        sefin.processa, sefin.devolve = False, ruim
+    resposta = await _pedir(cliente, pronto)
+    assert resposta.status_code == 502, resposta.text
+    assert resposta.json()["pode_ter_sido_processada"] is True
+    assert await _registrados() == []
+    assert await _recebidos() == [ruim.decode("utf-8", errors="replace").replace("\x00", "\ufffd")]
+    sefin.processa, sefin.devolve = True, None
+    sefin.eventos[(CONFIRMACAO, 1)] = evento_xml(chave, CONFIRMACAO)
+    assert (await _pedir(cliente, pronto)).status_code == 200
+    assert sefin.envios == 1 and len(await _registrados()) == 1
+
+
+async def _recebidos() -> list[str]:
+    async with obter_sessionmaker()() as sessao:
+        linhas = (await sessao.scalars(select(InvoiceEvent))).all()
+    return [e.resposta["xml_recebido"] for e in linhas if "xml_recebido" in (e.resposta or {})]
+
+
+async def test_resposta_com_outros_campos_nao_e_a_deste_pedido(cliente, pronto, sefin) -> None:
+    """A SEFIN responde ao envio com o evento de outro motivo: em dúvida; a consulta mostra o que ela tem."""
+    chave = (await _documentos())[0].chave
+    sefin.devolve = evento_xml(chave, REJEICAO, grupo="<cMotivo>2</cMotivo>")
+    sefin.erro_da_consulta = _erro(TipoErroFiscal.INDISPONIVEL)
+    resposta = await _pedir(cliente, pronto, REJEICAO, cMotivo="1")
+    assert resposta.status_code == 502 and "campos diferentes" in resposta.text, resposta.text
+    assert await _registrados() == [] and len(await _recebidos()) == 1
+
+
+async def test_resposta_sem_prova_e_consulta_com_prova_registram(cliente, pronto, sefin) -> None:
+    sefin.devolve = b"<evento"
+    assert (await _pedir(cliente, pronto)).status_code == 200
+    (gravado,) = await _registrados()
+    assert gravado.xml_evento.encode() == sefin.eventos[(CONFIRMACAO, 1)]
+    assert (sefin.envios, sefin.consultas) == (1, [1])
+
+
+async def test_diferenca_so_de_forma_nao_reprova(cliente, pronto, sefin) -> None:
+    """Sequência com zeros, espaços, comentário, prefixo no namespace e espaço repetido no motivo: é o mesmo evento."""
+    chave = (await _documentos())[0].chave
+    grupo = "<!-- c --><cMotivo> 9 </cMotivo><xMotivo>\n motivo  detalhado do prestador </xMotivo>"
+    xml = evento_xml(chave, REJEICAO, " 001 ", grupo=grupo).decode()
+    xml = re.sub(r"<(/?)(?=[A-Za-z])", r"<\1n:", xml).replace("xmlns=", "xmlns:n=")
+    sefin.devolve = xml.encode()
+    campos = {"cMotivo": "9", "xMotivo": "motivo detalhado  do prestador"}
+    resposta = await _pedir(cliente, pronto, REJEICAO, **campos)
+    assert resposta.status_code == 200, resposta.text
+    assert sefin.consultas == [] and (await _registrados())[0].xml_evento == xml
+
+
+async def test_xml_grande_e_gravado_inteiro(cliente, pronto, sefin) -> None:
+    chave = (await _documentos())[0].chave
+    sefin.devolve = evento_xml(chave, CONFIRMACAO, extra="x" * 60_000)
+    assert (await _pedir(cliente, pronto)).status_code == 200
+    assert (await _registrados())[0].xml_evento.encode() == sefin.devolve
 
 
 async def _outra_requisicao(*, registra: bool) -> None:
@@ -281,3 +343,19 @@ async def test_falha_atrasada_nao_fala_pela_outra_requisicao(cliente, pronto, se
     resposta = await _pedir(cliente, pronto)
     assert resposta.status_code == 409 and resposta.json()["pode_ter_sido_processada"] is True
     assert f"evento_{CONFIRMACAO}_falhou" not in await _passos()
+
+
+def test_nenhum_xml_da_nfse_e_cortado_ao_gravar() -> None:
+    """Prova cortada não é prova: todo `xml_evento` e `xml_autorizado` de `app/nfse` vai inteiro para a coluna `Text`."""
+    raiz = Path(__file__).resolve().parents[1] / "app" / "nfse"
+    cortes = [
+        f"{arquivo.name}: {corte.group(0)}"
+        for arquivo in sorted(raiz.rglob("*.py"))
+        for corte in re.finditer(
+            r'(?:texto_do_xml\([^)]*\)|errors="replace"\)|xml_evento)\[:[^\]]+\]',
+            arquivo.read_text(encoding="utf-8"),
+        )
+    ]
+    assert cortes == []
+    for coluna in (InvoiceEvent.xml_evento, FiscalDocument.xml_autorizado):
+        assert isinstance(coluna.type, Text)

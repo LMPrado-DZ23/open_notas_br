@@ -207,6 +207,8 @@ async def registrar(
             codigo=codigo,
             passos=passos,
             em_voo=em_voo,
+            tp_amb=tp_amb(documento.ambiente),
+            campos=campos,
             operacao=f"evento {codigo}",
         )
     finally:
@@ -238,7 +240,6 @@ async def registrar(
         requisicao=requisicao,
         xml=resposta.evento_xml,
         data_processamento=resposta.data_processamento,
-        conferir=resposta.da_consulta,
     )
     if not nosso:
         await sessao.commit()
@@ -263,17 +264,21 @@ async def _gravar(
     requisicao: dict[str, Any],
     xml: bytes,
     data_processamento: str | None,
-    conferir: bool,
 ) -> tuple[InvoiceEvent, bool]:
     """A linha do evento registrado, uma por sequência, e se ela é do pedido de `requisicao`. Com a fatura travada.
 
-    `conferir`: o XML veio de consulta, e os campos que valem são os dele, não os do pedido.
+    O `xml` já passou por `conferir_prova`. Os campos gravados são os que ele traz: o da consulta pode ser de outro
+    pedido.
     """
     gravado = await evento_em_voo.registrada(sessao, invoice.id, passos, sequencia)
     if gravado is None:
-        campos = requisicao["campos"]
-        if conferir:
-            campos = evento_em_voo.campos_do_evento(xml, requisicao["codigo"])
+        campos = evento_em_voo.conferir_prova(
+            xml,
+            chave=documento.chave or "",
+            codigo=requisicao["codigo"],
+            sequencia=sequencia,
+            tp_amb=tp_amb(documento.ambiente),
+        )
         gravado = InvoiceEvent(
             tenant_id=invoice.tenant_id,
             invoice_id=invoice.id,
@@ -282,13 +287,15 @@ async def _gravar(
             sequencia=sequencia,
             status="registrado",
             mensagem=f"evento {requisicao['codigo']} registrado",
-            xml_evento=xml.decode("utf-8", errors="replace")[:20000],
+            xml_evento=evento_em_voo.texto_do_xml(xml),
             requisicao={**requisicao, "campos": campos},
             resposta={"data_processamento": data_processamento},
         )
         sessao.add(gravado)
         await sessao.flush()
-    return gravado, (gravado.requisicao or {}).get("campos") == requisicao["campos"]
+    normais = evento_em_voo.campos_normais
+    do_gravado = normais((gravado.requisicao or {}).get("campos"))
+    return gravado, do_gravado == normais(requisicao["campos"])
 
 
 async def reconsultar(
@@ -330,9 +337,25 @@ async def reconsultar(
         await sessao.commit()
         try:
             achado = await evento_em_voo.consultar(
-                cliente, documento.chave or "", codigo=codigo, sequencia=sequencia, passos=passos
+                cliente,
+                documento.chave or "",
+                codigo=codigo,
+                sequencia=sequencia,
+                tp_amb=tp_amb(documento.ambiente),
             )
             xml = None if achado is None else achado.evento_xml
+        except evento_em_voo.EventoSemProva as erro:
+            invoice = await evento_em_voo.travar(sessao, tenant, invoice.id)
+            await evento_em_voo.guardar_sem_prova(
+                sessao,
+                invoice,
+                erro,
+                passos=passos,
+                sequencia=sequencia,
+                fiscal_document_id=documento.id,
+            )
+            await sessao.commit()
+            raise
         finally:
             if proprio:
                 cliente.fechar()
@@ -345,7 +368,7 @@ async def reconsultar(
                 invoice,
                 documento,
                 requisicao=requisicao,
-                resposta=RespostaEvento(evento_xml=xml, da_consulta=True),
+                resposta=RespostaEvento(evento_xml=xml),
             )
             await sessao.flush()
         return gravado
@@ -360,7 +383,6 @@ async def reconsultar(
         requisicao=requisicao,
         xml=xml or b"",
         data_processamento=None,
-        conferir=True,
     )
     return linha if nosso else None
 

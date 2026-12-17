@@ -7,10 +7,10 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import re
 import threading
 import uuid
 from collections import Counter
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -27,6 +27,7 @@ from app.nfse.errors import ErroSefin, MensagemSefin, TipoErroFiscal
 from app.nfse.resiliencia import registro_padrao
 from sqlalchemy import select, text, update
 
+from tests.apoio_evento_nfse import MOTIVOS_SEM_PROVA, evento_do_pedido, evento_xml, sem_prova
 from tests.contrato_v2_transportes_comum import contar, gravar, linha, referencia
 from tests.nfe_comum import tenant_com_escopo
 from tests.test_integracoes import cabecalho, pronto
@@ -72,6 +73,7 @@ class Sefin:
         self.eventos: dict[tuple[str, str, int], bytes] = {}
         self.espera: threading.Event | None = None
         self.marca = ""
+        self.devolve: Callable[[bytes], bytes] | None = None
 
     def emitir(self, dps: bytes) -> Any:
         self.chamadas["emitir"] += 1
@@ -95,16 +97,15 @@ class Sefin:
         self.chamadas["evento"] += 1
         if self.espera is not None:
             assert self.espera.wait(30)
-        codigo = next(c for c in ("101101", "202201", "202205") if f"e{c}".encode() in pedido)
-        motivo = re.search(rb"<cMotivo>(.*?)</cMotivo>", pedido)
-        campos = motivo.group(0).decode() if motivo and codigo != "101101" else ""
-        xml = (
-            f"<evento><chNFSe>{chave}</chNFSe><nota>{self.marca}</nota>"
-            f"<e{codigo}>{campos}</e{codigo}></evento>"
-        ).encode()
+        codigo = evento_do_pedido(pedido)[0]
+        sequencia = sum(c[:2] == (chave, codigo) for c in self.eventos) + 1
+        _, xml = evento_do_pedido(pedido, sequencia, extra=self.marca)
         if self.processa:
-            sequencia = sum(c[:2] == (chave, codigo) for c in self.eventos) + 1
             self.eventos[(chave, codigo, sequencia)] = xml
+        if self.devolve is not None:
+            xml = self.devolve(xml)
+            if self.processa:
+                self.eventos[(chave, codigo, sequencia)] = xml
         if self.erro_do_evento is not None:
             raise self.erro_do_evento
         return RespostaEvento(evento_xml=xml, data_processamento="2026-12-01T12:01:00-03:00")
@@ -680,8 +681,8 @@ async def test_evento_de_outros_campos_na_sequencia_nao_prova_o_do_v2(
     sefin.erro_do_evento = sefin.erro_da_consulta_do_evento = _ambiguo()
     await pedir(cliente, pronto, ref, "rejeicao_prestador", {"cMotivo": "1"})
     sefin.erro_da_consulta_do_evento = None
-    sefin.eventos[(doc["chave"], "202205", 1)] = (
-        b"<evento><e202205><xDesc>d</xDesc><cMotivo>2</cMotivo></e202205></evento>"
+    sefin.eventos[(doc["chave"], "202205", 1)] = evento_xml(
+        doc["chave"], "202205", grupo="<cMotivo>2</cMotivo>"
     )
     await _envelhecer()
     negado = await ler(cliente, pronto, f"{ref}/eventos/evento-0001/reconsultar", "post")
@@ -746,6 +747,52 @@ async def test_cancelada_pela_substituta_no_meio_deixa_o_evento_para_a_reconsult
     feito = await pedir(cliente, pronto, ref, "cancelamento", CANCELAR)
     assert feito.status_code == 201 and feito.json()["estado"] == "situacao_incerta", feito.text
     assert (await ler(cliente, pronto, ref)).json()["estado"] == "cancelado"
+
+
+@pytest.mark.parametrize("motivo", MOTIVOS_SEM_PROVA)
+@pytest.mark.parametrize(
+    ("tipo", "codigo", "dados"),
+    [("cancelamento", "101101", CANCELAR), ("confirmacao_prestador", "202201", {})],
+)
+async def test_onb_031_xml_que_nao_prova_o_evento_fica_incerto(
+    tipo, codigo, dados, motivo, cliente, pronto, sefin
+) -> None:
+    """Nem na resposta, nem na consulta, nem na reconsulta: a nota não muda, e o XML recebido fica na trilha uma vez."""
+    doc = await autorizada(cliente, pronto)
+    ref = doc["referencia"]
+    ruim = sem_prova(doc["chave"], codigo)[motivo]
+    sefin.devolve = lambda _xml: ruim
+    assert (await pedir(cliente, pronto, ref, tipo, dados)).status_code == 504
+    assert (await linha(EventoV2)).estado == "situacao_incerta"
+    for _ in range(2):
+        reconsulta = await ler(cliente, pronto, f"{ref}/eventos/evento-0001/reconsultar", "post")
+        assert reconsulta.status_code == 504, reconsulta.text
+    assert (await ler(cliente, pronto, ref)).json()["estado"] == "autorizado"
+    xml = await ler(cliente, pronto, f"{ref}/eventos/{tipo}/1/xml")
+    assert xml.status_code == 409
+    async with obter_sessionmaker()() as sessao:
+        trilha = (await sessao.scalars(select(InvoiceEvent))).all()
+    recebido = ruim.decode("utf-8", errors="replace").replace("\x00", "\ufffd")
+    guardados = [e for e in trilha if (e.resposta or {}).get("xml_recebido") is not None]
+    assert [e.status for e in guardados] == ["falhou", "sem_prova"]
+    assert {e.resposta["xml_recebido"] for e in guardados} == {recebido}
+    assert all(e.xml_evento is None for e in guardados)
+    # Com o XML certo na SEFIN, a mesma reconsulta fecha o evento.
+    certo = evento_xml(doc["chave"], codigo)
+    sefin.eventos[(doc["chave"], codigo, 1)] = certo
+    feito = await ler(cliente, pronto, f"{ref}/eventos/evento-0001/reconsultar", "post")
+    assert feito.json()["estado"] == "registrado", feito.text
+
+
+@pytest.mark.parametrize(
+    ("tipo", "dados"), [("cancelamento", CANCELAR), ("confirmacao_prestador", {})]
+)
+async def test_onb_052_xml_grande_e_servido_inteiro(tipo, dados, cliente, pronto, sefin) -> None:
+    doc = await autorizada(cliente, pronto)
+    sefin.marca = "x" * 60_000
+    assert (await pedir(cliente, pronto, doc["referencia"], tipo, dados)).status_code == 201
+    xml = await ler(cliente, pronto, f"{doc['referencia']}/eventos/{tipo}/1/xml")
+    assert xml.content == next(iter(sefin.eventos.values())) and len(xml.content) > 60_000
 
 
 async def test_evento_simultaneo_envia_uma_vez(cliente, pronto, sefin) -> None:

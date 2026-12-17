@@ -19,6 +19,7 @@ Nenhuma chamada sai da máquina: transporte `httpx.MockTransport` e dublê da SE
 from __future__ import annotations
 
 import hashlib
+import re
 import zipfile
 from datetime import date, datetime
 from decimal import Decimal
@@ -28,6 +29,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 import yaml
+from app.certificates.cofre import CertificadoA1
 from app.core.config import Settings
 from app.core.schemas import raiz_schemas
 from app.db.models.enums import AmbienteFiscal
@@ -67,10 +69,12 @@ from app.nfse.errors import ErroSefin, TipoErroFiscal
 from app.nfse.evento import (
     ErroDeEvento,
     PedidoCancelamento,
+    assinar_pedido_evento,
     construir_pedido_evento,
     id_evento_registrado,
     id_pedido_evento,
 )
+from app.nfse.evento_em_voo import conferir_prova
 from app.nfse.eventos_tipos import (
     RESTRICOES,
     TIPOS_EVENTO,
@@ -95,6 +99,8 @@ from app.nfse.leitura import (
     ler_nfse,
 )
 from lxml import etree
+
+from tests.test_fase2_certificado import SENHA, gerar_pfx
 
 RAIZ = Path(__file__).resolve().parent.parent
 PASTA_FONTES = RAIZ / "sources" / "oficiais" / "nfse-nacional-v102-2026-12-14"
@@ -1295,6 +1301,46 @@ class TestDuble:
         adapter = SefinMockAdapter()
         assert adapter.emitir(b"<nao-fechado>").chave_acesso.isdigit()
         assert b'versao="1.01"' in adapter.registrar_evento(CHAVE_101, b"<quebrado").evento_xml
+
+    @pytest.mark.parametrize(
+        ("versao", "chave"), [(VersaoLeiaute.V1_01, CHAVE_101), (VersaoLeiaute.V1_02, CHAVE_102)]
+    )
+    def test_evento_do_duble_valida_no_xsd_e_guarda_por_codigo(
+        self, versao: VersaoLeiaute, chave: str
+    ) -> None:
+        """O dublê devolve o `evento` do XSD da versão, um por sequência, e o acha pelo código do tipo."""
+        certificado = CertificadoA1.de_pfx(gerar_pfx(), SENHA.decode())
+        schema = _schema(versao, "evento")
+        adapter = SefinMockAdapter()
+        dados = {"chave": chave, "cnpj_autor": CNPJ, "ambiente": "2", "dh_evento": DH}
+        for codigo, campos in (
+            ("202201", {}),
+            ("202205", {"cMotivo": "9", "xMotivo": MOTIVO}),
+            ("101101", {"cMotivo": "1", "xMotivo": MOTIVO}),
+        ):
+            pedido = construir_evento(codigo, campos=campos, versao=versao, **dados)
+            assinado = assinar_pedido_evento(pedido, certificado)
+            for sequencia in (1, 2):
+                xml = adapter.registrar_evento(chave, assinado).evento_xml
+                assert _erros(schema, xml) == []
+                assert adapter.consultar_evento(chave, codigo, sequencia) == xml
+                lidos = conferir_prova(
+                    xml, chave=chave, codigo=codigo, sequencia=sequencia, tp_amb="2"
+                )
+                assert lidos == campos
+
+    def test_105102_do_duble_so_difere_do_xsd_pela_assinatura(self) -> None:
+        adapter = SefinMockAdapter()
+        dps = dps_para_bytes(_entrada(ambiente=AmbienteFiscal.HOMOLOGACAO)).decode()
+        subst = (
+            f"<subst><chSubstda>{CHAVE_101}</chSubstda><cMotivo>99</cMotivo>"
+            f"<xMotivo>{MOTIVO}</xMotivo></subst>"
+        )
+        adapter.emitir(re.sub("<prest>", f"{subst}<prest>", dps, count=1).encode())
+        xml = adapter.consultar_evento(CHAVE_101, "105102")
+        assert xml is not None
+        (erro,) = _erros(_schema(VersaoLeiaute.V1_01, "evento"), xml)
+        assert "Signature" in erro
 
     def test_evento_sai_na_versao_do_pedido(self) -> None:
         resposta = SefinMockAdapter().registrar_evento(CHAVE_102, b'<pedRegEvento versao="1.02"/>')

@@ -175,6 +175,10 @@ class SessaoFalsa:
         self.falhar_flush: BaseException | None = None
         self.executadas: list[Any] = []
 
+    async def scalars(self, _consulta: object) -> list[Any]:
+        """Nenhum evento registrado antes: o dublê da SEFIN começa sem memória."""
+        return []
+
     async def execute(self, consulta: Any, *_a: Any, **_k: Any) -> ResultadoFalso:
         # A trava de idempotência é respondida à parte: `True` (adquirida), sem consumir a fila de
         # resultados. A fila continua sendo, em cada teste, exatamente a sequência das consultas de dados.

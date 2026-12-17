@@ -226,6 +226,7 @@ async def cancelar(
             codigo=TIPO_CANCELAMENTO,
             passos=cancelamento_em_voo.PASSOS,
             em_voo=em_voo,
+            tp_amb=pedido.ambiente,
         )
     finally:
         if adapter is None:
@@ -259,7 +260,9 @@ async def cancelar(
 
 
 async def _registrar_falha_de_cancelamento(
-    sessao: AsyncSession, invoice: Invoice, erro: ErroSefin
+    sessao: AsyncSession, invoice: Invoice, erro: ErroSefin, *, xml_recebido: bytes | None = None
 ) -> None:
     """Preserva a tentativa que falhou, sem mudar o status da nota."""
-    await evento_em_voo.registrar_falha(sessao, invoice, erro, passos=cancelamento_em_voo.PASSOS)
+    await evento_em_voo.registrar_falha(
+        sessao, invoice, erro, passos=cancelamento_em_voo.PASSOS, xml_recebido=xml_recebido
+    )

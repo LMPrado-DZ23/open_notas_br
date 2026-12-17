@@ -19,6 +19,8 @@ from app.nfse import cancelamento as servico
 from app.nfse.adapter import RespostaEvento
 from app.nfse.errors import ErroSefin, TipoErroFiscal
 
+from tests.apoio_evento_nfse import evento_xml
+
 
 class ResultadoFalso:
     def __init__(self, item=None) -> None:
@@ -117,7 +119,9 @@ def _preparar(monkeypatch, *, certificado=None, documento_ok=True, erro=None):
             self.chamadas.append((chave, xml))
             if erro is not None:
                 raise erro
-            return RespostaEvento(evento_xml=b"<evento/>", data_processamento="2026-11-28T10:00:00")
+            return RespostaEvento(
+                evento_xml=evento_xml(chave), data_processamento="2026-11-28T10:00:00"
+            )
 
         def consultar_evento(self, chave, tipo, n_seq=1):
             return None
@@ -307,7 +311,7 @@ class TestCancelar:
 
             def registrar_evento(self, chave, xml):
                 registrados.append(chave)
-                return RespostaEvento(evento_xml=b"<e/>", data_processamento="2026-11-28")
+                return RespostaEvento(evento_xml=evento_xml(chave), data_processamento="2026-11-28")
 
             def fechar(self) -> None:
                 fechados.append(True)

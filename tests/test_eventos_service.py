@@ -21,6 +21,8 @@ from app.nfse.adapter import RespostaEvento
 from app.nfse.errors import ErroSefin, TipoErroFiscal
 from app.nfse.eventos_tipos import ErroDeEventoCatalogo
 
+from tests.apoio_evento_nfse import evento_xml
+
 TENANT = SimpleNamespace(id=uuid.uuid4())
 CONF = SimpleNamespace(sefin_base_url="", sefin_permitir_host_nao_oficial=False)
 CODIGO_CONTRIBUINTE = "202201"
@@ -124,6 +126,11 @@ class TestDocumento:
         assert "não há nota" in str(erro.value)
 
 
+def _grupo(*_a, campos: dict[str, str], **_k) -> bytes:
+    """No lugar do pedido, só os campos: a SEFIN falsa os devolve dentro do evento."""
+    return "".join(f"<{nome}>{valor}</{nome}>" for nome, valor in campos.items()).encode()
+
+
 def _preparar(monkeypatch, *, certificado=None, erro=None):
     monkeypatch.setattr(servico.certificados, "ativo", lambda *a: _async(SimpleNamespace(id="c")))
     monkeypatch.setattr(
@@ -131,7 +138,7 @@ def _preparar(monkeypatch, *, certificado=None, erro=None):
         "abrir_para_uso",
         lambda *a, **k: _async(certificado or SimpleNamespace(cnpj="64339333000122")),
     )
-    monkeypatch.setattr(servico, "construir_evento", lambda *a, **k: b"<evento/>")
+    monkeypatch.setattr(servico, "construir_evento", _grupo)
     monkeypatch.setattr(servico, "assinar_pedido_evento", lambda xml, cert: xml)
 
     # A gravação antes da rede, a sequência e a releitura travada são provadas com PostgreSQL em
@@ -160,7 +167,10 @@ def _preparar(monkeypatch, *, certificado=None, erro=None):
             self.chamadas.append(operacao)
             if erro is not None:
                 raise erro
-            return RespostaEvento(evento_xml=b"<e/>", data_processamento="2026-11-28")
+            return RespostaEvento(
+                evento_xml=evento_xml(chave, CODIGO_CONTRIBUINTE, 3, grupo=xml.decode()),
+                data_processamento="2026-11-28",
+            )
 
         def fechar(self) -> None:
             return None
@@ -279,7 +289,10 @@ class TestRegistrar:
                 pass
 
             def registrar_evento(self, chave, xml, operacao=""):
-                return RespostaEvento(evento_xml=b"<e/>", data_processamento="2026-11-28")
+                return RespostaEvento(
+                    evento_xml=evento_xml(chave, CODIGO_CONTRIBUINTE, 3, grupo=xml.decode()),
+                    data_processamento="2026-11-28",
+                )
 
             def fechar(self) -> None:
                 fechados.append(True)

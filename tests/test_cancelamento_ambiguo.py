@@ -16,6 +16,7 @@ from app.nfse.adapter import SefinMockAdapter
 from app.nfse.errors import ErroSefin, TipoErroFiscal
 from app.nfse.resiliencia import registro_padrao
 
+from tests.apoio_evento_nfse import evento_xml
 from tests.test_emissoes_ramos import (
     cabecalho,
     configurar,
@@ -26,11 +27,6 @@ from tests.test_emissoes_ramos import (
 
 MOTIVO = "Cliente desistiu do servico antes da execucao"
 CORPO = {"c_motivo": "1", "x_motivo": MOTIVO}
-EVENTO = (
-    b'<?xml version="1.0" encoding="UTF-8"?>'
-    b'<evento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">'
-    b"<infEvento><chNFSe>chave</chNFSe></infEvento></evento>"
-)
 
 
 @pytest.fixture(autouse=True)
@@ -66,7 +62,7 @@ async def test_evento_registrado_e_recuperado_como_sucesso(cliente, pronto, monk
 
     def consultar_acha(self, chave, tipo, n_seq=1):
         consultas.append(tipo)
-        return EVENTO
+        return evento_xml(chave)
 
     monkeypatch.setattr(SefinMockAdapter, "registrar_evento", registrar_cai)
     monkeypatch.setattr(SefinMockAdapter, "consultar_evento", consultar_acha)
@@ -80,7 +76,7 @@ async def test_evento_registrado_e_recuperado_como_sucesso(cliente, pronto, monk
     assert resposta.status_code == 200, resposta.text
     assert resposta.json()["status"] == StatusFatura.CANCELADA.value
     assert consultas, "consultou o evento com o tipo do cancelamento"
-    assert all(tipo for tipo in consultas)
+    assert set(consultas) == {"101101"}
 
 
 async def test_evento_ausente_mantem_502_e_status(cliente, pronto, monkeypatch) -> None:

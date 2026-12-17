@@ -15,14 +15,16 @@ import pytest
 from app.certificates.cofre import ErroCertificado
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
+from app.db.session import obter_sessionmaker
 from app.nfse.abrasf204 import driver as driver_abrasf
 from app.nfse.abrasf204.assinatura import ErroAssinaturaAbrasf
 from app.nfse.abrasf204.driver import ErroTransporteAbrasf
-from app.nfse.adapter import SefinMockAdapter
+from app.nfse.adapter import RespostaEvento, SefinMockAdapter
 from app.nfse.errors import ErroSefin, MensagemSefin, TipoErroFiscal
-from sqlalchemy import func, update
+from sqlalchemy import func, select, update
 
 from tests.apoio_emissao_municipal import (
+    NUMERO_NFSE,
     QuedaDoProcesso,
     cabecalho,
     cancelamento_ok,
@@ -32,6 +34,7 @@ from tests.apoio_emissao_municipal import (
     derrubada,
     emitir,
 )
+from tests.apoio_evento_nfse import MOTIVOS_SEM_PROVA, evento_xml, sem_prova
 from tests.test_integracoes import pronto, tenant
 from tests.test_nfse_emissao_municipal import prestador, sem_nacional, transporte
 from tests.test_nfse_rede_livre import (
@@ -68,6 +71,7 @@ class Sefin:
         self.envios = 0
         self.consultas = 0
         self.processa = True
+        self.devolve: bytes | None = None
         self.erro: BaseException | None = None
         self.erro_da_consulta: ErroSefin | None = None
         self.durante: Callable[[], Any] | None = None
@@ -80,13 +84,13 @@ class Sefin:
             asyncio.run_coroutine_threadsafe(self.durante(), self.loop).result(60)
         if self.erro is not None:
             raise self.erro
-        return resposta
+        return resposta if self.devolve is None else RespostaEvento(self.devolve)
 
     def consultar(self, chave: str) -> bytes | None:
         self.consultas += 1
         if self.erro_da_consulta is not None:
             raise self.erro_da_consulta
-        return CONSULTAR(self.real, chave, "CANCELAMENTO", 1)
+        return CONSULTAR(self.real, chave, "101101", 1)
 
 
 @pytest.fixture
@@ -125,6 +129,12 @@ async def _outro_pedido() -> None:
             created_at=func.clock_timestamp(),
         )
     )
+
+
+async def _recebidos() -> list[str]:
+    async with obter_sessionmaker()() as sessao:
+        linhas = (await sessao.scalars(select(InvoiceEvent))).all()
+    return [e.resposta["xml_recebido"] for e in linhas if "xml_recebido" in (e.resposta or {})]
 
 
 async def _cancelada_por_outro() -> None:
@@ -190,6 +200,45 @@ class TestNacional:
         respostas = await asyncio.gather(*(_cancelar(cliente, pronto) for _ in range(2)))
         assert sorted(r.status_code for r in respostas) == [200, 409]
         assert (sefin.envios, sefin.consultas) == (2, 1)
+
+    @pytest.mark.parametrize("motivo", MOTIVOS_SEM_PROVA)
+    @pytest.mark.parametrize("pela_consulta", [False, True])
+    async def test_xml_que_nao_prova_o_cancelamento_fica_em_duvida(
+        self, pela_consulta, motivo, cliente, pronto, sefin
+    ) -> None:
+        """Na resposta do envio ou na consulta: a nota segue autorizada, o XML na trilha, a repetição consulta."""
+        chave = (await _documentos())[0].chave
+        ruim = sem_prova(chave, "101101")[motivo]
+        if pela_consulta:
+            sefin.erro = QuedaDoProcesso()
+            await derrubada(_cancelar(cliente, pronto))
+            sefin.erro = None
+            await _vencer()
+            sefin.real._eventos[(chave, "101101", 1)] = ruim
+        else:
+            sefin.devolve = ruim
+            sefin.erro_da_consulta = _erro(TipoErroFiscal.INDISPONIVEL)
+        resposta = await _cancelar(cliente, pronto)
+        assert resposta.status_code == 502, resposta.text
+        assert resposta.json()["pode_ter_sido_processada"] is True
+        assert (await _fatura()).status is StatusFatura.AUTORIZADA
+        assert (await _documentos())[0].cancelado_em is None
+        assert await _recebidos() == [
+            ruim.decode("utf-8", errors="replace").replace("\x00", "\ufffd")
+        ]
+        sefin.devolve = sefin.erro_da_consulta = None
+        sefin.real._eventos[(chave, "101101", 1)] = evento_xml(chave)
+        assert (await _cancelar(cliente, pronto)).status_code == 200
+        assert (await _fatura()).status is StatusFatura.CANCELADA and sefin.envios == 1
+
+    async def test_xml_grande_e_gravado_inteiro(self, cliente, pronto, sefin) -> None:
+        sefin.devolve = evento_xml((await _documentos())[0].chave, extra="x" * 60_000)
+        assert (await _cancelar(cliente, pronto)).status_code == 200
+        async with obter_sessionmaker()() as sessao:
+            gravado = await sessao.scalar(
+                select(InvoiceEvent.xml_evento).where(InvoiceEvent.tipo == "cancelamento")
+            )
+        assert gravado.encode() == sefin.devolve
 
     async def test_consulta_sem_resposta_nao_reenvia(self, cliente, pronto, sefin) -> None:
         sefin.erro = QuedaDoProcesso()
@@ -331,6 +380,46 @@ class TestMunicipal:
         resposta = await _cancelar(cliente, prestador)
         assert resposta.status_code == 502 and "nada foi reenviado" in resposta.text
         assert transporte.operacoes() == ["CancelarNfse", "ConsultarNfsePorRps"]
+
+    @pytest.mark.parametrize("de_quem", ["outra-nota", "cancelamento-de-outra"])
+    @pytest.mark.parametrize("pela_consulta", [False, True])
+    async def test_cancelamento_de_outra_nota_nao_prova_o_desta(
+        self, pela_consulta, de_quem, cliente, prestador, transporte
+    ) -> None:
+        """O município confirma outro número: a nota segue autorizada, em dúvida, e a repetição consulta de novo."""
+        outro = f"Numero&gt;{int(NUMERO_NFSE) + 1}&lt;".encode()
+        certo = f"Numero&gt;{NUMERO_NFSE}&lt;".encode()
+        if de_quem == "outra-nota":
+            consulta = consulta_ok(str(int(NUMERO_NFSE) + 1), cancelada=True)
+        else:  # a nota é esta; o `NfseCancelamento` dentro dela é o de outra
+            cabeca, marca, cauda = consulta_ok(cancelada=True).partition(b"NfseCancelamento versao")
+            assert marca and certo in cauda, "o retorno mudou de forma"
+            consulta = cabeca + marca + cauda.replace(certo, outro, 1)
+        if pela_consulta:
+            await self._cair(cliente, prestador, transporte)
+        else:
+            transporte.respostas["CancelarNfse"] = [cancelamento_ok().replace(certo, outro)]
+        transporte.respostas["ConsultarNfsePorRps"] = [consulta]
+        resposta = await _cancelar(cliente, prestador)
+        assert resposta.status_code == 502 and "ambiguo" in resposta.text, resposta.text
+        assert transporte.operacoes() == ["CancelarNfse", "ConsultarNfsePorRps"]
+        assert (await _fatura()).status is StatusFatura.AUTORIZADA
+        assert len(await _recebidos()) == (0 if pela_consulta else 1)
+        transporte.respostas["ConsultarNfsePorRps"] = [consulta_ok(cancelada=True)]
+        assert (await _cancelar(cliente, prestador)).status_code == 200
+        assert transporte.operacoes().count("CancelarNfse") == 1
+
+    async def test_retorno_grande_e_gravado_inteiro(self, cliente, prestador, transporte) -> None:
+        enchimento = b"&lt;!--" + b"x" * 60_000 + b"--&gt;&lt;RetCancelamento&gt;"
+        transporte.respostas["CancelarNfse"] = [
+            cancelamento_ok().replace(b"&lt;RetCancelamento&gt;", enchimento)
+        ]
+        assert (await _cancelar(cliente, prestador)).status_code == 200
+        async with obter_sessionmaker()() as sessao:
+            gravado = await sessao.scalar(
+                select(InvoiceEvent.xml_evento).where(InvoiceEvent.tipo == "cancelamento")
+            )
+        assert len(gravado) > 60_000 and gravado.rstrip().endswith("CancelarNfseResposta>")
 
     @pytest.mark.parametrize(
         ("depois", "status", "tipo"),
