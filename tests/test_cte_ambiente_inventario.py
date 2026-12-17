@@ -73,6 +73,7 @@ SUBMODELOS_SEM_AMBIENTE = {
     ("app/cteos/schemas.py", "componente"),
     ("app/cteos/schemas.py", "self.icms"),
     ("app/cteos/schemas.py", "self.tributos_federais"),
+    ("app/cteos/schemas.py", "self.ibscbs"),
     ("app/cteos/schemas.py", "self.modal"),
     ("app/cteos/schemas.py", "documento"),
     ("app/mdfe/schemas.py", "self.emitente"),
