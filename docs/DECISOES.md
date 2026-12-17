@@ -999,6 +999,32 @@ v1.14b (§5), NT CT-e 2026.004 v1.02 (§3) e NT CT-e 2026.005 SN v1.01 (§6). C�
 - **`/v2/capacidades`**: `gTransfCred`, `gAjusteCompet` e `gCredPresIBSZFM` saem da lista de grupos e entram em
   `indisponiveis`, com o motivo. O cClassTrib deles só existe em nota de débito ou de crédito (1202), que o motor não
   emite: o pedido era aceito aqui e recusado sempre pelo autorizador. O esquema do pedido não muda.
-- **CT-e OS**: não monta o grupo `IBSCBS`, então não há o que conferir. `conferir_tabelas` já recebe `modelo="cteos"`.
+- **CT-e OS**: não montava o grupo `IBSCBS`; passou a montar no mesmo dia (item seguinte).
 - **NF3e e BP-e**: a tabela tem as colunas (`nf3e`, `bpe`, `bpeta`, `bpetm`) e `conferir_pelas_tabelas` as recebe; falta
   cada documento passar os rótulos da norma dele.
+
+## 2026-12-17 — IBS/CBS no CT-e OS, 1055 pelo CNPJ-Base e inscrição do emitente na SUFRAMA
+
+Fontes: `TCTeOS` do `cteTiposBasico_v4.00.xsd`; NT CT-e 2025.001 v1.14b (§5 e §7), NT CT-e 2026.004 v1.02 (§2 a §5), NT
+CT-e 2026.005 SN v1.01 (§3, §4 e §6); NT 2025.002-RTC v1.61 (C22, UB66a a UB66e e UB120-20); MOC 7.0, Anexo XI.01.
+
+- **CT-e OS** (`app/cteos/`): o pedido ganha `ibscbs` (o mesmo formato do CT-e 57: `gIBSCBS`, `gTribSN`, estorno e
+  doação), `valor_total_dfe`, `valor_liquido` e `emitente.regime_ibscbs`. As contas, as tabelas (coluna `indCTeOS`), 1055,
+  360, 365, 531 e as regras do regime são as de `app/cte/ibscbs.py` (`conferir_documento`, agora comum ao 57 e ao 67), e
+  as tabelas são conferidas antes do certificado e do número. O valor a receber passa a ter por teto o `vTotDFe`, como
+  no 57 (531, NT 2026.004 §5).
+- **Opcional, sem data de obrigatoriedade na fonte**: a regra 001 (rejeição 310, grupo não informado) é "Futura" na NT
+  2025.001 v1.14b §5 e, quando valer, excetua os CRT 1, 2 e 4. Pedido sem o grupo gera o mesmo XML de antes.
+- **DACTE OS**: quadro "IBS E CBS" igual ao do DACTE, só com o grupo no XML. Os dois ganham as linhas do Simples Nacional
+  e do estorno. O Anexo II do MOC é anterior à reforma e não traz modelo.
+- **1055 compara o CNPJ-Base** no CT-e, no Simplificado e no CT-e OS. A coluna da regra (NT 2026.004 v1.02 §3, p. 9)
+  diz: "o CNPJ-Base/CPF do emitente deve ser diferente do CNPJ-Base/CPF do tomador do serviço". O `79ce0903` tinha passado
+  a comparar o documento inteiro com base no texto curto da rejeição ("Doação com CNPJ/CPF do emitente igual do tomador do
+  serviço"), que omite o "Base". Vale a regra, que é também a da NFAg e da NFGás. CPF que começa como a raiz continua
+  aceito.
+- **NF-e, `ISUFEmit`**: o `/v2` aceitava `gALCZFMCBS` sem ter onde informar a inscrição do emitente na SUFRAMA, que a
+  UB66a-10 exige (1190): toda nota com o grupo seria rejeitada. Entra `emitente.inscricao_suframa` (opcional, `/v1` e
+  `/v2`), com 1185 (município fora da ZFM/ALC), 1186 (dígito pelo MOC 7.0, Anexo XI.01), 1190, 1191 (NCM ou área), 1192
+  (processo na Suframa) e 1218 (conta, com a tolerância de R$ 0,01 da NT). Passa a valer a exceção 2 da UB120-20 (créditos
+  07, 10, 11 e 13).
+- **Não montados no CT-e OS**, como no 57: `gCompraGov`, `gALCZFMCBS` e `ISUFEmit`, `gPagAntecipado` e `gMultaJuros`.

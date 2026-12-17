@@ -24131,6 +24131,49 @@
               }
             ]
           },
+          "ibscbs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__cte__schemas__IbsCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "opcional: a exigência do grupo é futura, sem data (NT CT-e 2025.001 v1.14b §5, 001/310)"
+          },
+          "valor_total_dfe": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Total Dfe",
+            "description": "vTotDFe: obrigatório com ibscbs (360); vTPrest em 2026, mais IBS e CBS desde 2027 (365)"
+          },
+          "valor_liquido": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Liquido",
+            "description": "vTPrestLiq: valor da prestação sem tributos (NT CT-e 2026.004 §2)"
+          },
           "descricao_servico": {
             "type": "string",
             "maxLength": 30,
@@ -24435,6 +24478,49 @@
                 "type": "null"
               }
             ]
+          },
+          "ibscbs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__cte__schemas__IbsCbsIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "opcional: a exigência do grupo é futura, sem data (NT CT-e 2025.001 v1.14b §5, 001/310)"
+          },
+          "valor_total_dfe": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Total Dfe",
+            "description": "vTotDFe: obrigatório com ibscbs (360); vTPrest em 2026, mais IBS e CBS desde 2027 (365)"
+          },
+          "valor_liquido": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valor Liquido",
+            "description": "vTPrestLiq: valor da prestação sem tributos (NT CT-e 2026.004 §2)"
           },
           "descricao_servico": {
             "type": "string",
@@ -33029,6 +33115,23 @@
               }
             ],
             "title": "Fone"
+          },
+          "regime_ibscbs": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1",
+                  "2",
+                  "3",
+                  "4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regime Ibscbs"
           }
         },
         "type": "object",
@@ -59399,6 +59502,19 @@
               }
             ],
             "title": "Telefone"
+          },
+          "inscricao_suframa": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{8,9}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inscricao Suframa",
+            "description": "ISUFEmit (C22): inscrição do emitente na SUFRAMA, só de município da ZFM ou de ALC (1185) e com dígito válido (1186); exigida com gALCZFMCBS (1190)"
           }
         },
         "type": "object",
