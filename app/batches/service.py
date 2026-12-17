@@ -24,8 +24,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.batches.csv import LinhaLote, LoteLido, ler_csv
+from app.core import idempotencia_corpo
 from app.core.idempotencia import travar
-from app.db.models.enums import FATURA_ENCERRADA, StatusFatura, StatusLote
+from app.db.models.enums import FATURA_ENCERRADA, StatusFatura, StatusLote, TipoDocumento
 from app.db.models.invoice import Invoice
 from app.db.models.ops import BatchJob
 from app.db.models.tenant import Tenant
@@ -224,6 +225,20 @@ async def _processar_linha(
             )
         )
         fatura_anterior = existente.scalars().first()
+        if fatura_anterior is not None:
+            # A linha com a chave de uma fatura que é de outro pedido (ou de outro tipo de documento) é conflito:
+            # "já existia" só vale para a mesma linha reprocessada.
+            campos = {
+                "valor_servico": str(linha.valor),
+                "descricao_servico": linha.descricao,
+                "tomador_nome": linha.tomador_nome,
+                "tomador_documento": linha.tomador_documento,
+            }
+            if linha.competencia:
+                campos["competencia"] = linha.competencia
+            idempotencia_corpo.conferir_campos(
+                fatura_anterior, tipo=TipoDocumento.NFSE, campos=campos
+            )
         if fatura_anterior is not None and fatura_anterior.status in FATURA_ENCERRADA:
             return {
                 "linha": linha.numero_linha,

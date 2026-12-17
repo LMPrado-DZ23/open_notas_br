@@ -50,6 +50,7 @@ from app.nf3e import (
 )
 from app.nfe.assinatura import assinar_nfe
 from app.nfe.transporte import ClienteSefaz, TransporteSOAP
+from notasbr.chave import cnpj_da_chave
 
 SERVICO = servicos_soap.NF3E_RECEPCAO_EVENTO
 TIPO_CANCELAMENTO = "110111"
@@ -123,7 +124,7 @@ def _montar(
     for tag, valor in (
         ("cOrgao", chave[:2]),
         ("tpAmb", tp_amb),
-        ("CNPJ", chave[6:20]),
+        ("CNPJ", cnpj_da_chave(chave)),
         ("chNF3e", chave),
         ("dhEvento", dh_evento.isoformat(timespec="seconds")),
         ("tpEvento", tipo),

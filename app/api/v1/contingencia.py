@@ -22,7 +22,7 @@ documento, porque o autorizador recusa a segunda autorização da mesma chave.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query, Response
 from lxml import etree
@@ -43,6 +43,7 @@ from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
+from app.core.identificadores import ChaveDeAcesso
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import (
     exigir_escopo_de_transmissao,
@@ -67,10 +68,9 @@ from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSO
 
 router = APIRouter(prefix="/contingencia", tags=["contingencia"])
 
-CHAVE = Path(
-    pattern=r"^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
-    description="chave de acesso (44 posições; CNPJ alfanumérico nas posições 7 a 20)",
-)
+ChaveDaContingencia = Annotated[
+    ChaveDeAcesso, Path(description="chave de acesso (44 posições; CNPJ alfanumérico aceito)")
+]
 StatusContingencia = Literal[
     "pendente", "autorizada", "rejeitada", "sem_confirmacao", "epec_recusado"
 ]
@@ -185,7 +185,7 @@ async def listar(
     summary="Situação da contingência de um documento",
 )
 async def consultar(
-    chave: str = CHAVE,
+    chave: ChaveDaContingencia,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
 ) -> contingencia.ContingenciaOut:
@@ -205,7 +205,7 @@ async def consultar(
     },
 )
 async def transmitir(
-    chave: str = CHAVE,
+    chave: ChaveDaContingencia,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
@@ -327,7 +327,7 @@ async def transmitir(
     },
 )
 async def enviar_epec(
-    chave: str = CHAVE,
+    chave: ChaveDaContingencia,
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
@@ -400,7 +400,7 @@ def _embrulhar(xml_assinado: bytes, raiz: str, ns: str, versao: str) -> bytes:
     },
 )
 async def representacao(
-    chave: str = CHAVE,
+    chave: ChaveDaContingencia,
     via: Literal["consumidor", "estabelecimento"] = Query(
         default="consumidor",
         description="NFC-e off-line: `estabelecimento` imprime a 2ª via (MOC 7.0 Anexo IV §4)",

@@ -38,6 +38,7 @@ from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
 from app.db.models.nfce_regularizacao import NfceRegularizacao
 from app.db.models.nfse_lote_municipal import NfseLoteMunicipal, StatusLoteMunicipal
 from app.db.models.ops import WebhookDelivery
+from app.db.models.produtor_rural import ProdutorRural
 from app.db.models.responsavel_tecnico import CsrtTenant
 from app.db.models.vendas import Venda
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
@@ -370,6 +371,18 @@ CASOS.update(
         "GET /v1/exportacoes/{exportacao_id}/arquivo": Caso("exportacao"),
         "DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}": Caso(
             "csrt", espera_404=False, fixos={"uf": "PR"}
+        ),
+        # Série do produtor rural (`/v1/me`): a série é endereço dentro do tenant de quem chama, não identificador
+        # global. B grava e apaga a 920 no próprio espaço (fixa nas duas chamadas); a foto prova que a série 920 de A
+        # continua amarrada ao CPF de A.
+        "PUT /v1/me/produtores-rurais/{serie}": Caso(
+            "produtor",
+            espera_404=False,
+            json={"cpf": "11144477735", "uf": "GO", "ie": "987654321"},
+            fixos={"serie": "920"},
+        ),
+        "DELETE /v1/me/produtores-rurais/{serie}": Caso(
+            "produtor", espera_404=False, fixos={"serie": "920"}
         ),
     }
 )
@@ -706,6 +719,9 @@ async def cenario(cliente, app_teste, sessao_db):
         corpo={},
     )
     csrt_a = CsrtTenant(tenant_id=tenant_a, uf="PR", id_csrt="01", csrt_selado=b"\x00")
+    produtor_a = ProdutorRural(
+        tenant_id=tenant_a, serie=920, cpf="52998224725", uf="GO", ie="1234567890"
+    )
     exportacao_a = Exportacao(
         tenant_id=tenant_a,
         solicitante="nb_a",
@@ -736,6 +752,7 @@ async def cenario(cliente, app_teste, sessao_db):
             lote_rps_a,
             exportacao_a,
             nf3e_v2,
+            produtor_a,
         ]
     )
     await sessao_db.flush()
@@ -789,6 +806,7 @@ async def cenario(cliente, app_teste, sessao_db):
             "recebido_mdfe": (chave_mdfe_recebido, _chave("58", 95)),
             "venda": (referencia_venda, uuid.uuid4().hex),
             "csrt": ("01", "99"),
+            "produtor": ("920", "969"),
             "exportacao": (str(exportacao_a.id), str(uuid.uuid4())),
         },
     }

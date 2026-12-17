@@ -85,7 +85,8 @@ from app.nf3e.pedido import NF3eIn
 from app.nf3e.simulador import URL_SIMULADOR, AutorizadorSimulado
 from app.nfe.reconciliacao import foi_cancelada
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
-from notasbr.cadastros import cnpj_valido
+from notasbr.cadastros import cnpj_valido, normalizar_cnpj
+from notasbr.chave import cnpj_da_chave
 
 router = APIRouter(prefix="/nf3e", tags=["contrato-v2"])
 
@@ -680,7 +681,9 @@ async def pedir_evento_nf3e(
     url = await _url(
         db, ambiente=registro.ambiente, uf=uf, servico_sefaz=ServicoSefaz.NF3E_RECEPCAO_EVENTO
     )
-    certificado = await servico.certificado_do_emitente(db, tenant.id, documento.chave[6:20])
+    certificado = await servico.certificado_do_emitente(
+        db, tenant.id, cnpj_da_chave(documento.chave)
+    )
     evento = existente or EventoV2(
         tenant_id=tenant.id,
         documento_id=registro.id,
@@ -804,7 +807,7 @@ async def _montador(
             n_pag=pedido.dados.get("nPag", "1"),
             id_transacao=pedido.dados["idTransacao"],
             tp_meio_pgto=pedido.dados["tpMeioPgto"],
-            cnpj_receb=pedido.dados["CNPJReceb"],
+            cnpj_receb=normalizar_cnpj(pedido.dados["CNPJReceb"]),
             cnpj_base_psp=pedido.dados["CNPJBasePSP"],
         )
         return lambda protocolo, sequencia, dh_evento: evento_nf3e.montar_vinculacao(

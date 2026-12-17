@@ -20,6 +20,7 @@ from app.api.v1.nfe_emissao import obter_transporte
 from app.api.v1.transportes import recusa_de_leiaute
 from app.api.v1.transportes_eventos import EventoOut, ProtocoloEvento, _ambiente
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.identificadores import ChaveDeAcesso
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.cte import evento as construtor
 from app.cte import evento_tomador as tomador
@@ -30,7 +31,9 @@ from app.nfe.transporte import TransporteSOAP
 
 router = APIRouter(prefix="/transportes", tags=["transporte"])
 
-Chave = Annotated[str, Path(pattern=r"^[0-9]{44}$", description="chave de acesso (44 dígitos)")]
+Chave = Annotated[
+    ChaveDeAcesso, Path(description="chave de acesso (44 posições; CNPJ alfanumérico aceito)")
+]
 
 
 class DesacordoIn(BaseModel):

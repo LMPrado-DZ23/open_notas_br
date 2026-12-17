@@ -1,0 +1,24 @@
+=== página 1 ===
+DANFE NFC-e
+Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica
+Produtor Rural Teste
+CPF 111.444.777-35
+Rua A
+EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO – SEM VALOR FISCAL
+DOCUMENTO SEM PROTOCOLO DE AUTORIZAÇÃO DE USO
+Produto L1
+10.0000 UN x 100,00 1.000,00
+Qtde. total de itens 1
+VALOR PRODUTOS 1.000,00
+TOTAL R$ 1.000,00
+PAGAMENTO (Dinheiro) 1.000,00
+Consulte pela Chave de Acesso em
+www.sefaz.go.gov.br/nfce/consulta
+CHAVE DE ACESSO
+5226 1200 0111 4447 7735 6592 0000 0000 1410 0000 0142
+CONSUMIDOR NÃO IDENTIFICADO
+NFC-e número 14
+Série 920
+Emissão 10/12/2026 10:00
+Tributos aproximados conforme Lei 12.741/2012: vide XML autorizado
+open_notas_br — o XML autorizado prevalece sobre este cupom

@@ -43,6 +43,7 @@ from app.api.v1 import (
     nfse_lotes_rps,
     nfse_municipal,
     observabilidade,
+    produtores_rurais,
     regras_documento,
     representacoes,
     responsavel_tecnico,
@@ -87,6 +88,7 @@ router.include_router(nfse_municipal.router)
 router.include_router(cnpj.router)
 router.include_router(tax.router)
 router.include_router(aliquotas_ibscbs.router)
+router.include_router(produtores_rurais.router)
 router.include_router(responsavel_tecnico.router)
 router.include_router(regras_documento.router)
 router.include_router(tabelas.router)

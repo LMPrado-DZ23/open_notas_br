@@ -20,12 +20,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from app.api.v1.nf3e import NF3eEmissaoIn
-from app.contrato_v2.pedido import hash_canonico
+from app.api.v1.nf3e import ROTA_EMITIR, NF3eEmissaoIn
+from app.core.idempotencia_corpo import impressao, marca
 from app.core.resiliencia import chave_sefaz, registro_padrao
 from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
 from app.db.models.contrato_v2 import DocumentoV2, EventoV2
-from app.db.models.enums import AmbienteFiscal, StatusFatura
+from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
 from app.db.models.nf3e import NumeracaoNF3e
 from app.db.models.tenant import Tenant
@@ -587,6 +587,40 @@ class TestEmissaoUnica:
         assert (await _emitir_com_chave(cliente, outro)).status_code == 201
         assert autorizador.servicos() == ["recepcao"] * 2
 
+    async def test_chave_usada_por_outro_tipo_de_documento_e_conflito(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        async with obter_sessionmaker()() as sessao:
+            sessao.add(
+                Invoice(
+                    tenant_id=emissor["tenant_id"],
+                    idempotency_key=CHAVE_DO_PEDIDO,
+                    tipo_documento=TipoDocumento.NFE,
+                    valor_servico=0,
+                    descricao_servico="outra emissão",
+                )
+            )
+            await sessao.commit()
+        resposta = await _emitir_com_chave(cliente, emissor)
+        assert (resposta.status_code, resposta.json()["codigo"]) == (409, "IDEMPOTENCIA_CONFLITO")
+        assert await _documentos() == [] and autorizador.chamadas == []
+
+    async def test_o_modo_de_emissao_nao_muda_a_venda(self, cliente, emissor, autorizador) -> None:
+        """A mesma chave refeita em contingência, depois de um envio incerto, devolve a nota: não emite outra."""
+        autorizador.respostas["recepcao"] = ErroTransporte("queda")
+        await _emitir_com_chave(cliente, emissor)
+        off_line = await _emitir_com_chave(
+            cliente,
+            emissor,
+            tipo_emissao="2",
+            contingencia={
+                "dh_cont": "2026-12-10T09:50:00-03:00",
+                "justificativa": "Sem acesso a internet na distribuidora",
+            },
+        )
+        assert (off_line.status_code, off_line.json()["situacao"]) == (200, "sem_confirmacao")
+        assert len(await _documentos()) == 1
+
     async def test_recusa_antes_do_envio_devolve_a_chave_e_o_numero(
         self, cliente, emissor, autorizador
     ) -> None:
@@ -626,12 +660,10 @@ class TestEmissaoUnica:
     ) -> None:
         """A repetição só devolve o gravado: vale mesmo com a habilitação de produção retirada."""
         corpo = pedido(ambiente="producao")
-        completo = NF3eEmissaoIn.model_validate(corpo).model_dump(mode="json")
+        assinatura = impressao(ROTA_EMITIR, NF3eEmissaoIn.model_validate(corpo))
         assert (await _emitir_com_chave(cliente, emissor)).status_code == 201
         async with obter_sessionmaker()() as sessao:
-            await sessao.execute(
-                update(Invoice).values(payload={"hash_pedido": hash_canonico(completo)})
-            )
+            await sessao.execute(update(Invoice).values(payload=marca(ROTA_EMITIR, assinatura)))
             await sessao.execute(update(FiscalDocument).values(ambiente=AmbienteFiscal.PRODUCAO))
             await sessao.commit()
         repetida = await _emitir_com_chave(cliente, emissor, ambiente="producao")
@@ -1134,3 +1166,54 @@ async def test_fatura_da_nf3e_nao_entra_na_varredura_da_nfse(
     monkeypatch.setattr(nfse, "reconciliar_emissao", espiar)
     await nfse.reconciliar_pendentes(sessao_db, idade_min=-1)
     assert vistas == []
+
+
+class TestCnpjAlfanumerico:
+    ALFA = "12ABC34501DE35"
+
+    def test_mascara_e_minuscula_viram_a_forma_do_leiaute(self) -> None:
+        corpo = pedido()
+        corpo["emit"]["CNPJ"] = "12.abc.345/01de-35"
+        assert NF3eEmissaoIn.model_validate(corpo).emit.CNPJ == self.ALFA
+
+    @pytest.mark.parametrize("parte", ["emit", "dest"])
+    @pytest.mark.parametrize(
+        ("tp_amb", "dia", "aceito"),
+        [
+            ("2", "2026-04-05", False),
+            ("2", "2026-04-06", True),
+            ("1", "2026-07-05", False),
+            ("1", "2026-07-06", True),
+        ],
+    )
+    def test_so_vale_a_partir_da_implantacao_no_ambiente(self, parte, tp_amb, dia, aceito) -> None:
+        """NT Conjunta 2025.001, cronograma: homologação 06/04/2026, produção 06/07/2026; a nota cita a NF3e."""
+        from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+        from app.nf3e.gerador import Identidade, _conferir_vigencia_do_cnpj
+        from app.nf3e.pedido import NF3eIn
+
+        corpo = pedido(dhEmi=f"{dia}T10:00:00-03:00")
+        corpo[parte].pop("CPF", None)
+        corpo[parte]["CNPJ"] = self.ALFA
+        conteudo = NF3eIn.model_validate(corpo)
+        identidade = Identidade(numero=1, tp_amb=tp_amb, c_nf="0000001")
+        if aceito:
+            _conferir_vigencia_do_cnpj(conteudo, identidade)
+            return
+        with pytest.raises(ErroDeCliente) as recusa:
+            _conferir_vigencia_do_cnpj(conteudo, identidade)
+        assert recusa.value.codigo is CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO
+
+    async def test_a_recusa_sai_pela_rota_sem_gastar_numero(
+        self, cliente, emissor, autorizador
+    ) -> None:
+        corpo = pedido(dhEmi="2026-04-05T10:00:00-03:00")
+        corpo["dest"].pop("CPF")
+        corpo["dest"]["CNPJ"] = self.ALFA
+        resposta = await cliente.post(
+            "/v1/nf3e/emitir",
+            json=corpo,
+            headers={**emissor["cabecalho"], "Idempotency-Key": CHAVE_DO_PEDIDO},
+        )
+        assert resposta.json()["codigo"] == "CNPJ_ALFANUMERICO_NAO_ACEITO", resposta.text
+        assert await _documentos() == [] and autorizador.chamadas == []

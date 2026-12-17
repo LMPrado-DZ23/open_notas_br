@@ -19,6 +19,8 @@ from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from app.core.identificadores import ChaveDeAcesso, Cnpj
+
 Centavos = Annotated[int, Field(ge=0, le=10**15)]
 Ppm = Annotated[int, Field(ge=0, le=1_000_000)]
 Texto60 = Annotated[str, Field(min_length=2, max_length=60)]
@@ -42,7 +44,7 @@ class EnderecoNF3eIn(Estrito):
 
 class EmitenteNF3eIn(Estrito):
     #: CNPJ alfanumérico (NT Conjunta 2025.001; `TCnpj` do pacote: `[A-Z0-9]{12}[0-9]{2}`).
-    CNPJ: str = Field(pattern=r"^[A-Z0-9]{12}[0-9]{2}$")
+    CNPJ: Cnpj
     IE: str = Field(pattern=r"^[0-9]{2,14}$")
     xNome: Texto60
     xFant: str | None = Field(default=None, min_length=1, max_length=60)
@@ -53,7 +55,7 @@ class DestinatarioNF3eIn(Estrito):
     """Exatamente um de `CNPJ`, `CPF` e `idOutros` (escolha do `dest` no XSD)."""
 
     xNome: Texto60
-    CNPJ: str | None = Field(default=None, pattern=r"^[A-Z0-9]{12}[0-9]{2}$")
+    CNPJ: Cnpj | None = None
     CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     idOutros: str | None = Field(default=None, min_length=2, max_length=20)
     indIEDest: Literal["1", "2", "9"]
@@ -82,7 +84,7 @@ class AcessanteNF3eIn(Estrito):
 class SubstituicaoNF3eIn(Estrito):
     """`gSub` da NF3e de substituição (`finNF3e=2`): a chave da NF3e substituída e o motivo."""
 
-    chNF3e: str = Field(pattern=r"^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$")
+    chNF3e: ChaveDeAcesso
     motSub: str = Field(pattern=r"^0[1-5]$")
 
 

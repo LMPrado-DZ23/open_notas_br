@@ -36,12 +36,13 @@ from lxml import etree
 from app.certificates.cofre import CertificadoA1
 from app.contingencia.assinatura import assinar_chave
 from app.contrato_v2.pedido import _Coletor, arredonda_par
-from app.core.catalogo_erros import CodigoErro
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.nf3e import MODELO, NS, VERSAO, ErroNF3e, validar
 from app.nf3e.pedido import IcmsNF3eIn, ItemNF3eIn, NF3eIn
 from app.nfe.assinatura import assinar_nfe
 from app.versao import APP_VERSION
-from notasbr.chave import codigo_uf
+from notasbr.cadastros import CnpjAlfanumericoNaoAceito, exigir_cnpj_alfa_vigente
+from notasbr.chave import calcular_dv, codigo_uf
 
 #: Fonte de cada endereço de QR Code: página Serviços do Portal NF3e (`sources/oficiais/nf3e-2026-12-13/
 #: nf3e-servicos.html`). Por UF e `tpAmb`. MS publica a URL do WSDL no lugar do QR Code e PR não publica:
@@ -59,7 +60,6 @@ QRCODE: dict[tuple[str, str], str] = {
 
 #: Tolerância de G110 (Anexo I, 435): "Considerar uma tolerância de R$ 0,10 para mais ou para menos".
 TOLERANCIA_VPROD = Decimal("0.10")
-_PESOS = (2, 3, 4, 5, 6, 7, 8, 9)
 _MOC = "MOC NF3e 1.00a, Anexo I"
 
 
@@ -85,16 +85,6 @@ class NF3eGerada:
     xml: bytes
 
 
-def dv_chave(chave43: str) -> str:
-    """Módulo 11 sobre `ord(c) - 48` de cada posição (Visão Geral §7.3; NT Conjunta 2025.001 §5)."""
-    soma = sum(
-        (ord(caractere) - 48) * _PESOS[posicao % len(_PESOS)]
-        for posicao, caractere in enumerate(reversed(chave43))
-    )
-    resto = soma % 11
-    return "0" if resto < 2 else str(11 - resto)
-
-
 def chave_de(pedido: NF3eIn, identidade: Identidade) -> str:
     """cUF + AAMM + CNPJ + modelo + série + número + tpEmis + nSiteAutoriz + cNF + DV (44 posições)."""
     base = (
@@ -108,7 +98,7 @@ def chave_de(pedido: NF3eIn, identidade: Identidade) -> str:
         + identidade.n_site_autoriz
         + identidade.c_nf
     )
-    return base + dv_chave(base)
+    return base + calcular_dv(base)
 
 
 # ----------------------------------------------------------------------------------- unidades
@@ -244,8 +234,20 @@ def _conferir_item(n: int, item: ItemNF3eIn, erros: _Coletor) -> None:
             _conta(erros, n, f"IBSCBS/{tag}", g.vBC_cents, ppm, valor, "ONB-013")
 
 
+def _conferir_vigencia_do_cnpj(pedido: NF3eIn, identidade: Identidade) -> None:
+    """CNPJ com letra só a partir da implantação no ambiente (NT Conjunta 2025.001, cronograma; a nota cita a NF3e)."""
+    for cnpj in (pedido.emit.CNPJ, pedido.dest.CNPJ):
+        try:
+            exigir_cnpj_alfa_vigente(
+                cnpj, ambiente=identidade.tp_amb, quando=pedido.dhEmi.date(), documento="NF3e"
+            )
+        except CnpjAlfanumericoNaoAceito as exc:
+            raise ErroDeCliente(CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO, detalhe=str(exc)) from exc
+
+
 def conferir(pedido: NF3eIn, identidade: Identidade) -> None:
     """Todas as regras conferíveis sem a autoridade; recusa com todas as divergências de um código."""
+    _conferir_vigencia_do_cnpj(pedido, identidade)
     erros = _Coletor()
     _conferir_contingencia(pedido, identidade, erros)
     if pedido.finNF3e == "3":
@@ -658,7 +660,6 @@ __all__ = [
     "NF3eGerada",
     "chave_de",
     "conferir",
-    "dv_chave",
     "gerar_assinado",
     "montar",
 ]

@@ -1,7 +1,7 @@
 """NF3e (modelo 66): numeração por identidade, série e ambiente; CHECK de modelo de webservices_sefaz com '66'
 
 Revision ID: 0050
-Revises: 0070
+Revises: 0072
 Create Date: 2026-12-13
 
 1. `numeracao_nf3e` nasce vazia: contador por tenant, CNPJ do emitente, série e `tpAmb` (ver
@@ -27,7 +27,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0050"
-down_revision: str | None = "0070"
+down_revision: str | None = "0072"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

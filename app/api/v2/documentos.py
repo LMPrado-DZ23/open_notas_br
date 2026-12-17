@@ -74,21 +74,28 @@ from app.nfe import evento as eventos_nfe
 from app.nfe import evento_servico, qrcode_uf
 from app.nfe import servico as emissao
 from app.nfe.base import NotaFiscal
+from app.nfe.identidade import (
+    Identidade,
+    do_xml,
+    exigir_certificado_do_emitente,
+    exigir_emitente_pf,
+)
 from app.nfe.reconciliacao import DocumentoNaoEncontrado as DocumentoFiscalRemovido
 from app.nfe.reconciliacao import foi_cancelada, reconciliar
 from app.nfe.transporte import ErroTransporte, TransporteSOAP
-from app.nfe.validacao import ErroValidacaoNFe
+from app.nfe.validacao import PACOTE_LEIAUTE, VERSAO_LEIAUTE, ErroValidacaoNFe
 from app.versao import APP_VERSION
 from app.webhooks import avisos
 from app.webhooks import service as webhooks
+from notasbr.chave import forma_chave
 
 router = APIRouter(tags=["contrato-v2"])
 
 HTTP_200 = 200
 HTTP_201 = 201
 NS = "http://www.portalfiscal.inf.br/nfe"
-#: Leiaute que o gerador usa hoje. O `PL_010h` veio da referência `sped-nfe` (ver `app/core/schemas.py`).
-LEIAUTE_NFE = {"versao": "4.00", "pacote": "PL_010h"}
+#: Leiaute cujos XSD validam a NF-e e a NFC-e: sai de `app.nfe.validacao`, a mesma fonte da validação.
+LEIAUTE_NFE = {"versao": VERSAO_LEIAUTE, "pacote": PACOTE_LEIAUTE}
 #: Vocabulário de estado do documento no v2 (ONB-030), na ordem do ciclo de vida. `em_contingencia`,
 #: `cancelamento_pendente` e `encerrado` são da ONB-030 mas nenhum caminho do motor os grava ainda.
 ESTADOS_DOCUMENTO = (
@@ -356,31 +363,21 @@ def _saida(
     )
 
 
-async def _certificado_do_emitente(db: AsyncSession, tenant: Tenant, cnpj_emitente: str):
+async def _certificado_ativo(db: AsyncSession, tenant: Tenant):
+    """A1 ativo do tenant, aberto para assinar; quem chama confere o titular com o emitente."""
     registro = await certificados.ativo(db, tenant.id)
     if registro is None:
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_AUSENTE,
             detalhe="nenhum certificado A1 ativo: o documento precisa ser assinado pelo emitente",
         )
-    certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
-    cnpj_certificado = re.sub(r"\D", "", getattr(certificado, "cnpj", None) or "")
-    # Regra 213 do MOC 7.0, Anexo I: o CNPJ-base (8 primeiras posições) do emitente é o do certificado.
-    if cnpj_certificado[:8] != cnpj_emitente[:8]:
-        raise ErroDeCliente(
-            CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
-            detalhe=(
-                f"CNPJ-base do certificado {cnpj_certificado[:8] or 'ausente'} "
-                f"≠ CNPJ-base do emitente {cnpj_emitente[:8]}"
-            ),
-        )
-    return certificado
+    return await certificados.abrir_para_uso(db, registro, operacao="assinatura")
 
 
 async def _verificar_cota(cota: EmissaoCota, tenant: Tenant) -> None:
     """Recusa com `CodigoErro.COTA_EXCEDIDA` ou `CodigoErro.LIMITADOR_INDISPONIVEL` (a página do v2 lista o que é
     citado aqui)."""
-    await exigir_cota(cota, tenant.id)
+    await exigir_cota(cota, str(tenant.id))
 
 
 # ---------------------------------------------------------------------------- versão e capacidades
@@ -509,7 +506,7 @@ async def emitir_documento(
                 url_qrcode=pedido.nfce.url_qrcode,
                 url_consulta=pedido.nfce.url_consulta,
                 tp_emis="1",
-                pessoa_fisica=False,
+                pessoa_fisica=pedido.emitente.cpf is not None,
                 hoje=datetime.now(FUSO_BRASILIA).date(),
             )
         except qrcode_uf.QrCodeRecusado as exc:
@@ -547,7 +544,25 @@ async def emitir_documento(
             descartados = await numeracao_v2.documentos_descartados_da_cadeia(db, anterior)
 
     await _verificar_cota(cota, tenant)
-    certificado = await _certificado_do_emitente(db, tenant, pedido.emitente.cnpj)
+    certificado = await _certificado_ativo(db, tenant)
+    # Depois do certificado: abri-lo pode esperar a LCR pela rede, e a trava da série não fica segura nessa espera.
+    await exigir_emitente_pf(
+        db,
+        tenant.id,
+        cpf=pedido.emitente.cpf,
+        uf=pedido.emitente.uf,
+        ie=pedido.emitente.ie,
+        serie=pedido.serie,
+        tipo_emissao="1",  # o contrato v2 só emite em tpEmis 1
+        modelo=int(cfg.codigo or 0),
+    )
+    # CNPJ-base para o CNPJ (MOC 7.0, regra 213), CPF inteiro para o CPF (F03A, 227).
+    exigir_certificado_do_emitente(
+        certificado,
+        Identidade("CPF", pedido.emitente.cpf)
+        if pedido.emitente.cpf is not None
+        else Identidade("CNPJ", pedido.emitente.cnpj or ""),
+    )
     uf = pedido.emitente.uf.upper()
     url = await _url(
         db,
@@ -1107,7 +1122,7 @@ async def pedir_evento(
     chave_substituta = await _conferir_substituicao(db, tenant, documento, pedido)
 
     xml = etree.fromstring((documento.xml_assinado or "").encode("utf-8"))
-    cnpj = xml.findtext(f".//{{{NS}}}emit/{{{NS}}}CNPJ") or ""
+    emitente = do_xml(xml) or Identidade("CNPJ", "")
     uf = xml.findtext(f".//{{{NS}}}enderEmit/{{{NS}}}UF") or ""
     url = await _url(
         db,
@@ -1116,7 +1131,8 @@ async def pedir_evento(
         uf=uf,
         servico=ServicoSefaz.NFE_RECEPCAO_EVENTO,
     )
-    certificado = await _certificado_do_emitente(db, tenant, cnpj)
+    certificado = await _certificado_ativo(db, tenant)
+    exigir_certificado_do_emitente(certificado, emitente)
     transporte = SefazSimulada() if registro.ambiente == "simulacao" else transporte_real
     try:
         # Prova do cancelamento que volta 573 (`evento_servico.registrar`). Sem endpoint, o evento fica incerto, e
@@ -1159,7 +1175,7 @@ async def pedir_evento(
                 chave=documento.chave or "",
                 tipo=str(definicao.codigo),
                 texto=texto,
-                cnpj=cnpj,
+                cnpj=emitente.documento,
                 url=url,
                 id_lote=str(int(registro.id.int % 10**15)),
                 certificado=certificado,
@@ -1269,10 +1285,10 @@ async def _conferir_substituicao(
     if pedido.tipo != "cancelamento_substituicao":
         return None
     chave_substituta = pedido.dados.get("chave_substituta") or ""
-    if not re.fullmatch(r"\d{44}", chave_substituta):
+    if not forma_chave(chave_substituta):
         raise ErroDeCliente(
             CodigoErro.PEDIDO_INVALIDO,
-            detalhe="`dados.chave_substituta` é obrigatório: a chave de 44 dígitos da NFC-e substituta",
+            detalhe="`dados.chave_substituta` é obrigatório: a chave de 44 posições da NFC-e substituta",
         )
     try:
         par = await substituicao.localizar(

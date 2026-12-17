@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from io import BytesIO
 
 import segno
+from reportlab.graphics.barcode import code128
 from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
@@ -317,3 +318,86 @@ def data_hora_completa(valor: str) -> str:
 def protocolo_com_data(protocolo: str, data_autorizacao: str) -> str:
     """`nProt` seguido da data e hora de autorização (`dhRecbto`), como os manuais pedem."""
     return f"{protocolo} {data_autorizacao}".strip()
+
+
+# --- Código de barras da chave (NT Conjunta DF-e 2025.001, §6) ------------------------------------------------
+#: Valores dos símbolos do CODE-128 usados pela NT (§6, exemplo da página 11): início C, troca para A e para C.
+_START_C = 105
+_CODE_A = 101  # no conjunto C, muda para o A
+_CODE_C = 99  # no conjunto A, muda para o C
+_STOP = 106
+
+
+def _valor_no_conjunto_a(caractere: str) -> int:
+    # Conjunto A: ASCII 32 a 95 valem ASCII - 32 (a NT usa "A" = 33 e "B" = 34 no exemplo).
+    return ord(caractere) - 32
+
+
+def simbolos_code128_chave(chave: str) -> list[int]:
+    """Símbolos (sem DV nem STOP) do CODE-128 híbrido C/A da chave, pelas orientações do §6 da NT 2025.001.
+
+    1. começa no conjunto C (a chave abre com seis dígitos);
+    2. no C, número ímpar de dígitos antes de uma letra: troca para A antes do último dígito;
+    3. no A, quatro ou mais dígitos seguidos voltam ao C (par: antes do primeiro; ímpar: depois do primeiro);
+       a corrida par de dígitos que fecha os dados também volta ao C, como no exemplo `5225AB83` da página 11;
+    4. no C, caractere não numérico troca para A antes dele.
+
+    Chave só com dígitos fica como sempre foi: START C e 22 pares.
+    """
+    if not chave or any(not (c.isascii() and (c.isdigit() or c.isupper())) for c in chave):
+        raise ValueError("o código de barras da chave só codifica dígitos e letras maiúsculas")
+    simbolos = [_START_C]
+    conjunto = "C"
+    i = 0
+    while i < len(chave):
+        fim = i
+        while fim < len(chave) and chave[fim].isdigit():
+            fim += 1
+        corrida = fim - i
+        if corrida == 0:  # letra
+            if conjunto == "C":
+                simbolos.append(_CODE_A)
+                conjunto = "A"
+            simbolos.append(_valor_no_conjunto_a(chave[i]))
+            i += 1
+            continue
+        if conjunto == "A":
+            fecha = fim == len(chave)
+            if corrida >= 4 or (fecha and corrida % 2 == 0):
+                if corrida % 2:
+                    simbolos.append(_valor_no_conjunto_a(chave[i]))
+                    i += 1
+                simbolos.append(_CODE_C)
+                conjunto = "C"
+            else:
+                simbolos.extend(_valor_no_conjunto_a(c) for c in chave[i:fim])
+                i = fim
+                continue
+        # Conjunto C: pares; sobra um dígito antes de letra (ou no fim) e ele vai no A.
+        while fim - i >= 2:
+            simbolos.append(int(chave[i : i + 2]))
+            i += 2
+        if i < fim:
+            simbolos.extend((_CODE_A, _valor_no_conjunto_a(chave[i])))
+            conjunto = "A"
+            i += 1
+    return simbolos
+
+
+def dv_code128(simbolos: list[int]) -> int:
+    """DV do CODE-128: soma do START com cada símbolo vezes a posição, módulo 103 (NT 2025.001 §6)."""
+    return (
+        simbolos[0] + sum(posicao * valor for posicao, valor in enumerate(simbolos[1:], start=1))
+    ) % 103
+
+
+class CodigoDeBarrasChave(code128.Code128):
+    """`Code128` do ReportLab com a codificação da NT 2025.001 §6 (híbrido C/A), em vez da automática (B/C).
+
+    O desenho das barras (tabela de padrões e larguras) continua o do ReportLab; só a escolha dos símbolos muda.
+    """
+
+    def encode(self) -> list[int]:
+        simbolos = simbolos_code128_chave(self.validated)
+        self.encoded = [*simbolos, dv_code128(simbolos), _STOP]
+        return self.encoded

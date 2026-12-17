@@ -13,7 +13,8 @@ from datetime import datetime
 
 from lxml import etree
 
-from app.nfe.base import digito_verificador
+from notasbr import chave as notasbr_chave
+from notasbr.chave import forma_chave, modelo_da_chave
 
 NS = "http://www.portalfiscal.inf.br/nfe"
 CSTAT_AUTORIZADA = frozenset({"100", "150"})
@@ -32,10 +33,12 @@ CAMPOS_PROVA = ("cStat", "xMotivo", "nProt", "chave", "tpAmb", "dhRecbto", "digV
 
 
 def chave_valida(chave: str | None, modelo: str) -> bool:
-    """44 dígitos, DV módulo 11 conferido e o modelo nas posições 21-22."""
-    if not chave or not re.fullmatch(r"[0-9]{44}", chave):
-        return False
-    return chave[20:22] == modelo and digito_verificador(chave[:43]) == chave[43]
+    """Forma da chave (CNPJ alfanumérico aceito), DV módulo 11 conferido e o modelo nas posições 21-22."""
+    return (
+        forma_chave(chave)
+        and notasbr_chave.chave_valida(chave)
+        and modelo_da_chave(chave) == modelo
+    )
 
 
 def prova_vazia() -> dict[str, str | None]:

@@ -21,14 +21,13 @@ from dataclasses import dataclass
 from lxml import etree
 
 from app.nf3e import MODELO, NS, SCHEMA_PROC, VERSAO, ErroNF3e, ler_xml, validar_no_schema
-from app.nf3e.gerador import dv_chave
+from notasbr import chave as chave_dfe
 
 CSTAT_AUTORIZADA = frozenset({"100", "150"})
 #: Duplicidade (MOC NF3e 1.00a, Anexo I: 204, G46; 539, G45): a nota pode existir no autorizador. Não é rejeição nem
 #: autorização (ONB-030); a consulta da chave decide.
 CSTAT_INCERTA = frozenset({"204", "539"})
 _PROTOCOLO = re.compile(r"[0-9]{16}")
-_CHAVE = re.compile(r"[0-9]{6}[A-Z0-9]{12}[0-9]{26}")
 #: Campos da prova, na ordem da ONB-032.
 CAMPOS_PROVA = ("cStat", "xMotivo", "nProt", "chave", "tpAmb", "dhRecbto", "digVal")
 
@@ -130,9 +129,11 @@ def extrair_prova(xml_autorizado: str | None) -> dict[str, str | None]:
 
 def chave_valida(chave: str | None) -> bool:
     """44 posições no padrão `TChDFe`, modelo 66 nas posições 21-22 e DV que confere."""
-    if not chave or not _CHAVE.fullmatch(chave):
-        return False
-    return chave[20:22] == str(MODELO) and dv_chave(chave[:43]) == chave[43]
+    return (
+        chave_dfe.forma_chave(chave)
+        and chave_dfe.modelo_da_chave(chave) == str(MODELO)
+        and chave_dfe.chave_valida(chave)
+    )
 
 
 def prova_completa(prova: dict[str, str | None], *, tp_amb: str) -> bool:

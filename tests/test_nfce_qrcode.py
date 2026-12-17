@@ -168,3 +168,29 @@ def test_qrcode_online_normaliza_base_com_interrogacao_sobrando() -> None:
     qr = montar_online_v3(chave=CHAVE, ambiente="2", url_base="https://nfce.exemplo.gov.br/qrcode?")
     assert "??" not in qr
     assert qr.endswith("?p=" + CHAVE + "|3|2")
+
+
+def test_payload_offline_v3_aceita_destinatario_alfanumerico_e_normaliza() -> None:
+    """XSD do QR offline: `(([0-9A-Z]{12}[0-9]{2})|([0-9]{11}))?` no destinatário (NT Conjunta 2025.001)."""
+    payload = montar_payload_offline_v3(
+        chave=CHAVE,
+        ambiente="2",
+        dia_emissao=2,
+        valor_total=Decimal("60.90"),
+        tipo_destinatario="2",
+        destinatario="12.abc.345/01de-35",
+    )
+    assert payload == f"{CHAVE}|3|2|02|60.90|2|12ABC34501DE35"
+
+
+@pytest.mark.parametrize("destinatario", ["123", "1234567890123", "12ABC34501DE3X", "1114447773A"])
+def test_payload_offline_v3_recusa_destinatario_fora_do_xsd(destinatario: str) -> None:
+    with pytest.raises(ErroQrCodeNfce, match="identificação do destinatário"):
+        montar_payload_offline_v3(
+            chave=CHAVE,
+            ambiente="2",
+            dia_emissao=2,
+            valor_total=Decimal("60.90"),
+            tipo_destinatario="1",
+            destinatario=destinatario,
+        )

@@ -90,6 +90,22 @@
     ],
     "resposta": ""
   },
+  "DELETE /v1/me/produtores-rurais/{serie}": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "serie",
+        "path",
+        true
+      ]
+    ],
+    "resposta": ""
+  },
   "DELETE /v1/me/responsavel-tecnico/csrt/{uf}/{id_csrt}": {
     "corpo_obrigatorio": [],
     "parametros": [
@@ -1008,6 +1024,17 @@
       ]
     ],
     "resposta": "object"
+  },
+  "GET /v1/me/produtores-rurais": {
+    "corpo_obrigatorio": [],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ]
+    ],
+    "resposta": "array"
   },
   "GET /v1/me/regras-documento": {
     "corpo_obrigatorio": [],
@@ -3931,6 +3958,26 @@
       ]
     ],
     "resposta": "#/components/schemas/TenantFiscalConfigOut"
+  },
+  "PUT /v1/me/produtores-rurais/{serie}": {
+    "corpo_obrigatorio": [
+      "cpf",
+      "ie",
+      "uf"
+    ],
+    "parametros": [
+      [
+        "X-API-Key",
+        "header",
+        false
+      ],
+      [
+        "serie",
+        "path",
+        true
+      ]
+    ],
+    "resposta": "#/components/schemas/ProdutorRuralOut"
   },
   "PUT /v1/me/regras-documento": {
     "corpo_obrigatorio": [

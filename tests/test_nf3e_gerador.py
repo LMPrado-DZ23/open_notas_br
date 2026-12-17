@@ -20,7 +20,7 @@ from app.nf3e.autorizacao import (
     montar_proc,
     prova_completa,
 )
-from app.nf3e.gerador import Identidade, chave_de, dv_chave, gerar_assinado, montar
+from app.nf3e.gerador import Identidade, chave_de, gerar_assinado, montar
 from app.nf3e.pedido import FaturaNF3eIn, NF3eIn
 from lxml import etree
 from pydantic import ValidationError
@@ -60,7 +60,7 @@ class TestChave:
         assert chave[20:22] == "66" and chave[22:25] == "001" and chave[25:34] == "000000007"
         assert chave[34] == "1" and chave[35] == "0" and chave[36:43] == "1234567"
         # Com CNPJ numérico, o DV ASCII-48 é o módulo 11 de sempre.
-        assert dv_chave(chave[:43]) == calcular_dv(chave[:43]) == chave[43]
+        assert calcular_dv(chave[:43]) == chave[43]
         assert chave_valida(chave)
 
     def test_cnpj_alfanumerico_usa_ascii_menos_48(self) -> None:
@@ -90,7 +90,7 @@ class TestChave:
     def test_modelo_e_dv_conferidos(self) -> None:
         chave = chave_de(NF3eIn.model_validate(pedido()), IDENTIDADE)
         outro_modelo = chave[:20] + "55" + chave[22:43]
-        assert not chave_valida(outro_modelo + dv_chave(outro_modelo))
+        assert not chave_valida(outro_modelo + calcular_dv(outro_modelo))
         dv_errado = str((int(chave[43]) + 1) % 10)
         assert not chave_valida(chave[:43] + dv_errado)
 

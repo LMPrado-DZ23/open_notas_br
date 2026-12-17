@@ -28,18 +28,19 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
-from app.api.v1.nfe_emissao import obter_cota, obter_transporte
+from app.api.v1.nfe_emissao import MODO_DE_EMISSAO, obter_cota, obter_transporte
 from app.api.v1.transportes import recusa_de_leiaute
 from app.api.v1.transportes_transmissao import exigir_contingencia_so_no_offline
 from app.contingencia import servico as contingencia
 from app.contingencia.servico import ContingenciaOut
 from app.contrato_v2.modelos import ModeloV2
-from app.contrato_v2.pedido import hash_canonico
+from app.core import idempotencia_corpo
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.idempotencia import travar
+from app.core.identificadores import ChaveDeAcesso
 from app.core.resiliencia import chave_sefaz
 from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
 from app.core.transmissao import (
@@ -58,17 +59,14 @@ from app.nf3e.pedido import NF3eIn
 from app.nfe.pedido import ContingenciaIn
 from app.nfe.reconciliacao import cstat_da_prova
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
+from notasbr.chave import cnpj_da_chave
 
 router = APIRouter(prefix="/nf3e", tags=["nf3e"])
 
 MEDIA_XML = "application/xml"
-ChaveNF3e = Annotated[
-    str,
-    Path(
-        pattern=r"^[0-9]{6}[A-Z0-9]{12}[0-9]{26}$",
-        description="chave de acesso da NF3e (44 posições)",
-    ),
-]
+ChaveNF3e = Annotated[ChaveDeAcesso, Path(description="chave de acesso da NF3e (44 posições)")]
+#: Rota na impressão do corpo da `Idempotency-Key` (ver `app/core/idempotencia_corpo.py`).
+ROTA_EMITIR = "POST /v1/nf3e/emitir"
 Situacao = Literal["sem_confirmacao", "autorizado", "nao_autorizado", "cancelado", "contingencia"]
 
 
@@ -219,7 +217,7 @@ def _incerto(exc: Exception, chave: str) -> ErroDeCliente:
 
 
 async def _ja_emitida(
-    db: AsyncSession, tenant: Tenant, idempotency_key: str, hash_pedido: str
+    db: AsyncSession, tenant: Tenant, idempotency_key: str, assinatura: str
 ) -> FiscalDocument | None:
     """A NF3e que esta `Idempotency-Key` já emitiu; 409 se o corpo é outro ou se o envio ainda está em voo."""
     fatura = await db.scalar(
@@ -229,11 +227,7 @@ async def _ja_emitida(
     )
     if fatura is None:
         return None
-    hash_guardado = (fatura.payload or {}).get("hash_pedido")
-    if hash_guardado != hash_pedido:
-        raise ErroDeCliente(
-            CodigoErro.IDEMPOTENCIA_CONFLITO, hash_guardado=hash_guardado, hash_recebido=hash_pedido
-        )
+    idempotencia_corpo.conferir(fatura, tipo=TipoDocumento.NF3E, assinatura=assinatura)
     achado = (
         await db.execute(
             select(
@@ -259,7 +253,7 @@ async def _abrir_fatura(
     db: AsyncSession,
     tenant: Tenant,
     idempotency_key: str,
-    hash_pedido: str,
+    assinatura: str,
     ambiente: AmbienteFiscal,
 ) -> UUID:
     """Registro da `Idempotency-Key`, como o da NF-e; sai no rollback se a emissão é recusada antes do envio."""
@@ -270,7 +264,7 @@ async def _abrir_fatura(
         ambiente=ambiente,
         valor_servico=Decimal(0),
         descricao_servico="NF3e emitida por /v1/nf3e/emitir",
-        payload={"hash_pedido": hash_pedido},
+        payload=idempotencia_corpo.marca(ROTA_EMITIR, assinatura),
     )
     db.add(fatura)
     await db.flush()
@@ -311,25 +305,23 @@ async def emitir_nf3e(
     cota: EmissaoCota = Depends(obter_cota),
 ) -> NF3eOut:
     exigir_escopo_de_transmissao(tenant)
-    hash_pedido = hash_canonico(pedido.model_dump(mode="json"))
+    assinatura = idempotencia_corpo.impressao(ROTA_EMITIR, pedido, fora=MODO_DE_EMISSAO)
     # A trava cai no commit que grava o documento, antes da rede: quem repete acha a linha em voo e não envia.
     await travar(db, tenant.id, idempotency_key)
-    existente = await _ja_emitida(db, tenant, idempotency_key, hash_pedido)
+    existente = await _ja_emitida(db, tenant, idempotency_key, assinatura)
     if existente is not None:
         response.status_code = 200
         return await _saida(db, existente)
+    await exigir_cota(cota, str(tenant.id))
     ambiente = AmbienteFiscal(pedido.ambiente)
     exigir_producao_habilitada(tenant, modelo=ModeloV2.NF3E, ambiente=ambiente)
-    # Depois da repetição, que não emite nada e por isso não gasta cota nem é barrada por ela; antes do certificado, do
-    # número e da rede.
-    await exigir_cota(cota, tenant.id)
     codigo_amb = tp_amb(ambiente)
     uf = pedido.emit.enderEmit.UF
     certificado = await servico.certificado_do_emitente(db, tenant.id, pedido.emit.CNPJ)
     conteudo = NF3eIn.model_validate(
         pedido.model_dump(exclude={"ambiente", "tipo_emissao", "contingencia"})
     )
-    invoice_id = await _abrir_fatura(db, tenant, idempotency_key, hash_pedido, ambiente)
+    invoice_id = await _abrir_fatura(db, tenant, idempotency_key, assinatura, ambiente)
     if pedido.contingencia is not None:
         try:
             documento, _ = await servico.emitir_em_contingencia(
@@ -496,7 +488,7 @@ async def cancelar_nf3e(
     url = await servico.url_do_servico(
         db, uf=uf, tp_amb=tp_amb(documento.ambiente), servico=ServicoSefaz.NF3E_RECEPCAO_EVENTO
     )
-    certificado = await servico.certificado_do_emitente(db, tenant.id, chave[6:20])
+    certificado = await servico.certificado_do_emitente(db, tenant.id, cnpj_da_chave(chave))
     try:
         await servico.cancelar(
             db,

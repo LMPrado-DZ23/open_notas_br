@@ -101,6 +101,8 @@ from app.nf3e.gerador import Identidade, gerar_assinado
 from app.nf3e.pedido import NF3eIn
 from app.nfe.reconciliacao import foi_cancelada, tem_autorizacao
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, RespostaSefaz, TransporteSOAP
+from notasbr.cadastros import mesma_raiz, raiz_cnpj
+from notasbr.chave import cnpj_da_chave
 
 SEM_CONFIRMACAO = "SEM_CONF"
 #: SOAP Fault: o autorizador recusou o envelope sem receber o documento.
@@ -176,13 +178,12 @@ async def certificado_do_emitente(
             detalhe="nenhum certificado A1 ativo: a NF3e precisa ser assinada pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
-    base_certificado = (certificado.cnpj or "")[:8]
-    if base_certificado != cnpj_emitente[:8]:
+    if not mesma_raiz(certificado.cnpj, cnpj_emitente):
         raise ErroDeCliente(
             CodigoErro.CERTIFICADO_CNPJ_BASE_DIVERGENTE,
             detalhe=(
-                f"CNPJ-base do certificado {base_certificado or 'ausente'} "
-                f"≠ CNPJ-base do emitente {cnpj_emitente[:8]}"
+                f"CNPJ-base do certificado {raiz_cnpj(certificado.cnpj) or 'ausente'} "
+                f"≠ CNPJ-base do emitente {raiz_cnpj(cnpj_emitente)}"
             ),
         )
     return certificado
@@ -217,7 +218,7 @@ def numero_reaproveitavel(
     """Número da tentativa anterior, só com a prova de que o autorizador não o guardou (ver o topo do módulo); `None`
     quando ela terminou e o número é de outra nota: a nova reserva outro."""
     if (
-        (anterior.chave or "")[6:20] != pedido.emit.CNPJ
+        cnpj_da_chave(anterior.chave) != pedido.emit.CNPJ
         or anterior.serie != str(pedido.serie)
         or anterior.ambiente != ambiente_fiscal(tp_amb_emissao)
     ):

@@ -46,6 +46,7 @@ from app.danfe.comum import (
 )
 from app.danfe.pagina import ESCURO, Folhas, duas_passadas
 from app.nf3e import ErroNF3e, ler_xml
+from notasbr.cadastros import formatar_cnpj, formatar_cpf
 
 NS = "http://www.portalfiscal.inf.br/nf3e"
 TITULO = "Documento Auxiliar da Nota Fiscal de Energia Elétrica Eletrônica"
@@ -78,17 +79,8 @@ def _moeda(valor: Decimal) -> str:
     return _br(valor)
 
 
-def _cnpj(valor: str) -> str:
-    """Máscara 99.999.999/9999-99 (2.2); vale para o CNPJ alfanumérico, que tem as mesmas posições."""
-    return f"{valor[:2]}.{valor[2:5]}.{valor[5:8]}/{valor[8:12]}-{valor[12:]}"
-
-
-def _cpf(valor: str) -> str:
-    return f"{valor[:3]}.{valor[3:6]}.{valor[6:9]}-{valor[9:]}"
-
-
 #: Máscara por campo do `dest`; `idOutros` (estrangeiro) sai como veio.
-_MASCARAS = {"CNPJ": _cnpj, "CPF": _cpf}
+_MASCARAS = {"CNPJ": formatar_cnpj, "CPF": formatar_cpf}
 
 
 def _data(valor: str) -> str:
@@ -278,7 +270,7 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
         pdf.drawString(folhas.margem, topo - 5 * mm, x.t("n:infNF3e/n:emit/n:xNome"))
         pdf.setFont("Helvetica", 7.5)
         pdf.drawString(
-            folhas.margem, topo - 9 * mm, f"CNPJ {_cnpj(x.t('n:infNF3e/n:emit/n:CNPJ'))}"
+            folhas.margem, topo - 9 * mm, f"CNPJ {formatar_cnpj(x.t('n:infNF3e/n:emit/n:CNPJ'))}"
         )
         pdf.drawString(folhas.margem, topo - 12.5 * mm, _endereco(x, "n:emit/n:enderEmit"))
         pdf.setFont("Helvetica-Bold", 8)

@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
+from app.core.identificadores import ChaveDeAcesso
 from app.core.transmissao import exigir_escopo_de_transmissao
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
@@ -37,12 +38,7 @@ from app.nfe.transporte import TransporteSOAP
 router = APIRouter(prefix="/transportes", tags=["transporte"])
 
 #: Formato de `TChMDFe` no schema: 44 posições, com o trecho do CNPJ podendo ser alfanumérico.
-ChaveMDFe = Annotated[
-    str,
-    Path(
-        pattern=f"^{construtor.PADRAO_CHAVE}$", description="chave de acesso do MDF-e (44 posições)"
-    ),
-]
+ChaveMDFe = Annotated[ChaveDeAcesso, Path(description="chave de acesso do MDF-e (44 posições)")]
 
 MUNICIPIO = f"^{construtor.PADRAO_MUNICIPIO}$"
 #: Código que o leiaute reserva para município no exterior, e a UF que o acompanha (MOC 6.2.1, regra K04).
@@ -79,9 +75,7 @@ class CondutorMDFeIn(BaseModel):
 class DocumentoDFeIn(BaseModel):
     municipio_descarga_ibge: str = Field(pattern=MUNICIPIO)
     municipio_descarga: str = Field(min_length=construtor.NOME_MIN, max_length=construtor.NOME_MAX)
-    chave_nfe: str = Field(
-        pattern=f"^{construtor.PADRAO_CHAVE}$", description="chave de acesso da NF-e (44 posições)"
-    )
+    chave_nfe: ChaveDeAcesso = Field(description="chave de acesso da NF-e (44 posições)")
 
 
 class InclusaoDFeMDFeIn(BaseModel):
