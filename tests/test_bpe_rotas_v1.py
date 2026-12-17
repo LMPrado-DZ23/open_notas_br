@@ -654,6 +654,28 @@ class TestConsultaEStatus:
         ).all()
         assert [(r.recurso_id, r.resultado) for r in registros] == [(chave, "101")]
 
+    @pytest.mark.parametrize("cstat", ["101", "102"])
+    async def test_situacao_de_outro_ambiente_nao_cancela_nem_substitui(
+        self, cstat, cliente, tenant, transporte_falso, sessao_db
+    ) -> None:
+        """O `retConsSitBPe` não repete a chave: o ambiente é o que confere que a situação é deste bilhete."""
+        chave = await _autorizado(cliente, tenant, transporte_falso)
+        _autorizador(
+            transporte_falso,
+            consulta=lambda corpo: c.ret_cons_sit(chave, cstat=cstat).replace(
+                b"<tpAmb>2</tpAmb><verAplic>", b"<tpAmb>1</tpAmb><verAplic>", 1
+            ),
+        )
+
+        resposta = await cliente.post(f"/v1/bpe/{chave}/consultar", headers=tenant["cabecalho"])
+
+        assert resposta.status_code == 200, resposta.text
+        corpo = resposta.json()
+        assert corpo["autorizado"] is True and corpo["cancelado"] is False
+        assert corpo["substituido"] is False
+        documento = await _documento(sessao_db, chave)
+        assert documento.cancelado_em is None and documento.codigo_status == "100"
+
     async def test_bilhete_autorizado_que_a_consulta_da_como_substituido(
         self, cliente, tenant, transporte_falso
     ) -> None:

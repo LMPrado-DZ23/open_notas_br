@@ -1088,7 +1088,7 @@ grupo G, §3 leiaute), NT CT-e 2026.004 v1.02 (§2 valor líquido e 1054, §6 fo
 Mesmo desenho da emissão de transporte e da reserva do evento: a intenção é gravada e confirmada antes da rede; depois
 dela, a trava volta e a linha é relida. Sem migration: os campos existentes bastam.
 
-**`POST /v1/contingencia/{chave}/transmitir`** (modelos 55, 57, 58, 62, 65, 66, 67, 75 e 76)
+**`POST /v1/contingencia/{chave}/transmitir`** (modelos 55, 57, 58, 62, 63, 65, 66, 67, 75, 76 e 99)
 
 - Antes da rede a linha de `documentos_contingencia` fica `sem_confirmacao`, com o motivo "transmissão em andamento" e
   o prazo em `proxima_tentativa` (3 min). O prazo gravado é a identidade do dono do envio. É a coluna da reserva do worker
@@ -1102,9 +1102,11 @@ dela, a trava volta e a linha é relida. Sem migration: os campos existentes bas
 - Nada enviado (circuito aberto, SOAP Fault, A1 que não abre): a linha volta a ser exatamente o que era.
 - O EPEC da NF-e responde 409 enquanto a transmissão dela está em voo, porque regrava o estado da linha. A rota do EPEC
   segue a decisão seguinte.
-- NFCom, NFAg, NFGás e NF3e: a mesma rota e a mesma marca, sem linha nem trava na mão durante a rede. Depois de um envio sem
+- NFCom, NFAg, NFGás, NF3e, BP-e e DC-e: a mesma rota e a mesma marca, sem linha nem trava na mão durante a rede. Depois de um envio sem
   desfecho, a pergunta vai ao serviço de consulta do próprio modelo, pela reconsulta do documento (que grava a prova). Com
   isso sai o limite que o lote da NF3e declarava.
+- BP-e: a situação 101 ou 102 só cancela ou substitui o bilhete se a resposta for do ambiente dele. O `retConsSitBPe` não
+  repete a chave, e o ambiente é o que dá para conferir.
 - A reconsulta v2 da NFCom, NFAg e NFGás solta a trava da referência antes da rede e a retoma antes de gravar.
 
 **Emissão de NFS-e** (nacional e municipal ABRASF; `app/nfse/tentativa.py`)

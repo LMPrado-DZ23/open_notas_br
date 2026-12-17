@@ -51,6 +51,8 @@ class Situacao:
     motivo: str | None
     autorizacao: ResultadoBPe
     eventos: tuple[EventoConsultado, ...] = field(default_factory=tuple)
+    #: `tpAmb` da resposta: o `retConsSitBPe` não repete a chave, e o ambiente é o que dá para conferir.
+    ambiente: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +105,7 @@ def interpretar(raiz: etree._Element) -> Situacao:
         motivo=_texto(raiz, "n:xMotivo"),
         autorizacao=interpretar_retorno(raiz),
         eventos=tuple(eventos),
+        ambiente=_texto(raiz, "n:tpAmb"),
     )
 
 

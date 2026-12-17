@@ -397,6 +397,8 @@ async def consultar(
         transporte, url=url, chave=documento.chave or "", tp_amb=_ambiente(documento)
     )
     atual = await _reler(db, documento)
+    # A situação de outro ambiente não fala deste bilhete: nem cancela nem substitui.
+    deste_ambiente = situacao.ambiente == _ambiente(atual)
     if not tem_autorizacao(atual):
         proc = proc_autorizado(atual, situacao.autorizacao)
         if proc is not None:
@@ -404,9 +406,9 @@ async def consultar(
             atual.protocolo = situacao.autorizacao.protocolo
             atual.codigo_status = situacao.autorizacao.cstat
             atual.mensagem_status = (situacao.autorizacao.motivo or "")[:500] or None
-    if situacao.cstat == consulta.CSTAT_CANCELADA and tem_autorizacao(atual):
+    if deste_ambiente and situacao.cstat == consulta.CSTAT_CANCELADA and tem_autorizacao(atual):
         _marcar_cancelado(atual, situacao.motivo)
-    elif situacao.cstat == consulta.CSTAT_SUBSTITUIDA and tem_autorizacao(atual):
+    elif deste_ambiente and situacao.cstat == consulta.CSTAT_SUBSTITUIDA and tem_autorizacao(atual):
         # O `protBPe` gravado acima prova a autorização; a situação diz que ela não vale mais. Cancelado não chega
         # aqui: o autorizador não substitui BP-e cancelado (MOC §5.3, regra F78, rejeição 451).
         atual.codigo_status = consulta.CSTAT_SUBSTITUIDA

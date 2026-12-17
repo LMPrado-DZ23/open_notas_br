@@ -1,7 +1,7 @@
-"""Contingência e reconsulta da NFCom, NFAg, NFGás e NF3e sem trava durante a rede.
+"""Contingência e reconsulta da NFCom, NFAg, NFGás, NF3e, BP-e e DC-e sem trava durante a rede.
 
 `POST /v1/contingencia/{chave}/transmitir` é a rota comum a todos os modelos: aqui se prova, com PostgreSQL real e
-autorizador falso, que nestes quatro ela também não segura linha nem trava enquanto espera, e que o envio sem desfecho é
+autorizador falso, que nestes seis ela também não segura linha nem trava enquanto espera, e que o envio sem desfecho é
 consultado no serviço **do próprio modelo** antes de qualquer reenvio. O vigia fica sempre no modo estrito.
 """
 
@@ -16,7 +16,7 @@ import pytest
 from app.api.v1 import nfe_emissao
 from sqlalchemy import text
 
-from tests import nf3e_comum
+from tests import bpe_comum, dce_comum, nf3e_comum
 from tests.apoio_emissao_municipal import QuedaDoProcesso, derrubada
 from tests.dfe_servicos_comum import DOCUMENTOS, Doc
 from tests.idempotencia_comum import com_chave
@@ -39,6 +39,11 @@ OFFLINE = {
         "dh_cont": "2026-12-10T09:30:00-03:00",
         "justificativa": "Falha de comunicacao com o autorizador",
     },
+}
+
+CONTINGENCIA_BPE = {
+    "dhCont": "2026-12-15T09:50:00-03:00",
+    "xJust": "falha de comunicacao com a sefaz",
 }
 
 
@@ -117,7 +122,72 @@ def _ligar(app_teste, caso: Caso, marca_da_consulta: bytes) -> None:
     app_teste.dependency_overrides[nfe_emissao.obter_transporte] = lambda: Autorizador()
 
 
-MODELOS = {**{doc.perfil.modelo: _caso_do_nucleo(doc) for doc in DOCUMENTOS}, "66": _caso_da_nf3e}
+async def _caso_do_bpe(cliente, sessao_db, app_teste) -> Caso:
+    tenant = await bpe_comum.tenant_bpe(cliente, sessao_db)
+    await bpe_comum.cadastrar_endpoints(sessao_db)
+    emitido = await cliente.post(
+        "/v1/bpe/emitir",
+        json={
+            "serie": 1,
+            "dhEmi": bpe_comum.MOMENTO.isoformat(),
+            "emitente": bpe_comum.emitente(),
+            "documento": bpe_comum.documento(),
+            "contingencia": CONTINGENCIA_BPE,
+        },
+        headers={**tenant["cabecalho"], **bpe_comum.idem(None)},
+    )
+    assert emitido.status_code == 200, emitido.text
+    chave = emitido.json()["chave"]
+    caso = Caso(
+        chave,
+        tenant,
+        {
+            "recepcao": lambda: bpe_comum.ret_bpe(chave),
+            "autorizado": lambda: bpe_comum.ret_cons_sit(chave),
+            "nao_consta": lambda: bpe_comum.ret_cons_sit(chave, cstat="217", com_protocolo=False),
+            "outra_chave": lambda: bpe_comum.ret_cons_sit("4" * 44),
+        },
+        [],
+    )
+    _ligar(app_teste, caso, b"consSitBPe")
+    return caso
+
+
+async def _caso_da_dce(cliente, sessao_db, app_teste) -> Caso:
+    tenant = await dce_comum.tenant_dce(cliente, sessao_db)
+    emitido = await cliente.post(
+        "/v1/dce/emitir",
+        json={
+            "serie": 1,
+            "emissor": dce_comum.emissor(),
+            "documento": dce_comum.documento(),
+            "contingencia_offline": True,
+        },
+        headers=dce_comum.com_idempotencia(tenant["cabecalho"]),
+    )
+    assert emitido.status_code == 200, emitido.text
+    chave = emitido.json()["chave"]
+    caso = Caso(
+        chave,
+        tenant,
+        {
+            "recepcao": lambda: dce_comum.ret_dce(chave),
+            "autorizado": lambda: dce_comum.ret_cons_sit(chave),
+            "nao_consta": lambda: dce_comum.ret_cons_sit(chave, cstat="217", com_protocolo=False),
+            "outra_chave": lambda: dce_comum.ret_cons_sit(dce_comum.outra_chave(chave)),
+        },
+        [],
+    )
+    _ligar(app_teste, caso, b"consSitDCe")
+    return caso
+
+
+MODELOS = {
+    **{doc.perfil.modelo: _caso_do_nucleo(doc) for doc in DOCUMENTOS},
+    "66": _caso_da_nf3e,
+    "63": _caso_do_bpe,
+    "99": _caso_da_dce,
+}
 
 
 @pytest.fixture(params=MODELOS)
