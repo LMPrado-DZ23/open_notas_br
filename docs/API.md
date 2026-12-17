@@ -98,13 +98,14 @@ Detalhe da apuração, com avisos e alíquota usada
 
 ### `POST /v1/apuracoes/{apuracao_id}/guia`
 
-Gera a guia da apuração com o provedor configurado
+Gera a guia **simulada** da apuração (recusada em produção)
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `apuracao_id` | path | sim | string |  |
 
 - `200`: Successful Response
+- `403`: SIMULACAO_FISCAL_DESABILITADA: em produção, ou sem a simulação fiscal habilitada
 - `409`: APURACAO_PENDENTE: apuração pendente não gera guia (`pendencias` no corpo)
 - `422`: Provedor não conseguiu gerar (ex.: municipal sem layout)
 
