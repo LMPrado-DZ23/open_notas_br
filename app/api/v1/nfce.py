@@ -82,7 +82,7 @@ from app.nfe import servico as emissao
 from app.nfe.consulta import montar_consSitNFe, validar_pedido
 from app.nfe.csc import CscAberto
 from app.nfe.evento import TP_CANCELAMENTO
-from app.nfe.identidade import exigir_certificado_do_cpf, exigir_emitente_pf
+from app.nfe.identidade import exigir_certificado_do_cpf, exigir_emitente_pf, exigir_tpemis_do_cpf
 from app.nfe.pedido import (
     NfeGeradaOut,
     PedidoNfceIn,
@@ -378,6 +378,25 @@ async def _qrcode_do_pedido(
     return pedido, csc
 
 
+async def _exigir_titular_do_cpf(
+    db: AsyncSession, tenant: Tenant, pedido: PedidoNfceIn, certificado: object
+) -> None:
+    """Emitente pessoa física: série cadastrada para ele (com a trava da numeração) e e-CPF do mesmo CPF.
+
+    Depois de abrir o certificado: a abertura pode esperar a LCR pela rede, e a trava não fica segura nessa espera."""
+    await exigir_emitente_pf(
+        db,
+        tenant.id,
+        cpf=pedido.emitente.cpf,
+        uf=pedido.emitente.uf,
+        ie=pedido.emitente.ie,
+        serie=pedido.serie,
+        tipo_emissao=pedido.tipo_emissao,
+        modelo=65,
+    )
+    exigir_certificado_do_cpf(certificado, pedido.emitente.cpf)
+
+
 @router.post(
     "/emitir",
     response_model=NfeEmitidaOut,
@@ -401,16 +420,7 @@ async def emitir_nfce(
 ) -> NfeEmitidaOut:
     """Emite NFC-e com contrato próprio, sem permitir que NF-e 55 atravesse o caminho."""
     exigir_escopo_de_transmissao(tenant)
-    await exigir_emitente_pf(
-        db,
-        tenant.id,
-        cpf=pedido.emitente.cpf,
-        uf=pedido.emitente.uf,
-        ie=pedido.emitente.ie,
-        serie=pedido.serie,
-        tipo_emissao=pedido.tipo_emissao,
-        modelo=65,
-    )
+    exigir_tpemis_do_cpf(pedido.emitente.cpf, tipo_emissao=pedido.tipo_emissao, modelo=65)
     await travar(db, tenant.id, idempotency_key)
     fatura_existente = await db.scalar(
         select(Invoice).where(
@@ -504,7 +514,7 @@ async def emitir_nfce(
         )
     url = await _url_do_autorizador_nfce(db, uf=pedido.emitente.uf, ambiente=ambiente)
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
-    exigir_certificado_do_cpf(certificado, pedido.emitente.cpf)
+    await _exigir_titular_do_cpf(db, tenant, pedido, certificado)
 
     if fatura_existente is None:
         fatura = Invoice(
@@ -655,7 +665,7 @@ async def _emitir_offline(
     `POST /v1/contingencia/{chave}/transmitir`, com a mesma chave.
     """
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
-    exigir_certificado_do_cpf(certificado, pedido.emitente.cpf)
+    await _exigir_titular_do_cpf(db, tenant, pedido, certificado)
     if fatura is None:
         fatura = Invoice(
             tenant_id=tenant.id,
@@ -728,16 +738,7 @@ async def gerar_nfce_assinada(
     """Devolve o XML NFC-e assinado; não há chamada a autorizador."""
     # Antes de reservar número: ambiente fora do leiaute é 422, sem queimar a sequência.
     ambiente = _ambiente_do_pedido(pedido.ambiente)
-    await exigir_emitente_pf(
-        db,
-        tenant.id,
-        cpf=pedido.emitente.cpf,
-        uf=pedido.emitente.uf,
-        ie=pedido.emitente.ie,
-        serie=pedido.serie,
-        tipo_emissao=pedido.tipo_emissao,
-        modelo=65,
-    )
+    exigir_tpemis_do_cpf(pedido.emitente.cpf, tipo_emissao=pedido.tipo_emissao, modelo=65)
     if pedido.tipo_emissao == TPEMIS_EPEC:
         # O DANFE do EPEC só existe com o protocolo do evento (NT 2014.003 §03.1a D): gerar sem registrar não serve.
         raise ErroDeCliente(
@@ -754,7 +755,7 @@ async def gerar_nfce_assinada(
             detalhe="nenhum certificado A1 ativo: a NFC-e precisa ser assinada pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
-    exigir_certificado_do_cpf(certificado, pedido.emitente.cpf)
+    await _exigir_titular_do_cpf(db, tenant, pedido, certificado)
     if pedido.tipo_emissao == TPEMIS_OFFLINE:
         # Off-line: além de gerar, registra a contingência (prazo) para a transmissão posterior.
         try:

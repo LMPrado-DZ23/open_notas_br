@@ -42,6 +42,14 @@ async def gerar_nfe_assinada(
     db: AsyncSession = Depends(get_session),
 ) -> NfeGeradaOut:
     """Monta, assina e devolve o XML. A chave de acesso vai junto para o ERP guardar."""
+    registro = await certificados.ativo(db, tenant.id)
+    if registro is None:
+        raise ErroDeCliente(
+            CodigoErro.CERTIFICADO_AUSENTE,
+            detalhe="nenhum certificado A1 ativo: a NF-e precisa ser assinada pelo emitente",
+        )
+
+    certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
     await exigir_emitente_pf(
         db,
         tenant.id,
@@ -52,14 +60,6 @@ async def gerar_nfe_assinada(
         tipo_emissao=pedido.tipo_emissao,
         modelo=55,
     )
-    registro = await certificados.ativo(db, tenant.id)
-    if registro is None:
-        raise ErroDeCliente(
-            CodigoErro.CERTIFICADO_AUSENTE,
-            detalhe="nenhum certificado A1 ativo: a NF-e precisa ser assinada pelo emitente",
-        )
-
-    certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
     exigir_certificado_do_cpf(certificado, pedido.emitente.cpf)
     responsavel = await responsavel_tecnico_servico.do_tenant(db, tenant.id, uf=pedido.emitente.uf)
     chave, xml = gerar_assinado(pedido, certificado, responsavel_tecnico=responsavel)

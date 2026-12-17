@@ -20,6 +20,7 @@ import asyncio
 import copy
 import logging
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from app.certificates.titular import OID_DADOS_PF
@@ -36,6 +37,7 @@ from cryptography.hazmat.primitives.serialization import BestAvailableEncryption
 from lxml import etree
 from sqlalchemy import func, select, update
 
+from notasbr.cadastros import dv_cnpj
 from tests.contrato_v2_comum import cabecalho, pedido
 from tests.icp_sintetica import PADRAO, campo_pf
 from tests.nfe_comum import autorizar_enviado, retorno_evento, tenant_com_escopo
@@ -54,9 +56,11 @@ SERIE = 920
 ROTA_CADASTRO = "/v1/me/produtores-rurais"
 
 
-def pfx_e_cpf(cpf: str = CPF) -> bytes:
+def pfx_e_cpf(cpf: str = CPF, *, lcr: tuple[str, ...] = ()) -> bytes:
     chave = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    certificado = PADRAO.titular(chave, cnpj=None, san_valor=campo_pf(cpf), san_oid=OID_DADOS_PF)
+    certificado = PADRAO.titular(
+        chave, cnpj=None, san_valor=campo_pf(cpf), san_oid=OID_DADOS_PF, lcr=lcr
+    )
     return pkcs12.serialize_key_and_certificates(
         name=b"e-cpf",
         key=chave,
@@ -105,8 +109,8 @@ def _v1(cpf: str = CPF, **extra) -> dict:
 
 NFCE = {
     "modelo": "65",
-    "url_qrcode": "https://nfce.example.invalid/qrcode",
-    "url_consulta": "https://nfce.example.invalid/consulta",
+    "url_qrcode": "https://nfewebhomolog.sefaz.go.gov.br/nfeweb/sites/nfce/danfeNFCe",
+    "url_consulta": "www.sefaz.go.gov.br/nfce/consulta",
 }
 
 
@@ -314,6 +318,7 @@ class TestEmissaoV1:
             **produtor["cabecalho"],
             **({"Idempotency-Key": "pf-sem-cadastro"} if idempotente else {}),
         }
+        await _endpoint_nfce(sessao_db)
         resposta = await cliente.post(rota, json={**_v1(**extra), "serie": 921}, headers=cab)
         assert resposta.status_code == 422
         assert resposta.json()["codigo"] == "EMITENTE_CPF_NAO_CADASTRADO"
@@ -538,6 +543,42 @@ class TestIsolamento:
         assert da_chave(chave_cpf) == Identidade("CPF", CPF_GEMEO)
         assert da_chave(chave_cpf[:22] + "001" + chave_cpf[25:]) == Identidade("CNPJ", CNPJ_GEMEO)
 
+    async def test_cnpj_com_letras_e_cpf_convivem_no_mesmo_tenant(self, cliente, tenant_pronto):
+        """NT 2025.001: a base do CNPJ pode ter letras. O e-CNPJ de letras assina pela base dele, não assina pelo CPF, e
+        o e-CPF não assina por ele."""
+        alfa, filial = "12ABC34501DE35", "12ABC345" + "0002" + dv_cnpj("12ABC3450002")
+        cab = tenant_pronto["cabecalho"]
+        await _cadastrar(cliente, cab)
+        pj = pedido(emitente={**PEDIDO["emitente"], "cnpj": filial})
+        await _subir_certificado(cliente, cab, gerar_pfx(cnpj=alfa))
+        emitida = await cliente.post("/v2/nfe/documentos", json=pj, headers=cabecalho(cab, pj))
+        assert emitida.status_code == 201, emitida.text
+        assert da_chave(emitida.json()["chave"]) == Identidade("CNPJ", filial)
+        recusado = await cliente.post("/v1/nfe/gerar", json=_v1(), headers=cab)
+        assert recusado.json()["codigo"] == "CERTIFICADO_CPF_DIVERGENTE"
+        await _subir_certificado(cliente, cab, pfx_e_cpf())
+        outra = pedido(emitente={**PEDIDO["emitente"], "cnpj": alfa})
+        recusada = await cliente.post(
+            "/v2/nfe/documentos", json=outra, headers=cabecalho(cab, outra)
+        )
+        assert recusada.json()["codigo"] == "CERTIFICADO_CNPJ_BASE_DIVERGENTE"
+        assert (await cliente.post("/v1/nfe/gerar", json=_v1(), headers=cab)).status_code == 201
+
+    async def test_qrcode_v2_recusado_para_o_cpf_sem_gastar_numero(
+        self, cliente, produtor, sessao_db
+    ):
+        """O registry da UF diz que só o QR Code v3 aceita emitente pessoa física."""
+        for rota in ("/v1/nfce/gerar", "/v1/nfce/emitir"):
+            resposta = await cliente.post(
+                rota,
+                json=_v1(**NFCE, versao_qrcode="2"),
+                headers={**produtor["cabecalho"], "Idempotency-Key": "pf-qr-v2-01"},
+            )
+            assert resposta.status_code == 422, resposta.text
+            assert "pessoa física" in resposta.json()["detail"]
+        tenant = uuid.UUID(produtor["tenant"]["id"])
+        assert await numeracao.proximo(sessao_db, tenant, serie=SERIE, modelo=65) == 1
+
 
 # ------------------------------------------------------------------ série numerada não muda de dono
 
@@ -705,6 +746,59 @@ class TestTravaDaNumeracao:
             await tarefa
         sessao_db.expire_all()
         assert await numeracao.proximo(sessao_db, tenant, serie=SERIE, modelo=55) == 1
+
+
+# ------------------------------------------------------------------ nada travado enquanto a LCR não responde
+
+
+@pytest.mark.parametrize("modelo", ["nfe", "nfce"])
+async def test_serie_nao_fica_travada_enquanto_o_certificado_espera_a_lcr(
+    cliente, produtor, transporte_falso, sessao_db, rede_sem_trava, monkeypatch, modelo
+):
+    """Abrir o e-CPF confere a revogação e pode esperar a LCR pela rede. A trava da numeração da série só entra
+    depois: um servidor de LCR lento não pode parar a emissão nem o cadastro da série."""
+    from app.certificates import conferencia, revogacao
+
+    from tests.rede_sem_trava import _SemCache
+
+    monkeypatch.setattr(conferencia, "_cache", _SemCache())
+    monkeypatch.setattr(revogacao, "_cache", _SemCache())
+    await _subir_certificado(
+        cliente, produtor["cabecalho"], pfx_e_cpf(lcr=("http://lcr.example.invalid/ac.crl",))
+    )
+    await _endpoint_nfce(sessao_db)
+    transporte_falso["impl"] = autorizar_enviado
+    cab = produtor["cabecalho"]
+    extra = NFCE if modelo == "nfce" else {}
+    v2 = pedido(
+        emitente=_emitente(),
+        serie=SERIE,
+        **({"nfce": {k: v for k, v in NFCE.items() if k != "modelo"}} if extra else {}),
+    )
+    chamadas = [
+        (f"/v1/{modelo}/gerar", _v1(**extra), cab),
+        (f"/v1/{modelo}/emitir", _v1(**extra), {**cab, "Idempotency-Key": "pf-lcr-0001"}),
+        (f"/v2/{modelo}/documentos", v2, cabecalho(cab, v2)),
+    ]
+    if extra:
+        off_line = _v1(
+            **extra,
+            tipo_emissao="9",
+            contingencia={
+                "dh_cont": datetime.now(UTC).isoformat(timespec="seconds"),
+                "justificativa": "Autorizador sem resposta nesta manhã",
+            },
+        )
+        chamadas.append(
+            (f"/v1/{modelo}/emitir", off_line, {**cab, "Idempotency-Key": "pf-lcr-0002"})
+        )
+    antes = rede_sem_trava.conferencias
+    for rota, corpo, cabecalhos in chamadas:
+        resposta = await cliente.post(rota, json=corpo, headers=cabecalhos)
+        assert resposta.status_code == 201, (rota, resposta.text)
+    assert rede_sem_trava.conferencias - antes >= len(chamadas)
+    na_lcr = [aviso for chave, aviso in rede_sem_trava.avisos.items() if chave.startswith("LCR")]
+    assert not [aviso for aviso in na_lcr if NumeracaoNFe.__tablename__ in aviso], na_lcr
 
 
 # ------------------------------------------------------------------ tpEmis por lista do que é aceito

@@ -470,16 +470,6 @@ async def emitir_documento(
         raise ErroDeCliente(CodigoErro.IDEMPOTENCIA_CABECALHO_DIVERGENTE)
     _exigir_ambiente(pedido.ambiente, settings, tenant, modelo)
     exigir_escopo_de_transmissao(tenant)
-    await exigir_emitente_pf(
-        db,
-        tenant.id,
-        cpf=pedido.emitente.cpf,
-        uf=pedido.emitente.uf,
-        ie=pedido.emitente.ie,
-        serie=pedido.serie,
-        tipo_emissao="1",  # o contrato v2 só emite em tpEmis 1
-        modelo=int(cfg.codigo or 0),
-    )
 
     dados = pedido.model_dump(mode="json")
     hash_pedido = hash_canonico(numeracao_v2.representacao_canonica(dados))
@@ -553,6 +543,17 @@ async def emitir_documento(
         Identidade("CPF", pedido.emitente.cpf)
         if pedido.emitente.cpf is not None
         else Identidade("CNPJ", pedido.emitente.cnpj or ""),
+    )
+    # Depois do certificado: abri-lo pode esperar a LCR pela rede, e a trava da série não fica segura nessa espera.
+    await exigir_emitente_pf(
+        db,
+        tenant.id,
+        cpf=pedido.emitente.cpf,
+        uf=pedido.emitente.uf,
+        ie=pedido.emitente.ie,
+        serie=pedido.serie,
+        tipo_emissao="1",  # o contrato v2 só emite em tpEmis 1
+        modelo=int(cfg.codigo or 0),
     )
     uf = pedido.emitente.uf.upper()
     url = await _url(

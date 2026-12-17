@@ -201,6 +201,23 @@ async def serie_usada(db: AsyncSession, tenant_id: uuid.UUID, serie: int) -> boo
     return documento is not None
 
 
+def exigir_tpemis_do_cpf(cpf: str | None, *, tipo_emissao: str, modelo: int) -> None:
+    """O emitente CPF só emite em tpEmis normal (ou off-line da NFC-e). Sem banco: a rota recusa antes de resolver a
+    contingência (EPEC, SVC), que nem existe para ele."""
+    if cpf is None:
+        return
+    if tipo_emissao not in TPEMIS_DO_CPF.get(modelo, frozenset()):
+        # Lista do que é aceito, não do que é proibido: tpEmis novo ou fora do esquema não passa por omissão.
+        fonte = {"4": FONTE_EPEC_CPF, "6": FONTE_SVC_CPF, "7": FONTE_SVC_CPF}.get(
+            tipo_emissao, FONTE_TPEMIS_CPF
+        )
+        raise ErroDeCliente(
+            CodigoErro.EMITENTE_CPF_NAO_SUPORTADO,
+            detalhe=f"tpEmis {tipo_emissao} para emitente pessoa física",
+            fonte=fonte,
+        )
+
+
 async def exigir_emitente_pf(
     db: AsyncSession,
     tenant_id: uuid.UUID,
@@ -216,16 +233,7 @@ async def exigir_emitente_pf(
     amarrou àquele CPF, UF e IE (`/v1/me/produtores-rurais`). Emitente CNPJ passa direto."""
     if cpf is None:
         return
-    if tipo_emissao not in TPEMIS_DO_CPF.get(modelo, frozenset()):
-        # Lista do que é aceito, não do que é proibido: tpEmis novo ou fora do esquema não passa por omissão.
-        fonte = {"4": FONTE_EPEC_CPF, "6": FONTE_SVC_CPF, "7": FONTE_SVC_CPF}.get(
-            tipo_emissao, FONTE_TPEMIS_CPF
-        )
-        raise ErroDeCliente(
-            CodigoErro.EMITENTE_CPF_NAO_SUPORTADO,
-            detalhe=f"tpEmis {tipo_emissao} para emitente pessoa física",
-            fonte=fonte,
-        )
+    exigir_tpemis_do_cpf(cpf, tipo_emissao=tipo_emissao, modelo=modelo)
     # Até a reserva do número (na mesma transação), o dono da série não muda: `PUT/DELETE` da série esperam aqui.
     await travar_serie_do_produtor(db, tenant_id, serie)
     registro = await db.scalar(
@@ -295,6 +303,7 @@ __all__ = [
     "exigir_certificado_do_emitente",
     "exigir_cpf_cadastrado",
     "exigir_emitente_pf",
+    "exigir_tpemis_do_cpf",
     "mascarar",
     "recusar_inutilizacao_de_cpf",
     "serie_usada",

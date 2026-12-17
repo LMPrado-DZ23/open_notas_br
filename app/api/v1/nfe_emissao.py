@@ -58,7 +58,7 @@ from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
 from app.nfe import epec
 from app.nfe import servico as emissao
-from app.nfe.identidade import exigir_certificado_do_cpf, exigir_emitente_pf
+from app.nfe.identidade import exigir_certificado_do_cpf, exigir_emitente_pf, exigir_tpemis_do_cpf
 from app.nfe.pedido import PedidoNfeIn, erro_de_leiaute
 from app.nfe.reconciliacao import (
     autorizacao_vigente,
@@ -210,16 +210,7 @@ async def emitir_nfe(
     cota: EmissaoCota = Depends(obter_cota),
 ) -> NfeEmitidaOut:
     exigir_escopo_de_transmissao(tenant)
-    await exigir_emitente_pf(
-        db,
-        tenant.id,
-        cpf=pedido.emitente.cpf,
-        uf=pedido.emitente.uf,
-        ie=pedido.emitente.ie,
-        serie=pedido.serie,
-        tipo_emissao=pedido.tipo_emissao,
-        modelo=55,
-    )
+    exigir_tpemis_do_cpf(pedido.emitente.cpf, tipo_emissao=pedido.tipo_emissao, modelo=55)
     # Cota **antes** da trava e de qualquer trabalho: o pedido repetido com a mesma chave de idempotência sai
     # pelo caminho de "já existia" abaixo, então a cota não pune retry legítimo — mas um laço novo, sim.
     try:
@@ -332,6 +323,17 @@ async def emitir_nfe(
     # Assinar com certificado de outro CNPJ produz XML que a SEFAZ recusa (e, em produção, queima
     # número). A NFS-e já compara titular e prestador (com procuração como caminho alternativo); a
     # NF-e não tem representação, então a divergência é erro de pedido, não de transporte.
+    # Depois do certificado: abri-lo pode esperar a LCR pela rede, e a trava da série não fica segura nessa espera.
+    await exigir_emitente_pf(
+        db,
+        tenant.id,
+        cpf=pedido.emitente.cpf,
+        uf=pedido.emitente.uf,
+        ie=pedido.emitente.ie,
+        serie=pedido.serie,
+        tipo_emissao=pedido.tipo_emissao,
+        modelo=55,
+    )
     exigir_certificado_do_cpf(certificado, pedido.emitente.cpf)
     cnpj_certificado = normalizar_cnpj(getattr(certificado, "cnpj", None))
     cnpj_emitente = normalizar_cnpj(pedido.emitente.cnpj)
