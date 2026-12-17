@@ -35,20 +35,22 @@ from pydantic import AfterValidator, Field, model_validator
 
 from app.contrato_v2.grupos import Centavos, Estrito, Ppm
 from app.contrato_v2.pedido import arredonda_par
+from app.core.ambiente import tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+from app.core.identificadores import ChaveDeAcesso, Cnpj
 from app.core.ufs import UfDesconhecida, codigo_de, sigla_de
 from app.danfse.localidades import municipio
 from app.dfe_servicos import ibscbs
 from app.rtc import tabelas
 from app.rtc.regras import Contexto, Rotulos, conferir_aliquotas, conferir_classificacao
-from notasbr.cadastros import PADRAO_CNPJ_NUMERICO, cnpj_valido
-from notasbr.chave import PADRAO_CHAVE_NUMERICA, chave_valida, cnpj_da_chave, modelo_da_chave
+from notasbr.cadastros import (
+    CnpjAlfanumericoNaoAceito,
+    cnpj_valido,
+    exigir_cnpj_alfa_vigente,
+)
+from notasbr.chave import chave_valida, cnpj_da_chave, modelo_da_chave
 
 MILHAO = Decimal(1_000_000)
-#: CNPJ e chave só com dígitos, sem máscara: a NT NFCom 2025.001 RTC v1.14a §15 preparou o XSD para as letras, mas manda
-#: não usá-las "até que seja publicada uma Nota Técnica que modifica as validações desses campos".
-CNPJ_NUMERICO = f"^{PADRAO_CNPJ_NUMERICO}$"
-CHAVE_NUMERICA = f"^{PADRAO_CHAVE_NUMERICA}$"
 QUANTIDADE = r"^[0-9]{1,11}(\.[0-9]{1,4})?$"
 VALOR_UNITARIO = r"^[0-9]{1,13}(\.[0-9]{1,8})?$"
 DATA = r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
@@ -109,10 +111,10 @@ class EnderecoIn(Estrito):
 
 
 class EmitenteNFComIn(Estrito):
-    """Grupo `emit`. CNPJ só numérico: o `TCnpj` do pacote aceita letras, mas a NT 2025.001-RTC v1.14a §15 manda não
-    usá-las até a NT que mude as validações (também no `dest`)."""
+    """Grupo `emit`. CNPJ com letras (também no `dest`) em emissão a partir de 06/04/2026 em homologação e de
+    06/07/2026 em produção (NT Conjunta DF-e 2025.001)."""
 
-    CNPJ: str = Field(pattern=CNPJ_NUMERICO)
+    CNPJ: Cnpj
     IE: str = Field(pattern=r"^[0-9]{2,14}$")
     CRT: Literal["1", "2", "3"]
     xNome: str = Field(min_length=2, max_length=60)
@@ -136,7 +138,7 @@ class DestNFComIn(Estrito):
     """Grupo `dest`: exatamente um de CNPJ, CPF e idOutros (escolha do XSD)."""
 
     xNome: str = Field(min_length=2, max_length=60)
-    CNPJ: str | None = Field(default=None, pattern=CNPJ_NUMERICO)
+    CNPJ: Cnpj | None = None
     CPF: str | None = Field(default=None, pattern=r"^[0-9]{11}$")
     idOutros: str | None = Field(default=None, min_length=2, max_length=20)
     indIEDest: Literal["1", "2", "9"]
@@ -343,7 +345,7 @@ class ImpostoNFComIn(Estrito):
 
 class DetNFComIn(Estrito):
     #: Atributos `chNFComAnt` e `nItemAnt` do `det`: a NFCom anterior e o item dela que este item ajusta (G58).
-    chNFComAnt: str | None = Field(default=None, pattern=CHAVE_NUMERICA)
+    chNFComAnt: ChaveDeAcesso | None = None
     nItemAnt: str | None = Field(default=None, pattern=r"^[1-9][0-9]{0,3}$")
     prod: ProdNFComIn
     imposto: ImpostoNFComIn
@@ -430,7 +432,7 @@ class InfAdicIn(Estrito):
 class NFPapelIn(Estrito):
     """`gSub/gNF`: a NF modelo 21 ou 22 em papel que a NFCom de substituição troca (Anexo I, campos 77 a 83)."""
 
-    CNPJ: str = Field(pattern=CNPJ_NUMERICO)
+    CNPJ: Cnpj
     mod: Literal["21", "22"]
     #: `serie` do `gNF`: 3 posições (TString: sem espaço nas pontas).
     serie: str = Field(pattern=r"^\S.\S$")
@@ -442,7 +444,7 @@ class NFPapelIn(Estrito):
 class SubstituicaoIn(Estrito):
     """Grupo `gSub`: a NFCom (`chNFCom`) **ou** a NF em papel (`gNF`) que esta nota substitui, e o motivo."""
 
-    chNFCom: str | None = Field(default=None, pattern=CHAVE_NUMERICA)
+    chNFCom: ChaveDeAcesso | None = None
     gNF: NFPapelIn | None = None
     motSub: Literal["01", "02", "03", "04", "05", "06"]
 
@@ -1039,6 +1041,23 @@ def _conferir_totais(erros: _Coletor, informado: TotalNFComIn, totais: Totais) -
         )
 
 
+def _conferir_vigencia_do_cnpj(
+    emitente: EmitenteNFComIn, documento: DocumentoNFComIn, *, dia: date, ambiente: str
+) -> None:
+    """CNPJ com letra só a partir da implantação no ambiente: a NT Conjunta 2025.001 (p. 4) cita a NFCom.
+
+    É a nota que a NT NFCom 2025.001 RTC v1.14a, §15, mandava esperar. A chave referenciada não precisa da regra:
+    ela tem de ser do mesmo emitente (G53 e G64).
+    """
+    for cnpj in (emitente.CNPJ, documento.dest.CNPJ):
+        try:
+            exigir_cnpj_alfa_vigente(
+                cnpj, ambiente=tp_amb_do_contrato_v2(ambiente), quando=dia, documento="NFCom"
+            )
+        except CnpjAlfanumericoNaoAceito as exc:
+            raise ErroDeCliente(CodigoErro.CNPJ_ALFANUMERICO_NAO_ACEITO, detalhe=str(exc)) from exc
+
+
 def conferir(
     emitente: EmitenteNFComIn,
     documento: DocumentoNFComIn,
@@ -1049,8 +1068,10 @@ def conferir(
     """Confere o pedido inteiro e devolve os totais do motor; qualquer divergência recusa (nunca corrige).
 
     `dh_emissao` em Brasília e `ambiente` (`homologacao`, `producao` ou `simulacao`) decidem as alíquotas do IBS/CBS
-    aceitas: a NT NFCom 2026.004 v1.02 §3 aceita em 2026, só em homologação, também as de 2027.
+    aceitas (a NT NFCom 2026.004 v1.02 §3 aceita em 2026, só em homologação, também as de 2027) e se o CNPJ já pode
+    ter letras.
     """
+    _conferir_vigencia_do_cnpj(emitente, documento, dia=dh_emissao.date(), ambiente=ambiente)
     erros = _Coletor()
     contexto = ibscbs.contexto(
         emissao=dh_emissao.date(),

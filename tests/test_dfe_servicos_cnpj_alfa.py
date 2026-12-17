@@ -1,8 +1,8 @@
-"""CNPJ com letras na NFAg e na NFGás, pela rota: emitir, ler pela chave, baixar, cancelar e repetir.
+"""CNPJ com letras na NFCom, na NFAg e na NFGás, pela rota: emitir, ler pela chave, baixar, cancelar e repetir.
 
 Fonte: MOC NFAg 1.00l e NFGas 1.00g, Visão Geral, "Cálculo do dígito verificador do CNPJ Alfanumérico" e "da chave de
-acesso" (as letras valem ASCII - 48). A NFCom fica de fora: a NT 2025.001 RTC v1.14a §15 manda não usar as letras até
-nova NT (`tests/test_nfcom_contraprova.py` prova a recusa).
+acesso" (as letras valem ASCII - 48); na NFCom, NT Conjunta DF-e 2025.001 v1.00, com data por ambiente
+(`tests/test_nfcom_cnpj_alfa.py`).
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from lxml import etree
 from sqlalchemy import select
 
 from notasbr.chave import chave_valida, cnpj_da_chave
-from tests.dfe_servicos_comum import DOCUMENTOS, Doc
+from tests.dfe_servicos_comum import DOCUMENTOS, IDS, Doc
 from tests.idempotencia_comum import com_chave
 from tests.test_cnpj_alfa_fluxos import (
     DESTINATARIO,
@@ -23,9 +23,7 @@ from tests.test_cnpj_alfa_fluxos import (
 )
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 
-COM_LETRAS = [doc for doc in DOCUMENTOS if doc.slug != "nfcom"]
-
-pytestmark = pytest.mark.parametrize("doc", COM_LETRAS, ids=[doc.slug for doc in COM_LETRAS])
+pytestmark = pytest.mark.parametrize("doc", DOCUMENTOS, ids=IDS)
 
 
 async def _tenant(cliente, sessao_db, doc: Doc) -> dict:
@@ -80,8 +78,7 @@ async def test_ciclo_com_emitente_e_destinatario_de_cnpj_com_letras(
 
     lida = await cliente.get(f"/v1/{doc.slug}/{chave.lower()}", headers=cabecalho)
     assert lida.status_code == 200 and lida.json()["chave"] == chave, lida.text
-    auxiliar = {"nfag": "danfag", "nfgas": "danfgas"}[doc.slug]
-    pdf = await cliente.get(f"/v1/{doc.slug}/{chave}/{auxiliar}", headers=cabecalho)
+    pdf = await cliente.get(f"/v1/{doc.slug}/{chave}/{doc.perfil.formato_pdf}", headers=cabecalho)
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF"), pdf.text
     cancelada = await cliente.post(
         f"/v1/{doc.slug}/{chave}/cancelar",

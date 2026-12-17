@@ -987,6 +987,10 @@ grupo G, §3 leiaute), NT CT-e 2026.004 v1.02 (§2 valor líquido e 1054, §6 fo
   p. 4) diz que abrange "NFe, NFCe, CTe, CTe OS, GTVe, MDFe, BPe, BPe TM, NF3e e NFCom", com homologação em 06/04/2026 e
   produção em 06/07/2026; NFAg e NFGás não estão na lista. Os MOC das duas (NFAg 1.00l e NFGas 1.00g) trazem o cálculo
   do dígito com letras sem cronograma. O motor aceita as letras nelas e não recusa por data: não há data a aplicar.
-- **Aberto: CNPJ com letras na NFCom.** A NT NFCom 2025.001 RTC v1.14a (§15) manda não usar as letras "até que seja
-  publicada uma Nota Técnica que modifica as validações desses campos", e a NT Conjunta, que abrange a NFCom e já está
-  em produção desde 06/07/2026, parece ser essa nota. O motor segue recusando as letras na NFCom até o dono decidir.
+- **CNPJ com letras na NFCom: aceito, com a data da NT Conjunta.** A NT NFCom 2025.001 RTC v1.14a (§15) mandava não usar
+  as letras "até que seja publicada uma Nota Técnica que modifica as validações desses campos". Essa condição está
+  cumprida: a NT Conjunta DF-e 2025.001 v1.00 (p. 4) abrange a NFCom, e a NT NFCom 2026.001 v1.01 (p. 6 e 8) já manda
+  conferir o CNPJ do recebedor com "validação CNPJ Alfanumérico". Os XSD do pacote (`TCnpj`, `TChDFe`, `Id` e QR Code)
+  aceitam as letras. O CNPJ do emitente e o do destinatário com letras são recusados com `CNPJ_ALFANUMERICO_NAO_ACEITO`
+  se a emissão (data de Brasília) for anterior a 06/04/2026 em homologação ou a 06/07/2026 em produção, antes de gastar
+  número, como na NF3e. O CNPJ do recebedor segue a vigência do próprio evento de vinculação (NT NFCom 2026.001).
