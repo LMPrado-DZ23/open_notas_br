@@ -55,7 +55,8 @@ from app.cte.comum import IcmsOS as Icms
 from app.cte.comum import decimal_formatado as _decimal
 from app.cteos import MODELO, NS, VERSAO, TipoServicoOS, validar
 from app.nfe.responsavel_tecnico import ResponsavelTecnico
-from notasbr.chave import ChaveAcesso, codigo_uf
+from notasbr.cadastros import cnpj_valido, exigir_cnpj_alfa_vigente
+from notasbr.chave import MENSAGEM_CHAVE_INVALIDA, ChaveAcesso, codigo_uf, forma_chave
 from notasbr.erros import ChaveInvalida
 
 #: `tpEmis` emitidos: normal, off-line e SVC-RS/SVC-SP. Sem EPEC no modelo 67 (MOC CT-e 4.00 §11.3.4).
@@ -186,8 +187,8 @@ class DadosCTeOS:
 
 
 def _validar_chave(dados: DadosCTeOS) -> ChaveAcesso:
-    if len(dados.chave) != 44 or not dados.chave.isdigit():
-        raise ValueError("chave do CT-e OS precisa ter 44 dígitos")
+    if not forma_chave(dados.chave):
+        raise ValueError(f"chave do CT-e OS: {MENSAGEM_CHAVE_INVALIDA}")
     try:
         chave = ChaveAcesso.parse(dados.chave)
     except ChaveInvalida as exc:
@@ -198,6 +199,16 @@ def _validar_chave(dados: DadosCTeOS) -> ChaveAcesso:
         raise ValueError("série/número do CT-e OS divergem da chave de acesso")
     if chave.cnpj != dados.emitente.cnpj:
         raise ValueError("CNPJ do emitente diverge da chave de acesso")
+    # `CnpjAlfanumericoNaoAceito` é `ValueError`: a rota a converte em 422 `CNPJ_ALFANUMERICO_NAO_ACEITO`.
+    for parte, cnpj in (
+        ("emitente", dados.emitente.cnpj),
+        ("tomador", dados.tomador.cnpj if dados.tomador else None),
+    ):
+        if cnpj is not None and not cnpj_valido(cnpj):
+            raise ValueError(f"CNPJ do {parte} inválido: o dígito verificador não confere")
+        exigir_cnpj_alfa_vigente(
+            cnpj, ambiente=dados.ambiente, quando=dados.data_emissao.date(), documento="CT-e OS"
+        )
     if dados.tipo_emissao not in FORMAS_DE_EMISSAO:
         raise ValueError(
             f"tpEmis {dados.tipo_emissao!r} não é emitido no CT-e OS: só 1 (normal), 2 (off-line), 7 (SVC-RS) e 8 (SVC-SP); "

@@ -25,7 +25,11 @@ from datetime import datetime
 from sqlalchemy import select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models.distribuicao_dfe import DistribuicaoDfeControle, DistribuicaoDfeDocumento
+from app.db.models.distribuicao_dfe import (
+    DistribuicaoDfeControle,
+    DistribuicaoDfeDocumento,
+    tipo_do_interessado,
+)
 from app.db.models.documento_recebido import DocumentoRecebido
 from app.recebidos import leitura_cte, leitura_mdfe, leitura_nfe
 from app.recebidos.conteudo import EventoRecebido, NotaRecebida
@@ -57,6 +61,11 @@ class Escopo:
     ambiente: str
     modelo: str = MODELO_NFE
 
+    @property
+    def tipo(self) -> str:
+        """`CPF` (11 dígitos) ou `CNPJ` (14): o escopo é (tipo, documento), gravado em `tipo_interessado`."""
+        return tipo_do_interessado(self.cnpj)
+
 
 @dataclass(frozen=True, slots=True)
 class Filtros:
@@ -80,6 +89,7 @@ async def _linha(
         select(DocumentoRecebido).where(
             DocumentoRecebido.tenant_id == escopo.tenant_id,
             DocumentoRecebido.modelo == escopo.modelo,
+            DocumentoRecebido.tipo_interessado == escopo.tipo,
             DocumentoRecebido.cnpj == escopo.cnpj,
             DocumentoRecebido.ambiente == escopo.ambiente,
             DocumentoRecebido.chave == chave,
@@ -116,6 +126,7 @@ async def aplicar_nota(
             tenant_id=escopo.tenant_id,
             modelo=escopo.modelo,
             direcao=DIRECAO_RECEBIDO,
+            tipo_interessado=escopo.tipo,
             cnpj=escopo.cnpj,
             ambiente=escopo.ambiente,
             chave=nota.chave,
@@ -263,6 +274,7 @@ async def eventos_da_chave(
         .where(
             DistribuicaoDfeDocumento.tenant_id == linha.tenant_id,
             DistribuicaoDfeDocumento.documento == linha.modelo,
+            DistribuicaoDfeDocumento.tipo_interessado == linha.tipo_interessado,
             DistribuicaoDfeDocumento.cnpj == linha.cnpj,
             DistribuicaoDfeDocumento.ambiente == linha.ambiente,
             DistribuicaoDfeDocumento.chave == linha.chave,

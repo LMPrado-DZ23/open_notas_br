@@ -87,6 +87,32 @@ class EmissaoCota:
         raise CotaDeEmissaoExcedida(max(1, resultado.retry_after_s))
 
 
+async def exigir_cota(cota: EmissaoCota, tenant_id: str) -> None:
+    """Conta a emissão na cota e traduz a recusa em erro do catálogo (429 `COTA_EXCEDIDA`, 503 `LIMITADOR_INDISPONIVEL`).
+
+    Ordem na rota de emissão: **depois** da repetição pela `Idempotency-Key` (devolver o gravado, ou recusar o corpo
+    diferente, não gasta cota nem é barrado por ela: o retry legítimo depois de a cota esgotar continua devolvendo a
+    nota) e **antes** da produção, do número, do certificado e da rede.
+    """
+    from app.core.catalogo_erros import CodigoErro, ErroDeCliente
+
+    try:
+        await cota.verificar(tenant_id)
+    except CotaDeEmissaoExcedida as exc:
+        raise ErroDeCliente(
+            CodigoErro.COTA_EXCEDIDA,
+            detalhe=f"cota de emissão excedida; tente de novo em {exc.retry_after_s}s",
+        ) from exc
+    except LimitadorIndisponivel as exc:
+        raise ErroDeCliente(
+            CodigoErro.LIMITADOR_INDISPONIVEL,
+            detalhe=(
+                "não foi possível contar a cota de emissão e a política é falhar fechada: "
+                f"repita em {exc.retry_after_s}s"
+            ),
+        ) from exc
+
+
 #: Instância do processo, com contagem **no Redis**: a cota vale para o conjunto de réplicas da API, não por
 #: processo (em memória, N réplicas multiplicavam o limite documentado por N). Redis fora do ar não libera a
 #: emissão: o `Limitador` com `falha_fechada=True` recusa com 503 `LIMITADOR_INDISPONIVEL`.
@@ -100,4 +126,5 @@ __all__ = [
     "CotaDeEmissaoExcedida",
     "EmissaoCota",
     "LimitadorIndisponivel",
+    "exigir_cota",
 ]

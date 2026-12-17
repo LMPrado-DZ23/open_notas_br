@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from reportlab.graphics.barcode import code128
 from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
@@ -25,6 +24,7 @@ from reportlab.pdfgen import canvas
 from app.danfe.base import ErroRepresentacao
 from app.danfe.comum import (
     ZONA_AVISO_PAISAGEM,
+    CodigoDeBarrasChave,
     avisos_sem_valor_fiscal,
     chave_em_blocos,
     data_hora_completa,
@@ -319,7 +319,9 @@ def _cabecalho(f: Folhas, dados: DadosDacteOS) -> float:
     )
     y -= 4 * mm
     if dados.chave:
-        code128.Code128(dados.chave, barHeight=7 * mm, barWidth=0.4).drawOn(pdf, margem, y - 7 * mm)
+        CodigoDeBarrasChave(dados.chave, barHeight=7 * mm, barWidth=0.4).drawOn(
+            pdf, margem, y - 7 * mm
+        )
         y -= 9 * mm
     if f.folha > 1:
         pdf.setFont("Helvetica-Bold", 7)

@@ -57,9 +57,15 @@ class TestCTeIn:
         with pytest.raises(ValidationError, match="Extra inputs"):
             CTeIn(**cte(tenant_id="x"))
 
-    def test_cnpj_com_letra_recusa(self) -> None:
-        with pytest.raises(ValidationError, match="apenas dígitos"):
+    def test_cnpj_com_letra_no_dv_recusa(self) -> None:
+        # NT 2025.001 §4: letra só nas 12 primeiras posições; o DV continua numérico.
+        with pytest.raises(ValidationError, match="CNPJ deve ter 14 posições"):
             CTeIn(**cte(remetente=pessoa("R", cnpj="1122233300018X")))
+
+    def test_cnpj_alfanumerico_aceito_e_normalizado(self) -> None:
+        emitente = {**cte()["emitente"], "cnpj": "12abc34501de35"}
+        dados = CTeIn(**cte(emitente=emitente)).para_dominio(ambiente="2")
+        assert dados.emitente.cnpj == "12ABC34501DE35"
 
     def test_chave_curta_recusa(self) -> None:
         with pytest.raises(ValidationError):

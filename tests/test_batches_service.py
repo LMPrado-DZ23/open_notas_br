@@ -18,7 +18,7 @@ from types import SimpleNamespace
 import pytest
 from app.batches import service
 from app.batches.csv import LinhaLote, LoteLido
-from app.db.models.enums import StatusFatura, StatusLote
+from app.db.models.enums import StatusFatura, StatusLote, TipoDocumento
 from app.db.models.ops import BatchJob
 
 
@@ -202,7 +202,15 @@ class TestProcessar:
 
 class TestProcessarLinha:
     async def test_chave_ja_autorizada_nao_reemite(self, monkeypatch) -> None:
-        fatura = SimpleNamespace(id=uuid.uuid4(), status=StatusFatura.AUTORIZADA)
+        fatura = SimpleNamespace(
+            id=uuid.uuid4(),
+            status=StatusFatura.AUTORIZADA,
+            tipo_documento=TipoDocumento.NFSE,
+            valor_servico="10.00",
+            descricao_servico="servico",
+            tomador_nome="Tomador",
+            tomador_documento="11222333000181",
+        )
         sessao = SessaoFalsa(existente=fatura)
         chamou: list = []
 

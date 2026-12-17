@@ -35,6 +35,7 @@ from app.core import auditoria, xml_seguro
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.identificadores import ChaveDeAcesso
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.core.transmissao import MODELO_NFCE as SLUG_NFCE
 from app.core.transmissao import exigir_escopo_de_transmissao, exigir_producao_habilitada
@@ -46,6 +47,7 @@ from app.db.session import get_session
 from app.nfe import cancelamento_substituicao as substituicao
 from app.nfe import evento_servico
 from app.nfe.evento import NS, TP_CANCELAMENTO_SUBSTITUICAO
+from app.nfe.identidade import exigir_certificado_do_emitente
 from app.nfe.reconciliacao import foi_cancelada
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, TransporteSOAP
 from app.nfe.validacao import ErroValidacaoNFe
@@ -62,8 +64,7 @@ class CancelamentoSubstituicaoIn(BaseModel):
     justificativa: str = Field(
         min_length=15, max_length=255, description="xJust, 15 a 255 caracteres (NT 2018.004 P30)"
     )
-    chave_substituta: str = Field(
-        pattern=r"^[0-9]{44}$",
+    chave_substituta: ChaveDeAcesso = Field(
         description="chave da NFC-e emitida em contingência off-line para a mesma operação (chNFeRef, P31)",
     )
 
@@ -197,7 +198,7 @@ async def cancelar_por_substituicao(
         raise substituicao.erro_de_cliente(exc) from exc
 
     documento = par.cancelada
-    cnpj, uf = _emitente(documento)
+    emitente, uf = _emitente(documento)
     url = await url_do_servico(
         db,
         uf=uf,
@@ -214,6 +215,8 @@ async def cancelar_por_substituicao(
             detalhe="nenhum certificado A1 ativo: o evento precisa ser assinado pelo emitente",
         )
     certificado = await certificados.abrir_para_uso(db, registro, operacao="assinatura")
+    # Como no 110111: o autor do evento é o emitente da nota (MOC, G08, rejeição 574), CNPJ ou CPF.
+    exigir_certificado_do_emitente(certificado, emitente)
 
     async def chamada() -> evento_servico.ResultadoRegistro:
         return await evento_servico.registrar(
@@ -222,7 +225,7 @@ async def cancelar_por_substituicao(
             chave=chave,
             tipo=TP_CANCELAMENTO_SUBSTITUICAO,
             texto=pedido.justificativa,
-            cnpj=cnpj,
+            cnpj=emitente.documento,
             url=url,
             id_lote=str(int(uuid.uuid4().int % 10**15)),
             certificado=certificado,

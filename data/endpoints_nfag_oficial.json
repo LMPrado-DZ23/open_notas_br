@@ -1,0 +1,2162 @@
+[
+  {
+    "uf": "AC",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AC",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AC",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AC",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AC",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AC",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AC",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AC",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AL",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AL",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AL",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AL",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AL",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AL",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AL",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AL",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AM",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AM",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AM",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AM",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AM",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AM",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AM",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AM",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AP",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AP",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AP",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AP",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AP",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AP",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AP",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "AP",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "BA",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "BA",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "BA",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "BA",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "BA",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "BA",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "BA",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "BA",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "CE",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "CE",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "CE",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "CE",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "CE",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "CE",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "CE",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "CE",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "DF",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "DF",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "DF",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "DF",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "DF",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "DF",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "DF",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "DF",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "ES",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "ES",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "ES",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "ES",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "ES",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "ES",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "ES",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "ES",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "GO",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "GO",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "GO",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "GO",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "GO",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "GO",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "GO",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "GO",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MA",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MA",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MA",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MA",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MA",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MA",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MA",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MA",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MG",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MG",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MG",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MG",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MG",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MG",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MG",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MG",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MS",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MT",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MT",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MT",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MT",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MT",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MT",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MT",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "MT",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PA",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PA",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PA",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PA",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PA",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PA",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PA",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PA",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PB",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PB",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PB",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PB",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PB",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PB",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PB",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PB",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PE",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PE",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PE",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PE",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PE",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PE",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PE",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PE",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PI",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PI",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PI",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PI",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PI",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PI",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PI",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PI",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PR",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PR",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PR",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PR",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PR",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PR",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PR",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "PR",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RJ",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RN",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RN",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RN",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RN",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RN",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RN",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RN",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RN",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RO",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RO",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RO",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RO",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RO",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RO",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RO",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RO",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RR",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RR",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RR",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RR",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RR",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RR",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RR",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RR",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "RS",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SC",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SC",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SC",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SC",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SC",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SC",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SC",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SC",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SE",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SE",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SE",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SE",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SE",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SE",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SE",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SE",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SP",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SP",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SP",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SP",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SP",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SP",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SP",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "SP",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "TO",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "TO",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "TO",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "TO",
+    "modelo": "75",
+    "ambiente": "1",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "TO",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgConsulta",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "TO",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcao",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "TO",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgRecepcaoEvento",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  },
+  {
+    "uf": "TO",
+    "modelo": "75",
+    "ambiente": "2",
+    "servico": "NFAgStatusServico",
+    "url": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx",
+    "versao_soap": "1.2",
+    "fonte_url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "autorizador": "SVRS"
+  }
+]

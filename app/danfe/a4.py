@@ -40,7 +40,6 @@ import re
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
-from reportlab.graphics.barcode import code128
 from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.lib.utils import simpleSplit
@@ -49,6 +48,7 @@ from reportlab.pdfgen import canvas
 from app.danfe.comum import (
     ROTULO_PROTOCOLO_EPEC,
     ZONA_AVISO_PAISAGEM,
+    CodigoDeBarrasChave,
     avisos_sem_valor_fiscal,
     chave_em_blocos,
     contingencia_atual,
@@ -58,6 +58,7 @@ from app.danfe.comum import (
     protocolo_com_data,
 )
 from app.danfe.pagina import CINZA, ESCURO, LINHA, ROTULO, Folhas, duas_passadas
+from notasbr.cadastros import formatar_documento
 from notasbr.xml_util import local, parse_seguro, texto
 
 
@@ -189,12 +190,7 @@ def _data(valor: str) -> str:
 
 
 def _documento(valor: str) -> str:
-    digitos = re.sub(r"\D", "", valor)
-    if len(digitos) == 14:
-        return f"{digitos[:2]}.{digitos[2:5]}.{digitos[5:8]}/{digitos[8:12]}-{digitos[12:]}"
-    if len(digitos) == 11:
-        return f"{digitos[:3]}.{digitos[3:6]}.{digitos[6:9]}-{digitos[9:]}"
-    return valor
+    return formatar_documento(valor)
 
 
 def _endereco(raiz, prefixo: str) -> tuple[str, str, str]:
@@ -580,7 +576,7 @@ def _cabecalho(f: Folhas, dados: DadosDanfeA4) -> float:
     pdf.drawString(margem + 150 * mm, y - 4 * mm, protocolo or "—")
     y -= 4 * mm
     if dados.chave:
-        barra = code128.Code128(dados.chave, barHeight=8 * mm, barWidth=0.42)
+        barra = CodigoDeBarrasChave(dados.chave, barHeight=8 * mm, barWidth=0.42)
         barra.drawOn(pdf, margem, y - 8 * mm)
         y -= 10 * mm
     pdf.setFont(NORMAL, 10)

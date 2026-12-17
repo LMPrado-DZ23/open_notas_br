@@ -246,6 +246,16 @@ class TestLeitura:
         assert erro and direto.status_code == 404
         assert corpo == direto.json()
 
+    async def test_documento_da_nf3e_vai_a_rota_propria_do_v2(self, cliente, cenario) -> None:
+        """`nf3e` tem rotas literais `/v2/nf3e/documentos/...`: a ferramenta chega nelas, não na genérica."""
+        referencia = "0" * 32
+        erro, corpo = await _chamar(
+            cliente, cenario["a"], "consultar_documento", modelo="nf3e", referencia=referencia
+        )
+        direto = await cliente.get(f"/v2/nf3e/documentos/{referencia}", headers=cenario["a"])
+        assert erro and direto.status_code == 404
+        assert corpo == direto.json() and corpo["codigo"] == "DOCUMENTO_NAO_ENCONTRADO"
+
 
 class TestIsolamento:
     async def test_um_consumidor_nao_le_o_recebido_do_outro(self, cliente, cenario) -> None:

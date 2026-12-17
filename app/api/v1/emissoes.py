@@ -31,6 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import tenant_atual
 from app.assessment.service import competencia_de
 from app.certificates.service import CertificadoAmbiguo
+from app.core import idempotencia_corpo
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.config import Settings, get_settings
 from app.core.idempotencia import travar
@@ -314,6 +315,9 @@ async def emitir_nfse(
     existente = await _buscar_por_idempotencia(db, tenant.id, chave)
     anterior: tentativa.Tentativa | None = None
     if existente is not None:
+        if existente.tipo_documento is not TipoDocumento.NFSE:
+            # Chave de NF-e, NFC-e, CT-e...: nunca é "a mesma NFS-e". Sem dado do outro documento na resposta.
+            raise idempotencia_corpo.conflito()
         _recusar_payload_divergente(existente, dados)
         if existente.status is StatusFatura.PROCESSANDO:
             anterior = await tentativa.ultima(db, existente.id)

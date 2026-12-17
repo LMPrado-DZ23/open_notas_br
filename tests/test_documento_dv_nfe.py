@@ -66,7 +66,10 @@ def test_cpf_valido_passa() -> None:
 
 def test_cpf_com_dv_errado_recusa() -> None:
     """Mutação que derruba: voltar a checar só o formato (`re.fullmatch(r'\\d{11}|\\d{14}')`)."""
-    with pytest.raises(ErroDeNFe, match="CPF do destinatário com dígito verificador inválido"):
+    with pytest.raises(
+        ErroDeNFe,
+        match=r"CPF do destinatário \(destinatario.documento\) com dígito verificador inválido",
+    ):
         _nota("11144477736").validar()
 
 

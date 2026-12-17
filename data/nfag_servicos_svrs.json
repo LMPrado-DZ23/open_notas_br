@@ -1,0 +1,69 @@
+{
+  "fonte": {
+    "url": "https://dfe-portal.svrs.rs.gov.br/Nfag/Servicos",
+    "arquivo": "sources/oficiais/nfag-nfgas-servicos-2026-12-15/Nfag-Servicos.html",
+    "sha256": "0e685fb90e111fb52f4773ec63b5eab589264f26344e14a5a436079bbbe90230",
+    "data_acesso": "2026-12-15"
+  },
+  "regra_servico": "o último segmento do caminho da URL (sem .asmx) identifica o serviço; divergência com o rótulo da linha vai para 'anomalias' e vale a URL",
+  "autorizadores": {
+    "SVRS": {
+      "nome": "SEFAZ Virtual Rio Grande do Sul",
+      "ufs": [],
+      "ambientes": {
+        "1": {
+          "qrcode": "https://dfe-portal.svrs.rs.gov.br/nfag/qrCode",
+          "servicos": {
+            "NFAgConsulta": "https://nfag.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+            "NFAgRecepcao": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+            "NFAgRecepcaoEvento": "https://nfag.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+            "NFAgStatusServico": "https://nfag.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx"
+          }
+        },
+        "2": {
+          "qrcode": "https://dfe-portal.svrs.rs.gov.br/nfag/qrCode",
+          "servicos": {
+            "NFAgConsulta": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgConsulta/NFAgConsulta.asmx",
+            "NFAgRecepcao": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcao/NFAgRecepcao.asmx",
+            "NFAgRecepcaoEvento": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgRecepcaoEvento/NFAgRecepcaoEvento.asmx",
+            "NFAgStatusServico": "https://nfag-homologacao.svrs.rs.gov.br/WS/NFAgStatusServico/NFAgStatusServico.asmx"
+          }
+        }
+      }
+    }
+  },
+  "uf_autorizador": {},
+  "uf_autorizador_fora_da_pagina": {
+    "fonte": "MOC NFAg 1.00l, Visão Geral, §2.1.1 (autorização de uso 'pelo ambiente nacional da NFAg') e §2.1.4 ('ambientes alternativos de autorização do Ambiente Nacional'), com a página de serviços publicando um único autorizador (SVRS); ADR 0035",
+    "ufs": {
+      "AC": "SVRS",
+      "AL": "SVRS",
+      "AM": "SVRS",
+      "AP": "SVRS",
+      "BA": "SVRS",
+      "CE": "SVRS",
+      "DF": "SVRS",
+      "ES": "SVRS",
+      "GO": "SVRS",
+      "MA": "SVRS",
+      "MG": "SVRS",
+      "MS": "SVRS",
+      "MT": "SVRS",
+      "PA": "SVRS",
+      "PB": "SVRS",
+      "PE": "SVRS",
+      "PI": "SVRS",
+      "PR": "SVRS",
+      "RJ": "SVRS",
+      "RN": "SVRS",
+      "RO": "SVRS",
+      "RR": "SVRS",
+      "RS": "SVRS",
+      "SC": "SVRS",
+      "SE": "SVRS",
+      "SP": "SVRS",
+      "TO": "SVRS"
+    }
+  },
+  "anomalias": []
+}
