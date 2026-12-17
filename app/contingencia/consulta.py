@@ -2,8 +2,9 @@
 
 Um envio que ficou sem desfecho (queda da rede, processo que caiu) pode ter sido autorizado. Antes de reenviar, a rota
 `/v1/contingencia/{chave}/transmitir` pergunta ao autorizador pela chave, com o serviço e a leitura que cada modelo já
-tem: NF-e e NFC-e em `app.nfe.reconciliacao`; CT-e, CT-e OS e MDF-e em `app.transportes.reconciliacao`. A autorização
-achada é gravada no documento por elas, com a prova (protocolo e `proc`); aqui só se diz o `cStat` a quem decide.
+tem: NF-e e NFC-e em `app.nfe.reconciliacao`; CT-e, CT-e OS e MDF-e em `app.transportes.reconciliacao`; NFCom, NFAg e
+NFGás em `app.dfe_servicos.servico`; NF3e em `app.nf3e.servico`. A autorização achada é gravada no documento por elas, com a
+prova (protocolo e `proc`); aqui só se diz o `cStat` a quem decide.
 
 Só o 217 (não consta na base do autorizador) autoriza o reenvio.
 """
@@ -14,18 +15,25 @@ import uuid
 from dataclasses import dataclass
 from types import ModuleType
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.contingencia import servico as contingencia
+from app.contingencia.transmissao import NUCLEO
 from app.core.circuit import CircuitoAberto
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
 from app.cte import autorizacao as cte_autorizacao
 from app.cte import consulta_situacao as cte_consulta
 from app.cteos import autorizacao as cteos_autorizacao
 from app.db.models.contingencia import DocumentoContingencia
+from app.db.models.invoice import FiscalDocument
 from app.db.models.webservice_sefaz import ServicoSefaz
+from app.dfe_servicos import servico as nucleo
 from app.mdfe import autorizacao as mdfe_autorizacao
 from app.mdfe import consulta_situacao as mdfe_consulta
+from app.nf3e import MODELO as MODELO_NF3E
+from app.nf3e import ErroNF3e
+from app.nf3e import servico as nf3e
 from app.nfe import reconciliacao as reconciliacao_nfe
 from app.nfe.consulta import CSTAT_NAO_CONSTA
 from app.nfe.nfeproc_verificacao import NfeProcInvalido
@@ -40,6 +48,12 @@ _TRANSPORTE: dict[str, tuple[str, ServicoSefaz, ModuleType, ModuleType]] = {
     "67": ("cteos", ServicoSefaz.CTE_CONSULTA_PROTOCOLO, cte_consulta, cteos_autorizacao),
     "58": ("mdfe", ServicoSefaz.MDFE_CONSULTA_PROTOCOLO, mdfe_consulta, mdfe_autorizacao),
 }
+#: Serviço de consulta de cada modelo; os que faltam (55 e 65) são os da NF-e.
+_SERVICO: dict[str, ServicoSefaz] = {
+    **{modelo: servico for modelo, (_, servico, _, _) in _TRANSPORTE.items()},
+    **{modelo: perfil.ws_consulta for modelo, perfil in NUCLEO.items()},
+    str(MODELO_NF3E): ServicoSefaz.NF3E_CONSULTA,
+}
 #: Queda, recusa do envelope, circuito aberto, resposta fora do leiaute, de outra chave ou com prova que não confere:
 #: a consulta não disse nada sobre o documento.
 _SEM_DESFECHO = (
@@ -47,6 +61,7 @@ _SEM_DESFECHO = (
     ErroSefazDefinitivo,
     CircuitoAberto,
     ErroValidacaoNFe,
+    ErroNF3e,
     NfeProcInvalido,
     reconciliacao_transporte.RetornoInconsistente,
     ValueError,
@@ -71,17 +86,12 @@ class AlvoDaConsulta:
 
 async def alvo_da_linha(sessao: AsyncSession, linha: DocumentoContingencia) -> AlvoDaConsulta:
     """Endpoint de consulta do autorizador normal; sem ele, 501 `TRANSMISSAO_NAO_DISPONIVEL` (nada é reenviado)."""
-    servico = (
-        _TRANSPORTE[linha.modelo][1]
-        if linha.modelo in _TRANSPORTE
-        else ServicoSefaz.NFE_CONSULTA_PROTOCOLO
-    )
     url = await contingencia.url_do_servico(
         sessao,
         uf=linha.uf,
         modelo=linha.modelo,
         ambiente=linha.ambiente,
-        servico=servico,
+        servico=_SERVICO.get(linha.modelo, ServicoSefaz.NFE_CONSULTA_PROTOCOLO),
         rotulo="consulta da situação, que vem antes de reenviar",
     )
     return AlvoDaConsulta(
@@ -94,10 +104,32 @@ async def alvo_da_linha(sessao: AsyncSession, linha: DocumentoContingencia) -> A
     )
 
 
+async def _consultar_de_servicos(
+    sessao: AsyncSession, alvo: AlvoDaConsulta, transporte: TransporteSOAP
+) -> str:
+    """NFCom, NFAg, NFGás e NF3e: a reconsulta do próprio documento, que relê com trava e grava o que a resposta prova."""
+    documento = (
+        await sessao.scalars(
+            select(FiscalDocument).where(
+                FiscalDocument.tenant_id == alvo.tenant_id, FiscalDocument.chave == alvo.chave
+            )
+        )
+    ).one()
+    if alvo.modelo in NUCLEO:
+        situacao = await nucleo.consultar(
+            NUCLEO[alvo.modelo], sessao, documento, transporte=transporte, url=alvo.url
+        )
+        await sessao.commit()
+        return situacao.cstat
+    return (await nf3e.reconsultar(sessao, documento, transporte=transporte, url=alvo.url)).cstat
+
+
 async def consultar(sessao: AsyncSession, alvo: AlvoDaConsulta, transporte: TransporteSOAP) -> str:
     """`cStat` da situação da chave; a autorização, se houver, já sai gravada no documento."""
 
     async def chamada() -> str:
+        if alvo.modelo in NUCLEO or alvo.modelo == str(MODELO_NF3E):
+            return await _consultar_de_servicos(sessao, alvo, transporte)
         if alvo.modelo not in _TRANSPORTE:
             resultado = await reconciliacao_nfe.reconciliar(
                 sessao,

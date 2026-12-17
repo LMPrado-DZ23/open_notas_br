@@ -352,6 +352,7 @@ async def consultar(
     *,
     transporte: TransporteSOAP,
     url: str,
+    ao_voltar: Callable[[], Awaitable[None]] | None = None,
 ) -> consulta.Situacao:
     """Consulta a situação e completa a prova quando o autorizador a tiver (sem commit).
 
@@ -359,6 +360,8 @@ async def consultar(
     marcado (`cancelado_em`) com o `procEvento*` do cancelamento que a consulta lista e que prova este evento
     (`prova_listada`); o cStat 101 sem ele deixa a situação incerta (`encerrado_sem_prova`). Os eventos de
     pagamento do emitente sem desfecho ganham a prova do evento assinado aqui. Nada que já tem prova é trocado.
+
+    `ao_voltar` roda depois da rede e antes de qualquer trava daqui: é onde quem chama retoma a dele.
     """
     situacao = await consulta.consultar(
         perfil,
@@ -367,6 +370,8 @@ async def consultar(
         chave=documento.chave or "",
         tp_amb=tp_amb(AmbienteFiscal(documento.ambiente)),
     )
+    if ao_voltar is not None:
+        await ao_voltar()
     if any(item.tipo == evento.TIPO_CANCELAMENTO for item in situacao.eventos):
         # Mesma trava e mesma ordem do cancelamento (evento, depois documento): a prova pode criar o registro.
         await travar(
