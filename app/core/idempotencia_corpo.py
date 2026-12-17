@@ -23,7 +23,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterable, Mapping
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
 from pydantic import BaseModel
@@ -34,6 +34,8 @@ from app.db.models.invoice import Invoice
 
 CAMPO_IMPRESSAO = "hash"
 CAMPO_ROTA = "rota"
+#: Escala de `Invoice.valor_servico` (`Numeric(15, 2)`): o valor recebido é comparado como a coluna o guarda.
+CENTAVO = Decimal("0.01")
 
 
 def impressao(rota: str, corpo: BaseModel | Mapping[str, Any], *, fora: Iterable[str] = ()) -> str:
@@ -91,12 +93,15 @@ def conferir_campos(fatura: Invoice, *, tipo: TipoDocumento, campos: Mapping[str
 
 
 def _igual(gravado: Any, recebido: Any) -> bool:
-    """Igualdade de coluna; valor monetário em texto compara como número (`10` e `10.00` são o mesmo valor)."""
-    if gravado == recebido:
-        return True
+    """Só o que chega como `Decimal` é dinheiro e compara como número, em centavos; texto compara exato.
+
+    Identificador em texto não é número: o pedido `001` e o pedido `1` são dois pedidos.
+    """
+    if not isinstance(recebido, Decimal):
+        return bool(gravado == recebido)
     try:
-        return Decimal(str(gravado)) == Decimal(str(recebido))
-    except (InvalidOperation, ValueError):
+        return Decimal(str(gravado)) == recebido.quantize(CENTAVO, rounding=ROUND_HALF_UP)
+    except InvalidOperation:  # infinito ou fora da precisão: não é o valor gravado
         return False
 
 
