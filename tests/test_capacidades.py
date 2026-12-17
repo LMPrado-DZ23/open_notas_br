@@ -239,7 +239,7 @@ class TestRecorte:
 
     @pytest.mark.parametrize(
         "consulta",
-        ["modelo=99", "uf=ZZ", "uf=G", "ambiente=teste"],
+        ["modelo=64", "uf=ZZ", "uf=G", "ambiente=teste"],
     )
     async def test_filtro_fora_do_catalogo_e_422(self, cliente, cabecalho, consulta) -> None:
         resposta = await cliente.get(f"/v1/capacidades?{consulta}", headers=cabecalho)
@@ -248,7 +248,7 @@ class TestRecorte:
     async def test_modelo_e_uf_invalidos_usam_o_codigo_do_catalogo(
         self, cliente, cabecalho
     ) -> None:
-        for consulta in ("modelo=99", "uf=ZZ"):
+        for consulta in ("modelo=64", "uf=ZZ"):
             resposta = await cliente.get(f"/v1/capacidades?{consulta}", headers=cabecalho)
             assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
 

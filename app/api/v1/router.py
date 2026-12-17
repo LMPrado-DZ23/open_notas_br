@@ -16,6 +16,7 @@ from app.api.v1 import (
     consumidores,
     contingencia,
     credenciais,
+    dce,
     emissoes,
     emissoes_substituicao,
     erros,
@@ -135,3 +136,4 @@ router.include_router(transportes_mdfe_dfe.router)
 router.include_router(nfcom.router)
 router.include_router(nfag.router)
 router.include_router(nfgas.router)
+router.include_router(dce.router)

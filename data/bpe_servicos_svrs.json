@@ -1,0 +1,213 @@
+{
+  "fonte": {
+    "url": "https://dfe-portal.svrs.rs.gov.br/Bpe/Servicos",
+    "arquivo": "sources/oficiais/bpe-servicos-2026-12-15/svrs-bpe-servicos.html",
+    "sha256": "92f8bdee48adbaefdb77ad86aaa4a47d11f41307c5317aac6f611aa28c6d0d0a",
+    "data_acesso": "2026-12-15"
+  },
+  "regra": "URL malformada, URL cujo caminho é de outro serviço e URL fora do host da maioria estrita da tabela não viram endereço: vão para 'anomalias' e o serviço fica sem endereço naquele autorizador e ambiente",
+  "autorizadores": {
+    "MG": {
+      "nome": "SEFAZ Minas Gerais",
+      "ufs": [
+        "MG"
+      ],
+      "ambientes": {
+        "1": {
+          "qrcode": "https://portalbpe.fazenda.mg.gov.br/portalbpe/sistema/qrcode.xhtml",
+          "servicos": {
+            "BPeConsulta": "https://bpe.fazenda.mg.gov.br/bpe/services/BPeConsulta",
+            "BPeRecepcao": "https://bpe.fazenda.mg.gov.br/bpe/services/BPeRecepcao",
+            "BPeRecepcaoEvento": "https://bpe.fazenda.mg.gov.br/bpe/services/BPeRecepcaoEvento",
+            "BPeRecepcaoTM": "https://bpe.fazenda.mg.gov.br/bpe/services/BPeRecepcaoTM",
+            "BPeStatusServico": "https://bpe.fazenda.mg.gov.br/bpe/services/BPeStatusServico"
+          }
+        },
+        "2": {
+          "qrcode": "https://portalbpe.fazenda.mg.gov.br/portalbpe/sistema/qrcode.xhtml",
+          "servicos": {
+            "BPeRecepcao": "https://hbpe.fazenda.mg.gov.br/bpe/services/BPeRecepcao",
+            "BPeRecepcaoEvento": "https://hbpe.fazenda.mg.gov.br/bpe/services/BPeRecepcaoEvento",
+            "BPeRecepcaoTM": "https://hbpe.fazenda.mg.gov.br/bpe/services/BPeRecepcaoTM"
+          }
+        }
+      }
+    },
+    "MS": {
+      "nome": "SEFAZ Mato Grosso do Sul",
+      "ufs": [
+        "MS"
+      ],
+      "ambientes": {
+        "1": {
+          "qrcode": "http://www.dfe.ms.gov.br/bpe/qrcode",
+          "servicos": {
+            "BPeConsulta": "https://bpe.fazenda.ms.gov.br/ws/BPeConsulta",
+            "BPeRecepcao": "https://bpe.fazenda.ms.gov.br/ws/BPeRecepcao",
+            "BPeRecepcaoEvento": "https://bpe.fazenda.ms.gov.br/ws/BPeRecepcaoEvento",
+            "BPeStatusServico": "https://bpe.fazenda.ms.gov.br/ws/BPeStatusServico"
+          }
+        },
+        "2": {
+          "qrcode": "http://www.dfe.ms.gov.br/bpe/qrcode",
+          "servicos": {
+            "BPeRecepcao": "https://homologacao.bpe.ms.gov.br/ws/BPeRecepcao",
+            "BPeRecepcaoEvento": "https://homologacao.bpe.ms.gov.br/ws/BPeRecepcaoEvento",
+            "BPeStatusServico": "https://homologacao.bpe.ms.gov.br/ws/BPeStatusServico"
+          }
+        }
+      }
+    },
+    "MT": {
+      "nome": "SEFAZ Mato Grosso",
+      "ufs": [
+        "MT"
+      ],
+      "ambientes": {
+        "1": {
+          "qrcode": "https://www.sefaz.mt.gov.br/BPe/qrcode",
+          "servicos": {
+            "BPeConsulta": "https://www.sefaz.mt.gov.br/bpe-ws/services/BPeConsulta",
+            "BPeRecepcaoEvento": "https://www.sefaz.mt.gov.br/bpe-ws/services/BPeRecepcaoEvento",
+            "BPeStatusServico": "https://www.sefaz.mt.gov.br/bpe-ws/services/BPeStatusServico"
+          }
+        },
+        "2": {
+          "qrcode": "https://homologacao.sefaz.mt.gov.br/BPe/qrcode",
+          "servicos": {
+            "BPeConsulta": "https://homologacao.sefaz.mt.gov.br/bpe-ws/services/BPeConsulta",
+            "BPeRecepcao": "https://homologacao.sefaz.mt.gov.br/bpe-ws/services/BPeRecepcao",
+            "BPeRecepcaoEvento": "https://homologacao.sefaz.mt.gov.br/bpe-ws/services/BPeRecepcaoEvento",
+            "BPeStatusServico": "https://homologacao.sefaz.mt.gov.br/bpe-ws/services/BPeStatusServico"
+          }
+        }
+      }
+    },
+    "PR": {
+      "nome": "SEFAZ Paraná",
+      "ufs": [
+        "PR"
+      ],
+      "ambientes": {
+        "1": {
+          "qrcode": "https://www.fazenda.pr.gov.br/bpe/qrcode",
+          "servicos": {
+            "BPeConsulta": "https://bpe.fazenda.pr.gov.br/bpe/BPeConsulta",
+            "BPeRecepcao": "https://bpe.fazenda.pr.gov.br/bpe/BPeRecepcao",
+            "BPeRecepcaoEvento": "https://bpe.fazenda.pr.gov.br/bpe/BPeRecepcaoEvento",
+            "BPeStatusServico": "https://bpe.fazenda.pr.gov.br/bpe/BPeStatusServico"
+          }
+        },
+        "2": {
+          "qrcode": "https://www.fazenda.pr.gov.br/bpe/qrcode",
+          "servicos": {
+            "BPeConsulta": "https://homologacao.bpe.fazenda.pr.gov.br/bpe/BPeConsulta",
+            "BPeRecepcao": "https://homologacao.bpe.fazenda.pr.gov.br/bpe/BPeRecepcao",
+            "BPeRecepcaoEvento": "https://homologacao.bpe.fazenda.pr.gov.br/bpe/BPeRecepcaoEvento",
+            "BPeStatusServico": "https://homologacao.bpe.fazenda.pr.gov.br/bpe/BPeStatusServico"
+          }
+        }
+      }
+    },
+    "SP": {
+      "nome": "SEFAZ São Paulo",
+      "ufs": [
+        "SP"
+      ],
+      "ambientes": {
+        "1": {
+          "qrcode": "https://bpe.fazenda.sp.gov.br/BPe/qrcode",
+          "servicos": {
+            "BPeConsulta": "https://bpe.fazenda.sp.gov.br/BPeWeb/services/BPeConsulta.asmx",
+            "BPeRecepcao": "https://bpe.fazenda.sp.gov.br/BPeWeb/services/BPeRecepcao.asmx",
+            "BPeRecepcaoEvento": "https://bpe.fazenda.sp.gov.br/BPeWeb/services/BPeRecepcaoEvento.asmx",
+            "BPeStatusServico": "https://bpe.fazenda.sp.gov.br/BPeWeb/services/BPeStatusServico.asmx"
+          }
+        },
+        "2": {
+          "qrcode": "https://homologacao.bpe.fazenda.sp.gov.br/BPe/qrcode",
+          "servicos": {
+            "BPeConsulta": "https://homologacao.bpe.fazenda.sp.gov.br/BPeWeb/services/BPeConsulta.asmx",
+            "BPeRecepcao": "https://homologacao.bpe.fazenda.sp.gov.br/BPeWeb/services/BPeRecepcao.asmx",
+            "BPeRecepcaoEvento": "https://homologacao.bpe.fazenda.sp.gov.br/BPeWeb/services/BPeRecepcaoEvento.asmx",
+            "BPeStatusServico": "https://homologacao.bpe.fazenda.sp.gov.br/BPeWeb/services/BPeStatusServico.asmx"
+          }
+        }
+      }
+    },
+    "SVRS": {
+      "nome": "SEFAZ Rio Grande do Sul / SEFAZ Virtual Rio Grande do Sul",
+      "ufs": [
+        "RS"
+      ],
+      "ambientes": {
+        "1": {
+          "qrcode": "https://dfe-portal.svrs.rs.gov.br/bpe/qrCode",
+          "servicos": {
+            "BPeConsulta": "https://bpe.svrs.rs.gov.br/ws/bpeConsulta/bpeConsulta.asmx",
+            "BPeRecepcao": "https://bpe.svrs.rs.gov.br/ws/bpeRecepcao/bpeRecepcao.asmx",
+            "BPeRecepcaoEvento": "https://bpe.svrs.rs.gov.br/ws/bpeRecepcaoEvento/bpeRecepcaoEvento.asmx",
+            "BPeRecepcaoTA": "https://bpe.svrs.rs.gov.br/WS/BPeRecepcaoTA/BPeRecepcaoTA.asmx",
+            "BPeRecepcaoTM": "https://bpe.svrs.rs.gov.br/ws/bpeRecepcaoTM/bpeRecepcaoTM.asmx",
+            "BPeStatusServico": "https://bpe.svrs.rs.gov.br/ws/bpeStatusServico/bpeStatusServico.asmx"
+          }
+        },
+        "2": {
+          "qrcode": "https://dfe-portal.svrs.rs.gov.br/bpe/qrCode",
+          "servicos": {
+            "BPeConsulta": "https://bpe-homologacao.svrs.rs.gov.br/ws/bpeConsulta/bpeConsulta.asmx",
+            "BPeRecepcao": "https://bpe-homologacao.svrs.rs.gov.br/ws/bpeRecepcao/bpeRecepcao.asmx",
+            "BPeRecepcaoEvento": "https://bpe-homologacao.svrs.rs.gov.br/ws/bpeRecepcaoEvento/bpeRecepcaoEvento.asmx",
+            "BPeRecepcaoTA": "https://bpe-homologacao.svrs.rs.gov.br/WS/BPeRecepcaoTA/BPeRecepcaoTA.asmx",
+            "BPeRecepcaoTM": "https://bpe-homologacao.svrs.rs.gov.br/ws/bpeRecepcaoTM/bpeRecepcaoTM.asmx",
+            "BPeStatusServico": "https://bpe-homologacao.svrs.rs.gov.br/ws/bpeStatusServico/bpeStatusServico.asmx"
+          }
+        }
+      }
+    }
+  },
+  "uf_autorizador": {
+    "MG": "MG",
+    "MS": "MS",
+    "MT": "MT",
+    "PR": "PR",
+    "RS": "SVRS",
+    "SP": "SP"
+  },
+  "somente_qrcode": {
+    "SEFAZ Paraíba": {
+      "1": "http://www.receita.pb.gov.br/bpe/qrCode",
+      "2": "http://www.receita.pb.gov.br/bpe/qrCode"
+    }
+  },
+  "anomalias": [
+    {
+      "autorizador": "MG",
+      "ambiente": "2",
+      "rotulo": "BPeStatusServico",
+      "url": "https://hbpe.fazenda.mg.gov.br/bpe/services/BPeConsulta",
+      "motivo": "o caminho da URL é de BPeConsulta"
+    },
+    {
+      "autorizador": "MG",
+      "ambiente": "2",
+      "rotulo": "BPeConsulta",
+      "url": "https://bpe.fazenda.mg.gov.br/bpe/services/BPeConsulta",
+      "motivo": "host diferente do host da tabela (hbpe.fazenda.mg.gov.br)"
+    },
+    {
+      "autorizador": "MS",
+      "ambiente": "2",
+      "rotulo": "BPeConsulta",
+      "url": "https://bpe.fazenda.mg.gov.br/bpe/services/BPeConsulta",
+      "motivo": "host diferente do host da tabela (homologacao.bpe.ms.gov.br)"
+    },
+    {
+      "autorizador": "MT",
+      "ambiente": "1",
+      "rotulo": "BPeRecepcao",
+      "url": "https:// www.sefaz.mt.gov.br/bpe-ws/services/BPeRecepcao",
+      "motivo": "URL malformada ou fora de https"
+    }
+  ]
+}

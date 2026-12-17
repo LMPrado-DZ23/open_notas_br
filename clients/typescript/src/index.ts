@@ -13,6 +13,8 @@
  *   reconciliação, recibo e DANFE;
  * - contingência (NF-e, NFC-e e MDF-e): listar, consultar, transmitir depois com a mesma chave, reenviar EPEC e
  *   imprimir em contingência (`/v1/contingencia`);
+ * - BP-e modelo 63 (`/v1/bpe`): emitir (normal ou contingência off-line), consultar, status e eventos;
+ * - BP-e TM (`/v1/bpe-tm`) e BP-e TA (`/v1/bpe-ta`): as mesmas operações, com o leiaute e o serviço de cada uma;
  * - erro tipado com `codigo` estável (o ERP compara código, nunca mensagem).
  *
  * O contrato completo está em `docs/integrations/dz23.md`.
@@ -682,7 +684,54 @@ export interface Problema {
   [extra: string]: unknown;
 }
 
-/** Erro de cliente com status e código preservados. `retryable=false` significa: não insista. */
+/** `BPeOut` — BP-e gravado (`/v1/bpe`): `autorizado` só com protocolo de 15 dígitos e `bpeProc`, e sem
+ * cancelamento nem substituição; `cstat` é sempre o do autorizador (vazio sem resposta). */
+export interface BPeOut {
+  chave: string;
+  numero: number;
+  serie: number;
+  ambiente: string;
+  /** 1 normal, 2 contingência off-line (transmitida depois por `/v1/contingencia/{chave}/transmitir`). */
+  tp_emis: string;
+  cstat: string;
+  motivo?: string | null;
+  protocolo?: string | null;
+  autorizado: boolean;
+  cancelado: boolean;
+  /** A consulta deu a situação 102 (substituição homologada, MOC BP-e §4.2): o bilhete não vale mais. */
+  substituido: boolean;
+  proxima_acao?: string | null;
+  /** Repetição da mesma `Idempotency-Key` com o mesmo corpo: é o bilhete já gravado, nada foi reenviado. */
+  ja_existia?: boolean;
+}
+
+/** `EventoBPeOut` — evento do BP-e; `comprovado` só com `procEventoBPe` gravado (o aceite por 631 não tem). */
+export interface EventoBPeOut {
+  chave: string;
+  tipo_evento: string;
+  sequencia: number;
+  cstat: string | null;
+  motivo: string | null;
+  protocolo: string | null;
+  aceito: boolean;
+  duplicado: boolean;
+  comprovado: boolean;
+}
+
+/** Tipos de evento do BP-e que o motor transmite (MOC BP-e 1.00b §7; NTs 2020.001 §1, 2026.001 §3 e §4 e
+ * 2026.004 v1.02 §6). */
+export type TipoEventoBPe =
+  | "cancelamento"
+  | "nao_embarque"
+  | "alteracao_poltrona"
+  | "excesso_bagagem"
+  | "vinculacao_pagamento"
+  | "cancelamento_vinculacao"
+  | "fornecimento_nao_realizado";
+
+/** Variantes do modelo 63 com rota própria: BP-e TM (transporte metropolitano) e BP-e TA (transporte aéreo). */
+export type VarianteBPe = "bpe-tm" | "bpe-ta";
+
 /** Exportação de XML em lote (ADR 0025): o que pedir. Período pela data de emissão, com fuso. */
 export interface PedidoExportacao {
   inicio: string;
@@ -717,6 +766,7 @@ export interface Exportacao {
   expira_em?: string | null;
 }
 
+/** Erro de cliente com status e código preservados. `retryable=false` significa: não insista. */
 export class ErroApi extends Error {
   readonly status: number;
   readonly codigo: CodigoErro | undefined;
@@ -1164,6 +1214,54 @@ export interface PagamentoVinculado {
   tpMeioPgto: string;
   CNPJReceb: string;
   CNPJBasePSP: string;
+}
+
+/** `EventoDCeOut` — cancelamento da DC-e (110111, o único evento dela). */
+export interface EventoDCe {
+  chave: string;
+  tipo_evento: string;
+  sequencia: number;
+  cstat: string | null;
+  motivo: string | null;
+  protocolo: string | null;
+  /** `true` só com o `procEventoDCe` gravado: a duplicidade (573) sem prova não é aceite. */
+  aceito: boolean;
+  duplicado: boolean;
+  comprovado: boolean;
+  proxima_acao?: string | null;
+}
+
+/** `StatusDCeOut` — serviço do Ambiente Nacional da DCe (`GET /v1/dce/status`). */
+export interface StatusDCe {
+  autorizador: string;
+  ambiente: string;
+  cstat: string;
+  motivo: string | null;
+  em_operacao: boolean;
+  tempo_medio_s: number | null;
+  observacao: string | null;
+}
+
+/** `DCeOut` — DC-e gravada (`/v1/dce`): `autorizado` só com protocolo de 16 dígitos e `dceProc`; `cstat` é sempre
+ * o do autorizador. A DC-e é a declaração de conteúdo de quem NÃO é contribuinte do ICMS (não é documento de venda). */
+export interface DCeOut {
+  chave: string;
+  numero: number;
+  serie: number;
+  ambiente: string;
+  /** 1 normal, 2 contingência off-line (transmissão posterior por `/v1/contingencia/{chave}/transmitir`). */
+  tp_emis: string;
+  cstat?: string | null;
+  motivo?: string | null;
+  protocolo?: string | null;
+  autorizado: boolean;
+  cancelado: boolean;
+  /**
+   * Sem desfecho comprovado (inclusive SOAP Fault): consulte (`proxima_acao`) antes de reenviar. `cstat` vem nulo sem resposta válida e com o
+   * código do autorizador na duplicidade (451, 452 e 453) e no 101 sem o evento de cancelamento.
+   */
+  sem_confirmacao?: boolean;
+  proxima_acao?: string | null;
 }
 
 /** `CorrecaoIn` — uma linha da carta de correção de transporte. */
@@ -2543,6 +2641,71 @@ export class ClienteNotas {
   }
 
   /**
+   * `POST /v1/dce/emitir` — DC-e (modelo 99): confere, numera, gera, assina e transmite (ou, com
+   * `contingencia_offline`, gera sem transmitir).
+   *
+   * O corpo é o `DCeEmitirIn` do OpenAPI (`emissor` + `documento` com as tags do leiaute e sufixo `_cents`/`_dec`;
+   * `documento.emit.condicao` declara o enquadramento do remetente, regra C02-30). Exige `Idempotency-Key`: repetir
+   * a **mesma** chave devolve a DC-e já gravada, sem novo envio.
+   */
+  emitirDce(pedido: Record<string, unknown>, idempotencyKey: string): Promise<DCeOut> {
+    return this.pedir<DCeOut>("/v1/dce/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/dce` — gera e assina a DC-e em homologação (`DCeIn`), sem transmitir; devolve o XML. */
+  async gerarDce(pedido: Record<string, unknown>): Promise<string> {
+    const resposta = await this.obterBruto("/v1/dce", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+    return resposta.text();
+  }
+
+  /** `GET /v1/dce/status` — serviço do Ambiente Nacional da DCe para a UF. */
+  statusDce(uf: string, ambiente: "homologacao" | "producao" = "homologacao"): Promise<StatusDCe> {
+    const parametros = new URLSearchParams({ uf, ambiente });
+    return this.pedir<StatusDCe>(`/v1/dce/status?${parametros.toString()}`);
+  }
+
+  /** `GET /v1/dce/{chave}` — situação da DC-e gravada, sem ir ao autorizador. */
+  obterDce(chave: string): Promise<DCeOut> {
+    return this.pedir<DCeOut>(`/v1/dce/${encodeURIComponent(chave)}`);
+  }
+
+  /** `GET /v1/dce/{chave}/xml` — `dceProc` guardado (409 sem autorização). */
+  async xmlDce(chave: string): Promise<string> {
+    const resposta = await this.obterBruto(`/v1/dce/${encodeURIComponent(chave)}/xml`);
+    return resposta.text();
+  }
+
+  /** `GET /v1/dce/{chave}/dace` — DACE em PDF, gerada do XML guardado. */
+  async daceDce(chave: string, modelo: "completa" | "resumida" = "completa"): Promise<ArrayBuffer> {
+    const resposta = await this.obterBruto(
+      `/v1/dce/${encodeURIComponent(chave)}/dace?modelo=${modelo}`,
+    );
+    return resposta.arrayBuffer();
+  }
+
+  /** `POST /v1/dce/{chave}/consultar` — consulta a DC-e no autorizador e completa a prova. */
+  consultarDce(chave: string): Promise<DCeOut> {
+    return this.pedir<DCeOut>(`/v1/dce/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `POST /v1/dce/{chave}/cancelar` — evento 110111 (único da DC-e); `aceito` só com o `procEventoDCe` gravado. */
+  cancelarDce(chave: string, justificativa: string): Promise<EventoDCe> {
+    return this.pedir<EventoDCe>(`/v1/dce/${encodeURIComponent(chave)}/cancelar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ justificativa }),
+    });
+  }
+
+  /**
    * `POST /v1/transportes/mdfe/{chave}/encerrar` — evento 110112 (encerramento do MDF-e).
    * `dataEncerramento` é `AAAA-MM-DD`; omitida, a API usa o dia corrente em Brasília.
    */
@@ -3267,6 +3430,23 @@ export class ClienteNotas {
   }
 
   /**
+   * `POST /v1/bpe/emitir` — BP-e (modelo 63): confere, numera, gera, assina e transmite; com `contingencia`
+   * (dhCont e xJust), gera off-line e não transmite.
+   *
+   * O corpo é o `BPeEmitirIn` do OpenAPI (tags do leiaute com sufixo `_cents`/`_ppm`). A `Idempotency-Key` (8 a 120
+   * caracteres) é obrigatória: repetir a **mesma** chave com o mesmo corpo devolve o mesmo bilhete (`ja_existia:
+   * true`) sem reenviar, e a mesma chave com outro corpo é `IDEMPOTENCIA_CONFLITO`. Depois de uma queda
+   * (`AUTORIZADOR_INACESSIVEL`), consulte o bilhete antes de repetir. Estado com prova: `POST /v2/bpe/documentos`.
+   */
+  emitirBpe(pedido: Record<string, unknown>, idempotencyKey: string): Promise<BPeOut> {
+    return this.pedir<BPeOut>("/v1/bpe/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /**
    * `POST /v1/exportacoes` — pede o ZIP de XML do período (processado pelo worker). Pedido igual já vigente devolve o
    * mesmo pedido. Com a credencial do acesso delegado (contador), só o que a delegação cobre.
    */
@@ -3276,6 +3456,64 @@ export class ClienteNotas {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(pedido),
     });
+  }
+
+  /** `POST /v1/bpe/{chave}/consultar` — consulta o BP-e no autorizador e completa a prova. */
+  consultarBpe(chave: string): Promise<BPeOut> {
+    return this.pedir<BPeOut>(`/v1/bpe/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `POST /v1/bpe/{chave}/eventos` — cancelamento, não embarque, alteração de poltrona, excesso de bagagem,
+   * vinculação do pagamento (e o cancelamento dela) ou fornecimento não realizado. */
+  eventoBpe(chave: string, tipo: TipoEventoBPe, dados: Record<string, unknown>): Promise<EventoBPeOut> {
+    return this.pedir<EventoBPeOut>(`/v1/bpe/${encodeURIComponent(chave)}/eventos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tipo, dados }),
+    });
+  }
+
+  /**
+   * `POST /v1/bpe-tm/emitir` e `POST /v1/bpe-ta/emitir` — BP-e TM ou TA: confere, numera (a numeração é a do BP-e
+   * normal), gera, assina e transmite ao serviço da variante. O corpo é o `PedidoIn` da variante no OpenAPI; a
+   * `Idempotency-Key` é obrigatória e se comporta como em `emitirBpe`.
+   */
+  emitirBpeVariante(
+    variante: VarianteBPe,
+    pedido: Record<string, unknown>,
+    idempotencyKey: string,
+  ): Promise<BPeOut> {
+    return this.pedir<BPeOut>(`/v1/${variante}/emitir`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `POST /v1/bpe-tm/{chave}/consultar` e `POST /v1/bpe-ta/{chave}/consultar`. */
+  consultarBpeVariante(variante: VarianteBPe, chave: string): Promise<BPeOut> {
+    return this.pedir<BPeOut>(`/v1/${variante}/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `POST /v1/bpe-tm/{chave}/eventos` e `POST /v1/bpe-ta/{chave}/eventos`: o TM aceita cancelamento e vinculação do
+   * pagamento; o TA, cancelamento, não embarque, fornecimento não realizado e vinculação do pagamento. */
+  eventoBpeVariante(
+    variante: VarianteBPe,
+    chave: string,
+    tipo: TipoEventoBPe,
+    dados: Record<string, unknown>,
+  ): Promise<EventoBPeOut> {
+    return this.pedir<EventoBPeOut>(`/v1/${variante}/${encodeURIComponent(chave)}/eventos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tipo, dados }),
+    });
+  }
+
+  /** `GET /v1/bpe/status` — status do serviço do autorizador do BP-e da UF (BPeStatusServico). */
+  statusBpe(uf: string, ambiente: "homologacao" | "producao" = "homologacao"): Promise<Record<string, unknown>> {
+    const parametros = new URLSearchParams({ uf, ambiente });
+    return this.pedir(`/v1/bpe/status?${parametros.toString()}`);
   }
 
   /** `GET /v1/exportacoes` — pedidos que esta credencial alcança. */
@@ -3311,8 +3549,11 @@ export class ClienteNotas {
     return parametros.toString() ? `?${parametros.toString()}` : "";
   }
 
-  private async obterBruto(caminho: string): Promise<Response> {
-    const resposta = await this.http(`${this.baseUrl}${caminho}`, { headers: this.cabecalhos() });
+  private async obterBruto(caminho: string, init: RequestInit = {}): Promise<Response> {
+    const resposta = await this.http(`${this.baseUrl}${caminho}`, {
+      ...init,
+      headers: { ...this.cabecalhos(), ...(init.headers as Record<string, string> | undefined) },
+    });
     if (!resposta.ok) {
       const problema = (await resposta.json().catch(() => ({
         status: resposta.status,

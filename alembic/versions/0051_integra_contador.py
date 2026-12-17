@@ -1,7 +1,7 @@
 """Integra Contador: credencial selada do contrato e operações com efeito na Receita
 
 Revision ID: 0051
-Revises: 0054
+Revises: 0055
 Create Date: 2026-12-15
 
 Só tabelas novas e vazias (ADR 0042): nenhuma tabela existente muda, então o upgrade é seguro com qualquer volume
@@ -13,7 +13,7 @@ de dados e o código anterior continua válido durante o deploy.
 O downgrade **recusa** quando há dado: desfazer apagaria a prova de declarações transmitidas à Receita e o estado
 de operações sem desfecho, que só a consulta resolve. Vazias, desfaz tudo.
 
-Religada depois da 0054 (cabeça da cadeia na mescla com a NFGás, depois da 0070); a 0068 segue a esta e é a cabeça.
+Religada depois da 0055 (cabeça da cadeia na mescla com o DC-e, depois da 0054 e da 0052); a 0068 segue a esta e é a cabeça.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "0051"
-down_revision: str | None = "0054"
+down_revision: str | None = "0055"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

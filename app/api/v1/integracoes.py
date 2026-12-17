@@ -104,7 +104,7 @@ async def _processar(
             anterior,
             tipo=TipoDocumento.NFSE,
             campos={
-                "valor_servico": str(pedido.valor),
+                "valor_servico": pedido.valor,
                 "descricao_servico": pedido.descricao,
                 "competencia": pedido.competencia,
                 "tomador_nome": pedido.tomador_nome,

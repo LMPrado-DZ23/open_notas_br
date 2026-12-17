@@ -1036,7 +1036,7 @@ async def enviar_termo_procurador(
 # -- serviços pelas rotas genéricas -------------------------------------------------------------------------------
 
 
-class ConsultaIn(BaseModel):
+class IntegraConsultaIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     ambiente: Ambiente
@@ -1071,7 +1071,7 @@ class TransmissaoIn(BaseModel):
     summary="Consulta um serviço do Integra Contador (procurações, regime, DEFIS, MEI...)",
 )
 async def consultar_servico(
-    corpo: ConsultaIn, contexto: _Contexto = Depends()
+    corpo: IntegraConsultaIn, contexto: _Contexto = Depends()
 ) -> IntegraConsultaOut:
     pedido = corpo.pedido
     # Recusas do próprio motor, antes de credencial, preflight de procuração ou orçamento.
@@ -1094,7 +1094,10 @@ async def consultar_servico(
 
 
 async def _trilha_ciencia(
-    contexto: _Contexto, corpo: ConsultaIn, pedido: contratos.DetalharMensagem, resultado: str
+    contexto: _Contexto,
+    corpo: IntegraConsultaIn,
+    pedido: contratos.DetalharMensagem,
+    resultado: str,
 ) -> None:
     await auditoria.registrar(
         contexto.db,
@@ -1150,7 +1153,7 @@ def _desfecho_da_ciencia(erro: Exception) -> str:
 
 async def _detalhar_com_trilha(
     contexto: _Contexto,
-    corpo: ConsultaIn,
+    corpo: IntegraConsultaIn,
     pedido: contratos.DetalharMensagem,
     dados: dict[str, Any],
 ) -> IntegraConsultaOut:
@@ -1220,7 +1223,7 @@ async def transmitir(
     return _desfecho(operacao)
 
 
-class EmissaoIn(BaseModel):
+class IntegraEmissaoIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     ambiente: Ambiente
@@ -1243,7 +1246,7 @@ class EmissaoIn(BaseModel):
     },
 )
 async def emitir(
-    corpo: EmissaoIn,
+    corpo: IntegraEmissaoIn,
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=1, max_length=120),
     contexto: _Contexto = Depends(),
 ) -> IntegraOperacaoOut:

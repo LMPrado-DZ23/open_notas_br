@@ -45,6 +45,7 @@ tipo, a NF3e viva (autorizada e não cancelada) e a vigência da NT por data (`a
 
 from __future__ import annotations
 
+import logging
 import secrets
 import uuid
 from collections.abc import Callable
@@ -103,6 +104,8 @@ from app.nfe.reconciliacao import foi_cancelada, tem_autorizacao
 from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte, RespostaSefaz, TransporteSOAP
 from notasbr.cadastros import mesma_raiz, raiz_cnpj
 from notasbr.chave import cnpj_da_chave
+
+logger = logging.getLogger(__name__)
 
 SEM_CONFIRMACAO = "SEM_CONF"
 #: SOAP Fault: o autorizador recusou o envelope sem receber o documento.
@@ -468,18 +471,40 @@ async def documento_da_chave(
     return documento
 
 
+def _rastrear_sem_prova(documento: FiscalDocument, *, tipo: str | None, campo: str) -> None:
+    """Para o diagnóstico: o documento pelo id interno e o dado que não bateu, sem o valor (a chave embute o CNPJ)."""
+    logger.warning(
+        "nf3e_evento_da_consulta_sem_prova",
+        extra={"documento_id": str(documento.id), "tipo_evento": tipo, "campo": campo},
+    )
+
+
 async def _gravar_eventos(
     db: AsyncSession, documento: FiscalDocument, situacao: consulta_nf3e.Situacao
 ) -> None:
-    """Eventos do emitente que a consulta lista registrados (com a prova que veio) e que ainda não têm prova aqui.
+    """Eventos do emitente que a consulta lista **com prova desta nota** (`evento.conferir_prova`) e que ainda não a têm
+    aqui. O que não prova não é gravado nem muda a nota: fica o rastro, e a consulta segue com o resto.
 
     Cancelamento registrado marca o documento `CANCELADA`; a vinculação e o cancelamento dela só ganham a prova.
     """
     for consultado in situacao.eventos:
-        if (
-            consultado.tipo not in evento_nf3e.TIPOS_DO_EMITENTE
-            or consultado.cstat not in evento_nf3e.CSTAT_REGISTRADO
-        ):
+        if consultado.tipo not in evento_nf3e.TIPOS_DO_EMITENTE:
+            continue
+        proc = ler_xml(consultado.proc_evento)
+        evento_xml, retorno_xml = (
+            proc.find(f"{{{NS}}}{t}") for t in ("eventoNF3e", "retEventoNF3e")
+        )
+        # Obrigatórios no `TProcEvento`, validado no XSD ao ler a consulta.
+        assert evento_xml is not None and retorno_xml is not None
+        try:
+            evento_nf3e.conferir_prova(
+                evento_xml,
+                retorno_xml,
+                chave=documento.chave or "",
+                tp_amb=tp_amb(documento.ambiente),
+            )
+        except evento_nf3e.EventoSemProva as exc:
+            _rastrear_sem_prova(documento, tipo=consultado.tipo, campo=exc.campo)
             continue
         gravado = await db.scalar(
             select(NfeEvento)
@@ -490,9 +515,6 @@ async def _gravar_eventos(
             )
             .with_for_update()
         )
-        proc = ler_xml(consultado.proc_evento)
-        evento_xml = proc.find(f"{{{NS}}}eventoNF3e")
-        assert evento_xml is not None  # obrigatório no `TProcEvento`, validado no XSD do retorno
         if gravado is None:
             gravado = NfeEvento(
                 tenant_id=documento.tenant_id,
@@ -556,6 +578,8 @@ async def reconsultar(
             f"consulta: cStat {situacao.cstat} ({situacao.motivo}) sem o protocolo de autorização desta NF3e; "
             "reconsulte"
         )[:500]
+    if situacao.ilegiveis:
+        _rastrear_sem_prova(documento, tipo=None, campo="leiaute")
     if tem_autorizacao(documento):
         await _gravar_eventos(db, documento, situacao)
         if situacao.cstat in CSTAT_ENCERRADA and not foi_cancelada(documento):
@@ -609,6 +633,7 @@ async def _transmitir_evento(
     documento relidos com a trava retomada (`app.core.retorno_de_evento`)."""
     exigir_sem_reserva_vigente(evento)
     tenant_id = documento.tenant_id
+    chave, ambiente = documento.chave or "", tp_amb(documento.ambiente)
     nova = inspect(evento).transient
     evento.cstat = None
     evento.motivo = None
@@ -630,7 +655,7 @@ async def _transmitir_evento(
         try:
             retorno = evento_nf3e.interpretar(elemento)
             proc = (
-                evento_nf3e.montar_proc(assinado, retorno.retorno_xml)
+                evento_nf3e.montar_proc(assinado, retorno.retorno_xml, chave=chave, tp_amb=ambiente)
                 if retorno.registrado
                 else None
             )

@@ -255,7 +255,7 @@ def test_nenhum_envio_direto_ao_autorizador_sem_action() -> None:
 
 
 def test_as_recepcoes_compactadas_levam_a_entrada_do_registro() -> None:
-    """CT-e 57, CT-e Simplificado (57), CT-e OS 67, MDF-e 58, NF3e 66 e os DF-e do núcleo comum (NFCom 62, NFAg 75,
+    """CT-e 57, CT-e Simplificado (57), CT-e OS 67, MDF-e 58, BP-e 63 (normal, TM e TA), NF3e 66 e os DF-e do núcleo comum (NFCom 62, NFAg 75,
     NFGás 76) vão por `recepcao_compactada.enviar`, que envelopa pelo registro: cada chamada informa a entrada do serviço
     (`servico=`, do módulo ou do perfil do documento), nunca namespace, elemento ou action soltos."""
     chamadores: dict[str, set[str]] = {}
@@ -274,6 +274,7 @@ def test_as_recepcoes_compactadas_levam_a_entrada_do_registro() -> None:
         "cteos/transmissao.py",
         "ctesimp/transmissao.py",
         "mdfe/transmissao.py",
+        "bpe/transmissao.py",
         "dfe_servicos/servico.py",
         "contingencia/transmissao.py",
         "nf3e/transmissao.py",

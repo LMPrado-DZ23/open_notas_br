@@ -99,6 +99,8 @@ class TipoDocumento(enum.StrEnum):
     MDFE = "mdfe"
     #: CT-e OS (modelo 67). Tipo próprio para as rotas do CT-e 57 não lerem um modelo 67 como se fosse 57.
     CTE_OS = "cteos"
+    #: BP-e (modelo 63). Sem migration: a coluna é VARCHAR(32) sem CHECK de valores, como o `cteos`.
+    BPE = "bpe"
     #: NFCom (modelo 62), Nota Fiscal Fatura de Serviço de Comunicação Eletrônica.
     NFCOM = "nfcom"
     #: NFAg (modelo 75), Nota Fiscal de Água e Saneamento Eletrônica.
@@ -107,6 +109,8 @@ class TipoDocumento(enum.StrEnum):
     NFGAS = "nfgas"
     #: NF3e (modelo 66). Sem migration: a coluna é VARCHAR(32) sem CHECK de valores, como o `cteos`.
     NF3E = "nf3e"
+    #: DC-e (modelo 99), Declaração de Conteúdo eletrônica (Ajuste SINIEF 05/2021).
+    DCE = "dce"
 
 
 class AmbienteFiscal(enum.StrEnum):

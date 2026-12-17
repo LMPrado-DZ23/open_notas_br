@@ -485,9 +485,8 @@ class TestCircuito:
 
 class TestExtratores:
     def test_extratores_recusam_nao_elemento(self) -> None:
-        from app.nfe.transporte import extrair_emitente, extrair_uf_emitente
+        from app.nfe.transporte import extrair_uf_emitente
 
-        assert extrair_emitente("<NFe/>") is None
         assert extrair_uf_emitente(None) is None
 
 

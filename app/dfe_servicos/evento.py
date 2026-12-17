@@ -75,6 +75,13 @@ SEQUENCIA_MAXIMA = 999
 #: `pgto/@nPag` do `TPagamentoRTC` (DFeTiposBasicos_v1.00.xsd dos três pacotes): 1 a 990; a NT 2026.001 v1.01 §3
 #: o dá como N de tamanho 3.
 NPAG_MAXIMO = 990
+#: Os textos do `TPagamentoRTC` (mesmo arquivo): `idTransacao` (`TStringRTC`, 2 a 35), `tpMeioPgto` e `CNPJBasePSP`
+#: (`TCnpjBaseRTC`). O v1 os põe no esquema do pedido; o v2 recebe `dados` livres e confere antes de gravar.
+CAMPOS_DO_PAGAMENTO = {
+    "idTransacao": r"^(?=.{2,35}$)[!-ÿ]([ -ÿ]*[!-ÿ])?$",
+    "tpMeioPgto": r"^[0-9]{2}$",
+    "CNPJBasePSP": r"^[A-Z0-9]{8}$",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -266,6 +273,7 @@ async def enviar(
 
 
 __all__ = [
+    "CAMPOS_DO_PAGAMENTO",
     "CSTAT_DUPLICADO",
     "CSTAT_REGISTRADO",
     "CSTAT_VINCULADO",

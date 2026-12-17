@@ -590,13 +590,13 @@ def test_areas_incentivadas_da_nt() -> None:
 
 
 def _indicadores(ibscbs: dict[str, Any], **contexto: Any) -> list[str]:
-    from app.dfe_servicos.ibscbs import IbsCbsIn
+    from app.dfe_servicos.ibscbs import IbsCbsDfeIn
 
     achados: list[str] = []
     regras.conferir_indicadores(
         lambda codigo, **d: achados.append(str(d["regra"])),
         1,
-        IbsCbsIn.model_validate(ibscbs),
+        IbsCbsDfeIn.model_validate(ibscbs),
         _ctx(**contexto),
         NFGAS,
     )

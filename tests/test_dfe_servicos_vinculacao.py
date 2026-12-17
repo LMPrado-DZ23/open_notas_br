@@ -392,3 +392,41 @@ async def test_v2_recusa_antes_de_gravar_o_pedido(
     assert {"cnpj": "1001", "vigencia": "06/04/2026"}[recusa] in resposta.json()["detail"]
     async with obter_sessionmaker()() as outra:
         assert (await outra.scalars(select(EventoV2))).all() == []
+
+
+@pytest.mark.parametrize(
+    ("campo", "valor"),
+    [
+        ("tpMeioPgto", "A1"),
+        ("tpMeioPgto", "1"),
+        ("CNPJBasePSP", "1234567"),
+        ("CNPJBasePSP", "1234567a"),
+        ("idTransacao", "x"),
+        ("idTransacao", "x" * 36),
+        ("idTransacao", " PIX"),
+        ("idTransacao", "PIX\n1"),
+    ],
+)
+async def test_v2_recusa_pagamento_fora_do_leiaute_sem_deixar_evento(
+    cliente, sessao_db, doc, campo: str, valor: str
+) -> None:
+    """Revisão do PR #232: o pedido ficava gravado como `situacao_incerta` e a resposta era 500, sem nada ter saído."""
+    tenant = await doc.tenant(cliente, sessao_db)
+    corpo = doc.pedido_v2()
+    rota = f"/v2/{doc.slug}/documentos"
+    await cliente.post(
+        rota, json=corpo, headers={**tenant["cabecalho"], "Idempotency-Key": corpo["referencia"]}
+    )
+    dados = {k: str(v) for k, v in PGTO.items()} | {campo: valor}
+
+    resposta = await cliente.post(
+        f"{rota}/{corpo['referencia']}/eventos",
+        json={"tipo": "vinculacao_pagamento", "idempotencia": "l" * 32, "dados": dados},
+        headers=tenant["cabecalho"],
+    )
+
+    assert resposta.status_code == 422, resposta.text
+    assert resposta.json()["codigo"] == "PEDIDO_INVALIDO"
+    assert f"dados.{campo}" in resposta.json()["detail"]
+    async with obter_sessionmaker()() as outra:
+        assert (await outra.scalars(select(EventoV2))).all() == []

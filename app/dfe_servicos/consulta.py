@@ -11,6 +11,8 @@ operação"), 108 (paralisado momentaneamente) ou 109 (paralisado sem previsão)
 
 from __future__ import annotations
 
+import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from lxml import etree
@@ -75,7 +77,16 @@ def _sequencia(texto: str | None) -> int:
     """`nSeqEvento` do evento listado; fora do `TNSeqEvento` (o retorno não passa pelo XSD) vira 0, que nenhum
     evento usa: o evento não é tomado por nenhum outro."""
     valor = (texto or "").strip()
-    return int(valor) if valor.isdigit() else 0
+    return int(valor) if re.fullmatch(r"[0-9]{1,3}", valor) else 0
+
+
+def _processados(perfil: Perfil, raiz: etree._Element) -> Iterator[etree._Element]:
+    """Os eventos processados do retorno. No XSD (`consSit*TiposBasico_v1.00.xsd`), o `procEvento*` da consulta é um
+    invólucro com um `xs:any`: "Retornar procEvento* da versão correspondente". O processado vem dentro dele; a forma
+    sem o invólucro também é lida. A prova é conferida do mesmo jeito nas duas (`servico.prova_listada`)."""
+    for item in raiz.iterfind(f"{{{perfil.ns}}}{perfil.proc_evento}"):
+        dentro = item.findall(f"{{{perfil.ns}}}{perfil.proc_evento}")
+        yield from dentro or [item]
 
 
 def interpretar(perfil: Perfil, raiz: etree._Element) -> Situacao:
@@ -88,9 +99,10 @@ def interpretar(perfil: Perfil, raiz: etree._Element) -> Situacao:
             sequencia=_sequencia(proc.findtext(f"{pedido}/n:nSeqEvento", namespaces=ns)),
             cstat=(proc.findtext(f"{retorno}/n:cStat", namespaces=ns) or "").strip(),
             protocolo=(proc.findtext(f"{retorno}/n:nProt", namespaces=ns) or "").strip() or None,
-            xml=etree.tostring(proc),
+            # Documento à parte: o que vier solto depois do evento não é dele.
+            xml=etree.tostring(proc, with_tail=False),
         )
-        for proc in raiz.findall(f"n:{perfil.proc_evento}", ns)
+        for proc in _processados(perfil, raiz)
     ]
     return Situacao(
         cstat=(raiz.findtext("n:cStat", namespaces=ns) or "").strip(),
