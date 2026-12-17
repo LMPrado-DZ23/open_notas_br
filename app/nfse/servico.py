@@ -698,7 +698,7 @@ async def documento_autorizado(sessao: AsyncSession, invoice: Invoice) -> Fiscal
 _HTTP_SEM_VEREDITO = frozenset({500, 502, 503, 504})
 
 
-def _sem_veredito(erro: ErroSefin) -> bool:
+def sem_veredito_da_sefin(erro: ErroSefin) -> bool:
     """A nota pode existir: queda depois do envio, resposta sem o XML ou erro interno do outro lado."""
     return (
         erro.pode_ter_sido_processada
@@ -707,7 +707,7 @@ def _sem_veredito(erro: ErroSefin) -> bool:
     )
 
 
-def _como_ambiguo(erro: ErroSefin) -> ErroSefin:
+def como_ambiguo(erro: ErroSefin) -> ErroSefin:
     """O mesmo erro, com o tipo que diz ao cliente para consultar antes de repetir."""
     return ErroSefin(
         TipoErroFiscal.AMBIGUO,
@@ -777,7 +777,7 @@ async def _transmitir_dps(
     except ErroSefin as erro:
         falha = erro
         # Timeout ambíguo: a nota pode existir. Consultar antes de acusar falha.
-        if _sem_veredito(erro) or reenvio:
+        if sem_veredito_da_sefin(erro) or reenvio:
             resposta = await _tentar_recuperar(cliente, str(requisicao["id_dps"]), erro)
 
     invoice, gravado, dona = await depois_da_rede(sessao, tenant, invoice_id, evento_id)
@@ -805,8 +805,8 @@ async def _transmitir_dps(
     assert falha is not None  # sem resposta só se chega aqui pela exceção
     if not dona:
         raise tentativa.concluida_por_outra()
-    if _sem_veredito(falha) or (reenvio and falha.indica_duplicidade):
-        ambiguo = _como_ambiguo(falha)
+    if sem_veredito_da_sefin(falha) or (reenvio and falha.indica_duplicidade):
+        ambiguo = como_ambiguo(falha)
         await registrar_sem_desfecho(sessao, invoice, ambiguo, requisicao)
         raise ambiguo from falha
     await _registrar_falha(sessao, invoice, falha)

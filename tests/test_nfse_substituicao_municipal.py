@@ -9,6 +9,7 @@ import asyncio
 import uuid
 
 import pytest
+from app.certificates.cofre import ErroCertificado
 from app.certificates.service import CertificadoAmbiguo
 from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
@@ -194,6 +195,34 @@ class TestSubstituicao:
         assert nova.status is StatusFatura.REJEITADA
         assert (await _eventos(sessao_db, nova.id))[-1].tipo == "rejeitada"
         assert transporte.operacoes() == ["GerarNfse", "SubstituirNfse"], "recusa não consulta"
+
+    @pytest.mark.parametrize("cancelada_no_meio", [False, True])
+    async def test_a1_que_nao_abre_no_mtls_nao_bloqueia_a_nota(
+        self, cancelada_no_meio, cliente, sessao_db, prestador, transporte
+    ) -> None:
+        """Nada saiu: a substituta fica `ERRO`, e a antiga aceita outra substituição. Desfecho de outra não muda."""
+        original = await _original(cliente, prestador)
+
+        async def outra_grava() -> None:
+            await sessao_db.execute(
+                update(Invoice)
+                .where(Invoice.idempotency_key == "subst-0001-aaaa")
+                .values(status=StatusFatura.REJEITADA)
+            )
+            await sessao_db.commit()
+
+        if cancelada_no_meio:
+            transporte.segurar("SubstituirNfse", outra_grava)
+        transporte.respostas["SubstituirNfse"] = [ErroCertificado("não carregou")]
+        resposta = await _substituir(cliente, prestador, original)
+        assert 400 <= resposta.status_code < 500, resposta.text
+        assert "ConsultarNfsePorRps" not in transporte.operacoes()
+        nova = await sessao_db.scalar(
+            select(Invoice)
+            .where(Invoice.idempotency_key == "subst-0001-aaaa")
+            .execution_options(populate_existing=True)
+        )
+        assert nova.status is (StatusFatura.REJEITADA if cancelada_no_meio else StatusFatura.ERRO)
 
     async def test_ambiguo_com_a_nota_achada_conclui_a_troca(
         self, cliente, sessao_db, prestador, transporte

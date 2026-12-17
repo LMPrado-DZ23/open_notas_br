@@ -35,6 +35,7 @@ from app.nfse.abrasf204.assinatura import ErroAssinaturaAbrasf
 from app.nfse.abrasf204.driver import ErroTransporteAbrasf
 from app.nfse.abrasf204.soap import Operacao
 from app.nfse.adapter import SefinMockAdapter, SefinNacionalClient
+from app.nfse.drivers import CategoriaErro
 from app.nfse.errors import ErroSefin, MensagemSefin, TipoErroFiscal
 from app.nfse.resiliencia import registro_padrao
 from app.worker import main as worker
@@ -884,7 +885,8 @@ class TestMunicipal:
         monkeypatch.setattr(driver_abrasf.assinatura, "assinar", proibido)
         for resposta_ in (gerar_ok(), gerar_recusado("E160"), b"lixo", ErroTransporteAbrasf("x")):
             transporte.respostas["GerarNfse"] = [resposta_]
-            assert not emissao_municipal._local(await driver.transmitir(preparado))
+            resultado = await driver.transmitir(preparado)
+            assert resultado.erro_categoria not in (CategoriaErro.VALIDACAO, CategoriaErro.INTERNO)
 
     async def test_reconciliada_durante_o_envio(self, cliente, prestador, transporte) -> None:
         transporte.respostas["ConsultarNfsePorRps"] = [consulta_ok()]

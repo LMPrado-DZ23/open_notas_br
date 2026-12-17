@@ -55,7 +55,7 @@ from app.core.vault import obter_cofre
 from app.db.models.enums import AmbienteFiscal, StatusFatura, TipoDocumento
 from app.db.models.invoice import FiscalDocument, Invoice, InvoiceEvent
 from app.db.models.tenant import Tenant, TenantFiscalConfig
-from app.nfse import tentativa
+from app.nfse import cancelamento_em_voo, tentativa
 from app.nfse.abrasf204.assinatura import ErroAssinaturaAbrasf
 from app.nfse.abrasf204.driver import (
     CODIGO_RETORNO_DIVERGENTE,
@@ -373,11 +373,6 @@ def _retorno(resultado: ResultadoDriver) -> RetornoAbrasf:
     """O retorno lido. O driver o anexa sempre que o município respondeu no leiaute."""
     retorno: RetornoAbrasf = resultado.extras["retorno"]
     return retorno
-
-
-def _local(resultado: ResultadoDriver) -> bool:
-    """Recusa antes do envio: leiaute ou assinatura. Nada saiu para o município."""
-    return resultado.erro_categoria in (CategoriaErro.VALIDACAO, CategoriaErro.INTERNO)
 
 
 #: O município afirma que não conhece o RPS ou que ele não gerou nota ("Erros e Alertas" da ABRASF 2.04: E4 e E91, RPS
@@ -1084,27 +1079,56 @@ async def cancelar(
         codigo_municipio=referencia.codigo_ibge,
         codigo_cancelamento=CodigoCancelamento(int(c_motivo)),
     )
-    resultado = await driver.cancelar_nfse(pedido)
+    try:
+        preparado = driver.preparar_cancelamento(pedido)
+    except (ErroLeiauteAbrasf, ErroAssinaturaAbrasf) as exc:
+        mensagem = str(exc)
+        await _registrar_falha_de_cancelamento(
+            sessao, invoice, ErroSefin(TipoErroFiscal.VALIDACAO_LOCAL, mensagem)
+        )
+        raise FalhaLocalDeCancelamento(mensagem) from exc
+    requisicao = {
+        "rota": ROTA_ABRASF,
+        "id_pedido": pedido.id_pedido,
+        "codigo_cancelamento": c_motivo,
+        "x_motivo": x_motivo,
+        "chave": documento.chave,
+        "numero_nfse": numero,
+        "codigo_ibge": referencia.codigo_ibge,
+    }
+    invoice_id = invoice.id
+    em_voo = await cancelamento_em_voo.iniciar(
+        sessao, tenant, invoice, requisicao=requisicao, xml=preparado.xml
+    )
+    if em_voo is None:
+        raise ErroDeCancelamento("esta fatura já está cancelada")
+    local: Exception | None = None
+    resultado, nota = None, None
+    try:
+        resultado, nota = await _cancelar_no_municipio(
+            driver, preparado, referencia, consultar_antes=em_voo.consultar_antes
+        )
+    except FALHAS_DO_A1 as exc:
+        local = exc
 
-    if not resultado.sucesso:
-        if _local(resultado):
-            mensagem = resultado.mensagem or "falha local no pedido de cancelamento"
-            await _registrar_falha_de_cancelamento(
-                sessao, invoice, ErroSefin(TipoErroFiscal.VALIDACAO_LOCAL, mensagem)
+    invoice, dona = await cancelamento_em_voo.depois_da_rede(sessao, tenant, invoice_id, em_voo)
+    if invoice.status is StatusFatura.CANCELADA:
+        # Outra requisição gravou o cancelamento enquanto esta esperava: ele vale, e nada é gravado de novo.
+        return RespostaEvento(evento_xml=b"")
+    if local is not None:
+        # O A1 não abriu para o mTLS: nada saiu. Confirma já, para a repetição não esperar a reserva.
+        if dona:
+            # Havia um pedido anterior sem desfecho? Ele continua sem desfecho: a dúvida passa para este.
+            tipo = (
+                TipoErroFiscal.AMBIGUO if em_voo.consultar_antes else TipoErroFiscal.VALIDACAO_LOCAL
             )
-            raise FalhaLocalDeCancelamento(mensagem)
-        if _rejeitado(resultado):
-            erro = _rejeicao(
-                resultado, "o município recusou o cancelamento", documento.ambiente.value
-            )
-            await _registrar_falha_de_cancelamento(sessao, invoice, erro)
-            raise erro
-        consulta = await driver.consultar_nfse_por_rps(referencia.rps, referencia.prestador)
-        nota = _nota_do_rps(consulta)
-        if nota is None or not nota.cancelada:
-            erro = _ambiguo(resultado, "o município não confirmou o cancelamento")
-            await _registrar_falha_de_cancelamento(sessao, invoice, erro)
-            raise erro
+            await _registrar_falha_de_cancelamento(sessao, invoice, ErroSefin(tipo, str(local)))
+        await sessao.commit()
+        raise local
+    if resultado is not None and resultado.sucesso:
+        data = _retorno(resultado).data_hora_cancelamento
+        xml, confirmacao = resultado.xml_retorno or b"", "CancelarNfse"
+    elif nota is not None and nota.cancelada:
         logger.warning(
             "cancelamento_municipal_recuperado",
             extra={"invoice_id": str(invoice.id), "numero_nfse": numero},
@@ -1112,8 +1136,21 @@ async def cancelar(
         # A consulta confirma o estado, não traz o retorno do pedido: o XML da nota não é o do evento.
         data, xml, confirmacao = None, b"", "ConsultarNfsePorRps"
     else:
-        data = _retorno(resultado).data_hora_cancelamento
-        xml, confirmacao = resultado.xml_retorno or b"", "CancelarNfse"
+        if not dona:
+            raise cancelamento_em_voo.concluido_por_outra()
+        if resultado is None:
+            erro = ErroSefin(
+                TipoErroFiscal.AMBIGUO,
+                "o cancelamento anterior ficou sem desfecho e a consulta do RPS não mostrou a nota; nada foi reenviado",
+            )
+        elif _rejeitado(resultado) and (nota is not None or not em_voo.consultar_antes):
+            erro = _rejeicao(
+                resultado, "o município recusou o cancelamento", documento.ambiente.value
+            )
+        else:
+            erro = _ambiguo(resultado, "o município não confirmou o cancelamento")
+        await _registrar_falha_de_cancelamento(sessao, invoice, erro)
+        raise erro
     invoice.status = StatusFatura.CANCELADA
     invoice.erro = None
     documento.cancelado_em = datetime.now(UTC)
@@ -1127,15 +1164,7 @@ async def cancelar(
             status="registrado",
             mensagem=f"CodigoCancelamento {c_motivo}: {x_motivo}"[:500],
             xml_evento=xml.decode("utf-8", errors="replace")[:20000] or None,
-            requisicao={
-                "rota": ROTA_ABRASF,
-                "id_pedido": pedido.id_pedido,
-                "codigo_cancelamento": c_motivo,
-                "x_motivo": x_motivo,
-                "chave": documento.chave,
-                "numero_nfse": numero,
-                "codigo_ibge": referencia.codigo_ibge,
-            },
+            requisicao=requisicao,
             resposta={"data_processamento": data, "confirmado_por": confirmacao},
         )
     )
@@ -1144,3 +1173,34 @@ async def cancelar(
         "nfse_municipal_cancelada", extra={"invoice_id": str(invoice.id), "numero_nfse": numero}
     )
     return RespostaEvento(evento_xml=xml, data_processamento=data)
+
+
+async def _cancelar_no_municipio(
+    driver: DriverAbrasf204,
+    preparado: PedidoPreparado,
+    referencia: _Referencia,
+    *,
+    consultar_antes: bool,
+) -> tuple[ResultadoDriver | None, NfseRetornada | None]:
+    """Toda a rede do cancelamento, sem trava nenhuma: `(resultado do envio, a nota como o município a mostra)`.
+
+    Com pedido anterior sem desfecho, a nota é consultada antes: cancelada, é a prova; ativa, o pedido sai de novo; sem
+    nota na resposta, nada é enviado (`resultado` é `None`). Depois do envio, desfecho ambíguo é consultado, e a recusa
+    também quando havia dúvida anterior. `FALHAS_DO_A1` sobem: nenhuma conexão foi feita.
+    """
+
+    async def consultar() -> NfseRetornada | None:
+        return _nota_do_rps(
+            await chamar_sem_excecao(
+                driver.consultar_nfse_por_rps(referencia.rps, referencia.prestador)
+            )
+        )
+
+    if consultar_antes:
+        nota = await consultar()
+        if nota is None or nota.cancelada:
+            return None, nota
+    resultado = await chamar_sem_excecao(driver.transmitir(preparado), locais=FALHAS_DO_A1)
+    if resultado.sucesso or (_rejeitado(resultado) and not consultar_antes):
+        return resultado, None
+    return resultado, await consultar()
