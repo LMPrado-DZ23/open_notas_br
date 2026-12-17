@@ -98,7 +98,7 @@ def montar_router(
             pass
 
         class EmitirIn(PedidoIn):
-            ambiente: Literal["homologacao", "producao"] = "homologacao"
+            ambiente: Literal["homologacao", "producao"] = Field(default="homologacao")
             contingencia: ContingenciaBPeIn | None = None
 
     else:
