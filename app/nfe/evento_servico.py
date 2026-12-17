@@ -27,7 +27,6 @@ confirmar pela consulta de situação, nunca recusado: a nota pode estar cancela
 
 from __future__ import annotations
 
-import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -39,7 +38,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.certificates.cofre import ErroCertificado
 from app.contrato_v2 import reconsulta
-from app.contrato_v2.prova import instante
 from app.core import retorno_de_evento, servicos_soap, xml_seguro
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
@@ -192,8 +190,8 @@ def _conteudo(xml: bytes | str | None) -> tuple[str | None, ...] | None:
 def _prova_completa(
     assinado: bytes, retorno: bytes | None, *, chave: str, tipo: str, sequencia: int, tp_amb: str
 ) -> bool:
-    """O `retEvento` prova este evento: chave, tipo, sequência e ambiente iguais aos enviados, protocolo de 15 dígitos,
-    data do registro com fuso e o `procEventoNFe` (evento enviado + retorno) válido no XSD."""
+    """O `retEvento` prova este evento: chave, tipo, sequência e ambiente iguais aos enviados, protocolo e o
+    `procEventoNFe` (evento enviado + retorno) válido no XSD."""
     if retorno is None:
         return False
     ret = etree.fromstring(retorno, xml_seguro.parser_endurecido())
@@ -204,8 +202,8 @@ def _prova_completa(
     recebido = (campo("chNFe"), campo("tpEvento"), campo("nSeqEvento"), campo("tpAmb"))
     if recebido != (chave, tipo, str(sequencia), tp_amb):
         return False
-    if not re.fullmatch(r"\d{15}", campo("nProt")) or instante(campo("dhRegEvento")) is None:
-        return False
+    if not campo("nProt"):
+        return False  # opcional no XSD, que confere o formato dele e a data do registro com fuso
     proc = etree.Element(f"{{{NS}}}procEventoNFe", nsmap={None: NS}, versao="1.00")
     proc.append(etree.fromstring(assinado, xml_seguro.parser_endurecido()))
     proc.append(ret)

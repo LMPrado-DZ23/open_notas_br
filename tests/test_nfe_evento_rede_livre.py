@@ -325,6 +325,7 @@ async def test_155_com_prova_cancela_como_o_135(cliente, tenant_pronto, sefaz) -
         (b"<nSeqEvento>1<", b"<nSeqEvento>2<"),
         (b"<infEvento><tpAmb>2<", b"<infEvento><tpAmb>1<"),
         (PROTOCOLO.encode(), b"13526000000009"),
+        (f"<nProt>{PROTOCOLO}</nProt>".encode(), b""),
         (b"-03:00</dhRegEvento>", b"</dhRegEvento>"),
         (
             b"<verAplic>SVRS</verAplic><cOrgao>52</cOrgao><cStat>155",
@@ -332,7 +333,7 @@ async def test_155_com_prova_cancela_como_o_135(cliente, tenant_pronto, sefaz) -
         ),
         (b"<cStat>155<", b"<cStat>136<"),
     ],
-    ids=["sequencia", "ambiente", "protocolo", "data", "xsd", "136"],
+    ids=["sequencia", "ambiente", "protocolo", "sem-protocolo", "data", "xsd", "136"],
 )
 @pytest.mark.parametrize("consulta", ["acha", "nao_lista"])
 async def test_homologacao_sem_prova_completa_fica_a_confirmar(
