@@ -947,6 +947,32 @@ export interface EventoTransporte {
   comprovado?: boolean;
 }
 
+/** `EventoDCeOut` — cancelamento da DC-e (110111, o único evento dela). */
+export interface EventoDCe {
+  chave: string;
+  tipo_evento: string;
+  sequencia: number;
+  cstat: string | null;
+  motivo: string | null;
+  protocolo: string | null;
+  /** `true` só com o `procEventoDCe` gravado: a duplicidade (573) sem prova não é aceite. */
+  aceito: boolean;
+  duplicado: boolean;
+  comprovado: boolean;
+  proxima_acao?: string | null;
+}
+
+/** `StatusDCeOut` — serviço do Ambiente Nacional da DCe (`GET /v1/dce/status`). */
+export interface StatusDCe {
+  autorizador: string;
+  ambiente: string;
+  cstat: string;
+  motivo: string | null;
+  em_operacao: boolean;
+  tempo_medio_s: number | null;
+  observacao: string | null;
+}
+
 /** `DCeOut` — DC-e gravada (`/v1/dce`): `autorizado` só com protocolo de 16 dígitos e `dceProc`; `cstat` é sempre
  * o do autorizador. A DC-e é a declaração de conteúdo de quem NÃO é contribuinte do ICMS (não é documento de venda). */
 export interface DCeOut {
@@ -961,7 +987,10 @@ export interface DCeOut {
   protocolo?: string | null;
   autorizado: boolean;
   cancelado: boolean;
-  /** Envio sem desfecho comprovado (sem resposta, autorização sem protocolo válido ou duplicidade): `cstat` vem nulo. */
+  /**
+   * Sem desfecho comprovado: consulte (`proxima_acao`) antes de reenviar. `cstat` vem nulo sem resposta válida e com o
+   * código do autorizador na duplicidade (451, 452 e 453) e no 101 sem o evento de cancelamento.
+   */
   sem_confirmacao?: boolean;
   proxima_acao?: string | null;
 }
@@ -1932,14 +1961,49 @@ export class ClienteNotas {
     });
   }
 
+  /** `POST /v1/dce` — gera e assina a DC-e em homologação (`DCeIn`), sem transmitir; devolve o XML. */
+  async gerarDce(pedido: Record<string, unknown>): Promise<string> {
+    const resposta = await this.obterBruto("/v1/dce", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(pedido),
+    });
+    return resposta.text();
+  }
+
+  /** `GET /v1/dce/status` — serviço do Ambiente Nacional da DCe para a UF. */
+  statusDce(uf: string, ambiente: "homologacao" | "producao" = "homologacao"): Promise<StatusDCe> {
+    const parametros = new URLSearchParams({ uf, ambiente });
+    return this.pedir<StatusDCe>(`/v1/dce/status?${parametros.toString()}`);
+  }
+
+  /** `GET /v1/dce/{chave}` — situação da DC-e gravada, sem ir ao autorizador. */
+  obterDce(chave: string): Promise<DCeOut> {
+    return this.pedir<DCeOut>(`/v1/dce/${encodeURIComponent(chave)}`);
+  }
+
+  /** `GET /v1/dce/{chave}/xml` — `dceProc` guardado (409 sem autorização). */
+  async xmlDce(chave: string): Promise<string> {
+    const resposta = await this.obterBruto(`/v1/dce/${encodeURIComponent(chave)}/xml`);
+    return resposta.text();
+  }
+
+  /** `GET /v1/dce/{chave}/dace` — DACE em PDF, gerada do XML guardado. */
+  async daceDce(chave: string, modelo: "completa" | "resumida" = "completa"): Promise<ArrayBuffer> {
+    const resposta = await this.obterBruto(
+      `/v1/dce/${encodeURIComponent(chave)}/dace?modelo=${modelo}`,
+    );
+    return resposta.arrayBuffer();
+  }
+
   /** `POST /v1/dce/{chave}/consultar` — consulta a DC-e no autorizador e completa a prova. */
   consultarDce(chave: string): Promise<DCeOut> {
     return this.pedir<DCeOut>(`/v1/dce/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
   }
 
   /** `POST /v1/dce/{chave}/cancelar` — evento 110111 (único da DC-e); `aceito` só com o `procEventoDCe` gravado. */
-  cancelarDce(chave: string, justificativa: string): Promise<EventoTransporte> {
-    return this.pedir<EventoTransporte>(`/v1/dce/${encodeURIComponent(chave)}/cancelar`, {
+  cancelarDce(chave: string, justificativa: string): Promise<EventoDCe> {
+    return this.pedir<EventoDCe>(`/v1/dce/${encodeURIComponent(chave)}/cancelar`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ justificativa }),
@@ -2715,8 +2779,11 @@ export class ClienteNotas {
     return parametros.toString() ? `?${parametros.toString()}` : "";
   }
 
-  private async obterBruto(caminho: string): Promise<Response> {
-    const resposta = await this.http(`${this.baseUrl}${caminho}`, { headers: this.cabecalhos() });
+  private async obterBruto(caminho: string, init: RequestInit = {}): Promise<Response> {
+    const resposta = await this.http(`${this.baseUrl}${caminho}`, {
+      ...init,
+      headers: { ...this.cabecalhos(), ...(init.headers as Record<string, string> | undefined) },
+    });
     if (!resposta.ok) {
       const problema = (await resposta.json().catch(() => ({
         status: resposta.status,
