@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import tenant_atual
 from app.api.v1.nfe_emissao import obter_transporte
+from app.bpe import servico as bpe_servico
 from app.bpe.variante import TA, TM, da_raiz
 from app.certificates import service as certificados
 from app.contingencia import desfecho, regras
@@ -448,7 +449,10 @@ async def representacao(
     regra = regras.modalidade(linha.modelo, linha.tp_emis)
     info = InfoContingencia(via_estabelecimento=via == "estabelecimento")
     epec = contingencia.epec_registro(linha)
-    if documento.xml_autorizado:
+    if documento.xml_autorizado and linha.modelo == "63":
+        # No BP-e TA o autorizado é só o `protBPe` (sem processado): o DABPE lê o assinado com o protocolo ao lado.
+        xml = bpe_servico.xml_da_representacao(documento)
+    elif documento.xml_autorizado:
         xml = documento.xml_autorizado.encode("utf-8")
     elif not regra.transmissao_posterior:
         raise ErroDeCliente(
