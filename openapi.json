@@ -7605,6 +7605,9 @@
           "200": {
             "description": "Requisição repetida com a mesma Idempotency-Key"
           },
+          "409": {
+            "description": "`IDEMPOTENCIA_CONFLITO`: a Idempotency-Key já foi usada com outro corpo ou por outro tipo de documento; nada foi gravado nem enviado"
+          },
           "403": {
             "description": "Chave sem escopo explícito de emissão"
           },
@@ -10718,6 +10721,9 @@
           "200": {
             "description": "Requisição repetida com a mesma Idempotency-Key"
           },
+          "409": {
+            "description": "`IDEMPOTENCIA_CONFLITO`: a Idempotency-Key já foi usada com outro corpo ou por outro tipo de documento; nada foi gravado nem enviado"
+          },
           "403": {
             "description": "Chave sem escopo explícito de emissão"
           },
@@ -11740,6 +11746,9 @@
           "200": {
             "description": "Evento já processado (idempotente)"
           },
+          "409": {
+            "description": "`IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento"
+          },
           "422": {
             "description": "Payload inválido"
           }
@@ -11798,6 +11807,9 @@
           },
           "200": {
             "description": "Evento já processado (idempotente)"
+          },
+          "409": {
+            "description": "`IDEMPOTENCIA_CONFLITO`: o `evento_id` já foi usado com outro conteúdo ou por outro tipo de documento"
           },
           "422": {
             "description": "Payload inválido"

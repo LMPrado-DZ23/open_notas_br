@@ -1272,8 +1272,10 @@ export class ClienteNotas {
   /**
    * `POST /v1/nfe/emitir` — transmite de verdade.
    *
-   * Exige chave com escopo explícito e `Idempotency-Key`. Repetir a **mesma** chave devolve o mesmo
-   * documento (`ja_existia: true`), então o retry do lado do cliente é seguro apenas com a chave repetida.
+   * Exige chave com escopo explícito e `Idempotency-Key`. Repetir a **mesma** chave com o **mesmo pedido** devolve o
+   * mesmo documento (`ja_existia: true`), então o retry do lado do cliente é seguro apenas com a chave repetida.
+   * A mesma chave com outro pedido, ou usada por outro tipo de documento, é 409 `IDEMPOTENCIA_CONFLITO` (nada é
+   * emitido): uma venda nova precisa de chave nova.
    */
   emitirNfe(pedido: PedidoNfe, idempotencyKey: string): Promise<NfeEmitida> {
     return this.pedir<NfeEmitida>("/v1/nfe/emitir", {
