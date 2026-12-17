@@ -28,7 +28,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, tenant_atual
-from app.api.v1.nfe_emissao import obter_transporte
+from app.api.v1.nfe_emissao import obter_cota, obter_transporte
 from app.api.v1.transportes import recusa_de_leiaute
 from app.api.v1.transportes_transmissao import exigir_contingencia_so_no_offline
 from app.contingencia import servico as contingencia
@@ -38,6 +38,7 @@ from app.contrato_v2.pedido import hash_canonico
 from app.core.ambiente import tp_amb
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
+from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.idempotencia import travar
 from app.core.resiliencia import chave_sefaz
 from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
@@ -307,6 +308,7 @@ async def emitir_nf3e(
     tenant: Tenant = Depends(tenant_atual),
     db: AsyncSession = Depends(get_session),
     transporte: TransporteSOAP = Depends(obter_transporte),
+    cota: EmissaoCota = Depends(obter_cota),
 ) -> NF3eOut:
     exigir_escopo_de_transmissao(tenant)
     hash_pedido = hash_canonico(pedido.model_dump(mode="json"))
@@ -318,6 +320,9 @@ async def emitir_nf3e(
         return await _saida(db, existente)
     ambiente = AmbienteFiscal(pedido.ambiente)
     exigir_producao_habilitada(tenant, modelo=ModeloV2.NF3E, ambiente=ambiente)
+    # Depois da repetição, que não emite nada e por isso não gasta cota nem é barrada por ela; antes do certificado, do
+    # número e da rede.
+    await exigir_cota(cota, tenant.id)
     codigo_amb = tp_amb(ambiente)
     uf = pedido.emit.enderEmit.UF
     certificado = await servico.certificado_do_emitente(db, tenant.id, pedido.emit.CNPJ)

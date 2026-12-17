@@ -34,7 +34,7 @@ from app.nfe.transporte import ErroSefazDefinitivo, ErroTransporte
 from sqlalchemy import delete, func, select, update
 
 from tests import test_nf3e_contrato_v2 as v2
-from tests.nf3e_comum import pedido, ret_cons_sit, ret_evento, ret_nf3e
+from tests.nf3e_comum import endpoints, pedido, ret_cons_sit, ret_evento, ret_nf3e
 from tests.test_nf3e_rotas_v1 import (
     JUSTIFICATIVA,
     _autorizada,
@@ -1025,3 +1025,112 @@ async def test_sem_xml_guardado_o_xml_e_o_pdf_dao_o_mesmo_erro(
     ]
     assert xml.json()["codigo"] == pdf.json()["codigo"] == "REPRESENTACAO_BLOQUEADA"
     assert xml.status_code == pdf.status_code >= 400
+
+
+class TestCotaDeEmissao:
+    @staticmethod
+    def _cota(app_teste, limite: int = 1, **extra):
+        from app.api.v1 import nfe_emissao
+        from app.core.cota_emissao import EmissaoCota
+
+        cota = EmissaoCota.padrao(limite=limite, **extra)
+        app_teste.dependency_overrides[nfe_emissao.obter_cota] = lambda: cota
+
+    async def test_excedida_e_429_antes_de_numero_certificado_e_rede(
+        self, cliente, app_teste, emissor, autorizador, monkeypatch
+    ) -> None:
+        from app.nf3e import servico
+
+        self._cota(app_teste)
+        assert (await _emitir_com_chave(cliente, emissor)).status_code == 201
+
+        async def nao_chega(*_a, **_k):
+            raise AssertionError("certificado aberto depois da cota excedida")
+
+        monkeypatch.setattr(servico, "certificado_do_emitente", nao_chega)
+        barrada = await _emitir_com_chave(cliente, emissor, "outro-pedido")
+        assert (barrada.status_code, barrada.json()["codigo"]) == (429, "COTA_EXCEDIDA")
+        assert len(await _documentos()) == 1 and len(await _faturas()) == 1
+        assert autorizador.servicos() == ["recepcao"]
+
+    async def test_limitador_fora_e_503_sem_emitir(
+        self, cliente, app_teste, emissor, autorizador
+    ) -> None:
+        class Fora:
+            async def incrementar(self, *_a, **_k):
+                raise ConnectionError("redis fora do ar")
+
+        self._cota(app_teste, armazenamento=Fora())
+        resposta = await _emitir_com_chave(cliente, emissor)
+        assert (resposta.status_code, resposta.json()["codigo"]) == (503, "LIMITADOR_INDISPONIVEL")
+        assert await _documentos() == [] and autorizador.chamadas == []
+
+    async def test_repeticao_nao_gasta_nem_e_barrada(
+        self, cliente, app_teste, emissor, autorizador
+    ) -> None:
+        self._cota(app_teste, limite=2)
+        assert (await _emitir_com_chave(cliente, emissor)).status_code == 201
+        for _ in range(3):
+            assert (await _emitir_com_chave(cliente, emissor)).status_code == 200
+        # As repetições não gastaram: ainda cabe a segunda emissão, e só a terceira é barrada.
+        assert (await _emitir_com_chave(cliente, emissor, "segundo-pedido")).status_code == 201
+        assert (await _emitir_com_chave(cliente, emissor, "terceiro-pedido")).status_code == 429
+        assert (await _emitir_com_chave(cliente, emissor)).status_code == 200
+
+
+async def test_reenvio_do_que_nunca_saiu_confere_a_producao_de_novo(
+    cliente, sessao_db, autorizador
+) -> None:
+    """Circuito aberto não grava nada: a mesma chave é uma emissão nova, e passa outra vez pela trava de produção."""
+    emissor = await _tenant(
+        cliente, sessao_db, "nf3e-prod", escopos=("leitura", "emissao", "producao")
+    )
+
+    async def habilitar(modelos: list[str]) -> None:
+        async with obter_sessionmaker()() as sessao:
+            await sessao.execute(
+                update(Tenant)
+                .where(Tenant.id == emissor["tenant_id"])
+                .values(producao_modelos=modelos)
+            )
+            await sessao.commit()
+
+    sessao_db.add_all(endpoints(ambiente="1"))
+    await sessao_db.commit()
+    await habilitar(["nf3e"])
+    circuito = registro_padrao.obter(chave_sefaz("RS", "nf3e-autorizacao"))
+    for _ in range(10):
+        circuito.registrar_falha()
+    aberta = await _emitir_com_chave(cliente, emissor, ambiente="producao")
+    assert aberta.json()["pode_ter_sido_processada"] is False, aberta.text
+    assert await _documentos() == [] and await _faturas() == []
+
+    registro_padrao.resetar()
+    await habilitar([])
+    recusada = await _emitir_com_chave(cliente, emissor, ambiente="producao")
+    assert recusada.json()["codigo"] == "AMBIENTE_PRODUCAO_NAO_HABILITADO"
+    assert autorizador.chamadas == []
+    await habilitar(["nf3e"])
+    # Rejeição basta para provar o envio: o protocolo do dublê é do ambiente 2.
+    autorizador.respostas["recepcao"] = lambda c: ret_nf3e(c, "228", com_protocolo=False)
+    enviada = await _emitir_com_chave(cliente, emissor, ambiente="producao")
+    assert (enviada.json()["numero"], enviada.json()["ambiente"]) == ("1", "producao")
+    assert autorizador.servicos() == ["recepcao"]
+
+
+async def test_fatura_da_nf3e_nao_entra_na_varredura_da_nfse(
+    cliente, sessao_db, emissor, autorizador, monkeypatch
+) -> None:
+    """A varredura pega fatura `PROCESSANDO`; a da NF3e sem desfecho fica `PENDENTE`, e quem a resolve é a consulta."""
+    from app.nfse import servico as nfse
+
+    autorizador.respostas["recepcao"] = ErroTransporte("queda")
+    await _emitir_com_chave(cliente, emissor)
+    vistas: list[object] = []
+
+    async def espiar(*_a, invoice_id, **_k):
+        vistas.append(invoice_id)
+
+    monkeypatch.setattr(nfse, "reconciliar_emissao", espiar)
+    await nfse.reconciliar_pendentes(sessao_db, idade_min=-1)
+    assert vistas == []

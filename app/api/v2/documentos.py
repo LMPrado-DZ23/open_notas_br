@@ -56,7 +56,7 @@ from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
-from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorIndisponivel
+from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
@@ -378,18 +378,7 @@ async def _certificado_do_emitente(db: AsyncSession, tenant: Tenant, cnpj_emiten
 
 
 async def _verificar_cota(cota: EmissaoCota, tenant: Tenant) -> None:
-    try:
-        await cota.verificar(str(tenant.id))
-    except CotaDeEmissaoExcedida as exc:
-        raise ErroDeCliente(
-            CodigoErro.COTA_EXCEDIDA,
-            detalhe=f"cota de emissão excedida; tente de novo em {exc.retry_after_s}s",
-        ) from exc
-    except LimitadorIndisponivel as exc:
-        raise ErroDeCliente(
-            CodigoErro.LIMITADOR_INDISPONIVEL,
-            detalhe=f"não foi possível contar a cota de emissão; repita em {exc.retry_after_s}s",
-        ) from exc
+    await exigir_cota(cota, tenant.id)
 
 
 # ---------------------------------------------------------------------------- versão e capacidades

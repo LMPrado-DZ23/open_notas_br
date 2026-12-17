@@ -15,9 +15,11 @@ fora", para o cliente saber se tenta de novo em segundos ou em minutos.
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 
 from app.consumidores import contexto as contexto_consumidor
+from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.ratelimit import (
     ArmazenamentoContagem,
     ArmazenamentoMemoria,
@@ -87,6 +89,22 @@ class EmissaoCota:
         raise CotaDeEmissaoExcedida(max(1, resultado.retry_after_s))
 
 
+async def exigir_cota(cota: EmissaoCota, tenant_id: uuid.UUID) -> None:
+    """Conta a emissão e recusa com o erro do catálogo: cota excedida, ou limitador fora (falha fechada)."""
+    try:
+        await cota.verificar(str(tenant_id))
+    except CotaDeEmissaoExcedida as exc:
+        raise ErroDeCliente(
+            CodigoErro.COTA_EXCEDIDA,
+            detalhe=f"cota de emissão excedida; tente de novo em {exc.retry_after_s}s",
+        ) from exc
+    except LimitadorIndisponivel as exc:
+        raise ErroDeCliente(
+            CodigoErro.LIMITADOR_INDISPONIVEL,
+            detalhe=f"não foi possível contar a cota de emissão; repita em {exc.retry_after_s}s",
+        ) from exc
+
+
 #: Instância do processo, com contagem **no Redis**: a cota vale para o conjunto de réplicas da API, não por
 #: processo (em memória, N réplicas multiplicavam o limite documentado por N). Redis fora do ar não libera a
 #: emissão: o `Limitador` com `falha_fechada=True` recusa com 503 `LIMITADOR_INDISPONIVEL`.
@@ -100,4 +118,5 @@ __all__ = [
     "CotaDeEmissaoExcedida",
     "EmissaoCota",
     "LimitadorIndisponivel",
+    "exigir_cota",
 ]
