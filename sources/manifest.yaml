@@ -4066,6 +4066,70 @@ fontes:
       base x (1 + MVA) x aliquota interna - deducao pela aliquota interna ou interestadual), DIFAL do optante na
       aquisicao de outra UF (art. 5º, XII, h), MEI sem atribuicao de substituto (art. 103, V) e MEI sujeito ao
       art. 5º (art. 103, §2º). Usado por app/tributario/regimes.py.
+  - id: F-SN-RES-CGSN-196-2026
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Sistema Normas (Comite Gestor do Simples Nacional)"
+    titulo: "Resolucao CGSN 196/2026, de 16/11/2026 (DOU 24/11/2026), visao vigente"
+    url_pagina: "https://normasinternet2.receita.fazenda.gov.br/#/consulta/externa/154694"
+    url_arquivo: "https://normasinternet2.receita.fazenda.gov.br/api/consulta-externa/ato/154694/visao/vigente"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/resolucao-cgsn-196-2026-vigente.json
+    bytes: 156234
+    sha256: b6e06ae2661e0e61004021c25c3aa4c76c7afd9d7df5c7e1f4141b3ae2c098f0
+    data_acesso: "2026-12-17"
+    tipo: "JSON UTF-8 (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Altera as Resolucoes CGSN 140/2018 e 190/2026 para a reforma: Anexos I a V e regras de 2027 em diante.
+    limitacao: >
+      O texto consolidado, com a data de inicio de cada alteracao (190, 191, 195 e 196), e a F-MT2-RES-CGSN-140-2018, conferida de novo em 2026-12-17: mesmos bytes.
+  - id: F-SN-MANUAL-PGDASD-20261113
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Portal do Simples Nacional"
+    titulo: "Manual do PGDAS-D e DEFIS, versao de 13/11/2026 (periodos de apuracao de 2018 a 2026)"
+    url_pagina: "https://www8.receita.fazenda.gov.br/simplesnacional/Documentos/Pagina.aspx?id=3"
+    url_arquivo: "https://www8.receita.fazenda.gov.br/simplesnacional/arquivos/manual/manual_pgdas-d_2018_v4.pdf"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/manual-pgdas-d-2018-2026-v20261113.pdf
+    bytes: 6853300
+    sha256: 1786a9badcd6676567b8a2ce27c6f11466b3abaf1ea1330a27eef31ec013119f
+    data_acesso: "2026-12-17"
+    tipo: "PDF, 138 paginas"
+    status_coleta: coletado
+    uso: >
+      Segregacao de receitas, Fator R, inicio de atividade, sublimites, excesso e exemplos de calculo.
+    limitacao: >
+      Vale ate o PA 12/2026. O proprio manual avisa que o de 2027 ainda sera publicado.
+  - id: F-SN-PERGUNTAS
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Portal do Simples Nacional"
+    titulo: "Perguntas e Respostas do Simples Nacional"
+    url_pagina: "https://www8.receita.fazenda.gov.br/simplesnacional/"
+    url_arquivo: "https://www8.receita.fazenda.gov.br/simplesnacional/arquivos/manual/perguntaosn.pdf"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/perguntas-e-respostas-simples-nacional.pdf
+    bytes: 1759275
+    sha256: 08667b6c34527f12bce5db5391b377e3ed84f8dff6ba37b142427bb05a50d73f
+    data_acesso: "2026-12-17"
+    tipo: "PDF, 106 paginas"
+    status_coleta: coletado
+    uso: >
+      Calculo da aliquota efetiva, receita acumulada, sublimites (capitulo 4) e segregacao.
+    limitacao: >
+      O documento avisa que esta em atualizacao por causa da reforma: em divergencia, vale a resolucao.
+  - id: F-SN-SUBLIMITE-2026
+    requisito: [EM03-A0]
+    orgao: "Receita Federal do Brasil - Portal do Simples Nacional"
+    titulo: "Noticia Sublimite para 2026 (Portaria CGSN 54, de 17/11/2025, DOU 19/11/2025)"
+    url_pagina: "https://www8.receita.fazenda.gov.br/simplesnacional/noticias/NoticiaCompleta.aspx?id=94c10cc2-7eb5-4ef0-bfb2-5479e72caff8"
+    url_arquivo: "https://www8.receita.fazenda.gov.br/simplesnacional/noticias/NoticiaCompleta.aspx?id=94c10cc2-7eb5-4ef0-bfb2-5479e72caff8"
+    arquivo: sources/oficiais/simples-completo-2026-12-17/noticia-sublimite-2026.html
+    bytes: 28756
+    sha256: 57f5d04490b934017f0191a6ccea0001b7dc0dc49fa11984dd4fddb58e5c8444
+    data_acesso: "2026-12-17"
+    tipo: "HTML (bytes como baixados)"
+    status_coleta: coletado
+    uso: >
+      Sublimite de 2026 para ICMS e ISS: R$ 3.600.000,00 em todos os Estados e no Distrito Federal.
+    limitacao: >
+      Noticia oficial que resume a portaria; o texto da portaria no DOU nao foi baixado. Sublimites de 2021 a 2025 nao estao no repositorio.
   - id: F-MT2-EC31-2000
     requisito: [REQ-2]
     orgao: "Presidencia da Republica - Planalto"

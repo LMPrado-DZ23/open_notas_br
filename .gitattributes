@@ -58,3 +58,6 @@ sources/oficiais/nfce-epec-sp-2026-12-15/*.html -text
 sources/oficiais/nfce-qrcode-uf-2026-12-15/*.html -text
 # Gerado por scripts/extrair_qrcode_nfce.py; o --check compara bytes.
 data/nfce_qrcode_uf.json -text
+
+# Página e JSON oficiais do Simples Nacional: o sha256 em sources/manifest.yaml é dos bytes baixados.
+sources/oficiais/simples-completo-2026-12-17/* -text
