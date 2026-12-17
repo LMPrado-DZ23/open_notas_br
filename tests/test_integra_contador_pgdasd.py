@@ -12,7 +12,7 @@ import re
 from decimal import Decimal
 
 import pytest
-from app.integra_contador import pgdasd
+from app.integra_contador import conferencia_simples, pgdasd
 from app.integra_contador.pgdasd import Declaracao
 from app.tributario.simples import NaoSuportado
 
@@ -90,7 +90,7 @@ def test_previa_reproduz_os_valores_calculados_do_exemplo_oficial() -> None:
         int(codigo): Decimal(valor.replace(",", "."))
         for codigo, valor in re.findall(r"(\d{4}):(\d+,\d{2})", exemplo.group(1))
     }
-    calculados = pgdasd.valores_pela_previa(
+    calculados = conferencia_simples.valores_devidos(
         pa=202101,
         declaracao=_declaracao(_atividade(1, "1000.00")),
         rbt12=Decimal("100000.00"),
@@ -100,14 +100,14 @@ def test_previa_reproduz_os_valores_calculados_do_exemplo_oficial() -> None:
 
 
 def test_previa_soma_por_anexo_e_omite_tributo_zerado() -> None:
-    valores = pgdasd.valores_pela_previa(
+    valores = conferencia_simples.valores_devidos(
         pa=202610,
         declaracao=_declaracao(_atividade(1, "600.00"), _atividade(4, "400.00")),
         rbt12=Decimal("100000.00"),
         anexos={1: "I", 4: "II"},
     )
     assert {v.codigoTributo for v in valores} == {1001, 1002, 1004, 1005, 1006, 1007, 1008}
-    zerado = pgdasd.valores_pela_previa(
+    zerado = conferencia_simples.valores_devidos(
         pa=202610,
         declaracao=_declaracao(_atividade(1, "0.01")),
         rbt12=Decimal("100000.00"),
@@ -130,7 +130,7 @@ def test_previa_soma_por_anexo_e_omite_tributo_zerado() -> None:
 )
 def test_previa_recusa_com_motivo(atividade: dict, anexos: dict, motivo: str) -> None:
     with pytest.raises(pgdasd.ConferenciaNaoSuportada) as erro:
-        pgdasd.valores_pela_previa(
+        conferencia_simples.valores_devidos(
             pa=202610, declaracao=_declaracao(atividade), rbt12=Decimal("1000"), anexos=anexos
         )
     assert erro.value.motivo == motivo
@@ -138,7 +138,7 @@ def test_previa_recusa_com_motivo(atividade: dict, anexos: dict, motivo: str) ->
 
 def test_atividade_com_substituicao_vai_ao_motor_que_recusa() -> None:
     with pytest.raises(NaoSuportado):
-        pgdasd.valores_pela_previa(
+        conferencia_simples.valores_devidos(
             pa=202610,
             declaracao=_declaracao(_atividade(2, "10.00")),
             rbt12=Decimal("1000"),
@@ -153,7 +153,7 @@ def test_substituicao_em_uma_atividade_recusa_o_anexo_inteiro_sem_valor_parcial(
     (`app/tributario/simples_previa.py`, `_recusar_combinacoes`: SIMPLES_ST_NAO_SUPORTADA). Nenhum valor sai.
     """
     with pytest.raises(NaoSuportado) as erro:
-        pgdasd.valores_pela_previa(
+        conferencia_simples.valores_devidos(
             pa=202610,
             declaracao=_declaracao(_atividade(1, "600.00"), _atividade(2, "400.00")),
             rbt12=Decimal("100000.00"),

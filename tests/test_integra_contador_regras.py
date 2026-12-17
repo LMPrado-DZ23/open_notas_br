@@ -307,3 +307,41 @@ async def test_teste_nenhum_abre_conexao_real() -> None:
     async with httpx.AsyncClient(transport=httpx.AsyncHTTPTransport()) as http:
         with pytest.raises(AssertionError, match="rede real"):
             await http.get("https://gateway.apiserpro.serpro.gov.br/integra-contador/v1")
+
+
+# -- CNPJ alfanumérico: sem fonte versionada para o Serpro, recusa com motivo ------------------------------------------
+
+
+async def test_cnpj_alfanumerico_do_contribuinte_e_recusado_com_motivo_sem_chamar(
+    cliente, configuracao
+) -> None:
+    from tests.test_integra_contador_rotas import _cab, _configurar, _simulador, _tenant
+
+    tenant = await _tenant(cliente)
+    await _configurar(cliente, tenant)
+    resposta = await cliente.get(
+        "/v1/integra-contador/pgdasd/declaracoes",
+        params={
+            "ambiente": "simulacao",
+            "contribuinte": "12ABC34501DE35",
+            "ano_calendario": "2026",
+        },
+        headers=_cab(tenant),
+    )
+    assert resposta.status_code == 422
+    assert "CNPJ alfanumérico não aceito" in resposta.json()["detail"]
+    assert _simulador(tenant).chamadas == []
+
+
+async def test_cnpj_alfanumerico_no_corpo_e_recusado_pelo_contrato(cliente, configuracao) -> None:
+    from tests.test_integra_contador_rotas import _cab, _declaracao, _tenant
+
+    tenant = await _tenant(cliente)
+    corpo = _declaracao()
+    corpo["contribuinte"] = "12ABC34501DE35"
+    resposta = await cliente.post(
+        "/v1/integra-contador/pgdasd/declaracoes",
+        json=corpo,
+        headers=_cab(tenant, **{"Idempotency-Key": "alfa-1"}),
+    )
+    assert resposta.status_code == 422

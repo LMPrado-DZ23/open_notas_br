@@ -51,6 +51,36 @@ DOWNLOADS = frozenset(
         "GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
         "GET /v2/recebidos/{chave}/xml",
         "GET /v2/recebidos/{chave}/pdf",
+        "GET /v1/nfag/{chave}/danfag",
+        "GET /v1/nfag/{chave}/xml",
+        "GET /v2/nfag/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v2/nfag/documentos/{referencia}/pdf",
+        "GET /v2/nfag/documentos/{referencia}/xml",
+        "GET /v1/nfcom/{chave}/danfecom",
+        "GET /v1/nfcom/{chave}/xml",
+        "GET /v2/nfcom/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v2/nfcom/documentos/{referencia}/pdf",
+        "GET /v2/nfcom/documentos/{referencia}/xml",
+        "GET /v1/nfgas/{chave}/danfgas",
+        "GET /v1/nfgas/{chave}/xml",
+        "GET /v2/nfgas/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml",
+        "GET /v2/nfgas/documentos/{referencia}/pdf",
+        "GET /v2/nfgas/documentos/{referencia}/xml",
+    }
+)
+#: Os PDF da NFCom, da NFAg e da NFGás desenham o XML do documento e o documento da semente do cenário BOLA (`tests/
+#: seguranca_rotas.py`) é um esqueleto sem `infNFCom`/`infNFAg`/`infNFGas`: o desenho falha para o **dono** também. O
+#: ataque de outro consumidor e de outro tenant (404 igual ao de inexistente) vale para eles; só o controle positivo
+#: ("o vinculado alcança o que o dono alcança") não tem como rodar sem um XML válido na semente. O isolamento é o mesmo
+#: das rotas `/xml` irmãs, que têm o controle positivo.
+_SEM_CONTROLE_POSITIVO = frozenset(
+    {
+        "GET /v1/nfag/{chave}/danfag",
+        "GET /v1/nfcom/{chave}/danfecom",
+        "GET /v1/nfgas/{chave}/danfgas",
+        "GET /v2/nfag/documentos/{referencia}/pdf",
+        "GET /v2/nfcom/documentos/{referencia}/pdf",
+        "GET /v2/nfgas/documentos/{referencia}/pdf",
     }
 )
 _GERACAO = frozenset(
@@ -60,6 +90,9 @@ _GERACAO = frozenset(
         "POST /v1/transportes/cte-os",
         "POST /v1/transportes/cte-simplificado",
         "POST /v1/transportes/mdfe",
+        "POST /v1/nfag",
+        "POST /v1/nfcom",
+        "POST /v1/nfgas",
     }
 )
 #: ZIP da exportação em lote (ADR 0025): isolado **por solicitante**, não só por tenant — o vinculado enxerga só o
@@ -139,7 +172,7 @@ class TestDownloadPorConsumidor:
 
         assert await _foto_de_a(sessao_db, cenario["tenant_a"]) == antes
 
-    @pytest.mark.parametrize("rota", sorted(DOWNLOADS))
+    @pytest.mark.parametrize("rota", sorted(DOWNLOADS - _SEM_CONTROLE_POSITIVO))
     async def test_vinculado_de_a_alcanca_exatamente_o_que_o_dono_de_a_alcanca(
         self, cliente, cenario, consumidores, rota: str
     ) -> None:

@@ -6,7 +6,7 @@ Estabelecimento, Atividade, ReceitaAtividade, Isencao, Reducao, Qualificação T
 ValorDevido), `gerar_das*`, `consultar_*` e `dados_de_dominio` (códigos de tributo e atividades). Os nomes ficam em
 camelCase de propósito: o objeto `declaracao` vai à Receita como veio, sem tradução que pudesse perder campo.
 
-**Conferência pela prévia** (`valores_pela_previa`): a regra f da entrega diz que, com `indicadorComparacao`, a
+**Conferência pela prévia** (`app.integra_contador.conferencia_simples.valores_devidos`, ponto único e trocável): a regra f da entrega diz que, com `indicadorComparacao`, a
 Receita só transmite se `valoresParaComparacao` for exatamente igual ao que ela calcular. O motor calcula com a
 prévia do Simples (`app.tributario.simples_previa`, partilha por anexo) e manda o resultado como valores para
 comparação: divergência de um centavo para a transmissão do lado da Receita (`MSG_ISN_035`), sem efeito. O anexo de
@@ -18,13 +18,12 @@ tributo sem código no domínio do PGDAS-D (CBS e IBS de 2027 em diante).
 
 from __future__ import annotations
 
-from collections import defaultdict
 from decimal import Decimal
 from typing import Annotated, Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from app.tributario.simples_previa import calcular_previa
+from app.integra_contador.identificadores import Cnpj
 
 #: `dados_de_dominio`, "Códigos de Tributo", com o nome da coluna da partilha do motor (Anexos I a V da LC 123).
 CODIGO_DO_TRIBUTO: Final[dict[str, int]] = {
@@ -46,7 +45,6 @@ ATIVIDADES_EXTERIOR: Final = frozenset({3, 6, 8, 28, 29, 30, 31, 32, 33, 38, 39,
 
 #: "Campo deve ser entre 0 e 99999999.99" (`MSG_ISN_010`) e valores com no máximo 2 casas.
 Valor = Annotated[Decimal, Field(ge=0, le=Decimal("99999999.99"), decimal_places=2)]
-Cnpj = Annotated[str, StringConstraints(pattern=r"^[0-9A-Z]{12}[0-9]{2}$")]
 #: Período de apuração AAAAMM (o PGDAS-D 2018 vale a partir de 01/2018).
 Pa = Annotated[int, Field(ge=201801, le=999912)]
 Anexo = Literal["I", "II", "III", "IV", "V"]
@@ -182,85 +180,6 @@ def dados_da_entrega(
     }
 
 
-def valores_pela_previa(
-    *, pa: int, declaracao: Declaracao, rbt12: Decimal, anexos: dict[int, Anexo]
-) -> list[ValorDevido]:
-    """Valores devidos por código de tributo, pela prévia do Simples somada por anexo.
-
-    Erros da prévia (`ErroSimples`: anexo, faixa, teto, vigência) sobem como vieram; o resto do que a prévia não
-    cobre é `ConferenciaNaoSuportada`.
-    """
-    _recusar_fora_da_previa(declaracao)
-    receita_por_anexo: dict[str, Decimal] = defaultdict(Decimal)
-    substituicao: dict[str, bool] = defaultdict(bool)
-    for estabelecimento in declaracao.estabelecimentos:
-        for atividade in estabelecimento.atividades or []:
-            _recusar_atividade(atividade)
-            if atividade.idAtividade not in anexos:
-                raise ConferenciaNaoSuportada(
-                    "ANEXO_NAO_INFORMADO",
-                    f"anexo da atividade {atividade.idAtividade} não informado em conferencia.anexos",
-                )
-            anexo = anexos[atividade.idAtividade]
-            receita_por_anexo[anexo] += atividade.valorAtividade
-            substituicao[anexo] |= atividade.idAtividade in ATIVIDADES_COM_SUBSTITUICAO
-    competencia = f"{str(pa)[:4]}-{str(pa)[4:]}"
-    por_codigo: dict[int, Decimal] = defaultdict(Decimal)
-    for grupo, receita in sorted(receita_por_anexo.items()):
-        previa = calcular_previa(
-            anexo=grupo,
-            competencia=competencia,
-            rbt12=rbt12,
-            receita_mes=receita,
-            substituicao_tributaria=substituicao[grupo],
-        )
-        for parte in previa.partilha:
-            if parte.tributo not in CODIGO_DO_TRIBUTO:
-                raise ConferenciaNaoSuportada(
-                    "TRIBUTO_SEM_CODIGO_NO_PGDASD",
-                    f"a partilha de {competencia} tem {parte.tributo}, que o domínio de tributos do PGDAS-D no "
-                    "Integra Contador (dados_de_dominio, changelog de 2026-11-03) não tem",
-                )
-            por_codigo[CODIGO_DO_TRIBUTO[parte.tributo]] += parte.valor
-    return [
-        ValorDevido(codigoTributo=codigo, valor=valor)
-        for codigo, valor in sorted(por_codigo.items())
-        if valor > 0
-    ]
-
-
-def _recusar_fora_da_previa(declaracao: Declaracao) -> None:
-    fora = {
-        "RECEITA_EXTERNA": declaracao.receitaPaCompetenciaExterno > 0,
-        "REGIME_DE_CAIXA": declaracao.receitaPaCaixaInterno is not None
-        or declaracao.receitaPaCaixaExterno is not None,
-        "VALOR_FIXO": declaracao.valorFixoIcms is not None or declaracao.valorFixoIss is not None,
-        "NAO_OPTANTE": declaracao.naoOptante is not None,
-    }
-    for motivo, presente in fora.items():
-        if presente:
-            raise ConferenciaNaoSuportada(motivo, f"a prévia do Simples não cobre {motivo.lower()}")
-
-
-def _recusar_atividade(atividade: Atividade) -> None:
-    if atividade.idAtividade in ATIVIDADES_EXTERIOR:
-        raise ConferenciaNaoSuportada(
-            "RECEITA_EXTERNA", f"atividade {atividade.idAtividade} é para o exterior"
-        )
-    for receita in atividade.receitasAtividade:
-        if (
-            receita.isencoes
-            or receita.reducoes
-            or receita.qualificacoesTributarias
-            or receita.exigibilidadesSuspensas
-        ):
-            raise ConferenciaNaoSuportada(
-                "QUALIFICACAO_TRIBUTARIA",
-                f"atividade {atividade.idAtividade} com isenção, redução, qualificação ou exigibilidade "
-                "suspensa",
-            )
-
-
 # -- leitura das respostas --------------------------------------------------------------------------------------
 
 
@@ -300,5 +219,4 @@ __all__ = [
     "dados_da_entrega",
     "numero_do_das",
     "numeros_do_indice",
-    "valores_pela_previa",
 ]

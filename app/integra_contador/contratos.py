@@ -31,9 +31,8 @@ from app.core.xml_seguro import ler_xml_externo
 from app.integra_contador import catalogo
 from app.integra_contador import servico as integra
 from app.integra_contador.cliente import Inacessivel, RecusaDefinitiva, Resposta
+from app.integra_contador.identificadores import Cnpj, CnpjOuRaiz, Ni
 
-Cnpj = Annotated[str, StringConstraints(pattern=r"^[0-9A-Z]{12}[0-9]{2}$")]
-Ni = Annotated[str, StringConstraints(pattern=r"^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$")]
 Ano = Annotated[int, Field(ge=2000, le=2099)]
 Uf = Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")]
 Tom = Annotated[str, StringConstraints(pattern=r"^[0-9]{4}$")]
@@ -1074,10 +1073,8 @@ class DebitoMit(_Oficial):
     TrimPostergado: Annotated[int, Field(ge=1, le=4)] | None = None
     AnoDebito: Ano | None = None
     CnpjEstabelecimento: Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")] | None = None
-    CnpjIncorporacao: (
-        Annotated[str, StringConstraints(pattern=r"^([0-9]{6}|[0-9]{14})$")] | None
-    ) = None
-    CnpjScp: Annotated[str, StringConstraints(pattern=r"^[0-9]{14}$")] | None = None
+    CnpjIncorporacao: CnpjOuRaiz | None = None
+    CnpjScp: Cnpj | None = None
     CodigoMunicipioOuro: Annotated[str, StringConstraints(pattern=r"^[0-9]{7}$")] | None = None
     ValorDebito: Valor
 

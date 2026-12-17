@@ -7643,10 +7643,10 @@
             "schema": {
               "type": "string",
               "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
-              "description": "CNPJ do contribuinte",
+              "description": "CNPJ do contribuinte (só dígitos)",
               "title": "Contribuinte"
             },
-            "description": "CNPJ do contribuinte"
+            "description": "CNPJ do contribuinte (só dígitos)"
           },
           {
             "name": "ano_calendario",
@@ -7837,10 +7837,10 @@
             "schema": {
               "type": "string",
               "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
-              "description": "CNPJ do contribuinte",
+              "description": "CNPJ do contribuinte (só dígitos)",
               "title": "Contribuinte"
             },
-            "description": "CNPJ do contribuinte"
+            "description": "CNPJ do contribuinte (só dígitos)"
           },
           {
             "name": "X-API-Key",
@@ -7924,10 +7924,10 @@
             "schema": {
               "type": "string",
               "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
-              "description": "CNPJ do contribuinte",
+              "description": "CNPJ do contribuinte (só dígitos)",
               "title": "Contribuinte"
             },
-            "description": "CNPJ do contribuinte"
+            "description": "CNPJ do contribuinte (só dígitos)"
           },
           {
             "name": "X-API-Key",
@@ -8011,10 +8011,10 @@
             "schema": {
               "type": "string",
               "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
-              "description": "CNPJ do contribuinte",
+              "description": "CNPJ do contribuinte (só dígitos)",
               "title": "Contribuinte"
             },
-            "description": "CNPJ do contribuinte"
+            "description": "CNPJ do contribuinte (só dígitos)"
           },
           {
             "name": "X-API-Key",
@@ -30870,7 +30870,8 @@
           "cnpjCompleto": {
             "type": "string",
             "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
-            "title": "Cnpjcompleto"
+            "title": "Cnpjcompleto",
+            "description": "CNPJ (só dígitos aqui)"
           },
           "valor": {
             "anyOf": [
@@ -33958,7 +33959,8 @@
           "contribuinte": {
             "type": "string",
             "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
-            "title": "Contribuinte"
+            "title": "Contribuinte",
+            "description": "CNPJ (só dígitos aqui)"
           },
           "tipo": {
             "type": "string",
@@ -34325,7 +34327,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^([0-9]{6}|[0-9]{14})$"
+                "pattern": "^([0-9]{6}|[0-9A-Z]{12}[0-9]{2})$"
               },
               {
                 "type": "null"
@@ -34337,7 +34339,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{14}$"
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (só dígitos aqui)"
               },
               {
                 "type": "null"
@@ -36612,7 +36615,8 @@
           "cnpjBeneficiario": {
             "type": "string",
             "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
-            "title": "Cnpjbeneficiario"
+            "title": "Cnpjbeneficiario",
+            "description": "CNPJ (só dígitos aqui)"
           },
           "tipoBeneficiario": {
             "type": "integer",
@@ -40066,7 +40070,8 @@
           "cnpjCompleto": {
             "type": "string",
             "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
-            "title": "Cnpjcompleto"
+            "title": "Cnpjcompleto",
+            "description": "CNPJ (só dígitos aqui)"
           },
           "atividades": {
             "anyOf": [
@@ -40095,7 +40100,8 @@
           "cnpjCompleto": {
             "type": "string",
             "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
-            "title": "Cnpjcompleto"
+            "title": "Cnpjcompleto",
+            "description": "CNPJ (só dígitos aqui)"
           },
           "estoqueInicial": {
             "anyOf": [
@@ -43336,7 +43342,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9A-Z]{12}[0-9]{2}$"
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (só dígitos aqui)"
               },
               {
                 "type": "null"
@@ -43556,7 +43563,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9A-Z]{12}[0-9]{2}$"
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (só dígitos aqui)"
               },
               {
                 "type": "null"
@@ -52571,7 +52579,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9A-Z]{12}[0-9]{2}$"
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (só dígitos aqui)"
               },
               {
                 "type": "null"
@@ -56694,7 +56703,7 @@
           },
           "outorgado": {
             "type": "string",
-            "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$",
+            "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
             "title": "Outorgado",
             "description": "CPF ou CNPJ do procurador (o autor do pedido)"
           }
@@ -65900,13 +65909,13 @@
           },
           "procurador": {
             "type": "string",
-            "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$",
+            "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
             "title": "Procurador",
             "description": "CPF ou CNPJ do procurador que assinou o termo (autor do pedido)"
           },
           "contribuinte": {
             "type": "string",
-            "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$",
+            "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
             "title": "Contribuinte",
             "description": "CPF ou CNPJ do contribuinte do envelope"
           },
@@ -67111,7 +67120,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$"
+                "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
+                "description": "CPF ou CNPJ (só dígitos aqui)"
               },
               {
                 "type": "null"
@@ -69444,7 +69454,7 @@
           },
           "contribuinte": {
             "type": "string",
-            "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$",
+            "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
             "title": "Contribuinte",
             "description": "CPF ou CNPJ do contribuinte"
           },
@@ -69452,7 +69462,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$"
+                "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
+                "description": "CPF ou CNPJ (só dígitos aqui)"
               },
               {
                 "type": "null"
@@ -69738,7 +69749,7 @@
           },
           "contribuinte": {
             "type": "string",
-            "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$",
+            "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
             "title": "Contribuinte",
             "description": "CPF ou CNPJ do contribuinte"
           },
@@ -69746,7 +69757,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$"
+                "pattern": "^([0-9A-Z]{12}[0-9]{2}|[0-9]{11})$",
+                "description": "CPF ou CNPJ (só dígitos aqui)"
               },
               {
                 "type": "null"

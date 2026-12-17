@@ -1840,7 +1840,7 @@ Apaga a credencial do Integra Contador; idempotente
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `ambiente` | query | sim | simulacao\|producao | simulacao (simulador em processo) ou producao (gateway do Serpro) |
-| `contribuinte` | query | sim | string | CNPJ do contribuinte |
+| `contribuinte` | query | sim | string | CNPJ do contribuinte (só dígitos) |
 | `ano_calendario` | query | não | string |  |
 | `periodo_apuracao` | query | não | string |  |
 
@@ -1871,7 +1871,7 @@ Corpo: `application/json`: DeclaracaoIn
 |---|---|---|---|---|
 | `periodo_apuracao` | query | sim | string |  |
 | `ambiente` | query | sim | simulacao\|producao | simulacao (simulador em processo) ou producao (gateway do Serpro) |
-| `contribuinte` | query | sim | string | CNPJ do contribuinte |
+| `contribuinte` | query | sim | string | CNPJ do contribuinte (só dígitos) |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -1884,7 +1884,7 @@ Declaração e recibo pelo número, em PDF base64 (CONSDECREC15)
 |---|---|---|---|---|
 | `numero_declaracao` | path | sim | string |  |
 | `ambiente` | query | sim | simulacao\|producao | simulacao (simulador em processo) ou producao (gateway do Serpro) |
-| `contribuinte` | query | sim | string | CNPJ do contribuinte |
+| `contribuinte` | query | sim | string | CNPJ do contribuinte (só dígitos) |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -1897,7 +1897,7 @@ Extrato do DAS, em PDF base64 (CONSEXTRATO16)
 |---|---|---|---|---|
 | `numero_das` | path | sim | string |  |
 | `ambiente` | query | sim | simulacao\|producao | simulacao (simulador em processo) ou producao (gateway do Serpro) |
-| `contribuinte` | query | sim | string | CNPJ do contribuinte |
+| `contribuinte` | query | sim | string | CNPJ do contribuinte (só dígitos) |
 
 - `200`: Successful Response
 - `422`: Validation Error

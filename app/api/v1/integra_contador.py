@@ -38,6 +38,7 @@ from app.core import auditoria
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente, OrigemErro, definicao
 from app.core.config import Settings, get_settings
 from app.core.idempotencia import travar
+from app.core.identificadores import REGEX_CNPJ
 from app.db.models.integra_contador import (
     CredencialIntegraContador,
     LimiteIntegraContador,
@@ -45,9 +46,10 @@ from app.db.models.integra_contador import (
 )
 from app.db.models.tenant import Tenant
 from app.db.session import get_session, obter_sessionmaker
-from app.integra_contador import catalogo, consumo, contratos, pgdasd
+from app.integra_contador import catalogo, conferencia_simples, consumo, contratos, pgdasd
 from app.integra_contador import servico as integra
 from app.integra_contador.cliente import Identificacao, Resposta
+from app.integra_contador.identificadores import Cnpj, Ni, exigir_numerico
 from app.tributario.simples import ErroSimples
 from notasbr.cadastros import cnpj_valido, normalizar_cnpj
 
@@ -58,7 +60,6 @@ PREFIXO = "/integra-contador"
 
 Ambiente = Literal["simulacao", "producao"]
 Periodo = Annotated[str, StringConstraints(pattern=r"^20[0-9]{2}(0[1-9]|1[0-2])$")]
-Cnpj = Annotated[str, StringConstraints(pattern=r"^[0-9A-Z]{12}[0-9]{2}$")]
 NumeroDe17 = Annotated[str, StringConstraints(pattern=r"^[0-9]{17}$")]
 
 
@@ -448,6 +449,9 @@ CABECALHO_AVISO = "X-Integra-Contador-Aviso"
 
 
 def _identificacao(numero: str) -> Identificacao:
+    numero = exigir_numerico(
+        numero
+    )  # CNPJ alfanumérico: sem fonte do Serpro, recusa antes de qualquer chamada
     return Identificacao(numero, contratos.tipo_ni(numero))
 
 
@@ -526,7 +530,7 @@ def _exigir_escrita_habilitada(contexto: _Contexto, ambiente: str) -> None:
 
 
 _AMBIENTE = Query(description="simulacao (simulador em processo) ou producao (gateway do Serpro)")
-_CONTRIBUINTE = Query(pattern=r"^[0-9A-Z]{12}[0-9]{2}$", description="CNPJ do contribuinte")
+_CONTRIBUINTE = Query(pattern=REGEX_CNPJ, description="CNPJ do contribuinte (só dígitos)")
 
 
 @router.get(
@@ -616,7 +620,7 @@ def _valores(pedido: DeclaracaoIn) -> list[pgdasd.ValorDevido]:
     if conferencia.previa is None:
         return list(conferencia.valores or [])
     try:
-        return pgdasd.valores_pela_previa(
+        return conferencia_simples.valores_devidos(
             pa=int(pedido.periodo_apuracao),
             declaracao=pedido.declaracao,
             rbt12=conferencia.previa.rbt12,
@@ -980,7 +984,7 @@ async def ler_consumo(
 
 # -- Autentica Procurador -----------------------------------------------------------------------------------------
 
-NiPessoa = Annotated[str, StringConstraints(pattern=r"^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$")]
+NiPessoa = Ni
 
 
 class TermoProcuradorIn(BaseModel):
