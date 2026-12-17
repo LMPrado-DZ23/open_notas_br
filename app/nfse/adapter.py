@@ -610,7 +610,7 @@ class SefinMockAdapter:
             antiga, c_motivo, x_motivo = substituida
             self._substituidas.add(antiga)
             self._eventos[(antiga, "105102", 1)] = _evento_105102(
-                antiga, chave, c_motivo, x_motivo, versao, dps_assinada
+                antiga, chave, c_motivo, x_motivo, versao, dps_assinada, tp_amb(self.ambiente)
             )
         return resposta
 
@@ -637,7 +637,9 @@ class SefinMockAdapter:
         self.chamadas.append(("registrar_evento", (chave, pedido_assinado)))
         # O evento registrado sai na versão do pedido, como a SEFIN do endpoint daquela versão faria.
         versao = _versao_para_o_duble(pedido_assinado)
-        codigo, pedido, assinatura = _pedido_para_o_duble(chave, pedido_assinado, versao)
+        codigo, pedido, assinatura = _pedido_para_o_duble(
+            chave, pedido_assinado, versao, tp_amb(self.ambiente)
+        )
         sequencia = 1 + sum(item[:2] == (chave, codigo) for item in self._eventos)
         xml = _evento_registrado(chave, codigo, sequencia, versao, pedido, assinatura)
         self._eventos[(chave, codigo, sequencia)] = xml
@@ -718,7 +720,7 @@ def _evento_registrado(
 
 
 def _pedido_para_o_duble(
-    chave: str, pedido_assinado: bytes, versao: VersaoLeiaute
+    chave: str, pedido_assinado: bytes, versao: VersaoLeiaute, ambiente: str
 ) -> tuple[str, str, str]:
     """`(código, pedRegEvento, Signature)` do pedido recebido. A assinatura dele ocupa o lugar da do Sistema Nacional.
 
@@ -730,7 +732,7 @@ def _pedido_para_o_duble(
 
     minimo = (
         "101101",
-        f'<pedRegEvento versao="{versao.value}"><infPedReg Id="PRE{chave}101101"><tpAmb>2</tpAmb>'
+        f'<pedRegEvento versao="{versao.value}"><infPedReg Id="PRE{chave}101101"><tpAmb>{ambiente}</tpAmb>'
         f"<chNFSe>{chave}</chNFSe><e101101/></infPedReg></pedRegEvento>",
         "",
     )
@@ -756,15 +758,16 @@ def _evento_105102(
     x_motivo: str | None,
     versao: VersaoLeiaute,
     dps: bytes,
+    ambiente: str,
 ) -> bytes:
     """Evento de cancelamento por substituição como o dublê o devolve na consulta de eventos da nota antiga.
 
-    Ambiente e autor são os da DPS. Sem `Signature`: não há pedido assinado de onde copiá-la.
+    Ambiente e autor são os da DPS (sem `tpAmb` nela, o do dublê). Sem `Signature`: não há pedido assinado de onde copiá-la.
     """
     from notasbr.xml_util import navegar, parse_seguro, texto_em
 
     inf = navegar(parse_seguro(dps), "infDPS")
-    tp_amb = texto_em(inf, "tpAmb") or "2"
+    da_nota = texto_em(inf, "tpAmb") or ambiente
     autor = texto_em(inf, "prest/CNPJ") or "0" * 14
     descricao = f"<xMotivo>{escape(x_motivo)}</xMotivo>" if x_motivo else ""
     return _evento_registrado(
@@ -772,7 +775,7 @@ def _evento_105102(
         "105102",
         1,
         versao,
-        f'<pedRegEvento versao="{versao.value}"><infPedReg Id="PRE{antiga}105102"><tpAmb>{tp_amb}</tpAmb>'
+        f'<pedRegEvento versao="{versao.value}"><infPedReg Id="PRE{antiga}105102"><tpAmb>{da_nota}</tpAmb>'
         f"<verAplic>duble</verAplic><dhEvento>{DH_EVENTO_DO_DUBLE}</dhEvento><CNPJAutor>{autor}</CNPJAutor>"
         f"<chNFSe>{antiga}</chNFSe><e105102><xDesc>Cancelamento de NFS-e por Substituição</xDesc>"
         f"<cMotivo>{c_motivo}</cMotivo>{descricao}<chSubstituta>{substituta}</chSubstituta>"
