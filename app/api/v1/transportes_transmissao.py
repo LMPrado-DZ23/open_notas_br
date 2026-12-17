@@ -68,7 +68,7 @@ from app.core.circuit import CircuitoAberto
 from app.core.idempotencia import travar
 from app.core.identificadores import ChaveDeAcesso
 from app.core.resiliencia import chave_sefaz, executar, registro_padrao
-from app.core.retorno_de_evento import RESERVA_DO_EVENTO
+from app.core.retorno_de_evento import EM_VOO, RESERVA_DA_EMISSAO
 from app.core.transmissao import (
     exigir_escopo_de_transmissao,
     exigir_producao_habilitada,
@@ -259,15 +259,6 @@ async def _url_do_servico(
             detalhe=f"sem endpoint de {perfil.rotulo} para {uf.upper()} no ambiente {ambiente.value}",
         )
     return url
-
-
-#: `mensagem_status` da linha gravada **antes** da rede: a tentativa está com o autorizador. Com `SEM_CONF` (o
-#: desfecho ainda não é conhecido) e `updated_at` dentro de `RESERVA_DA_EMISSAO`, a repetição responde
-#: `IDEMPOTENCIA_EM_ANDAMENTO` sem enviar; vencida (o processo caiu no meio), vale o `SEM_CONF`: consultar a chave.
-EM_VOO = "transmissão em andamento: aguardando o autorizador"
-#: O mesmo prazo da reserva do evento (`app.core.retorno_de_evento`): seis vezes o timeout do transporte, sem nova
-#: tentativa; só vence se o processo caiu no meio.
-RESERVA_DA_EMISSAO = RESERVA_DO_EVENTO
 
 
 def _em_voo(documento: FiscalDocument, *, vigente: bool) -> bool:

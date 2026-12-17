@@ -46,6 +46,7 @@ from app.db.models.invoice import (
     NfeManifestacao,
 )
 from app.db.models.municipio import MunicipioNFSe
+from app.db.models.nf3e import NumeracaoNF3e
 from app.db.models.nfce_cancelamento import NfceCancelamento
 from app.db.models.nfce_consulta_recibo import NfceConsultaRecibo
 from app.db.models.nfce_regularizacao import NfceRegularizacao
@@ -102,6 +103,7 @@ __all__ = [
     "NfeEventoRTC",
     "NfeManifestacao",
     "NfseLoteMunicipal",
+    "NumeracaoNF3e",
     "NumeracaoNFe",
     "OrigemFatura",
     "Papel",

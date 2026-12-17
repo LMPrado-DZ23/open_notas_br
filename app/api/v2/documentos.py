@@ -56,7 +56,7 @@ from app.core.ambiente import ambiente_do_contrato_v2, tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.circuit import CircuitoAberto
 from app.core.config import Settings, get_settings
-from app.core.cota_emissao import CotaDeEmissaoExcedida, EmissaoCota, LimitadorIndisponivel
+from app.core.cota_emissao import EmissaoCota, exigir_cota
 from app.core.fiscal import FUSO_BRASILIA
 from app.core.idempotencia import travar
 from app.core.rejeicoes import com_orientacao
@@ -187,6 +187,12 @@ class EventoV2Out(BaseModel):
 
 def _modelo_com_motor(modelo: ModeloV2) -> Modelo:
     cfg = MODELOS[modelo]
+    if cfg.motor_proprio:
+        # As rotas do motor próprio são literais e vêm antes destas; o que chega aqui ele não tem.
+        raise ErroDeCliente(
+            CodigoErro.CAPACIDADE_INDISPONIVEL,
+            detalhe=f"esta operação não existe para o modelo {modelo} no contrato v2",
+        )
     if not cfg.motor_v2:
         raise ErroDeCliente(
             CodigoErro.MODELO_SEM_MOTOR,
@@ -369,18 +375,9 @@ async def _certificado_ativo(db: AsyncSession, tenant: Tenant):
 
 
 async def _verificar_cota(cota: EmissaoCota, tenant: Tenant) -> None:
-    try:
-        await cota.verificar(str(tenant.id))
-    except CotaDeEmissaoExcedida as exc:
-        raise ErroDeCliente(
-            CodigoErro.COTA_EXCEDIDA,
-            detalhe=f"cota de emissão excedida; tente de novo em {exc.retry_after_s}s",
-        ) from exc
-    except LimitadorIndisponivel as exc:
-        raise ErroDeCliente(
-            CodigoErro.LIMITADOR_INDISPONIVEL,
-            detalhe=f"não foi possível contar a cota de emissão; repita em {exc.retry_after_s}s",
-        ) from exc
+    """Recusa com `CodigoErro.COTA_EXCEDIDA` ou `CodigoErro.LIMITADOR_INDISPONIVEL` (a página do v2 lista o que é
+    citado aqui)."""
+    await exigir_cota(cota, str(tenant.id))
 
 
 # ---------------------------------------------------------------------------- versão e capacidades
@@ -392,7 +389,15 @@ async def versao_v2() -> dict[str, Any]:
         "api": APP_VERSION,
         "contrato": 2,
         "commit": os.environ.get("GIT_COMMIT") or None,
-        "leiautes": [{"modelo": "nfe", **LEIAUTE_NFE}, {"modelo": "nfce", **LEIAUTE_NFE}],
+        "leiautes": [
+            {"modelo": "nfe", **LEIAUTE_NFE},
+            {"modelo": "nfce", **LEIAUTE_NFE},
+            *(
+                {"modelo": str(cfg.slug), **cfg.leiaute}
+                for cfg in MODELOS.values()
+                if cfg.leiaute is not None
+            ),
+        ],
     }
 
 
@@ -408,16 +413,20 @@ async def capacidades(tenant: Tenant = Depends(tenant_atual)) -> dict[str, Any]:
                 "motor_v1": cfg.motor_v1,
                 "ambientes": ["simulacao", "homologacao"] if cfg.motor_v2 else [],
                 "producao_habilitada": str(cfg.slug) in (tenant.producao_modelos or []),
-                "leiaute": LEIAUTE_NFE if cfg.motor_v2 else None,
+                "leiaute": cfg.leiaute or (LEIAUTE_NFE if cfg.motor_v2 else None),
                 # ONB-042/043: serviços do modelo no v2. Contingência: as modalidades e o que o motor faz
                 # em cada uma estão em GET /v2/{modelo}/contingencia; nenhuma é transmitida ainda.
                 "servicos": {
-                    "inutilizacao": cfg.motor_v2,
-                    "series": cfg.motor_v2,
-                    "status_servico": cfg.motor_v2,
+                    "inutilizacao": cfg.motor_v2 and not cfg.motor_proprio,
+                    "series": cfg.motor_v2 and not cfg.motor_proprio,
+                    "status_servico": cfg.motor_v2 and not cfg.motor_proprio,
                     "contingencia_transmitida": False,
                 },
-                "conteudo_fiscal": CAPACIDADES if cfg.motor_v2 else None,
+                "conteudo_fiscal": (
+                    cfg.conteudo_fiscal.model_dump(mode="json")
+                    if cfg.conteudo_fiscal is not None
+                    else (CAPACIDADES if cfg.motor_v2 else None)
+                ),
                 "eventos": [
                     {
                         "tipo": evento.tipo,

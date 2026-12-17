@@ -22,6 +22,7 @@ from app.core.modelos_producao import (
     MODELO_CTE,
     MODELO_CTEOS,
     MODELO_MDFE,
+    MODELO_NF3E,
     MODELO_NFCE,
     MODELO_NFE,
     MODELO_NFSE_MUNICIPAL,
@@ -41,11 +42,12 @@ _MODELO_DO_CODIGO = {
     "57": MODELO_CTE,
     "67": MODELO_CTEOS,
     "58": MODELO_MDFE,
+    "66": MODELO_NF3E,
 }
 
 
 def modelo_do_codigo(codigo: str) -> str:
-    """`mod` ("55", "65", "57", "67", "58") → slug de `producao_modelos`.
+    """`mod` ("55", "65", "57", "67", "58", "66") → slug de `producao_modelos`.
 
     Código fora da tabela volta como está: nenhum slug habilitável coincide com ele, então a produção é recusada
     (falha fechada) e a homologação segue.
@@ -132,6 +134,7 @@ __all__ = [
     "MODELO_CTE",
     "MODELO_CTEOS",
     "MODELO_MDFE",
+    "MODELO_NF3E",
     "MODELO_NFCE",
     "MODELO_NFE",
     "MODELO_NFSE_MUNICIPAL",

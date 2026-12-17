@@ -28,6 +28,11 @@ from app.db.models.enums import TipoDocumento
 from app.db.models.webservice_sefaz import ServicoSefaz
 from app.mdfe import autorizacao as mdfe_autorizacao
 from app.mdfe.transmissao import enviar as enviar_mdfe
+from app.nf3e import SCHEMA_RETORNO as SCHEMA_RET_NF3E
+from app.nf3e import ErroNF3e, validar_no_schema
+from app.nf3e import autorizacao as nf3e_autorizacao
+from app.nf3e.servico import RespostaForaDoLeiaute
+from app.nf3e.transmissao import enviar as enviar_nf3e
 from app.nfe.lote import montar_enviNFe
 from app.nfe.servico import interpretar_autorizacao
 from app.nfe.transporte import ClienteSefaz, RespostaSefaz, TransporteSOAP
@@ -176,6 +181,32 @@ def _interpretar_cte(resposta: RespostaSefaz, assinado: bytes, chave: str) -> Re
     )
 
 
+async def _enviar_nf3e(transporte: TransporteSOAP, url: str, assinado: bytes) -> RespostaSefaz:
+    """`retNF3e` validado no XSD ainda dentro do envio: fora do leiaute é como não ter resposta (incerto)."""
+    resposta = await enviar_nf3e(transporte, url=url, nf3e_assinada=assinado)
+    try:
+        validar_no_schema(resposta.elemento, SCHEMA_RET_NF3E, rotulo="retNF3e")
+    except ErroNF3e as exc:
+        raise RespostaForaDoLeiaute(str(exc)) from exc
+    return resposta
+
+
+def _interpretar_nf3e(resposta: RespostaSefaz, assinado: bytes, chave: str) -> RetornoTransmissao:
+    resultado = nf3e_autorizacao.interpretar_retorno(resposta.elemento)
+    return _protocolo_da_chave(
+        cstat=resultado.cstat,
+        motivo=resultado.motivo,
+        chave_retorno=resultado.chave,
+        protocolo=resultado.protocolo,
+        protocolo_xml=resultado.protocolo_xml,
+        # `proc` já valida o `nf3eProc` no XSD (`montar_proc`).
+        proc=lambda: resultado.proc(assinado),
+        validar_proc=lambda _proc: None,
+        assinado=assinado,
+        chave=chave,
+    )
+
+
 PERFIS: dict[str, PerfilTransmissao] = {
     "55": PerfilTransmissao(
         "55",
@@ -224,6 +255,15 @@ PERFIS: dict[str, PerfilTransmissao] = {
         lambda transporte, url, assinado: enviar_mdfe(transporte, url=url, mdfe_assinado=assinado),
         _interpretar_mdfe,
     ),
+    "66": PerfilTransmissao(
+        "66",
+        TipoDocumento.NF3E.value,
+        "NF3e",
+        ServicoSefaz.NF3E_RECEPCAO_SINC,
+        "nf3e-autorizacao",
+        _enviar_nf3e,
+        _interpretar_nf3e,
+    ),
 }
 
 
@@ -244,14 +284,14 @@ PERFIL_CTE_SIMPLIFICADO = PerfilTransmissao(
 
 
 #: Duplicidade da mesma chave: NF-e/NFC-e "204 Duplicidade de NF-e" (MOC 7.0 Anexo I, regra 2B08-20), MDF-e
-#: "204 Duplicidade de MDFe [nProt][dhAut]" (MOC MDF-e 3.00b Anexo I, regra F82) e CT-e "204 Duplicidade de CTe
-#: [nProt][dhAut]" (MOC CT-e 4.00 Anexo I, regra G158). O documento pode estar autorizado:
+#: "204 Duplicidade de MDFe [nProt][dhAut]" (MOC MDF-e 3.00b Anexo I, regra F82), CT-e "204 Duplicidade de CTe
+#: [nProt][dhAut]" (MOC CT-e 4.00 Anexo I, regra G158) e NF3e "204 Duplicidade de NF3e [nProt][dhAut]" (MOC NF3e 1.00a Anexo I, regra G46). O documento pode estar autorizado:
 #: o desfecho é por consulta da chave, nunca rejeição. 539 (mesmo número, outra chave) é rejeição de verdade.
 CSTAT_DUPLICIDADE = frozenset({"204"})
 
 
 def perfil_de(modelo: str) -> PerfilTransmissao:
-    """Perfil do modelo, ou erro de domínio: 55, 57, 58, 65 e 67 têm transmissão posterior aqui."""
+    """Perfil do modelo, ou erro de domínio: 55, 57, 58, 65, 66 e 67 têm transmissão posterior aqui."""
     perfil = PERFIS.get(modelo)
     if perfil is None:
         raise ErroDeCliente(

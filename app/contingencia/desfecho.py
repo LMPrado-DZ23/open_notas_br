@@ -36,6 +36,8 @@ def como_consultar(linha: DocumentoContingencia) -> str:
             f"GET /v1/transportes/consulta?documento={documento}&chave={linha.chave}&uf={linha.uf}"
             f"&ambiente={linha.ambiente}"
         )
+    if linha.modelo == "66":
+        return f"POST /v1/nf3e/{linha.chave}/consultar"
     rota = "nfce" if linha.modelo == "65" else "nfe"
     return f"POST /v1/{rota}/{linha.chave}/reconciliar?uf={linha.uf}"
 

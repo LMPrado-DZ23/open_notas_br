@@ -192,7 +192,7 @@ Operações que o motor oferece por documento, UF e ambiente, com o estado de ca
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
-| `modelo` | query | não | string | 55, 65, 57, 67, 58, nfse-nacional, nfse-municipal |
+| `modelo` | query | não | string | 55, 65, 57, 67, 58, 66, nfse-nacional, nfse-municipal |
 | `uf` | query | não | string | sigla da UF |
 | `ambiente` | query | não | homologacao\|producao |  |
 
@@ -582,7 +582,7 @@ Documentos emitidos em contingência, com prazo de transmissão e situação
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `status` | query | não | pendente\|autorizada\|rejeitada\|sem_confirmacao\|epec_recusado |  |
-| `modelo` | query | não | 55\|57\|58\|65\|67 |  |
+| `modelo` | query | não | 55\|57\|58\|65\|66\|67 |  |
 
 - `200`: Successful Response
 - `422`: Validation Error
@@ -627,7 +627,7 @@ Transmite ao autorizador normal o documento emitido em contingência (mesma chav
 
 ### `GET /v1/contingencia/{chave}/representacao`
 
-DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência
+DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE ou DANF3E do documento em contingência
 
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
@@ -639,6 +639,117 @@ DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência
 - `422`: Validation Error
 
 ## contrato-v2
+
+### `POST /v2/nf3e/documentos`
+
+Emite a NF3e: confere, monta, assina, valida no XSD e transmite
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: NF3eV2In
+
+- `201`: Successful Response
+- `200`: Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir
+- `409`: Referência com outro corpo, ou tentativa anterior não final
+- `422`: Pedido inválido, total ou tributo divergente, fora do leiaute
+- `504`: Autorizador sem resposta: reconsulte antes de qualquer reenvio
+
+### `GET /v2/nf3e/documentos/{referencia}`
+
+Estado da NF3e com prova, sem ir à autoridade
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nf3e/documentos/{referencia}/reconsultar`
+
+Consulta a autoridade (NF3eConsulta) e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nf3e/documentos/{referencia}/xml`
+
+XML autorizado com o protocolo (nf3eProc)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem prova
+- `422`: Validation Error
+
+### `GET /v2/nf3e/documentos/{referencia}/pdf`
+
+DANF3E gerado do XML; sem prova, com a marca de sem valor fiscal
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `409`: Sem XML
+- `422`: Validation Error
+
+### `POST /v2/nf3e/documentos/{referencia}/eventos`
+
+Pede o cancelamento (110111) da NF3e, com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+Corpo: `application/json`: EventoV2In
+
+- `201`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nf3e/documentos/{referencia}/eventos`
+
+Linha do tempo de eventos com prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v2/nf3e/documentos/{referencia}/eventos/{idempotencia}/reconsultar`
+
+Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `idempotencia` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v2/nf3e/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`
+
+XML do evento com o protocolo (procEventoNF3e)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `referencia` | path | sim | string |  |
+| `tipo` | path | sim | string |  |
+| `sequencia` | path | sim | integer |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
 
 ### `GET /v2/version`
 
@@ -1509,6 +1620,83 @@ Obter
 | Parâmetro | Em | Obrigatório | Tipo | Descrição |
 |---|---|---|---|---|
 | `codigo_ibge` | path | sim | string |  |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+## nf3e
+
+### `POST /v1/nf3e/emitir`
+
+Emite a NF3e: numera, confere, assina, valida no XSD, transmite e grava a prova
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | sim | string |  |
+
+Corpo: `application/json`: NF3eEmissaoIn
+
+- `201`: Successful Response
+- `200`: A `Idempotency-Key` já emitiu esta NF3e: a situação gravada, sem reenvio
+- `409`: Mesma `Idempotency-Key` em transmissão, ou usada com outro corpo
+- `422`: Pedido inválido, tributo ou total divergente, fora do leiaute
+- `501`: Sem endpoint da NF3e para a UF e o ambiente
+- `502`: O autorizador recusou o envelope (SOAP Fault): o documento não foi recebido
+- `504`: Sem resposta válida (queda ou retorno fora do leiaute): consulte antes de reenviar; com `pode_ter_sido_processada: false`, circuito aberto e nada foi enviado
+
+### `GET /v1/nf3e/{chave}`
+
+Situação da NF3e gravada neste tenant
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso da NF3e (44 posições) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/nf3e/{chave}/xml`
+
+XML da NF3e gravada (nf3eProc quando autorizada; o assinado quando não)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso da NF3e (44 posições) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `GET /v1/nf3e/{chave}/pdf`
+
+DANF3E gerado do XML guardado (sem prova, com a marca de sem valor fiscal)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso da NF3e (44 posições) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nf3e/{chave}/consultar`
+
+Consulta a NF3e no autorizador (NF3eConsulta) e grava o veredito com prova; nunca reenvia
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso da NF3e (44 posições) |
+
+- `200`: Successful Response
+- `422`: Validation Error
+
+### `POST /v1/nf3e/{chave}/cancelar`
+
+Cancela a NF3e autorizada (evento 110111)
+
+| Parâmetro | Em | Obrigatório | Tipo | Descrição |
+|---|---|---|---|---|
+| `chave` | path | sim | string | chave de acesso da NF3e (44 posições) |
+
+Corpo: `application/json`: CancelamentoNF3eIn
 
 - `200`: Successful Response
 - `422`: Validation Error

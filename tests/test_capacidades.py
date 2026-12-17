@@ -82,7 +82,7 @@ class TestMatriz:
             )
         assert sum(documento["resumo"].values()) == len(esperadas)
 
-    async def test_sem_modelo_devolve_os_sete_documentos(self, cliente, cabecalho) -> None:
+    async def test_sem_modelo_devolve_os_oito_documentos(self, cliente, cabecalho) -> None:
         corpo = (await cliente.get("/v1/capacidades", headers=cabecalho)).json()
         assert [d["modelo"] for d in corpo["documentos"]] == list(DOCUMENTOS)
         arquivo = json.loads(gerar_capacidades.SAIDA.read_text(encoding="utf-8"))
@@ -168,6 +168,32 @@ class TestRecorte:
         assert (await consulta("nfse-nacional", "GO", "homologacao"))[
             "servicos_registrados"
         ] is None
+
+    async def test_nf3e_e_documento_de_sefaz_com_servicos_registrados(
+        self, cliente, cabecalho, sessao_db
+    ) -> None:
+        """A NF3e (66) tem endpoints em `webservices_sefaz`: o recorte por UF e ambiente vale para ela."""
+        for servico in (ServicoSefaz.NF3E_RECEPCAO_SINC, ServicoSefaz.NF3E_CONSULTA):
+            sessao_db.add(
+                WebserviceSefaz(
+                    uf="MG",
+                    modelo="66",
+                    ambiente="2",
+                    servico=servico,
+                    url="https://homologacao.sefaz.invalida/nf3e/ws",
+                    versao_soap="1.2",
+                    fonte_url="https://dfe-portal.svrs.rs.gov.br/NF3E/Servicos",
+                )
+            )
+        await sessao_db.commit()
+        resposta = await cliente.get(
+            "/v1/capacidades?modelo=66&uf=MG&ambiente=homologacao", headers=cabecalho
+        )
+        assert resposta.status_code == 200, resposta.text
+        (documento,) = resposta.json()["documentos"]
+        assert documento["nome"] == "NF3e (66)"
+        assert documento["servicos_registrados"] == ["NF3eConsulta", "NF3eRecepcaoSinc"]
+        assert documento["credenciamento"] is None, "sem roteiro de credenciamento da NF3e na fonte"
 
     async def test_sem_uf_ou_sem_ambiente_nao_ha_recorte(
         self, cliente, cabecalho, sessao_db

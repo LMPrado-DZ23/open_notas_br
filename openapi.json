@@ -75,6 +75,410 @@
         }
       }
     },
+    "/v1/nf3e/emitir": {
+      "post": {
+        "tags": [
+          "nf3e"
+        ],
+        "summary": "Emite a NF3e: numera, confere, assina, valida no XSD, transmite e grava a prova",
+        "operationId": "emitir_nf3e_v1_nf3e_emitir_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NF3eEmissaoIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NF3eOut"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "A `Idempotency-Key` já emitiu esta NF3e: a situação gravada, sem reenvio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NF3eOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Mesma `Idempotency-Key` em transmissão, ou usada com outro corpo"
+          },
+          "422": {
+            "description": "Pedido inválido, tributo ou total divergente, fora do leiaute"
+          },
+          "501": {
+            "description": "Sem endpoint da NF3e para a UF e o ambiente"
+          },
+          "502": {
+            "description": "O autorizador recusou o envelope (SOAP Fault): o documento não foi recebido"
+          },
+          "504": {
+            "description": "Sem resposta válida (queda ou retorno fora do leiaute): consulte antes de reenviar; com `pode_ter_sido_processada: false`, circuito aberto e nada foi enviado"
+          }
+        }
+      }
+    },
+    "/v1/nf3e/{chave}": {
+      "get": {
+        "tags": [
+          "nf3e"
+        ],
+        "summary": "Situação da NF3e gravada neste tenant",
+        "operationId": "obter_nf3e_v1_nf3e__chave__get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso da NF3e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NF3eOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nf3e/{chave}/xml": {
+      "get": {
+        "tags": [
+          "nf3e"
+        ],
+        "summary": "XML da NF3e gravada (nf3eProc quando autorizada; o assinado quando não)",
+        "operationId": "xml_nf3e_v1_nf3e__chave__xml_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso da NF3e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/xml": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nf3e/{chave}/pdf": {
+      "get": {
+        "tags": [
+          "nf3e"
+        ],
+        "summary": "DANF3E gerado do XML guardado (sem prova, com a marca de sem valor fiscal)",
+        "operationId": "pdf_nf3e_v1_nf3e__chave__pdf_get",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso da NF3e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nf3e/{chave}/consultar": {
+      "post": {
+        "tags": [
+          "nf3e"
+        ],
+        "summary": "Consulta a NF3e no autorizador (NF3eConsulta) e grava o veredito com prova; nunca reenvia",
+        "operationId": "consultar_nf3e_v1_nf3e__chave__consultar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso da NF3e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NF3eOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nf3e/{chave}/cancelar": {
+      "post": {
+        "tags": [
+          "nf3e"
+        ],
+        "summary": "Cancela a NF3e autorizada (evento 110111)",
+        "operationId": "cancelar_nf3e_v1_nf3e__chave__cancelar_post",
+        "parameters": [
+          {
+            "name": "chave",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+              "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)",
+              "title": "Chave"
+            },
+            "description": "chave de acesso da NF3e (44 posições)"
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelamentoNF3eIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NF3eOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/health/live": {
       "get": {
         "tags": [
@@ -8811,6 +9215,7 @@
                     "57",
                     "58",
                     "65",
+                    "66",
                     "67"
                   ],
                   "type": "string"
@@ -9078,7 +9483,7 @@
         "tags": [
           "contingencia"
         ],
-        "summary": "DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência",
+        "summary": "DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE ou DANF3E do documento em contingência",
         "operationId": "representacao_v1_contingencia__chave__representacao_get",
         "parameters": [
           {
@@ -14779,10 +15184,10 @@
                   "type": "null"
                 }
               ],
-              "description": "55, 65, 57, 67, 58, nfse-nacional, nfse-municipal",
+              "description": "55, 65, 57, 67, 58, 66, nfse-nacional, nfse-municipal",
               "title": "Modelo"
             },
-            "description": "55, 65, 57, 67, 58, nfse-nacional, nfse-municipal"
+            "description": "55, 65, 57, 67, 58, 66, nfse-nacional, nfse-municipal"
           },
           {
             "name": "uf",
@@ -15145,6 +15550,600 @@
           },
           "403": {
             "description": "A credencial não tem o escopo de leitura"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nf3e/documentos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Emite a NF3e: confere, monta, assina, valida no XSD e transmite",
+        "operationId": "emitir_nf3e_v2_nf3e_documentos_post",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NF3eV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Mesma referência e mesmo corpo: o mesmo documento, sem retransmitir"
+          },
+          "409": {
+            "description": "Referência com outro corpo, ou tentativa anterior não final"
+          },
+          "422": {
+            "description": "Pedido inválido, total ou tributo divergente, fora do leiaute"
+          },
+          "504": {
+            "description": "Autorizador sem resposta: reconsulte antes de qualquer reenvio"
+          }
+        }
+      }
+    },
+    "/v2/nf3e/documentos/{referencia}": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Estado da NF3e com prova, sem ir à autoridade",
+        "operationId": "consultar_nf3e_v2_nf3e_documentos__referencia__get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nf3e/documentos/{referencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Consulta a autoridade (NF3eConsulta) e grava o veredito com prova (nunca reenvia)",
+        "operationId": "reconsultar_nf3e_v2_nf3e_documentos__referencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nf3e/documentos/{referencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML autorizado com o protocolo (nf3eProc)",
+        "operationId": "xml_nf3e_v2_nf3e_documentos__referencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/xml": {}
+            }
+          },
+          "409": {
+            "description": "Sem prova"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nf3e/documentos/{referencia}/pdf": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "DANF3E gerado do XML; sem prova, com a marca de sem valor fiscal",
+        "operationId": "pdf_nf3e_v2_nf3e_documentos__referencia__pdf_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "409": {
+            "description": "Sem XML"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nf3e/documentos/{referencia}/eventos": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Pede o cancelamento (110111) da NF3e, com prova",
+        "operationId": "pedir_evento_nf3e_v2_nf3e_documentos__referencia__eventos_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventoV2In"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Linha do tempo de eventos com prova",
+        "operationId": "listar_eventos_nf3e_v2_nf3e_documentos__referencia__eventos_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventoV2Out"
+                  },
+                  "title": "Response Listar Eventos Nf3E V2 Nf3E Documentos  Referencia  Eventos Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nf3e/documentos/{referencia}/eventos/{idempotencia}/reconsultar": {
+      "post": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)",
+        "description": "ONB-040: a consulta de situação lista os eventos com prova → `registrado`; a NF3e consta sem o evento e\na transmissão original já terminou → `nao_registrado` (a mesma `idempotencia` pode ir de novo); qualquer\noutra resposta mantém `situacao_incerta`.",
+        "operationId": "reconsultar_evento_nf3e_v2_nf3e_documentos__referencia__eventos__idempotencia__reconsultar_post",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "idempotencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Idempotencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventoV2Out"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/nf3e/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": {
+      "get": {
+        "tags": [
+          "contrato-v2"
+        ],
+        "summary": "XML do evento com o protocolo (procEventoNF3e)",
+        "operationId": "xml_evento_nf3e_v2_nf3e_documentos__referencia__eventos__tipo___sequencia__xml_get",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Referencia"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tipo"
+            }
+          },
+          {
+            "name": "sequencia",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Sequencia"
+            }
+          },
+          {
+            "name": "X-API-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "API key do tenant",
+              "title": "X-Api-Key"
+            },
+            "description": "API key do tenant"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/xml": {}
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -17694,6 +18693,72 @@
   },
   "components": {
     "schemas": {
+      "AcessanteNF3eIn": {
+        "properties": {
+          "idAcesso": {
+            "type": "string",
+            "maxLength": 15,
+            "minLength": 1,
+            "title": "Idacesso"
+          },
+          "tpAcesso": {
+            "type": "string",
+            "pattern": "^[0-8]$",
+            "title": "Tpacesso"
+          },
+          "tpClasse": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tpclasse"
+          },
+          "tpFase": {
+            "type": "string",
+            "pattern": "^[1-3]$",
+            "title": "Tpfase"
+          },
+          "tpGrpTensao": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "title": "Tpgrptensao"
+          },
+          "tpModTar": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "title": "Tpmodtar"
+          },
+          "latGPS": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 8,
+            "title": "Latgps"
+          },
+          "longGPS": {
+            "type": "string",
+            "maxLength": 11,
+            "minLength": 8,
+            "title": "Longgps"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "idAcesso",
+          "tpAcesso",
+          "tpFase",
+          "tpGrpTensao",
+          "tpModTar",
+          "latGPS",
+          "longGPS"
+        ],
+        "title": "AcessanteNF3eIn"
+      },
       "AdiIn": {
         "properties": {
           "nAdicao": {
@@ -22306,6 +23371,21 @@
         ],
         "title": "CancelamentoMDFeIn"
       },
+      "CancelamentoNF3eIn": {
+        "properties": {
+          "justificativa": {
+            "type": "string",
+            "maxLength": 255,
+            "minLength": 15,
+            "title": "Justificativa"
+          }
+        },
+        "type": "object",
+        "required": [
+          "justificativa"
+        ],
+        "title": "CancelamentoNF3eIn"
+      },
       "CancelamentoNfceIn": {
         "properties": {
           "justificativa": {
@@ -23297,6 +24377,36 @@
         ],
         "title": "CodigosOut"
       },
+      "CofinsEfetNF3eIn": {
+        "properties": {
+          "vBCCOFINSEfet_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbccofinsefet Cents"
+          },
+          "pCOFINSEfet_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pcofinsefet Ppm"
+          },
+          "vCOFINSEfet_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcofinsefet Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vBCCOFINSEfet_cents",
+          "pCOFINSEfet_ppm",
+          "vCOFINSEfet_cents"
+        ],
+        "title": "CofinsEfetNF3eIn"
+      },
       "CofinsIn": {
         "properties": {
           "CST": {
@@ -23374,6 +24484,42 @@
           "CST"
         ],
         "title": "CofinsIn"
+      },
+      "CofinsNF3eIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "pCOFINS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pcofins Ppm"
+          },
+          "vCOFINS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcofins Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "vBC_cents",
+          "pCOFINS_ppm",
+          "vCOFINS_cents"
+        ],
+        "title": "CofinsNF3eIn"
       },
       "CofinsStIn": {
         "properties": {
@@ -25681,6 +26827,88 @@
         ],
         "title": "DestinatarioIn"
       },
+      "DestinatarioNF3eIn": {
+        "properties": {
+          "xNome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xnome"
+          },
+          "CNPJ": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+                "description": "CNPJ (14 posições; letras aceitas)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cnpj"
+          },
+          "CPF": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{11}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpf"
+          },
+          "idOutros": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idoutros"
+          },
+          "indIEDest": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "9"
+            ],
+            "title": "Indiedest"
+          },
+          "IE": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 14,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ie"
+          },
+          "enderDest": {
+            "$ref": "#/components/schemas/EnderecoNF3eIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xNome",
+          "indIEDest",
+          "enderDest"
+        ],
+        "title": "DestinatarioNF3eIn",
+        "description": "Exatamente um de `CNPJ`, `CPF` e `idOutros` (escolha do `dest` no XSD)."
+      },
       "DestinatarioV2In": {
         "properties": {
           "documento": {
@@ -27792,6 +29020,52 @@
         ],
         "title": "EmissorDocumentoAnteriorIn"
       },
+      "EmitenteNF3eIn": {
+        "properties": {
+          "CNPJ": {
+            "type": "string",
+            "pattern": "^[0-9A-Z]{12}[0-9]{2}$",
+            "title": "Cnpj",
+            "description": "CNPJ (14 posições; letras aceitas)"
+          },
+          "IE": {
+            "type": "string",
+            "pattern": "^[0-9]{2,14}$",
+            "title": "Ie"
+          },
+          "xNome": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xnome"
+          },
+          "xFant": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Xfant"
+          },
+          "enderEmit": {
+            "$ref": "#/components/schemas/EnderecoNF3eIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CNPJ",
+          "IE",
+          "xNome",
+          "enderEmit"
+        ],
+        "title": "EmitenteNF3eIn"
+      },
       "EmitenteOSIn": {
         "properties": {
           "cnpj": {
@@ -28314,6 +29588,62 @@
           "uf"
         ],
         "title": "EnderecoIn"
+      },
+      "EnderecoNF3eIn": {
+        "properties": {
+          "xLgr": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xlgr"
+          },
+          "nro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Nro"
+          },
+          "xBairro": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xbairro"
+          },
+          "cMun": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmun"
+          },
+          "xMun": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xmun"
+          },
+          "CEP": {
+            "type": "string",
+            "pattern": "^[0-9]{8}$",
+            "title": "Cep"
+          },
+          "UF": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$",
+            "title": "Uf"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xLgr",
+          "nro",
+          "xBairro",
+          "cMun",
+          "xMun",
+          "CEP",
+          "UF"
+        ],
+        "title": "EnderecoNF3eIn",
+        "description": "`TEndeEmi`: o mesmo tipo para emitente e destinatário."
       },
       "EnderecoOut": {
         "properties": {
@@ -29335,6 +30665,63 @@
         ],
         "title": "EventoMDFeOut"
       },
+      "EventoNF3eOut": {
+        "properties": {
+          "tipo_evento": {
+            "type": "string",
+            "title": "Tipo Evento"
+          },
+          "sequencia": {
+            "type": "integer",
+            "title": "Sequencia"
+          },
+          "cstat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "registrado": {
+            "type": "boolean",
+            "title": "Registrado",
+            "description": "135/134/136 com protocolo e procEventoNF3e validado no XSD"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tipo_evento",
+          "sequencia",
+          "registrado"
+        ],
+        "title": "EventoNF3eOut"
+      },
       "EventoParceiroOut": {
         "properties": {
           "parceiro": {
@@ -30222,6 +31609,90 @@
         ],
         "title": "FaixaSimplesOut"
       },
+      "FaturaNF3eIn": {
+        "properties": {
+          "CompetFat": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Competfat"
+          },
+          "dVencFat": {
+            "type": "string",
+            "format": "date",
+            "title": "Dvencfat"
+          },
+          "dProxLeitura": {
+            "type": "string",
+            "format": "date",
+            "title": "Dproxleitura"
+          },
+          "nFat": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nfat"
+          },
+          "codBarras": {
+            "type": "string",
+            "pattern": "^[0-9]{1,48}$",
+            "title": "Codbarras"
+          },
+          "codDebAuto": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{1,20}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coddebauto"
+          },
+          "codBanco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5,
+                "minLength": 3
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codbanco"
+          },
+          "codAgencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codagencia"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CompetFat",
+          "dVencFat",
+          "dProxLeitura",
+          "codBarras"
+        ],
+        "title": "FaturaNF3eIn",
+        "description": "`gFat`: débito automático (`codDebAuto`) ou banco e agência, nunca os dois."
+      },
       "FcpIn": {
         "properties": {
           "aliquota": {
@@ -30876,6 +32347,66 @@
         "title": "HipoteseDifal",
         "description": "Venda a não contribuinte de outra UF (EC 87/2015) ou entrada de outra UF no adquirente."
       },
+      "HistoricoMesNF3eIn": {
+        "properties": {
+          "CompetFat": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Competfat"
+          },
+          "vFat_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,13}(\\.[0-9]{2,4})?$",
+            "title": "Vfat Dec"
+          },
+          "uMed": {
+            "type": "string",
+            "pattern": "^[1-4]$",
+            "title": "Umed"
+          },
+          "qtdDias": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "title": "Qtddias"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CompetFat",
+          "vFat_dec",
+          "uMed",
+          "qtdDias"
+        ],
+        "title": "HistoricoMesNF3eIn"
+      },
+      "HistoricoNF3eIn": {
+        "properties": {
+          "xGrandFat": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Xgrandfat"
+          },
+          "gGrandFat": {
+            "items": {
+              "$ref": "#/components/schemas/HistoricoMesNF3eIn"
+            },
+            "type": "array",
+            "maxItems": 13,
+            "minItems": 13,
+            "title": "Ggrandfat"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "xGrandFat",
+          "gGrandFat"
+        ],
+        "title": "HistoricoNF3eIn",
+        "description": "`gHistFat`: o leiaute exige os 13 meses de cada grandeza (`gGrandFat` 13..13)."
+      },
       "HistoricoOut": {
         "properties": {
           "chave": {
@@ -30917,6 +32448,96 @@
           "eventos"
         ],
         "title": "HistoricoRtcOut"
+      },
+      "IbsCbsNF3eIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^[0-9]{3}$",
+            "title": "Cst"
+          },
+          "cClassTrib": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Cclasstrib"
+          },
+          "gIBSCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IbsCbsValoresNF3eIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "cClassTrib"
+        ],
+        "title": "IbsCbsNF3eIn"
+      },
+      "IbsCbsValoresNF3eIn": {
+        "properties": {
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "pIBSUF_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pibsuf Ppm"
+          },
+          "vIBSUF_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibsuf Cents"
+          },
+          "pIBSMun_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pibsmun Ppm"
+          },
+          "vIBSMun_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vibsmun Cents"
+          },
+          "pCBS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Pcbs Ppm"
+          },
+          "vCBS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vcbs Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vBC_cents",
+          "pIBSUF_ppm",
+          "vIBSUF_cents",
+          "pIBSMun_ppm",
+          "vIBSMun_cents",
+          "pCBS_ppm",
+          "vCBS_cents"
+        ],
+        "title": "IbsCbsValoresNF3eIn",
+        "description": "`gIBSCBS` sem diferimento, devolução nem redução: base, alíquotas e valores por esfera."
       },
       "IbsMunIn": {
         "properties": {
@@ -32204,6 +33825,118 @@
         "title": "IcmsIn",
         "description": "ICMS do item, **plano**: o grupo (`ICMS00` … `ICMSSN900`, `ICMSPart`, `ICMSST`) sai do `CST`/`CSOSN`.\n\nOnde o XSD aceita o mesmo código em dois grupos, as tags informadas decidem: `UFST`/`pBCOp` levam a\n`ICMSPart` (CST 10 ou 90); `vBCSTDest`/`vICMSSTDest` levam a `ICMSST` (CST 41 ou 60)."
       },
+      "IcmsNF3eIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "enum": [
+              "00",
+              "40",
+              "41",
+              "90"
+            ],
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vbc Cents"
+          },
+          "pICMS_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picms Ppm"
+          },
+          "vICMS_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicms Cents"
+          },
+          "pFCP_ppm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pfcp Ppm"
+          },
+          "vFCP_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfcp Cents"
+          },
+          "vICMSDeson_cents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000000000000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vicmsdeson Cents"
+          },
+          "cBenef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10,
+                "minLength": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cbenef"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST"
+        ],
+        "title": "IcmsNF3eIn",
+        "description": "ICMS do item: o grupo sai do `CST` (00 → `ICMS00`, 40/41 → `ICMS40`, 90 → `ICMS90`). Valor que o grupo\ndo CST não tem é recusado, nunca descartado em silêncio."
+      },
       "IcmsOutraUFIn": {
         "properties": {
           "grupo": {
@@ -32794,6 +34527,34 @@
           "documentos"
         ],
         "title": "InclusaoDFeMDFeIn"
+      },
+      "InfAdicNF3eIn": {
+        "properties": {
+          "infAdFisco": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Infadfisco"
+          },
+          "infCpl": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Infcpl"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "InfAdicNF3eIn"
       },
       "InfIntermedIn": {
         "properties": {
@@ -34210,6 +35971,132 @@
         ],
         "title": "ItemLoteRpsOut",
         "description": "Situação da fatura de um RPS do lote."
+      },
+      "ItemNF3eIn": {
+        "properties": {
+          "indOrigemQtd": {
+            "type": "string",
+            "pattern": "^[1-6]$",
+            "title": "Indorigemqtd"
+          },
+          "cProd": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Cprod"
+          },
+          "xProd": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Xprod"
+          },
+          "cClass": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cclass"
+          },
+          "CFOP": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cfop"
+          },
+          "uMed": {
+            "type": "string",
+            "pattern": "^[1-5]$",
+            "title": "Umed"
+          },
+          "qFaturada_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,11}(\\.[0-9]{1,4})?$",
+            "title": "Qfaturada Dec"
+          },
+          "vItem_dec": {
+            "type": "string",
+            "pattern": "^[0-9]{1,13}(\\.[0-9]{1,10})?$",
+            "title": "Vitem Dec"
+          },
+          "vProd_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vprod Cents"
+          },
+          "ICMS": {
+            "$ref": "#/components/schemas/IcmsNF3eIn"
+          },
+          "PIS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PisNF3eIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "PISEfet": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PisEfetNF3eIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "COFINS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CofinsNF3eIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "COFINSEfet": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CofinsEfetNF3eIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "IBSCBS": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IbsCbsNF3eIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "indOrigemQtd",
+          "cProd",
+          "xProd",
+          "cClass",
+          "uMed",
+          "qFaturada_dec",
+          "vItem_dec",
+          "vProd_cents",
+          "ICMS"
+        ],
+        "title": "ItemNF3eIn"
       },
       "ItemNbsOut": {
         "properties": {
@@ -36445,6 +38332,40 @@
         ],
         "title": "ManifestacaoRegistradaOut"
       },
+      "MedidorNF3eIn": {
+        "properties": {
+          "nMed": {
+            "type": "string",
+            "pattern": "^(0[1-9]|1[0-9]|20)$",
+            "title": "Nmed"
+          },
+          "idMedidor": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 2,
+            "title": "Idmedidor"
+          },
+          "dMedAnt": {
+            "type": "string",
+            "format": "date",
+            "title": "Dmedant"
+          },
+          "dMedAtu": {
+            "type": "string",
+            "format": "date",
+            "title": "Dmedatu"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nMed",
+          "idMedidor",
+          "dMedAnt",
+          "dMedAtu"
+        ],
+        "title": "MedidorNF3eIn"
+      },
       "MemoriaRegimeOut": {
         "properties": {
           "tributo": {
@@ -36897,6 +38818,437 @@
           "inicio_vigencia"
         ],
         "title": "MunicipioOut"
+      },
+      "NF3eEmissaoIn": {
+        "properties": {
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie"
+          },
+          "dhEmi": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Dhemi"
+          },
+          "cMunFG": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmunfg"
+          },
+          "finNF3e": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "title": "Finnf3E",
+            "default": "1"
+          },
+          "emit": {
+            "$ref": "#/components/schemas/EmitenteNF3eIn"
+          },
+          "dest": {
+            "$ref": "#/components/schemas/DestinatarioNF3eIn"
+          },
+          "acessante": {
+            "$ref": "#/components/schemas/AcessanteNF3eIn"
+          },
+          "gSub": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubstituicaoNF3eIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gMed": {
+            "items": {
+              "$ref": "#/components/schemas/MedidorNF3eIn"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Gmed"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ItemNF3eIn"
+            },
+            "type": "array",
+            "maxItems": 990,
+            "minItems": 1,
+            "title": "Itens"
+          },
+          "vNF_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vnf Cents"
+          },
+          "gFat": {
+            "$ref": "#/components/schemas/FaturaNF3eIn"
+          },
+          "gHistFat": {
+            "items": {
+              "$ref": "#/components/schemas/HistoricoNF3eIn"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Ghistfat"
+          },
+          "infAdic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InfAdicNF3eIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente",
+            "description": "produção exige a habilitação do modelo nf3e no tenant e o escopo `producao` na chave",
+            "default": "homologacao"
+          },
+          "tipo_emissao": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2"
+            ],
+            "title": "Tipo Emissao",
+            "description": "tpEmis: 1 normal (transmite agora); 2 contingência off-line (MOC NF3e 1.00a, Visão Geral §11): emite e assina sem transmitir, com contingencia (dhCont/xJust) e sign no QR Code; transmita até o fim do primeiro dia útil seguinte à emissão por POST /v1/contingencia/{chave}/transmitir",
+            "default": "1"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContingenciaIn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "dhCont/xJust: obrigatório com tipo_emissao 2 e só nele (Anexo I, G04 e G05)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "serie",
+          "dhEmi",
+          "cMunFG",
+          "emit",
+          "dest",
+          "acessante",
+          "itens",
+          "vNF_cents",
+          "gFat",
+          "gHistFat"
+        ],
+        "title": "NF3eEmissaoIn"
+      },
+      "NF3eOut": {
+        "properties": {
+          "chave": {
+            "type": "string",
+            "title": "Chave"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "serie": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serie"
+          },
+          "ambiente": {
+            "type": "string",
+            "title": "Ambiente"
+          },
+          "situacao": {
+            "type": "string",
+            "enum": [
+              "sem_confirmacao",
+              "autorizado",
+              "nao_autorizado",
+              "cancelado",
+              "contingencia"
+            ],
+            "title": "Situacao",
+            "description": "sem_confirmacao (enviada sem desfecho conhecido, ou duplicidade 204/539: reconsulte), autorizado (com protocolo e nf3eProc), nao_autorizado (rejeitada, recusada no envelope ou não consta), cancelado ou contingencia (emitida off-line, pendente de transmissão)"
+          },
+          "cstat": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cstat"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo"
+          },
+          "protocolo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocolo"
+          },
+          "autorizado": {
+            "type": "boolean",
+            "title": "Autorizado",
+            "description": "true só com protocolo e nf3eProc validado gravados"
+          },
+          "cancelado_em": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelado Em"
+          },
+          "eventos": {
+            "items": {
+              "$ref": "#/components/schemas/EventoNF3eOut"
+            },
+            "type": "array",
+            "title": "Eventos"
+          },
+          "proxima_acao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proxima Acao",
+            "description": "como resolver: presente em sem_confirmacao e no número que é de outra nota (539)"
+          },
+          "contingencia": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__contingencia__servico__ContingenciaOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "presente quando a NF3e foi emitida em contingência off-line"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chave",
+          "ambiente",
+          "situacao",
+          "autorizado"
+        ],
+        "title": "NF3eOut"
+      },
+      "NF3eV2In": {
+        "properties": {
+          "serie": {
+            "type": "integer",
+            "maximum": 999.0,
+            "minimum": 0.0,
+            "title": "Serie"
+          },
+          "dhEmi": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Dhemi"
+          },
+          "cMunFG": {
+            "type": "string",
+            "pattern": "^[0-9]{7}$",
+            "title": "Cmunfg"
+          },
+          "finNF3e": {
+            "type": "string",
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "title": "Finnf3E",
+            "default": "1"
+          },
+          "emit": {
+            "$ref": "#/components/schemas/EmitenteNF3eIn"
+          },
+          "dest": {
+            "$ref": "#/components/schemas/DestinatarioNF3eIn"
+          },
+          "acessante": {
+            "$ref": "#/components/schemas/AcessanteNF3eIn"
+          },
+          "gSub": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubstituicaoNF3eIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gMed": {
+            "items": {
+              "$ref": "#/components/schemas/MedidorNF3eIn"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Gmed"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/ItemNF3eIn"
+            },
+            "type": "array",
+            "maxItems": 990,
+            "minItems": 1,
+            "title": "Itens"
+          },
+          "vNF_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vnf Cents"
+          },
+          "gFat": {
+            "$ref": "#/components/schemas/FaturaNF3eIn"
+          },
+          "gHistFat": {
+            "items": {
+              "$ref": "#/components/schemas/HistoricoNF3eIn"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Ghistfat"
+          },
+          "infAdic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InfAdicNF3eIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "referencia": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{32}$",
+            "title": "Referencia"
+          },
+          "ambiente": {
+            "type": "string",
+            "enum": [
+              "simulacao",
+              "homologacao",
+              "producao"
+            ],
+            "title": "Ambiente"
+          },
+          "calculo": {
+            "$ref": "#/components/schemas/app__contrato_v2__pedido__CalculoIn"
+          },
+          "substitui_referencia": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substitui Referencia"
+          },
+          "cenario_simulacao": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "autorizar",
+                  "rejeitar",
+                  "sem_resposta"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cenario Simulacao"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "serie",
+          "dhEmi",
+          "cMunFG",
+          "emit",
+          "dest",
+          "acessante",
+          "itens",
+          "vNF_cents",
+          "gFat",
+          "gHistFat",
+          "referencia",
+          "ambiente",
+          "calculo"
+        ],
+        "title": "NF3eV2In"
       },
       "NFeDoContainerIn": {
         "properties": {
@@ -39196,6 +41548,36 @@
         "type": "object",
         "title": "PisCofinsIn"
       },
+      "PisEfetNF3eIn": {
+        "properties": {
+          "vBCPISEfet_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbcpisefet Cents"
+          },
+          "pPISEfet_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Ppisefet Ppm"
+          },
+          "vPISEfet_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vpisefet Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "vBCPISEfet_cents",
+          "pPISEfet_ppm",
+          "vPISEfet_cents"
+        ],
+        "title": "PisEfetNF3eIn"
+      },
       "PisIn": {
         "properties": {
           "CST": {
@@ -39274,6 +41656,42 @@
         ],
         "title": "PisIn",
         "description": "PIS: `PISAliq`, `PISQtde`, `PISNT` ou `PISOutr` conforme o `CST` (enumerações do XSD)."
+      },
+      "PisNF3eIn": {
+        "properties": {
+          "CST": {
+            "type": "string",
+            "pattern": "^[0-9]{2}$",
+            "title": "Cst"
+          },
+          "vBC_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vbc Cents"
+          },
+          "pPIS_ppm": {
+            "type": "integer",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Ppis Ppm"
+          },
+          "vPIS_cents": {
+            "type": "integer",
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Vpis Cents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "CST",
+          "vBC_cents",
+          "pPIS_ppm",
+          "vPIS_cents"
+        ],
+        "title": "PisNF3eIn"
       },
       "PisStIn": {
         "properties": {
@@ -39710,11 +42128,12 @@
                 "cteos",
                 "mdfe",
                 "nfse-nacional",
-                "nfse-municipal"
+                "nfse-municipal",
+                "nf3e"
               ]
             },
             "type": "array",
-            "maxItems": 7,
+            "maxItems": 8,
             "title": "Modelos"
           }
         },
@@ -39723,7 +42142,7 @@
           "modelos"
         ],
         "title": "ProducaoIn",
-        "description": "Modelos com produção habilitada (ONB-070). Lista vazia desliga a produção.\n\nVale para toda transmissão com efeito fiscal em produção, no `/v1` e no `/v2`: emissão, eventos,\ncancelamento, inutilização, contingência (EPEC, transmissão posterior) e manifestação. `nfe`, `nfce`,\n`cte`, `cteos` e `mdfe` para os documentos da SEFAZ; `nfse-nacional`/`nfse-municipal` para a NFS-e\n(`/v1/emissoes`, integrações, lotes, cancelamento e eventos). Sem o modelo aqui, a produção dele é recusada\ncom `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de reservar número, abrir o certificado ou conectar."
+        "description": "Modelos com produção habilitada (ONB-070). Lista vazia desliga a produção.\n\nVale para toda transmissão com efeito fiscal em produção, no `/v1` e no `/v2`: emissão, eventos,\ncancelamento, inutilização, contingência (EPEC, transmissão posterior) e manifestação. `nfe`, `nfce`,\n`cte`, `cteos`, `mdfe` e `nf3e` para os documentos da SEFAZ; `nfse-nacional`/`nfse-municipal` para a NFS-e\n(`/v1/emissoes`, integrações, lotes, cancelamento e eventos). Sem o modelo aqui, a produção dele é recusada\ncom `AMBIENTE_PRODUCAO_NAO_HABILITADO` antes de reservar número, abrir o certificado ou conectar."
       },
       "ProdutoPredominanteIn": {
         "properties": {
@@ -42879,6 +45298,29 @@
           "suspended"
         ],
         "title": "StatusTenant"
+      },
+      "SubstituicaoNF3eIn": {
+        "properties": {
+          "chNF3e": {
+            "type": "string",
+            "pattern": "^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$",
+            "title": "Chnf3E",
+            "description": "chave de acesso (44 posições; CNPJ alfanumérico aceito)"
+          },
+          "motSub": {
+            "type": "string",
+            "pattern": "^0[1-5]$",
+            "title": "Motsub"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chNF3e",
+          "motSub"
+        ],
+        "title": "SubstituicaoNF3eIn",
+        "description": "`gSub` da NF3e de substituição (`finNF3e=2`): a chave da NF3e substituída e o motivo."
       },
       "TenantCreate": {
         "properties": {

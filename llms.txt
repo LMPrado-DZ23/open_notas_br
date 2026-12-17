@@ -93,10 +93,19 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 - `GET /v1/contingencia/{chave}`: Situação da contingência de um documento
 - `POST /v1/contingencia/{chave}/transmitir`: Transmite ao autorizador normal o documento emitido em contingência (mesma chave)
 - `POST /v1/contingencia/{chave}/epec`: (Re)envia o EPEC da NF-e ao Ambiente Nacional
-- `GET /v1/contingencia/{chave}/representacao`: DANFE, DANFE NFC-e, DACTE, DACTE OS ou DAMDFE do documento em contingência
+- `GET /v1/contingencia/{chave}/representacao`: DANFE, DANFE NFC-e, DACTE, DACTE OS, DAMDFE ou DANF3E do documento em contingência
 
 ## contrato-v2
 
+- `POST /v2/nf3e/documentos`: Emite a NF3e: confere, monta, assina, valida no XSD e transmite
+- `GET /v2/nf3e/documentos/{referencia}`: Estado da NF3e com prova, sem ir à autoridade
+- `POST /v2/nf3e/documentos/{referencia}/reconsultar`: Consulta a autoridade (NF3eConsulta) e grava o veredito com prova (nunca reenvia)
+- `GET /v2/nf3e/documentos/{referencia}/xml`: XML autorizado com o protocolo (nf3eProc)
+- `GET /v2/nf3e/documentos/{referencia}/pdf`: DANF3E gerado do XML; sem prova, com a marca de sem valor fiscal
+- `POST /v2/nf3e/documentos/{referencia}/eventos`: Pede o cancelamento (110111) da NF3e, com prova
+- `GET /v2/nf3e/documentos/{referencia}/eventos`: Linha do tempo de eventos com prova
+- `POST /v2/nf3e/documentos/{referencia}/eventos/{idempotencia}/reconsultar`: Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia)
+- `GET /v2/nf3e/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml`: XML do evento com o protocolo (procEventoNF3e)
 - `GET /v2/version`: Versão da API e do contrato
 - `GET /v2/capacidades`: O que cada modelo faz no contrato v2
 - `POST /v2/{modelo}/documentos`: Emite o documento: valida, monta, assina, valida no XSD e transmite
@@ -209,6 +218,15 @@ API HTTP versão 0.7.0. Autenticação: header `X-API-Key`. O servidor MCP (`POS
 
 - `GET /v1/municipios`: Listar
 - `GET /v1/municipios/{codigo_ibge}`: Obter
+
+## nf3e
+
+- `POST /v1/nf3e/emitir`: Emite a NF3e: numera, confere, assina, valida no XSD, transmite e grava a prova
+- `GET /v1/nf3e/{chave}`: Situação da NF3e gravada neste tenant
+- `GET /v1/nf3e/{chave}/xml`: XML da NF3e gravada (nf3eProc quando autorizada; o assinado quando não)
+- `GET /v1/nf3e/{chave}/pdf`: DANF3E gerado do XML guardado (sem prova, com a marca de sem valor fiscal)
+- `POST /v1/nf3e/{chave}/consultar`: Consulta a NF3e no autorizador (NF3eConsulta) e grava o veredito com prova; nunca reenvia
+- `POST /v1/nf3e/{chave}/cancelar`: Cancela a NF3e autorizada (evento 110111)
 
 ## nfce
 

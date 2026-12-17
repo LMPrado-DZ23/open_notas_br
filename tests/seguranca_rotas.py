@@ -245,6 +245,12 @@ CASOS: dict[str, Caso] = {
     ),
     "GET /v1/transportes/cte-os/{chave}": Caso("cteos"),
     "GET /v1/transportes/cte-os/{chave}/xml": Caso("cteos"),
+    # NF3e
+    "GET /v1/nf3e/{chave}": Caso("nf3e"),
+    "GET /v1/nf3e/{chave}/xml": Caso("nf3e"),
+    "GET /v1/nf3e/{chave}/pdf": Caso("nf3e"),
+    "POST /v1/nf3e/{chave}/consultar": Caso("nf3e"),
+    "POST /v1/nf3e/{chave}/cancelar": Caso("nf3e", json={"justificativa": _JUSTIFICATIVA}),
     # MDF-e
     "POST /v1/transportes/mdfe/{chave}/cancelar": Caso(
         "mdfe", json={"justificativa": _JUSTIFICATIVA}
@@ -321,6 +327,19 @@ CASOS.update(
         ),
         "GET /v2/{modelo}/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
             "referencia_v2", fixos={**_NFE_V2, "tipo": "cancelamento", "sequencia": "1"}
+        ),
+        # NF3e: motor próprio com rotas literais (`/v2/nf3e/...`), a referência é o recurso.
+        "GET /v2/nf3e/documentos/{referencia}": Caso("referencia_nf3e"),
+        "POST /v2/nf3e/documentos/{referencia}/reconsultar": Caso("referencia_nf3e"),
+        "GET /v2/nf3e/documentos/{referencia}/xml": Caso("referencia_nf3e"),
+        "GET /v2/nf3e/documentos/{referencia}/pdf": Caso("referencia_nf3e"),
+        "POST /v2/nf3e/documentos/{referencia}/eventos": Caso("referencia_nf3e", json=_EVENTO_V2),
+        "GET /v2/nf3e/documentos/{referencia}/eventos": Caso("referencia_nf3e"),
+        "POST /v2/nf3e/documentos/{referencia}/eventos/{idempotencia}/reconsultar": Caso(
+            "referencia_nf3e", fixos={"idempotencia": "evento-de-a-0001"}
+        ),
+        "GET /v2/nf3e/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml": Caso(
+            "referencia_nf3e", fixos={"tipo": "cancelamento", "sequencia": "1"}
         ),
         # Recebidos: a chave identifica a nota recebida pelo tenant; a de outro tenant é igual a inexistente.
         "GET /v2/recebidos/{chave}": Caso("recebido"),
@@ -530,7 +549,8 @@ async def cenario(cliente, app_teste, sessao_db):
 
     tenant_a = uuid.UUID(a["tenant"]["id"])
     chave_nfe, chave_nfce, chave_cte = _chave("55", 1), _chave("65", 2), _chave("57", 3)
-    chave_mdfe, chave_cteos = _chave("58", 4), _chave("67", 6)
+    chave_mdfe, chave_cteos, chave_nf3e = _chave("58", 4), _chave("67", 6), _chave("66", 7)
+    nf3e = _documento(tenant_a, TipoDocumento.NF3E, chave_nf3e)
     nfce = _documento(tenant_a, TipoDocumento.NFCE, chave_nfce)
     nfe = _documento(tenant_a, TipoDocumento.NFE, chave_nfe)
     sessao_db.add_all(
@@ -540,6 +560,7 @@ async def cenario(cliente, app_teste, sessao_db):
             _documento(tenant_a, TipoDocumento.CTE, chave_cte),
             _documento(tenant_a, TipoDocumento.MDFE, chave_mdfe),
             _documento(tenant_a, TipoDocumento.CTE_OS, chave_cteos),
+            nf3e,
         ]
     )
     await sessao_db.flush()
@@ -631,6 +652,18 @@ async def cenario(cliente, app_teste, sessao_db):
         situacao="autorizada",
         xml_completo="<nfeProc/>",
     )
+    referencia_nf3e = uuid.uuid4().hex
+    nf3e_v2 = DocumentoV2(
+        tenant_id=tenant_a,
+        modelo="nf3e",
+        referencia=referencia_nf3e,
+        hash_pedido="0" * 64,
+        ambiente="homologacao",
+        estado="autorizado",
+        fiscal_document_id=nf3e.id,
+        calculo={},
+        sequencia_aviso=0,
+    )
     chave_mdfe_recebido = _chave("58", 97)
     chave_cte_recebido = _chave("57", 98)
     chave_cteos_recebido = _chave("67", 99)
@@ -718,6 +751,7 @@ async def cenario(cliente, app_teste, sessao_db):
             csrt_a,
             lote_rps_a,
             exportacao_a,
+            nf3e_v2,
             produtor_a,
         ]
     )
@@ -759,6 +793,8 @@ async def cenario(cliente, app_teste, sessao_db):
             "cte": (chave_cte, _chave("57", 93)),
             "mdfe": (chave_mdfe, _chave("58", 94)),
             "cteos": (chave_cteos, _chave("67", 97)),
+            "nf3e": (chave_nf3e, _chave("66", 98)),
+            "referencia_nf3e": (referencia_nf3e, uuid.uuid4().hex),
             "recibo": ("521234567890123", "529999999999999"),
             "referencia_v2": (referencia_a, uuid.uuid4().hex),
             "serie_v2": ("41", "998"),
