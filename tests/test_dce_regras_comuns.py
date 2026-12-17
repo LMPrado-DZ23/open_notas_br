@@ -530,26 +530,11 @@ class TestNumero:
         nova = await self._tentar(cliente, tenant, ref)
         assert (nova.json()["estado"], nova.json()["numero"]) == ("autorizado", 1), nova.text
 
-    async def test_451_rejeita_e_o_numero_guardado_no_autorizador_nao_volta(
-        self, cliente, tenant, transporte_falso
-    ) -> None:
-        """Anexo I, B06-10: outra DC-e (outra chave) já usa o número; repeti-lo daria 451 para sempre."""
-        corpo = v2.pedido(ambiente="homologacao")
-        responder(
-            transporte_falso,
-            lambda e: c.ret_dce(c.chave_do_envio(e), cstat="451", com_protocolo=False),
-        )
-        rejeitada = await v2._emitir(cliente, tenant, corpo)
-        assert (rejeitada.json()["estado"], rejeitada.json()["numero"]) == ("rejeitado", 1)
-        responder(transporte_falso, lambda e: c.ret_dce(c.chave_do_envio(e)))
-        nova = await self._tentar(cliente, tenant, corpo["referencia"])
-        assert (nova.json()["estado"], nova.json()["numero"]) == ("autorizado", 2), nova.text
-
-    @pytest.mark.parametrize("cstat", ["452", "453"])
+    @pytest.mark.parametrize("cstat", ["451", "452", "453"])
     async def test_numero_ocupado_nao_volta_nem_depois_do_217(
         self, cliente, tenant, transporte_falso, cstat: str
     ) -> None:
-        """B06-20 e B06-30: a DC-e guardada (ou cancelada) lá pode ter outra chave, e a consulta da nossa dá 217."""
+        """B06-10, B06-20 e B06-30: a DC-e guardada (ou cancelada) lá pode ter outra chave, e a consulta da nossa dá 217."""
         corpo = v2.pedido(ambiente="homologacao")
         ref = corpo["referencia"]
         responder(
@@ -572,6 +557,12 @@ class TestNumero:
         responder(transporte_falso, lambda e: c.ret_dce(c.chave_do_envio(e)))
         nova = await self._tentar(cliente, tenant, ref)
         assert (nova.json()["estado"], nova.json()["numero"]) == ("autorizado", 2), nova.text
+        # A marca não sai: nem outra reconsulta, nem a emissão seguinte devolvem o número 1.
+        assert (await post(cliente, tenant, f"/v2/dce/documentos/{ref}/reconsultar")).json()[
+            "rejeicao"
+        ]["cStat"] == cstat
+        seguinte = await v2._emitir(cliente, tenant, v2.pedido(ambiente="homologacao"))
+        assert seguinte.json()["numero"] == 3, seguinte.text
 
     @pytest.mark.parametrize("com_protocolo", [True, False])
     async def test_453_que_a_consulta_responde_101_nao_cede_o_numero(

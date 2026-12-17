@@ -11,8 +11,8 @@ Ordem da emissão, e por que ela importa:
    circuito: com o circuito aberto nada saiu e nada foi confirmado; se a conexão cai depois de enviar, a DC-e existe
    aqui, com o XML assinado, e a consulta pela chave resolve o desfecho — reenviar às cegas pode duplicar;
 6. **transmite**, confere o `retDCe` no XSD e só grava autorizada com `protDCe` desta chave e deste ambiente, `nProt`
-   de 16 dígitos e `dceProc` válido; `cStat` 100 sem essa prova, veredito de outra DC-e ou duplicidade (452/453) fica
-   `SEM_CONF` (sem prova). `SEM_CONF` é rótulo interno: nunca sai como `cStat`.
+   de 16 dígitos e `dceProc` válido; `cStat` 100 sem essa prova ou veredito de outra DC-e fica `SEM_CONF` (sem
+   prova), e a duplicidade (451, 452 e 453) fica com o código dela, também sem confirmação. `SEM_CONF` é rótulo interno: nunca sai como `cStat`.
 
 Toda gravação que depende da resposta da rede relê o documento **com trava** depois dela (`reler`): outra requisição
 pode ter autorizado ou cancelado a DC-e enquanto esta esperava, e a prova gravada não é trocada.
@@ -229,6 +229,13 @@ def encerrada_sem_prova(documento: FiscalDocument) -> bool:
     return documento.codigo_status == consulta.CSTAT_CANCELADA and not foi_cancelada(documento)
 
 
+def sem_confirmacao(documento: FiscalDocument) -> bool:
+    """Sem desfecho comprovado: consultar antes de reenviar. Envio sem resposta válida, duplicidade ou 101 sem prova."""
+    if encerrada_sem_prova(documento):
+        return True
+    return not fechado(documento) and documento.codigo_status in CSTAT_INCERTA | {SEM_CONFIRMACAO}
+
+
 def numero_reaproveitavel(
     documento: FiscalDocument, *, cnpj: str, serie: int, ambiente: AmbienteFiscal
 ) -> int | None:
@@ -237,7 +244,11 @@ def numero_reaproveitavel(
     Sem a prova de que o autorizador não guardou a DC-e anterior, nem o número volta nem se emite outra: é
     `TENTATIVA_ANTERIOR_NAO_FINAL`, e a reconsulta decide.
     """
-    if fechado(documento) or documento.codigo_status in (SEM_CONFIRMACAO, RECUSA_ENVELOPE):
+    if (
+        fechado(documento)
+        or sem_confirmacao(documento)
+        or documento.codigo_status == RECUSA_ENVELOPE
+    ):
         raise ErroDeCliente(
             CodigoErro.TENTATIVA_ANTERIOR_NAO_FINAL,
             detalhe=(
@@ -259,7 +270,7 @@ async def _fechar_fatura(db: AsyncSession, documento: FiscalDocument) -> None:
         status = StatusFatura.CANCELADA
     elif tem_autorizacao(documento):
         status = StatusFatura.AUTORIZADA
-    elif documento.codigo_status in (None, SEM_CONFIRMACAO):
+    elif documento.codigo_status is None or sem_confirmacao(documento):
         return
     else:
         status = StatusFatura.REJEITADA
@@ -305,8 +316,8 @@ async def transmitir(
     transporte: TransporteSOAP,
     url: str,
     circuito: str = CIRCUITO,
-) -> ResultadoDCe:
-    """Grava a DC-e em voo (commit), envia e anota o desfecho nela (sem commit). Devolve o que o autorizador disse.
+) -> None:
+    """Grava a DC-e em voo (commit), envia e anota o desfecho nela (sem commit).
 
     Levanta `CircuitoAberto` (nada saiu e nada foi confirmado no banco), `ErroSefazDefinitivo` (SOAP Fault) e
     `ErroTransporte` (sem resposta válida), os dois últimos já anotados. Resposta que chega depois de outra requisição
@@ -334,27 +345,28 @@ async def transmitir(
         raise
     await reler(db, documento)
     if fechado(documento):
-        return resultado
+        return
     proc = _proc(documento, resultado) if _autoriza(documento, resultado) else None
     if proc is not None:
         documento.codigo_status = resultado.cstat
         documento.mensagem_status = (resultado.motivo or "")[:500] or None
         documento.xml_autorizado = proc
         documento.protocolo = resultado.protocolo
-    elif resultado.cstat in CSTAT_AUTORIZADA | CSTAT_INCERTA or resultado.alheia(
-        chave=documento.chave or "", tp_amb=_ambiente(documento)
+    elif resultado.cstat not in CSTAT_INCERTA and (
+        resultado.cstat in CSTAT_AUTORIZADA
+        or resultado.alheia(chave=documento.chave or "", tp_amb=_ambiente(documento))
     ):
-        # 100 sem protocolo desta chave/ambiente, veredito de outra DC-e ou duplicidade: sem prova; a consulta resolve.
+        # 100 sem protocolo desta chave/ambiente ou veredito de outra DC-e: sem prova; a consulta resolve.
         documento.codigo_status = SEM_CONFIRMACAO
         documento.mensagem_status = (
             f"autorizador respondeu {resultado.cstat} sem prova desta DC-e: consulte a chave"
         )
     else:
+        # Rejeição, ou a duplicidade com o código dela (`sem_confirmacao`).
         documento.codigo_status = resultado.cstat[:10]
         documento.mensagem_status = (resultado.motivo or "")[:500] or None
     await _fechar_fatura(db, documento)
     await db.flush()
-    return resultado
 
 
 async def consultar(
@@ -669,6 +681,7 @@ __all__ = [
     "numero_reaproveitavel",
     "recusa_de_leiaute",
     "reler",
+    "sem_confirmacao",
     "status",
     "transmitir",
 ]

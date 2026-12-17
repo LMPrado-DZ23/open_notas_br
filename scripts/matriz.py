@@ -3221,7 +3221,8 @@ _CELULAS_DCE = (
         nota=(
             "retDCe conferido no XSD; 100 só autoriza com protDCe desta chave e deste tpAmb, nProt de 16 dígitos (TProt) e dceProc "
             "válido no XSD; rejeição, 100 sem protocolo, nProt de 15, outra chave, outro ambiente, protDCe fora do "
-            "leiaute e duplicidade 452 não autorizam, e o veredito de outra DC-e não rejeita esta "
+            "leiaute não autorizam; a duplicidade (451, 452 e 453, Anexo I B06-10 a B06-30) fica sem confirmação no /v1, "
+            "situacao_incerta no /v2 e manda consultar, sem devolver o número; o veredito de outra DC-e não rejeita esta "
             "(tests/test_dce_prova_retorno.py); /v2 ONB-031 (tests/test_dce_v2.py); retorno sintético"
         ),
     ),
@@ -3300,7 +3301,7 @@ _CELULAS_DCE = (
             "off-line (tpEmis 2, Visão Geral §7; o XSD e a NT v1.10 corrigem o 9 do manual): QR Code com sign "
             "RSA-SHA1 da chave verificado com a chave pública, linha em documentos_contingencia com o prazo do fim "
             "do primeiro dia útil seguinte, transmissão posterior com a mesma chave por "
-            "/v1/contingencia/{chave}/transmitir (autoriza; 452 manda consultar), DACE 'EMITIDA EM CONTINGÊNCIA'; "
+            "/v1/contingencia/{chave}/transmitir (autoriza; 451, 452 e 453 mandam consultar), DACE 'EMITIDA EM CONTINGÊNCIA'; "
             "o /v2 não grava em_contingencia (como os demais modelos)"
         ),
     ),

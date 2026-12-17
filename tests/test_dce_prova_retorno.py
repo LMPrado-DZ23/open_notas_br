@@ -15,6 +15,7 @@ from app.db.models.enums import StatusFatura
 from app.db.models.invoice import FiscalDocument, Invoice, NfeEvento
 
 from tests import dce_comum as c
+from tests import test_dce_v2 as v2
 from tests.disputa import gravar
 from tests.test_dce_regras_comuns import (
     JUSTIFICATIVA,
@@ -140,6 +141,66 @@ class TestDuplicidadeSemProva:
         transporte_falso["impl"] = outra_decidiu
         resposta = await post(cliente, tenant, _rota_do_evento(referencia))
         assert resposta.json()["estado"] == "nao_registrado" and resposta.json()["ja_existia"]
+
+
+class TestDuplicidadeDaEmissao:
+    """451, 452 e 453 (Anexo I, B06-10 a B06-30): a DC-e pode existir no autorizador. Nem rejeição, nem autorização."""
+
+    @pytest.mark.parametrize("cstat", ["451", "452", "453"])
+    async def test_v1_fica_sem_confirmacao_e_manda_consultar(
+        self, cliente, tenant, transporte_falso, cstat: str
+    ) -> None:
+        enviados: list[bytes] = []
+        responder(
+            transporte_falso,
+            lambda e: c.ret_dce(c.chave_do_envio(e), cstat=cstat, com_protocolo=False),
+            enviados,
+        )
+        emitida = (await emitir(cliente, tenant, "idem-dce-dupl")).json()
+        chave = emitida["chave"]
+        assert (emitida["autorizado"], emitida["sem_confirmacao"]) == (False, True), emitida
+        assert emitida["cstat"] == cstat
+        assert emitida["proxima_acao"] == f"POST /v1/dce/{chave}/consultar"
+        assert (await unico(Invoice)).status == StatusFatura.PENDENTE
+        # Repetir a mesma chave de idempotência devolve a incerteza, sem reenviar.
+        assert (await emitir(cliente, tenant, "idem-dce-dupl")).json() == emitida
+        assert len(enviados) == 1
+        responder(transporte_falso, lambda _c: c.ret_cons_sit(chave))
+        consulta = await post(cliente, tenant, f"/v1/dce/{chave}/consultar")
+        assert (consulta.json()["autorizado"], consulta.json()["cstat"]) == (True, "100")
+        assert (await unico(Invoice)).status == StatusFatura.AUTORIZADA
+
+    @pytest.mark.parametrize("cstat", ["451", "452", "453"])
+    async def test_v2_fica_incerta_e_a_orientacao_e_consultar(
+        self, cliente, tenant, transporte_falso, cstat: str
+    ) -> None:
+        corpo = v2.pedido(ambiente="homologacao")
+        responder(
+            transporte_falso,
+            lambda e: c.ret_dce(c.chave_do_envio(e), cstat=cstat, com_protocolo=False),
+        )
+        emitida = (await v2._emitir(cliente, tenant, corpo)).json()
+        assert emitida["estado"] == "situacao_incerta", emitida
+        assert emitida["rejeicao"]["cStat"] == cstat
+        assert emitida["rejeicao"]["orientacao"]["classe"] == "CONSULTAR_SITUACAO"
+        chave = (await unico(FiscalDocument)).chave
+        responder(transporte_falso, lambda _c: c.ret_cons_sit(chave))
+        rota = f"/v2/dce/documentos/{corpo['referencia']}/reconsultar"
+        consultada = (await post(cliente, tenant, rota)).json()
+        assert (consultada["estado"], consultada["rejeicao"]) == ("autorizado", None)
+
+    @pytest.mark.parametrize("cstat", ["451", "452", "453"])
+    async def test_contingencia_fica_sem_confirmacao_e_manda_consultar(
+        self, cliente, tenant, transporte_falso, cstat: str
+    ) -> None:
+        chave = (await emitir(cliente, tenant, contingencia_offline=True)).json()["chave"]
+        responder(transporte_falso, lambda _c: c.ret_dce(chave, cstat=cstat, com_protocolo=False))
+        resposta = await post(cliente, tenant, f"/v1/contingencia/{chave}/transmitir")
+        assert resposta.json()["proxima_acao"].endswith(f"POST /v1/dce/{chave}/consultar")
+        assert (await unico(DocumentoContingencia)).status == "sem_confirmacao"
+        atual = (await cliente.get(f"/v1/dce/{chave}", headers=tenant["cabecalho"])).json()
+        assert (atual["sem_confirmacao"], atual["cstat"]) == (True, cstat)
+        assert (await unico(Invoice)).status == StatusFatura.PENDENTE
 
 
 class TestConsulta:

@@ -197,6 +197,8 @@ async def _enviar_dce(transporte: TransporteSOAP, url: str, assinado: bytes) -> 
         raise ErroTransporte("sem resposta do autorizador") from exc
     resultado = dce_autorizacao.conferir_retorno(resposta.elemento)
     chave = dce_autorizacao.chave_da_dce(assinado)
+    if resultado.cstat in dce_autorizacao.CSTAT_INCERTA:
+        return resposta
     sem_prova = resultado.cstat in dce_autorizacao.CSTAT_AUTORIZADA and not resultado.autorizada
     if sem_prova or resultado.alheia(chave=chave, tp_amb=_tp_amb(assinado) or ""):
         raise dce_autorizacao.RespostaForaDoLeiaute("o retorno não prova o desfecho desta DC-e")
@@ -266,8 +268,8 @@ PERFIS: dict[str, PerfilTransmissao] = {
         lambda transporte, url, assinado: enviar_mdfe(transporte, url=url, mdfe_assinado=assinado),
         _interpretar_mdfe,
     ),
-    # DC-e off-line (Visão Geral §7): o mesmo XML assinado, com a mesma chave, ao Ambiente Nacional da DCe. 452
-    # ("Duplicidade de DCe [nProt]", Anexo I B06-20) e 453 (já cancelada, B06-30): a chave está lá — consultar.
+    # DC-e off-line (Visão Geral §7): o mesmo XML assinado, com a mesma chave, ao Ambiente Nacional da DCe.
+    # Duplicidade (451, 452 e 453, Anexo I B06-10 a B06-30): o número está lá — consultar, nunca rejeitar.
     "99": PerfilTransmissao(
         "99",
         TipoDocumento.DCE.value,

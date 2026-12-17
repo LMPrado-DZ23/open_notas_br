@@ -174,7 +174,7 @@ class TestEmissao:
         [
             (lambda chave: c.ret_dce(chave, cstat="215", com_protocolo=False), "215", False),
             (lambda chave: c.ret_dce(chave, protocolo=None), None, True),
-            (lambda chave: c.ret_dce(chave, cstat="452"), None, True),
+            (lambda chave: c.ret_dce(chave, cstat="452"), "452", True),
             (lambda chave: c.ret_dce(c.outra_chave(chave)), None, True),
             (lambda chave: c.ret_dce(c.outra_chave(chave), cstat="215"), None, True),
             (lambda chave: c.ret_dce(chave, tp_amb="1"), None, True),

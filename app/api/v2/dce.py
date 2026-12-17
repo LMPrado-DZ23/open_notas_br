@@ -84,7 +84,7 @@ from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.session import get_session
 from app.dce import evento, servico, servicos
-from app.dce.autorizacao import CSTAT_AUTORIZADA, CSTAT_INCERTA, CSTAT_NUMERO_OCUPADO
+from app.dce.autorizacao import CSTAT_AUTORIZADA, CSTAT_INCERTA
 from app.dce.consulta import CSTAT_CANCELADA, CSTAT_NAO_CONSTA
 from app.dce.pedido import DocumentoDCeIn, EmissorDCeIn, cnpj_assinante, conferir
 from app.dce.simulador import URL_SIMULADOR, SefazSimuladaDCe
@@ -162,7 +162,7 @@ def _estado(documento: FiscalDocument, registro: DocumentoV2) -> str:
     Com prova completa, a DC-e com o cancelamento provado é `cancelado`: o protocolo de autorização que ela guarda não
     a faz autorizada. Na consulta 101 sem o evento com prova, nem uma coisa nem outra (`situacao_incerta`).
     """
-    if servico.encerrada_sem_prova(documento):
+    if servico.sem_confirmacao(documento):
         return "situacao_incerta"
     if documento.xml_autorizado:
         prova = extrair_prova(documento.xml_autorizado)
@@ -170,8 +170,6 @@ def _estado(documento: FiscalDocument, registro: DocumentoV2) -> str:
             cancelada=foi_cancelada(documento),
             prova_ok=prova_completa(prova, tp_amb=_tp(registro), chave=documento.chave),
         )
-    if documento.codigo_status in CSTAT_INCERTA | {servico.SEM_CONFIRMACAO}:
-        return "situacao_incerta"
     return "rejeitado"
 
 
@@ -275,7 +273,7 @@ async def _numero_reaproveitado(
 
 def _numero_ocupado(registro: DocumentoV2) -> bool:
     """O autorizador respondeu que já guarda uma DC-e com o número desta tentativa (451, 452 ou 453)."""
-    return (registro.rejeicao or {}).get("cStat") in CSTAT_NUMERO_OCUPADO
+    return (registro.rejeicao or {}).get("cStat") in CSTAT_INCERTA
 
 
 @router.post(
@@ -368,7 +366,7 @@ async def emitir(
         else transporte_real
     )
     try:
-        resultado = await servico.transmitir(
+        await servico.transmitir(
             db, documento, transporte=transporte, url=url, circuito=_circuito(registro)
         )
     except CircuitoAberto as exc:
@@ -408,14 +406,12 @@ async def emitir(
     fechado = await _fechado(db, registro, documento)
     if not fechado:
         registro.estado = _estado(documento, registro)
-        if registro.estado == "rejeitado":
+        # Na duplicidade o código também fica: a substituição precisa saber que o número está ocupado lá.
+        if registro.estado == "rejeitado" or documento.codigo_status in CSTAT_INCERTA:
             registro.rejeicao = {
                 "cStat": documento.codigo_status,
                 "xMotivo": documento.mensagem_status,
             }
-        elif resultado.cstat in CSTAT_NUMERO_OCUPADO and registro.estado == "situacao_incerta":
-            # Guardado para a substituição: o número desta tentativa está com outra DC-e no autorizador.
-            registro.rejeicao = {"cStat": resultado.cstat, "xMotivo": resultado.motivo}
     await auditoria.registrar(
         db,
         acao=f"v2.{MODELO}.emitir",

@@ -159,7 +159,7 @@ def _tp_emis(documento: FiscalDocument) -> str:
 def _saida(documento: FiscalDocument) -> DCeOut:
     cancelada = foi_cancelada(documento)
     encerrada = servico.encerrada_sem_prova(documento)
-    sem_confirmacao = encerrada or documento.codigo_status == servico.SEM_CONFIRMACAO
+    sem_confirmacao = servico.sem_confirmacao(documento)
     tp_emis = _tp_emis(documento)
     proxima_acao = None
     if sem_confirmacao:

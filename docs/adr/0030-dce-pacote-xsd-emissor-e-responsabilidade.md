@@ -102,6 +102,9 @@ leiaute (sem preço de venda, CFOP ou tributo), e o texto da declaração é fix
    sequência e ambiente. 573 (duplicidade de evento) **não** é aceite: o cancelamento existe no autorizador, mas a prova
    (`procEventoDCe`) vem da consulta. Pela mesma razão, o 101 da consulta sem o evento com prova não cancela a DC-e aqui:
    ela fica sem confirmação, nem autorizada nem cancelada (regra comum a todos os documentos do motor, 2026-12-16).
+6. **Duplicidade na autorização** (Anexo I, B06-10 a B06-30: 451, 452 e 453, os equivalentes do 539 e do 204 da NF-e): o
+   autorizador guarda uma DC-e com o número pedido. Não é rejeição nem autorização: sem confirmação, com a consulta como
+   próxima ação. O número não volta, nem com o 217 da consulta: a DC-e guardada lá pode ter outra chave de acesso.
 
 ### 5. Serviços e endereços
 

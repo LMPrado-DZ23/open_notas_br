@@ -5,8 +5,8 @@ compactado é "a critério da SEFAZ" e não é usado). §5.1.4: rejeição desca
 novamente transmitida"); autorização a grava, com protocolo. O `TProt` do XSD tem **16** dígitos. Autorizado só com
 `cStat` 100 ("Autorizado o Uso", §5.2.5), `protDCe` e `nProt`: `cStat` de autorização sem protocolo não é autorização.
 
-Duplicidade (Anexo I B06-20, rejeição 452 "Duplicidade de DCe [nProt]"; B06-30, 453 "DCe já está cancelada"): a
-mesma DC-e já está no autorizador — nem rejeição nem autorização; o desfecho é pela consulta da chave.
+Duplicidade (`CSTAT_INCERTA`: 451, 452 e 453): o autorizador já guarda uma DC-e com este número — nem rejeição nem
+autorização; o desfecho é pela consulta da chave.
 """
 
 from __future__ import annotations
@@ -23,11 +23,12 @@ from app.nfe.transporte import ClienteSefaz, ErroTransporte, RespostaSefaz, Tran
 
 SERVICO = servicos_soap.DCE_AUTORIZACAO
 CSTAT_AUTORIZADA = frozenset({"100"})
-CSTAT_INCERTA = frozenset({"452", "453"})
-#: O autorizador guarda uma DC-e com este número (Anexo I, as três regras que acessam a base pela identidade da
-#: numeração): 451 "Duplicidade de DCe com diferença na Chave de Acesso" (B06-10), 452 (B06-20) e 453 (B06-30, já
-#: cancelada). O número não volta, nem depois de a consulta da chave daqui responder 217: a DC-e de lá pode ter outra.
-CSTAT_NUMERO_OCUPADO = CSTAT_INCERTA | {"451"}
+#: Duplicidade (Anexo I, as três regras que acessam a base pela identidade da numeração): 451 "Duplicidade de DCe com
+#: diferença na Chave de Acesso" (B06-10), 452 "Duplicidade de DCe" (B06-20) e 453 "DCe já está cancelada na base de
+#: dados da SEFAZ" (B06-30). São o 539 e o 204 da NF-e: a DC-e pode existir no autorizador, então não é rejeição nem
+#: autorização, e a próxima ação é consultar. O número está ocupado lá e não volta, nem depois de a consulta da chave
+#: daqui responder 217: a DC-e guardada pode ter outra chave.
+CSTAT_INCERTA = frozenset({"451", "452", "453"})
 PROTOCOLO = re.compile(r"[0-9]{16}")
 _NS = {"d": NS}
 
@@ -126,7 +127,6 @@ async def enviar(transporte: TransporteSOAP, *, url: str, dce_assinada: bytes) -
 __all__ = [
     "CSTAT_AUTORIZADA",
     "CSTAT_INCERTA",
-    "CSTAT_NUMERO_OCUPADO",
     "SERVICO",
     "RespostaForaDoLeiaute",
     "ResultadoDCe",

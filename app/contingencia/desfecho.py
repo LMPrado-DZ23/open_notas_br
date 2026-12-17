@@ -107,7 +107,7 @@ async def gravar_retorno(
         await fechar_fatura(db, documento, StatusFatura.AUTORIZADA)
     elif retorno.cstat in perfil_de(linha.modelo).duplicidade:
         # 204: a mesma chave já está no autorizador (MOC 7.0 Anexo I 2B08-20; MOC MDF-e Anexo I F82; MOC CT-e Anexo
-        # I G158; na DC-e, 452/453, Anexo I B06-20/B06-30) — o documento pode estar AUTORIZADO lá. Não é rejeição: consultar a chave e gravar o `proc`.
+        # I G158; na DC-e, 451 a 453, Anexo I B06-10 a B06-30) — o documento pode estar AUTORIZADO lá. Não é rejeição: consultar a chave e gravar o `proc`.
         proxima_acao = f"consulte a situação e grave a prova: {como_consultar(linha)}"
         contingencia.anotar_duplicidade(linha, cstat=retorno.cstat, motivo=retorno.motivo)
     else:
