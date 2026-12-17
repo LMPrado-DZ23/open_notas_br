@@ -5,7 +5,7 @@ Campos: MOC NF3e 1.00a, Anexo II (Manual de Especificações Técnicas do DANF3E
 - I (2.2) emitente: razão social, CNPJ com máscara, endereço sem país e o texto "Documento Auxiliar da Nota
   Fiscal de Energia Elétrica Eletrônica";
 - II (2.3) destinatário e acessante: nome, documento, endereço, número do cliente (`idAcesso`), vencimento,
-  total a pagar (`vNF`), referência (`CompetFat`), classe, fase, leituras anterior e atual, próxima leitura e
+  total a pagar (`vNF`; ao lado, o `vTotDFe` com o IBS e a CBS por fora, quando difere), referência (`CompetFat`), classe, fase, leituras anterior e atual, próxima leitura e
   dias faturados (das datas da medição);
 - III (2.4) número, série, emissão em dd/mm/aaaa, número da fatura, "Consulte pela Chave de Acesso em" com o
   endereço do QR Code, a chave em 11 blocos de 4, "Protocolo de autorização:" com data e hora e o QR Code do
@@ -196,6 +196,23 @@ def _tributos(x: _Leitor) -> list[tuple[str, str]]:
     return linhas
 
 
+def _total_com_ibs_cbs(x: _Leitor, total_nf: Decimal) -> list[tuple[str, str]]:
+    """`vTotDFe` quando difere do `vNF`: de 2027 em diante ele soma o IBS e a CBS, cobrados por fora (NT 2026.004 §4).
+
+    O Anexo II manda `vNF` no "Total a Pagar" e nenhuma nota trata do DANF3E: aquele campo não muda, e este sai ao lado.
+    """
+    informado = x.t("n:infNF3e/n:total/n:vTotDFe")
+    if not informado or (total := _decimal(informado, "vTotDFe")) == total_nf:
+        return []
+    ibs, cbs = (
+        _moeda(_decimal(x.t(f"n:infNF3e/n:total/n:IBSCBSTot/{caminho}") or "0", caminho))
+        for caminho in ("n:gIBS/n:vIBS", "n:gCBS/n:vCBS")
+    )
+    return [
+        ("Total do documento com IBS e CBS", f"R$ {_moeda(total)} (IBS R$ {ibs} | CBS R$ {cbs})")
+    ]
+
+
 def _historico(x: _Leitor) -> list[tuple[str, str]]:
     linhas = []
     for hist in x.todos("n:infNF3e/n:gANEEL/n:gHistFat"):
@@ -258,6 +275,7 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
     campo_dest, valor_dest = identificado
     documento_dest = _MASCARAS.get(campo_dest, str)(valor_dest)
     total_nf = _decimal(x.t("n:infNF3e/n:total/n:vNF"), "vNF")
+    total_dfe = _total_com_ibs_cbs(x, total_nf)
     imagem = qr_para_imagem(qrcode)
     if imagem is None:
         raise base.ErroRepresentacao("NF3e sem qrCodNF3e: o QR Code é obrigatório no DANF3E (2.4)")
@@ -304,6 +322,7 @@ def _desenhar_danf3e(xml: bytes) -> bytes:
                 ("Nro. do cliente", x.t("n:infNF3e/n:acessante/n:idAcesso")),
                 ("Vencimento", _data(x.t("n:infNF3e/n:gFat/n:dVencFat"))),
                 ("Total a pagar", f"R$ {_moeda(total_nf)}"),
+                *total_dfe,
                 ("Referência", f"{competencia[4:]}/{competencia[:4]}"),
                 ("Classificação", x.t("n:infNF3e/n:acessante/n:tpClasse")),
                 (
