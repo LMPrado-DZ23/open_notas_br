@@ -2306,7 +2306,7 @@ _CELULAS_BPE = (
             "test_bpe_gerador.py). Fora: tpBPe 3, gMultaJuros, gCompraGov, ICMSUFFim e gDif/gDevTrib/gRed (409)"
             + _NOTA_UFS_BPE
         ),
-        fonte="docs/adr/0042-bpe-pacote-xsd-e-vigencias.md",
+        fonte="docs/adr/0043-bpe-pacote-xsd-e-vigencias.md",
     ),
     _bpe(
         "validação XSD",
@@ -2469,12 +2469,12 @@ _CELULAS_BPE = (
 )
 
 
-#: BP-e TM e BP-e TA (variantes do modelo 63, ADR 0042 §4): rota real `/v1/bpe-tm` e `/v1/bpe-ta`, `/v2/bpe-tm/documentos` e
+#: BP-e TM e BP-e TA (variantes do modelo 63, ADR 0043 §4): rota real `/v1/bpe-tm` e `/v1/bpe-ta`, `/v2/bpe-tm/documentos` e
 #: `/v2/bpe-ta/documentos`, PostgreSQL real e transporte falso.
 _EVIDENCIA_BPE_VARIANTES = "tests/test_bpe_variantes_rotas_v1.py"
 _NT_TM_FONTE = "sources/oficiais/bpe-nts-2026-12-15/BPe_NT-2020.002-BPeTM_v1.01.pdf"
 _NT_TA_FONTE = "sources/oficiais/insumos-2026-12-03/bpe/notas-tecnicas/BP-e-TA-NT-BP-e-TA-NT-2025-002-RTC-v2.00.pdf"
-_ADR_BPE = "docs/adr/0042-bpe-pacote-xsd-e-vigencias.md"
+_ADR_BPE = "docs/adr/0043-bpe-pacote-xsd-e-vigencias.md"
 _UFS_TM = "; BPeRecepcaoTM só em MG e SVRS (página oficial de serviços): para as outras UFs a emissão recusa"
 _UFS_TA = (
     "; BPeRecepcaoTA só na SVRS (página oficial de serviços): para as outras UFs a emissão recusa"
@@ -2711,7 +2711,7 @@ _CELULAS_BPE_TA = _variante_bpe(
             nota=(
                 "dhValidade do TA: a NT TA não traz a conta; o cliente informa e o autorizador decide. Regra F13 "
                 "(UF de início = UF do emitente, 505): o corpo da NT a traz, o histórico da v1.06 a retira; o motor "
-                "não a aplica (dúvida de interpretação relatada no ADR 0042 §4)"
+                "não a aplica (dúvida de interpretação relatada no ADR 0043 §4)"
             ),
             escopo=Escopo(requisito="dhValidade e F13", versao="BPeTA"),
         ),

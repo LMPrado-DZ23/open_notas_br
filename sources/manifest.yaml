@@ -4556,7 +4556,7 @@ fontes:
     conteudo: >
       XSD do evento de excesso de bagagem na versão da NT 2020.001.
     limitacao: >
-      Histórico: o pacote vigente (PL NT 2026.005 RTC SN 1.01, ADR 0042) já traz evExcessoBagagem_v1.00.xsd acumulado; este não é usado.
+      Histórico: o pacote vigente (PL NT 2026.005 RTC SN 1.01, ADR 0043) já traz evExcessoBagagem_v1.00.xsd acumulado; este não é usado.
   - id: F-SVRS-BPE-PL-NT022020
     requisito: [REQ-1]
     orgao: SVRS

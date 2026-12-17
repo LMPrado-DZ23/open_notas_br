@@ -15,11 +15,11 @@ guias plugáveis, fila de trabalho e webhook assinado.
 
 > **BP-e (modelo 63)** por `/v1/bpe` e `/v2/bpe/documentos`: geração, XSD do PL NT 2026.005 RTC SN 1.01, assinatura,
 > recepção síncrona, consulta, status, eventos (110111, 110115, 110116, 110117, 110300, 110301, 112140), contingência
-> off-line e DABPE (ADR 0042). As variantes têm rota própria: **BP-e TM** (transporte metropolitano) em `/v1/bpe-tm` e
+> off-line e DABPE (ADR 0043). As variantes têm rota própria: **BP-e TM** (transporte metropolitano) em `/v1/bpe-tm` e
 > `/v2/bpe-tm/documentos`, e **BP-e TA** (transporte aéreo) em `/v1/bpe-ta` e `/v2/bpe-ta/documentos`, com a mesma
 > chave e numeração do BP-e normal e serviço de recepção próprio (`BPeRecepcaoTM`, só MG e SVRS; `BPeRecepcaoTA`, só
 > SVRS). O TM não tem documento auxiliar; o TA não tem XSD de processado (a prova é o `protBPe`). Os eventos 110130 e
-> 110131 (NT 2026.006), o 112130 (ajuste do TA) e o que o ADR 0042 §4 lista como pendente ainda não; nada foi transmitido
+> 110131 (NT 2026.006), o 112130 (ajuste do TA) e o que o ADR 0043 §4 lista como pendente ainda não; nada foi transmitido
 > a autorizador real. A emissão `/v1/<rota>/emitir` do BP-e, do TM e do TA exige `Idempotency-Key` (8 a 120
 > caracteres, como a NF-e): a mesma chave com o mesmo corpo devolve o mesmo bilhete (`ja_existia`), com outro corpo é
 > `IDEMPOTENCIA_CONFLITO`, e depois de uma queda manda consultar a chave antes de repetir.
