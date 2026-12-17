@@ -490,6 +490,34 @@ async def test_v2_evento_que_nao_chegou_libera_a_sequencia_na_reconsulta(
     assert await _eventos() == []
 
 
+async def test_v2_reconsultas_simultaneas_nao_travam_a_rede(
+    cliente, tenant_pronto, transporte_falso, sessao_db
+) -> None:
+    """Duas reconsultas do mesmo evento perguntam as duas; a que volta depois devolve o que a outra gravou."""
+    await _consulta_cadastrada(sessao_db)
+    corpo, documento = await _emitido(cliente, tenant_pronto, transporte_falso)
+    pedido, evento = await _evento_incerto(
+        cliente, tenant_pronto, transporte_falso, corpo["referencia"]
+    )
+    chave, perguntas = documento["chave"], 0
+    rota = f"/v2/nfe/documentos/{corpo['referencia']}/eventos/{pedido['idempotencia']}/reconsultar"
+
+    async def responder(*, url: str, corpo: bytes, timeout_s: float) -> bytes:
+        nonlocal perguntas
+        perguntas += 1
+        if perguntas == 1:
+            no_meio = await cliente.post(rota, headers=tenant_pronto["cabecalho"])
+            assert no_meio.json()["estado"] == "registrado", no_meio.text
+        return situacao(chave, eventos=(evento + ret_evento(chave, nprot=PROTOCOLO),))
+
+    transporte_falso["impl"] = responder
+    resposta = await cliente.post(rota, headers=tenant_pronto["cabecalho"])
+    assert resposta.json()["estado"] == "registrado" and perguntas == 2
+    assert len(await _eventos()) == 1
+    async with obter_sessionmaker()() as sessao:
+        assert (await sessao.scalars(select(EventoV2.estado))).all() == ["registrado"]
+
+
 async def test_v2_soap_fault_nao_prende_a_idempotencia(
     cliente, tenant_pronto, transporte_falso
 ) -> None:

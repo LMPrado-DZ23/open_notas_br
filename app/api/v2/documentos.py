@@ -763,6 +763,8 @@ async def reconsultar_documento(
     transporte = SefazSimulada() if registro.ambiente == "simulacao" else transporte_real
     # Vale o estado de quando a pergunta sai: a emissão pode terminar antes de a resposta chegar.
     emissao_ativa = _emissao_pode_estar_ativa(registro)
+    # A consulta só lê: a trava da referência sai antes da rede e volta para gravar.
+    await db.commit()
     try:
         resultado = await reconciliar(
             db,
@@ -783,6 +785,7 @@ async def reconsultar_documento(
     except DocumentoFiscalRemovido as exc:
         raise _documento_fiscal_removido(referencia) from exc
 
+    await travar(db, tenant.id, f"v2:{modelo}:{referencia}")
     fechado = await _fechado_por_outra_requisicao(db, registro)
     anterior = registro.estado
     if (resultado.autorizada or resultado.cancelada) and not fechado:
@@ -839,8 +842,10 @@ async def _consultar_situacao(
     *,
     referencia: str,
 ) -> reconsulta.SituacaoConsultada:
+    """Pergunta a situação sem nada travado: confirma a transação antes, e quem chama retoma a trava depois."""
     url = await _url_consulta(db, cfg, registro, documento)
     transporte = SefazSimulada() if registro.ambiente == "simulacao" else transporte_real
+    await db.commit()
     try:
         return await reconsulta.consultar(
             transporte,
@@ -895,6 +900,7 @@ async def _completar_prova(
         situacao = await _consultar_situacao(
             db, cfg, registro, documento, transporte_real, referencia=referencia
         )
+        await travar(db, tenant.id, f"v2:{registro.modelo}:{referencia}")
         nfeproc = reconsulta.nfeproc_da_consulta(
             documento.xml_assinado or "", situacao, tp_amb=tp_amb
         )
@@ -1406,6 +1412,13 @@ async def reconsultar_evento(
             db, cfg, registro, documento, transporte_real, referencia=referencia
         )
         cstat_consulta = situacao.cstat
+        # A trava volta e o evento é relido: outro pedido pode tê-lo resolvido enquanto a autoridade respondia.
+        await travar(db, tenant.id, f"v2ev:{registro.id}:{idempotencia}")
+        await db.refresh(evento)
+        if evento.estado != "situacao_incerta":
+            await db.commit()
+            return await _saida_evento(db, evento, ja_existia=True)
+        orfao = await _registro_local_orfao(db, evento, documento.id, str(definicao.codigo))
         conhecidas = set(
             (
                 await db.scalars(

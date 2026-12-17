@@ -173,8 +173,8 @@ async def _consultar(
             settings=settings,
             transporte=transporte,
         )
+        await db.commit()  # o uso do certificado, antes da rede: a consulta não grava mais nada
         resultado = await chamada(driver, prestador)
-        await db.commit()  # o uso do certificado que abriu o mTLS
     except RepresentacaoNaoAutorizada as exc:
         await db.rollback()
         raise HTTPException(
