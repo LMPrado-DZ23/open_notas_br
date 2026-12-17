@@ -391,6 +391,7 @@ def test_galczfmcbs_com_suframa_area_processo_e_conta(item, mudar, esperadas) ->
         ("11234016", MANAUS, []),
         # setor "00" não existe, ainda que o dígito feche (52 mod 11 = 8, DV 3)
         ("001234013", MANAUS, ["C22-20"]),
+        ("01234013", MANAUS, ["C22-20"]),
         ("001234013", GOIANIA, ["C22-10", "C22-20"]),
     ],
 )

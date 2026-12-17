@@ -236,6 +236,12 @@ def test_vtotdfe_de_2027_soma_ibs_e_cbs_e_limita_o_valor_a_receber() -> None:
         validar_regras(replace(de_2027, valor_receber=D("1010.01")))
 
 
+def test_a_data_e_a_do_dhemi_em_brasilia() -> None:
+    """01h UTC de 01/01/2027 ainda é 31/12/2026 em Brasília: valem as alíquotas de 2026."""
+    corpo = pedido(data_emissao="2027-01-01T01:00:00+00:00", modal=None, tipo_servico="7")
+    validar_regras(_dados(corpo))
+
+
 def test_ambiente_do_documento_decide_a_aliquota_de_teste() -> None:
     corpo = pedido(ibscbs(valores=UF_2027))
     validar_regras(_dados(corpo, ambiente="2"))
