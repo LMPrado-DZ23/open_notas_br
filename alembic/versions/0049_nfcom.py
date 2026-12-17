@@ -1,7 +1,7 @@
 """NFCom (modelo 62): endpoints, protocolo de 16 dígitos e numeração por identidade e ambiente
 
 Revision ID: 0049
-Revises: 0047
+Revises: 0072
 Create Date: 2026-12-13
 
 Três mudanças, todas aditivas para os documentos que já existem:
