@@ -293,8 +293,9 @@ def montar_router(
             documento is None
             or ja_reaproveitado is not None
             or documento.protocolo
-            # O autorizador guardou este número: o bilhete já está cancelado (218) ou substituído (224) na base, ou
-            # a resposta foi a situação 101/102. Não volta: a tentativa nova recebe número novo.
+            # O autorizador guardou este número: o bilhete já está cancelado (218) ou substituído (224) na base, a
+            # resposta foi a situação 101/102, ou o 539 mostrou que o número é de outro bilhete (nem o 217 da nossa
+            # chave o libera). Não volta: a tentativa nova recebe número novo.
             or documento.codigo_status in NUMERO_GUARDADO_NO_AUTORIZADOR
             or documento.serie != str(pedido.serie)
             or anterior.ambiente != pedido.ambiente

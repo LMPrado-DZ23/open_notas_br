@@ -186,3 +186,98 @@ async def test_numero_que_o_autorizador_guardou_nao_volta_na_tentativa_nova(
 
     assert autorizada["estado"] == "autorizado" and autorizada["numero"] == 2
     assert seguinte["numero"] == 3
+
+
+@VARIANTES
+@pytest.mark.parametrize(
+    ("duplicidade", "numero_da_substituta"),
+    [("539", 2), ("204", 1)],
+    ids=["539_prende_o_numero", "204_libera_depois_do_217"],
+)
+async def test_539_prende_o_numero_mesmo_depois_do_217_e_o_204_libera(
+    cliente, tenant, transporte_falso, var, duplicidade, numero_da_substituta
+) -> None:
+    from tests.test_bpe_rotas_v1 import _autorizador
+    from tests.test_bpe_variantes_rotas_v1 import _ret
+
+    chaves: dict[str, str] = {}
+
+    def recepcao(corpo: bytes) -> bytes:
+        chaves["nossa"] = c.chave_do_envio(corpo)
+        return _ret(corpo, cstat=duplicidade, com_protocolo=False)
+
+    _autorizador(
+        transporte_falso,
+        recepcao=recepcao,
+        consulta=lambda corpo: c.ret_cons_sit(chaves["nossa"], cstat="217", com_protocolo=False),
+    )
+    primeira = _v2(var, FILIAL_A, ambiente="homologacao")
+    incerta = (await _emitir_v2(cliente, tenant, var, primeira)).json()
+    assert incerta["estado"] == "situacao_incerta" and incerta["numero"] == 1, incerta
+
+    # A reconsulta da NOSSA chave diz "não consta": a tentativa termina, mas o 539 já mostrou que o número é de outro.
+    reconsultada = await cliente.post(
+        f"{ROTA_V2[var]}/{primeira['referencia']}/reconsultar", headers=tenant["cabecalho"]
+    )
+    assert reconsultada.json()["estado"] == "erro_envio", reconsultada.text
+    assert reconsultada.json()["rejeicao"]["cStat"] == "217"
+
+    _autorizador(transporte_falso, recepcao=lambda corpo: _ret(corpo))
+    nova = _v2(var, FILIAL_A, ambiente="homologacao", substitui_referencia=primeira["referencia"])
+    autorizada = (await _emitir_v2(cliente, tenant, var, nova)).json()
+    seguinte = (
+        await _emitir_v2(cliente, tenant, var, _v2(var, FILIAL_A, ambiente="homologacao"))
+    ).json()
+
+    assert autorizada["estado"] == "autorizado"
+    assert autorizada["numero"] == numero_da_substituta
+    assert seguinte["numero"] not in (
+        autorizada["numero"],
+        incerta["numero"] if duplicidade == "539" else -1,
+    )
+    assert seguinte["numero"] == (3 if duplicidade == "539" else 2)
+
+
+async def test_v1_539_repetido_pela_chave_ou_consultado_nao_libera_nem_reenvia(
+    cliente, tenant, transporte_falso, sessao_db
+) -> None:
+    from tests.test_bpe_rotas_v1 import _autorizador
+    from tests.test_bpe_variantes_rotas_v1 import _ret
+
+    enviados: list[dict] = []
+    chaves: dict[str, str] = {}
+
+    def recepcao(corpo: bytes) -> bytes:
+        chaves["nossa"] = c.chave_do_envio(corpo)
+        return _ret(corpo, cstat="539", com_protocolo=False)
+
+    _autorizador(
+        transporte_falso,
+        recepcao=recepcao,
+        consulta=lambda corpo: c.ret_cons_sit(chaves["nossa"], cstat="217", com_protocolo=False),
+        enviados=enviados,
+    )
+    corpo = {
+        "serie": 1,
+        "dhEmi": c.MOMENTO.isoformat(),
+        "emitente": c.emitente(),
+        "documento": c.documento(),
+    }
+    cabecalho = {**tenant["cabecalho"], "Idempotency-Key": "chave-do-539-0001"}
+    primeira = await cliente.post("/v1/bpe/emitir", json=corpo, headers=cabecalho)
+    assert primeira.json()["cstat"] == "539" and primeira.json()["autorizado"] is False
+
+    consultada = await cliente.post(
+        f"/v1/bpe/{chaves['nossa']}/consultar", headers=tenant["cabecalho"]
+    )
+    assert consultada.status_code == 200 and consultada.json()["autorizado"] is False
+    repetida = await cliente.post("/v1/bpe/emitir", json=corpo, headers=cabecalho)
+
+    # O 217 da nossa chave não apaga o 539 nem manda reenviar: a repetição segue mandando consultar, sem enviar de novo.
+    assert repetida.status_code == 504 and "consultar" in repetida.json()["proxima_acao"]
+    # A emissão e a consulta foram à rede; a repetição pela chave não reenviou.
+    recepcoes = [e for e in enviados if b"consSitBPe" not in e["corpo"]]
+    assert len(recepcoes) == 1 and len(enviados) == 2
+    sessao_db.expire_all()
+    documento = (await sessao_db.scalars(select(FiscalDocument))).one()
+    assert documento.codigo_status == "539"

@@ -19,9 +19,12 @@ CSTAT_AUTORIZADA = frozenset({"100", "150"})
 #: Duplicidade (§5.3, "Validações de Banco de Dados", rejeições 539 e 204): o BP-e pode existir no autorizador —
 #: nem rejeição nem autorização.
 CSTAT_INCERTA = frozenset({"204", "539"})
-#: Rejeições 218 ("BP-e já está cancelado na base de dados da SEFAZ") e 224 ("já está substituído"), e as situações 101
-#: (cancelado) e 102 (substituído): o autorizador guarda o número, e a tentativa nova não o reaproveita.
-NUMERO_GUARDADO_NO_AUTORIZADOR = frozenset({"218", "224", "101", "102"})
+#: Rejeições 218 ("BP-e já está cancelado na base de dados da SEFAZ") e 224 ("já está substituído"), as situações 101
+#: (cancelado) e 102 (substituído) e a duplicidade 539 (o número já é de OUTRO bilhete, com diferença na chave): o
+#: autorizador guarda o número, e a tentativa nova não o reaproveita. O 539 prende o número para sempre: a reconsulta que
+#: responde 217 ("não consta") sobre a NOSSA chave não o libera, porque o número é de outra. O 204 (a mesma chave) não está
+#: aqui: seguido de 217 ele libera. A marca é o `codigo_status` do documento, que a reconsulta do 217 não reescreve.
+NUMERO_GUARDADO_NO_AUTORIZADOR = frozenset({"218", "224", "101", "102", "539"})
 PROTOCOLO = re.compile(r"[0-9]{15}")
 _NS = {"n": NS}
 
