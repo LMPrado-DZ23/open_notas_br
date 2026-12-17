@@ -22,7 +22,7 @@ from typing import Annotated, Literal
 
 from pydantic import Discriminator, Field, Tag, model_validator
 
-from app.contrato_v2.grupos import Centavos, Estrito, Ppm
+from app.contrato_v2.grupos import Centavos, Estrito, Ppm, PpmMva
 from app.contrato_v2.pedido import arredonda_par
 from app.core.ambiente import tp_amb_do_contrato_v2
 from app.core.catalogo_erros import CodigoErro
@@ -327,7 +327,7 @@ class Icms10In(Estrito):
     pFCP_ppm: Ppm | None = None
     vFCP_cents: Centavos | None = None
     modBCST: Literal["0", "1", "2"]
-    pMVAST_ppm: Ppm | None = None
+    pMVAST_ppm: PpmMva | None = None
     vBCST_cents: Centavos
     pICMSST_ppm: Ppm
     vICMSST_cents: Centavos
@@ -441,7 +441,7 @@ class Icms70In(Estrito):
     pFCP_ppm: Ppm | None = None
     vFCP_cents: Centavos | None = None
     modBCST: Literal["0", "1", "2"]
-    pMVAST_ppm: Ppm | None = None
+    pMVAST_ppm: PpmMva | None = None
     pRedBCST_ppm: Ppm | None = None
     vBCST_cents: Centavos
     pICMSST_ppm: Ppm

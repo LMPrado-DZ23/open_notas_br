@@ -686,6 +686,13 @@ def _pagamento(dados: dict[str, str]) -> evento.Pagamento:
             CodigoErro.PEDIDO_INVALIDO,
             detalhe=f"`dados.nPag` vai de 1 a {evento.NPAG_MAXIMO} (TPagamentoRTC, NT 2026.001 v1.01 §3)",
         )
+    for campo, forma in evento.CAMPOS_DO_PAGAMENTO.items():
+        if not re.fullmatch(forma, dados[campo]):
+            raise ErroDeCliente(
+                CodigoErro.PEDIDO_INVALIDO,
+                detalhe=f"`dados.{campo}` fora do leiaute (TPagamentoRTC, NT 2026.001 v1.01 §3): {forma}",
+                detalhes=[{"campo": f"dados.{campo}", "esperado": forma}],
+            )
     return evento.Pagamento(
         nPag=int(n_pag),
         idTransacao=dados["idTransacao"],

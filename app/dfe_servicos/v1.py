@@ -653,10 +653,11 @@ class PagamentoDfeIn(Estrito):
     )
     idTransacao: str = Field(min_length=2, max_length=35, pattern=r"^[!-ÿ]([ -ÿ]*[!-ÿ])?$")
     tpMeioPgto: str = Field(
-        pattern=r"^[0-9]{2}$", description="código do meio de pagamento (IT 2026.001)"
+        pattern=evento.CAMPOS_DO_PAGAMENTO["tpMeioPgto"],
+        description="código do meio de pagamento (IT 2026.001)",
     )
     CNPJReceb: Cnpj
-    CNPJBasePSP: str = Field(pattern=r"^[A-Z0-9]{8}$")
+    CNPJBasePSP: str = Field(pattern=evento.CAMPOS_DO_PAGAMENTO["CNPJBasePSP"])
 
 
 class VinculacaoIn(Estrito):
