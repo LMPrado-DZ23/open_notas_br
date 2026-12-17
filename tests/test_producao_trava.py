@@ -44,7 +44,7 @@ from app.db.models.nfce_cancelamento import NfceCancelamento
 from sqlalchemy import func, select
 
 from notasbr.chave import montar_chave
-from tests import cteos_comum, ctesimp_comum
+from tests import cteos_comum, ctesimp_comum, nf3e_comum
 from tests.nfe_comum import retorno_nfe
 from tests.test_fase2_certificado import SENHA, gerar_pfx
 from tests.test_nfe_emissao_servico import PEDIDO
@@ -101,6 +101,8 @@ TRAVADAS: dict[str, tuple[str, str]] = {
     "transportes_eventos_mdfe.pagamento_operacao_mdfe": ("mdfe", AQUI),
     "transportes_eventos_mdfe.alteracao_pagamento_mdfe": ("mdfe", AQUI),
     "transportes_eventos_mdfe.confirmacao_servico_mdfe": ("mdfe", AQUI),
+    "nf3e.emitir_nf3e": ("nf3e", AQUI),
+    "nf3e.cancelar_nf3e": ("nf3e", AQUI),
     # NFS-e: a trava está no serviço (`servico.emitir`, `cancelamento`, `eventos`).
     "emissoes.emitir": ("nfse-nacional/nfse-municipal", PROVA_NFSE),
     "emissoes.cancelar_emissao": ("nfse-nacional/nfse-municipal", PROVA_NFSE),
@@ -145,6 +147,8 @@ TRAVADAS: dict[str, tuple[str, str]] = {
         for slug in ("nfcom", "nfag", "nfgas")
         for funcao in ("emitir", "pedir_evento")
     },
+    "v2.nf3e.emitir_nf3e": ("v2", PROVA_V2),
+    "v2.nf3e.pedir_evento_nf3e": ("v2", "tests/test_nf3e_regras_comuns.py"),
 }
 
 #: Rota que fala com o autorizador, mas sem efeito fiscal → motivo.
@@ -154,6 +158,9 @@ SEM_EFEITO_FISCAL: dict[str, str] = {
     "nfe_consulta.reconciliar_nfe": "consulta a chave e grava o veredito local; não emite nem cancela",
     "nfce.situacao_nfce": "situação da NFC-e: consulta",
     "nfce.reconciliar_nfce": "consulta a chave e grava o veredito local",
+    "nf3e.consultar_nf3e": "consulta a chave e grava o veredito com prova (produção exige escopo de emissão)",
+    "v2.nf3e.reconsultar_nf3e": "consulta a chave e grava o veredito com prova (produção exige escopo de emissão)",
+    "v2.nf3e.reconsultar_evento_nf3e": "consulta a chave e grava o evento com prova; nunca reenvia",
     "nfe_recibo.consultar_recibo": "recibo do lote: consulta",
     "nfe_dfe.consultar_dfe": "distribuição DF-e: leitura do que já existe no AN",
     "transportes_consulta.consultar_por_chave": "situação de CT-e/MDF-e: consulta",
@@ -229,7 +236,16 @@ _MODULOS_QUE_MONTAM_TRANSPORTE = ("app.nfse.adapter", "app.nfse.factory")
 
 
 def _nome(funcao) -> str:
-    return f"{funcao.__module__.rsplit('.', 1)[-1]}.{funcao.__name__}"
+    """`módulo.função`; módulo do /v2 com homônimo no /v1 (`nf3e`) leva o prefixo `v2.`, para um não esconder o
+    outro no inventário."""
+    import importlib.util
+
+    modulo = funcao.__module__.rsplit(".", 1)[-1]
+    if funcao.__module__.startswith("app.api.v2.") and importlib.util.find_spec(
+        f"app.api.v1.{modulo}"
+    ):
+        modulo = f"v2.{modulo}"
+    return f"{modulo}.{funcao.__name__}"
 
 
 def _modulo_monta_transporte(nome: str) -> bool:
@@ -421,7 +437,15 @@ def test_catalogo_orienta_com_a_mesma_lista() -> None:
 
 @pytest.mark.parametrize(
     ("codigo", "slug"),
-    [("55", "nfe"), ("65", "nfce"), ("57", "cte"), ("67", "cteos"), ("58", "mdfe"), ("99", "99")],
+    [
+        ("55", "nfe"),
+        ("65", "nfce"),
+        ("57", "cte"),
+        ("67", "cteos"),
+        ("58", "mdfe"),
+        ("66", "nf3e"),
+        ("99", "99"),
+    ],
 )
 def test_modelo_do_codigo(codigo: str, slug: str) -> None:
     """Código fora da tabela volta cru: nenhum slug habilitável coincide com ele (falha fechada)."""
@@ -453,6 +477,7 @@ CHAVES = {
     "nfcom": _chave("62", 8),
     "nfag": _chave("75", 9),
     "nfgas": _chave("76", 10),
+    "nf3e": _chave("66", 8),
 }
 
 _NFCE = {
@@ -728,6 +753,14 @@ PEDIDOS: dict[str, tuple[str, str, dict[str, Any]]] = {
 }
 
 
+PEDIDOS["nf3e.emitir_nf3e"] = ("POST", "/v1/nf3e/emitir", nf3e_comum.pedido(ambiente="producao"))
+PEDIDOS["nf3e.cancelar_nf3e"] = (
+    "POST",
+    f"/v1/nf3e/{CHAVES['nf3e']}/cancelar",
+    {"justificativa": JUSTIFICATIVA},
+)
+
+
 def test_toda_rota_travada_aqui_tem_pedido_de_producao() -> None:
     assert set(PEDIDOS) == {rota for rota, (_, prova) in TRAVADAS.items() if prova == AQUI}
 
@@ -849,6 +882,7 @@ async def tenant_de_producao(cliente, app_teste, sessao_db, monkeypatch):
             _documento(tenant_id, TipoDocumento.NFCOM, CHAVES["nfcom"]),
             _documento(tenant_id, TipoDocumento.NFAG, CHAVES["nfag"]),
             _documento(tenant_id, TipoDocumento.NFGAS, CHAVES["nfgas"]),
+            _documento(tenant_id, TipoDocumento.NF3E, CHAVES["nf3e"]),
             nfce,
             epec,
         ]

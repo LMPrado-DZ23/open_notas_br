@@ -95,6 +95,13 @@ EXCECOES: dict[tuple[str, str], str] = {
         "padrão público da sincronização de recebidos (/v2/recebidos); produção exige pedido explícito "
         "e passa pela trava do envelope de emissão"
     ),
+    (
+        "app/api/v1/nf3e.py",
+        "ambiente: Literal['homologacao', 'producao'] = Field(default='homologacao'",
+    ): (
+        "padrão público da emissão da NF3e v1; produção exige pedido explícito, o modelo habilitado e o "
+        "escopo `producao`"
+    ),
     ("app/api/v1/transportes_consulta.py", "ambiente: Annotated[Literal['1', '2']"): (
         "padrão público da consulta de CT-e/MDF-e"
     ),

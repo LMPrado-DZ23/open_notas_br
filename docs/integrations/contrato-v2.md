@@ -8,6 +8,15 @@
 | Método | Rota | Para quê | Parâmetros |
 |---|---|---|---|
 | `GET` | `/v2/capacidades` | O que cada modelo faz no contrato v2 | — |
+| `POST` | `/v2/nf3e/documentos` | Emite a NF3e: confere, monta, assina, valida no XSD e transmite | `Idempotency-Key` (header, obrigatório) |
+| `GET` | `/v2/nf3e/documentos/{referencia}` | Estado da NF3e com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nf3e/documentos/{referencia}/eventos` | Linha do tempo de eventos com prova | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nf3e/documentos/{referencia}/eventos` | Pede o cancelamento (110111) da NF3e, com prova | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nf3e/documentos/{referencia}/eventos/{idempotencia}/reconsultar` | Reconsulta um evento incerto no autorizador e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório), `idempotencia` (path, obrigatório) |
+| `GET` | `/v2/nf3e/documentos/{referencia}/eventos/{tipo}/{sequencia}/xml` | XML do evento com o protocolo (procEventoNF3e) | `referencia` (path, obrigatório), `tipo` (path, obrigatório), `sequencia` (path, obrigatório) |
+| `GET` | `/v2/nf3e/documentos/{referencia}/pdf` | DANF3E gerado do XML; sem prova, com a marca de sem valor fiscal | `referencia` (path, obrigatório) |
+| `POST` | `/v2/nf3e/documentos/{referencia}/reconsultar` | Consulta a autoridade (NF3eConsulta) e grava o veredito com prova (nunca reenvia) | `referencia` (path, obrigatório) |
+| `GET` | `/v2/nf3e/documentos/{referencia}/xml` | XML autorizado com o protocolo (nf3eProc) | `referencia` (path, obrigatório) |
 | `POST` | `/v2/nfag/documentos` | Emite a NFAg: confere, numera, monta, assina, valida no XSD e transmite (ONB-190) | `Idempotency-Key` (header, obrigatório) |
 | `GET` | `/v2/nfag/documentos/{referencia}` | Estado da NFAg com prova, sem ir à autoridade | `referencia` (path, obrigatório) |
 | `GET` | `/v2/nfag/documentos/{referencia}/eventos` | Linha do tempo de eventos da NFAg com prova | `referencia` (path, obrigatório) |
@@ -69,6 +78,38 @@
 
 ## Corpos de entrada
 
+### `NF3eV2In` — `POST /v2/nf3e/documentos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `serie` | integer | sim |
+| `dhEmi` | string | sim |
+| `cMunFG` | string | sim |
+| `finNF3e` | `1` \| `2` \| `3` | não |
+| `emit` | EmitenteNF3eIn | sim |
+| `dest` | DestinatarioNF3eIn | sim |
+| `acessante` | AcessanteNF3eIn | sim |
+| `gSub` | SubstituicaoNF3eIn ou null | não |
+| `gMed` | lista de MedidorNF3eIn | não |
+| `itens` | lista de ItemNF3eIn | sim |
+| `vNF_cents` | integer | sim |
+| `gFat` | FaturaNF3eIn | sim |
+| `gHistFat` | lista de HistoricoNF3eIn | sim |
+| `infAdic` | InfAdicNF3eIn ou null | não |
+| `referencia` | string | sim |
+| `ambiente` | `simulacao` \| `homologacao` \| `producao` | sim |
+| `calculo` | app__contrato_v2__pedido__CalculoIn | sim |
+| `substitui_referencia` | string ou null | não |
+| `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
+
+### `EventoV2In` — `POST /v2/nf3e/documentos/{referencia}/eventos`
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `tipo` | string | sim |
+| `idempotencia` | string | sim |
+| `dados` | object | não |
+
 ### `PedidoNFAgV2In` — `POST /v2/nfag/documentos`
 
 | Campo | Tipo | Obrigatório |
@@ -82,14 +123,6 @@
 | `emitente` | EmitenteNFAgIn | sim |
 | `documento` | DocumentoNFAgIn | sim |
 | `cenario_simulacao` | `autorizar` \| `rejeitar` \| `sem_resposta` ou null | não |
-
-### `EventoV2In` — `POST /v2/nfag/documentos/{referencia}/eventos`
-
-| Campo | Tipo | Obrigatório |
-|---|---|---|
-| `tipo` | string | sim |
-| `idempotencia` | string | sim |
-| `dados` | object | não |
 
 ### `CscIn` — `PUT /v2/nfce/credenciais/csc`
 
@@ -226,7 +259,7 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 
 | Código | HTTP | `retryable` | Próxima ação |
 |---|---|---|---|
-| `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | não | use `homologacao` (ou `simulacao` no /v2); produção depende de habilitação do dono por modelo (nfe, nfce, cte, cteos, mdfe, nfse-nacional, nfse-municipal, nfcom, nfag, nfgas) e do escopo `producao` na chave |
+| `AMBIENTE_PRODUCAO_NAO_HABILITADO` | 403 | não | use `homologacao` (ou `simulacao` no /v2); produção depende de habilitação do dono por modelo (nfe, nfce, cte, cteos, mdfe, nfse-nacional, nfse-municipal, nfcom, nfag, nfgas, nf3e) e do escopo `producao` na chave |
 | `AUTORIZADOR_INACESSIVEL` | 504 | sim | repita a MESMA requisição com a mesma Idempotency-Key; antes de reenviar, consulte a situação pelo identificador devolvido |
 | `AUTORIZADOR_RECUSOU` | 502 | não | não repita o mesmo pedido: confira `motivo` (o que o autorizador devolveu) e corrija a causa (certificado, CNPJ consultado, ambiente) antes de tentar de novo |
 | `AUTORIZADOR_TIMEOUT` | 504 | sim | não reenvie: chame POST .../reconsultar com a mesma referência e só depois decida |
@@ -235,6 +268,7 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 | `CERTIFICADO_CNPJ_BASE_DIVERGENTE` | 422 | não | ative o certificado do CNPJ emitente em POST /v1/me/certificados |
 | `CERTIFICADO_CPF_DIVERGENTE` | 422 | não | ative o e-CPF do produtor em POST /v1/me/certificados |
 | `CNPJ_ALFANUMERICO_NAO_ACEITO` | 422 | não | use um estabelecimento com CNPJ numérico para esta operação, ou aguarde o leiaute novo; o CNPJ alfanumérico não está errado |
+| `COTA_EXCEDIDA` | 429 | sim | aguarde o tempo de `Retry-After` e repita; se a operação é legítima nesse volume, fale com o suporte para revisar a cota do plano |
 | `DISTRIBUICAO_EM_ESPERA` | 429 | sim | consulte de novo depois de `proxima_consulta_em`; insistir antes é o que o autorizador rejeita como consumo indevido (656 na NF-e e no CT-e, 678 no MDF-e) |
 | `DOCUMENTO_NAO_ENCONTRADO` | 404 | não | confira a chave; documentos de outra empresa não são acessíveis por esta credencial |
 | `DOCUMENTO_SEM_XML_AUTORIZADO` | 409 | não | reconsulte o documento; XML e PDF só existem com prova |
@@ -246,6 +280,7 @@ Tipos de aviso enfileirados pelo código do v2: `certificado.vencendo`, `conting
 | `EVENTO_NAO_PERMITIDO_NO_ESTADO` | 409 | não | consulte o documento; só documento autorizado com prova recebe cancelamento |
 | `IDEMPOTENCIA_CABECALHO_DIVERGENTE` | 422 | não | envie o mesmo valor nos dois lugares |
 | `IDEMPOTENCIA_CONFLITO` | 409 | não | gere uma referência nova para um pedido diferente; para a tentativa nova de pedido rejeitado, envie `substitui_referencia` |
+| `LIMITADOR_INDISPONIVEL` | 503 | sim | repita em alguns segundos; se persistir, é incidente de infraestrutura, não cota |
 | `LOTE_DFE_INCONSISTENTE` | 422 | não | não repita a mesma consulta: o mesmo NSU devolve o mesmo lote. Respeite o intervalo mínimo, confira o NSU pedido e, se persistir, registre o caso com o autorizador; lacunas conhecidas se fecham com consNSU |
 | `MANIFESTACAO_RECUSADA` | 422 | não | leia `cstat` e `motivo`; corrija o pedido (tipo, justificativa, prazo) antes de repetir. Repetir o mesmo pedido devolve a mesma recusa |
 | `MODELO_SEM_MOTOR` | 501 | não | consulte GET /v2/capacidades; não insista nesta rota até o modelo aparecer com `motor_v2: true` |

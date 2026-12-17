@@ -73,9 +73,10 @@ async def test_capacidades_lista_todos_os_modelos_e_quem_tem_motor(cliente, tena
         "nfcom",
         "nfag",
         "nfgas",
+        "nf3e",
     }
     # ONB-210: modelos futuros aparecem com motor desligado, sem rota que finja funcionar.
-    for futuro in ("nf3e", "bpe", "gtve", "dce"):
+    for futuro in ("bpe", "gtve", "dce"):
         assert por_modelo[futuro]["motor_v2"] is False
         assert por_modelo[futuro]["ambientes"] == []
     cancelamento = next(e for e in por_modelo["nfe"]["eventos"] if e["tipo"] == "cancelamento")

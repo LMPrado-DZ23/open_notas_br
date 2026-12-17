@@ -1071,6 +1071,36 @@ export interface CteOsGravado {
   eventos: EventoGravado[];
 }
 
+export interface EventoNf3e {
+  tipo_evento: string;
+  sequencia: number;
+  cstat?: string | null;
+  motivo?: string | null;
+  protocolo?: string | null;
+  /** 135/134/136 com protocolo e `procEventoNF3e` validado no XSD. */
+  registrado: boolean;
+}
+
+/** `NF3eOut` — NF3e (modelo 66) gravada neste tenant (`/v1/nf3e`). */
+export interface Nf3e {
+  chave: string;
+  numero?: string | null;
+  serie?: string | null;
+  ambiente: string;
+  /** `contingencia`: emitida off-line (`tipo_emissao` 2), pendente de `POST /v1/contingencia/{chave}/transmitir`. */
+  situacao: "sem_confirmacao" | "autorizado" | "nao_autorizado" | "cancelado" | "contingencia";
+  /** `cStat` da autoridade; nunca um rótulo interno. */
+  cstat?: string | null;
+  motivo?: string | null;
+  protocolo?: string | null;
+  autorizado: boolean;
+  cancelado_em?: string | null;
+  eventos: EventoNf3e[];
+  /** Como resolver: presente em `sem_confirmacao` e no número que é de outra nota (539). */
+  proxima_acao?: string | null;
+  contingencia?: Contingencia | null;
+}
+
 export interface Opcoes {
   baseUrl?: string;
   apiKey?: string;
@@ -1776,6 +1806,51 @@ export class ClienteNotas {
         body: JSON.stringify({ correcoes, ambiente }),
       },
     );
+  }
+
+  /**
+   * `POST /v1/nf3e/emitir` — emite a NF3e (modelo 66): numera, confere, assina, valida no XSD e transmite.
+   *
+   * O corpo é o `NF3eEmissaoIn` do OpenAPI (tributos prontos em `_cents`/`_ppm`). Exige `Idempotency-Key`: repetir a
+   * **mesma** chave devolve a NF3e já gravada, sem novo envio.
+   */
+  emitirNf3e(pedido: Record<string, unknown>, idempotencyKey: string): Promise<Nf3e> {
+    return this.pedir<Nf3e>("/v1/nf3e/emitir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(pedido),
+    });
+  }
+
+  /** `GET /v1/nf3e/{chave}` — situação da NF3e gravada neste tenant, com os eventos. */
+  obterNf3e(chave: string): Promise<Nf3e> {
+    return this.pedir<Nf3e>(`/v1/nf3e/${encodeURIComponent(chave)}`);
+  }
+
+  /** `GET /v1/nf3e/{chave}/xml` — `nf3eProc` quando autorizada; a NF3e assinada quando não. */
+  async xmlNf3e(chave: string): Promise<string> {
+    const resposta = await this.obterBruto(`/v1/nf3e/${encodeURIComponent(chave)}/xml`);
+    return resposta.text();
+  }
+
+  /** `GET /v1/nf3e/{chave}/pdf` — DANF3E gerado do XML guardado. */
+  async pdfNf3e(chave: string): Promise<ArrayBuffer> {
+    const resposta = await this.obterBruto(`/v1/nf3e/${encodeURIComponent(chave)}/pdf`);
+    return resposta.arrayBuffer();
+  }
+
+  /** `POST /v1/nf3e/{chave}/consultar` — pergunta ao autorizador e grava o veredito com prova; nunca reenvia. */
+  consultarNf3e(chave: string): Promise<Nf3e> {
+    return this.pedir<Nf3e>(`/v1/nf3e/${encodeURIComponent(chave)}/consultar`, { method: "POST" });
+  }
+
+  /** `POST /v1/nf3e/{chave}/cancelar` — evento 110111 (cancelamento da NF3e). */
+  cancelarNf3e(chave: string, justificativa: string): Promise<Nf3e> {
+    return this.pedir<Nf3e>(`/v1/nf3e/${encodeURIComponent(chave)}/cancelar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ justificativa }),
+    });
   }
 
   /** `POST /v1/transportes/cte/{chave}/cancelar` — evento de cancelamento do CT-e. */

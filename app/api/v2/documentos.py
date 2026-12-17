@@ -41,7 +41,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import nfag, nfcom, nfgas
+from app import nf3e, nfag, nfcom, nfgas
 from app.api.deps import tenant_atual
 from app.api.v1 import nfe_emissao
 from app.certificates import service as certificados
@@ -70,6 +70,7 @@ from app.db.models.invoice import FiscalDocument, NfeEvento
 from app.db.models.tenant import Tenant
 from app.db.models.webservice_sefaz import ServicoSefaz, WebserviceSefaz
 from app.db.session import get_session
+from app.nf3e.pedido import CAPACIDADES as CAPACIDADES_NF3E
 from app.nfe import cancelamento_substituicao as substituicao
 from app.nfe import evento as eventos_nfe
 from app.nfe import evento_servico, qrcode_uf
@@ -204,7 +205,7 @@ class MotorProprio:
     status_servico: bool = False
 
 
-#: Registro único dos modelos com motor próprio; um modelo novo (NF3e) entra aqui e no seu router.
+#: Registro único dos modelos com motor próprio; um modelo novo entra aqui e no seu router.
 MOTORES_PROPRIOS: dict[ModeloV2, MotorProprio] = {
     ModeloV2.NFCOM: MotorProprio(
         leiaute=nfcom.LEIAUTE, conteudo_fiscal=nfcom.CAPACIDADES, status_servico=True
@@ -214,6 +215,9 @@ MOTORES_PROPRIOS: dict[ModeloV2, MotorProprio] = {
     ),
     ModeloV2.NFGAS: MotorProprio(
         leiaute=nfgas.LEIAUTE, conteudo_fiscal=nfgas.CAPACIDADES, status_servico=True
+    ),
+    ModeloV2.NF3E: MotorProprio(
+        leiaute=nf3e.LEIAUTE, conteudo_fiscal=CAPACIDADES_NF3E.model_dump(mode="json")
     ),
 }
 
@@ -412,6 +416,8 @@ async def _certificado_ativo(db: AsyncSession, tenant: Tenant):
 
 
 async def verificar_cota(cota: EmissaoCota, tenant: Tenant) -> None:
+    """Recusa com `CodigoErro.COTA_EXCEDIDA` ou `CodigoErro.LIMITADOR_INDISPONIVEL` (a página do v2 lista o que é
+    citado aqui)."""
     await exigir_cota(cota, str(tenant.id))
 
 

@@ -32,6 +32,7 @@ DOCUMENTOS: dict[str, str] = {
     "62": "NFCom (62)",
     "75": "NFAg (75)",
     "76": "NFGás (76)",
+    "66": "NF3e (66)",
     "nfse-nacional": "NFS-e nacional",
     "nfse-municipal": "NFS-e municipal (ABRASF)",
 }

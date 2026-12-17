@@ -518,6 +518,53 @@ class Cliente:
             raise ErroDeRede("a API respondeu sem PDF")
         return resposta.corpo
 
+    # --- NF3e (modelo 66) -------------------------------------------------------------------------
+
+    def emitir_nf3e(self, pedido: dict[str, Any], idempotency_key: str) -> dict[str, Any]:
+        """`POST /v1/nf3e/emitir` — numera, assina e transmite a NF3e (`NF3eEmissaoIn`).
+
+        A chave de idempotência é obrigatória: repetir a mesma chave devolve a NF3e já gravada, sem novo envio.
+        """
+        if not idempotency_key:
+            raise ValueError("idempotency_key é obrigatória: é o que impede emissão duplicada")
+        resposta = self._pedir(
+            "POST",
+            "/v1/nf3e/emitir",
+            corpo=pedido,
+            cabecalhos={"Idempotency-Key": idempotency_key},
+        )
+        return self._json(resposta)
+
+    def obter_nf3e(self, chave: str) -> dict[str, Any]:
+        """`GET /v1/nf3e/{chave}` — situação da NF3e gravada, com os eventos."""
+        return self._json(self._pedir("GET", f"/v1/nf3e/{chave}"))
+
+    def xml_nf3e(self, chave: str) -> bytes:
+        """`GET /v1/nf3e/{chave}/xml` — `nf3eProc` guardado (ou o assinado, sem autorização)."""
+        resposta = self._pedir("GET", f"/v1/nf3e/{chave}/xml")
+        if not resposta.corpo.lstrip().startswith(b"<"):
+            raise ErroDeRede("a API respondeu sem XML")
+        return resposta.corpo
+
+    def danf3e(self, chave: str) -> bytes:
+        """`GET /v1/nf3e/{chave}/pdf` — DANF3E gerado do XML guardado."""
+        resposta = self._pedir("GET", f"/v1/nf3e/{chave}/pdf")
+        if not resposta.corpo.startswith(b"%PDF"):
+            raise ErroDeRede("a API respondeu sem PDF")
+        return resposta.corpo
+
+    def consultar_nf3e(self, chave: str) -> dict[str, Any]:
+        """`POST /v1/nf3e/{chave}/consultar` — pergunta ao autorizador e grava o veredito com prova; nunca reenvia."""
+        return self._json(self._pedir("POST", f"/v1/nf3e/{chave}/consultar"))
+
+    def cancelar_nf3e(self, chave: str, justificativa: str) -> dict[str, Any]:
+        """`POST /v1/nf3e/{chave}/cancelar` — evento 110111."""
+        return self._json(
+            self._pedir(
+                "POST", f"/v1/nf3e/{chave}/cancelar", corpo={"justificativa": justificativa}
+            )
+        )
+
     # --- NFC-e (modelo 65) ------------------------------------------------------------------------
 
     def gerar_nfce(self, pedido: dict[str, Any]) -> dict[str, Any]:

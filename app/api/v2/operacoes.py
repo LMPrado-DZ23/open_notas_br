@@ -582,6 +582,8 @@ _MODALIDADES: dict[str, tuple[tuple[contingencia.ModoEmissao, str, str], ...]] =
 _TRANSPORTE: dict[ModeloV2, str] = {
     ModeloV2.CTE: "POST /v1/transportes/cte/emitir",
     ModeloV2.CTEOS: "POST /v1/transportes/cte-os/emitir",
+    # NF3e: só o off-line (tpEmis 2, MOC NF3e 1.00a Visão Geral §11); não há SVC.
+    ModeloV2.NF3E: "POST /v1/nf3e/emitir",
 }
 #: Identificador estável da capacidade por `tpEmis` (o mesmo vocabulário da NF-e/NFC-e acima), nunca o nome de
 #: exibição da modalidade.

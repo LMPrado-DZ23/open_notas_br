@@ -12,6 +12,7 @@
 | 62 | 2 | off-line | autorizador da UF, depois | fim do 1º dia útil seguinte à emissão | MOC NFCom 1.00a §11 e §11.1 |
 | 75 | 2 | off-line | SVRS, depois | fim do 1º dia útil seguinte à emissão | MOC NFAg 1.00l §11 e §11.1 |
 | 76 | 2 | off-line | SVRS, depois | fim do 1º dia útil seguinte à emissão | MOC NFGas 1.00g §11 e "Detalhes técnicos" |
+| 66 | 2 | off-line | SEFAZ autorizadora, depois | fim do 1º dia útil seguinte à emissão | MOC NF3e 1.00a Visão Geral §11 e §11.1 |
 
 O que fica **fora**, com motivo:
 
@@ -28,7 +29,7 @@ O que fica **fora**, com motivo:
   modelo 57"). Este motor não registrou EPEC de CT-e antes da NT, então não há CT-e em EPEC a conciliar.
 - `dhCont`/`xJust` só no off-line (NT 2026.004 §6, regras G008/G009 e H004/H005, rejeições 586 e 587); na SVC não.
 
-**Dia útil (NFC-e, NFCom, NFAg e NFGás):** o manual não traz calendário de feriados, e o repositório não tem tabela oficial de feriados
+**Dia útil (NFC-e, NFCom, NF3e, NFAg e NFGás):** o manual não traz calendário de feriados, e o repositório não tem tabela oficial de feriados
 por UF. O prazo conta só sábado e domingo como dias não úteis — isso **antecipa** o limite em véspera de feriado,
 nunca o atrasa, então o alerta sai cedo e não tarde.
 """
@@ -215,6 +216,19 @@ _MODALIDADES: tuple[Modalidade, ...] = (
         "MOC CT-e 4.00 §11.2 c) e §11.3.3",
         transmissao_posterior=False,
         exige_justificativa=False,
+    ),
+    Modalidade(
+        "66",
+        "2",
+        "off-line",
+        "MOC NF3e 1.00a Visão Geral §11 e §11.1",
+        transmissao_posterior=True,
+        exige_justificativa=True,
+        prazo=fim_do_primeiro_dia_util_seguinte,
+        prazo_regra=(
+            "fim do primeiro dia útil subsequente à emissão (MOC NF3e 1.00a Visão Geral §11); depois de 120 h a "
+            "autorização, a critério da UF, sai fora de prazo, cStat 150 (Anexo I, G42)"
+        ),
     ),
     Modalidade(
         "58",

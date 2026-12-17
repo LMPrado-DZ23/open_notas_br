@@ -89,6 +89,7 @@ DOCUMENTOS: tuple[str, ...] = (
     "NFCom (62)",
     "NFAg (75)",
     "NFGás (76)",
+    "NF3e (66)",
 )
 
 CAPACIDADES: tuple[str, ...] = (
@@ -3124,6 +3125,178 @@ def _celula_cte_os(capacidade: str) -> Celula:
 
 _CELULAS_CTE_OS = tuple(_celula_cte_os(capacidade) for capacidade in CAPACIDADES)
 
+#: NF3e (modelo 66), E17.2: provas pela rota real `/v1/nf3e` e `/v2/nf3e/documentos`, PostgreSQL real e
+#: autorizador dublê (nada sai da máquina). Fontes em `sources/oficiais/nf3e-2026-12-13/`.
+_EVIDENCIA_NF3E_V1 = "tests/test_nf3e_rotas_v1.py"
+_EVIDENCIA_NF3E_V2 = "tests/test_nf3e_contrato_v2.py"
+_EVIDENCIA_NF3E_GERADOR = "tests/test_nf3e_gerador.py"
+_ESTADO_NF3E: dict[str, tuple[Implementacao, Validacao, Dependencia, str, str]] = {
+    "geração": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        _EVIDENCIA_NF3E_V1,
+        "POST /v1/nf3e/emitir e POST /v2/nf3e/documentos: ide, emit, dest, acessante, gSub, gMed, itens com "
+        "ICMS00/40/90, PIS, COFINS, efetivos e IBSCBS, totais, gFat, gANEEL e infAdic; conferências do MOC "
+        "(G110, G118-G120, G157, NT 2026.004 §7) e da ONB-013 com códigos estáveis; chave com DV ASCII-48 "
+        "(CNPJ alfanumérico); QR Code das UFs com endereço publicado (MG, MT, RS, SC). Fora: ajuste "
+        "(descontinuado), contingência, dedução, retenções, ICMS-ST, tarifas, bandeiras, SCEE, valor líquido",
+    ),
+    "validação XSD": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        _EVIDENCIA_NF3E_GERADOR,
+        "nf3e_v1.00.xsd do pacote da NT 2026.004 v1.02 (bytes oficiais, tests/test_nf3e_fontes.py) antes de "
+        "gravar; retNF3e, retConsSitNF3e, retEventoNF3e, nf3eProc e procEventoNF3e validados ao chegar; fora "
+        "do XSD é 422 REGRA_LEIAUTE sem gravar nem transmitir",
+    ),
+    "assinatura": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        _EVIDENCIA_NF3E_V1,
+        "RSA-SHA1 + C14N em infNF3e (Visão Geral §3.2), Reference #NF3e<chave>; NF3e e evento conferidos sem "
+        "signxml contra o A1 de TESTE do tenant (tests/verificacao_xmldsig.py), um byte adulterado reprova",
+    ),
+    "transmissão": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        _EVIDENCIA_NF3E_V1,
+        "NF3eRecepcaoSinc com GZip + Base64 (Visão Geral §3.4.1, §4.3), transporte dublê; endpoints de MG, "
+        "MS, MT, PR e RS/SVRS da página Serviços (data/endpoints_nf3e_oficial.json); namespace do WSDL não "
+        "lido (mTLS), a relação UF -> SVRS das demais UFs é FONTE_OFICIAL_INDISPONIVEL; queda grava SEM_CONF, "
+        "Fault grava FAULT, circuito aberto não grava; Idempotency-Key obrigatória no /v1 (repetida "
+        "devolve a NF3e gravada, em voo é 409); produção pela habilitação nf3e do operador e o escopo da chave",
+    ),
+    "autorização síncrona": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        _EVIDENCIA_NF3E_V2,
+        "retNF3e sintético autorizado (100 com nProt de 16), rejeitado, 100 sem protocolo e duplicidade (204/539, "
+        "situação incerta até a consulta; o número do 539 não volta nem depois do 217); prova da ONB-031 "
+        "(cStat, nProt 16, chave 66 com DV, tpAmb, dhRecbto); nf3eProc validado; /v2 idempotente por "
+        "referência, substituição reaproveita o número; sem SEFAZ real",
+    ),
+    "consulta por chave/situação": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        _EVIDENCIA_NF3E_V1,
+        "POST /v1/nf3e/{chave}/consultar e /v2/.../reconsultar: consSitNF3e validado no XSD; SEM_CONF vira "
+        "autorizada com nf3eProc, 217 vira não autorizada (erro_envio no v2 depois da janela), 101 grava o "
+        "cancelamento listado (101/102 sem o evento com prova não é autorizada), 110 (ajuste homologado, §4.5) só "
+        "autoriza com o protNF3e da autorização; protocolo de outra chave ou de "
+        "rejeição recusado sem gravar; prova gravada nunca é trocada, nem por resposta atrasada; em "
+        "produção exige o escopo de emissão",
+    ),
+    "cancelamento": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        _EVIDENCIA_NF3E_V1,
+        "evento 110111 (Visão Geral §6.1) validado em eventoNF3e e evCancNF3e, nSeqEvento 1 (L02), "
+        "135/134/136 gravam procEventoNF3e validado; 631 fica sem prova até a consulta; intenção "
+        "reservada por 3 min antes do envio, sem trava durante a rede; retorno sem ambiente, chave, tipo e "
+        "sequência deste evento não é prova; substituição recusada sem chamar o autorizador (L08, 505); /v2 com idempotência e "
+        "reconsulta do evento incerto. Vinculação de pagamento (110300/110301) tem linha própria",
+    ),
+    "representação (PDF)": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        "tests/test_nf3e_danf3e.py",
+        "DANF3E (MOC NF3e 1.00a, Anexo II): divisões I, II, III (chave em 11 blocos, protocolo com data, QR "
+        "Code do qrCodNF3e), IV com TOTAL, V, VIII (marca de homologação, sem protocolo e simulação), IX e "
+        "X/XI conferidas no texto do PDF; determinístico; fora: posições e medidas (o anexo só tem figuras)",
+    ),
+    "armazenamento": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        _EVIDENCIA_NF3E_V1,
+        "GET /v1/nf3e/{chave}/xml devolve o nf3eProc gravado (o assinado quando não autorizada) com X-Sha256; "
+        "/v2/.../xml só com prova, com ETag; 404 para outro tenant",
+    ),
+    "numeração": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.NONE,
+        _EVIDENCIA_NF3E_V1,
+        "numeracao_identidade (núcleo comum, migration 0049) por tenant + CNPJ + série + tpAmb; sem duplicidade sob 5 requisições "
+        "simultâneas; recusa local devolve o número; circuito aberto não consome; série esgotada recusada",
+    ),
+    "contingência": (
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        "tests/test_nf3e_contingencia.py",
+        "off-line (tpEmis 2, Visão Geral §11 e §11.1): POST /v1/nf3e/emitir com tipo_emissao 2 emite sem "
+        "transmitir, com tpEmis 2 na chave, dhCont/xJust (Anexo I G04 a G06, G08) e sign RSA-SHA1 da chave no QR "
+        "Code (§9.2; G167/G169); prazo até o fim do 1º dia útil seguinte (sem feriados); DANF3E com 'EMITIDO EM "
+        "CONTINGÊNCIA / Pendente de autorização' na Divisão III (Anexo II §2.7); transmissão posterior por "
+        "/v1/contingencia com a mesma chave e o mesmo XML, prova só do protocolo da chave, resposta atrasada "
+        "relida com trava. Não há SVC na NF3e; a UF pode recusar o off-line (G07, 418)",
+    ),
+}
+_SERVICOS_NF3E = (
+    "MOC NF3e 1.00a, Visão Geral, §3.3 (serviços: recepção de lote, retorno, recepção síncrona, consulta "
+    "situação, registro de evento e status; não há inutilização nem distribuição de DF-e)"
+)
+_EVENTOS_NF3E = (
+    "MOC NF3e 1.00a, Visão Geral, Relação dos Tipos de Evento (p. 25): do emitente só 110111 "
+    "Cancelamento (a NT 2026.001 v1.01 acrescenta 110300/110301, linha própria); os demais (240140, 240150, "
+    "240170) são do Fisco; carta de correção e manifestação não existem"
+)
+_NAO_APLICAVEL_NF3E: dict[str, str] = {
+    "autorização assíncrona": (
+        "NF3e NT 2024.002 v1.01 §1 (Desativação do Serviço de Recepção de Lotes, produção 07/10/2024: "
+        "'Migrar para recepção síncrona!')"
+    ),
+    "consulta de recibo": "NF3e NT 2024.002 v1.01 §1 (o retorno recepção também foi desativado)",
+    "inutilização": _SERVICOS_NF3E,
+    "distribuição DF-e": _SERVICOS_NF3E,
+    "carta de correção": _EVENTOS_NF3E,
+    "manifestação do destinatário": _EVENTOS_NF3E,
+}
+_EVIDENCIA_NAO_APLICAVEL_NF3E = "tests/test_nf3e_fontes.py"
+
+
+def _celula_nf3e(capacidade: str) -> Celula:
+    if capacidade in _NAO_APLICAVEL_NF3E:
+        return _c(
+            "NF3e (66)",
+            capacidade,
+            Implementacao.NOT_APPLICABLE,
+            evidencia=_EVIDENCIA_NAO_APLICAVEL_NF3E,
+            fonte=_NAO_APLICAVEL_NF3E[capacidade],
+        )
+    return _c("NF3e (66)", capacidade, *_ESTADO_NF3E[capacidade])
+
+
+_CELULAS_NF3E = (
+    *(_celula_nf3e(capacidade) for capacidade in CAPACIDADES),
+    _c(
+        "NF3e (66)",
+        "vinculação de pagamento",
+        Implementacao.IMPLEMENTED,
+        Validacao.TESTED_INTEGRATION,
+        Dependencia.CREDENCIAMENTO,
+        "tests/test_nf3e_vinculacao.py",
+        "eventos do emitente (o emissor do DFe, com o certificado do CNPJ-base) 110300 Vinculação do Pagamento e "
+        "110301 Cancelamento da vinculação (NT NF3e 2026.001 v1.01 §3 e §4), pelo /v2/nf3e/documentos/{ref}/"
+        "eventos: evVincPgto/evCancVincPgto no XSD oficial, sequência 1 a 999 por tipo (L02/Q02), CNPJ do "
+        "recebedor conferido (L11, 1001), prova só do retorno deste evento, idempotência, reconsulta do incerto "
+        "e cancelamento pelo protocolo da vinculação (Q05). Vale a partir de 06/04/2026 em homologação e "
+        "04/05/2026 em produção (cronograma da NT, p. 3), conferido pela data do dhEvento; o split payment que "
+        "dá uso aos campos está previsto para 2027 (NT p. 3). Códigos de tpMeioPgto: conferidos pela "
+        "autoridade (L12, 1003), a tabela é do IT DFe ainda não publicado",
+        escopo=Escopo(operacao="110300 e 110301", vigencia="hom. 2026-04-06; prod. 2026-05-04"),
+    ),
+)
+
 _REGIMES_TRIBUTARIOS = ("Simples Nacional", "MEI", "Lucro Presumido", "Lucro Real")
 _TRIBUTOS_UNIVERSAIS = (
     "ICMS",
@@ -4090,6 +4263,7 @@ CELULAS: tuple[Celula, ...] = (
     *_CELULAS_NFCOM,
     *_CELULAS_NFAG,
     *_CELULAS_NFGAS,
+    *_CELULAS_NF3E,
     *CELULAS_UNIVERSAIS,
     *_CELULAS_OPERACAO,
 )

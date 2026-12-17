@@ -15,6 +15,7 @@ Fontes dos textos (manuais em `projects/open_notas_br/`):
 * NFCom: MOC NFCom Anexo II v1.00, item 2.1.6 — o mesmo texto do CT-e.
 * NFAg e NFGás: os Anexos II (DANFAG v1.02, DANFGas v1.00a) não trazem texto de homologação. A regra do produto é
   a frase da NFC-e no feminino (a NFAg e a NFGás são "notas"), para o impresso de homologação nunca parecer válido.
+* NF3e: MOC NF3e 1.00a Anexo II, item 2.7 — o mesmo texto do CT-e.
 
 Os manuais não definem texto para documento sem protocolo. A regra do produto é a mesma frase
 "SEM VALOR FISCAL" com o motivo, porque documento sem protocolo de autorização de uso não foi
@@ -57,6 +58,7 @@ TEXTO_HOMOLOGACAO = {
     "nfcom": f"EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
     "nfag": f"EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
     "nfgas": f"EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
+    "nf3e": f"EMITIDO EM AMBIENTE DE HOMOLOGAÇÃO {TRAVESSAO} SEM VALOR FISCAL",
 }
 TEXTO_AMBIENTE_DESCONHECIDO = (
     f"SEM VALOR FISCAL {TRAVESSAO} AMBIENTE (tpAmb) NÃO IDENTIFICADO NO XML"
@@ -121,13 +123,14 @@ TIPO_EMISSAO_CTE_OFFLINE = "2"
 TEXTO_CTE_CONTINGENCIA = "DACTE em Contingência - impresso em decorrência de problemas técnicos"
 
 
-#: Off-line (`tpEmis` 2) dos DF-e do núcleo comum, ainda sem protocolo, no lugar do protocolo de autorização:
+#: Off-line (`tpEmis` 2) da NFCom, NF3e, NFAg e NFGás, ainda sem protocolo, no lugar do protocolo de autorização:
 #: NFCom "imprimir em destaque o texto em duas linhas: 'EMITIDO EM CONTINGÊNCIA Pendente de autorização'", "na
-#: Divisão III" (MOC NFCom Anexo II v1.00 §2.1.3); NFAg e NFGás "a informação impressa 'EMITIDA EM CONTINGÊNCIA'"
+#: Divisão III" (MOC NFCom Anexo II v1.00 §2.1.3), o mesmo da NF3e (MOC NF3e 1.00a Anexo II §2.7); NFAg e NFGás "a informação impressa 'EMITIDA EM CONTINGÊNCIA'"
 #: (MOC NFAg 1.00l e MOC NFGas 1.00g, Visão Geral §11.1), e o protocolo "será suprimido" (Anexos II, §2.4).
 TIPO_EMISSAO_FATURA_OFFLINE = "2"
 TEXTOS_CONTINGENCIA_FATURA: dict[str, tuple[str, ...]] = {
     "nfcom": ("EMITIDO EM CONTINGÊNCIA", "Pendente de autorização"),
+    "nf3e": ("EMITIDO EM CONTINGÊNCIA", "Pendente de autorização"),
     "nfag": ("EMITIDA EM CONTINGÊNCIA",),
     "nfgas": ("EMITIDA EM CONTINGÊNCIA",),
 }
@@ -135,7 +138,7 @@ TEXTO_CONTINGENCIA_FATURA = TEXTOS_CONTINGENCIA_FATURA["nfcom"]
 
 
 def fatura_em_contingencia(documento: str, tipo_emissao: str, protocolo: str) -> bool:
-    """DF-e do núcleo comum emitido off-line e ainda sem protocolo de autorização."""
+    """NFCom, NF3e, NFAg ou NFGás emitida off-line e ainda sem protocolo de autorização."""
     return (
         documento in TEXTOS_CONTINGENCIA_FATURA
         and tipo_emissao == TIPO_EMISSAO_FATURA_OFFLINE

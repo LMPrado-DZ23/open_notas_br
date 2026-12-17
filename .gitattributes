@@ -59,6 +59,9 @@ data/nfag_servicos_svrs.json -text
 data/endpoints_nfag_oficial.json -text
 data/nfgas_servicos_svrs.json -text
 data/endpoints_nfgas_oficial.json -text
+# Fontes oficiais da NF3e (MOC, NT, pacote de schemas e as páginas Serviços e Documentos do portal): o sha256 em
+# sources/manifest.yaml é dos bytes baixados. Mesma correção.
+sources/oficiais/nf3e-2026-12-13/* -text
 # DOC-ICP-04 compilado (ITI): o sha256 em sources/manifest.yaml é dos bytes baixados.
 sources/oficiais/iti-doc-icp-04-2026-12-15/* -text
 # Páginas "Documentos" do portal SVRS (detector de NT, V7 §10.8): sha256 em sources/manifest.yaml dos bytes baixados.

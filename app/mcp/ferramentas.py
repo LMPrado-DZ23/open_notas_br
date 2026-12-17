@@ -68,14 +68,14 @@ class Ferramenta:
 FERRAMENTAS: Final = (
     Ferramenta(
         "consultar_capacidades",
-        "Lista o que o motor oferece por documento (55, 65, 57, 67, 58, 62, NFS-e), com o estado de cada "
+        "Lista o que o motor oferece por documento (55, 65, 57, 67, 58, 62, 66, 75, 76, NFS-e), com o estado de cada "
         "operação; com uf e ambiente, os serviços do autorizador cadastrados.",
         "GET",
         "/v1/capacidades",
         {
             "modelo": {
                 "type": "string",
-                "description": "55, 65, 57, 67, 58, 62, nfse-nacional, nfse-municipal",
+                "description": "55, 65, 57, 67, 58, 62, 66, 75, 76, nfse-nacional, nfse-municipal",
             },
             "uf": {"type": "string", "pattern": "^[A-Za-z]{2}$"},
             "ambiente": {"type": "string", "enum": ["producao", "homologacao"]},
@@ -134,7 +134,7 @@ FERRAMENTAS: Final = (
         "GET",
         "/v2/{modelo}/documentos/{referencia}",
         {
-            "modelo": {"type": "string", "enum": ["nfe", "nfce"]},
+            "modelo": {"type": "string", "enum": ["nfe", "nfce", "nf3e"]},
             "referencia": {"type": "string", "pattern": "^[0-9A-Za-z_-]{8,64}$"},
         },
         ("modelo", "referencia"),

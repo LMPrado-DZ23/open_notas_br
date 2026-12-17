@@ -31,8 +31,9 @@ from app.nfe.reconciliacao import foi_cancelada, tem_autorizacao
 
 #: Documento de `GET /v1/transportes/consulta`, que consulta a chave e grava o `proc` (transporte).
 _CONSULTA_TRANSPORTE = {"57": "cte", "67": "cteos", "58": "mdfe"}
-#: Documentos do núcleo comum (NFCom, NFAg, NFGás): a rota de consulta pela chave grava o `proc` (e o cancelamento).
-_CONSULTA_PROPRIA = {modelo: perfil.slug for modelo, perfil in NUCLEO.items()}
+#: NF3e e documentos do núcleo comum (NFCom, NFAg, NFGás): a rota de consulta pela chave grava o `proc` (e o
+#: cancelamento).
+_CONSULTA_PROPRIA = {"66": "nf3e", **{modelo: perfil.slug for modelo, perfil in NUCLEO.items()}}
 
 
 def como_consultar(linha: DocumentoContingencia) -> str:

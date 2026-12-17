@@ -4441,6 +4441,147 @@ fontes:
       Grande do Sul (RS/SVRS)"); o MOC §3.8 só descreve a SEFAZ virtual em termos gerais. As 23 UFs restantes ficam
       sem endpoint (FONTE_OFICIAL_INDISPONIVEL, ver nao_encontrado). MG e MT não têm sigla no título da tabela: a
       sigla vem do índice de âncoras da própria página. A homologação de MG não publica URL de QR Code.
+  - id: F-NF3E-PL-NT2026004-102
+    requisito: [E17.2]
+    orgao: SVRS
+    titulo: "Schemas NT 2026.004 RTC v1.02 (PL_NF3E_1.00a_NT2026.004 RTC_1.02.zip)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NF3E/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NF3E/DownloadArquivoEstatico/?sistema=NF3E&tipoArquivo=2&nomeArquivo=PL_NF3E_1.00a_NT2026.004%20RTC_1.02.zip"
+    arquivo: sources/oficiais/nf3e-2026-12-13/PL_NF3E_1.00a_NT2026.004_RTC_1.02.zip
+    bytes: 47920
+    sha256: a4849898e2b43a8e742afeda752378a9354af334880a4485b50c777e254a0836
+    data_acesso: "2026-12-13"
+    versao_declarada: "PL_NF3E_1.00a, NT 2026.004 RTC v1.02 (publicado em 02/12/2026)"
+    tipo: "Zip archive data (23 XSD, sem alteração de bytes em src/notasbr/schemas/nf3e-1.00)"
+    status_coleta: coletado
+    conteudo: >
+      nf3e_v1.00.xsd, nf3eTiposBasico_v1.00.xsd, DFeTiposBasicos_v1.00.xsd, tiposGeralNF3e_v1.00.xsd,
+      retNF3e_v1.00.xsd, procNF3e_v1.00.xsd, consSitNF3e/retConsSitNF3e, consStatServNF3e/retConsStatServNF3e,
+      consReciNF3e/retConsReciNF3e, eventoNF3e/retEventoNF3e/procEventoNF3e, evCancNF3e, evVincPgto,
+      evCancVincPgto e xmldsig-core-schema_v1.01.xsd. Namespace http://www.portalfiscal.inf.br/nf3e.
+    limitacao: >
+      Não traz WSDL. Extraído sem executar nada do pacote; o sha256 de cada XSD está em data/xsd_manifest.json.
+  - id: F-NF3E-MOC-VG-100A
+    requisito: [E17.2]
+    orgao: SVRS
+    titulo: "MOC NF3e 1.00a — Visão Geral"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NF3E/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NF3E/DownloadArquivoEstatico/?sistema=NF3E&tipoArquivo=1&nomeArquivo=MOC_NF3E_VisaoGeral_v1.00a.pdf"
+    arquivo: sources/oficiais/nf3e-2026-12-13/MOC_NF3E_VisaoGeral_v1.00a.pdf
+    bytes: 2105615
+    sha256: d2c9f5ed9182ce6a717247425bbfc2fc8fec967e0a7176cf99cdbc2fd91dc338
+    data_acesso: "2026-12-13"
+    versao_declarada: "MOC 1.00a (17/09/2020 no portal)"
+    tipo: "PDF document, 70 page(s)"
+    status_coleta: coletado
+    conteudo: >
+      §3.2 SOAP 1.2, nf3eDadosMsg/nf3eResultMsg, assinatura RSA-SHA1/C14N; §3.3 tabela de serviços (sem
+      inutilização); §3.4.1 recepção em GZip + Base64, demais em XML; §4.3 NF3eRecepcaoSinc/nf3eRecepcao; §4.5
+      NF3eConsulta/nf3eConsultaNF (cStat 100, 101, 102, 150); §5 NF3eRecepcaoEvento/nf3eRecepcaoEvento (135/134/136,
+      631); §6.1 cancelamento 110111 (L01 a L11); §7.3 DV da chave; §7.6 protocolo de 16 posições; §9 QR Code.
+    limitacao: >
+      O exemplo do §3.4.1 mostra o namespace do serviço assíncrono (NF3eRecepcaoLote); os demais namespaces seguem
+      a forma http://www.portalfiscal.inf.br/nf3e/wsdl/<NomeServiço> sem WSDL lido.
+  - id: F-NF3E-MOC-ANEXO-I-100A
+    requisito: [E17.2]
+    orgao: SVRS
+    titulo: "MOC NF3e 1.00a — Anexo I, Leiaute e Regras de Validação"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NF3E/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NF3E/DownloadArquivoEstatico/?sistema=NF3E&tipoArquivo=1&nomeArquivo=MOC_NF3E_Anexo%20I_Leiaute%20e%20Regras%20de%20Validacao_v1.00a.pdf"
+    arquivo: sources/oficiais/nf3e-2026-12-13/MOC_NF3E_Anexo_I_Leiaute_e_Regras_de_Validacao_v1.00a.pdf
+    bytes: 1459210
+    sha256: fbfa16cbbacd019109eb1440e065d000871b9b4ac429ab53de40c5148f0f260c
+    data_acesso: "2026-12-13"
+    versao_declarada: "MOC 1.00a (17/09/2021 no portal)"
+    tipo: "PDF document, 57 page(s)"
+    status_coleta: coletado
+    conteudo: >
+      Grupo G: G110 vProd = vItem x qFaturada com tolerância de R$ 0,10 (435), G118 a G120 valor = base x
+      alíquota (444, 676, 679), G124 a G157 totais = soma dos itens (447 a 460, vNF = vProd - retenções).
+  - id: F-NF3E-MOC-ANEXO-II-100A
+    requisito: [E17.2]
+    orgao: SVRS
+    titulo: "MOC NF3e 1.00a — Anexo II, Manual de Especificações Técnicas do DANF3E"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NF3E/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NF3E/DownloadArquivoEstatico/?sistema=NF3E&tipoArquivo=1&nomeArquivo=MOC_NF3E_Anexo%20II_DANF3E_v1.00a.pdf"
+    arquivo: sources/oficiais/nf3e-2026-12-13/MOC_NF3E_Anexo_II_DANF3E_v1.00a.pdf
+    bytes: 1189115
+    sha256: 03a8e487188353ea5ed2f2a78e3cd08662469e791d3ce9b3e44414f2bb75b46b
+    data_acesso: "2026-12-13"
+    versao_declarada: "Versão 1.00a, agosto de 2021"
+    tipo: "PDF document, 18 page(s)"
+    status_coleta: coletado
+    conteudo: >
+      Divisões I (emitente), II (destinatário e acessante), III (identificação, chave em 11 blocos, protocolo,
+      QR Code de 25 mm), IV (itens com linha TOTAL), V (tributos), VIII (infAdFisco, contingência e "EMITIDO EM
+      AMBIENTE DE HOMOLOGAÇÃO – SEM VALOR FISCAL"), IX (infCpl), X e XI (ANEEL).
+    limitacao: >
+      Os leiautes de exemplo (Grupo A e Grupo B) são só figuras; posições e medidas não são reguladas (2.3 e 2.4).
+  - id: F-NF3E-NT-2024-002-101
+    requisito: [E17.2]
+    orgao: SVRS
+    titulo: "NF3e Nota Técnica 2024.002 v1.01 — Desativação do Serviço Assíncrono"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NF3E/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NF3E/DownloadArquivoEstatico/?sistema=NF3E&tipoArquivo=3&nomeArquivo=NF3e_Nota_Tecnica_2024_002_v1.01.pdf"
+    arquivo: sources/oficiais/nf3e-2026-12-13/NF3e_Nota_Tecnica_2024_002_v1.01.pdf
+    bytes: 546965
+    sha256: 9e2b690db63dd74fb0046de957b8f33f428e9e570edd74a6fc98475282a88c2e
+    data_acesso: "2026-12-13"
+    versao_declarada: "Versão 1.01 (produção 07/10/2024)"
+    tipo: "PDF document, 4 page(s)"
+    status_coleta: coletado
+    conteudo: >
+      §1 desativação da recepção de lotes e do retorno recepção (rejeição 998); a autorização é só síncrona.
+  - id: F-NF3E-NT-2026-001-101
+    requisito: [E17.2]
+    orgao: SVRS
+    titulo: "NF3e Nota Técnica 2026.001 RTC v1.01 — Vinculação com a transação de pagamento"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NF3E/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NF3E/DownloadArquivoEstatico/?sistema=NF3E&tipoArquivo=3&nomeArquivo=NF3e_Nota_Tecnica_2026_001_RTC_VinculacaoPgto_v1.01.pdf"
+    arquivo: sources/oficiais/nf3e-2026-12-13/NF3e_Nota_Tecnica_2026_001_RTC_VinculacaoPgto_v1.01.pdf
+    bytes: 1129686
+    sha256: 381f176593e4966f7ce04462c796ba59fb1517a92cc7da736b423e55875cb32c
+    data_acesso: "2026-12-13"
+    versao_declarada: "Versão 1.01"
+    tipo: "PDF document, 9 page(s)"
+    status_coleta: coletado
+    conteudo: >
+      §3 evento de vinculação da transação de pagamento (tpEvento 110300, evVincPgto) e §4 cancelamento da
+      vinculação (evCancVincPgto); fonte do evento ainda não implementado.
+  - id: F-NF3E-PORTAL-SERVICOS
+    requisito: [E17.2]
+    orgao: SVRS
+    titulo: "Portal NF3e — Serviços (relação de web services por autorizador e URL de QR Code)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NF3E/Servicos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NF3E/Servicos"
+    arquivo: sources/oficiais/nf3e-2026-12-13/nf3e-servicos.html
+    bytes: 54997
+    sha256: a8b7abb1aa20ac16776e00224c876879383eafad86d1138c73b6790b9c785d0f
+    data_acesso: "2026-12-13"
+    versao_declarada: "página HTML, versão 1.00 dos serviços"
+    tipo: "HTML document"
+    status_coleta: coletado
+    conteudo: >
+      Autorizadores MG, MS, MT, PR e RS/SVRS (produção e homologação): NF3eRecepcaoSinc, NF3eRecepcaoEvento,
+      NF3eConsulta e NF3eStatusServico; QR Code de MG, MT, RS/SVRS e SC; "Para obter do WSDL informe a URL do
+      respectivo serviço concatenado com o parâmetro ?wsdl". Origem de data/endpoints_nf3e_oficial.json.
+    limitacao: >
+      Não diz quais UFs, além de RS, autorizam na SVRS; o QR Code de MS repete a URL do WSDL e o de PR não existe.
+  - id: F-NF3E-PORTAL-DOCUMENTOS
+    requisito: [E17.2]
+    orgao: SVRS
+    titulo: "Portal NF3e — Documentos (lista de MOC, schemas e notas técnicas)"
+    url_pagina: "https://dfe-portal.svrs.rs.gov.br/NF3E/Documentos"
+    url_arquivo: "https://dfe-portal.svrs.rs.gov.br/NF3E/Documentos"
+    arquivo: sources/oficiais/nf3e-2026-12-13/nf3e-documentos.html
+    bytes: 65072
+    sha256: 4dcd5dfe7e30271d77675492053bd21a4bff7ba64cc13a215f9e75fe4b95cbde
+    data_acesso: "2026-12-13"
+    versao_declarada: "página HTML"
+    tipo: "HTML document"
+    status_coleta: coletado
+    conteudo: >
+      Nomes dos arquivos e a função download_arquivo_estatico, de onde saem as URLs de download desta seção.
   - id: F-NFE-NT-2025-002-RTC-V1-61
     requisito: [REQ-2]
     orgao: "Portal Nacional da NF-e (ENCAT / Receita Federal)"
@@ -5212,3 +5353,24 @@ nao_encontrado:
       O WSDL fica no host da SVRS, atrás de TLS com certificado de cliente; o envelope segue os exemplos do §3.4.1
       e os nomes de serviço e método de §4.2 a §5 (app.core.servicos_soap, procedência nao_confirmado).
     encaminhamento: "Ler o WSDL com o certificado do emitente no credenciamento em homologação."
+  - requisito: E17.2
+    procurado: "WSDL dos serviços da NF3e (NF3eRecepcaoSinc, NF3eConsulta, NF3eRecepcaoEvento) para confirmar namespace, action e elemento de retorno"
+    onde_procurei:
+      - "https://nf3e-homologacao.svrs.rs.gov.br/ws/nf3eRecepcaoSinc/nf3eRecepcaoSinc.asmx?wsdl (HTTP 403 sem certificado de cliente, 2026-12-13)"
+      - "https://hnf3e.fazenda.mg.gov.br/nf3e/services/NF3eRecepcaoSinc?wsdl (aperto de mão TLS recusado, 2026-12-13)"
+      - "https://hom.nf3e.sefaz.ms.gov.br/ws/NF3eRecepcaoSinc?wsdl (conexão encerrada, 2026-12-13)"
+      - "https://dfe-portal.svrs.rs.gov.br/NF3E/Documentos (o pacote de schemas não traz WSDL)"
+    resultado: >
+      FONTE_OFICIAL_INDISPONIVEL: os WSDL exigem certificado de cliente ICP-Brasil e não foram lidos. Serviço,
+      método, SOAP 1.2, nf3eDadosMsg/nf3eResultMsg e compactação vêm do MOC NF3e 1.00a (Visão Geral §3.2, §3.4.1,
+      §4.3, §4.5 e §5); o namespace http://www.portalfiscal.inf.br/nf3e/wsdl/<NomeServiço> segue a forma do
+      exemplo do §3.4.1 e fica `nao_confirmado` em app/core/servicos_soap.py, com a pendência escrita.
+  - requisito: E17.2
+    procurado: "relação oficial das UFs que autorizam a NF3e na SVRS (além do RS) e a URL de QR Code de MS e PR"
+    onde_procurei:
+      - "https://dfe-portal.svrs.rs.gov.br/NF3E/Servicos (autorizadores MG, MS, MT, PR, RS/SVRS e SC só para QR Code)"
+      - "MOC NF3e 1.00a, Visão Geral, §9.2 (remete ao Portal Nacional da NF3e para os endereços por UF)"
+    resultado: >
+      FONTE_OFICIAL_INDISPONIVEL: a página não liga as demais UFs à SVRS; o QR Code de MS repete a URL do WSDL do
+      NF3eRecepcaoSinc e o de PR não existe. A emissão fica restrita às UFs com endpoint e QR Code publicados
+      (MG, MT e RS); as demais recusam com erro estável antes de qualquer chamada.

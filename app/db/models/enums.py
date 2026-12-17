@@ -105,6 +105,8 @@ class TipoDocumento(enum.StrEnum):
     NFAG = "nfag"
     #: NFGás (modelo 76), Nota Fiscal de Gás Eletrônica.
     NFGAS = "nfgas"
+    #: NF3e (modelo 66). Sem migration: a coluna é VARCHAR(32) sem CHECK de valores, como o `cteos`.
+    NF3E = "nf3e"
 
 
 class AmbienteFiscal(enum.StrEnum):

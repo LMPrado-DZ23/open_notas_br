@@ -20,6 +20,7 @@ from app.core import servicos_soap
 from app.core.servicos_soap import (
     NS_CTE,
     NS_MDFE,
+    NS_NF3E,
     NS_NFAG,
     NS_NFCOM,
     NS_NFE,
@@ -43,6 +44,7 @@ _PREFIXO = {
     NS_NFCOM: "NFCom",
     NS_NFAG: "nfag",
     NS_NFGAS: "nfgas",
+    NS_NF3E: "nf3e",
 }
 #: Namespace do WSDL quando difere do prefixo do elemento de dados: NFAg e NFGás escrevem `nfagDadosMsg`, mas o
 #: exemplo do §3.4.1 do MOC põe o serviço em `.../NFAg/wsdl/...`.
@@ -92,7 +94,7 @@ def test_elemento_de_dados_e_namespace_do_documento(servico: ServicoSoap) -> Non
 
 
 def test_compactacao_so_nas_recepcoes() -> None:
-    """CT-e, CT-e OS, CT-e Simplificado (NT CT-e 2024.002 §2) e MDF-e: só as recepções vão compactadas."""
+    """CT-e, CT-e OS, CT-e Simplificado (NT CT-e 2024.002 §2), MDF-e e NF3e: só as recepções vão compactadas."""
     assert {servico.nome for servico in SERVICOS if servico.compactado} == {
         "cte.recepcao_sinc",
         "cteos.recepcao",
@@ -101,6 +103,7 @@ def test_compactacao_so_nas_recepcoes() -> None:
         "nfcom.recepcao",
         "nfag.recepcao",
         "nfgas.recepcao",
+        "nf3e.recepcao_sinc",
     }
     assert [s.nome for s in SERVICOS if s.elemento_operacao] == [
         "nfe.distribuicao_dfe",

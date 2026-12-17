@@ -1,11 +1,12 @@
-"""Migration 0049 (NFCom): CHECK de modelo com 62, protocolo de evento de 16 posições e `numeracao_identidade`.
+"""Migration 0049 (NFCom): CHECK de modelo com 62 e `numeracao_identidade`, que recebe também o contador da NF3e.
 
 Banco dedicado (`notasbr_migracoes`), como o roundtrip geral. O que se prova:
 
-1. depois do upgrade o modelo 62 entra no catálogo, o protocolo de 16 dígitos cabe e a tabela nova existe;
-2. o downgrade **recusa** com número reservado, protocolo de 16 posições ou endpoint de modelo 62 no catálogo
-   (dado operacional, como a 0047), e não desfaz nada;
-3. sem esses dados, desce (CHECK e coluna como antes) e sobe de novo;
+1. depois do upgrade o modelo 62 entra no catálogo e a tabela nova existe;
+2. o downgrade **recusa** com número reservado da NFCom ou endpoint de modelo 62 no catálogo (dado operacional, como a
+   0047), e não desfaz nada;
+3. sem esses dados, desce (CHECK como antes, protocolo de 16 posições da 0050 mantido) e sobe de novo, e a sequência da
+   NF3e vai e volta entre as duas tabelas sem perder número;
 4. o CHECK de modelo é **lido do banco**: o que outra migration acrescentou (o '66' da NF3e) sobrevive à subida e
    à descida da 0049, em qualquer ordem.
 """
@@ -22,8 +23,6 @@ import asyncpg
 from tests.test_migration_roundtrip import RAIZ, _alembic, _rodar, _url_banco_dedicado
 
 TENANT = uuid.UUID("00000000-0000-0000-0000-000000004901")
-DOCUMENTO = uuid.UUID("00000000-0000-0000-0000-000000004902")
-EVENTO = uuid.UUID("00000000-0000-0000-0000-000000004903")
 
 
 def _anterior_a_0049() -> str:
@@ -189,20 +188,6 @@ def test_migration_0049_e_reversivel_e_nao_desce_com_dado_da_nfcom() -> None:
         _rodar(_sql("delete from numeracao_identidade"))
         _rodar(
             _sql(
-                f"insert into fiscal_documents (id, tenant_id, tipo_documento, ambiente) values "
-                f"('{DOCUMENTO}', '{TENANT}', 'nfcom', 'homologacao')",
-                "insert into nfe_eventos (id, tenant_id, fiscal_document_id, tipo_evento, sequencia, "
-                f"protocolo_evento) values ('{EVENTO}', '{TENANT}', '{DOCUMENTO}', '110111', 1, "
-                "'3432600000000456')",
-            )
-        )
-        com_protocolo = _alembic("downgrade", anterior)
-        assert com_protocolo.returncode != 0
-        assert "protocolo de evento com 16 posições (1)" in com_protocolo.stderr
-
-        _rodar(
-            _sql(
-                f"delete from nfe_eventos where id = '{EVENTO}'",
                 "insert into webservices_sefaz (uf, ambiente, servico, url, versao_soap, fonte_url, modelo) "
                 "values ('RS', '2', 'NFComRecepcao', 'https://exemplo.invalido/nfcom-gravado', '1.2', "
                 "'https://exemplo.invalido/fonte', '62')",
@@ -214,10 +199,28 @@ def test_migration_0049_e_reversivel_e_nao_desce_com_dado_da_nfcom() -> None:
         assert _rodar(_sql("select count(*) from webservices_sefaz where modelo = '62'")) == 1
 
         _rodar(_sql("delete from webservices_sefaz where modelo = '62'"))
+        _rodar(
+            _sql(
+                "insert into numeracao_identidade (id, tenant_id, cnpj_emitente, modelo, serie, ambiente, "
+                f"proximo_numero) values ('{uuid.uuid4()}', '{TENANT}', '11222333000181', 66, 3, '2', 42)"
+            )
+        )
         descida = _alembic("downgrade", anterior)
         assert descida.returncode == 0, descida.stderr
         assert _rodar(_aceita_endpoint_62()) is False
-        assert _tamanho_do_protocolo() == 15 and _tabela_existe() == 0
+        assert _tamanho_do_protocolo() == 16 and _tabela_existe() == 0
+        da_nf3e = "select cnpj || ' ' || serie || ' ' || tp_amb || ' ' || proximo_numero from numeracao_nf3e"
+        assert _rodar(_sql(da_nf3e)) == "11222333000181 3 2 42"
+
+        subida = _alembic("upgrade", "0049")
+        assert subida.returncode == 0, subida.stderr
+        assert _rodar(
+            _sql(
+                "select cnpj_emitente || ' ' || modelo || ' ' || serie || ' ' || ambiente || ' ' || "
+                "proximo_numero from numeracao_identidade"
+            )
+        ) == ("11222333000181 66 3 2 42")
+        assert _rodar(_sql("select to_regclass('numeracao_nf3e')::text")) is None
     finally:
         _limpar()
         final = _alembic("upgrade", "head")
@@ -265,6 +268,6 @@ def test_check_de_modelo_e_lido_do_banco_e_so_ganha_e_perde_o_62() -> None:
         assert descida.returncode == 0, descida.stderr
         assert "'66'" in _check_de_modelo() and "'62'" not in _check_de_modelo()
     finally:
-        _trocar_check("'55','65','57','58','67'")
+        _trocar_check("'55','65','57','58','67','66'")
         final = _alembic("upgrade", "head")
         assert final.returncode == 0, final.stderr

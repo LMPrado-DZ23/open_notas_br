@@ -1,23 +1,23 @@
-"""NFCom (modelo 62): endpoints, protocolo de 16 dígitos e numeração por identidade e ambiente
+"""NFCom (modelo 62): endpoints e numeração por identidade e ambiente, que passa a servir também à NF3e
 
 Revision ID: 0049
-Revises: 0072
+Revises: 0059
 Create Date: 2026-12-13
-
-Três mudanças, todas aditivas para os documentos que já existem:
 
 1. `webservices_sefaz.modelo` aceita `62`: os endpoints da NFCom (`NFComRecepcao`, `NFComConsulta`,
    `NFComRecepcaoEvento`, `NFComStatusServico`) são por UF, ambiente e modelo, como os da 0035. O CHECK é **lido
    do banco** e só ganha (a descida só tira) o '62', como a 0047 e a 0050: o modelo que outra migration acrescentou
-   (o '66' da NF3e) não se perde, em qualquer ordem de aplicação;
-2. `nfe_eventos.protocolo_evento` passa de 15 para 16 posições: o protocolo da NFCom tem 16 dígitos (MOC NFCom
-   1.00a §7.4; `TProt` do `eventoNFComTiposBasico_v1.00.xsd`). Aumentar um `VARCHAR` não reescreve a tabela;
-3. `numeracao_identidade` nasce vazia: o contador da NFCom por tenant, CNPJ emitente, modelo, série e ambiente
-   (`app.nfcom.numeracao`), só para modelos com motor próprio (62, e 66 da NF3e) e CNPJ no `TCnpj`.
+   (o '66' da NF3e) não se perde;
+2. `numeracao_identidade`: o contador por tenant, CNPJ emitente, modelo, série e ambiente
+   (`app.dfe_servicos.numeracao`), só para modelos que numeram por identidade (62, e 66 da NF3e) e CNPJ no `TCnpj`;
+3. o contador da NF3e (`numeracao_nf3e`, da 0050) é a mesma tabela com outro nome: as linhas vão para
+   `numeracao_identidade` com o modelo 66, sem perder a sequência, e a tabela antiga sai. Uma numeração, um lugar só.
 
-O downgrade **recusa** quando há dado que o esquema anterior não representa — número reservado na tabela nova,
-protocolo de evento com 16 posições ou endpoint de modelo 62 no catálogo —, como a 0043 e a 0047: desfazer
-apagaria a sequência fiscal, a prova de um evento ou o endereço do autorizador em silêncio.
+O protocolo de evento com 16 posições já vem da 0050.
+
+O downgrade **recusa** quando há dado que o esquema anterior não representa — número reservado da NFCom ou endpoint de
+modelo 62 no catálogo —, como a 0043 e a 0047: desfazer apagaria a sequência fiscal ou o endereço do autorizador em
+silêncio. A numeração da NF3e volta para a tabela dela.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0049"
-down_revision: str | None = "0072"
+down_revision: str | None = "0059"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -60,13 +60,6 @@ def _recriar_check(modelos: list[str]) -> None:
 
 def upgrade() -> None:
     _recriar_check([*_modelos_no_check(), MODELO])
-    op.alter_column(
-        "nfe_eventos",
-        "protocolo_evento",
-        existing_type=sa.String(length=15),
-        type_=sa.String(length=16),
-        existing_nullable=True,
-    )
     op.create_table(
         "numeracao_identidade",
         sa.Column("id", sa.Uuid(), nullable=False),
@@ -105,31 +98,62 @@ def upgrade() -> None:
         ),
     )
     op.create_index("ix_numeracao_identidade_tenant_id", "numeracao_identidade", ["tenant_id"])
+    op.execute(
+        "INSERT INTO numeracao_identidade (id, tenant_id, cnpj_emitente, modelo, serie, ambiente, proximo_numero, "
+        "created_at, updated_at) SELECT id, tenant_id, cnpj, 66, serie, tp_amb, proximo_numero, created_at, "
+        "updated_at FROM numeracao_nf3e"
+    )
+    op.drop_index("ix_numeracao_nf3e_tenant_id", table_name="numeracao_nf3e")
+    op.drop_table("numeracao_nf3e")
 
 
 def downgrade() -> None:
     conexao = op.get_bind()
-    reservas = conexao.scalar(sa.text("SELECT count(*) FROM numeracao_identidade"))
-    protocolos = conexao.scalar(
-        sa.text("SELECT count(*) FROM nfe_eventos WHERE length(protocolo_evento) > 15")
+    reservas = conexao.scalar(
+        sa.text("SELECT count(*) FROM numeracao_identidade WHERE modelo <> 66")
     )
     endpoints = conexao.scalar(
         sa.text("SELECT count(*) FROM webservices_sefaz WHERE modelo = :modelo"), {"modelo": MODELO}
     )
-    if reservas or protocolos or endpoints:
+    if reservas or endpoints:
         raise RuntimeError(
-            "downgrade da 0049 recusado: há numeração por identidade reservada "
-            f"({reservas}), protocolo de evento com 16 posições ({protocolos}) ou endpoint de modelo 62 "
-            f"({endpoints}); desfazer apagaria a sequência fiscal, a prova do evento ou o catálogo do "
-            "autorizador. Exporte e remova antes do downgrade"
+            f"downgrade da 0049 recusado: há numeração por identidade reservada ({reservas}) ou endpoint de "
+            f"modelo 62 ({endpoints}); desfazer apagaria a sequência fiscal ou o catálogo do autorizador. "
+            "Exporte e remova antes do downgrade"
         )
+    op.create_table(
+        "numeracao_nf3e",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("tenant_id", sa.Uuid(), nullable=False),
+        sa.Column("cnpj", sa.String(length=14), nullable=False),
+        sa.Column("serie", sa.Integer(), nullable=False),
+        sa.Column("tp_amb", sa.String(length=1), nullable=False),
+        sa.Column("proximo_numero", sa.BigInteger(), nullable=False, server_default=sa.text("1")),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.CheckConstraint("tp_amb IN ('1','2')", name="tp_amb"),
+        sa.CheckConstraint("serie BETWEEN 0 AND 999", name="serie"),
+        sa.ForeignKeyConstraint(
+            ["tenant_id"],
+            ["tenants.id"],
+            name="fk_numeracao_nf3e_tenant_id_tenants",
+            ondelete="CASCADE",
+        ),
+        sa.PrimaryKeyConstraint("id", name="pk_numeracao_nf3e"),
+        sa.UniqueConstraint(
+            "tenant_id", "cnpj", "serie", "tp_amb", name="uq_numeracao_nf3e_identidade"
+        ),
+    )
+    op.create_index("ix_numeracao_nf3e_tenant_id", "numeracao_nf3e", ["tenant_id"])
+    op.execute(
+        "INSERT INTO numeracao_nf3e (id, tenant_id, cnpj, serie, tp_amb, proximo_numero, created_at, updated_at) "
+        "SELECT id, tenant_id, cnpj_emitente, serie, ambiente, proximo_numero, created_at, updated_at "
+        "FROM numeracao_identidade"
+    )
     op.drop_index("ix_numeracao_identidade_tenant_id", table_name="numeracao_identidade")
     op.drop_table("numeracao_identidade")
-    op.alter_column(
-        "nfe_eventos",
-        "protocolo_evento",
-        existing_type=sa.String(length=16),
-        type_=sa.String(length=15),
-        existing_nullable=True,
-    )
     _recriar_check([modelo for modelo in _modelos_no_check() if modelo != MODELO])
