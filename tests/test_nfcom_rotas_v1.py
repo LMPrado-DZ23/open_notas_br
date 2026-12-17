@@ -812,3 +812,77 @@ async def test_cancelamento_concorrente_nao_apaga_a_prova_gravada_pelo_outro_ped
     registro = (await sessao_db.scalars(select(NfeEvento))).one()
     assert registro.cstat == "135" and registro.protocolo_evento == c.PROTOCOLO_EVENTO
     assert registro.proc_evento is not None
+
+
+def _com_aliquotas_de_2027() -> dict:
+    """IBS 0,05 % + 0,05 % (alíquotas de 2027) num documento de 2026."""
+    documento = c.documento()
+    documento["det"][0]["imposto"]["IBSCBS"] = {
+        "CST": "000",
+        "cClassTrib": "000001",
+        "gIBSCBS": {
+            "vBC_cents": 10000,
+            "gIBSUF": {"pIBSUF_ppm": 500, "vIBSUF_cents": 5},
+            "gIBSMun": {"pIBSMun_ppm": 500, "vIBSMun_cents": 5},
+            "vIBS_cents": 10,
+            "gCBS": {"pCBS_ppm": 9000, "vCBS_cents": 90},
+        },
+    }
+    documento["total"]["IBSCBSTot"] = {
+        "vBCIBSCBS_cents": 10000,
+        "gIBS": {
+            "gIBSUF": {"vIBSUF_cents": 5},
+            "gIBSMun": {"vIBSMun_cents": 5},
+            "vIBS_cents": 10,
+        },
+        "gCBS": {"vCBS_cents": 90},
+    }
+    return documento
+
+
+async def test_aliquotas_de_2027_em_2026_dependem_do_ambiente_do_pedido(
+    cliente, tenant, sessao_db, transporte_falso
+) -> None:
+    """NT NFCom 2026.004 v1.02 §3 pela rota: homologação e simulação aceitam, produção recusa antes da rede."""
+    from tests.test_nfcom_v2 import _emitir as emitir_v2
+    from tests.test_nfcom_v2 import pedido as pedido_v2
+
+    quando = "2026-12-14T10:00:00-03:00"
+    documento = _com_aliquotas_de_2027()
+    chamadas: list[bytes] = []
+
+    async def autoriza(*, url, corpo, timeout_s):
+        chamadas.append(corpo)
+        return c.ret_nfcom(c.chave_do_envio(corpo))
+
+    transporte_falso["impl"] = autoriza
+    v1 = await _emitir(cliente, tenant, dhEmi=quando, documento=documento)
+    v2 = await emitir_v2(cliente, tenant, pedido_v2(dhEmi=quando, documento=documento))
+    assert v1.status_code == 200 and v1.json()["autorizado"] is True, v1.text
+    assert v2.json()["estado"] == "autorizado", v2.text
+
+    gerada = await cliente.post(
+        "/v1/nfcom",
+        json={"serie": 1, "dhEmi": quando, "emitente": c.emitente(), "documento": documento},
+        headers=tenant["cabecalho"],
+    )
+    assert gerada.status_code == 200, gerada.text
+
+    em_producao = await c.tenant_nfcom(
+        cliente, sessao_db, escopos=("leitura", "emissao", "producao")
+    )
+    await c.cadastrar_endpoints(sessao_db, ambiente="1")
+    linha = await sessao_db.get(Tenant, uuid.UUID(em_producao["id"]))
+    linha.producao_modelos = ["nfcom"]
+    await sessao_db.commit()
+    antes = len(chamadas)
+    recusada = await _emitir(
+        cliente, em_producao, dhEmi=quando, documento=documento, ambiente="producao"
+    )
+
+    assert recusada.status_code == 422, recusada.text
+    assert [d["regra"] for d in recusada.json()["detalhes"]] == [
+        "NT NFCom 2026.004 v1.02 §3 (rejeição 316, pp. 6-7)",
+        "NT NFCom 2026.004 v1.02 §3 (rejeição 321, p. 7)",
+    ]
+    assert len(chamadas) == antes

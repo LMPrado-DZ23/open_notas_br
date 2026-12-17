@@ -27,7 +27,7 @@ def _xml(
 ) -> bytes:
     emit = EmitenteNFComIn.model_validate(emitente or c.emitente())
     doc = DocumentoNFComIn.model_validate(documento or c.documento())
-    totais = conferir(emit, doc, dh_emissao=MOMENTO)
+    totais = conferir(emit, doc, dh_emissao=MOMENTO, ambiente="homologacao")
     identificacao = gerador.Identificacao(
         serie=1, numero=321, cnf="1234567", ambiente="2", dh_emissao=MOMENTO
     )

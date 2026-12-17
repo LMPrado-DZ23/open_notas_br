@@ -15,6 +15,9 @@ dublê. Produção é recusada salvo modelo `nfcom` habilitado no tenant **e** e
 
 from __future__ import annotations
 
+import dataclasses
+import functools
+
 from fastapi import APIRouter, Depends, Header, Query, Response
 from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,9 +46,14 @@ from app.nfe.transporte import TransporteSOAP
 router = APIRouter(prefix="/nfcom", tags=["nfcom"])
 MOTOR = v1.Motor(
     perfil=PERFIL,
-    conferir=conferir,
+    conferir=functools.partial(conferir, ambiente="homologacao"),
     gerar_documento=servico.gerar_documento,
 )
+
+
+def _motor(ambiente: str) -> v1.Motor:
+    """O motor com o ambiente do pedido nas alíquotas do IBS/CBS (NT NFCom 2026.004 v1.02 §3)."""
+    return dataclasses.replace(MOTOR, conferir=functools.partial(conferir, ambiente=ambiente))
 
 
 class NFComIn(Estrito):
@@ -176,7 +184,7 @@ async def emitir_nfcom(
     cota: EmissaoCota = Depends(obter_cota),
 ) -> NFComOut:
     emissao = await v1.emitir(
-        MOTOR,
+        _motor(pedido.ambiente),
         pedido,
         idempotency_key=idempotency_key,
         tenant=tenant,

@@ -167,6 +167,10 @@ def test_frases_do_anexo_ii_e_da_nt_2026_004() -> None:
     assert re.search(
         r"Exceção: Em 2026 não somar IBS e CBS, usar a fórmula: vTotDFe = total/vNF", nt
     )
+    # §3: a conferência das alíquotas depende do ambiente também na NFCom (316 e 321).
+    assert "As validações serão aplicadas a cada item da NFCom." in nt
+    excecao = "Em 2026 será permitido informar as alíquotas de 2026 e 2027 APENAS no AMBIENTE DE HOMOLOGAÇÃO (tpAmb=2)"
+    assert nt.count(excecao) == 2
 
 
 def test_nt_2025_001_veda_letras_no_cnpj_e_na_chave_ate_nova_nt() -> None:

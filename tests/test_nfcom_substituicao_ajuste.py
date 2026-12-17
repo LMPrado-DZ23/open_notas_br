@@ -75,6 +75,7 @@ def _conferir(documento: dict[str, Any], *, momento: datetime = EM_2026):
         EmitenteNFComIn.model_validate(c.emitente()),
         DocumentoNFComIn.model_validate(documento),
         dh_emissao=momento,
+        ambiente="homologacao",
     )
 
 
@@ -522,7 +523,7 @@ def _danfe_do_xml(documento: dict[str, Any]) -> tuple[bytes, Any]:
 
     emit = EmitenteNFComIn.model_validate(c.emitente())
     doc = DocumentoNFComIn.model_validate(documento)
-    totais = conferir(emit, doc, dh_emissao=EM_2026)
+    totais = conferir(emit, doc, dh_emissao=EM_2026, ambiente="homologacao")
     identificacao = gerador.Identificacao(
         serie=1, numero=5, cnf="1234567", ambiente="2", dh_emissao=EM_2026
     )

@@ -116,7 +116,7 @@ def _gerar(
 ) -> tuple[str, bytes]:
     emit = EmitenteNFComIn.model_validate(emitente)
     doc = DocumentoNFComIn.model_validate(documento)
-    totais = conferir(emit, doc, dh_emissao=MOMENTO)
+    totais = conferir(emit, doc, dh_emissao=MOMENTO, ambiente="homologacao")
     identificacao = gerador.Identificacao(
         serie=7, numero=123456789, cnf="7654321", ambiente=ambiente, dh_emissao=MOMENTO
     )

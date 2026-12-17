@@ -269,16 +269,23 @@ ZERO_NA_COMPRA_GOV: dict[str, dict[str, tuple[str, ...]]] = {
 }
 
 
-def _conferir_aliquotas(
+def conferir_aliquotas(
     registrar: Registrar,
     item: int,
     g: Any,
     contexto: Contexto,
     rotulos: Rotulos,
+    *,
+    regular: bool,
+    alczfm: bool,
     cbs_zero_cclass: bool | None,
 ) -> None:
+    """Alíquotas do IBS e da CBS aceitas no ano e no ambiente (LC 214/25; NT 2026.004 v1.02 §3).
+
+    `regular`: tributação regular (alíquota zero). `alczfm`: `gALCZFMCBS` informado (CBS zero desde 2027). Vão como
+    argumento porque a NFCom confere as alíquotas sem montar esses dois grupos.
+    """
     r = rotulos.regra
-    regular = g.gTribRegular is not None
     compra = contexto.compra_gov
     ano = contexto.emissao.year
     for ente, _grupo, aliquota, _valor in _parcelas(g):
@@ -290,7 +297,7 @@ def _conferir_aliquotas(
                 ente, ano, homologacao=contexto.homologacao, compra_gov=compra, rotulos=rotulos
             )
         if ente == "CBS" and not regular:
-            if g.gCBS.gALCZFMCBS is not None and ano >= 2027:
+            if alczfm and ano >= 2027:
                 aceitas = frozenset({0})  # NT 2026.002, regra 002 da CBS, exceção 2
             elif (
                 aceitas is not None
@@ -640,7 +647,16 @@ def conferir_gibscbs(
     de CBS zero em ZFM/ALC do cClass do item (NT 2026.002); `None` quando o documento não tem tabela de cClass.
     """
     tabela_cst = tabelas.cst(cst, contexto.emissao) if cst is not None else None
-    _conferir_aliquotas(registrar, item, g, contexto, rotulos, cbs_zero_cclass)
+    conferir_aliquotas(
+        registrar,
+        item,
+        g,
+        contexto,
+        rotulos,
+        regular=g.gTribRegular is not None,
+        alczfm=g.gCBS.gALCZFMCBS is not None,
+        cbs_zero_cclass=cbs_zero_cclass,
+    )
     _conferir_grupos(
         registrar, item, g, contexto, rotulos, cst=tabela_cst, cbs_zero_cclass=cbs_zero_cclass
     )

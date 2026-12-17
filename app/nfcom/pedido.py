@@ -12,7 +12,8 @@ Conferências, todas juntas antes de recusar (o cliente corrige tudo de uma vez)
 3. `REGRA_LEIAUTE` — regras do Anexo I conferíveis sem o autorizador, cada uma com a regra e a rejeição. Tabelas da
    SVRS (`app.rtc.tabelas`): cClass na tabela da NFCom e o que os indicadores dele exigem (G83, G87, G88 e G89; o
    cofaturamento, G100, recusa como capacidade) e CST e cClassTrib vigentes, compatíveis e permitidos na NFCom (NT 2025.001 RTC v1.14a, regras 002,
-   003, 004 e 004-a, p. 9; `Contexto.modelo` = "nfcom" da tabela de cClassTrib). Da NFCom
+   003, 004 e 004-a, p. 9; `Contexto.modelo` = "nfcom" da tabela de cClassTrib); alíquotas do IBS/CBS por ano e
+   ambiente (316, 321 e 326, NT NFCom 2026.004 v1.02 §3). Da NFCom
    de substituição e de ajuste (G43 a G66): G43, G44, G45, G46, G47, G53, G58, G59, G64 e G80 conferem aqui; as que
    dependem de o autorizador conhecer a nota anterior (G48 a G52, G54 a G56, G60 a G63, G66 e o tpFat da anterior
    na G65) ficam com ele (`docs/adr/0019-nfcom-substituicao-e-ajuste.md`);
@@ -37,8 +38,9 @@ from app.contrato_v2.pedido import arredonda_par
 from app.core.catalogo_erros import CodigoErro, ErroDeCliente
 from app.core.ufs import UfDesconhecida, codigo_de, sigla_de
 from app.danfse.localidades import municipio
+from app.dfe_servicos import ibscbs
 from app.rtc import tabelas
-from app.rtc.regras import Rotulos, conferir_classificacao
+from app.rtc.regras import Contexto, Rotulos, conferir_aliquotas, conferir_classificacao
 from notasbr.cadastros import cnpj_valido
 from notasbr.chave import calcular_dv
 
@@ -55,14 +57,19 @@ CFOP_NFCOM = frozenset(
 TOLERANCIA_G86 = 5
 ANEXO = "MOC NFCom 1.00a, Anexo I"
 NT_RTC = "NT NFCom 2025.001 RTC v1.14a"
-#: Regras do CST e do cClassTrib (`app.rtc.regras.conferir_classificacao`) na NT da reforma da NFCom, p. 9. A NFCom
-#: não tem `gTribRegular` no pedido: as chaves do grupo regular não são usadas.
-ROTULOS_CLASSIFICACAO = Rotulos(
+NT_VL = "NT NFCom 2026.004 v1.02"
+#: Regras do CST e do cClassTrib na NT da reforma da NFCom, p. 9, e das alíquotas por ano e ambiente na NT de valor
+#: líquido, §3 (`app.rtc.regras.conferir_classificacao` e `conferir_aliquotas`). O pedido da NFCom não tem
+#: `gTribRegular` nem `gCompraGov`: as chaves desses grupos não são usadas.
+ROTULOS_IBSCBS = Rotulos(
     regra={
         "cst": f"{NT_RTC}, regra 002 (rejeição 311, p. 9)",
         "classificacao": f"{NT_RTC}, regra 003 (rejeição 312, p. 9)",
         "classificacao_cst": f"{NT_RTC}, regra 004 (rejeição 313, p. 9)",
         "classificacao_modelo": f"{NT_RTC}, regra 004-a (rejeição 388, p. 9)",
+        "aliquota.UF": f"{NT_VL} §3 (rejeição 316, pp. 6-7)",
+        "aliquota.Mun": f"{NT_VL} §3 (rejeição 321, p. 7)",
+        "aliquota.CBS": f"{NT_VL} §3 (rejeição 326, pp. 7-8)",
     },
     reducao_vedada_sem_aliquota=False,
     reducao_compra_gov_so_com_aliquota=False,
@@ -873,19 +880,36 @@ def _conferir_cclass(erros: _Coletor, n: int, det: DetNFComIn, ide: IdeNFComIn) 
         )
 
 
-def _conferir_classificacao(erros: _Coletor, n: int, det: DetNFComIn, emissao: date) -> None:
-    ibscbs = det.imposto.IBSCBS
-    if ibscbs is not None:
-        conferir_classificacao(
-            erros.add,
-            n,
-            cst=ibscbs.CST,
-            c_class_trib=ibscbs.cClassTrib,
-            regular=None,
-            emissao=emissao,
-            rotulos=ROTULOS_CLASSIFICACAO,
-            modelo="nfcom",
-        )
+def _conferir_ibscbs(erros: _Coletor, n: int, det: DetNFComIn, contexto: Contexto) -> None:
+    """CST e cClassTrib pelas tabelas e, com `gIBSCBS`, as alíquotas aceitas no ano e no ambiente (NT 2026.004 §3)."""
+    grupo = det.imposto.IBSCBS
+    if grupo is None:
+        return
+    conferir_classificacao(
+        erros.add,
+        n,
+        cst=grupo.CST,
+        c_class_trib=grupo.cClassTrib,
+        regular=None,
+        emissao=contexto.emissao,
+        rotulos=ROTULOS_IBSCBS,
+        modelo=contexto.modelo,
+    )
+    if grupo.gIBSCBS is None:
+        return
+    classe = tabelas.cclass("nfcom", det.prod.cClass)
+    conferir_aliquotas(
+        erros.add,
+        n,
+        grupo.gIBSCBS,
+        contexto,
+        ROTULOS_IBSCBS,
+        # Nenhum cClassTrib permitido na NFCom tem o indicador de tributação regular (tabela da SVRS), e o pedido não
+        # monta `gTribRegular` nem `gALCZFMCBS`.
+        regular=False,
+        alczfm=False,
+        cbs_zero_cclass=classe is not None and classe.cbs_zero,
+    )
 
 
 def _somar(documento: DocumentoNFComIn, valor: Callable[[DetNFComIn], int | None]) -> int:
@@ -1012,15 +1036,33 @@ def _conferir_totais(erros: _Coletor, informado: TotalNFComIn, totais: Totais) -
 
 
 def conferir(
-    emitente: EmitenteNFComIn, documento: DocumentoNFComIn, *, dh_emissao: datetime
+    emitente: EmitenteNFComIn,
+    documento: DocumentoNFComIn,
+    *,
+    dh_emissao: datetime,
+    ambiente: str,
 ) -> Totais:
-    """Confere o pedido inteiro e devolve os totais do motor; qualquer divergência recusa (nunca corrige)."""
+    """Confere o pedido inteiro e devolve os totais do motor; qualquer divergência recusa (nunca corrige).
+
+    `dh_emissao` em Brasília e `ambiente` (`homologacao`, `producao` ou `simulacao`) decidem as alíquotas do IBS/CBS
+    aceitas: a NT NFCom 2026.004 v1.02 §3 aceita em 2026, só em homologação, também as de 2027.
+    """
     erros = _Coletor()
+    contexto = ibscbs.contexto(
+        emissao=dh_emissao.date(),
+        ambiente=ambiente,
+        cmun_fg=documento.ide.cMunFG,
+        cmun_emit=emitente.enderEmit.cMun,
+        isuf_emit=None,
+        cnpj_emit=emitente.CNPJ,
+        cnpj_dest=documento.dest.CNPJ,
+        modelo="nfcom",
+    )
     _conferir_cabecalho(erros, emitente, documento, hoje=dh_emissao.date())
     for n, det in enumerate(documento.det, start=1):
         _conferir_item(erros, n, det)
         _conferir_cclass(erros, n, det, documento.ide)
-        _conferir_classificacao(erros, n, det, dh_emissao.date())
+        _conferir_ibscbs(erros, n, det, contexto)
     totais = calcular_totais(documento, ano_emissao=dh_emissao.year)
     _conferir_totais(erros, documento.total, totais)
     erros.levantar()

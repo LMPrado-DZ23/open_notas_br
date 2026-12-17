@@ -28,11 +28,18 @@ EM_2026 = datetime(2026, 12, 13, 13, 0, tzinfo=UTC)
 EM_2027 = datetime(2027, 1, 15, 13, 0, tzinfo=UTC)
 
 
-def _conferir(documento: dict[str, Any], *, emitente: dict | None = None, momento=EM_2026):
+def _conferir(
+    documento: dict[str, Any],
+    *,
+    emitente: dict | None = None,
+    momento=EM_2026,
+    ambiente: str = "homologacao",
+):
     return conferir(
         EmitenteNFComIn.model_validate(emitente or c.emitente()),
         DocumentoNFComIn.model_validate(documento),
         dh_emissao=momento,
+        ambiente=ambiente,
     )
 
 
@@ -255,17 +262,25 @@ class TestAritmetica:
         assert _conferir(documento).ibscbs is None
 
 
-def _ibscbs(*, vIBSUF: int = 10, vIBSMun: int = 0, vIBS: int = 10, vCBS: int = 90) -> dict:
+def _ibscbs(
+    *,
+    vIBSUF: int = 10,
+    vIBSMun: int = 0,
+    vIBS: int = 10,
+    vCBS: int = 90,
+    aliquotas: tuple[int, int, int] = (1000, 0, 9000),
+) -> dict:
     """IBS 0,1 % (UF) e 0 % (município) e CBS 0,9 % sobre R$ 100,00 (NT 2026.004 §3, 2026)."""
+    uf, municipio, cbs = aliquotas
     return {
         "CST": "000",
         "cClassTrib": "000001",
         "gIBSCBS": {
             "vBC_cents": 10000,
-            "gIBSUF": {"pIBSUF_ppm": 1000, "vIBSUF_cents": vIBSUF},
-            "gIBSMun": {"pIBSMun_ppm": 0, "vIBSMun_cents": vIBSMun},
+            "gIBSUF": {"pIBSUF_ppm": uf, "vIBSUF_cents": vIBSUF},
+            "gIBSMun": {"pIBSMun_ppm": municipio, "vIBSMun_cents": vIBSMun},
             "vIBS_cents": vIBS,
-            "gCBS": {"pCBS_ppm": 9000, "vCBS_cents": vCBS},
+            "gCBS": {"pCBS_ppm": cbs, "vCBS_cents": vCBS},
         },
     }
 
@@ -326,8 +341,11 @@ class TestTotais:
 
     def test_vtotdfe_soma_ibs_e_cbs_a_partir_de_2027(self) -> None:
         documento = c.documento()
-        documento["det"][0]["imposto"]["IBSCBS"] = _ibscbs()
-        documento["total"]["IBSCBSTot"] = _ibscbs_tot()
+        # 2027: 0,05 % na UF e 0,05 % no município (NT 2026.004 §3).
+        documento["det"][0]["imposto"]["IBSCBS"] = _ibscbs(
+            vIBSUF=5, vIBSMun=5, aliquotas=(500, 500, 9000)
+        )
+        documento["total"]["IBSCBSTot"] = _ibscbs_tot(vIBSUF=5, vIBSMun=5)
         documento["total"]["vTotDFe_cents"] = 10100
         assert _conferir(documento, momento=EM_2027).vTotDFe == 10100
 
@@ -477,3 +495,76 @@ class TestTabelasDaSvrs:
         documento = c.documento()
         documento["det"][0]["imposto"]["IBSCBS"] = {"CST": "820", "cClassTrib": "820008"}
         _conferir(documento)
+
+
+class TestAliquotasPorAnoEAmbiente:
+    """NT NFCom 2026.004 v1.02 §3 (pp. 6-8): 316, 321 e 326. Em 2026 as alíquotas de 2027 só valem em homologação."""
+
+    DE_2027 = (500, 500, 9000)
+
+    def _com(self, aliquotas: tuple[int, int, int], **prod: str) -> dict[str, Any]:
+        uf, municipio, cbs = (ppm // 100 for ppm in aliquotas)
+        documento = c.documento()
+        documento["det"][0]["prod"].update(prod)
+        documento["det"][0]["imposto"]["IBSCBS"] = _ibscbs(
+            vIBSUF=uf, vIBSMun=municipio, vIBS=uf + municipio, vCBS=cbs, aliquotas=aliquotas
+        )
+        documento["total"]["IBSCBSTot"] = _ibscbs_tot(
+            vIBSUF=uf, vIBSMun=municipio, vIBS=uf + municipio, vCBS=cbs
+        )
+        return documento
+
+    @pytest.mark.parametrize("ambiente", ["homologacao", "simulacao", "producao"])
+    def test_as_de_2026_valem_em_todo_ambiente(self, ambiente: str) -> None:
+        _conferir(self._com((1000, 0, 9000)), ambiente=ambiente)
+
+    @pytest.mark.parametrize("ambiente", ["homologacao", "simulacao"])
+    def test_as_de_2027_passam_em_homologacao_em_2026(self, ambiente: str) -> None:
+        _conferir(self._com(self.DE_2027), ambiente=ambiente)
+
+    def test_as_de_2027_sao_recusadas_em_producao_em_2026(self) -> None:
+        codigo, detalhes = _recusa(self._com(self.DE_2027), ambiente="producao")
+        assert codigo == "REGRA_LEIAUTE"
+        assert [(d["regra"], d["esperado"], d["recebido"]) for d in detalhes] == [
+            ("NT NFCom 2026.004 v1.02 §3 (rejeição 316, pp. 6-7)", [1000], 500),
+            ("NT NFCom 2026.004 v1.02 §3 (rejeição 321, p. 7)", [0], 500),
+        ]
+
+    def test_cbs_fora_da_lei_e_recusada(self) -> None:
+        assert _regras(self._com((1000, 0, 8000))) == [
+            "NT NFCom 2026.004 v1.02 §3 (rejeição 326, pp. 7-8)"
+        ]
+
+    def test_as_de_2026_nao_valem_em_2027(self) -> None:
+        documento = self._com((1000, 0, 9000))
+        regras = _regras(documento, momento=EM_2027)
+        assert ["316" in regras[0], "321" in regras[1], len(regras)] == [True, True, 2]
+
+    @pytest.mark.parametrize(
+        ("cclass", "municipio_emitente", "passa"),
+        [
+            ("0600101", "1302603", True),
+            ("0100101", "1302603", False),
+            ("0600101", "1304062", False),
+        ],
+        ids=["permite", "cclass-nao-permite", "fora-da-area"],
+    )
+    def test_cbs_zero_so_na_area_incentivada_com_cclass_que_permite(
+        self, cclass: str, municipio_emitente: str, passa: bool
+    ) -> None:
+        documento = self._com((1000, 0, 0), cClass=cclass)
+        documento["ide"]["cMunFG"] = "1302603"  # Manaus
+        emitente = c.emitente()
+        emitente["enderEmit"].update({"cMun": municipio_emitente, "UF": "AM", "CEP": "69005070"})
+        if passa:
+            _conferir(documento, emitente=emitente)
+            return
+        assert any("326" in regra for regra in _regras(documento, emitente=emitente))
+
+    def test_nenhum_cclasstrib_da_nfcom_tem_tributacao_regular(self) -> None:
+        """A exceção da tributação regular (alíquota zero) não é conferida: hoje nenhum código da NFCom a tem."""
+        from app.rtc import tabelas
+
+        codigos = [item["codigo"] for item in tabelas._dados()["classificacoes"]]
+        vigentes = [tabelas.classificacao(codigo, EM_2026.date()) for codigo in codigos]
+        assert not [v.codigo for v in vigentes if v and "nfcom" in v.documentos and v.trib_regular]
