@@ -1004,5 +1004,7 @@ grupo G, §3 leiaute), NT CT-e 2026.004 v1.02 (§2 valor líquido e 1054, §6 fo
   imprimir o `vTotDFe`. Uma NT que trate do papel substitui esta regra.
 - **Evento lido pela consulta.** Um leitor só (`app.dfe_servicos.servico.prova_listada`) para v1, v2 e notas vindas da
   contingência, com a mesma identidade da resposta direta: chave, tipo, sequência e ambiente no pedido e no retorno,
-  registro vinculado e protocolo de 16 dígitos. O que não prova não é gravado nem muda o estado
+  registro vinculado e protocolo de 16 dígitos. Os eventos são lidos dentro do invólucro `procEvento*` do XSD da consulta
+  (um `xs:any`) ou sem ele; um evento fora do leiaute não impede a leitura dos outros. O que não prova não é gravado nem
+  muda o estado
   (`tests/test_dfe_servicos_evento_consultado.py`).
