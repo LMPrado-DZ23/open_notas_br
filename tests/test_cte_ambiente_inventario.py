@@ -104,6 +104,7 @@ SUBMODELOS_SEM_AMBIENTE = {
     ("tests/test_mdfe_gerador.py", "ModalRodoviarioIn(**modal_minimo())"),
     ("tests/test_mdfe_rodoviario.py", "ModalRodoviarioIn(**modal)"),
     ("tests/test_cteos_schemas.py", "tomador"),
+    ("tests/test_rtc_documentos_cte_rotas.py", "IbsCbsIn(**corpo)"),
     (
         "tests/test_cte_conteudo.py",
         "CTeIn(**pedido(ibscbs=ibscbs_2026(), valor_total_dfe='100.00')).ibscbs",
